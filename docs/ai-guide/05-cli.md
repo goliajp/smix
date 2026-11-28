@@ -386,7 +386,7 @@ sent; a disagreement is an error, not a success.
 
 A run needs the screen on, the screen to stay on, permissions in a known
 state, and — when something goes wrong — an answer to "what was in front" and
-"did it crash". All five take the device explicitly.
+"did it crash". All of these take the device explicitly.
 
 ```bash
 smix sim wake <DEVICE>                                    # turn the screen on
@@ -396,6 +396,7 @@ smix sim lock <DEVICE>                                    # screen off, locked w
 smix sim frontmost <DEVICE>                               # which app is in front
 smix sim crashes <DEVICE> --app <BUNDLE>                  # what the device recorded
 smix sim log <EMULATOR> --app <PKG> --since 10m --level W  # logcat, narrowed; --grep <regex>; --follow --timeout <s>
+smix sim split <EMULATOR> --primary <PKG> --secondary <PKG> --ratio 0.33  # two apps side by side; --exit [--keep <PKG>] ends it
 ```
 
 Things worth knowing before you rely on them:
@@ -414,6 +415,16 @@ Things worth knowing before you rely on them:
   app's uid, so it isolates an installed app but not a system app that shares
   uid 1000. `--since` takes a span back from now (`90s`, `10m`, `2h`) or a time
   today (`14:05`); `--follow` needs `--timeout` and exits 0 when it runs out.
+- **`split` puts two apps side by side on an emulator** (Android 12L or
+  later, a large screen, both apps resizable), the primary on the left, or on
+  top when the screen is upright. Without `--secondary` the app in front takes
+  the other side. `--ratio` is the primary's share: the divider is dragged
+  there and settles where the device lets it, which on a stock tablet is 1/3,
+  1/2 or 2/3; the command fails when it settled more than 0.05 away, and the
+  printed line gives each app's window size in dp either way. That size is
+  what an app that lays itself out by window size sees: a 1280x800 dp tablet
+  split at 1/3 gives the primary 417x800 dp. `--exit` leaves one app over the
+  whole screen (the left or top one unless `--keep` names the other).
 - **`crashes` exits 0 whether or not it finds anything.** A read that found
   nothing is not a failure; under `set -e` the other choice would kill a healthy
   run. With `--app` the last line says how many of the reports named that

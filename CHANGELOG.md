@@ -24,6 +24,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `--grep <regex>` and `--level W`; `--follow --timeout <seconds>` keeps
   printing until the time runs out. Emulators only, and under the same scope
   rules as every other device command.
+- **`smix sim split <emulator> --primary <pkg> [--secondary <pkg>] [--ratio r]`**
+  puts two apps side by side, the primary on the left (on top when the
+  screen is upright), and prints each app's window size in dp; `--exit
+  [--keep <pkg>]` ends the split. `--ratio` drags the divider to the
+  primary's share and fails, saying where it stopped, when the device
+  settled it more than 0.05 away (a stock tablet stops at 1/3, 1/2 and
+  2/3). The drag waits until the divider takes touches, which it does a
+  moment after it is drawn. Emulators only.
 - **`touchBounds` in `smix tree --json` (Android).** Where a parent View's
   `TouchDelegate` gives a control a larger touch area than it draws, the
   tree reports that area on the control as `touchBounds`, beside `bounds`,

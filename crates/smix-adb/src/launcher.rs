@@ -80,6 +80,46 @@ pub fn user_is_locked(dumpsys_user: &str) -> Option<bool> {
     }
 }
 
+/// Pull the activity out of `cmd package resolve-activity --brief`.
+///
+/// Two lines on a hit — a `priority=… isDefault=…` header, then the
+/// component as `<pkg>/<activity>` — and the single line
+/// `No activity found` on a miss. Captured from an API 33 emulator on
+/// 2026-07-22; the fixtures under `tests/fixtures/` are that output
+/// verbatim, so this stays checkable without a device.
+///
+/// `None`: the device named none — a locked user does that for most
+/// apps — and the caller reads [`launcher_from_dumpsys`] next.
+///
+/// The activity comes back relative (`.Settings`) because
+/// `AdbClient::start_activity` prefixes the package itself; returning
+/// the fully-qualified form would produce `<pkg>/<pkg>.Settings`.
+#[must_use]
+pub fn parse_resolved_activity(text: &str, bundle_id: &str) -> Option<String> {
+    let prefix = format!("{bundle_id}/");
+    // Forward, not reversed. The output's first line is a
+    // `priority=… isDefault=…` header and the second is the component,
+    // so a reversed scan looks like it is skipping the header — but it
+    // is the prefix match that skips it, and reversing was a guess
+    // about output shapes never observed. Deleting `.rev()` changed no
+    // test, which is what said so.
+    text.lines()
+        .map(str::trim)
+        .find(|l| l.starts_with(&prefix))
+        .and_then(|l| l.strip_prefix(bundle_id))
+        .map(|rest| rest.trim_start_matches('/').to_string())
+        .map(|a| {
+            if let Some(tail) = a.strip_prefix(&format!("{bundle_id}.")) {
+                format!(".{tail}")
+            } else if a.starts_with('.') {
+                a
+            } else {
+                format!(".{a}")
+            }
+        })
+        .filter(|a| a.len() > 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
