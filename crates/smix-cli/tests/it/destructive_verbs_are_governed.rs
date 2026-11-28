@@ -88,6 +88,10 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
     ("Crashes", "reads"),
     ("Log", "reads"),
     (
+        "Split",
+        "arranges the screen; `--exit` puts one app back over all of it",
+    ),
+    (
         "Reverse",
         "opens a route from the device to this machine, and closes it by \
          the same verb; nothing on the device is touched",

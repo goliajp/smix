@@ -83,6 +83,7 @@ mod init;
 mod lease_action;
 mod lease_cmd;
 mod lease_words;
+mod migrate_cmd;
 mod parallel;
 mod readiness;
 mod record_cmd;
@@ -96,6 +97,7 @@ mod sim_log;
 mod sim_migrate;
 mod sim_repair;
 mod sim_shutdown;
+mod sim_split;
 use device_for::device_control_for;
 
 mod script;
@@ -1853,6 +1855,8 @@ enum SimAction {
     Create(sim_create::CreateArgs),
     /// Print an emulator's log (logcat), narrowed by app, time, text and priority, once or followed for a set time.
     Log(sim_log::LogArgs),
+    /// Put two apps side by side on an emulator at a chosen share of the screen, or end the split (`--exit`).
+    Split(sim_split::SplitArgs),
     /// Allow destructive actions on a physical device, once.
     ///
     /// Simulators are never gated — they can be erased and rebuilt in a
@@ -2306,6 +2310,7 @@ fn sim_action_device(action: &SimAction) -> Option<&str> {
         | SimAction::Frontmost { device, .. }
         | SimAction::Crashes { device, .. }
         | SimAction::Log(sim_log::LogArgs { device, .. })
+        | SimAction::Split(sim_split::SplitArgs { device, .. })
         | SimAction::Openurl { device, .. }
         | SimAction::Appearance(appearance_cmd::AppearanceArgs { device, .. })
         | SimAction::Navigation(navigation_cmd::NavigationArgs { device, .. })
@@ -2385,6 +2390,8 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             SimAction::Navigation(_) => &[Emulator],
             // logcat; a phone's log is its owner's
             SimAction::Log(_) => &[Emulator],
+            // a phone's windows are its owner's
+            SimAction::Split(_) => &[Emulator],
 
             SimAction::Erase { .. }
             | SimAction::Repair { .. }
@@ -2469,6 +2476,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Notification(_)
         | SimAction::Lock(_)
         | SimAction::Log(_)
+        | SimAction::Split(_)
         | SimAction::Exec { .. } => None,
     }
 }
@@ -3385,6 +3393,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 SimAction::Navigation(args) => navigation_cmd::run(args).await?,
                 SimAction::Create(args) => sim_create::run(args).await?,
                 SimAction::Log(args) => sim_log::run(args).await?,
+                SimAction::Split(args) => sim_split::run(args).await?,
                 SimAction::AllowDestructive { device } => {
                     let path = registry_path()?;
                     match smix_simctl::registry::SimRegistry::allow_destructive(&path, &device) {
@@ -4469,7 +4478,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             return Ok(ExitCode::from(worst_exit));
         }
         Cmd::Migrate { paths, in_place } => {
-            return cmd_migrate(paths, in_place).await;
+            return migrate_cmd::cmd_migrate(paths, in_place).await;
         }
         Cmd::Annotate {
             input,
@@ -4619,191 +4628,6 @@ async fn cmd_annotate(
         .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
     eprintln!("smix annotate: wrote {}", output.display());
     Ok(ExitCode::SUCCESS)
-}
-
-/// Thin wrapper around `smix_migrate::Migrator`. Three input modes
-/// (stdin / file→stdout / in-place batch); unified stderr WARN for
-/// unknown verbs; per-file exit-code aggregation.
-async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode, CliError> {
-    use std::io::{Read, Write};
-    let migrator = smix_migrate::Migrator::default();
-
-    // stdin mode
-    if paths.is_empty() {
-        if in_place {
-            eprintln!("smix migrate: --in-place requires at least one path");
-            return Ok(ExitCode::from(2));
-        }
-        let mut buf = String::new();
-        if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
-            eprintln!("smix migrate: failed to read stdin: {e}");
-            return Ok(ExitCode::from(2));
-        }
-        match migrator.migrate(&buf) {
-            Ok((out, report)) => {
-                warn_unknown(&report.unknown_verbs, "<stdin>");
-                warn_unknown_selector_keys(&report.unknown_selector_keys, "<stdin>");
-                print!("{out}");
-                std::io::stdout().flush().ok();
-                Ok(ExitCode::SUCCESS)
-            }
-            Err(e) => {
-                eprintln!("smix migrate: <stdin>: {e}");
-                Ok(ExitCode::from(2))
-            }
-        }
-    } else {
-        let mut worst: u8 = 0;
-        let mut totals = Totals::default();
-        for path in &paths {
-            let input = match std::fs::read_to_string(path) {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("smix migrate: read {}: {e}", path.display());
-                    worst = worst.max(2);
-                    continue;
-                }
-            };
-            match migrator.migrate(&input) {
-                Ok((out, report)) => {
-                    warn_unknown(&report.unknown_verbs, &path.display().to_string());
-                    warn_unknown_selector_keys(
-                        &report.unknown_selector_keys,
-                        &path.display().to_string(),
-                    );
-                    if in_place {
-                        // Atomic-ish rewrite. Write to sibling
-                        // `.smix-migrate.tmp` then rename, so a process
-                        // kill mid-write doesn't corrupt the original
-                        // file.
-                        let tmp = path.with_extension("smix-migrate.tmp");
-                        if let Err(e) = std::fs::write(&tmp, &out) {
-                            eprintln!("smix migrate: write tmp {}: {e}", tmp.display());
-                            worst = worst.max(3);
-                            continue;
-                        }
-                        if let Err(e) = std::fs::rename(&tmp, path) {
-                            eprintln!("smix migrate: rename {}: {e}", tmp.display());
-                            worst = worst.max(3);
-                            continue;
-                        }
-                        eprintln!(
-                            "smix migrate: rewrote {} — {}",
-                            path.display(),
-                            describe_changes(&report)
-                        );
-                        totals.files += 1;
-                        totals.renames += report.renamed.len();
-                        totals.unknown += report.unknown_verbs.len();
-                        totals.subflows += report.subflow_refs;
-                    } else {
-                        print!("{out}");
-                        std::io::stdout().flush().ok();
-                    }
-                }
-                Err(e) => {
-                    eprintln!("smix migrate: {}: {e}", path.display());
-                    worst = worst.max(2);
-                }
-            }
-        }
-        if in_place {
-            totals.report(paths.len());
-        }
-        Ok(ExitCode::from(worst))
-    }
-}
-
-/// What a migrate run did, across every file it touched.
-#[derive(Default)]
-struct Totals {
-    files: usize,
-    renames: usize,
-    unknown: usize,
-    subflows: usize,
-}
-
-impl Totals {
-    fn report(&self, asked_for: usize) {
-        if asked_for > 1 {
-            eprintln!(
-                "smix migrate: {} of {} file(s) rewritten, {} rename(s)",
-                self.files, asked_for, self.renames
-            );
-        }
-        // The two things a caller has to act on. Neither is a failure, and
-        // both are invisible once the command exits, so they are said out
-        // loud rather than left in the diff.
-        if self.unknown > 0 {
-            eprintln!(
-                "smix migrate: {} verb(s) had no smix equivalent and were left as they were \
-                 — the flow will not parse until you replace them",
-                self.unknown
-            );
-        }
-        if self.subflows > 0 {
-            eprintln!(
-                "smix migrate: {} runFlow reference(s) point at files this run did not open \
-                 — migrate those too",
-                self.subflows
-            );
-        }
-    }
-}
-
-/// One file's changes, for the line printed as it is rewritten.
-fn describe_changes(report: &smix_migrate::MigrateReport) -> String {
-    if report.renamed.is_empty() {
-        return format!("no changes, {} step(s)", report.step_count);
-    }
-    let mut counts: Vec<(&str, &str, usize)> = Vec::new();
-    for rename in &report.renamed {
-        match counts.iter_mut().find(|c| c.0 == rename.from) {
-            Some(c) => c.2 += 1,
-            None => counts.push((rename.from, rename.to, 1)),
-        }
-    }
-    let detail: Vec<String> = counts
-        .iter()
-        .map(|(from, to, n)| {
-            if *n == 1 {
-                format!("{from} → {to}")
-            } else {
-                format!("{from} → {to} ×{n}")
-            }
-        })
-        .collect();
-    format!(
-        "{} rename(s) in {} step(s): {}",
-        report.renamed.len(),
-        report.step_count,
-        detail.join(", ")
-    )
-}
-
-fn warn_unknown(unknown: &[String], src: &str) {
-    if !unknown.is_empty() {
-        eprintln!(
-            "smix migrate: WARN {}: unknown verb(s) preserved verbatim: {}",
-            src,
-            unknown.join(", ")
-        );
-    }
-}
-
-/// Selector keys v2 refuses. Distinct from unknown verbs: those are
-/// preserved and may still be smix-native, while these WILL fail to
-/// parse — so the wording says so rather than "preserved verbatim".
-fn warn_unknown_selector_keys(keys: &[String], src: &str) {
-    if !keys.is_empty() {
-        eprintln!(
-            "smix migrate: WARN {}: selector key(s) v2 does not accept: {} \
-             — flows using them fail to parse; remove them or use a \
-             supported selector",
-            src,
-            keys.join(", ")
-        );
-    }
 }
 
 /// UDIDs currently reporting `Booted`.
@@ -4987,6 +4811,7 @@ fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Frontmost { .. }
         | SimAction::Crashes { .. }
         | SimAction::Log(_)
+        | SimAction::Split(_)
         // A permission grant is the app's, and revoking is the same
         // verb with the other argument. `privacy_reset_all` is the
         // destructive one, and it is not this.
@@ -6833,6 +6658,17 @@ mod tests {
                     level: None,
                     follow: false,
                     timeout: None,
+                }),
+            ),
+            (
+                "split",
+                SimAction::Split(sim_split::SplitArgs {
+                    device: d(),
+                    primary: None,
+                    secondary: None,
+                    ratio: None,
+                    exit: true,
+                    keep: None,
                 }),
             ),
             (
