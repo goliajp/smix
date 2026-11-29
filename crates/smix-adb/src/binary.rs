@@ -112,7 +112,13 @@ pub fn adb_usable() -> Result<(), String> {
     USABLE
         .get_or_init(|| {
             let (path, source) = adb_path();
+            if crate::starts_cache::known_to_start(path) {
+                return Ok(());
+            }
             let verdict = check_starts(path, *source, STARTS_WITHIN);
+            if verdict.is_ok() {
+                crate::starts_cache::started(path);
+            }
             // Once, where every caller's reader looks: a caller that reads
             // a refused adb as "no Android devices" must not leave the
             // reason unsaid.

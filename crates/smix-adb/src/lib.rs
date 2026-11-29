@@ -24,6 +24,7 @@ mod launch;
 mod launcher;
 mod runtime_permission;
 mod split_screen;
+mod starts_cache;
 mod unlock;
 pub mod wait;
 
