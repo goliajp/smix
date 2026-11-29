@@ -213,13 +213,9 @@ fn is_apple_device_id(s: &str) -> bool {
 /// Ask adb which device holds `port`.
 pub fn ask_android(port: u16) -> Authority {
     let _span = smix_timing::span("port owner: adb forward --list");
-    let mut adb = match smix_adb::std_command() {
-        Ok(c) => c,
-        Err(why) => return Authority::Unavailable { why },
-    };
-    match adb.args(["forward", "--list"]).output() {
-        Ok(out) if out.status.success() => {
-            let held = parse_adb_forwards(&String::from_utf8_lossy(&out.stdout), port);
+    match adb_forwards() {
+        Ok(text) => {
+            let held = parse_adb_forwards(&text, port);
             if !held.is_empty() {
                 return Authority::Consulted(held);
             }
@@ -239,16 +235,27 @@ pub fn ask_android(port: u16) -> Authority {
             // and said out loud.
             ask_ios(port)
         }
-        Ok(out) => Authority::Unavailable {
-            why: format!(
-                "`adb forward --list` exited {}",
-                out.status.code().unwrap_or(-1)
-            ),
-        },
-        Err(e) => Authority::Unavailable {
-            why: format!("`adb` could not be run: {e}"),
-        },
+        Err(why) => Authority::Unavailable { why },
     }
+}
+
+/// What `adb forward --list` prints, asked of the adb server's socket;
+/// with no server up, of the client, which starts one.
+fn adb_forwards() -> Result<String, String> {
+    if let Ok(text) = smix_adb::server::host_query("host:list-forward") {
+        return Ok(text);
+    }
+    let out = smix_adb::std_command()?
+        .args(["forward", "--list"])
+        .output()
+        .map_err(|e| format!("`adb` could not be run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`adb forward --list` exited {}",
+            out.status.code().unwrap_or(-1)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// The arguments every `lsof` question about sockets starts with.

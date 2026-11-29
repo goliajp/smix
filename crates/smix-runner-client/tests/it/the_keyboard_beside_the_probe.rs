@@ -26,7 +26,13 @@ fn window(package: &str, kind: &str, focused: bool, role: Option<&str>) -> serde
     w
 }
 
+/// `said`: the runner's `X-Smix-Probe` answer on `/tree`, or `None` for a
+/// runner that predates it.
 async fn screen_with_a_keyboard(probe: serde_json::Value) -> MockServer {
+    screen_answering(probe, Some("present dev.smix.fixture 1")).await
+}
+
+async fn screen_answering(probe: serde_json::Value, said: Option<&str>) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/probe"))
@@ -44,9 +50,13 @@ async fn screen_with_a_keyboard(probe: serde_json::Value) -> MockServer {
         })))
         .mount(&server)
         .await;
+    let mut answer = ResponseTemplate::new(200);
+    if let Some(said) = said {
+        answer = answer.insert_header("X-Smix-Probe", said);
+    }
     Mock::given(method("GET"))
         .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        .respond_with(answer.set_body_json(serde_json::json!({
             "rawType": "android.view.WindowRoot",
             "bounds": { "x": 0.0, "y": 0.0, "w": 1080.0, "h": 2340.0 },
             "enabled": true, "selected": false, "hasFocus": false, "visible": true,
@@ -151,10 +161,37 @@ async fn the_reader_is_asked_to_leave_the_apps_window_hollow() {
         assert_eq!(keyboards(&tree.root), 1, "the keyboard is not in the tree");
         assert_eq!(
             tree_queries(&server).await,
-            vec!["hollow=dev.smix.fixture".to_string()],
+            vec!["hollow=@probe".to_string()],
             "named app: {named}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_runner_that_does_not_answer_for_the_probe_is_asked_first() {
+    // An Android runner older than `X-Smix-Probe` walks the whole screen
+    // for `hollow=@probe`; with the probe's tree back beside it, that look
+    // is not the answer, and the look asks `/probe` as it used to.
+    let server = screen_answering(
+        serde_json::json!({
+            "present": true, "version": "1", "roots": 1, "quietMs": 40,
+            "app": "dev.smix.fixture",
+        }),
+        None,
+    )
+    .await;
+    let client =
+        HttpRunnerClient::with_base(server.uri()).with_target_bundle_id("dev.smix.fixture");
+    let tree = client.get_tree(None).await.expect("tree");
+    assert_eq!(tree.source, TreeSource::Semantics);
+    assert_eq!(keyboards(&tree.root), 1, "the keyboard is not in the tree");
+    assert_eq!(
+        tree_queries(&server).await,
+        vec![
+            "hollow=@probe".to_string(),
+            "hollow=dev.smix.fixture".to_string()
+        ]
+    );
 }
 
 #[tokio::test]
@@ -174,6 +211,6 @@ async fn a_scope_travels_beside_the_hollow_app_rather_than_inside_it() {
         .expect("tree");
     assert_eq!(
         tree_queries(&server).await,
-        vec!["hollow=dev.smix.fixture&include=all-windows".to_string()]
+        vec!["hollow=@probe&include=all-windows".to_string()]
     );
 }
