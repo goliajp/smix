@@ -12,7 +12,7 @@ mod host;
 mod port;
 
 pub use address::{Addressed, TargetError};
-pub use host::{Host, Sources, SystemSources};
+pub use host::{Host, ScopeNames, Sources, SystemSources};
 pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};
 
 #[cfg(test)]

@@ -74,12 +74,13 @@ pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> 
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let host = smix_target::Host::open(&cwd);
-    let ids = |name: &str| host.names(name);
+    let names = host.scope_names([udid]);
+    let ids = |name: &str| names.of(name);
     let me = std::env::var(smix_lease::scope::HOLDER_ENV)
         .ok()
         .filter(|s| !s.is_empty());
     let alive = |p: &smix_lease::ProcIdentity| smix_lease::store::probe(p).identity_matches;
-    match smix_lease::scope::refusal(&dir, &ids(udid), &ids, me.as_deref(), &alive) {
+    match smix_lease::scope::refusal(&dir, &names.targets, &ids, me.as_deref(), &alive) {
         Some(why) => Err(why),
         None => Ok(()),
     }

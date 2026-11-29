@@ -7,7 +7,6 @@
 mod status;
 
 use smix_lease::scope::{Check, DEFAULT_IDLE_SECS, Granted, Request, Scope, ScopeDir};
-use std::collections::BTreeSet;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -291,11 +290,11 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
     let _span = smix_timing::span("scope lease gate");
     let devices = crate::command_devices::devices(cmd);
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
-    let host = crate::host::host();
-    let ids = |d: &str| host.names(d);
-    let targets: BTreeSet<String> = devices.iter().flat_map(|d| ids(d)).collect();
+    let names = crate::host::host().scope_names(devices.iter().map(String::as_str));
+    let ids = |d: &str| names.of(d);
+    let targets = &names.targets;
     let check =
-        smix_lease::scope::check(&ScopeDir::machine()?, &targets, &ids, me.as_deref(), &alive);
+        smix_lease::scope::check(&ScopeDir::machine()?, targets, &ids, me.as_deref(), &alive);
     match check {
         Check::Refused(why) => {
             eprintln!("error: {why}");

@@ -183,22 +183,69 @@ impl<S: Sources> Host<S> {
         (registry::is_udid(&udid) && self.simctl_knows(&udid)).then_some(DeviceKind::Simulator)
     }
 
-    /// Every name `device` is known by: as written, upper-cased (a UDID),
-    /// and through the registry its UDID, device name and — for an
-    /// emulator that is running — the serial it runs as.
-    pub fn names(&self, device: &str) -> BTreeSet<String> {
+    /// The names `device` goes by without asking adb: as written,
+    /// upper-cased (a UDID), and through the registry its UDID — for an
+    /// emulator, the serial it was registered on — and device name.
+    ///
+    /// [`Self::names`] adds the serial a running emulator has now, which
+    /// can differ only for an emulator that took another port; it matters
+    /// only against a name that is itself an emulator serial.
+    pub fn recorded_names(&self, device: &str) -> BTreeSet<String> {
         let mut ids = BTreeSet::from([device.to_string(), device.to_ascii_uppercase()]);
         if let Some(sim) = self.registered(device) {
             ids.insert(sim.udid.clone());
             ids.insert(sim.udid.to_ascii_uppercase());
             ids.insert(sim.device_name.clone());
-            if sim.kind == DeviceKind::Emulator
-                && let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
-                    self.emulator_address(sim)
-            {
-                ids.insert(serial);
-            }
         }
         ids
+    }
+
+    /// Every name `device` is known by: [`Self::recorded_names`], and for
+    /// an emulator that is running, the serial it runs as.
+    pub fn names(&self, device: &str) -> BTreeSet<String> {
+        let mut ids = self.recorded_names(device);
+        if let Some(sim) = self.registered(device)
+            && sim.kind == DeviceKind::Emulator
+            && let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
+                self.emulator_address(sim)
+        {
+            ids.insert(serial);
+        }
+        ids
+    }
+
+    /// The names to match a scope's devices against, for a command that
+    /// acts on `devices`.
+    pub fn scope_names<'d>(&self, devices: impl IntoIterator<Item = &'d str>) -> ScopeNames<'_, S> {
+        let targets: BTreeSet<String> = devices.into_iter().flat_map(|d| self.names(d)).collect();
+        let live = targets.iter().any(|t| registry::is_emulator_serial(t));
+        ScopeNames {
+            host: self,
+            targets,
+            live,
+        }
+    }
+}
+
+/// A command's devices, by every name they go by, and how to name a
+/// scope's devices to compare with them.
+pub struct ScopeNames<'h, S: Sources> {
+    host: &'h Host<S>,
+    /// Every name the command's devices go by.
+    pub targets: BTreeSet<String>,
+    live: bool,
+}
+
+impl<S: Sources> ScopeNames<'_, S> {
+    /// The names a scope's device goes by, as far as matching the targets
+    /// needs: the serial a running emulator has now is asked of adb only
+    /// when a target is an emulator serial, since nothing else could
+    /// equal it.
+    pub fn of(&self, member: &str) -> BTreeSet<String> {
+        if self.live {
+            self.host.names(member)
+        } else {
+            self.host.recorded_names(member)
+        }
     }
 }

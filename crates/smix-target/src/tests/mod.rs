@@ -390,3 +390,25 @@ fn with_no_device_the_ports_registered_devices_decide() {
         "two devices of one platform are not a conflict"
     );
 }
+
+#[test]
+fn a_scope_is_matched_without_adb_unless_a_target_is_an_emulator_serial() {
+    let fake = Fake {
+        live: vec![("emulator-5556", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    // a simulator command against a scope that lists an emulator alias
+    let sim = h.scope_names(["iphone"]);
+    assert!(sim.targets.contains(SIM));
+    assert!(!sim.of("pixel").contains("emulator-5556"));
+    assert_eq!(
+        fake.asked_live.load(Relaxed),
+        0,
+        "adb was asked for a simulator"
+    );
+    // the emulator's serial now is a target: the alias must match it
+    let emu = h.scope_names(["emulator-5556"]);
+    assert!(emu.of("pixel").contains("emulator-5556"));
+    assert_eq!(fake.asked_live.load(Relaxed), 1);
+}
