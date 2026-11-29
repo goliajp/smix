@@ -124,7 +124,7 @@ fn one_line(v: &Vanished) -> String {
          held by pid {} (`{}`, {holder}){}",
         v.last_heartbeat,
         v.holder.pid,
-        v.holder.cmd,
+        smix_lease::store::redacted(&v.holder.cmd),
         if v.booted_by_smix {
             "; smix booted it"
         } else {

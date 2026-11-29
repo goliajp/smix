@@ -222,7 +222,8 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir) {
         if holder_alive && held.lease.holder.pid != mine {
             println!(
                 "  {id}: held by pid {} ({}) — still alive, left alone",
-                held.lease.holder.pid, held.lease.holder.cmd
+                held.lease.holder.pid,
+                smix_lease::store::redacted(&held.lease.holder.cmd)
             );
             continue;
         }
@@ -273,7 +274,8 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
     match smix_capsule::runner::live_foreign_holder_on(&leases, runner_port)? {
         Some(holder) => println!(
             "  runner on port {runner_port} left running: pid {} is driving it ({})",
-            holder.pid, holder.cmd
+            holder.pid,
+            smix_lease::store::redacted(&holder.cmd)
         ),
         None => smix_capsule::runner::down(runner_port)?,
     }
