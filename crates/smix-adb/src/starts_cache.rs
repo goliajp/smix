@@ -88,6 +88,7 @@ mod tests {
 
     #[test]
     fn a_name_with_no_file_behind_it_is_never_known() {
-        assert!(!known_to_start(Path::new("/nonexistent/adb")));
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!known_to_start(&dir.path().join("adb")));
     }
 }
