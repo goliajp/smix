@@ -64,8 +64,8 @@ case "${#UDID}" in
       log "simulator $UDID — already booted, and not ours to shut down"
     else
       log "simulator $UDID — booting through smix"
-      "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || true
       WE_BOOTED=1
+      "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || true
     fi
     ;;
   25)

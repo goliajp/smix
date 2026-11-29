@@ -64,8 +64,8 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
   WE_BOOTED=1
+  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
   SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in

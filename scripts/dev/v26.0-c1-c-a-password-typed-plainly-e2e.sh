@@ -41,8 +41,8 @@ trap cleanup EXIT
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
   SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in

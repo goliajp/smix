@@ -132,8 +132,8 @@ run_ios() {
 
   step "iOS: boot $IOS_ALIAS, install, runner up (no --platform anywhere after)"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
-    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS boot: $(tail -3 "$WORK/ios-boot.log")"
     IOS_WE_BOOTED=1
+    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS boot: $(tail -3 "$WORK/ios-boot.log")"
   fi
   "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 || fail "iOS install: $(tail -3 "$WORK/ios-install.log")"
   SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" \
@@ -156,8 +156,8 @@ run_android() {
 
   step "Android: ensure $AND_ALIAS up, install, runner up"
   if ! adb devices 2>/dev/null | grep -q "^${AND_SERIAL}[[:space:]]*device"; then
-    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
     AND_WE_BOOTED=1
+    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
   fi
   adb -s "$AND_SERIAL" install -r "$AND_APK" >"$WORK/and-install.log" 2>&1 || fail "Android install: $(tail -3 "$WORK/and-install.log")"
   "$SMIX" runner up "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \

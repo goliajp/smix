@@ -31,9 +31,9 @@ WE_BOOTED=0
 if [ -z "$SERIAL" ]; then
   # none of ours running: start this checkout's own by its name
   if ! SERIAL="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh" 2>/dev/null)"; then
+    WE_BOOTED=1
     "$SMIX" sim boot "$E2E_ANDROID" >/dev/null 2>&1 \
       || { printf '[c2-clear] SKIP: no emulator of ours running, and %s does not start\n' "$E2E_ANDROID" >&2; exit 2; }
-    WE_BOOTED=1
     SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
   fi
 fi

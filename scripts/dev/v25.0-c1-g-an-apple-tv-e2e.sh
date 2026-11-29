@@ -87,8 +87,8 @@ fi
 bash "$ROOT/scripts/dev/build-device-fixture.sh" tv "$WORK" >"$WORK/build.log" 2>&1 \
   || fail "the TV fixture did not build: $(tail -3 "$WORK/build.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 "$SMIX" sim install "$UDID" "$WORK/SmixTVFixture.app" >"$WORK/install.log" 2>&1 \
   || fail "install: $(tail -3 "$WORK/install.log")"

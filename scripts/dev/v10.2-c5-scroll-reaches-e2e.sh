@@ -184,8 +184,8 @@ run_android() {
 
   step "Android: $AND_ALIAS ($AND_SERIAL)"
   if ! adb devices 2>/dev/null | grep -q "^${AND_SERIAL}[[:space:]]*device"; then
-    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
     AND_WE_BOOTED=1
+    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
   fi
   "$SMIX" sim install "$AND_SERIAL" "$AND_APK" >"$WORK/and-install.log" 2>&1 \
     || fail "install: $(tail -3 "$WORK/and-install.log")"
@@ -250,8 +250,8 @@ run_ios() {
 
   step "iOS: $IOS_UDID"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
-    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/ios-boot.log")"
     IOS_WE_BOOTED=1
+    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/ios-boot.log")"
   fi
   "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
     || fail "install: $(tail -3 "$WORK/ios-install.log")"

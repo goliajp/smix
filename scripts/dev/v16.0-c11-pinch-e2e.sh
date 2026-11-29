@@ -193,9 +193,9 @@ ios_leg() {
   [ -d "$FIXTURE" ] || fail "no iOS fixture (bash scripts/dev/build-fixture-app.sh)"
   PLATFORM=ios APP="$IOS_APP"
   if [ "$(simulator_state "$DEVICE")" != Booted ]; then
+    WE_BOOTED_IOS=1
     with_deadline 300 "$SMIX" sim boot "$DEVICE" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
     IOS_DEVICE="$DEVICE"
-    WE_BOOTED_IOS=1
   fi
   "$SMIX" sim install "$DEVICE" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
   "$SMIX" runner up "$DEVICE" --bundle "$IOS_APP" --runner-port "$PORT" --runner-project "$PROJECT" \
@@ -212,10 +212,10 @@ android_leg() {
     || fail "the fixture apk on disk is not the one this tree builds"
   PLATFORM=android APP="$ANDROID_APP"
   if ! DEVICE="$("$SMIX" sim resolve "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || [ -z "$DEVICE" ]; then
+    WE_BOOTED_ANDROID=1
     with_deadline 300 "$SMIX" sim boot "$ANDROID_ALIAS" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
     DEVICE="$("$SMIX" sim resolve "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || fail "$ANDROID_ALIAS was booted and does not resolve"
     ANDROID_DEVICE="$DEVICE"
-    WE_BOOTED_ANDROID=1
   fi
   case "$DEVICE" in
     emulator-*) : ;;

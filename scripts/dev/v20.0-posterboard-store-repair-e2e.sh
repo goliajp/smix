@@ -83,9 +83,9 @@ planted="$(count_configs)" broken="$(count_without_id)"
   || fail "the planted store has $broken of $planted configurations without a descriptor identifier"
 log "  $broken of $planted configurations have no descriptor identifier"
 
+WE_BOOTED=1
 log "2. smix sim boot"
 since="$(date '+%Y-%m-%d-%H%M%S')"
-WE_BOOTED=1
 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 grep -q "could not load its store" "$WORK/boot.log" \
   || fail "the boot did not say it rebuilt the store: $(cat "$WORK/boot.log")"

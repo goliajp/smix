@@ -49,8 +49,8 @@ trap cleanup EXIT
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED_ANDROID=1
+  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
   SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in
@@ -155,8 +155,8 @@ pgrep -x Simulator >/dev/null && cannot_judge "Simulator.app is open; its appear
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || fail "fixture build: $(tail -5 "$WORK/fixture.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  "$SMIX" sim boot "$UDID" >"$WORK/iboot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/iboot.log")"
   WE_BOOTED_IOS=1
+  "$SMIX" sim boot "$UDID" >"$WORK/iboot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/iboot.log")"
 fi
 xcrun simctl install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >"$WORK/iinstall.log" 2>&1 \
   || fail "install: $(cat "$WORK/iinstall.log")"

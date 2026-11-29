@@ -71,9 +71,9 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 # which AVD it is; the serial only after — it is the port it took today.
 if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   log "booting $ALIAS"
+  WE_BOOTED=1
   with_deadline 300 "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 \
     || cannot_judge "could not boot $ALIAS: $(tail -3 "$WORK/boot.log" | tr '\n' ' ')"
-  WE_BOOTED=1
   SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) ;; *) cannot_judge "$ALIAS resolved to '$SERIAL', which is not an emulator" ;; esac
@@ -199,8 +199,8 @@ ios_state() {
   simulator_state "$UDID"
 }
 if [ "$(ios_state)" != "Booted" ]; then
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
   IOS_WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
 with_deadline 30 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 \
   || cannot_judge "could not put Settings in front on $UDID"

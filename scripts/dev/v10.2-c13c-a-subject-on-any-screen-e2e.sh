@@ -91,9 +91,9 @@ else
     || cannot_judge "could not boot $ALIAS:
 $booted"
   SERIAL="$(printf '%s\n' "$booted" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
+  WE_BOOTED=1
   [ -n "$SERIAL" ] || cannot_judge "\`smix sim boot $ALIAS\` printed no \`booted:\` line:
 $booted"
-  WE_BOOTED=1
 fi
 case "$SERIAL" in
   emulator-*) : ;;

@@ -141,8 +141,8 @@ if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
   # and only then is the serial read: a serial is the port it happened to
   # take this time.
   log "booting $AND_ALIAS"
-  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   WE_BOOTED=1
+  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
@@ -188,8 +188,8 @@ if ! UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$
 fi
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $IOS_ALIAS"
-  "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
   IOS_WE_BOOTED=1
+  "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \

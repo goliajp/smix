@@ -53,15 +53,15 @@ esac
 "$SMIX" sim resolve "$E2E_ANDROID" >/dev/null 2>&1 && cannot_judge "$E2E_ANDROID is already on; this needs to boot it"
 
 log "1. A boots the simulator; B brings a runner up on it and boots the emulator"
-with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 WE_BOOTED_IOS=1
+with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 "$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 SMIX_OWNER="$B" "$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
+WE_BOOTED_AND=1
 SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
   || fail "boot: $(tail -3 "$WORK/aboot.log")"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
-WE_BOOTED_AND=1
 "$SMIX" --owner "$B" cleanup --dry-run >"$WORK/dry.log" 2>&1 || fail "dry run: $(tail -3 "$WORK/dry.log")"
 grep -q "$UDID: would close runner" "$WORK/dry.log" || fail "1: the dry run does not list B's runner: $(cat "$WORK/dry.log")"
 grep -q "$SERIAL: would close booted" "$WORK/dry.log" || fail "1: the dry run does not list B's emulator: $(cat "$WORK/dry.log")"

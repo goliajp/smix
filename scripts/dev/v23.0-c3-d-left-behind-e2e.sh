@@ -47,13 +47,13 @@ case "$(simulator_name "$UDID")" in sim-smix-*) ;; *) cannot_judge "$UDID is not
   || cannot_judge "another device on this machine is already left behind: $(SMIX_IDLE_DEVICE_SECS=20 "$SMIX" cleanup --orphans --dry-run)"
 
 log "1. A boots the simulator; 25 s later B boots the emulator"
-with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 WE_BOOTED_IOS=1
+with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 sleep 25
+WE_BOOTED_AND=1
 SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
   || fail "boot: $(tail -3 "$WORK/aboot.log")"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
-WE_BOOTED_AND=1
 # an emulator boots for longer than the limit: B touches it once more, as
 # its next command would, so it is fresh when the dry run looks
 SMIX_OWNER="$B" "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/touch.log" 2>&1 \

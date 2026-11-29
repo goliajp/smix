@@ -60,8 +60,8 @@ UDID="$("$SMIX" sim resolve "$TARGET" 2>/dev/null | tail -1)" || true
 [ -n "$UDID" ] || cannot_judge "no simulator registered as $TARGET"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $TARGET"
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $TARGET"
   WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $TARGET"
 fi
 with_deadline 180 "$SMIX" sim install "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "could not install the fixture"
 with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$APPID" --runner-port "$PORT" --force >/dev/null 2>&1 \

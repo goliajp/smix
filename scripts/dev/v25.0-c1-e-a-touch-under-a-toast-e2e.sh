@@ -63,10 +63,10 @@ wait_name() {
 
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
 if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+  WE_BOOTED_AND=1
   with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/aboot.log")"
   SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
-  WE_BOOTED_AND=1
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
 "$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"

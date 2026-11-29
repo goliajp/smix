@@ -48,8 +48,8 @@ case "$(simulator_name "$UDID")" in
   *) cannot_judge "'$E2E_IOS' resolves to $UDID, which is not one of smix's own simulators" ;;
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 "$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 "$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \

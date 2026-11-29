@@ -81,8 +81,8 @@ run_ios() {
   step "iOS: $IOS_UDID"
   [ -d "$IOS_FIXTURE" ] || fail "no iOS fixture at $IOS_FIXTURE (build it first)"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
-    "$SMIX" sim boot "$IOS_UDID" >/dev/null 2>&1 || fail "could not boot $IOS_UDID"
     IOS_WE_BOOTED=1
+    "$SMIX" sim boot "$IOS_UDID" >/dev/null 2>&1 || fail "could not boot $IOS_UDID"
   fi
   "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >/dev/null 2>&1 \
     || fail "could not install the iOS fixture"
@@ -151,8 +151,8 @@ run_android() {
     || fail "the fixture apk on disk is not the one this tree builds"
 
   if ! adb -s "$AND_SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
-    "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || fail "could not boot $AND_ALIAS"
     AND_WE_BOOTED=1
+    "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || fail "could not boot $AND_ALIAS"
     adb -s "$AND_SERIAL" wait-for-device
   fi
   "$SMIX" sim install "$AND_ALIAS" "$AND_APK" >/dev/null 2>&1 \

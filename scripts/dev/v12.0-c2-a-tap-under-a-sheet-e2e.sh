@@ -51,8 +51,8 @@ trap cleanup EXIT
 [ -n "$UDID" ] || cannot_judge "no simulator registered for the first iOS slot"
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $UDID"
   WE_BOOTED=1
+  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $UDID"
 fi
 "$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 \
   || cannot_judge "could not install the fixture: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"

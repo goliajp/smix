@@ -111,8 +111,8 @@ PY
 up_android() {
   # resolving an emulator alias fails while the AVD is not running
   if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
-    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
     AND_BOOTED=1
+    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
     SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
   fi
   case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
@@ -125,8 +125,8 @@ up_android() {
 up_ios() {
   UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
   if [ "$(simulator_state "$UDID")" != Booted ]; then
-    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
     IOS_BOOTED=1
+    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
   fi
   with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
   with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \

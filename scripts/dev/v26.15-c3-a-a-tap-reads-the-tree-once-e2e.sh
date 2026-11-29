@@ -72,8 +72,8 @@ settle_ms() { sed -nE 's/^timing: +[0-9]+ ms +([0-9]+) ms  settle$/\1/p' "$1" | 
 
 log "1. Android, busy main thread: each tap is seen at once, one request, no settle wait"
 if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
-  with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
   WE_BOOTED_AND=1
+  with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
@@ -109,8 +109,8 @@ log "android: five taps, each seen at once, one request each, no settle wait"
 log "2. iOS: a titled UIKit button and a button still sliding in are each pressed once"
 UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
   WE_BOOTED_IOS=1
+  with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
 fi
 with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
 with_deadline 600 "$SMIX" runner up "$UDID" --bundle jp.golia.smix.fixture --runner-port "$IOS_PORT" >"$WORK/iup.log" 2>&1 \

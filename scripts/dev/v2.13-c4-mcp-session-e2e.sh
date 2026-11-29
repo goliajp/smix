@@ -76,8 +76,8 @@ step "build the fixture app and install it"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || { tail -5 "$WORK/fixture.log" >&2; fail "fixture build failed"; }
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
 fi
 xcrun simctl install "$UDID" "$APP" >"$WORK/install.log" 2>&1 \
   || { cat "$WORK/install.log" >&2; fail "install failed"; }
