@@ -46,9 +46,9 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cc"
-version = "1.11.3"
+version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02f0e023adb368345ce0ca6cdfc0f24a06554468d0e8503e14a0841de79bfa69"
+checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -94,9 +94,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.15"
+version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
 name = "futures-core"
@@ -582,7 +582,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smix-error"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "smix-screen",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "smix-lease"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "chrono",
  "libc",
@@ -603,7 +603,7 @@ dependencies = [
 
 [[package]]
 name = "smix-screen"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -611,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "smix-selector"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "regex",
  "serde",
@@ -620,14 +620,14 @@ dependencies = [
 
 [[package]]
 name = "smix-sim-health"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "smix-simctl"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "libc",
  "serde",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "smix-store"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "kevy-embedded",
  "serde",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "smix-timing"
-version = "26.14.0"
+version = "26.15.0"
 
 [[package]]
 name = "socket2"

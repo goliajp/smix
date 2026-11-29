@@ -2740,7 +2740,7 @@ checksum = "e8e2fb0f499abb4d162f2bedad68f5ef91a1682b5a03596ddb67efd37768d100"
 
 [[package]]
 name = "smix-adapter-maestro"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "async-trait",
  "clap",
@@ -2774,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "smix-adb"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2788,7 +2788,7 @@ dependencies = [
 
 [[package]]
 name = "smix-ai-tier"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2799,7 +2799,7 @@ dependencies = [
 
 [[package]]
 name = "smix-annotate"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "ab_glyph",
  "image",
@@ -2810,7 +2810,7 @@ dependencies = [
 
 [[package]]
 name = "smix-authoring-ir"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "serde",
@@ -2821,7 +2821,7 @@ dependencies = [
 
 [[package]]
 name = "smix-authoring-propose"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2835,7 +2835,7 @@ dependencies = [
 
 [[package]]
 name = "smix-capsule"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2855,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "smix-cli"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2895,7 +2895,7 @@ dependencies = [
 
 [[package]]
 name = "smix-contract"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_norway",
@@ -2903,14 +2903,14 @@ dependencies = [
 
 [[package]]
 name = "smix-core"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
 ]
 
 [[package]]
 name = "smix-core-conformance"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -2920,7 +2920,7 @@ dependencies = [
 
 [[package]]
 name = "smix-driver"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "async-trait",
  "criterion",
@@ -2943,7 +2943,7 @@ dependencies = [
 
 [[package]]
 name = "smix-error"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "dhat",
@@ -2955,7 +2955,7 @@ dependencies = [
 
 [[package]]
 name = "smix-ffi"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2973,7 +2973,7 @@ dependencies = [
 
 [[package]]
 name = "smix-fixture"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2983,7 +2983,7 @@ dependencies = [
 
 [[package]]
 name = "smix-host-coord-resolver"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -2996,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "smix-input"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "serde",
@@ -3005,7 +3005,7 @@ dependencies = [
 
 [[package]]
 name = "smix-lease"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "chrono",
  "libc",
@@ -3018,7 +3018,7 @@ dependencies = [
 
 [[package]]
 name = "smix-mcp"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "base64 0.23.1",
  "criterion",
@@ -3039,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "smix-metro-log"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "futures-util",
  "regex",
@@ -3052,7 +3052,7 @@ dependencies = [
 
 [[package]]
 name = "smix-migrate"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "serde",
  "serde_norway",
@@ -3062,7 +3062,7 @@ dependencies = [
 
 [[package]]
 name = "smix-node"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "napi",
  "napi-build",
@@ -3078,7 +3078,7 @@ dependencies = [
 
 [[package]]
 name = "smix-recorder"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "serde",
@@ -3096,7 +3096,7 @@ dependencies = [
 
 [[package]]
 name = "smix-runner-client"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "reqwest",
@@ -3119,7 +3119,7 @@ dependencies = [
 
 [[package]]
 name = "smix-runner-sources"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "flate2",
  "tar",
@@ -3129,7 +3129,7 @@ dependencies = [
 
 [[package]]
 name = "smix-runner-wire"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "serde",
@@ -3141,7 +3141,7 @@ dependencies = [
 
 [[package]]
 name = "smix-screen"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "dhat",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "smix-sdk"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3180,7 +3180,7 @@ dependencies = [
 
 [[package]]
 name = "smix-selector"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "dhat",
@@ -3193,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "smix-selector-resolver"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "dhat",
@@ -3204,7 +3204,7 @@ dependencies = [
 
 [[package]]
 name = "smix-server"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3229,14 +3229,14 @@ dependencies = [
 
 [[package]]
 name = "smix-sim-health"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "smix-simctl"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "criterion",
  "libc",
@@ -3254,7 +3254,7 @@ dependencies = [
 
 [[package]]
 name = "smix-store"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "kevy-embedded",
  "serde",
@@ -3266,18 +3266,18 @@ dependencies = [
 
 [[package]]
 name = "smix-timing"
-version = "26.14.0"
+version = "26.15.0"
 
 [[package]]
 name = "smix-usbmux"
-version = "26.14.0"
+version = "26.15.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "smix-verbs"
-version = "26.14.0"
+version = "26.15.0"
 
 [[package]]
 name = "socket2"

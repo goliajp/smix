@@ -2,6 +2,37 @@
 
 All notable changes to the `smix` workspace are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) at the wire, ABI, and CLI surface.
 
+## [26.15.0] — 2026-11-29
+
+### Added
+
+- **`SMIX_TIMING=1` says where a command's time went.** Any smix command
+  prints, on stderr, one line per timed span — device resolution, ledger
+  and registry reads, each host tool it ran, each request to the runner,
+  and the phases of each step — then the total and the part no span
+  covered. Unset, nothing is recorded.
+
+### Changed
+
+- **Commands no longer run `ps` or `footprint` to learn about a process.**
+  Start time, state, command line, parent and memory are read from the
+  kernel in-process (libproc on macOS, `/proc` on Linux). `smix status`
+  went from 1.6 s to 0.2 s on a Mac running one simulator; the memory it
+  reports is the same physical footprint as before.
+- **A ledger's process start time no longer depends on the locale.** It
+  was `ps -o lstart=` in whatever locale the command ran under, so a
+  command under `ja_JP` and one under `en_US` disagreed about whether the
+  same holder was alive. It is now always the C-locale spelling, which
+  is what ledgers written under English locales already hold.
+- **A scope check no longer queues behind the scope's holders.** A device
+  command on a device no scope covers reads the scope files without
+  taking their lock, and the names a scope's devices go by are looked up
+  once per command (the registry once, adb's running emulators once)
+  instead of once per device per scope.
+- **One command, one look at simctl's device list.** The ledger check that
+  runs before device commands and the command's own listing share it.
+- **Finding out whether adb starts no longer waits 50 ms.**
+
 ## [26.14.0] — 2026-11-26
 
 ### Added

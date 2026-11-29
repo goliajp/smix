@@ -18,7 +18,7 @@ workspace = true
 
 [dependencies]
 libc.workspace = true
-smix-timing = { path = "../smix-timing", version = "26.14.0" }
+smix-timing = { path = "../smix-timing", version = "26.15.0" }
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
