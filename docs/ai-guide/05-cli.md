@@ -237,11 +237,14 @@ smix lease status --scope qa --host build-mac
   there, against the `SMIX_LEASE_HOLDER` sent along. `SMIX_*` settings are
   sent, except those naming a path here (`SMIX_MACHINE_DIR`,
   `SMIX_SIMS_JSON`, …) and `SMIX_HOST` itself.
-- **bench-lock.** On a machine with `/usr/local/bin/bench-lock` the command
-  runs under `bench-lock heavy`, so a benchmark there is not run over. A
-  `sim boot` that goes ahead also leaves a `bench-lock heavy` holder there
-  for as long as the device stays up (`smix keeps <device> up` in
-  `bench-lock status`); it looks every 30 s and ends when the device is no
+- **bench-lock.** On a machine with `/usr/local/bin/bench-lock`, a command
+  that drives a device runs under `bench-lock heavy`, so a benchmark there
+  is not run over. A command that drives none, or only waits (`lease
+  acquire --wait`), holds no lock: waiting inside one would hold up a
+  queued benchmark and everything behind it. A `sim boot` is not locked
+  while it waits for room; once the device is up, a `bench-lock heavy`
+  holder stays there for as long as it runs (`smix keeps <device> up` in
+  `bench-lock status`), looking every 30 s and ending when the device is no
   longer running, whoever shut it down.
 - **Stopping.** Stopping the command here (Ctrl-C, SIGTERM) stops it there.
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,

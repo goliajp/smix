@@ -32,9 +32,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   files the command reads are sent there first, files it writes come back
   to the paths given, its output names those paths, and the scope check,
   registry and device ledger are that machine's. Where the machine has
-  `bench-lock`, the command runs under `bench-lock heavy`, and a device
-  booted with `--host` keeps a `bench-lock heavy` holder there until it is
-  shut down. Stopping the command here stops it there. The MCP server
+  `bench-lock`, a command that drives a device runs under
+  `bench-lock heavy`; one that drives none or only waits (`lease acquire
+  --wait`, the room a `sim boot --wait` waits for) holds no lock while it
+  waits, and a device booted with `--host` holds `bench-lock heavy` from
+  the moment it is up until it is shut down. Stopping the command here stops it there. The MCP server
   runs on another machine as `ssh <machine> smix-mcp`.
 
 ### Changed
