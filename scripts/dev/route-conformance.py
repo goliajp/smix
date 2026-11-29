@@ -61,6 +61,10 @@ EXCLUDED_AREAS = [
         "check names; filesystem paths, not routes",
     ),
     (
+        "crates/smix-lease/src/procinfo.rs",
+        "reads the Linux process table under /proc — filesystem paths, not routes",
+    ),
+    (
         "crates/smix-selector/tests/it/perf_contract.rs",
         "names directories in this repo",
     ),

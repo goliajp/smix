@@ -71,14 +71,14 @@ mod tests {
 
     fn rows() -> Vec<ProcRow> {
         [
-            (1, 0, "/sbin/launchd"),
+            (1, 0, "launchd"),
             (100, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/AAAA-1/data/var/run/launchd_bootstrap.plist"),
-            (101, 100, "/runtime/SpringBoard"),
-            (102, 101, "/runtime/child"),
+            (101, 100, "SpringBoard"),
+            (102, 101, "child"),
             (200, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/BBBB-2/data/var/run/launchd_bootstrap.plist"),
-            (201, 200, "/runtime/SpringBoard"),
-            (300, 1, "/sdk/qemu-system-aarch64-headless -avd phone -port 5554 -no-window"),
-            (301, 1, "/sdk/qemu-system-aarch64-headless -avd tab -port 5584 -no-window"),
+            (201, 200, "SpringBoard"),
+            (300, 1, "qemu-system-aarch64-headless -avd phone -port 5554 -no-window"),
+            (301, 1, "qemu-system-aarch64-headless -avd tab -port 5584 -no-window"),
         ]
         .into_iter()
         .map(|(pid, ppid, cmd)| ProcRow { pid, ppid, cmd: cmd.to_owned() })

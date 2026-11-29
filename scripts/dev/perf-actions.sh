@@ -22,6 +22,7 @@ source "$ROOT/scripts/lib/e2e-binary.sh"
 source "$ROOT/scripts/lib/gate-port.sh"
 source "$ROOT/scripts/lib/deadline.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
+source "$ROOT/scripts/lib/judged-run.sh"
 
 REPS=5 PLATFORM=both OUT=""
 while [ $# -gt 0 ]; do
@@ -108,8 +109,8 @@ PY
 }
 
 up_android() {
-  if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ] \
-     || ! "$SMIX" sim list --json 2>/dev/null | grep -q "\"$SERIAL\""; then
+  # resolving an emulator alias fails while the AVD is not running
+  if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
     with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
     AND_BOOTED=1
     SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
@@ -138,12 +139,13 @@ run_platform() {
   local tag="$1" dev="$2" port="$3" app="$4" submit="$5" input="$6" plat
   plat=ios; [ "$tag" = android ] && plat=android
   printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: %s\n' "$app" "$submit" > "$WORK/$tag-launch.yaml"
-  SMIX_RUNNER_PORT="$port" with_deadline 180 "$SMIX" run --device "$dev" "$WORK/$tag-launch.yaml" >/dev/null 2>&1 \
+  SMIX_RUNNER_PORT="$port" with_deadline 180 "$SMIX_RUN" --device "$dev" "$WORK/$tag-launch.yaml" >/dev/null 2>&1 \
     || fail "$tag launch flow"
   printf 'appId: %s\n---\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n' \
     "$app" "$submit" "$submit" "$input" "$submit" "$submit" > "$WORK/$tag-five.yaml"
   measure "$tag.tap" "$SMIX" tap --device "$dev" --port "$port" --platform "$plat" "id:$submit"
   measure "$tag.tree" "$SMIX" tree --device "$dev" --port "$port" --platform "$plat" --json
+  # raw run: the binary itself is what is timed, and a wrapper would sit inside the wall time; measure fails on any non-zero exit
   measure "$tag.flow5" env SMIX_RUNNER_PORT="$port" "$SMIX" run --device "$dev" "$WORK/$tag-five.yaml"
 }
 
