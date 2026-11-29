@@ -449,6 +449,46 @@ xcrun devicectl device simulate location clear --device <UDID>
 what smix checks is `devicectl`'s own account of what it set against what was
 sent; a disagreement is an error, not a success.
 
+### A device's user settings (`smix sim settings`)
+
+Tests that check an app still works under any user setting change them on
+a running simulator or emulator, read them back, and fail on a mismatch:
+
+```bash
+smix sim settings qa-iphone                              # every setting, as read
+smix sim settings qa-iphone language=en region=US        # change, then read all back
+smix sim settings qa-pixel window-animation-scale=0 display-size=560 rtl=on
+smix sim settings qa-iphone language=ja --app com.example.app --relaunch
+smix sim settings qa-iphone --json                       # record the state with a result
+smix sim settings --list                                 # every setting, per platform
+smix sim settings --default language=en region=US        # what every boot here applies
+```
+
+- **Settings**: screen-reader, switch-control, reduce-motion,
+  reduce-transparency (iOS), bold-text, increase-contrast, text-size (iOS:
+  the `simctl ui content_size` names; Android: a font scale 0.85–2.0), the
+  three Android animator scales each on its own, display-size (Android
+  density, or `default`), appearance (dark / light; Android also `auto`, the
+  schedule), language, region, hour-cycle (12 / 24 / auto), first-weekday
+  and units (iOS), time-zone (Android), rtl (Android's forced
+  right-to-left). A setting a platform has no counterpart for is refused
+  with why: a simulator has no Display Zoom, keeps the Mac's time zone, and
+  has no device-wide right-to-left switch (use an RTL language).
+- **Read back**: after a change every setting is read again; one that does
+  not read as asked fails the command, naming it. On Android each change
+  reaches running apps at once. On iOS an app reads its language and region
+  when it starts: `--app <id> --relaunch` stops and launches it again.
+- **`--app <id>`** also says what that app sees: a language it set for
+  itself (iOS per-app language, Android per-app locales) overrides the
+  device's, and when it differs from a language asked for, the command fails.
+- **Defaults**: a simulator takes its first language from the Mac it runs
+  on. `--default name=value …` keeps settings for this machine that every
+  `smix sim boot` applies and says it did; `SMIX_DEFAULT_LOCALE=en-US` does
+  the same for language and region in one command, and a device registered
+  with its own locale keeps that. With none, a boot says the language and
+  region the device came up with.
+- Physical devices are refused: their settings are their owner's.
+
 ### Arranging a device, and asking what it is doing
 
 A run needs the screen on, the screen to stay on, permissions in a known

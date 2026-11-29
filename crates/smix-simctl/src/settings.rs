@@ -96,7 +96,107 @@ pub fn regional_of(out: &str) -> Regional {
     }
 }
 
+/// Every setting a simulator keeps in its preferences, read with four
+/// `defaults read`s one after another: `simctl` calls made at once wait on
+/// each other in CoreSimulator (2–4 s each, where one alone takes ~75 ms),
+/// and a simulator's launchd spawns no shell to read them in one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    /// Language, region, hour cycle, first weekday, units.
+    pub regional: Regional,
+    /// Each accessibility switch as `com.apple.Accessibility` holds it.
+    pub accessibility: Vec<(crate::accessibility::Switch, bool)>,
+    /// The text size, as `simctl ui content_size` names it.
+    pub text_size: String,
+    /// `light` or `dark`.
+    pub appearance: String,
+}
+
+/// What separates the four reads' outputs when they are read as one.
+const PART: &str = "--smix-part--";
+
+/// The four reads, each a `defaults` argument list.
+const READS: [&[&str]; 4] = [
+    &["read", "-g"],
+    &["read", "com.apple.Accessibility"],
+    &[
+        "read",
+        "com.apple.UIKit",
+        "UIPreferredContentSizeCategoryName",
+    ],
+    &[
+        "read",
+        "com.apple.uikitservices.userInterfaceStyleMode",
+        "UserInterfaceStyleMode",
+    ],
+];
+
+/// `UICTContentSizeCategoryL` as `simctl ui content_size` names it (`large`).
+fn text_size_of(category: &str) -> Option<&'static str> {
+    let short = category.trim().strip_prefix("UICTContentSizeCategory")?;
+    let (accessible, size) = match short.strip_prefix("Accessibility") {
+        Some(s) => (true, s),
+        None => (false, short),
+    };
+    let name = match (accessible, size) {
+        (false, "XS") => "extra-small",
+        (false, "S") => "small",
+        (false, "M") => "medium",
+        (false, "L") => "large",
+        (false, "XL") => "extra-large",
+        (false, "XXL") => "extra-extra-large",
+        (false, "XXXL") => "extra-extra-extra-large",
+        (true, "M") => "accessibility-medium",
+        (true, "L") => "accessibility-large",
+        (true, "XL") => "accessibility-extra-large",
+        (true, "XXL") => "accessibility-extra-extra-large",
+        (true, "XXXL") => "accessibility-extra-extra-extra-large",
+        _ => return None,
+    };
+    Some(name)
+}
+
+/// The four reads' output, part by part. A part that is missing or reads
+/// as an error is the device's default: large text, light, every switch off.
+#[must_use]
+pub fn snapshot_of(out: &str) -> Snapshot {
+    let parts: Vec<&str> = out.split(PART).collect();
+    let part = |i: usize| parts.get(i).copied().unwrap_or("").trim();
+    let prefs = crate::accessibility::parse_domain(part(1));
+    let accessibility = crate::accessibility::ALL_SWITCHES
+        .iter()
+        .map(|s| {
+            let key = s.key().unwrap_or("DarkenSystemColors");
+            (*s, prefs.get(key).copied().unwrap_or(false))
+        })
+        .collect();
+    Snapshot {
+        regional: regional_of(part(0)),
+        accessibility,
+        text_size: text_size_of(part(2)).unwrap_or("large").to_owned(),
+        appearance: if part(3) == "2" { "dark" } else { "light" }.to_owned(),
+    }
+}
+
 impl SimctlClient {
+    /// Every setting on `udid` kept in its preferences.
+    ///
+    /// # Errors
+    ///
+    /// What stopped `simctl spawn`.
+    pub async fn settings_snapshot(&self, udid: &str) -> Result<Snapshot, DeviceControlError> {
+        let mut parts = Vec::with_capacity(READS.len());
+        for args in READS {
+            // a domain or key never written is the default it stands for
+            parts.push(match self.spawn_defaults(udid, args).await {
+                Ok(out) => out,
+                Err(DeviceControlError::NonZeroExit { .. }) => String::new(),
+                Err(e) => return Err(e),
+            });
+        }
+        Ok(snapshot_of(&parts.join(PART)))
+    }
+
     /// The regional settings on `udid`.
     ///
     /// # Errors
@@ -293,6 +393,43 @@ mod tests {
         assert_eq!(r.hour_cycle, Some(24));
         assert_eq!(r.first_weekday, Some(2));
         assert_eq!(r.metric, Some(false));
+    }
+
+    #[test]
+    fn one_spawn_s_parts_give_every_setting() {
+        let out = "{\n    AppleLocale = \"ja_JP\";\n}\n--smix-part--\n\
+                   {\n    ReduceMotionEnabled = 1;\n    DarkenSystemColors = 1;\n}\n\
+                   --smix-part--\nUICTContentSizeCategoryAccessibilityL\n--smix-part--\n2\n";
+        let s = snapshot_of(out);
+        assert_eq!(s.regional.locale.as_deref(), Some("ja_JP"));
+        assert_eq!(s.text_size, "accessibility-large");
+        assert_eq!(s.appearance, "dark");
+        let on = |w| {
+            s.accessibility
+                .iter()
+                .find(|(x, _)| *x == w)
+                .map(|(_, on)| *on)
+        };
+        assert_eq!(on(crate::accessibility::Switch::ReduceMotion), Some(true));
+        assert_eq!(
+            on(crate::accessibility::Switch::IncreaseContrast),
+            Some(true)
+        );
+        assert_eq!(on(crate::accessibility::Switch::BoldText), Some(false));
+    }
+
+    #[test]
+    fn a_device_never_changed_reads_as_ios_defaults() {
+        let s = snapshot_of(
+            "Domain does not exist\n--smix-part--\nDomain com.apple.Accessibility does not exist\n--smix-part--\nThe domain/default pair does not exist\n--smix-part--\n",
+        );
+        assert_eq!(s.text_size, "large");
+        assert_eq!(s.appearance, "light");
+        assert!(s.accessibility.iter().all(|(_, on)| !on));
+        assert_eq!(
+            text_size_of("UICTContentSizeCategoryXXXL"),
+            Some("extra-extra-extra-large")
+        );
     }
 
     #[test]

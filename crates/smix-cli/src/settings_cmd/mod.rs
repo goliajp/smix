@@ -99,6 +99,9 @@ pub(crate) async fn apply(
     asked: &[(Key, Value)],
 ) -> Result<(BTreeMap<Key, Value>, Vec<String>), String> {
     let now = read(simctl, platform, id).await?;
+    if asked.is_empty() {
+        return Ok((now, Vec::new()));
+    }
     match platform {
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,

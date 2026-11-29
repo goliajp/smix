@@ -25,27 +25,21 @@ pub(crate) async fn read(
     simctl: &SimctlClient,
     udid: &str,
 ) -> Result<BTreeMap<Key, Value>, String> {
-    let e = |e: smix_simctl::DeviceControlError| e.to_string();
-    let (a11y, regional, appearance) = tokio::join!(
-        simctl.accessibility(udid),
-        simctl.regional(udid),
-        simctl.appearance(udid),
-    );
-    let (a11y, regional, appearance) = (
-        a11y.map_err(e)?,
-        regional.map_err(e)?,
-        appearance.map_err(e)?,
-    );
+    let snap = simctl
+        .settings_snapshot(udid)
+        .await
+        .map_err(|e| e.to_string())?;
+    let regional = snap.regional;
     let mut m = BTreeMap::new();
     for k in Key::ALL {
         if let Some(sw) = switch(k)
-            && let Some((_, on)) = a11y.switches.iter().find(|(s, _)| *s == sw)
+            && let Some((_, on)) = snap.accessibility.iter().find(|(s, _)| *s == sw)
         {
             m.insert(k, Value::Bool(*on));
         }
     }
-    m.insert(Key::TextSize, Value::Text(a11y.text_size));
-    m.insert(Key::Appearance, Value::Text(appearance));
+    m.insert(Key::TextSize, Value::Text(snap.text_size));
+    m.insert(Key::Appearance, Value::Text(snap.appearance));
     if let Some(lang) = regional.language.as_deref().and_then(language) {
         m.insert(Key::Language, lang);
     }
