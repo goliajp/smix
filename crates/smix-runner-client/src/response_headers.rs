@@ -36,6 +36,15 @@ pub(crate) fn sim_health(headers: &reqwest::header::HeaderMap) -> Option<u8> {
     }
 }
 
+/// Whether the runner says it checks an aimed-at element's frame before
+/// a touch (`X-Smix-Aim: frame`).
+pub(crate) fn aim_checks_frame(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get("X-Smix-Aim")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|w| w.trim() == "frame"))
+}
+
 /// `name=ms` pairs, a pair that does not parse left out.
 fn parse(stages: &str) -> impl Iterator<Item = (&str, u64)> {
     stages
@@ -57,6 +66,21 @@ mod tests {
         assert_eq!(states, [Some(0), Some(1), Some(2), Some(3)]);
         assert_eq!(with("sparkling"), None);
         assert_eq!(super::sim_health(&reqwest::header::HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn a_runner_says_it_checks_the_aimed_frame_and_an_older_one_says_nothing() {
+        let with = |v: Option<&str>| {
+            let mut h = reqwest::header::HeaderMap::new();
+            if let Some(v) = v {
+                h.insert("X-Smix-Aim", v.parse().unwrap());
+            }
+            super::aim_checks_frame(&h)
+        };
+        assert!(with(Some("frame")));
+        assert!(with(Some("point, frame")));
+        assert!(!with(Some("point")));
+        assert!(!with(None));
     }
 
     #[test]

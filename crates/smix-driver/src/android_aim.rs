@@ -128,6 +128,11 @@ pub(super) async fn resolve_aimed(
                 // wait as iOS). The tree is in pixels.
                 let ppp = crate::Driver::pixels_per_point(driver).await?;
                 crate::phases::mark("find", began);
+                let wait = crate::settle::with_runner_check(
+                    driver.settle(),
+                    &first,
+                    driver.runner().aim_checks_frame(),
+                );
                 let (nx, ny, aimed) = crate::phases::time(
                     "settle",
                     crate::settle::until_settled(
@@ -139,7 +144,7 @@ pub(super) async fn resolve_aimed(
                         },
                         ppp,
                         crate::settle::POLL,
-                        driver.settle(),
+                        wait,
                     ),
                 )
                 .await?;

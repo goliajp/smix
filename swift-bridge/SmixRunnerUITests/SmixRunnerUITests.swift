@@ -2386,7 +2386,7 @@ final class SmixRunnerUITests: XCTestCase {
           tapLayout = smixLayout(of: app)
           return px.isFinite && py.isFinite
         } }
-        guard setupOk == true else { return (ok: false, chain: [], press: nil, gone: nil) }
+        guard setupOk == true else { return (ok: false, chain: [], press: nil, refused: nil) }
 
         let delivery = smixDelivery(
           of: CGPoint(x: px, y: py), layout: tapLayout)
@@ -2403,7 +2403,7 @@ final class SmixRunnerUITests: XCTestCase {
           guard let record = SmixEventRecord(orientation: delivery.orientation, displayID: delivery.displayID) else {
             FileHandle.standardError.write(
               Data("smix-runner: tap-at-norm-coord: XCSynthesizedEventRecord unavailable\n".utf8))
-            return (ok: false, chain: [], press: nil, gone: nil)
+            return (ok: false, chain: [], press: nil, refused: nil)
           }
           let added = doubleTap
             ? record.addPointerDoubleTap(
@@ -2412,7 +2412,7 @@ final class SmixRunnerUITests: XCTestCase {
           guard added else {
             FileHandle.standardError.write(
               Data("smix-runner: tap-at-norm-coord: XCPointerEventPath unavailable\n".utf8))
-            return (ok: false, chain: [], press: nil, gone: nil)
+            return (ok: false, chain: [], press: nil, refused: nil)
           }
           records.append(record)
         }
@@ -2452,7 +2452,11 @@ final class SmixRunnerUITests: XCTestCase {
         // Gone from the point already: no touch, so nothing under it is
         // pressed in its place.
         if let aimedAt, let saw = AimCheck.gone(target: aimedAt, chain: chain, readable: readable) {
-          return (ok: false, chain: chain, press: nil, gone: saw)
+          return (ok: false, chain: chain, press: nil, refused: .gone(saw))
+        }
+        // The second of the two readings that must agree before a touch.
+        if let aimedAt, let saw = AimCheck.moved(target: aimedAt, chain: chain, readable: readable) {
+          return (ok: false, chain: chain, press: nil, refused: .moved(saw))
         }
         #if os(tvOS)
           // A television takes no touch: the point names the element under
@@ -2461,9 +2465,9 @@ final class SmixRunnerUITests: XCTestCase {
             SmixRemote.activate(
               at: CGVector(dx: nx, dy: ny), in: app, times: times, hold: Double(holdMs) / 1000)
           } == true
-          return (ok: activated, chain: chain, press: nil, gone: nil)
+          return (ok: activated, chain: chain, press: nil, refused: nil)
         #elseif !os(iOS)
-          return (ok: smixHeadsetTap(app, nx: nx, ny: ny, times: times, holdMs: holdMs, aimedAt: aimedAt, chain: chain), chain: chain, press: nil, gone: nil)
+          return (ok: smixHeadsetTap(app, nx: nx, ny: ny, times: times, holdMs: holdMs, aimedAt: aimedAt, chain: chain), chain: chain, press: nil, refused: nil)
         #endif
         // Timed around the synthesise alone: this process authors the
         // timeline, so the call's span and the hold bound when a single
@@ -2482,7 +2486,7 @@ final class SmixRunnerUITests: XCTestCase {
         } catch {
           FileHandle.standardError.write(
             Data("smix-runner: tap-at-norm-coord: synthesize error: \(error)\n".utf8))
-          return (ok: false, chain: [], press: nil, gone: nil)
+          return (ok: false, chain: [], press: nil, refused: nil)
         }
         let callEndMs = Date().timeIntervalSince1970 * 1000.0
         let press = times == 1
@@ -2490,7 +2494,7 @@ final class SmixRunnerUITests: XCTestCase {
             callStartMs: callStartMs, callEndMs: callEndMs,
             holdMs: UInt32(max(0, holdMs)), handlerEntryMs: entryMs)
           : nil
-        return (ok: true, chain: chain, press: press, gone: nil)
+        return (ok: true, chain: chain, press: press, refused: nil)
       },
       // POST /tap-by-id handler. XCUIElement.tap() via the XCTest
       // gesture-recognizer chain for SwiftUI .sheet / .alert /

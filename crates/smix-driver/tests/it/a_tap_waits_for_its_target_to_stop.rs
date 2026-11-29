@@ -12,7 +12,9 @@
 //! this exists to prevent.
 
 use smix_driver::HitElement;
-use smix_driver::settle::{Aim, Reading, Settle, frames_agree, until_aim_settles, until_settled};
+use smix_driver::settle::{
+    Aim, Reading, Settle, frames_agree, until_aim_settles, until_settled, with_runner_check,
+};
 use smix_error::{ExpectationFailure, FailureCode, FailureInit};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -252,5 +254,25 @@ fn the_default_is_two_readings_in_three_seconds() {
     assert_eq!(
         Settle::default(),
         Settle::new(Duration::from_millis(3000), 2)
+    );
+}
+
+/// A runner that checks the frame it is sent the moment before touching is
+/// the last of the readings that must agree, so the host takes one fewer —
+/// never none, and never for a bare point, which carries no frame to check.
+#[test]
+fn a_runner_that_checks_the_frame_stands_in_for_one_reading() {
+    let at_point: Aim = (0.5, 0.5, None);
+    let two = Settle::default();
+    assert_eq!(with_runner_check(two, &aim(100.0), true).readings, 1);
+    assert_eq!(with_runner_check(two, &aim(100.0), false).readings, 2);
+    assert_eq!(with_runner_check(two, &at_point, true).readings, 2);
+    assert_eq!(
+        with_runner_check(Settle::new(LIMIT, 4), &aim(100.0), true).readings,
+        3
+    );
+    assert_eq!(
+        with_runner_check(Settle::new(LIMIT, 1), &aim(100.0), true).readings,
+        1
     );
 }

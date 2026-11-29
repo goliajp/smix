@@ -554,7 +554,8 @@ public actor SmixRunnerServer {
       _ nx: Double, _ ny: Double, _ times: Int, _ intervalMs: Int, _ holdMs: Int,
       _ doubleTap: Bool, _ aimedAt: TapAtCoordRoute.AimTarget?
     ) async -> (
-      ok: Bool, chain: [HitChainEntry], press: TapAtCoordRoute.PressTimings?, gone: String?
+      ok: Bool, chain: [HitChainEntry], press: TapAtCoordRoute.PressTimings?,
+      refused: TapAtCoordRoute.Refusal?
     )
 
   /// POST /tap-by-id handler. Resolves an element by accessibility
@@ -1080,6 +1081,7 @@ public actor SmixRunnerServer {
     // wrapping context; a nil publisher means the runner opted out and
     // no header is emitted.
     if let timed = stages.value { raw = await withHeader(raw, name: RouteStages.header, value: timed) }
+    raw = await withHeader(raw, name: RouteStages.aimHeader, value: "frame")
     if let publisher = Self.currentSimHealth {
       let state = await publisher.snapshot()
       return await withHeader(raw, name: "X-Sim-Health", value: state.rawValue)
@@ -2003,7 +2005,11 @@ public actor SmixRunnerServer {
         ) {
           let outcome = await tapAtCoordHandler(
             req.nx, req.ny, req.times, req.intervalMs, req.holdMs, req.doubleTap, req.aimedAt)
-          if let saw = outcome.gone { return TapAtCoordRoute.targetGone(saw: saw) }
+          switch outcome.refused {
+          case .gone(let saw)?: return TapAtCoordRoute.targetGone(saw: saw)
+          case .moved(let saw)?: return TapAtCoordRoute.targetMoved(saw: saw)
+          case nil: break
+          }
           return TapAtCoordRoute.success(
             ok: outcome.ok, chain: outcome.chain, press: outcome.press)
         }

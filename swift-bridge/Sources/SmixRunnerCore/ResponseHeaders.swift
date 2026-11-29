@@ -10,6 +10,11 @@ public final class RouteStages: @unchecked Sendable {
   /// The header the stages go out in.
   public static let header = "X-Smix-Stages"
 
+  /// Said on every response: a touch aimed at an element is refused when
+  /// the element is not where the host saw it, so a host may let that check
+  /// stand in for a second reading of the tree.
+  public static let aimHeader = "X-Smix-Aim"
+
   /// The request being served's recorder; nil outside one.
   @TaskLocal public static var current: RouteStages? = nil
 

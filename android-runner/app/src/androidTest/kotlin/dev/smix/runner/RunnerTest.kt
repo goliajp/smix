@@ -422,6 +422,9 @@ class SmixHttpServer(
                 RouteLog.current.get(),
             ),
         )
+        // a host that sees this sends the frame it aimed at and lets the
+        // check before the touch stand in for a second reading
+        response.addHeader(RouteLog.AIM_HEADER, "frame")
         // the same stages, for the host's SMIX_TIMING
         RouteLog.current.get()?.stagesText()?.takeIf { it.isNotEmpty() }?.let {
             response.addHeader(RouteLog.STAGES_HEADER, it)
@@ -697,7 +700,9 @@ class SmixHttpServer(
         val py = RunnerWire.normToPixel(req.ny, h)
         // Before the touch: a confirm that lands takes its dialog away; a covered target is touched where it shows.
         val placed = clock.timed("aim") {
-            AimCheck.place(AimCheck.decode(payload), px, py, w, h) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
+            // one device-independent point, the host's slack between two readings
+            val slack = maxOf(1, kotlin.math.round(instrumentation.targetContext.resources.displayMetrics.density).toInt())
+            AimCheck.place(AimCheck.decode(payload), px, py, w, h, slack) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
         }
         if (placed is AimCheck.Placement.Refuse) return newFixedLengthResponse(Response.Status.CONFLICT, "application/json", placed.body)
         val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }

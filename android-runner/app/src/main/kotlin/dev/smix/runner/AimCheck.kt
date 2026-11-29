@@ -62,6 +62,27 @@ object AimCheck {
         return read.chain.take(3).joinToString(" < ") { describe(it) }.ifEmpty { "nothing" }
     }
 
+    /// Where `target` is now, when the reading finds it somewhere other than
+    /// where the host saw it — an edge more than `slack` pixels off — or
+    /// null when it is where it was, is not there (see [gone]), or the
+    /// reading cannot say.
+    ///
+    /// This is the second of the two readings that must agree before a
+    /// touch, taken as close to the touch as it can be: the host aims from
+    /// one reading of the tree and sends what it saw.
+    fun moved(target: Target, reading: HitChain.Reading, slack: Int): HitChain.Box? {
+        val read = reading as? HitChain.Reading.Read ?: return null
+        if (read.uncertain != null) return null
+        // a control and the text inside it can carry one name at one point:
+        // the target has moved only when no element of its name is where the
+        // host saw it
+        val named = (read.chain + read.under).filter { same(target, it) }.map { it.bounds }
+        val a = target.frame
+        val off = { p: Int, q: Int -> kotlin.math.abs(p - q) > slack }
+        val still = { b: HitChain.Box -> !(off(a.left, b.left) || off(a.top, b.top) || off(a.right, b.right) || off(a.bottom, b.bottom)) }
+        return named.firstOrNull()?.takeIf { named.none(still) }
+    }
+
     /// Whether a touch read as `reading` reaches `target`.
     fun reaches(target: Target, reading: HitChain.Reading): Boolean {
         val read = reading as? HitChain.Reading.Read ?: return false
@@ -105,11 +126,13 @@ object AimCheck {
         py: Int,
         w: Int,
         h: Int,
+        slack: Int,
         read: (Int, Int) -> HitChain.Reading,
     ): Placement {
         val here = read(px, py)
         if (target == null) return Placement.Touch(px, py, here)
         gone(target, here)?.let { return Placement.Refuse(goneBody(it, target)) }
+        moved(target, here, slack)?.let { return Placement.Refuse(movedBody(it, target)) }
         val cover = covered(target, here) ?: return Placement.Touch(px, py, here)
         for ((x, y) in candidates(target.frame, w, h)) {
             val there = read(x, y)
@@ -149,6 +172,20 @@ object AimCheck {
         e.label.isNotEmpty() -> "\"${e.label}\""
         else -> "an unnamed element at (${e.bounds.left},${e.bounds.top})"
     }
+
+    /// The refusal for a target that is not where the host saw it: where it
+    /// is now, as `saw`, in the same words the host describes a frame.
+    fun movedBody(now: HitChain.Box, target: Target): String =
+        JSONObject()
+            .put("error", "target_moved_before_touch")
+            .put(
+                "saw",
+                "${describe(HitChain.Entry(target.identifier, target.label, target.frame))} is at " +
+                    "(${now.left},${now.top} ${now.right - now.left}×${now.bottom - now.top}), not " +
+                    "(${target.frame.left},${target.frame.top} ${target.frame.right - target.frame.left}×" +
+                    "${target.frame.bottom - target.frame.top})",
+            )
+            .toString()
 
     /// The refusal, with what the runner was told to look for after what it
     /// found: when the two read the same, what differs is what reached it.
