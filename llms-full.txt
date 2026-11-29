@@ -2760,7 +2760,7 @@ smix sim boot qa-iphone --host build-mac
 smix sim install qa-iphone build/App.app --host build-mac     # the .app here is sent there
 smix tap --device qa-iphone "text:Sign in" --host build-mac
 smix sim screenshot qa-iphone shots/home.png --host build-mac # the PNG lands in shots/ here
-smix run flows/login.yaml --host build-mac --debug-output ./artifacts
+smix run e2e/login.yaml --host build-mac --debug-output ./artifacts
 smix lease status --scope qa --host build-mac
 ```
 
