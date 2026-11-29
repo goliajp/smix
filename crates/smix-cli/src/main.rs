@@ -21,6 +21,7 @@ macro_rules! println {
 }
 
 mod act;
+mod boot_lock;
 mod budget;
 mod budget_cmd;
 mod cleanup_cmd;
@@ -2839,6 +2840,11 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     budget::check_boot(&device, wait)
                         .await
                         .map_err(CliError::Other)?;
+                    if let Some(code) =
+                        boot_lock::boot_under_lock(&device).map_err(CliError::Other)?
+                    {
+                        return Ok(code);
+                    }
                     // "where should this start", not "where is it": the port
                     // comes from the row, since `resolve_device` refuses an
                     // emulator alias whose AVD is not running.

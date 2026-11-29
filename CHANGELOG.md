@@ -52,6 +52,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `SMIX_DEFAULT_LOCALE`) is applied by every `smix sim boot` here; with
   none, a boot says the language and region the device came up with.
 
+- **A machine can put every boot under its own lock.** `SMIX_BOOT_LOCK`
+  and `SMIX_DEVICE_HOLD` name command prefixes (e.g. `bench-lock heavy
+  --until`, `bench-lock hold --until`): `smix sim boot`, however it is run,
+  waits for room with no lock, boots under the first, and keeps the device
+  declared under the second until it is shut down.
+
 ### Changed
 
 - **Commands no longer run `ps` or `footprint` to learn about a process.**
