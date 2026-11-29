@@ -345,6 +345,14 @@ mod tests {
     fn a_live_process_reads_as_ps_reads_it_in_the_c_locale() {
         let mut child = Command::new("sleep").arg("30").spawn().unwrap();
         let pid = child.id();
+        // Linux hands the parent back before the new image's arguments
+        // are in place, and in that window both `ps` and this read an
+        // empty command line
+        let settled = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            ps(pid, "command=") == "sleep 30"
+        });
+        assert!(settled, "the child never showed its arguments");
         let mine = facts(pid).expect("a live child is found");
         let (lstart, command) = (ps(pid, "lstart="), ps(pid, "command="));
         child.kill().unwrap();

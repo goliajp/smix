@@ -139,6 +139,13 @@ impl ScopeDir {
         f()
     }
 
+    /// Read `name` without its lock. A write replaces the file whole, so
+    /// this sees one version or the next, never half of one.
+    pub fn peek(&self, name: &str) -> Result<Scope, String> {
+        valid_name(name)?;
+        self.read(name)
+    }
+
     fn read(&self, name: &str) -> Result<Scope, String> {
         let path = self.file(name);
         match std::fs::read(&path) {

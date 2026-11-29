@@ -281,25 +281,57 @@ fn remove(name: &str) -> Result<u8, crate::CliError> {
     Ok(0)
 }
 
-/// Every name `device` is known by: as written, upper-cased (a UDID),
-/// and through the registry, the UDID, device name and — for an emulator
-/// that is running — the serial it runs as.
-pub(crate) fn identities(device: &str) -> BTreeSet<String> {
-    let mut ids = BTreeSet::from([device.to_string(), device.to_ascii_uppercase()]);
-    if let Some(sim) = crate::lookup_registered(device) {
-        ids.insert(sim.udid.clone());
-        ids.insert(sim.udid.to_ascii_uppercase());
-        ids.insert(sim.device_name.clone());
-        if sim.kind == smix_simctl::registry::DeviceKind::Emulator {
-            use smix_simctl::registry::EmulatorAddress;
-            if let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
-                crate::emulator_alias_address(&sim)
-            {
-                ids.insert(serial);
-            }
+/// The names devices are known by, read against one look at the registry
+/// and, when an emulator is asked about, one look at what adb has running.
+///
+/// A scope lists a dozen devices and each is matched against every
+/// target; reading the registry and asking adb (`devices`, then
+/// `emu avd name` per running emulator) for each made the check cost
+/// more than most commands it guarded.
+pub(crate) struct Names {
+    view: smix_simctl::registry::MergedRegistry,
+    live: std::cell::OnceCell<Vec<(String, String)>>,
+    known: std::cell::RefCell<std::collections::HashMap<String, BTreeSet<String>>>,
+}
+
+impl Names {
+    pub(crate) fn new() -> Self {
+        Self {
+            view: crate::load_registry(),
+            live: std::cell::OnceCell::new(),
+            known: Default::default(),
         }
     }
-    ids
+
+    /// Every name `device` is known by: as written, upper-cased (a UDID),
+    /// and through the registry, the UDID, device name and — for an
+    /// emulator that is running — the serial it runs as.
+    pub(crate) fn of(&self, device: &str) -> BTreeSet<String> {
+        if let Some(hit) = self.known.borrow().get(device) {
+            return hit.clone();
+        }
+        let mut ids = BTreeSet::from([device.to_string(), device.to_ascii_uppercase()]);
+        if let Some(sim) = self.view.registry.lookup(device) {
+            ids.insert(sim.udid.clone());
+            ids.insert(sim.udid.to_ascii_uppercase());
+            ids.insert(sim.device_name.clone());
+            if sim.kind == smix_simctl::registry::DeviceKind::Emulator {
+                use smix_simctl::registry::EmulatorAddress;
+                let live = self
+                    .live
+                    .get_or_init(|| smix_adb::AdbClient::new().live_emulators());
+                if let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
+                    smix_simctl::registry::emulator_address(sim.avd_name(), &sim.udid, live)
+                {
+                    ids.insert(serial);
+                }
+            }
+        }
+        self.known
+            .borrow_mut()
+            .insert(device.to_owned(), ids.clone());
+        ids
+    }
 }
 
 /// Refuse `cmd` when it acts on a device in a scope somebody else holds.
@@ -309,16 +341,14 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
     if ScopeDir::machine()?.names().is_empty() {
         return None;
     }
+    let _span = smix_timing::span("scope lease gate");
     let devices = crate::command_devices::devices(cmd);
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
-    let targets: BTreeSet<String> = devices.iter().flat_map(|d| identities(d)).collect();
-    let check = smix_lease::scope::check(
-        &ScopeDir::machine()?,
-        &targets,
-        &identities,
-        me.as_deref(),
-        &alive,
-    );
+    let names = Names::new();
+    let ids = |d: &str| names.of(d);
+    let targets: BTreeSet<String> = devices.iter().flat_map(|d| ids(d)).collect();
+    let check =
+        smix_lease::scope::check(&ScopeDir::machine()?, &targets, &ids, me.as_deref(), &alive);
     match check {
         Check::Refused(why) => {
             eprintln!("error: {why}");

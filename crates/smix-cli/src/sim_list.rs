@@ -12,7 +12,7 @@ pub(crate) async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
         // A host with no Xcode has no simulators to list, and its Android
         // devices are still there: the whole command used to fail here
         // before it reached them.
-        Err(e) if no_xcrun(&e) => {
+        Err(e) if no_xcrun(e) => {
             eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
             &[]
         }

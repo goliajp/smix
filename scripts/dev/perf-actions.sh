@@ -65,7 +65,10 @@ trap cleanup EXIT
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 [ -d "$APP" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 
-if SMIX_TIMING=1 "$SMIX" sim resolve "$AND_ALIAS" 2>&1 >/dev/null | grep -q '^timing: total'; then
+# captured first: `| grep -q` stops reading at the first match, smix dies
+# of SIGPIPE, and under pipefail the binary reads as one with no timing
+probe="$(SMIX_TIMING=1 "$SMIX" sim resolve "$AND_ALIAS" 2>&1 >/dev/null || true)"
+if printf '%s\n' "$probe" | grep -q '^timing: total'; then
   TIMED=1
 else
   TIMED=0

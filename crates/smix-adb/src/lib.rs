@@ -693,6 +693,7 @@ impl AdbClient {
         if self.usable().is_err() {
             return None;
         }
+        let _span = smix_timing::span("adb live devices (devices + emu avd name each)");
         let listed = std::process::Command::new(&bin)
             .arg("devices")
             .output()
