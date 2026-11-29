@@ -83,6 +83,9 @@
             android:name=".HoldActivity"
             android:exported="true" />
         <activity
+            android:name=".PressActivity"
+            android:exported="true" />
+        <activity
             android:name=".BlinkActivity"
             android:exported="true" />
         <activity

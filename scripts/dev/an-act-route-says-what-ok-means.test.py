@@ -56,7 +56,7 @@ def main():
 
     # A route with no declaration at all.
     stripped = routes.replace(
-        "        // OK MEANS: injected — `UiDevice.click` is `clickNoSync`, which", "", 1
+        "        // OK MEANS: injected — the finger went down and came up, each as one", "", 1
     )
     stripped = re.sub(
         r"^        // is `touchDown`/`touchUp`.*\n(        // .*\n)*", "", stripped, count=1, flags=re.M
@@ -72,7 +72,7 @@ def main():
     # A kind nobody defined.
     case(
         "a kind that is not one of the five",
-        routes.replace("// OK MEANS: injected — `UiDevice.click`", "// OK MEANS: injekted — `UiDevice.click`", 1),
+        routes.replace("// OK MEANS: injected — the finger went down", "// OK MEANS: injekted — the finger went down", 1),
         wire,
         expect_clean=False,
         expect_phrase="is not one of",

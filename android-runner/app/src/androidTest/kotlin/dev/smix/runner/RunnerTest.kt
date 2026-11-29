@@ -108,6 +108,8 @@ class SmixHttpServer(
     // survives it, which is why `/clear-text` reports which path ran.
     private val FALLBACK_DELETE_COUNT = 64
 
+    private val input = Input(instrumentation)
+
     /// Delete keys per shell command in the fallback, so the route can stop
     /// between commands when its limit runs out.
     private val DELETE_BATCH = 16
@@ -446,6 +448,18 @@ class SmixHttpServer(
     private fun stageTimer(): RouteClock =
         RouteClock(Long.MAX_VALUE).also { RouteLog.current.set(it) }
 
+    /// Wait until the screen has sent no accessibility event for `ms`, as
+    /// stage `idle` of this request's clock.
+    ///
+    /// Not after a touch or a key: a route that puts input in answers once
+    /// it is in, and the host waits where it reads. Measured on the fixture
+    /// with every route timed, this wait was ~0 ms after a swipe, a long
+    /// press, a key combination or a rotation, and 280-490 ms after a
+    /// double tap or a key, which the effect of the input itself produced.
+    private fun idle(ms: Long) {
+        (RouteLog.current.get() ?: stageTimer()).timed("idle") { device.waitForIdle(ms) }
+    }
+
     private fun serveHealth(): Response {
         val body = RunnerWire.healthBody(SmixRunner.VERSION)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
@@ -709,9 +723,9 @@ class SmixHttpServer(
     }
 
     private fun serveTapAtNormCoord(session: IHTTPSession): Response {
-        // OK MEANS: injected — `UiDevice.click` is `clickNoSync`, which
-        // is `injectEventSync` for every touch and refuses a point off the
-        // display. Whether the app did anything is the next assertion.
+        // OK MEANS: injected — the finger went down and came up, each as one
+        // touchscreen event the system took. Whether the app did anything is
+        // the next assertion.
         val clock = stageTimer()
         val payload = readBodyString(session)
         val req = RunnerWire.decodeNormCoord(payload)
@@ -728,7 +742,7 @@ class SmixHttpServer(
         val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }
         val ok = clock.timed("touch") {
             TapBurst.decode(payload).touch(
-                { device.click(tx, ty) }, { hold(tx, ty, it) }, Thread::sleep,
+                { input.press(tx, ty) }, { input.hold(tx, ty, it) }, Thread::sleep,
             )
         }
         // No idle wait after the touch. `waitForIdle(500)` waited for half a
@@ -744,9 +758,7 @@ class SmixHttpServer(
     }
 
     private fun serveSwipeAtNormCoord(session: IHTTPSession): Response {
-        // OK MEANS: injected — `UiDevice.swipe` hands the gesture to
-        // `InteractionController.swipe`; the boolean is whether the
-        // pointer events went in.
+        // OK MEANS: injected — every event of the swipe went in.
         val req = RunnerWire.decodeSwipeAtNormCoord(readBodyString(session))
         val (w, h) = displaySize()
         val q = RunnerWire.SwipeQuad(
@@ -755,10 +767,7 @@ class SmixHttpServer(
             RunnerWire.normToPixel(req.toNx, w),
             RunnerWire.normToPixel(req.toNy, h),
         )
-        // 50 steps ≈ 500ms — enough to register as fling/scroll, not so
-        // fast it's interpreted as a tap.
-        val ok = device.swipe(q.x1, q.y1, q.x2, q.y2, 50)
-        device.waitForIdle(500)
+        val ok = input.swipe(q.x1, q.y1, q.x2, q.y2)
         val body = RunnerWire.swipeAtNormCoordBody(ok, q)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
@@ -876,7 +885,6 @@ class SmixHttpServer(
         val (w, h) = displaySize()
         val density = instrumentation.targetContext.resources.displayMetrics.density
         val injected = MouseInjector.inject(instrumentation.automation, gesture.timeline(w, h, density))
-        device.waitForIdle(500)
         val ok = gesture.done(injected)
         return newFixedLengthResponse(
             Response.Status.OK,
@@ -897,8 +905,7 @@ class SmixHttpServer(
         } catch (e: IllegalArgumentException) {
             return errorJson(Response.Status.BAD_REQUEST, "bad_request", e.message ?: "bad pinch request")
         }
-        val ok = injectPinch(gesture.timeline(plan))
-        device.waitForIdle(500)
+        val ok = input.inject(gesture.timeline(plan))
         return newFixedLengthResponse(Response.Status.OK, "application/json", RunnerWire.pinchBody(ok, plan))
     }
 
@@ -912,98 +919,8 @@ class SmixHttpServer(
         } catch (e: org.json.JSONException) {
             return errorJson(Response.Status.BAD_REQUEST, "bad_request", e.message ?: "bad drag request")
         }
-        val ok = injectPinch(events)
-        device.waitForIdle(500)
+        val ok = input.inject(events)
         return newFixedLengthResponse(Response.Status.OK, "application/json", RunnerWire.dragBody(ok))
-    }
-
-    /// One finger down at `(x, y)`, up `ms` later, and nothing between.
-    private fun hold(x: Int, y: Int, ms: Long): Boolean {
-        val at = PinchGesture.Point(x.toFloat(), y.toFloat())
-        return injectPinch(
-            listOf(
-                PinchGesture.Event(0, PinchGesture.Action.DOWN, listOf(at)),
-                PinchGesture.Event(ms, PinchGesture.Action.UP, listOf(at)),
-            ),
-        )
-    }
-
-    /// Put a two-finger timeline in as touchscreen motion events, each at
-    /// its own time after the first. `UiDevice` has no multi-finger
-    /// gesture at a point, so the events are built here. Stops at the
-    /// first event that does not go in, after lifting what is down, so a
-    /// failed gesture does not leave a finger on the screen.
-    private fun injectPinch(events: List<PinchGesture.Event>): Boolean {
-        val automation = instrumentation.automation
-        val down = android.os.SystemClock.uptimeMillis()
-        val props = Array(2) { i ->
-            android.view.MotionEvent.PointerProperties().apply {
-                id = i
-                toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
-            }
-        }
-        var last: PinchGesture.Event? = null
-        for (e in events) {
-            val at = down + e.atMs
-            val wait = at - android.os.SystemClock.uptimeMillis()
-            if (wait > 0) android.os.SystemClock.sleep(wait)
-            if (!automation.injectInputEvent(motionEvent(down, at, e, props), true)) {
-                last?.let { liftAfterFailure(down, it, props) }
-                return false
-            }
-            last = e
-        }
-        return true
-    }
-
-    private fun motionEvent(
-        down: Long,
-        at: Long,
-        e: PinchGesture.Event,
-        props: Array<android.view.MotionEvent.PointerProperties>,
-    ): android.view.MotionEvent {
-        val action = when (e.action) {
-            PinchGesture.Action.DOWN -> android.view.MotionEvent.ACTION_DOWN
-            PinchGesture.Action.POINTER_DOWN -> android.view.MotionEvent.ACTION_POINTER_DOWN or
-                (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-            PinchGesture.Action.MOVE -> android.view.MotionEvent.ACTION_MOVE
-            PinchGesture.Action.POINTER_UP -> android.view.MotionEvent.ACTION_POINTER_UP or
-                (1 shl android.view.MotionEvent.ACTION_POINTER_INDEX_SHIFT)
-            PinchGesture.Action.UP -> android.view.MotionEvent.ACTION_UP
-        }
-        val coords = e.fingers.map { p ->
-            android.view.MotionEvent.PointerCoords().apply {
-                x = p.x
-                y = p.y
-                pressure = 1f
-                size = 1f
-            }
-        }.toTypedArray()
-        return android.view.MotionEvent.obtain(
-            down, at, action, coords.size, props.copyOfRange(0, coords.size), coords,
-            0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
-        )
-    }
-
-    private fun liftAfterFailure(
-        down: Long,
-        last: PinchGesture.Event,
-        props: Array<android.view.MotionEvent.PointerProperties>,
-    ) {
-        val now = android.os.SystemClock.uptimeMillis()
-        val automation = instrumentation.automation
-        if (last.fingers.size == 2 && last.action != PinchGesture.Action.POINTER_UP) {
-            automation.injectInputEvent(
-                motionEvent(down, now, PinchGesture.Event(0, PinchGesture.Action.POINTER_UP, last.fingers), props),
-                true,
-            )
-        }
-        if (last.action != PinchGesture.Action.UP) {
-            automation.injectInputEvent(
-                motionEvent(down, now, PinchGesture.Event(0, PinchGesture.Action.UP, listOf(last.fingers[0])), props),
-                true,
-            )
-        }
     }
 
     private fun serveSwipeOnce(session: IHTTPSession): Response {
@@ -1017,15 +934,14 @@ class SmixHttpServer(
                 "bad_direction",
                 "expected one of up/down/left/right, got '$direction'",
             )
-        val ok = device.swipe(q.x1, q.y1, q.x2, q.y2, 50)
-        device.waitForIdle(500)
+        val ok = input.swipe(q.x1, q.y1, q.x2, q.y2)
         val body = RunnerWire.swipeOnceBody(ok, direction, q)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
 
     private fun servePressKey(session: IHTTPSession): Response {
-        // OK MEANS: injected — `pressKeyCode` is `sendKeys` →
-        // `injectEventSync`. This route used to discard that boolean and
+        // OK MEANS: injected — the key's down and up both went in. This
+        // route used to discard that boolean and
         // answer `status: ok` to everything, so a key that never went in
         // and a key that did read identically to the host.
         val key = RunnerWire.decodePressKey(readBodyString(session))
@@ -1034,8 +950,7 @@ class SmixHttpServer(
             "unknown_key",
             "no Android KeyEvent mapping for '$key'",
         )
-        val injected = device.pressKeyCode(code)
-        device.waitForIdle(500)
+        val injected = input.key(code)
         val body = RunnerWire.pressKeyBody(injected, key, code)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
@@ -1056,8 +971,7 @@ class SmixHttpServer(
         if (combo.shift) meta = meta or android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_SHIFT_LEFT_ON
         if (combo.alt) meta = meta or android.view.KeyEvent.META_ALT_ON or android.view.KeyEvent.META_ALT_LEFT_ON
         if (combo.meta) meta = meta or android.view.KeyEvent.META_META_ON or android.view.KeyEvent.META_META_LEFT_ON
-        val injected = device.pressKeyCode(code, meta)
-        device.waitForIdle(500)
+        val injected = input.key(code, meta)
         return newFixedLengthResponse(Response.Status.OK, "application/json", RunnerWire.keyComboBody(injected, combo, code))
     }
 
@@ -1086,7 +1000,7 @@ class SmixHttpServer(
             }
             steady
         }
-        val injected = injectBackKey()
+        val injected = input.key(KeyEvent.KEYCODE_BACK)
         val settle = BackSettle(before)
         val started = android.os.SystemClock.elapsedRealtime()
         var looks = 0
@@ -1206,23 +1120,6 @@ class SmixHttpServer(
         return Reading.Screen(ScreenReading(readings))
     }
 
-    /// Put the back key in, and nothing else.
-    ///
-    /// Not `UiDevice.pressBack()`, whose answer is about an
-    /// accessibility event rather than about the screen, and not
-    /// `UiDevice.pressKeyCode` either: both call `waitForIdle()` first,
-    /// which on a screen that is animating or ticking waits out its
-    /// whole ten-second budget before the key goes anywhere. Measured:
-    /// one `/back` on the fixture's blocked screen took 30s, three idle
-    /// waits deep, while its own settle budget is 2s.
-    private fun injectBackKey(): Boolean {
-        val now = android.os.SystemClock.uptimeMillis()
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)
-        val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)
-        val automation = instrumentation.automation
-        return automation.injectInputEvent(down, true) && automation.injectInputEvent(up, true)
-    }
-
     /// A hash of which nodes are under `root` — not of what they say.
     ///
     /// Text is left out on purpose: a clock, a spinner or a countdown
@@ -1291,18 +1188,13 @@ class SmixHttpServer(
             val body = RunnerWire.hideKeyboardBody(true)
             return newFixedLengthResponse(Response.Status.OK, "application/json", body)
         }
-        // `pressBack()` returns whether the key event was injected, and
-        // a consumer measured it answering false while the keyboard
-        // came down — `{"ok":false}` with the IME gone from the window
-        // list one call later. Its boolean is about the injection, not
-        // about the outcome, and this route was reporting the wrong one
-        // of those.
-        //
-        // The outcome has its own evidence, and it is the same evidence
-        // the no-op decision above already uses. Ask it afterwards.
+        // The key's own answer is about the injection, not the outcome: a
+        // consumer measured `pressBack()` answering false while the
+        // keyboard came down, `{"ok":false}` with the IME gone from the
+        // window list one call later. The outcome has its own evidence,
+        // the same the no-op decision above uses. Ask it afterwards.
         val clock = routeClock("/hide-keyboard")
-        device.pressBack()
-        device.waitForIdle(500)
+        input.key(KeyEvent.KEYCODE_BACK)
         val gone = clock.stage("keyboard-gone") { awaitKeyboardGone(clock.budget(KEYBOARD_GONE_MS)) } == true
         val body = RunnerWire.hideKeyboardBody(gone)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
@@ -1424,7 +1316,7 @@ class SmixHttpServer(
             Orientation.Turn.SETTINGS -> Orientation.settingsCommands(want).forEach { runShellCommand(it) }
         }
         val clock = routeClock("/set-orientation")
-        device.waitForIdle(800)
+        idle(800)
         // a rotation is a transition: the settings route in particular
         // takes a moment longer, and one read right after it caught the
         // display still at its old value
@@ -1511,7 +1403,6 @@ class SmixHttpServer(
                 }
             }
         }
-        device.waitForIdle(500)
         val body = RunnerWire.tapByIdBody(clicked, id, path, sawNode, sawActionClick)
         val response = newFixedLengthResponse(Response.Status.OK, "application/json", body)
         // A header, not a body field. v1.0.23 settled the same question
@@ -1656,13 +1547,12 @@ class SmixHttpServer(
         val px = RunnerWire.normToPixel(req.nx, w)
         val py = RunnerWire.normToPixel(req.ny, h)
         val chain = hitChainAt(session, RunnerWire.decodeAimedBy(payload), px, py)
-        val first = device.click(px, py)
+        val first = input.press(px, py)
         // Standard double-tap inter-tap window — 150ms is below most
         // systems' DOUBLE_TAP_TIMEOUT (300ms) so events register as a
         // pair, not as two separate taps.
         Thread.sleep(150)
-        val second = device.click(px, py)
-        device.waitForIdle(500)
+        val second = input.press(px, py)
         val body = RunnerWire.doubleTapBody(first && second, px, py, chain)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
@@ -1682,8 +1572,7 @@ class SmixHttpServer(
         val px = RunnerWire.normToPixel(req.nx, w)
         val py = RunnerWire.normToPixel(req.ny, h)
         val chain = hitChainAt(session, RunnerWire.decodeAimedBy(payload), px, py)
-        val injected = hold(px, py, req.durationMs)
-        device.waitForIdle(500)
+        val injected = input.hold(px, py, req.durationMs)
         val body = RunnerWire.longPressBody(injected, px, py, req.durationMs, chain)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
@@ -2204,7 +2093,7 @@ class SmixHttpServer(
             val body = RunnerWire.foregroundBody(false, bundleId, it, "no_launcher")
             return newFixedLengthResponse(Response.Status.OK, "application/json", body)
         }
-        device.waitForIdle(500)
+        idle(500)
         // An activity takes a moment to come forward, so this is a
         // deadline on something that has usually already happened.
         val current = clock.stage("arrives") {
@@ -2245,7 +2134,7 @@ class SmixHttpServer(
         // synchronously, before returning; activatedOnce mirrors it.
         if (req.activate) {
             startApp(req.bundleId)?.let { return noLauncher(it) }
-            device.waitForIdle(500)
+            idle(500)
         }
         val entry = sessions.open(req.bundleId, activated = req.activate)
         val body = RunnerWire.sessionOpenBody(entry.sessionId, req.activate, entry.openedAtMs)
@@ -2310,7 +2199,7 @@ class SmixHttpServer(
             RunnerWire.sessionNotFoundBody("unknown session id"),
         )
         startApp(entry.bundleId)?.let { return noLauncher(it) }
-        device.waitForIdle(500)
+        idle(500)
         return newFixedLengthResponse(
             Response.Status.OK,
             "application/json",
@@ -2341,7 +2230,7 @@ class SmixHttpServer(
         } else {
             startApp(entry.bundleId)?.let { return noLauncher(it) }
         }
-        device.waitForIdle(500)
+        idle(500)
         val wallMs = System.currentTimeMillis() - start
         return newFixedLengthResponse(
             Response.Status.OK,
@@ -2368,7 +2257,7 @@ class SmixHttpServer(
         val start = System.currentTimeMillis()
         runShellCommand(RunnerWire.terminateAppCommand(entry.bundleId))
         startApp(entry.bundleId)?.let { return noLauncher(it) }
-        device.waitForIdle(500)
+        idle(500)
         val wallMs = System.currentTimeMillis() - start
         return newFixedLengthResponse(
             Response.Status.OK,
@@ -2573,8 +2462,7 @@ class SmixHttpServer(
                     val rect = Rect()
                     target.getBoundsInScreen(rect)
                     if (rect.width() > 0 && rect.height() > 0) {
-                        device.click(rect.centerX(), rect.centerY())
-                        device.waitForIdle(500)
+                        input.press(rect.centerX(), rect.centerY())
                         clicked = true
                     }
                 } finally {

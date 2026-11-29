@@ -981,7 +981,7 @@ instead of the runner dying by SIGABRT and macOS raising a crash-report dialog.
 smix lease list                # every device with a ledger, and whether it is in use
 smix lease status <DEVICE>     # the holder, what is open, and what is owed
 smix lease status <DEVICE> --json  # {device, path, lease, heldBy}: the ledger as stored, the file it lives in, and who holds the device now (null when free)
-smix lease owner <DEVICE>      # who answers for it — exit 0 yes, 3 no record, 1 cannot ask
+smix lease owner <DEVICE>      # who answers for it — exit 0 yes, 3 no record, 4 in a scope someone else holds, 1 cannot ask
 smix lease claim <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
 smix lease release <DEVICE>    # give that up again
 smix lease acquire --scope <S> --holder <H> --wait   # take a shared group of devices in turn (see below)

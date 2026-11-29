@@ -290,12 +290,7 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
     let _span = smix_timing::span("scope lease gate");
     let devices = crate::command_devices::devices(cmd);
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
-    let names = crate::host::host().scope_names(devices.iter().map(String::as_str));
-    let ids = |d: &str| names.of(d);
-    let targets = &names.targets;
-    let check =
-        smix_lease::scope::check(&ScopeDir::machine()?, targets, &ids, me.as_deref(), &alive);
-    match check {
+    match check(&devices, me.as_deref())? {
         Check::Refused(why) => {
             eprintln!("error: {why}");
             Some(ExitCode::from(REFUSED))
@@ -308,6 +303,32 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
         }
         Check::Covered => None,
     }
+}
+
+/// Why a command on `devices` would be refused for a scope somebody else
+/// holds, under this process's `SMIX_LEASE_HOLDER`; `None` when it would run.
+pub(crate) fn refusal(devices: &[String]) -> Option<String> {
+    let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
+    match check(devices, me.as_deref())? {
+        Check::Refused(why) => Some(why),
+        Check::Uncovered | Check::Covered => None,
+    }
+}
+
+fn check(devices: &[String], me: Option<&str>) -> Option<Check> {
+    let dir = ScopeDir::machine()?;
+    if dir.names().is_empty() {
+        return None;
+    }
+    let names = crate::host::host().scope_names(devices.iter().map(String::as_str));
+    let ids = |d: &str| names.of(d);
+    Some(smix_lease::scope::check(
+        &dir,
+        &names.targets,
+        &ids,
+        me,
+        &alive,
+    ))
 }
 
 /// Said when a holder drives a device no scope covers: the command runs,

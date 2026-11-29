@@ -84,7 +84,9 @@ fi
 # answers for a sim it did not boot without pretending it did.
 #
 # `lease owner` exits 0 when a ledger records the boot, 3 when nothing
-# does, 1 when the question could not be asked. Only 0 is eligible: 3 is
+# does, 4 when a scope somebody else holds covers it (another session's
+# device, booted by smix all the same), 1 when the question could not be
+# asked. Only 0 is eligible: 3 is
 # precisely the state `sim-smix-02` was in, and 1 means this script does
 # not know, which is not a licence.
 ELIGIBLE=""

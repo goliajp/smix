@@ -64,9 +64,12 @@ fi
 # Of those, the ones a ledger says smix booted. `lease owner` exits 0
 # when a ledger records the boot, non-zero otherwise. Only 0 is eligible:
 # "no ledger" is precisely the state a hand-started emulator is in, and
-# "cannot answer" is not a licence.
+# "cannot answer" is not a licence. An emulator in a scope somebody else
+# holds exits 4: smix booted it for another session, which is not this
+# script's to drive.
 ELIGIBLE=""
 UNCLAIMED=""
+SCOPED=""
 while read -r serial; do
     [ -n "$serial" ] || continue
     set +e
@@ -75,6 +78,9 @@ while read -r serial; do
     set -e
     if [ "$rc" = 0 ]; then
         ELIGIBLE="$ELIGIBLE$serial
+"
+    elif [ "$rc" = 4 ]; then
+        SCOPED="$SCOPED  $serial
 "
     else
         UNCLAIMED="$UNCLAIMED  $serial (lease owner exit $rc)
@@ -90,6 +96,16 @@ case "$COUNT" in
         printf '%s\n' "$ELIGIBLE" | head -1
         ;;
     0)
+        if [ -n "$SCOPED" ]; then
+            echo "pick-dev-emulator: these are another session's, in a scope it \
+holds (\`smix lease owner <serial>\` says which):" >&2
+            printf '%s' "$SCOPED" >&2
+        fi
+        [ -n "$UNCLAIMED" ] || {
+            echo "pick-dev-emulator: no emulator of this machine's own is \
+running — boot one with \`smix sim boot <alias>\`" >&2
+            exit 1
+        }
         echo "pick-dev-emulator: emulators are running and none has a ledger \
 saying smix booted it:" >&2
         printf '%s' "$UNCLAIMED" >&2

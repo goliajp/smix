@@ -24,9 +24,18 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/e2e-binary.sh"
 # A serial from the caller, or the ledger's answer — never a port
 # somebody else's emulator may be sitting on.
+# shellcheck source=../lib/e2e-devices.sh
+source "$ROOT/scripts/lib/e2e-devices.sh"
 SERIAL="${SMIX_ANDROID_SERIAL:-}"
+WE_BOOTED=0
 if [ -z "$SERIAL" ]; then
-  SERIAL="$(bash "$(cd "$(dirname "$0")/../.." && pwd)/scripts/dev/pick-dev-emulator.sh")" || exit 1
+  # none of ours running: start this checkout's own by its name
+  if ! SERIAL="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh" 2>/dev/null)"; then
+    "$SMIX" sim boot "$E2E_ANDROID" >/dev/null 2>&1 \
+      || { printf '[c2-clear] SKIP: no emulator of ours running, and %s does not start\n' "$E2E_ANDROID" >&2; exit 2; }
+    WE_BOOTED=1
+    SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+  fi
 fi
 # A port of this gate's own, so a bystander runner cannot turn it red.
 . "$ROOT/scripts/lib/gate-port.sh"
@@ -48,6 +57,7 @@ cleanup() {
       tail -3 "$WORK/down.log" >&2
     fi
   fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -56,6 +66,10 @@ trap cleanup EXIT
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb — this needs an Android emulator"
 adb devices | grep -q "^${SERIAL}[[:space:]]*device$" \
   || cannot_judge "no emulator at $SERIAL — start one (emulator -avd sim-smix-android-01), or set SMIX_ANDROID_SERIAL"
+# the screens this drives are the fixture's: put this tree's build on it
+APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
+[ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
+"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install the fixture: $(tail -2 "$WORK/install.log")"
 
 # The field this drives. Settings' search box is on every image and is a
 # plain EditText, which is what makes it a fair stand-in for an app's
@@ -114,7 +128,8 @@ adb -s "$SERIAL" shell am force-stop dev.smix.fixture >/dev/null 2>&1 || true
 # Waited for, not slept on: a cold start after the force-stop took longer
 # than a flat 3 s under a release run's load, and the tap then found no
 # field on a screen that had not been drawn yet.
-adb -s "$SERIAL" shell am start -W -n dev.smix.fixture/.MainActivity >/dev/null 2>&1
+adb -s "$SERIAL" shell am start -W -n dev.smix.fixture/.MainActivity >/dev/null 2>&1 \
+  || fail "could not open the fixture's main screen"
 drawn=0 seen=""
 for _ in $(seq 1 20); do
   seen="$(curl -s --max-time 30 "$R/tree" || true)"

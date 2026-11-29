@@ -88,7 +88,14 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
 SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
-[ -n "$SERIAL" ] || fail "no emulator registered as '$ALIAS' — register one, or set SMIX_C6_ANDROID"
+# an emulator that is not running has no serial yet: start it by its name
+if [ -z "$SERIAL" ]; then
+  "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 \
+    || cannot_judge "no emulator registered as '$ALIAS' that starts — register one, or set SMIX_C6_ANDROID: $(tail -2 "$WORK/boot.log")"
+  WE_BOOTED=1
+  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+fi
+[ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
 
 if curl -s -m 2 "http://localhost:$PORT/health" >/dev/null 2>&1; then
   cannot_judge "port $PORT already answers — another runner is there; set SMIX_C6_PORT"

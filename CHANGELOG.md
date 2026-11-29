@@ -66,6 +66,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
   took, so a tap no longer asks `/coordinate-space` first (76-98 ms); a
   touch whose point would be read in another space is refused with the
   same COORDINATE_SPACE_MISMATCH as before.
+- **Android touches and keys go in without waiting on the app.** The
+  runner puts its own events in instead of `UiDevice`'s, which waited for
+  the app before or between them:
+  - a tap holds the finger down one frame, not 100 ms. A View button, a
+    plain View with a click listener, a check box, a Compose button,
+    `clickable`, `detectTapGestures`, `combinedClickable` and a button in a
+    web page each took presses of 0 to 100 ms as one click and none as a
+    long press. The tap request went from about 139 ms to 43 ms
+  - a swipe takes 300 ms, as on iOS, one move a frame, each stamped at its
+    planned time. It took about 1.7 s on an idle screen, and longer on a
+    busy one, with the finger at a fifth of the speed it has on iOS, so a
+    list scrolled less per swipe on Android than on iOS. A swipe request
+    went from about 1680 ms to 340 ms
+  - a key, a key with modifiers and `hideKeyboard` no longer wait for the
+    screen to go quiet before the key goes in, which on a screen that
+    animates every frame took ten seconds. A key went from about 520 ms to
+    32 ms
+  - after a double tap, a long press, a swipe, a drag, a pinch, a mouse
+    gesture, a key, a tap by id or a system dialog's button, the runner no
+    longer waits half a second for the screen to go quiet; the flow's next
+    step waits for what it reads. A double tap went from about 560 ms to
+    250 ms
+  Needs the runner from this release (`smix runner install --force`).
 - **Fewer host tools per command.** An iOS runner names its simulator in
   `/health` (`X-Smix-Device`), so a command asks the port which device it
   reaches in one loopback request instead of listing the machine's
@@ -85,6 +108,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   five to nine times before.
 
 ### Fixed
+
+- **`smix lease owner` no longer answers 0 for another session's device.**
+  An emulator or simulator smix booted for a session that holds a scope
+  over it answered "booted by smix", exit 0, which scripts read as "mine to
+  drive": a gate picking a device took another session's emulator, and only
+  the scope check stopped it. It now exits 4 and says which scope and
+  holder, unless `SMIX_LEASE_HOLDER` is that holder.
 
 - **TalkBack and Switch Access run while an Android runner is up.** The
   runner's UiAutomation connection suppressed every other accessibility

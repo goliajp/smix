@@ -232,6 +232,11 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
 /// is a `1` (the question could not be asked), not a `3` (nobody booted it).
 fn owner(leases: &LeaseDir, device: &str) -> Result<u8, crate::CliError> {
     let udid = crate::resolve_device(device)?;
+    // whoever booted it, a scope somebody else holds keeps this command off it
+    if let Some(why) = crate::scope_lease::refusal(std::slice::from_ref(&udid)) {
+        println!("{udid}: {why}");
+        return Ok(4);
+    }
     let facts = store::collect_facts(leases, &udid).map_err(to_cli_error)?;
     let Some(held) = &facts.existing else {
         println!("{udid}: no ledger — nothing here booted it");
