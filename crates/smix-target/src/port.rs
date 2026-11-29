@@ -146,44 +146,44 @@ impl<S: Sources> Host<S> {
         }
     }
 
-    /// The runner `ask` should reach: the port by `--port`, then
+    /// The port `ask` should dial, and where it came from: `--port`, then
     /// `SMIX_RUNNER_PORT`, then the device's live runner, then its
-    /// registered `runnerPort`, then its platform's default; and the
+    /// registered `runnerPort`, then its platform's default.
+    pub fn port(&self, ask: &Ask<'_>) -> (u16, PortFrom) {
+        if let Some(p) = ask.port {
+            return (p, PortFrom::Flag);
+        }
+        if let Some(p) = ask.env_port {
+            return (p, PortFrom::Env);
+        }
+        let Some(device) = ask.device else {
+            return (DEFAULT_IOS_RUNNER_PORT, PortFrom::Default);
+        };
+        if let Some(p) = self.recorded_runner_port(device) {
+            return (p, PortFrom::Ledger);
+        }
+        if let Some(p) = self.registered(device).and_then(|s| s.runner_port) {
+            return (p, PortFrom::Registry);
+        }
+        let platform = ask
+            .platform
+            .or_else(|| self.kind_of(device).map(Platform::of))
+            .unwrap_or(if device.starts_with("emulator-") {
+                Platform::Android
+            } else {
+                Platform::Ios
+            });
+        (platform.default_port(), PortFrom::Default)
+    }
+
+    /// The runner `ask` should reach: the port by [`Self::port`], the
     /// platform by [`Self::platform`].
     ///
     /// # Errors
     ///
     /// [`NoPlatform`] when the platform cannot be told.
     pub fn target(&self, ask: &Ask<'_>) -> Result<Target, NoPlatform> {
-        let named = ask
-            .port
-            .map(|p| (p, PortFrom::Flag))
-            .or_else(|| ask.env_port.map(|p| (p, PortFrom::Env)));
-        let (port, port_from) = match (named, ask.device) {
-            (Some(n), _) => n,
-            (None, None) => (DEFAULT_IOS_RUNNER_PORT, PortFrom::Default),
-            (None, Some(device)) => self
-                .recorded_runner_port(device)
-                .map(|p| (p, PortFrom::Ledger))
-                .or_else(|| {
-                    self.registered(device)
-                        .and_then(|s| s.runner_port)
-                        .map(|p| (p, PortFrom::Registry))
-                })
-                .unwrap_or_else(|| {
-                    let platform = ask
-                        .platform
-                        .or_else(|| self.kind_of(device).map(Platform::of))
-                        .unwrap_or_else(|| {
-                            if device.starts_with("emulator-") {
-                                Platform::Android
-                            } else {
-                                Platform::Ios
-                            }
-                        });
-                    (platform.default_port(), PortFrom::Default)
-                }),
-        };
+        let (port, port_from) = self.port(ask);
         let platform = self.platform(ask, port)?;
         Ok(Target {
             port,

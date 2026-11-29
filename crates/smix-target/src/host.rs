@@ -1,29 +1,23 @@
 //! One look at the host: the registry, the ledgers, and what simctl and
 //! adb list — each read at most once, and only when an answer needs it.
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use smix_lease::store::LeaseDir;
 use smix_simctl::registry::{self, DeviceKind, EmulatorAddress, MergedRegistry, SimRegistry};
-
-/// A simulator as simctl lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SimRow {
-    /// Its UDID, upper-cased.
-    pub udid: String,
-    /// Whether it was booted at the look.
-    pub booted: bool,
-    /// Its device type identifier.
-    pub device_type: String,
-}
+use smix_simctl::{DeviceControlError, SimctlDevice};
 
 /// Where a [`Host`] reads what is running. The system's tools in use; a
 /// test's own lists in tests.
-pub trait Sources {
-    /// What simctl lists, or `None` when it could not be asked.
-    fn simulators(&self) -> Option<Vec<SimRow>>;
+pub trait Sources: Sync {
+    /// What simctl lists, or why it could not be asked.
+    ///
+    /// # Errors
+    ///
+    /// What stopped simctl, as [`smix_simctl::devices::list_blocking`] says.
+    fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError>;
     /// The serials adb lists as ready (`device`), or `None` when adb could
     /// not be asked.
     fn adb_serials(&self) -> Option<Vec<String>>;
@@ -37,19 +31,9 @@ pub trait Sources {
 pub struct SystemSources;
 
 impl Sources for SystemSources {
-    fn simulators(&self) -> Option<Vec<SimRow>> {
+    fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
         let _span = smix_timing::span("host: simctl list devices");
-        let devices = smix_simctl::devices::list_blocking().ok()?;
-        Some(
-            devices
-                .into_iter()
-                .map(|d| SimRow {
-                    udid: d.udid.to_ascii_uppercase(),
-                    booted: d.state == "Booted",
-                    device_type: d.device_type_identifier,
-                })
-                .collect(),
-        )
+        smix_simctl::devices::list_blocking()
     }
 
     fn adb_serials(&self) -> Option<Vec<String>> {
@@ -79,9 +63,9 @@ pub struct Host<S: Sources = SystemSources> {
     view: MergedRegistry,
     leases: Option<LeaseDir>,
     src: S,
-    simulators: OnceCell<Option<Vec<SimRow>>>,
-    adb: OnceCell<Option<Vec<String>>>,
-    live: OnceCell<Vec<(String, String)>>,
+    simulators: OnceLock<Result<Vec<SimctlDevice>, DeviceControlError>>,
+    adb: OnceLock<Option<Vec<String>>>,
+    live: OnceLock<Vec<(String, String)>>,
 }
 
 impl Host<SystemSources> {
@@ -108,9 +92,9 @@ impl<S: Sources> Host<S> {
             view,
             leases,
             src,
-            simulators: OnceCell::new(),
-            adb: OnceCell::new(),
-            live: OnceCell::new(),
+            simulators: OnceLock::new(),
+            adb: OnceLock::new(),
+            live: OnceLock::new(),
         }
     }
 
@@ -133,11 +117,28 @@ impl<S: Sources> Host<S> {
         self.leases.as_ref()
     }
 
-    /// What simctl listed, or `None` when it could not be asked.
-    pub fn simulators(&self) -> Option<&[SimRow]> {
+    /// What simctl listed, or why it could not be asked.
+    ///
+    /// # Errors
+    ///
+    /// What stopped simctl, the first time it was asked.
+    pub fn simulators(&self) -> Result<&[SimctlDevice], &DeviceControlError> {
         self.simulators
             .get_or_init(|| self.src.simulators())
             .as_deref()
+    }
+
+    /// UDIDs of the simulators booted at the look, upper-cased; empty when
+    /// simctl could not be asked.
+    pub fn booted(&self) -> Vec<String> {
+        self.simulators()
+            .map(|ds| {
+                ds.iter()
+                    .filter(|d| d.state == "Booted")
+                    .map(|d| d.udid.to_ascii_uppercase())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Serials adb listed as ready, or `None` when adb could not be asked.
@@ -154,7 +155,7 @@ impl<S: Sources> Host<S> {
     /// simctl answers no: there are no simulators there to be one of.
     pub fn simctl_knows(&self, udid: &str) -> bool {
         self.simulators()
-            .is_some_and(|s| s.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)))
+            .is_ok_and(|s| s.iter().any(|r| r.udid.eq_ignore_ascii_case(udid)))
     }
 
     /// Whether adb lists this serial as ready. Serials match verbatim.

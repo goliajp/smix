@@ -1,9 +1,11 @@
-use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use smix_simctl::registry::{DeviceKind, MergedRegistry, RegisteredSim, SimRegistry};
 
-use crate::{Ask, Host, NoPlatform, Platform, PortFrom, SimRow, Sources, TargetError};
+use smix_simctl::{DeviceControlError, SimctlDevice};
+
+use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
 const SIM: &str = "0A000000-0000-4000-8000-000000000001";
 const SIM_UNREGISTERED: &str = "0A000000-0000-4000-8000-000000000002";
@@ -15,31 +17,31 @@ struct Fake {
     sims: Vec<&'static str>,
     adb: Vec<&'static str>,
     live: Vec<(&'static str, &'static str)>,
-    asked_sims: Cell<u32>,
-    asked_adb: Cell<u32>,
-    asked_live: Cell<u32>,
+    asked_sims: AtomicU32,
+    asked_adb: AtomicU32,
+    asked_live: AtomicU32,
 }
 
 impl Sources for &Fake {
-    fn simulators(&self) -> Option<Vec<SimRow>> {
-        self.asked_sims.set(self.asked_sims.get() + 1);
-        Some(
-            self.sims
-                .iter()
-                .map(|u| SimRow {
-                    udid: u.to_string(),
-                    booted: true,
-                    device_type: String::new(),
-                })
-                .collect(),
-        )
+    fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
+        self.asked_sims.fetch_add(1, Relaxed);
+        Ok(self
+            .sims
+            .iter()
+            .map(|u| {
+                serde_json::from_value(serde_json::json!({
+                    "udid": u, "name": "sim", "state": "Booted", "is_available": true,
+                }))
+                .expect("a simctl row")
+            })
+            .collect())
     }
     fn adb_serials(&self) -> Option<Vec<String>> {
-        self.asked_adb.set(self.asked_adb.get() + 1);
+        self.asked_adb.fetch_add(1, Relaxed);
         Some(self.adb.iter().map(|s| s.to_string()).collect())
     }
     fn live_emulators(&self) -> Vec<(String, String)> {
-        self.asked_live.set(self.asked_live.get() + 1);
+        self.asked_live.fetch_add(1, Relaxed);
         self.live
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
@@ -269,9 +271,9 @@ fn one_host_asks_each_tool_at_most_once() {
     }
     assert_eq!(
         (
-            fake.asked_sims.get(),
-            fake.asked_adb.get(),
-            fake.asked_live.get()
+            fake.asked_sims.load(Relaxed),
+            fake.asked_adb.load(Relaxed),
+            fake.asked_live.load(Relaxed)
         ),
         (1, 1, 1)
     );
@@ -289,9 +291,9 @@ fn a_registered_name_is_answered_without_asking_any_tool() {
     .unwrap();
     assert_eq!(
         (
-            fake.asked_sims.get(),
-            fake.asked_adb.get(),
-            fake.asked_live.get()
+            fake.asked_sims.load(Relaxed),
+            fake.asked_adb.load(Relaxed),
+            fake.asked_live.load(Relaxed)
         ),
         (0, 0, 0)
     );
@@ -325,4 +327,66 @@ fn a_live_runner_in_the_ledger_comes_before_the_registered_port_and_a_gone_one_d
     let h = Host::with(registry(), Some(leases), &fake);
     let stale = h.target(&ask).unwrap();
     assert_eq!((stale.port, stale.port_from), (22300, PortFrom::Registry));
+}
+
+#[test]
+fn an_unclassified_device_is_told_how_to_be_classified() {
+    let fake = Fake::default();
+    let err = host(&fake)
+        .platform(
+            &Ask {
+                device: Some("emulator-5701"),
+                ..Ask::default()
+            },
+            1,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("register") && err.contains("--platform"),
+        "{err}"
+    );
+}
+
+/// A consumer dialled by port (`--port 22088`, no device): the devices
+/// registered on that port say which platform it is.
+#[test]
+fn with_no_device_the_ports_registered_devices_decide() {
+    let fake = Fake::default();
+    let h = host(&fake);
+    let by_port = |port| {
+        h.platform(
+            &Ask {
+                port: Some(port),
+                ..Ask::default()
+            },
+            port,
+        )
+    };
+    assert_eq!(by_port(22300), Ok(Platform::Ios), "one simulator holds it");
+    assert_eq!(
+        by_port(22999),
+        Ok(Platform::Ios),
+        "a port nobody registered"
+    );
+    let mut reg = registry();
+    reg.registry.insert(
+        "second",
+        row(serde_json::json!({
+            "deviceName": "Second", "kind": "simulator", "udid": SIM_UNREGISTERED,
+            "runtime": "", "deviceType": "", "runnerPort": 22300,
+        })),
+    );
+    let h = Host::with(reg, None, &fake);
+    assert_eq!(
+        h.platform(
+            &Ask {
+                port: Some(22300),
+                ..Ask::default()
+            },
+            22300
+        ),
+        Ok(Platform::Ios),
+        "two devices of one platform are not a conflict"
+    );
 }
