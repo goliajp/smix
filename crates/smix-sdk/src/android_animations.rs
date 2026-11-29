@@ -106,16 +106,45 @@ fn holder_alive(h: &ProcIdentity) -> bool {
     probe(h).identity_matches
 }
 
+/// Between two settings in one shell's output.
+const BETWEEN: &str = "--smix-between--";
+
+/// The three scales, read in one shell: each `adb shell` is a round trip
+/// of 30-40 ms, and a run read, wrote and read back three of them each.
 async fn read_scales(client: &AdbClient, serial: &str) -> Result<Settings, DeviceControlError> {
-    let mut current = Settings::new();
-    for setting in ANDROID_ANIMATION_SCALES {
-        let printed = client
-            .shell(serial, &["settings", "get", "global", setting])
-            .await
-            .map_err(|e| shell_err(e, "shell settings get"))?;
-        current.insert(setting.to_string(), setting_read(&printed));
+    let script = ANDROID_ANIMATION_SCALES
+        .map(|s| format!("settings get global {s}"))
+        .join(&format!("; echo {BETWEEN}; "));
+    let printed = client
+        .shell(serial, &[&script])
+        .await
+        .map_err(|e| shell_err(e, "shell settings get"))?;
+    let values: Vec<&str> = printed.split(&format!("{BETWEEN}\n")).collect();
+    if values.len() != ANDROID_ANIMATION_SCALES.len() {
+        return Err(DeviceControlError::non_zero_exit(
+            "shell settings get",
+            1,
+            format!("expected three settings from one shell, got: {printed:?}"),
+        ));
     }
-    Ok(current)
+    Ok(ANDROID_ANIMATION_SCALES
+        .iter()
+        .zip(values)
+        .map(|(k, v)| (k.to_string(), setting_read(v)))
+        .collect())
+}
+
+/// `commands` in one shell, each only if the one before succeeded.
+async fn run_all(
+    client: &AdbClient,
+    serial: &str,
+    commands: &[String],
+) -> Result<(), DeviceControlError> {
+    client
+        .shell(serial, &[&commands.join(" && ")])
+        .await
+        .map_err(|e| shell_err(e, "shell settings"))?;
+    Ok(())
 }
 
 /// Zero the scales for this process, recording what they were if this
@@ -136,12 +165,11 @@ pub(crate) async fn hold(client: &AdbClient, serial: &str) -> Result<(), DeviceC
     if !joined.first {
         return Ok(());
     }
-    for setting in ANDROID_ANIMATION_SCALES {
-        client
-            .shell(serial, &["settings", "put", "global", setting, "0"])
-            .await
-            .map_err(|e| shell_err(e, "shell settings put"))?;
-    }
+    let zero: Vec<String> = ANDROID_ANIMATION_SCALES
+        .iter()
+        .map(|s| format!("settings put global {s} 0"))
+        .collect();
+    run_all(client, serial, &zero).await?;
     let read_back = read_scales(client, serial).await?;
     let pairs: Vec<(&str, &str)> = read_back
         .iter()
@@ -172,15 +200,16 @@ pub(crate) async fn release(client: &AdbClient, serial: &str) -> Result<(), Devi
     let Some(last) = last else {
         return Ok(());
     };
-    for (setting, value) in last.originals() {
-        let cmd: Vec<&str> = match value {
-            Some(v) => vec!["settings", "put", "global", setting, v],
-            None => vec!["settings", "delete", "global", setting],
-        };
-        client
-            .shell(serial, &cmd)
-            .await
-            .map_err(|e| shell_err(e, "shell settings"))?;
+    let back: Vec<String> = last
+        .originals()
+        .iter()
+        .map(|(setting, value)| match value {
+            Some(v) => format!("settings put global {setting} {v}"),
+            None => format!("settings delete global {setting}"),
+        })
+        .collect();
+    if !back.is_empty() {
+        run_all(client, serial, &back).await?;
     }
     last.restored().map_err(lease_err)
 }

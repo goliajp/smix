@@ -960,7 +960,7 @@ impl HttpRunnerClient {
         // Preflight: if liveness is enabled and previously observed the
         // runner died, short-circuit until the caller resets it (via a
         // successful direct `/health`).
-        if let Some(err) = self.preflight_port_owner() {
+        if let Some(err) = self.preflight_port_owner().await {
             return Err(err);
         }
         if let Some(err) = self.preflight_liveness() {
@@ -1027,45 +1027,6 @@ impl HttpRunnerClient {
         if let Some(state) = guard.as_mut() {
             state.record(endpoint, success, err);
         }
-    }
-
-    /// The refusal from the port-ownership judgement, computed once.
-    fn preflight_port_owner(&self) -> Option<RunnerTransportError> {
-        let probe = self.owner_probe?;
-        let refusal = self.port_verdict.get_or_init(|| {
-            let port = self
-                .base
-                .trim_end_matches('/')
-                .rsplit(':')
-                .next()
-                .and_then(|s| s.parse::<u16>().ok());
-            // No port to ask about is a refusal rather than a pass: this
-            // code only runs because a caller asked for the check, and
-            // answering "fine" to a question that could not be put is
-            // the empty predicate.
-            let Some(port) = port else {
-                return Some(format!(
-                    "{} carries no port, so there is nothing to ask who it reaches",
-                    self.base
-                ));
-            };
-            let authority = match probe {
-                OwnerProbe::Android => port_owner::ask_android(port),
-                OwnerProbe::Ios => port_owner::ask_ios(port),
-            };
-            match port_owner::decide(port, self.expected_device.as_deref(), &authority) {
-                port_owner::Verdict::Proceed { unchecked, .. } => {
-                    if let Some(said) = unchecked {
-                        eprintln!("warning: {said}");
-                    }
-                    None
-                }
-                port_owner::Verdict::Refuse { reason } => Some(reason),
-            }
-        });
-        refusal
-            .clone()
-            .map(|reason| RunnerTransportError::WrongDevice { reason })
     }
 
     fn preflight_liveness(&self) -> Option<RunnerTransportError> {
