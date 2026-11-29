@@ -35,8 +35,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `bench-lock`, a command that drives a device runs under
   `bench-lock heavy`; one that drives none or only waits (`lease acquire
   --wait`, the room a `sim boot --wait` waits for) holds no lock while it
-  waits, and a device booted with `--host` holds `bench-lock heavy` from
-  the moment it is up until it is shut down. Stopping the command here stops it there. The MCP server
+  waits, and a device booted with `--host` is declared with `bench-lock hold`
+  from the moment it is up until it is shut down. Stopping the command here stops it there. The MCP server
   runs on another machine as `ssh <machine> smix-mcp`.
 
 ### Changed
