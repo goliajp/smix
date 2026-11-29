@@ -27,6 +27,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the phases of each step — then the total and the part no span
   covered. Unset, nothing is recorded.
 
+- **`--host <machine>` runs a command on another machine over ssh.** A
+  simulator or emulator on a runner is driven from where the agent types:
+  files the command reads are sent there first, files it writes come back
+  to the paths given, its output names those paths, and the scope check,
+  registry and device ledger are that machine's. Where the machine has
+  `bench-lock`, the command runs under `bench-lock heavy`. The MCP server
+  runs on another machine as `ssh <machine> smix-mcp`.
+
 ### Changed
 
 - **Commands no longer run `ps` or `footprint` to learn about a process.**
@@ -124,6 +132,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   five to nine times before.
 
 ### Fixed
+
+- **`smix sim resolve` is not refused by a scope somebody else holds.**
+  Naming a device drives nothing, and an agent asking which serial an alias
+  runs as was told to wait for the scope.
 
 - **`smix lease owner` no longer answers 0 for another session's device.**
   An emulator or simulator smix booted for a session that holds a scope

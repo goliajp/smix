@@ -64,3 +64,38 @@ pub(crate) async fn enforce_registered_locale(
     }
     Ok(())
 }
+
+/// Record that smix booted (or found running) this emulator, with which
+/// AVD it is when that is known. A write that fails is said, not fatal:
+/// the device is up either way.
+pub(crate) fn record_emulator_boot(
+    udid: &str,
+    claim: BootClaim,
+    identity: Option<smix_lease::Resource>,
+) {
+    let Ok(leases) = smix_capsule::runner::machine_leases() else {
+        return;
+    };
+    if let Err(e) = smix_lease::store::record_boot(&leases, udid, claim == BootClaim::ClaimAsOurs) {
+        eprintln!("warning: boot not recorded in the device ledger: {e}");
+    }
+    if let Some(row) = identity
+        && let Err(e) = smix_lease::store::add_resource(&leases, udid, row)
+    {
+        eprintln!("warning: which AVD {udid} is was not recorded in the device ledger: {e}");
+    }
+}
+
+/// Take back a boot record written before a start that never came up.
+pub(crate) fn withdraw_emulator_boot(udid: &str) {
+    let Ok(leases) = smix_capsule::runner::machine_leases() else {
+        return;
+    };
+    if let Err(e) = smix_lease::store::drop_resource_kind(
+        &leases,
+        udid,
+        &smix_lease::Resource::Booted { by_us: true },
+    ) {
+        eprintln!("warning: the boot record for {udid} was not withdrawn: {e}");
+    }
+}
