@@ -39,6 +39,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **One command, one look at simctl's device list.** The ledger check that
   runs before device commands and the command's own listing share it.
 - **Finding out whether adb starts no longer waits 50 ms.**
+- **An Android tap returns about half a second sooner.** The runner waited
+  for half a second without accessibility events after every tap, which a
+  tap that changes anything always produces. With the app's main thread
+  busy every frame, a tree read right after the tap saw its effect ten
+  times in ten without the wait as with it; a flow's next step already
+  waits for what it reads. Needs the runner from this release
+  (`smix runner install --force`).
+- **`SMIX_TIMING=1` sees inside the runner.** Both runners send what each
+  stage of a request took (`X-Smix-Stages`), shown as
+  `runner <route> <stage>` — for a tap, the aim, the touch and, on iOS, the
+  frame and snapshot reads.
 - **One command reads the device registry once.** Which device a name is,
   what kind, which port and which names a scope check matches are decided
   against one look at the host (crate `smix-target`), shared by the CLI,
