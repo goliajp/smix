@@ -432,15 +432,15 @@ fn remote_script(
     )
 }
 
-/// A `bench-lock heavy` held for as long as a booted device stays up,
-/// started beside its `sim boot`: a machine that shares its cores with
-/// benchmarks counts a running simulator as heavy work for its whole life,
-/// not only while a command drives it, and between two `--host` commands
-/// nothing else would say so. The boot itself is not locked, as it may
-/// wait a long time for room; the watch looks every 5 s, unlocked, for the
+/// A `bench-lock hold` declared for as long as a booted device stays up,
+/// started beside its `sim boot`: it locks nothing and holds nobody up, and
+/// says on that machine whose running simulator this is (its UDID in the
+/// declaration), for whoever looks after the machine's simulators. A
+/// `heavy` kept for a device's whole life held a queued benchmark, and
+/// every job behind it, for as long. The watch looks every 5 s for the
 /// device to come up (while the boot runs, for its own wait and 15 minutes
 /// more at most), then
-/// takes the lock and looks every 30 s until the device is no longer
+/// declares the hold and looks every 30 s until the device is no longer
 /// listed as running, whoever shut it down. Detached from this ssh session
 /// on purpose; on a machine without `bench-lock` it is not started, and a
 /// device that already has one gets no second.
@@ -457,7 +457,7 @@ fn keep_while_up(device: &str, wait_secs: u64) -> String {
          done; \
          [ -n \"$id\" ] && up \"$id\" || exit 0; \
          /usr/local/bin/bench-lock status 2>/dev/null | grep -qF \"$mark\" && exit 0; \
-         exec /usr/local/bin/bench-lock heavy --until \"$mark\" sh -c {loop} keeper \"$id\"",
+         exec /usr/local/bin/bench-lock hold --until \"$mark ($id)\" sh -c {loop} keeper \"$id\"",
         limit = wait_secs + 900,
         loop = quote(&format!("while {up}; do sleep 30; done")),
     );
