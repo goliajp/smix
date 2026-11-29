@@ -99,22 +99,94 @@ mod sys {
     use crate::store::PsFacts;
     use std::mem::{MaybeUninit, size_of};
 
-    fn bsdinfo(pid: u32) -> Option<libc::proc_bsdinfo> {
-        let pid = libc::c_int::try_from(pid).ok()?;
-        let mut info = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-        let size = libc::c_int::try_from(size_of::<libc::proc_bsdinfo>()).ok()?;
-        // SAFETY: the buffer is exactly one proc_bsdinfo, as `size` says.
-        let n = unsafe {
-            libc::proc_pidinfo(
-                pid,
-                libc::PROC_PIDTBSDINFO,
+    // `struct kinfo_proc` from <sys/sysctl.h>, the record `ps` reads, by
+    // offset: the `libc` crate does not define it for Apple targets. The
+    // layout is the same on arm64 and x86_64 (checked with offsetof).
+    // `proc_pidinfo` would be simpler, and refuses processes of another
+    // user, root's included; this does not.
+    const KINFO_SIZE: usize = 648;
+    const START_SEC: usize = 0;
+    const STAT: usize = 36;
+    const COMM: usize = 243;
+    const COMM_LEN: usize = 17;
+    const PID: usize = 40;
+    const PPID: usize = 560;
+    const SZOMB: u8 = 5;
+
+    struct Kinfo<'a>(&'a [u8]);
+
+    impl Kinfo<'_> {
+        fn i32_at(&self, at: usize) -> i32 {
+            i32::from_ne_bytes(self.0[at..at + 4].try_into().expect("4 bytes"))
+        }
+        fn start(&self) -> i64 {
+            i64::from_ne_bytes(
+                self.0[START_SEC..START_SEC + 8]
+                    .try_into()
+                    .expect("8 bytes"),
+            )
+        }
+        fn pid(&self) -> u32 {
+            u32::try_from(self.i32_at(PID)).unwrap_or(0)
+        }
+        fn ppid(&self) -> u32 {
+            u32::try_from(self.i32_at(PPID)).unwrap_or(0)
+        }
+        fn zombie(&self) -> bool {
+            self.0[STAT] == SZOMB
+        }
+        fn comm(&self) -> String {
+            let raw = &self.0[COMM..COMM + COMM_LEN];
+            let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
+            String::from_utf8_lossy(&raw[..end]).into_owned()
+        }
+    }
+
+    fn sysctl(mib: &mut [libc::c_int], buf: &mut Vec<u8>) -> bool {
+        let mut size = 0usize;
+        let n = libc::c_uint::try_from(mib.len()).unwrap_or(0);
+        // SAFETY: a null buffer asks only for the size.
+        let rc = unsafe {
+            libc::sysctl(
+                mib.as_mut_ptr(),
+                n,
+                std::ptr::null_mut(),
+                &mut size,
+                std::ptr::null_mut(),
                 0,
-                info.as_mut_ptr().cast(),
-                size,
             )
         };
-        // SAFETY: a full-size answer wrote every byte; zeroed covers the rest.
-        (n == size).then(|| unsafe { info.assume_init() })
+        if rc != 0 {
+            return false;
+        }
+        // room for processes started between the two calls
+        size += size / 8 + KINFO_SIZE;
+        buf.resize(size, 0);
+        // SAFETY: buf is `size` bytes long.
+        let rc = unsafe {
+            libc::sysctl(
+                mib.as_mut_ptr(),
+                n,
+                buf.as_mut_ptr().cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        buf.truncate(size);
+        rc == 0
+    }
+
+    fn kinfo(pid: u32) -> Option<Vec<u8>> {
+        let mut mib = [
+            libc::CTL_KERN,
+            libc::KERN_PROC,
+            libc::KERN_PROC_PID,
+            libc::c_int::try_from(pid).ok()?,
+        ];
+        let mut buf = Vec::new();
+        // a pid with no process answers with zero bytes
+        (sysctl(&mut mib, &mut buf) && buf.len() >= KINFO_SIZE).then_some(buf)
     }
 
     /// argv of `pid` from `KERN_PROCARGS2`: argc, the executable path,
@@ -168,58 +240,40 @@ mod sys {
         Some(join_args(rest[start..].split(|&b| b == 0).take(argc)))
     }
 
-    fn comm(info: &libc::proc_bsdinfo) -> String {
-        let bytes: Vec<u8> = info
-            .pbi_comm
-            .iter()
-            .take_while(|&&c| c != 0)
-            .map(|&c| c.to_ne_bytes()[0])
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
+    fn cmd_of(pid: u32, k: &Kinfo<'_>) -> String {
+        // what `ps` shows for a process whose arguments it may not read
+        argv(pid).unwrap_or_else(|| format!("({})", k.comm()))
     }
 
-    fn cmd_of(pid: u32, info: &libc::proc_bsdinfo) -> String {
-        // what `ps` shows when it may not read the arguments
-        argv(pid).unwrap_or_else(|| format!("({})", comm(info)))
-    }
-
-    /// The kernel answers `PROC_PIDTBSDINFO` only for a process that has
-    /// not exited, so a zombie reads as no process at all.
     pub(super) fn facts(pid: u32) -> Option<PsFacts> {
-        let info = bsdinfo(pid)?;
-        let started_at = lstart(i64::try_from(info.pbi_start_tvsec).ok()?)?;
+        let buf = kinfo(pid)?;
+        let k = Kinfo(&buf);
         Some(PsFacts {
-            started_at,
-            cmd: cmd_of(pid, &info),
-            state: "S".to_owned(),
+            started_at: lstart(k.start())?,
+            cmd: cmd_of(pid, &k),
+            state: if k.zombie() { "Z" } else { "S" }.to_owned(),
         })
     }
 
     pub(super) fn parent(pid: u32) -> Option<u32> {
-        bsdinfo(pid).map(|i| i.pbi_ppid)
+        kinfo(pid).map(|b| Kinfo(&b).ppid())
     }
 
     pub(super) fn list() -> Vec<ProcRow> {
-        // SAFETY: a null buffer asks only for the count.
-        let n = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
-        let Ok(n) = usize::try_from(n) else {
+        let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
+        let mut buf = Vec::new();
+        if !sysctl(&mut mib, &mut buf) {
             return Vec::new();
-        };
-        // room for processes started between the two calls
-        let mut pids = vec![0 as libc::c_int; n + 64];
-        let bytes = libc::c_int::try_from(pids.len() * size_of::<libc::c_int>()).unwrap_or(0);
-        // SAFETY: the buffer is `bytes` long.
-        let got = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
-        pids.truncate(usize::try_from(got).unwrap_or(0));
-        pids.into_iter()
-            .filter_map(|p| u32::try_from(p).ok().filter(|&p| p != 0))
-            .filter_map(|pid| {
-                let info = bsdinfo(pid)?;
-                Some(ProcRow {
-                    pid,
-                    ppid: info.pbi_ppid,
-                    cmd: cmd_of(pid, &info),
-                })
+        }
+        buf.as_chunks::<KINFO_SIZE>()
+            .0
+            .iter()
+            .map(|c| Kinfo(c))
+            .filter(|k| k.pid() != 0 && !k.zombie())
+            .map(|k| ProcRow {
+                pid: k.pid(),
+                ppid: k.ppid(),
+                cmd: cmd_of(k.pid(), &k),
             })
             .collect()
     }
@@ -387,6 +441,15 @@ mod tests {
         assert_eq!(mine.started_at, lstart);
         assert_eq!(mine.cmd, command);
         assert!(!mine.state.starts_with('Z'), "{}", mine.state);
+    }
+
+    #[test]
+    fn a_process_of_another_user_reads_as_ps_reads_it() {
+        // pid 1 is root's on every host these run on
+        let mine = facts(1).expect("pid 1 is readable");
+        assert_eq!(mine.started_at, ps(1, "lstart="));
+        assert_eq!(parent(1), Some(0));
+        assert!(list().iter().any(|r| r.pid == 1), "pid 1 is in the table");
     }
 
     #[test]
