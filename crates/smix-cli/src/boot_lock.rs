@@ -56,6 +56,9 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, String> 
         .status()
         .map_err(|e| format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]))?;
     if status.success() {
+        // this process read the machine's devices before the boot, which
+        // another process made: what it read has the device not running
+        crate::host::forget();
         keep_while_up(&me, device)?;
     }
     Ok(Some(ExitCode::from(
