@@ -37,14 +37,14 @@ log()  { printf '[c3-a] %s\n' "$*" >&2; }
 fail() { printf '[c3-a] FAIL: %s\n' "$*" >&2; exit 1; }
 cannot_judge() { printf '[c3-a] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 
-SERIAL="" UDID="" AND_UP=0 IOS_UP=0 AND_BOOTED=0 IOS_BOOTED=0
+SERIAL="" UDID="" AND_UP=0 IOS_UP=0 WE_BOOTED_AND=0 WE_BOOTED_IOS=0
 cleanup() {
   if [ "$AND_UP" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT" >/dev/null 2>&1 || true
   fi
   if [ "$IOS_UP" = 1 ]; then "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true; fi
-  if [ "$AND_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -73,7 +73,7 @@ settle_ms() { sed -nE 's/^timing: +[0-9]+ ms +([0-9]+) ms  settle$/\1/p' "$1" | 
 log "1. Android, busy main thread: each tap is seen at once, one request, no settle wait"
 if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
-  AND_BOOTED=1
+  WE_BOOTED_AND=1
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
@@ -104,7 +104,7 @@ log "2. iOS: a titled UIKit button and a button still sliding in are each presse
 UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
-  IOS_BOOTED=1
+  WE_BOOTED_IOS=1
 fi
 with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
 with_deadline 600 "$SMIX" runner up "$UDID" --bundle jp.golia.smix.fixture --runner-port "$IOS_PORT" >"$WORK/iup.log" 2>&1 \
