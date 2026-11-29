@@ -16,11 +16,11 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
-smix-adb = { path = "../smix-adb", version = "26.15.0" }
-smix-lease = { path = "../smix-lease", version = "26.15.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "26.15.0" }
-smix-simctl = { path = "../smix-simctl", version = "26.15.0" }
-smix-timing = { path = "../smix-timing", version = "26.15.0" }
+smix-adb = { path = "../smix-adb", version = "26.16.0" }
+smix-lease = { path = "../smix-lease", version = "26.16.0" }
+smix-runner-wire = { path = "../smix-runner-wire", version = "26.16.0" }
+smix-simctl = { path = "../smix-simctl", version = "26.16.0" }
+smix-timing = { path = "../smix-timing", version = "26.16.0" }
 thiserror.workspace = true
 
 [dev-dependencies]

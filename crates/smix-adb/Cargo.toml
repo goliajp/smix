@@ -16,8 +16,8 @@ categories = ["development-tools::testing", "command-line-utilities"]
 workspace = true
 
 [dependencies]
-smix-timing = { path = "../smix-timing", version = "26.15.0" }
-smix-error = { path = "../smix-error", version = "26.15.0" }
+smix-timing = { path = "../smix-timing", version = "26.16.0" }
+smix-error = { path = "../smix-error", version = "26.16.0" }
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
