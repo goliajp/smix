@@ -7,7 +7,7 @@
 # span (device resolution, ledger reads, host tools, runner requests, step
 # phases), and the script checks its own instrument: the wall time it
 # measured outside the process and the total the process reported must
-# agree within 15%, or the run is red — a span list that misses the
+# agree within 15% (40 ms for a short command), or the run is red — a span list that misses the
 # process start or exit would otherwise read as a fast command.
 #
 #   perf-actions.sh [--reps N] [--platform ios|android|both] [--out FILE]
@@ -173,7 +173,9 @@ for lab in labels:
     if timed:
         if total is None:
             red.append(f"{lab}: no `timing: total` line")
-        elif abs(wall - total) > 0.15 * wall:
+        # loading the binary and starting the runtime come before the
+        # first span can start, about 20-25 ms on a Mac: a fixed part
+        elif abs(wall - total) > max(0.15 * wall, 40):
             red.append(f"{lab}: wall {wall} ms vs reported total {total} ms")
 if timed:
     for lab in labels:
