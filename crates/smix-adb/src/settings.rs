@@ -189,6 +189,64 @@ impl AdbClient {
         Ok(())
     }
 
+    /// Lay the emulator so that `rotation` (0–3, counted from its natural
+    /// orientation, as `Surface.ROTATION_*`) is the way up: its gravity
+    /// sensor reads accordingly, as if the device had been turned, so an
+    /// activity that follows the sensor (`sensorLandscape`, `fullSensor`)
+    /// turns too, whatever rotation the user locked. Measured on an API 36
+    /// emulator with auto-rotate on: 0 is (0, g, 0), 1 is (g, 0, 0), 3 is
+    /// (-g, 0, 0); 2, the one left, is (0, -g, 0).
+    ///
+    /// # Errors
+    ///
+    /// A serial that names no emulator, or a console that would not answer.
+    pub async fn lay_for_rotation(&self, serial: &str, rotation: u8) -> Result<(), AdbError> {
+        const G: f64 = 9.806_65;
+        let (x, y) = match rotation % 4 {
+            0 => (0.0, G),
+            1 => (G, 0.0),
+            2 => (0.0, -G),
+            _ => (-G, 0.0),
+        };
+        let port: u16 = serial
+            .strip_prefix("emulator-")
+            .and_then(|p| p.parse().ok())
+            .ok_or_else(|| AdbError::Malformed {
+                subcommand: "emu sensor".into(),
+                detail: format!("{serial} is not an emulator's serial"),
+            })?;
+        let command = format!("sensor set acceleration {x}:{y}:0");
+        tokio::task::spawn_blocking(move || crate::server::console(port, &[command.as_str()]))
+            .await
+            .map_err(|e| AdbError::Malformed {
+                subcommand: "emu sensor".into(),
+                detail: e.to_string(),
+            })?
+            .map(|_| ())
+            .map_err(|e| AdbError::Malformed {
+                subcommand: "emu sensor".into(),
+                detail: e.to_string(),
+            })
+    }
+
+    /// Whether the emulator's screen is wider than tall at rest.
+    ///
+    /// # Errors
+    ///
+    /// What stopped adb.
+    pub async fn natural_is_landscape(&self, serial: &str) -> Result<bool, AdbError> {
+        let out = self.shell(serial, &["wm", "size"]).await?;
+        // "Physical size: 1080x2400"
+        let size = out
+            .lines()
+            .next()
+            .and_then(|l| l.rsplit(':').next())
+            .unwrap_or("")
+            .trim();
+        let (w, h) = size.split_once('x').unwrap_or(("0", "0"));
+        Ok(w.parse::<u32>().unwrap_or(0) > h.parse::<u32>().unwrap_or(0))
+    }
+
     /// The locales `package` set for itself, overriding the device's; empty
     /// when it follows the device.
     ///

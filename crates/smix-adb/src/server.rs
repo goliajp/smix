@@ -83,6 +83,21 @@ pub fn host_query(service: &str) -> std::io::Result<String> {
 /// The console did not answer, refused the token in
 /// `~/.emulator_console_auth_token`, or named nothing.
 pub fn console_avd_name(port: u16) -> std::io::Result<String> {
+    let name = crate::parse_avd_name(&console(port, &["avd name"])?.remove(0));
+    if name.is_empty() {
+        return Err(std::io::Error::other("the console named no AVD"));
+    }
+    Ok(name)
+}
+
+/// Each of `commands` sent to the console of the emulator on `port`, in
+/// order, and what each answered before its `OK`.
+///
+/// # Errors
+///
+/// The console did not answer, refused the token in
+/// `~/.emulator_console_auth_token`, or refused a command (`KO`).
+pub fn console(port: u16, commands: &[&str]) -> std::io::Result<Vec<String>> {
     let stream = connect(port)?;
     let mut writer = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
@@ -92,13 +107,13 @@ pub fn console_avd_name(port: u16) -> std::io::Result<String> {
         writer.write_all(format!("auth {}\r\n", token.trim()).as_bytes())?;
         until_ok(&mut reader)?;
     }
-    writer.write_all(b"avd name\r\n")?;
-    let name = crate::parse_avd_name(&until_ok(&mut reader)?);
-    let _ = writer.write_all(b"quit\r\n");
-    if name.is_empty() {
-        return Err(std::io::Error::other("the console named no AVD"));
+    let mut answers = Vec::with_capacity(commands.len());
+    for c in commands {
+        writer.write_all(format!("{c}\r\n").as_bytes())?;
+        answers.push(until_ok(&mut reader)?);
     }
-    Ok(name)
+    let _ = writer.write_all(b"quit\r\n");
+    Ok(answers)
 }
 
 fn auth_token_path() -> std::io::Result<std::path::PathBuf> {

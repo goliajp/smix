@@ -71,11 +71,43 @@ async fn cmd_orientation(
             Err(e) => return Err(e.to_string()),
         }
     }
+    if udid.is_none() {
+        lay_emulator(&args).await?;
+    }
     crate::act::driver_for(platform, port)
         .set_orientation(args.orientation)
         .await
         .map_err(|e| e.to_prompt())?;
     done(&args)
+}
+
+/// Turn an emulator as a hand would: its gravity sensor reads the side
+/// asked for as down, so an activity that follows the sensor and ignores
+/// the user's rotation (`sensorLandscape`) turns as well. The runner's
+/// turn then reads back the same way for every kind of activity.
+async fn lay_emulator(args: &OrientationArgs) -> Result<(), String> {
+    let serial = crate::resolve_android_serial(&args.device).map_err(|e| e.to_string())?;
+    let adb = smix_adb::AdbClient::new();
+    let natural_landscape = adb
+        .natural_is_landscape(&serial)
+        .await
+        .map_err(|e| e.to_string())?;
+    // counted from portrait, as the runner counts; a landscape-at-rest
+    // screen starts a quarter turn on
+    let from_portrait: u8 = match args.orientation {
+        Orientation::Portrait => 0,
+        Orientation::LandscapeLeft => 1,
+        Orientation::PortraitUpsideDown => 2,
+        Orientation::LandscapeRight => 3,
+    };
+    let rotation = if natural_landscape {
+        (from_portrait + 3) % 4
+    } else {
+        from_portrait
+    };
+    adb.lay_for_rotation(&serial, rotation)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 fn done(args: &OrientationArgs) -> Result<(), String> {

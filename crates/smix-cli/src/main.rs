@@ -6514,7 +6514,11 @@ mod tests {
             ("keychain-reset", SimAction::KeychainReset { device: d() }),
             (
                 "budget",
-                SimAction::Budget(budget_cmd::BudgetArgs { need: Vec::new() }),
+                SimAction::Budget(budget_cmd::BudgetArgs {
+                    need: Vec::new(),
+                    device: None,
+                    wait: 0,
+                }),
             ),
             (
                 "locale",
