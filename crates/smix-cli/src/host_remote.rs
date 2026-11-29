@@ -15,6 +15,10 @@ use crate::host_files::{self, File};
 /// Exit code for a transport failure, as ssh itself uses it.
 const SSH_FAILED: u8 = 255;
 
+/// Set when this command was stopped by a signal and stopped the one over
+/// there: ssh then exits as if it had failed, and it did not.
+static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// One path argument and where it is on the other machine.
 struct Staged {
     local: PathBuf,
@@ -78,7 +82,11 @@ fn send_and_run(
     }
     let args = rewrite(argv, staged);
     let script = remote_script(&args, &forwarded_env(), &verb(cmd), base);
-    match relay(ssh(host).arg(script), staged) {
+    match relay(host, ssh(host).arg(script), staged) {
+        Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
+            eprintln!("smix: stopped; the command on {host} was stopped too");
+            ExitCode::from(143)
+        }
         Ok(s) => match s.code() {
             Some(255) => {
                 eprintln!("error: --host: ssh to {host} failed");
@@ -97,7 +105,11 @@ fn send_and_run(
 /// Run `cmd`, passing its output on line by line with each staged path
 /// said as the path it was given here: a caller reads `wrote shot.png`, not
 /// where the file sat on the other machine.
-fn relay(cmd: &mut Command, staged: &[Staged]) -> std::io::Result<std::process::ExitStatus> {
+fn relay(
+    host: &str,
+    cmd: &mut Command,
+    staged: &[Staged],
+) -> std::io::Result<std::process::ExitStatus> {
     use std::io::{BufRead, Write};
     let swaps: Vec<(String, String)> = staged
         .iter()
@@ -108,9 +120,19 @@ fn relay(cmd: &mut Command, staged: &[Staged]) -> std::io::Result<std::process::
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    let remote_pid = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let said_pid = remote_pid.clone();
     let pass = |from: Box<dyn std::io::Read + Send>, to_err: bool, swaps: Vec<(String, String)>| {
+        let said_pid = said_pid.clone();
         std::thread::spawn(move || {
             for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
+                if let Some(pid) = line
+                    .strip_prefix(PID_LINE)
+                    .and_then(|p| p.trim().parse().ok())
+                {
+                    said_pid.store(pid, std::sync::atomic::Ordering::SeqCst);
+                    continue;
+                }
                 let line = said_here(&line, &swaps);
                 if to_err {
                     let _ = writeln!(std::io::stderr(), "{line}");
@@ -125,11 +147,56 @@ fn relay(cmd: &mut Command, staged: &[Staged]) -> std::io::Result<std::process::
         .take()
         .map(|o| pass(Box::new(o), false, swaps.clone()));
     let err = child.stderr.take().map(|e| pass(Box::new(e), true, swaps));
+    let watch = tokio::runtime::Handle::try_current()
+        .ok()
+        .map(|rt| rt.spawn(end_on_signal(host.to_owned(), remote_pid, child.id())));
     let status = child.wait()?;
+    if let Some(w) = watch {
+        w.abort();
+    }
     for t in out.into_iter().chain(err) {
         let _ = t.join();
     }
     Ok(status)
+}
+
+/// Stop the command over there, then ssh, when this command is stopped.
+/// Without a terminal nothing tells the other end that the caller went: a
+/// `sim boot --wait` there went on waiting, holding its lock, for twenty
+/// minutes after the caller had been stopped. The outputs are still
+/// brought back and the staging removed afterwards. A caller killed
+/// outright (SIGKILL) or a network that drops leaves the command running
+/// until it ends by itself.
+async fn end_on_signal(
+    host: String,
+    remote: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    ssh: u32,
+) {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (
+        signal(SignalKind::terminate()),
+        signal(SignalKind::interrupt()),
+        signal(SignalKind::hangup()),
+    ) else {
+        return;
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+        _ = hup.recv() => {}
+    }
+    STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
+    let pid = remote.load(std::sync::atomic::Ordering::SeqCst);
+    if pid != 0 {
+        let _ = tokio::task::spawn_blocking(move || end_remote(&host, pid)).await;
+    }
+    let Ok(ssh) = i32::try_from(ssh) else {
+        return;
+    };
+    // SAFETY: a plain kill(2) of the ssh this process started and still waits for
+    unsafe {
+        libc::kill(ssh, libc::SIGTERM);
+    }
 }
 
 /// `line` with each staged path, as the other machine names it (under its
@@ -309,7 +376,9 @@ fn verb(cmd: &crate::Cmd) -> String {
 }
 
 /// The shell line run over there: the settings, the version check, and the
-/// command, under `bench-lock heavy` where the machine has it.
+/// command, under `bench-lock heavy` where the machine has it. The command
+/// runs in the background with this ssh's input, so its process id can be
+/// said first ([`PID_LINE`]) for [`end_remote`] to stop it by.
 fn remote_script(args: &[String], env: &[(String, String)], verb: &str, base: &str) -> String {
     let exports: String = env
         .iter()
@@ -320,12 +389,26 @@ fn remote_script(args: &[String], env: &[(String, String)], verb: &str, base: &s
     format!(
         "cd \"$HOME\" && {exports}v=$(smix --version 2>/dev/null); \
          [ \"$v\" = \"smix {ours}\" ] || echo \"note: $(hostname -s) runs ${{v:-no smix}}, this is smix {ours}\" >&2; \
+         exec 3<&0; \
          if [ -x /usr/local/bin/bench-lock ]; then \
-         /usr/local/bin/bench-lock heavy --until {until} smix {cmd}; \
-         else smix {cmd}; fi",
+         /usr/local/bin/bench-lock heavy --until {until} smix {cmd} <&3 & \
+         else smix {cmd} <&3 & fi; \
+         c=$!; echo \"{PID_LINE}$c\" >&2; wait \"$c\"",
         until = quote(&format!("+10m smix {verb} ({base})")),
         cmd = line.join(" "),
     )
+}
+
+/// The line the remote script says its command's process id on, first,
+/// on standard error; kept from the caller.
+const PID_LINE: &str = "smix-host-pid ";
+
+/// Stop the command running over there, and what it started.
+fn end_remote(host: &str, pid: u32) {
+    let script = format!(
+        "t() {{ for k in $(pgrep -P \"$1\"); do t \"$k\"; done; kill \"$1\" 2>/dev/null; }}; t {pid}"
+    );
+    let _ = ssh(host).arg(script).stdin(Stdio::null()).status();
 }
 
 /// `s` as one word for a POSIX shell.

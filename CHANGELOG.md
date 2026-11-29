@@ -133,6 +133,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim boot --wait` sees a device go away while it waits.** Each
+  look after the first read the simulators as the command first saw them,
+  so a simulator shut down during the wait was counted until the wait ran
+  out. Measured: a boot waiting on a 9 GiB simulator started 8 s after it
+  was shut down, where 26.16's own build waited out its limit and refused.
+
 - **`smix sim resolve` is not refused by a scope somebody else holds.**
   Naming a device drives nothing, and an agent asking which serial an alias
   runs as was told to wait for the scope.

@@ -240,17 +240,34 @@ fn avd_class(avd: &str) -> Class {
 /// Every simulator and emulator running here, with its owner and since
 /// when, as the ledgers say.
 pub(crate) async fn running() -> Vec<Running> {
+    match crate::host_view::simulators().await {
+        Ok(devices) => running_beside(devices),
+        Err(_) => running_beside(&[]),
+    }
+}
+
+/// [`running`] as it is now, not as this command first looked: what a wait
+/// asks again, since what it waits for is a device going away.
+async fn running_now() -> Vec<Running> {
+    let devices = tokio::task::spawn_blocking(smix_simctl::devices::list_blocking)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    running_beside(&devices)
+}
+
+/// What runs: `devices`' booted simulators and every emulator process.
+fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
     let mut out = Vec::new();
-    if let Ok(devices) = crate::host_view::simulators().await {
-        for d in devices.iter().filter(|d| d.state == "Booted") {
-            out.push(Running {
-                class: Class::of_device_type(&d.device_type_identifier),
-                id: d.udid.clone(),
-                avd: None,
-                owner: None,
-                since: None,
-            });
-        }
+    for d in devices.iter().filter(|d| d.state == "Booted") {
+        out.push(Running {
+            class: Class::of_device_type(&d.device_type_identifier),
+            id: d.udid.clone(),
+            avd: None,
+            owner: None,
+            since: None,
+        });
     }
     for line in smix_lease::procinfo::list().into_iter().map(|r| r.cmd) {
         if !line.contains("qemu-system") {
@@ -328,21 +345,38 @@ pub(crate) async fn check_boot(device_ref: &str, wait_secs: u64) -> Result<(), S
 /// Hold a boot of `target` until there is room, for up to `wait`.
 pub(crate) async fn admit(target: Class, wait: Duration) -> Result<(), String> {
     let deadline = Instant::now() + wait;
+    let mut waited = false;
     loop {
         // judged by when this look began: a slow look must not count as
         // having waited the whole time and then be refused unseen
         let look = Instant::now();
         let m = machine();
-        let verdict = decide(target, &running().await, m, limits(m.total_gib)?);
+        // the first look is the command's own; every later one is fresh,
+        // or a device shut down meanwhile would be counted until the end
+        let up = if waited {
+            running_now().await
+        } else {
+            running().await
+        };
+        let verdict = decide(target, &up, m, limits(m.total_gib)?);
         match verdict {
-            Verdict::Boot => return Ok(()),
+            Verdict::Boot => {
+                if waited {
+                    // what the boot reads next is as it is now, too
+                    crate::host::forget();
+                }
+                return Ok(());
+            }
             Verdict::Refuse(why) if look >= deadline => {
                 return Err(format!(
                     "not booting: {why}.\n  shut one down (`smix status` lists them, \
                      `smix cleanup --owner <task>` takes a task's), or wait with --wait <seconds>"
                 ));
             }
-            Verdict::Refuse(_) => tokio::time::sleep(Duration::from_secs(10)).await,
+            Verdict::Refuse(_) => {
+                waited = true;
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
         }
     }
 }
