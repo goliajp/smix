@@ -304,8 +304,8 @@ keyboard's suggestion strip). `method: setText` and a target work as with
 Keep the value off the command line too: every process on the machine can
 read a command line, and smix's own ledgers record the one that holds a
 device. Export the variable and pass `--env NAME` with no `=`, which takes
-its value from the environment; with `--host` the variable is sent to the
-other machine with the command. A `--env NAME=value` still works, and smix
+its value from the environment (`smix fill --text-env NAME` likewise);
+with `--host` the variable is sent to the other machine with the command. A `--env NAME=value` still works, and smix
 shows it as `NAME=…` in `smix status`, `smix lease` and its ledgers.
 
 A password field is never written out with what it holds, marked or not:

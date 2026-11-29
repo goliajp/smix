@@ -160,10 +160,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   The device ledgers recorded the holding command line as it was, so a
   `--env QA_PASSWORD=…` was printed to anyone who ran `smix status`,
   `smix lease`, `smix down` or `smix cleanup`. The values of `--env` and
-  `--unlock-pin` are now left out where a command line is recorded or
-  shown, including ledgers written before. A bare `--env NAME` (and
-  `--child-env NAME`) takes the value from the environment, so it need not
-  be on the command line at all; `--host` sends such a variable along.
+  `--unlock-pin` are now left out wherever a command line is written (the
+  holder and every process row of a device ledger, and scope leases) or
+  shown. A ledger an older smix wrote with one is rewritten without it the
+  first time it is read. A bare `--env NAME` (and `--child-env NAME`) takes
+  the value from the environment, so it need not be on the command line at
+  all; `--host` sends such a variable along, and the one `smix fill
+  --text-env VAR` names.
 
 - **`smix sim permission` reads the device back and means the same on both
   platforms.** With no action it says what the permission is; after one it

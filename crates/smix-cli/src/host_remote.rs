@@ -403,16 +403,19 @@ fn forwarded_env(args: &[String]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The variables `--env KEY` / `--env=KEY` name without a value.
+/// The variables a command takes a value from by name: `--env KEY` and
+/// `--child-env KEY` without a value, and every `--text-env VAR`.
 fn bare_env_names(args: &[String]) -> Vec<String> {
+    const NAMING: [&str; 3] = ["--env", "--child-env", "--text-env"];
     let mut out = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
-        let v = if a == "--env" || a == "--child-env" {
+        let v = if NAMING.contains(&a.as_str()) {
             it.next().map(String::as_str)
         } else {
-            a.strip_prefix("--env=")
-                .or_else(|| a.strip_prefix("--child-env="))
+            NAMING
+                .iter()
+                .find_map(|f| a.strip_prefix(f).and_then(|r| r.strip_prefix('=')))
         };
         if let Some(v) = v.filter(|v| !v.is_empty() && !v.contains('=')) {
             out.push(v.to_string());
@@ -735,6 +738,10 @@ mod tests {
         ]
         .map(String::from);
         assert_eq!(bare_env_names(&args), ["QA_PASSWORD", "QA_EMAIL"]);
+        let fill = ["fill", "--text-env", "QA_PASSWORD", "--id", "pw"].map(String::from);
+        assert_eq!(bare_env_names(&fill), ["QA_PASSWORD"]);
+        let fill = ["fill", "--text-env=QA_PASSWORD"].map(String::from);
+        assert_eq!(bare_env_names(&fill), ["QA_PASSWORD"]);
         assert!(!keeps("SMIX_MACHINE_DIR"));
         assert!(!keeps("SMIX_SIMS_JSON"));
         assert!(!keeps("SMIX_WORKSPACE"));
