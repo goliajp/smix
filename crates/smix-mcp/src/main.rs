@@ -4,7 +4,7 @@
 //!
 //! Each MCP server process binds to *one* simulator's runner. UDID and
 //! runner port come from environment:
-//! - `SMIX_RUNNER_PORT` (default: 22087)
+//! - `SMIX_RUNNER_PORT` (default: the simulator's runner as `smix_use` finds it, else 22087)
 //! - `SMIX_UDID` (required for simctl-bound tools; sense+act tools without
 //!   simctl don't need it)
 //!
@@ -69,10 +69,12 @@ pub(crate) struct SmixMcpService {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct UseParams {
-    /// Simulator UDID, as reported by `smix_devices`.
+    /// The simulator: its UDID, as `smix_devices` reports it, or its alias
+    /// or device name in this machine's registry.
     udid: String,
-    /// Runner port. Defaults to 22087; give a different one to drive two
-    /// devices at once from separate sessions.
+    /// Runner port. Unset: SMIX_RUNNER_PORT, the runner smix brought up on
+    /// the simulator, its registered runnerPort, then 22087. Give a
+    /// different one to drive two devices at once from separate sessions.
     #[serde(default)]
     port: Option<u16>,
     /// Bundle id the runner latches its XCUIApplication to. The runner
@@ -220,15 +222,16 @@ impl SmixMcpService {
         &self,
         Parameters(params): Parameters<UseParams>,
     ) -> Result<CallToolResult, McpError> {
-        let port = params.port.unwrap_or(22087);
-        smix_mcp::use_may_start(params.bundle_id.as_deref(), &params.udid)
+        let (udid, port) = smix_mcp::resolve_use(&params.udid, params.port)
+            .map_err(|why| McpError::invalid_params(why, None))?;
+        smix_mcp::use_may_start(params.bundle_id.as_deref(), &udid)
             .map_err(|why| McpError::invalid_params(why, None))?;
 
         // Already here: bringing the runner up again would restart the app
         // and drop whatever state the conversation had built up.
         //
         if let Some(current) = self.session.current()
-            && current.udid == params.udid
+            && current.udid == udid
             && current.port == port
             // health-decider: whether this server is already driving the
             // device the caller named, and can go on driving it.
@@ -261,7 +264,7 @@ impl SmixMcpService {
             }
             return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
                 "already driving {} on port {port}",
-                params.udid
+                udid
             ))]));
         }
 
@@ -273,15 +276,14 @@ impl SmixMcpService {
         let simctl = smix_simctl::SimctlClient::new();
         let was_up = simctl.list_devices().await.is_ok_and(|ds| {
             ds.iter()
-                .any(|d| d.udid.eq_ignore_ascii_case(&params.udid) && d.state == "Booted")
+                .any(|d| d.udid.eq_ignore_ascii_case(&udid) && d.state == "Booted")
         });
         simctl
-            .boot_and_wait(&params.udid, std::time::Duration::from_secs(120))
+            .boot_and_wait(&udid, std::time::Duration::from_secs(120))
             .await
-            .map_err(|e| McpError::internal_error(format!("boot {}: {e}", params.udid), None))?;
+            .map_err(|e| McpError::internal_error(format!("boot {}: {e}", udid), None))?;
         let recorded = smix_capsule::runner::machine_leases().and_then(|leases| {
-            smix_lease::store::record_boot(&leases, &params.udid, !was_up)
-                .map_err(|e| e.to_string())
+            smix_lease::store::record_boot(&leases, &udid, !was_up).map_err(|e| e.to_string())
         });
         if let Err(e) = recorded {
             eprintln!("warning: boot not recorded in the device ledger: {e}");
@@ -292,12 +294,12 @@ impl SmixMcpService {
         // Blocking: `up` spawns xcodebuild and waits on /health, and the
         // rmcp handler is async, so it goes to a blocking thread rather
         // than stalling the runtime for the length of a build.
-        let udid = params.udid.clone();
+        let udid_up = udid.clone();
         let bundle = params.bundle_id.clone();
         tokio::task::spawn_blocking(move || {
             smix_capsule::runner::up(
                 &root,
-                &udid,
+                &udid_up,
                 port,
                 bundle.as_deref(),
                 None,
@@ -320,9 +322,7 @@ impl SmixMcpService {
         // taught everyone to ignore it.
         {
             use smix_sdk::port_owner::{Verdict, ask_ios, decide};
-            if let Verdict::Refuse { reason } =
-                decide(port, Some(params.udid.as_str()), &ask_ios(port))
-            {
+            if let Verdict::Refuse { reason } = decide(port, Some(udid.as_str()), &ask_ios(port)) {
                 return Err(McpError::internal_error(
                     format!("runner up: port {port} is not this device's: {reason}"),
                     None,
@@ -332,8 +332,8 @@ impl SmixMcpService {
 
         // Rebuild rather than reconfigure: an App is bound to its port at
         // construction, so switching device means a new one.
-        let mut next = App::connect_to_runner_lazy(port, Some(params.udid.as_str()));
-        next = next.with_udid(params.udid.clone());
+        let mut next = App::connect_to_runner_lazy(port, Some(udid.as_str()));
+        next = next.with_udid(udid.clone());
 
         // Announce the binding, so a `smix run` or a destructive CLI
         // command aimed at the same device is refused rather than landing
@@ -346,11 +346,7 @@ impl SmixMcpService {
         // went missing because it was written in a tree nobody else was
         // standing in.
         if let Some(leases) = smix_lease::store::LeaseDir::machine() {
-            match next.hold_device_lease(
-                &leases,
-                &params.udid,
-                &smix_capsule::reconcile::Reconciler,
-            ) {
+            match next.hold_device_lease(&leases, &udid, &smix_capsule::reconcile::Reconciler) {
                 Ok(settled) => {
                     for report in settled {
                         eprintln!("settled first: {}", report.line);
@@ -370,14 +366,14 @@ impl SmixMcpService {
         *self.app.lock().await = next;
 
         self.session.bind(smix_mcp::Bound {
-            udid: params.udid.clone(),
+            udid: udid.clone(),
             port,
         });
         self.activity.touch();
         self.activity.reset_beat();
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "driving {} on port {port}",
-            params.udid
+            udid
         ))]))
     }
 
@@ -914,23 +910,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let port: u16 = std::env::var("SMIX_RUNNER_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(22087);
+    // SMIX_UDID names the simulator the way smix_use does: a UDID, or an
+    // alias or device name in this machine's registry. A name that leads
+    // nowhere leaves the session unbound, and the reason goes to stderr.
+    let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {
+        smix_mcp::resolve_use(&name, None)
+            .inspect_err(|why| eprintln!("smix-mcp: SMIX_UDID={name} binds nothing: {why}"))
+            .ok()
+    });
+    let port = bound.as_ref().map_or_else(
+        || {
+            std::env::var("SMIX_RUNNER_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)
+        },
+        |(_, port)| *port,
+    );
+    let udid = bound.map(|(udid, _)| udid);
 
     // Lazy on purpose: the MCP client launches this server at ITS
     // startup, usually before anyone has run `smix runner up`. Dying
     // here left a dead server for the whole client session; now the
     // first tool call reports the runner story instead.
-    let mut app = App::connect_to_runner_lazy(port, std::env::var("SMIX_UDID").ok().as_deref());
-
-    if let Ok(udid) = std::env::var("SMIX_UDID") {
-        app = app.with_udid(udid);
+    let mut app = App::connect_to_runner_lazy(port, udid.as_deref());
+    if let Some(udid) = &udid {
+        app = app.with_udid(udid.clone());
     }
 
     let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;
-    let session = smix_mcp::SessionState::from_env(std::env::var("SMIX_UDID").ok(), port);
+    let session = smix_mcp::SessionState::from_env(udid, port);
     let service = SmixMcpService::new(app, session);
     if let Some(limit) = idle {
         tokio::spawn(idle_release::watch(service.clone(), limit));

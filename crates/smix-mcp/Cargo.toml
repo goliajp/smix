@@ -25,6 +25,8 @@ name = "smix-mcp"
 path = "src/main.rs"
 
 [dependencies]
+smix-runner-wire = { path = "../smix-runner-wire", version = "26.15.0" }
+smix-target = { path = "../smix-target", version = "26.15.0" }
 smix-lease = { path = "../smix-lease", version = "26.15.0" }
 smix-capsule = { path = "../smix-capsule", version = "26.15.0" }
 smix-simctl = { path = "../smix-simctl", version = "26.15.0" }

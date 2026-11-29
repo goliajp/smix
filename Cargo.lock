@@ -2886,6 +2886,7 @@ dependencies = [
  "smix-selector",
  "smix-simctl",
  "smix-store",
+ "smix-target",
  "smix-timing",
  "smix-usbmux",
  "tempfile",
@@ -3030,10 +3031,12 @@ dependencies = [
  "smix-error",
  "smix-input",
  "smix-lease",
+ "smix-runner-wire",
  "smix-screen",
  "smix-sdk",
  "smix-selector",
  "smix-simctl",
+ "smix-target",
  "tokio",
 ]
 

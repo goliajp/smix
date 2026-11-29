@@ -4,11 +4,13 @@
 //! closed`. That line used to arrive on stdout between two JSON-RPC
 //! messages; the client could not parse it and the server died on a broken
 //! pipe. The release here runs against a port nothing listens on, with a
-//! made-up UDID and a ledger of its own, so no device and no real record
-//! is touched.
+//! made-up UDID registered in a machine directory of its own, so no device
+//! and no real record is touched.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
+
+const UDID: &str = "00000000-0000-4000-8000-000000000000";
 
 #[test]
 fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
@@ -18,10 +20,19 @@ fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
         .port();
     let machine = std::env::temp_dir().join(format!("smix-mcp-stray-print-{}", std::process::id()));
     std::fs::create_dir_all(&machine).expect("machine dir");
+    // registered in that machine's own registry, so the made-up UDID is a
+    // device the server may bind
+    let sim: smix_simctl::registry::RegisteredSim = serde_json::from_value(serde_json::json!({
+        "deviceName": "stray-print", "kind": "simulator", "udid": UDID,
+        "runtime": "", "deviceType": "",
+    }))
+    .expect("a registry row");
+    smix_simctl::registry::SimRegistry::register(&machine.join("devices"), "stray-print", sim)
+        .expect("register");
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
         .env("SMIX_RUNNER_PORT", port.to_string())
-        .env("SMIX_UDID", "00000000-0000-4000-8000-000000000000")
+        .env("SMIX_UDID", UDID)
         .env("SMIX_MACHINE_DIR", &machine)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
