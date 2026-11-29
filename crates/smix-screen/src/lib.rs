@@ -664,9 +664,75 @@ pub fn visible_area(node: &A11yNode, tree: &A11yNode) -> f64 {
     (x2 - x1) * (y2 - y1)
 }
 
+/// How much of `node` is on screen, as a fraction of its frame's area:
+/// the part the reader says shows (`visible_bounds`, Android) or else the
+/// frame, cut to the screen (`tree`'s root). `None` for a frame with no
+/// area, of which no fraction can be said.
+///
+/// A control docked half past the screen's edge reads about 0.56; one
+/// wholly on screen 1.0; one scrolled out of view 0.0.
+#[must_use]
+pub fn shown_fraction(node: &A11yNode, tree: &A11yNode) -> Option<f64> {
+    let b = node.bounds;
+    if b.w <= 0.0 || b.h <= 0.0 {
+        return None;
+    }
+    let s = node.visible_bounds.unwrap_or(b);
+    let root = tree.bounds;
+    let (x1, y1, x2, y2) = if root.w > 0.0 && root.h > 0.0 {
+        (
+            s.x.max(root.x),
+            s.y.max(root.y),
+            (s.x + s.w).min(root.x + root.w),
+            (s.y + s.h).min(root.y + root.h),
+        )
+    } else {
+        (s.x, s.y, s.x + s.w, s.y + s.h)
+    };
+    let shown = (x2 - x1).max(0.0) * (y2 - y1).max(0.0);
+    Some((shown / (b.w * b.h)).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_control_docked_past_the_edge_shows_part_of_itself() {
+        let mut tree = node("application", None, None, vec![]);
+        tree.bounds = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 1080.0,
+            h: 2400.0,
+        };
+        let mut fab = node("button", Some("fab"), None, vec![]);
+        // Android: the reader says what shows
+        fab.bounds = Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 178.0,
+            h: 178.0,
+        };
+        fab.visible_bounds = Some(Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 100.0,
+            h: 178.0,
+        });
+        let f = shown_fraction(&fab, &tree).unwrap();
+        assert!((f - 100.0 / 178.0).abs() < 1e-9, "{f}");
+        // iOS: the frame, cut to the screen
+        fab.visible_bounds = None;
+        let f = shown_fraction(&fab, &tree).unwrap();
+        assert!((f - 100.0 / 178.0).abs() < 1e-9, "{f}");
+        fab.bounds.x = 500.0;
+        assert_eq!(shown_fraction(&fab, &tree), Some(1.0));
+        fab.bounds.x = 2000.0;
+        assert_eq!(shown_fraction(&fab, &tree), Some(0.0));
+        fab.bounds.w = 0.0;
+        assert_eq!(shown_fraction(&fab, &tree), None);
+    }
 
     pub(super) fn node(
         raw_type: &str,

@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 mod device;
 mod environment;
+mod stays;
 mod video;
 
 // Parse the yaml `role:` value into a [`Role`] variant.
@@ -1369,37 +1370,6 @@ fn parse_block_options(
         None => false,
     };
     Ok(BlockOptions { label, optional })
-}
-
-fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
-    let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
-        field: "extendedWaitUntil".into(),
-        reason: "expected a mapping".into(),
-    })?;
-    let timeout_ms = map
-        .get(Value::String("timeout".into()))
-        .and_then(Value::as_u64)
-        .ok_or_else(|| ParseError::MissingField("extendedWaitUntil.timeout".into()))?;
-    // Visible XOR notVisible, resolved at parse time.
-    if let Some(visible) = map.get(Value::String("visible".into())) {
-        let selector = visible_to_selector(visible)?;
-        Ok(Step::ExtendedWaitUntil {
-            selector,
-            timeout_ms,
-            expect_visible: true,
-        })
-    } else if let Some(not_visible) = map.get(Value::String("notVisible".into())) {
-        let selector = visible_to_selector(not_visible)?;
-        Ok(Step::ExtendedWaitUntil {
-            selector,
-            timeout_ms,
-            expect_visible: false,
-        })
-    } else {
-        Err(ParseError::MissingField(
-            "extendedWaitUntil.visible OR extendedWaitUntil.notVisible".into(),
-        ))
-    }
 }
 
 fn parse_assert_visible(v: &Value) -> Result<Step, ParseError> {
@@ -3427,7 +3397,7 @@ fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError> {
     match key {
         "tapOn" => parse_tap_on(value),
         "waitForAnimationToEnd" => parse_wait_for_animation_to_end(value),
-        "extendedWaitUntil" => parse_extended_wait_until(value),
+        "extendedWaitUntil" => stays::parse_extended_wait_until(value),
         "assertVisible" => parse_assert_visible(value),
         "inputText" => parse_input_text(value),
         "pressKey" => parse_press_key(value),
@@ -3483,6 +3453,7 @@ fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError> {
         "rememberBounds" => parse_remember_bounds(value),
         "assertBoundsUnchanged" => parse_assert_bounds_unchanged(value),
         "neverVisible" => parse_never_visible(value),
+        "stays" => stays::parse_stays(value),
         "doubleTapOn" => parse_double_tap_on(value),
         "repeatTap" => parse_repeat_tap(value),
         "longPressOn" => parse_long_press_on(value),

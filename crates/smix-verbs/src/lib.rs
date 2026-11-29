@@ -284,6 +284,10 @@ pub static VERB_TABLE: &[VerbEntry] = &[
         VerbCategory::Assert,
         ArgShape::Mapping,
     ),
+    // smix's own: a condition on one element (visible, not visible, or how
+    // much of it shows) held at every reading for a span, where the
+    // asserts answer about one instant.
+    v("stays", "stays", VerbCategory::Assert, ArgShape::Mapping),
     // The AI-assertion tier. Opt-in and non-deterministic: a verdict comes
     // from a local `claude` CLI judging a screenshot, so these two are the
     // only verbs in the table whose result is a judgement rather than a

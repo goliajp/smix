@@ -35,7 +35,7 @@ pub(super) fn parse_assert_video(v: &Value, playing: bool) -> Result<Step, Parse
 }
 
 /// `1500`, `"1500ms"`, `"1.5s"` → 1500; nothing for zero or anything else.
-fn millis(v: &Value) -> Option<u64> {
+pub(super) fn millis(v: &Value) -> Option<u64> {
     let ms = match v {
         Value::Number(n) => n.as_f64()?,
         Value::String(s) => {

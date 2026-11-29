@@ -14,6 +14,7 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-pinch", { PinchController() }),
     ("-zoom", { ZoomController() }),
     ("-blink", { BlinkController() }),
+    ("-dock", { DockController() }),
     ("-live", { LiveController() }),
     ("-playing", { PlayingController() }),
     ("-push", { PushController() }),

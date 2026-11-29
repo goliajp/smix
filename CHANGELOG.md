@@ -6,6 +6,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`stays` and `shown`: a condition held over time, and how much of an
+  element is on screen.** `shown: { <selector>, atLeast | below: <fraction> }`
+  is the share of the element's frame on screen (Android: what the reader
+  says shows; iOS: the frame cut to the screen), in `extendedWaitUntil`
+  and in the new `stays`, which holds `visible`, `notVisible` or `shown`
+  at every reading `for: <duration>` or `during: [<steps>]` and fails at
+  the first reading that breaks it, saying what it read and when. Together
+  they test a timer from both sides: a floating button that docks itself
+  at the edge when idle stays visible throughout, and `stays` then
+  `extendedWaitUntil` say "not before 3.5 s, docked by 5 s". There is still
+  no step that just waits.
+
 - **`smix sim accessibility <device>`** reads, or changes and reads back, the
   accessibility settings apps on a simulator or emulator see: screen
   reader, switch control, reduce motion, reduce transparency, bold text,

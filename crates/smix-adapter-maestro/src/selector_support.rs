@@ -99,6 +99,15 @@ pub enum Slot {
     /// `drag: { from: <selector>, to: <selector> }` — an end of the drag,
     /// taken at the element's centre.
     DragEnd,
+    /// `stays: { visible: }` — the element that must be on screen at
+    /// every reading.
+    StaysVisibleTarget,
+    /// `stays: { notVisible: }` — the element that must be off it at
+    /// every reading.
+    StaysNotVisibleTarget,
+    /// `shown:` in `stays` and `extendedWaitUntil` — the element how much
+    /// of which is on screen is measured.
+    ShownTarget,
 }
 
 /// What a slot does with a form it cannot read from the tree.
@@ -139,6 +148,12 @@ pub fn slots(step: &Step) -> &'static [Slot] {
         Step::AssertVisible { .. } => &[Slot::AssertVisibleTarget],
         Step::AssertNotVisible { .. } => &[Slot::AssertNotVisibleTarget],
         Step::NeverVisible { .. } => &[Slot::NeverVisibleTarget],
+        Step::Stays { condition, .. } => match condition {
+            crate::Condition::Visible(_) => &[Slot::StaysVisibleTarget],
+            crate::Condition::NotVisible(_) => &[Slot::StaysNotVisibleTarget],
+            crate::Condition::Shown(_) => &[Slot::ShownTarget],
+        },
+        Step::ExtendedWaitUntilShown { .. } => &[Slot::ShownTarget],
         Step::ExtendedWaitUntil { .. } => &[Slot::WaitVisibleTarget, Slot::WaitNotVisibleTarget],
         Step::ScrollUntilVisible { .. } => &[Slot::ScrollTarget],
         Step::RunFlowInline { .. } | Step::RunFlowConditional { .. } => &[Slot::RunFlowGate],
@@ -209,7 +224,7 @@ impl Slot {
     /// this list against the `Slot::` names `slots()` actually hands
     /// out, because a list written by hand beside a list derived from
     /// the code is two truths waiting to disagree.
-    pub const ALL: [Slot; 20] = [
+    pub const ALL: [Slot; 23] = [
         Slot::TapOnTarget,
         Slot::RepeatTapTarget,
         Slot::DoubleTapTarget,
@@ -230,6 +245,9 @@ impl Slot {
         Slot::BoundsTarget,
         Slot::NeverVisibleTarget,
         Slot::DragEnd,
+        Slot::StaysVisibleTarget,
+        Slot::StaysNotVisibleTarget,
+        Slot::ShownTarget,
     ];
 }
 
@@ -386,6 +404,38 @@ pub fn support(slot: Slot, form: UnreadableForm) -> Support {
              remember or to compare. Name the element itself",
         ),
 
+        // `stays` reads the accessibility tree at every look, as fast as
+        // the device answers; it does not recognise text in a screenshot
+        // each time.
+        (S::StaysVisibleTarget, F::OcrText) => Support::Refused(
+            "stays reads the accessibility tree at every look and does not look for \
+             text in the pixels. Name the element by id, text, label or role",
+        ),
+        (S::StaysVisibleTarget, F::AnchorRelative) => Support::Refused(
+            "an anchor plus a shift names a place, not an element, so there is \
+             nothing there to stay visible. Hold the anchor itself",
+        ),
+        (S::StaysNotVisibleTarget, F::OcrText) => Support::Refused(
+            "OCR not finding text is not evidence that it is absent: recognition \
+             misses low contrast, small type and partial occlusion. Name the \
+             element by id, text, label or role",
+        ),
+        (S::StaysNotVisibleTarget, F::AnchorRelative) => Support::Refused(
+            "an anchor plus a shift names a place, not an element, so there is \
+             nothing there to be absent",
+        ),
+        // how much of an element shows is its frame against the screen,
+        // and neither form names an element with a frame
+        (S::ShownTarget, F::OcrText) => Support::Refused(
+            "how much of an element shows is measured on its frame in the \
+             accessibility tree, and text found by OCR has only the box of what \
+             is already on screen. Name the element by id, text, label or role",
+        ),
+        (S::ShownTarget, F::AnchorRelative) => Support::Refused(
+            "an anchor plus a shift is a point, and a point has no frame part of \
+             which could show. Name the element itself",
+        ),
+
         (S::RunFlowGate, F::OcrText) => Support::Dispatched,
         (S::RunFlowGate, F::AnchorRelative) => Support::Refused(
             "a gate asks whether an element is on screen, and an anchor plus a \
@@ -452,6 +502,16 @@ pub fn slot_selectors(step: &Step) -> Vec<(Slot, &Selector)> {
         }
         Step::AssertVisible { selector, .. } => vec![(Slot::AssertVisibleTarget, selector)],
         Step::NeverVisible { selector, .. } => vec![(Slot::NeverVisibleTarget, selector)],
+        // the inner steps' selectors are checked as each of them runs
+        Step::Stays { condition, .. } => vec![(
+            match condition {
+                crate::Condition::Visible(_) => Slot::StaysVisibleTarget,
+                crate::Condition::NotVisible(_) => Slot::StaysNotVisibleTarget,
+                crate::Condition::Shown(_) => Slot::ShownTarget,
+            },
+            condition.selector(),
+        )],
+        Step::ExtendedWaitUntilShown { shown, .. } => vec![(Slot::ShownTarget, &shown.selector)],
         Step::AssertNotVisible { selector, .. } => {
             vec![(Slot::AssertNotVisibleTarget, selector)]
         }

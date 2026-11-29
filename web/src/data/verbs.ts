@@ -1,6 +1,6 @@
 // A hand-curated, representative subset of the canonical VERB_TABLE
-// (crates/smix-verbs/src/lib.rs). The full table is 67 entries — verified
-// against llms.txt ("The canonical yaml verb table (67 entries)"). Every row
+// (crates/smix-verbs/src/lib.rs). The full table is 68 entries — verified
+// against llms.txt ("The canonical yaml verb table (68 entries)"). Every row
 // below is copied verbatim from VERB_TABLE (maestro_name, smix_name,
 // category). The full table lives in llms.txt.
 
@@ -37,6 +37,7 @@ export const VERB_SUBSET: VerbRow[] = [
   { maestro: 'extractTextWithAI', smix: 'extractWithAI', category: 'Assert', tag: 'ai-tier' },
   { maestro: 'fixture', smix: 'fixture', category: 'SmixNative', tag: 'native' },
   { maestro: 'neverVisible', smix: 'neverVisible', category: 'Assert', tag: 'native' },
+  { maestro: 'stays', smix: 'stays', category: 'Assert', tag: 'native' },
   {
     maestro: 'waitForAnimationToEnd',
     smix: 'waitForAnimationToEnd',
@@ -45,4 +46,4 @@ export const VERB_SUBSET: VerbRow[] = [
   },
 ]
 
-export const VERB_TABLE_TOTAL = 67
+export const VERB_TABLE_TOTAL = 68

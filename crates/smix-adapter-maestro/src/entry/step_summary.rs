@@ -210,6 +210,17 @@ pub(crate) fn summarize_step(step: &Step) -> String {
         } => format!("assertVideoPlaying (within {within_ms}ms)"),
         Step::AssertVideo { within_ms, .. } => format!("assertVideoFrozen (for {within_ms}ms)"),
         Step::NeverVisible { .. } => "neverVisible".into(),
+        Step::Stays {
+            condition, span, ..
+        } => match span {
+            crate::Span::For(ms) => format!("stays {} (for {ms}ms)", condition.key()),
+            crate::Span::During(steps) => {
+                format!("stays {} (during {} steps)", condition.key(), steps.len())
+            }
+        },
+        Step::ExtendedWaitUntilShown { timeout_ms, .. } => {
+            format!("extendedWaitUntil shown (timeout {timeout_ms}ms)")
+        }
         Step::DoubleTapOn { .. } => "doubleTapOn".into(),
         Step::LongPressOn { duration_ms, .. } => format!("longPressOn ({duration_ms}ms)"),
         Step::AssertTrue { .. } => "assertTrue".into(),

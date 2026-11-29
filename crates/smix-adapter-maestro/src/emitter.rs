@@ -13,6 +13,8 @@
 //! parse back to something different — the same discipline
 //! `smix-recorder`'s `generate_maestro_yaml` uses.
 
+mod stays;
+
 use crate::Step;
 use serde_norway::{Mapping, Number, Value};
 use smix_selector::{Modifiers, Pattern, Selector};
@@ -130,6 +132,14 @@ fn emit_step(step: &Step) -> Result<Value, EmitError> {
                 inner.insert(Value::String("optional".into()), Value::Bool(true));
             }
             Ok(single("neverVisible", Value::Mapping(inner)))
+        }
+        Step::Stays {
+            condition,
+            span,
+            opts,
+        } => stays::emit_stays(condition, span, opts),
+        Step::ExtendedWaitUntilShown { shown, timeout_ms } => {
+            stays::emit_wait_shown(shown, *timeout_ms)
         }
         Step::AssertBoundsUnchanged {
             selector,
@@ -440,6 +450,8 @@ fn step_verb(step: &Step) -> &'static str {
         Step::AssertBoundsUnchanged { .. } => "assertBoundsUnchanged",
         Step::AssertVideo { playing, .. } => video_verb(*playing),
         Step::NeverVisible { .. } => "neverVisible",
+        Step::Stays { .. } => "stays",
+        Step::ExtendedWaitUntilShown { .. } => "extendedWaitUntil",
         Step::DoubleTapOn { .. } => "doubleTapOn",
         Step::RepeatTap { .. } => "repeatTap",
         Step::LongPressOn { .. } => "longPressOn",

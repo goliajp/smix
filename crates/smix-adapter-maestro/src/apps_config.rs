@@ -219,7 +219,12 @@ fn body_mut(step: &mut crate::Step) -> Option<&mut Vec<crate::Step>> {
     match step {
         Step::RunFlowInline { steps, .. } => Some(steps),
         Step::Repeat { commands, .. } | Step::Retry { commands, .. } => Some(commands),
-        Step::NeverVisible { during, .. } => Some(during),
+        Step::NeverVisible { during, .. }
+        | Step::Stays {
+            span: crate::Span::During(during),
+            ..
+        } => Some(during),
+        Step::Stays { .. } | Step::ExtendedWaitUntilShown { .. } => None,
         Step::UntilEffect { .. }
         | Step::TapOn { .. }
         | Step::SwipeOver { .. }
