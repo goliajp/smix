@@ -63,7 +63,7 @@ judge() {
   fi
   grep -q "showed 0\.[0-8][0-9] of itself" "$WORK/$name-long.log" \
     || fail "$name 2: the failure does not say how much of it showed: $(grep -m1 -E 'error|FAIL' "$WORK/$name-long.log")"
-  log "$name 2: refused, $(grep -o 'showed 0\.[0-9]* of itself[^,]*, [0-9]* ms into the span' "$WORK/$name-long.log" | head -1)"
+  log "$name 2: refused, $(grep -o 'showed 0\.[0-9]* of itself ([^)]*), [0-9]* ms into the span' "$WORK/$name-long.log" | head -1)"
 }
 
 PLATFORMS="${SMIX_C3D_PLATFORMS:-both}"
