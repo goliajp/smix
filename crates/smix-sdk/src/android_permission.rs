@@ -19,14 +19,24 @@ pub(crate) async fn set(
     permission: &str,
     action: PermissionAction,
 ) -> Result<(), DeviceControlError> {
-    // Android has no per-permission reset: `pm reset-permissions` reverts
-    // every app on the device. Reset is the nearest thing, a revoke.
+    // A revoke alone reads to the app as never asked; a decline the user
+    // made is a revoke marked not to be asked again, as iOS's is, and a
+    // reset is a revoke with that mark cleared. (`pm reset-permissions`
+    // would revert every app on the device.)
     let (verb, done) = match action {
         PermissionAction::Grant => ("grant", client.pm_grant(serial, package, permission).await),
-        PermissionAction::Revoke | PermissionAction::Reset => (
-            "revoke",
-            client.pm_revoke(serial, package, permission).await,
-        ),
+        PermissionAction::Revoke | PermissionAction::Reset => {
+            let fixed = action == PermissionAction::Revoke;
+            let done = match client.pm_revoke(serial, package, permission).await {
+                Ok(()) => {
+                    client
+                        .pm_user_fixed(serial, package, permission, fixed)
+                        .await
+                }
+                Err(e) => Err(e),
+            };
+            ("revoke", done)
+        }
     };
     let command = format!("adb -s {serial} shell pm {verb} {package} {permission}");
     done.map_err(|e| adb_to_simctl_err(e, &format!("shell pm {verb}")))?;

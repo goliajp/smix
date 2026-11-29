@@ -6249,7 +6249,7 @@ mod tests {
                 device: String::new(),
                 bundle_id: String::new(),
                 permission: String::new(),
-                action: smix_sdk::PermissionAction::Grant,
+                action: Some(smix_sdk::PermissionAction::Grant),
             }))
             .expect("permission takes a device");
         for kind in [Simulator, Emulator, PhysicalAndroid] {
@@ -6291,7 +6291,7 @@ mod tests {
                     device: String::new(),
                     bundle_id: String::new(),
                     permission: String::new(),
-                    action: smix_sdk::PermissionAction::Grant,
+                    action: Some(smix_sdk::PermissionAction::Grant),
                 })),
                 "set_permission",
             ),
@@ -6593,7 +6593,7 @@ mod tests {
                     device: d(),
                     bundle_id: d(),
                     permission: d(),
-                    action: smix_sdk::PermissionAction::Grant,
+                    action: Some(smix_sdk::PermissionAction::Grant),
                 }),
             ),
             (

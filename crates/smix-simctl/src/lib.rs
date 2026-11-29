@@ -47,6 +47,7 @@ pub mod settings;
 /// Persistent CoreSimulator framebuffer capture via a resident
 /// `smix-capture-host`. See [`surface_capture::SurfaceCaptureHost`].
 pub mod surface_capture;
+pub mod tcc;
 
 use screenshot_pacer::{ScreenshotPacer, ScreenshotPacerConfig};
 use serde::{Deserialize, Serialize};
