@@ -420,12 +420,46 @@ pub fn read(dir: &LeaseDir, device_id: &str) -> Result<Option<Lease>, LeaseError
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(io_err(&path)(e)),
     };
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(|e| LeaseError::Malformed {
-            path: path.display().to_string(),
-            detail: e.to_string(),
-        })
+    let lease: Lease = serde_json::from_slice(&bytes).map_err(|e| LeaseError::Malformed {
+        path: path.display().to_string(),
+        detail: e.to_string(),
+    })?;
+    scrub(dir, &path, &bytes, &lease);
+    Ok(Some(lease))
+}
+
+/// Rewrite a ledger an older smix wrote with a secret in a command line,
+/// once, as this one writes it. Only when the file is still the one read:
+/// a ledger someone wrote meanwhile was written by a smix that leaves the
+/// secret out, or is theirs to finish. A failure leaves the file as it
+/// was; reading it does not depend on this.
+fn scrub(dir: &LeaseDir, path: &Path, bytes: &[u8], lease: &Lease) {
+    let Ok(disk) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return;
+    };
+    if !holds_a_secret(&disk) {
+        return;
+    }
+    if std::fs::read(path).is_ok_and(|now| now == bytes) {
+        let _ = write(dir, lease);
+    }
+}
+
+/// Whether any `cmd` anywhere in a ledger still carries what
+/// [`redacted`] leaves out.
+fn holds_a_secret(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Object(m) => m.iter().any(|(k, v)| match v {
+            serde_json::Value::String(c) if k == "cmd" => redacted(c) != *c,
+            v => holds_a_secret(v),
+        }),
+        serde_json::Value::Array(a) => a.iter().any(holds_a_secret),
+        _ => false,
+    }
+}
+
+pub(crate) fn serialize_redacted<S: serde::Serializer>(cmd: &str, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&redacted(cmd))
 }
 
 /// Write a ledger, atomically.
@@ -963,5 +997,26 @@ mod redaction_tests {
             redacted("smix tap --device x text:Env"),
             "smix tap --device x text:Env"
         );
+    }
+
+    #[test]
+    fn a_ledger_an_older_smix_wrote_is_rewritten_without_the_secret() {
+        let root = std::env::temp_dir().join(format!("smix-scrub-{}", std::process::id()));
+        let dir = super::LeaseDir::at(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let old = r#"{"deviceId":"emulator-5590","holder":{"pid":1,"startedAt":"x",
+            "cmd":"smix run --env QA_PASSWORD=hunter2 f.yaml"},"acquiredAt":"a","heartbeatAt":"a",
+            "resources":[{"kind":"androidRunner","serial":"emulator-5590","port":1,
+            "proc":{"pid":2,"startedAt":"y","cmd":"smix run --env QA_PASSWORD=hunter2 f.yaml"}}]}"#;
+        let path = super::lease_path(&dir, "emulator-5590").unwrap();
+        std::fs::write(&path, old).unwrap();
+        let lease = super::read(&dir, "emulator-5590").unwrap().unwrap();
+        let on_disk = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        // what the caller reads is the holder as recorded
+        assert_eq!(lease.holder.pid, 1);
+        assert_eq!(lease.resources.len(), 1);
+        assert!(!on_disk.contains("hunter2"), "{on_disk}");
+        assert_eq!(on_disk.matches("QA_PASSWORD=…").count(), 2, "{on_disk}");
     }
 }

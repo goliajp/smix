@@ -61,7 +61,10 @@ pub struct ProcIdentity {
     /// Start time as `ps -o lstart=` reports it. Compared verbatim; it is
     /// an opaque token here, not a date to do arithmetic on.
     pub started_at: String,
-    /// Command line, for the human reading a refusal.
+    /// Command line, for the human reading a refusal. Written with the
+    /// values of `--env` and `--unlock-pin` left out
+    /// ([`store::redacted`]): a ledger is a file other processes read.
+    #[serde(serialize_with = "store::serialize_redacted")]
     pub cmd: String,
 }
 
