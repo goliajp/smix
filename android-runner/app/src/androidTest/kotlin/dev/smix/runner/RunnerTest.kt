@@ -44,6 +44,8 @@ class RunnerTest {
     @Test
     fun runServerForever() {
         val inst = InstrumentationRegistry.getInstrumentation()
+        // UiDevice makes its own connection: the same flag as `automation`
+        Configurator.getInstance().uiAutomationFlags = android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         val device = UiDevice.getInstance(inst)
         // Without FLAG_RETRIEVE_INTERACTIVE_WINDOWS,
         // UiAutomation.getWindows() returns only the instrumentation
@@ -60,7 +62,7 @@ class RunnerTest {
         // the touch path — which fires onClick reliably for top-level
         // Buttons but loses Compose's per-recompose registration race
         // for chained NavHost transitions.
-        val info = inst.uiAutomation.serviceInfo
+        val info = inst.automation.serviceInfo
         info.flags = info.flags or
             android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
             android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
@@ -71,10 +73,10 @@ class RunnerTest {
         info.eventTypes = info.eventTypes or
             android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED or
             android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-        inst.uiAutomation.serviceInfo = info
+        inst.automation.serviceInfo = info
         // Feed captured events to RecordBuffer while a recording is active. The
         // buffer drops them until /record/start, so this is cheap when idle.
-        inst.uiAutomation.setOnAccessibilityEventListener { ev ->
+        inst.automation.setOnAccessibilityEventListener { ev ->
             RecordBuffer.append(
                 CapturedAxEvent(
                     type = ev.eventType,
@@ -133,7 +135,7 @@ class SmixHttpServer(
             is PacerDecision.Backpressure -> Thread.sleep(d.retryAfterMs)
         }
         val start = android.os.SystemClock.elapsedRealtime()
-        val bmp = instrumentation.uiAutomation.takeScreenshot()
+        val bmp = instrumentation.automation.takeScreenshot()
         screenshotPacer.record(
             android.os.SystemClock.elapsedRealtime() - start,
             failed = bmp == null,
@@ -313,6 +315,8 @@ class SmixHttpServer(
                 uri == "/screenshot" && session.method == Method.GET -> serveScreenshot()
                 // LONGEST WAIT /display: 0 ms
                 uri == "/display" && session.method == Method.GET -> serveDisplay()
+                // LONGEST WAIT /accessibility: 0 ms
+                uri == "/accessibility" && session.method == Method.GET -> serveAccessibility()
                 // LONGEST WAIT /tree: 0 ms
                 uri == "/tree" && session.method == Method.GET -> serveTree(session)
                 // LONGEST WAIT /probe: 0 ms — the app's probe answers through a ContentResolver call with no bound; the host ends it
@@ -566,7 +570,7 @@ class SmixHttpServer(
                 val tree = ProbeRoles.fill("""{"screen":[$w,$h],"roots":${b.getString("tree") ?: "[]"}}""")
                 // asked for by `smix tree` only: it costs a second walk of the windows
                 if (session.parameters["touch"]?.firstOrNull() != "1") tree
-                else ProbeTouch.fill(tree, TouchDelegates.areas(instrumentation.uiAutomation))
+                else ProbeTouch.fill(tree, TouchDelegates.areas(instrumentation.automation))
             }
         } catch (_: Exception) {
             // Separate from /probe on purpose: that route reports WHETHER
@@ -596,7 +600,7 @@ class SmixHttpServer(
         // The pair lets callers detect snapshot pipeline stalls /
         // slowdown across a batch without any wire-body change.
         val walkStart = System.currentTimeMillis()
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         val hollow = session.parameters["hollow"]?.firstOrNull()?.takeIf { it.isNotEmpty() }
         val ids = hollow?.let(::appWindowIds).orEmpty()
         val askedMs = System.currentTimeMillis() - walkStart
@@ -635,7 +639,7 @@ class SmixHttpServer(
 
     private fun serveWindows(): Response {
         val rows = JSONArray()
-        val windows = instrumentation.uiAutomation.windows
+        val windows = instrumentation.automation.windows
         for ((i, w) in windows.withIndex()) {
             val root = w.root
             rows.put(
@@ -685,6 +689,22 @@ class SmixHttpServer(
         val (w, h) = displaySize()
         val density = instrumentation.targetContext.resources.displayMetrics.density
         val body = RunnerWire.displayBody(w, h, density)
+        return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+    }
+
+    /// What an app on the device reads of its accessibility settings, for
+    /// what the runner's process reads the same way an app does: touch
+    /// exploration, which TalkBack turns on. Not `isEnabled` — the runner's
+    /// own connection makes that true whatever is on — and not whether
+    /// animators run: a process reads the animator scale when it first makes
+    /// a window, and the runner makes none.
+    private fun serveAccessibility(): Response {
+        val ctx = instrumentation.targetContext
+        val am = ctx.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        val body = org.json.JSONObject()
+            .put("platform", "android")
+            .put("touchExploration", am.isTouchExplorationEnabled)
+            .toString()
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
 
@@ -855,7 +875,7 @@ class SmixHttpServer(
         }
         val (w, h) = displaySize()
         val density = instrumentation.targetContext.resources.displayMetrics.density
-        val injected = MouseInjector.inject(instrumentation.uiAutomation, gesture.timeline(w, h, density))
+        val injected = MouseInjector.inject(instrumentation.automation, gesture.timeline(w, h, density))
         device.waitForIdle(500)
         val ok = gesture.done(injected)
         return newFixedLengthResponse(
@@ -914,7 +934,7 @@ class SmixHttpServer(
     /// first event that does not go in, after lifting what is down, so a
     /// failed gesture does not leave a finger on the screen.
     private fun injectPinch(events: List<PinchGesture.Event>): Boolean {
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         val down = android.os.SystemClock.uptimeMillis()
         val props = Array(2) { i ->
             android.view.MotionEvent.PointerProperties().apply {
@@ -971,7 +991,7 @@ class SmixHttpServer(
         props: Array<android.view.MotionEvent.PointerProperties>,
     ) {
         val now = android.os.SystemClock.uptimeMillis()
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         if (last.fingers.size == 2 && last.action != PinchGesture.Action.POINTER_UP) {
             automation.injectInputEvent(
                 motionEvent(down, now, PinchGesture.Event(0, PinchGesture.Action.POINTER_UP, last.fingers), props),
@@ -1138,7 +1158,7 @@ class SmixHttpServer(
         // windows arriving and leaving are the bounded reading's to see.
         // Leaving the status bar out keeps a notification landing during
         // the wait from reading as the key's doing.
-        val windows = instrumentation.uiAutomation.windows.filter {
+        val windows = instrumentation.automation.windows.filter {
             !deep || it.type == AccessibilityWindowInfo.TYPE_APPLICATION
         }
         if (windows.isEmpty()) return Reading.Unreadable
@@ -1199,7 +1219,7 @@ class SmixHttpServer(
         val now = android.os.SystemClock.uptimeMillis()
         val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)
         val up = KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         return automation.injectInputEvent(down, true) && automation.injectInputEvent(up, true)
     }
 
@@ -1351,7 +1371,7 @@ class SmixHttpServer(
     /// failure. They disagreed about nothing so far because two of them
     /// did not exist yet.
     private fun readWindowRows(): List<WindowRules.Row> =
-        instrumentation.uiAutomation.windows.map { w ->
+        instrumentation.automation.windows.map { w ->
             val root = w.root
             val pkg = root?.packageName?.toString()
             root?.recycle()
@@ -1541,7 +1561,7 @@ class SmixHttpServer(
         targetPackage: String?,
     ): Pair<AccessibilityNodeInfo?, String?> {
         val candidates = RunnerWire.viewIdCandidates(shortId, targetPackage)
-        for (window in instrumentation.uiAutomation.windows) {
+        for (window in instrumentation.automation.windows) {
             val root = window.root ?: continue
             for (cand in candidates) {
                 val hits = root.findAccessibilityNodeInfosByViewId(cand)
@@ -1583,8 +1603,8 @@ class SmixHttpServer(
         // for `idleTime` ms or `globalTimeout` elapses. 500ms idle /
         // 2000ms cap is generous for Compose recompose + NavHost
         // transition without leaking into pathological slow runs.
-        instrumentation.uiAutomation.waitForIdle(500, 2000)
-        for (window in instrumentation.uiAutomation.windows) {
+        instrumentation.automation.waitForIdle(500, 2000)
+        for (window in instrumentation.automation.windows) {
             val root = window.root ?: continue
             root.refresh()
             val found = walkFindByViewIdNoRecycle(root, shortId)
@@ -1899,7 +1919,7 @@ class SmixHttpServer(
 
     /// Whatever holds focus and can be typed into, without asking where.
     private fun anyFocusedTextNode(): AccessibilityNodeInfo? {
-        val direct = instrumentation.uiAutomation.findFocus(
+        val direct = instrumentation.automation.findFocus(
             AccessibilityNodeInfo.FOCUS_INPUT,
         )
         if (direct != null) {
@@ -1914,7 +1934,7 @@ class SmixHttpServer(
             if (direct.isFocused && (direct.isEditable || direct.canTakeText())) return direct
             direct.recycle()
         }
-        for (window in instrumentation.uiAutomation.windows) {
+        for (window in instrumentation.automation.windows) {
             val root = window.root ?: continue
             searchFocusedTextNode(root, null)?.let { return it }
         }
@@ -1929,7 +1949,7 @@ class SmixHttpServer(
     /// they aimed at something that is not itself typeable, the point
     /// has nothing to say and whatever took focus is the answer.
     private fun editableUnder(focusPx: IntArray): AccessibilityNodeInfo? {
-        for (window in instrumentation.uiAutomation.windows) {
+        for (window in instrumentation.automation.windows) {
             val root = window.root ?: continue
             searchEditableUnder(root, focusPx)?.let { return it }
         }
@@ -2077,7 +2097,7 @@ class SmixHttpServer(
     /// The package of the window holding the input focus, when the
     /// runner can read it.
     private fun focusedWindowPackage(): String? {
-        val window = instrumentation.uiAutomation.windows.firstOrNull { it.isFocused } ?: return null
+        val window = instrumentation.automation.windows.firstOrNull { it.isFocused } ?: return null
         val root = window.root ?: return null
         return try {
             root.packageName?.toString()
@@ -2381,7 +2401,7 @@ class SmixHttpServer(
         sessionError(Response.Status.CONFLICT, RunnerWire.errorBody("no_launcher", saw))
 
     private fun shellOutput(cmd: String, limitMs: Long): String {
-        val pfd = instrumentation.uiAutomation.executeShellCommand(cmd)
+        val pfd = instrumentation.automation.executeShellCommand(cmd)
         try {
             return ShellLimit.read(cmd, java.io.FileInputStream(pfd.fileDescriptor), limitMs) { pfd.close() }
         } finally {
@@ -2390,7 +2410,7 @@ class SmixHttpServer(
     }
 
     private fun runShellCommand(cmd: String) {
-        val pfd = instrumentation.uiAutomation.executeShellCommand(cmd)
+        val pfd = instrumentation.automation.executeShellCommand(cmd)
         try {
             // Drained so the command has finished before this returns, and
             // stopped if it has not within its limit.
@@ -2478,7 +2498,7 @@ class SmixHttpServer(
         // under test with something in it to press. `?app=<pkg>` names
         // the app; without it the focused application window stands in,
         // which is the only thing this route can read when nobody said.
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         val app = appUnderTest(session)
         val popupsArr = JSONArray()
         var idx = 0
@@ -2527,7 +2547,7 @@ class SmixHttpServer(
         val actionApp = appUnderTest(session)
         // Re-walk to find the popup + button (mirror swift smix-runner
         // re-resolve semantics — stale ids surface as ok:false).
-        val automation = instrumentation.uiAutomation
+        val automation = instrumentation.automation
         var idx = 0
         var clicked = false
         for (window in automation.windows) {

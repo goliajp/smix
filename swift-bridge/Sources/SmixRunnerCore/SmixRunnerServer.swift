@@ -1449,6 +1449,9 @@ public actor SmixRunnerServer {
       )
     }
 
+    // LONGEST WAIT /accessibility: 0 ms
+    await server.appendRoute("GET /accessibility") { _ in await AccessibilityRoute.response() }
+
     // GET /coordinate-space. Read-only: it synthesises nothing.
     if let coordinateSpaceHandler {
       // LONGEST WAIT /coordinate-space: 0 ms

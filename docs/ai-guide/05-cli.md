@@ -235,12 +235,29 @@ smix sim install <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinstalling st
 smix sim uninstall <ALIAS|UDID> <bundle-id|package>  # every kind; on a physical one, after allow-destructive
 smix sim openurl <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
 smix sim appearance <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
+smix sim accessibility <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
 smix sim navigation <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed; no runner needed
 smix sim orientation <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`
 smix sim keychain-reset <ALIAS|UDID>   # simulator only
 smix sim allow-destructive <ALIAS|UDID>   # physical devices only; once, not per command
 smix sim exec <ALIAS|UDID> <verb> [args...]
 ```
+
+`sim accessibility`, setting by setting:
+
+| Setting | iOS simulator | Android emulator |
+|---|---|---|
+| `--screen-reader` | apps read VoiceOver as running (`UIAccessibility.isVoiceOverRunning`); the simulator does not run VoiceOver, so nothing speaks | TalkBack, when the system image carries it; apps read touch exploration as on |
+| `--switch-control` | apps read Switch Control as running; nothing scans | Switch Access, when the image carries it |
+| `--reduce-motion` | Reduce Motion | "Remove animations": the three animator scales at 0 |
+| `--reduce-transparency` | Reduce Transparency | refused: Android has no such setting |
+| `--bold-text` | Bold Text | bold text (font weight adjustment) |
+| `--increase-contrast` | Increase Contrast | high-contrast text |
+| `--text-size` | `simctl ui content_size` names, `large` the default | font scale, 0.85 to 2.0, 1.0 the default |
+
+A running app reads each change at once; nothing is restarted. A touch
+smix sends still goes in as a touch with TalkBack on. Physical devices are
+refused: their accessibility is their owner's.
 
 Which devices a verb reaches is not a list kept here: it is derived from the
 platform table in `smix-sdk` (`ACTION_PLATFORMS`), which is reconciled against
