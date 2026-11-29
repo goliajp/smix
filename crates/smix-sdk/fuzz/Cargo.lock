@@ -1118,6 +1118,7 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-simctl",
+ "smix-target",
  "thiserror",
  "tokio",
 ]
@@ -1178,6 +1179,18 @@ dependencies = [
  "kevy-embedded",
  "serde",
  "serde_json",
+ "smix-timing",
+ "thiserror",
+]
+
+[[package]]
+name = "smix-target"
+version = "26.15.0"
+dependencies = [
+ "smix-adb",
+ "smix-lease",
+ "smix-runner-wire",
+ "smix-simctl",
  "smix-timing",
  "thiserror",
 ]
