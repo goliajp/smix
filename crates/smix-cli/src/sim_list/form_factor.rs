@@ -19,6 +19,7 @@ pub(crate) fn of_simulator(device_type_identifier: &str) -> Option<&'static str>
 
 /// A running Android device's form factor, read in one shell.
 pub(crate) fn of_android(serial: &str) -> Option<&'static str> {
+    let _span = smix_timing::span_with(|| format!("spawn adb -s {serial} shell getprop/wm"));
     let out = std::process::Command::new(&smix_adb::adb_path().0)
         .args([
             "-s",

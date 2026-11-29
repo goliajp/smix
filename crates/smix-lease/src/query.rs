@@ -24,6 +24,7 @@ pub fn query(cmd: &mut Command) -> io::Result<Output> {
 }
 
 fn query_within(cmd: &mut Command, limit: Duration) -> io::Result<Output> {
+    let _span = smix_timing::span_with(|| format!("spawn {}", argv(cmd)));
     let deadline = Instant::now() + limit;
     let mut child = cmd
         .stdin(Stdio::null())
@@ -71,6 +72,14 @@ fn query_within(cmd: &mut Command, limit: Duration) -> io::Result<Output> {
         io::ErrorKind::TimedOut,
         format!("{what} gave no answer within {limit:?}"),
     ))
+}
+
+fn argv(cmd: &Command) -> String {
+    std::iter::once(cmd.get_program())
+        .chain(cmd.get_args())
+        .map(|a| a.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn drain(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {

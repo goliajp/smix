@@ -479,21 +479,6 @@ pub fn remove(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
     }
 }
 
-fn ps_field(pid: u32, field: &str) -> Option<String> {
-    let out = crate::query::query(std::process::Command::new("ps").args([
-        "-p",
-        &pid.to_string(),
-        "-o",
-        field,
-    ]))
-    .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if s.is_empty() { None } else { Some(s) }
-}
-
 /// What `ps` said about a pid.
 ///
 /// Separated from the judgement so the judgement can be tested. The
@@ -531,11 +516,7 @@ pub fn is_running(facts: &PsFacts) -> bool {
 /// `None` for a pid with no process behind it — including a zombie,
 /// which has one only in the sense that the table still lists it.
 pub fn identify(pid: u32) -> Option<ProcIdentity> {
-    let facts = PsFacts {
-        started_at: ps_field(pid, "lstart=")?,
-        cmd: ps_field(pid, "command=").unwrap_or_default(),
-        state: ps_field(pid, "state=").unwrap_or_default(),
-    };
+    let facts = crate::procinfo::facts(pid)?;
     if !is_running(&facts) {
         return None;
     }

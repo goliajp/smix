@@ -594,8 +594,10 @@ name = "smix-lease"
 version = "26.14.0"
 dependencies = [
  "chrono",
+ "libc",
  "serde",
  "serde_json",
+ "smix-timing",
  "thiserror",
 ]
 
@@ -634,6 +636,7 @@ dependencies = [
  "smix-lease",
  "smix-sim-health",
  "smix-store",
+ "smix-timing",
  "thiserror",
  "tokio",
 ]
@@ -654,8 +657,13 @@ dependencies = [
  "kevy-embedded",
  "serde",
  "serde_json",
+ "smix-timing",
  "thiserror",
 ]
+
+[[package]]
+name = "smix-timing"
+version = "26.14.0"
 
 [[package]]
 name = "socket2"

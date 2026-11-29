@@ -333,6 +333,15 @@ pub fn check(
     }
     let mut covered = false;
     for name in dir.names() {
+        // Membership changes only when a scope is declared, so a read
+        // without the lock settles a device the scope does not cover.
+        // Taking the lock for it made every device command on the machine
+        // wait behind the scope's holders.
+        if let Ok(s) = dir.peek(&name)
+            && s.devices.iter().all(|m| ids(m).is_disjoint(targets))
+        {
+            continue;
+        }
         let read = dir.update(&name, |s| {
             let now = Utc::now();
             s.settle(now, alive);
@@ -708,6 +717,36 @@ mod tests {
             ),
             Check::Refused(_)
         ));
+    }
+
+    #[test]
+    fn a_device_outside_every_scope_is_checked_without_waiting_for_a_lock() {
+        let t = tempfile::tempdir().expect("tempdir");
+        let dir = ScopeDir::at(t.path());
+        dir.update("s", |s| s.devices = vec!["dev-1".into()])
+            .unwrap();
+        // somebody else is inside the scope's lock and stays there
+        let lock = std::fs::OpenOptions::new()
+            .write(true)
+            .open(t.path().join(".s.lock"))
+            .unwrap();
+        lock.lock().unwrap();
+        let path = t.path().to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ids = |n: &str| std::collections::BTreeSet::from([n.to_string()]);
+            let outside = std::collections::BTreeSet::from(["dev-2".to_string()]);
+            let _ = tx.send(check(
+                &ScopeDir::at(path),
+                &outside,
+                &ids,
+                Some("a"),
+                &all_alive,
+            ));
+        });
+        let got = rx.recv_timeout(std::time::Duration::from_secs(2));
+        drop(lock);
+        assert_eq!(got.expect("the check waited on the lock"), Check::Uncovered);
     }
 
     #[test]

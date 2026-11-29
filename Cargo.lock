@@ -2780,6 +2780,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smix-error",
+ "smix-timing",
  "tempfile",
  "thiserror",
  "tokio",
@@ -2885,6 +2886,7 @@ dependencies = [
  "smix-selector",
  "smix-simctl",
  "smix-store",
+ "smix-timing",
  "smix-usbmux",
  "tempfile",
  "thiserror",
@@ -2933,6 +2935,7 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",
+ "smix-timing",
  "tokio",
  "tracing",
  "wiremock",
@@ -3005,8 +3008,10 @@ name = "smix-lease"
 version = "26.14.0"
 dependencies = [
  "chrono",
+ "libc",
  "serde",
  "serde_json",
+ "smix-timing",
  "tempfile",
  "thiserror",
 ]
@@ -3105,6 +3110,7 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-sim-health",
+ "smix-timing",
  "thiserror",
  "tokio",
  "tracing",
@@ -3240,6 +3246,7 @@ dependencies = [
  "smix-lease",
  "smix-sim-health",
  "smix-store",
+ "smix-timing",
  "tempfile",
  "thiserror",
  "tokio",
@@ -3252,9 +3259,14 @@ dependencies = [
  "kevy-embedded",
  "serde",
  "serde_json",
+ "smix-timing",
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "smix-timing"
+version = "26.14.0"
 
 [[package]]
 name = "smix-usbmux"

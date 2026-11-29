@@ -82,12 +82,12 @@ fn ledger_rows(rows: &mut BTreeMap<String, DeviceRow>) {
 
 pub(crate) async fn running_ids() -> Vec<String> {
     let mut ids = Vec::new();
-    if let Ok(devices) = smix_simctl::SimctlClient::new().list_devices().await {
+    if let Ok(devices) = crate::host_view::simulators().await {
         ids.extend(
             devices
-                .into_iter()
+                .iter()
                 .filter(|d| d.state == "Booted")
-                .map(|d| d.udid),
+                .map(|d| d.udid.clone()),
         );
     }
     if let Ok(devices) = smix_adb::AdbClient::new().devices().await {
@@ -175,14 +175,14 @@ pub(crate) async fn run(json: bool) -> ExitCode {
         row.running = true;
     }
     let registry = crate::load_registry();
+    let memory =
+        crate::footprint::of_devices(rows.values().filter(|r| r.running).map(|r| r.id.as_str()));
     for row in rows.values_mut() {
         row.name = registry
             .registry
             .lookup(&row.id)
             .map(|s| s.device_name.clone());
-        if row.running {
-            row.memory_bytes = crate::footprint::of_device(&row.id);
-        }
+        row.memory_bytes = memory.get(&row.id).copied();
     }
     let rows: Vec<DeviceRow> = rows.into_values().collect();
     if json {

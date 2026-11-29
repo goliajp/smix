@@ -17,6 +17,7 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
+smix-timing = { path = "../smix-timing", version = "26.14.0" }
 smix-adb = { path = "../smix-adb", version = "26.14.0" }
 smix-screen = { path = "../smix-screen", version = "26.14.0" }
 smix-selector = { path = "../smix-selector", version = "26.14.0" }

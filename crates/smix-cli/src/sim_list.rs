@@ -1,22 +1,22 @@
 //! `smix sim list`: every simulator and Android device this host can see.
 
-use smix_simctl::{DeviceControlError, SimctlClient};
+use smix_simctl::{DeviceControlError, SimctlDevice};
 
 use crate::{CliError, android_devices, may_ask_release};
 
 mod form_factor;
 
-pub(crate) async fn cmd_sim_list(simctl: &SimctlClient, json: bool) -> Result<(), CliError> {
-    let devices = match simctl.list_devices().await {
+pub(crate) async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
+    let devices: &[SimctlDevice] = match crate::host_view::simulators().await {
         Ok(d) => d,
         // A host with no Xcode has no simulators to list, and its Android
         // devices are still there: the whole command used to fail here
         // before it reached them.
-        Err(e) if no_xcrun(&e) => {
+        Err(e) if no_xcrun(e) => {
             eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
-            Vec::new()
+            &[]
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(CliError::Other(e.to_string())),
     };
     let android = android_devices();
     let outside = crate::fence::unanswered::unanswered(
@@ -34,7 +34,7 @@ pub(crate) async fn cmd_sim_list(simctl: &SimctlClient, json: bool) -> Result<()
     let is_outside = |id: &str| outside.iter().any(|o| o.eq_ignore_ascii_case(id));
     if json {
         let mut all: Vec<serde_json::Value> = Vec::new();
-        for d in &devices {
+        for d in devices {
             let mut v =
                 serde_json::to_value(d).map_err(|e| CliError::Other(format!("serialize: {e}")))?;
             if let Some(obj) = v.as_object_mut() {
@@ -72,7 +72,7 @@ pub(crate) async fn cmd_sim_list(simctl: &SimctlClient, json: bool) -> Result<()
     }
     // Compact human-readable table.
     println!("{:<40} {:<28} {:<10} RUNTIME", "UDID", "NAME", "STATE");
-    for d in &devices {
+    for d in devices {
         let runtime_short = d
             .runtime_identifier
             .rsplit('.')

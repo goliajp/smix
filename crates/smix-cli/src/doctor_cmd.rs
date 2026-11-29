@@ -27,7 +27,7 @@ pub(crate) async fn cmd_doctor(
     // "what do I run next" answer stays correct as checks are added.
     let simctl_facts = match simctl.list_runtimes().await {
         Ok(runtimes) => {
-            let devices = simctl.list_devices().await.unwrap_or_default();
+            let devices = crate::host_view::simulators().await.unwrap_or_default();
             Some(readiness::SimctlFacts {
                 available_runtimes: runtimes.iter().filter(|r| r.is_available).count(),
                 available_devices: devices.iter().filter(|d| d.is_available).count(),
@@ -69,7 +69,7 @@ pub(crate) async fn cmd_doctor(
         downgradeable,
         adb: adb_facts(),
     });
-    fence::doctor_checks(simctl, &mut verdict.checks).await;
+    fence::doctor_checks(&mut verdict.checks).await;
     if json {
         let out = serde_json::to_string_pretty(&verdict)
             .map_err(|e| CliError::Other(format!("serialize: {e}")))?;

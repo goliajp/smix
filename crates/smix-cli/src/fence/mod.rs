@@ -30,12 +30,9 @@ pub(crate) enum GuardAction {
 /// outside smix, and a plugin older than this binary. They mark a line and
 /// leave doctor's exit status alone: scripts read doctor under `set -e`,
 /// and a plugin that lags a release would fail every one of them.
-pub(crate) async fn doctor_checks(
-    simctl: &smix_simctl::SimctlClient,
-    checks: &mut Vec<crate::readiness::Check>,
-) {
+pub(crate) async fn doctor_checks(checks: &mut Vec<crate::readiness::Check>) {
     use crate::readiness::{Check, Status};
-    let booted = crate::booted_udids(simctl).await;
+    let booted = crate::host_view::booted().await;
     let emulators = crate::android_devices()
         .into_iter()
         .filter(|a| unanswered::is_running_emulator(&a.serial, &a.state))
@@ -68,13 +65,10 @@ pub(crate) async fn doctor_checks(
 /// Refuse to run against `device` when it is a running simulator or
 /// emulator that smix neither booted nor was told to take on. Devices
 /// that are off or physical are left to the paths that handle them.
-pub(crate) async fn refuse_if_outside(
-    simctl: &smix_simctl::SimctlClient,
-    device: Option<&str>,
-) -> Result<(), crate::CliError> {
+pub(crate) async fn refuse_if_outside(device: Option<&str>) -> Result<(), crate::CliError> {
     let Some(id) = device else { return Ok(()) };
     let running = id.starts_with("emulator-")
-        || crate::booted_udids(simctl)
+        || crate::host_view::booted()
             .await
             .contains(&id.to_uppercase());
     if running {

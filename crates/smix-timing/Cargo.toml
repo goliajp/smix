@@ -1,0 +1,18 @@
+[package]
+name = "smix-timing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "smix-timing — where one smix process spends its time, by named span, printed to stderr when SMIX_TIMING is set."
+documentation = "https://docs.rs/smix-timing"
+readme = "README.md"
+keywords = ["timing", "profiling", "latency"]
+categories = ["development-tools::profiling"]
+
+[lints]
+workspace = true
+
+[dependencies]

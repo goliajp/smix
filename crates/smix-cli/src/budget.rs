@@ -241,24 +241,18 @@ fn avd_class(avd: &str) -> Class {
 /// when, as the ledgers say.
 pub(crate) async fn running() -> Vec<Running> {
     let mut out = Vec::new();
-    if let Ok(devices) = smix_simctl::SimctlClient::new().list_devices().await {
-        for d in devices.into_iter().filter(|d| d.state == "Booted") {
+    if let Ok(devices) = crate::host_view::simulators().await {
+        for d in devices.iter().filter(|d| d.state == "Booted") {
             out.push(Running {
                 class: Class::of_device_type(&d.device_type_identifier),
-                id: d.udid,
+                id: d.udid.clone(),
                 avd: None,
                 owner: None,
                 since: None,
             });
         }
     }
-    let ps = smix_lease::query::query(Command::new("ps").args(["-A", "-o", "command="])).ok();
-    for line in ps.iter().flat_map(|o| {
-        String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .map(str::to_string)
-            .collect::<Vec<_>>()
-    }) {
+    for line in smix_lease::procinfo::list().into_iter().map(|r| r.cmd) {
         if !line.contains("qemu-system") {
             continue;
         }
@@ -315,8 +309,8 @@ async fn target_of(device_ref: &str, running: &[Running]) -> Option<Class> {
             if running.iter().any(|r| r.id == udid) {
                 return None;
             }
-            let devices = smix_simctl::SimctlClient::new().list_devices().await.ok()?;
-            let d = devices.into_iter().find(|d| d.udid == udid)?;
+            let devices = crate::host_view::simulators().await.ok()?;
+            let d = devices.iter().find(|d| d.udid == udid)?;
             Some(Class::of_device_type(&d.device_type_identifier))
         }
     }

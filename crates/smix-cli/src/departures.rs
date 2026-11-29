@@ -81,15 +81,11 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
                 .collect()
         });
     let simulators = if wants_apple {
-        smix_simctl::SimctlClient::new()
-            .list_devices()
-            .await
-            .ok()
-            .map(|ds| {
-                ds.into_iter()
-                    .map(|d| (d.udid, d.state == "Booted"))
-                    .collect()
-            })
+        crate::host_view::simulators().await.ok().map(|ds| {
+            ds.iter()
+                .map(|d| (d.udid.clone(), d.state == "Booted"))
+                .collect()
+        })
     } else {
         None
     };

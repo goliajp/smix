@@ -59,6 +59,7 @@ pub async fn time<F: Future>(name: &'static str, f: F) -> F::Output {
 
 /// Mark the phase `name` as having run from `since` until now.
 pub fn mark(name: &'static str, since: Instant) {
+    smix_timing::mark(name, since);
     let _ = LOG.try_with(|l| {
         let mut l = l.borrow_mut();
         let start_ms = since.saturating_duration_since(l.began).as_millis() as u64;

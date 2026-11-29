@@ -224,6 +224,7 @@ impl Store {
     /// project-local state, the user data dir for cross-project state.
     /// The store lives in `root/kv`.
     pub fn open(root: &Path) -> Result<Self, StoreError> {
+        let _span = smix_timing::span_with(|| format!("store open {}", root.display()));
         std::fs::create_dir_all(root).map_err(|source| StoreError::Open {
             path: root.to_path_buf(),
             source,
