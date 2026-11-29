@@ -30,6 +30,7 @@ mod host;
 mod host_files;
 mod host_remote;
 mod host_view;
+mod settings_cmd;
 mod settle_flags;
 mod status_cmd;
 use settle_flags::settle_from_flags;
@@ -1860,6 +1861,8 @@ enum SimAction {
     Appearance(appearance_cmd::AppearanceArgs),
     /// Read, or change and read back, the accessibility settings apps on a simulator or emulator see: screen reader, switch control, reduce motion, reduce transparency, bold text, increase contrast, text size
     Accessibility(accessibility_cmd::AccessibilityArgs),
+    /// Read every user setting a test may vary (accessibility, animations, display size, appearance, language, region, hour cycle, time zone, layout direction), or change some as name=value and read them all back; `--list` names them, `--default` sets what every boot here applies
+    Settings(settings_cmd::SettingsArgs),
     /// Switch an emulator between three-button and gesture navigation, or print which is in use.
     Navigation(navigation_cmd::NavigationArgs),
     /// Make a new Android AVD from an installed system image (`--android`).
@@ -2190,6 +2193,7 @@ fn sim_action_device(action: &SimAction) -> Option<&str> {
         SimAction::List { .. } | SimAction::Migrate { .. } | SimAction::Budget(_) => None,
         SimAction::Create(_) => None,
         SimAction::Unregister { .. } => None,
+        SimAction::Settings(args) => args.device.as_deref().filter(|_| !args.default),
         SimAction::Register { udid, .. } => Some(udid),
         SimAction::Resolve { device, .. }
         | SimAction::Boot { device, .. }
@@ -2287,7 +2291,7 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             // both runners turn the display; both kinds have a night mode
             SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
             // a phone's accessibility is its owner's
-            SimAction::Accessibility(_) => POWERABLE,
+            SimAction::Accessibility(_) | SimAction::Settings(_) => POWERABLE,
             // a phone's notifications and pushes are its owner's
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
@@ -2374,6 +2378,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Repair { .. }
         | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
+        | SimAction::Settings(_)
         | SimAction::Navigation(_)
         | SimAction::Locale(_)
         | SimAction::Keyboard(_)
@@ -3013,6 +3018,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             .await
                             .map_err(CliError::Other)?;
                         println!("booted: {udid}");
+                        settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                         return Ok(std::process::ExitCode::SUCCESS);
                     }
                     // whether this command brought the device up decides
@@ -3039,6 +3045,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     // happened to be.
                     boot_record::record_simulator_boot(&udid, claim);
                     boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
+                    settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                 }
                 SimAction::Shutdown { device } => {
                     let udid = resolve_device(&device)?;
@@ -3277,6 +3284,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 SimAction::Orientation(args) => orientation_cmd::run(&simctl, args).await?,
                 SimAction::Appearance(args) => appearance_cmd::run(&simctl, args).await?,
                 SimAction::Accessibility(args) => accessibility_cmd::run(&simctl, args).await?,
+                SimAction::Settings(args) => settings_cmd::run(&simctl, args).await?,
                 SimAction::Navigation(args) => navigation_cmd::run(args).await?,
                 SimAction::Create(args) => sim_create::run(args).await?,
                 SimAction::Log(args) => sim_log::run(args).await?,
@@ -4713,6 +4721,7 @@ fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Lock(_)
         | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
+        | SimAction::Settings(_)
         | SimAction::Navigation(_)
         | SimAction::Orientation(_)
         | SimAction::Keyboard(_)

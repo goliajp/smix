@@ -254,6 +254,31 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     }
 }
 
+/// The accessibility switches `asked` names, made so on `serial` the way
+/// this command makes them: a service the image lacks is refused, and
+/// TalkBack is waited for until apps read it.
+pub(crate) async fn apply_android_switches(
+    serial: &str,
+    asked: &[(crate::settings_cmd::key::Key, bool)],
+) -> Result<(), String> {
+    use crate::settings_cmd::key::Key;
+    let mapped: Vec<(Setting, bool)> = asked
+        .iter()
+        .filter_map(|(k, on)| {
+            let s = match k {
+                Key::ScreenReader => Setting::ScreenReader,
+                Key::SwitchControl => Setting::SwitchControl,
+                Key::ReduceMotion => Setting::ReduceMotion,
+                Key::BoldText => Setting::BoldText,
+                Key::IncreaseContrast => Setting::IncreaseContrast,
+                _ => return None,
+            };
+            Some((s, *on))
+        })
+        .collect();
+    apply_android(serial, &mapped, None).await
+}
+
 async fn apply_android(
     serial: &str,
     asked: &[(Setting, bool)],
