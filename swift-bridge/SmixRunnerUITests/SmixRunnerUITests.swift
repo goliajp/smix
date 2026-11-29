@@ -2371,8 +2371,10 @@ final class SmixRunnerUITests: XCTestCase {
         var px: CGFloat = 0
         var py: CGFloat = 0
         var tapLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
+        var tapFrame = CGRect.zero
         let setupOk = RouteStages.time("frame") { smixGuarded("tap-at-norm-coord-setup") {
           let frame = smixAppFrame(app)
+          tapFrame = frame
           // An app just launched has no frame yet, and a point scaled by
           // nothing is not on the screen: XCTest asserts on such a touch
           // and the assertion ends this process.
@@ -2441,14 +2443,16 @@ final class SmixRunnerUITests: XCTestCase {
         // failed tap: the touch still happens, and the host reads an
         // empty chain as "could not be judged" rather than as a pass.
         var chain: [HitChainEntry] = []
+        // and, from the same snapshot, the coordinate-space check
+        var spaces: String?
         let readable = RouteStages.time("snapshot") { smixGuarded("tap-at-norm-coord-chain") { () -> Bool in
           guard let snap = try? app.snapshot() else { return false }
-          chain = HitChain.at(
-            point: CGPoint(x: px, y: py),
-            in: convertSnapshot(snap)
-              .inInterfaceShape(landscape: smixInterfaceIsLandscape(app)))
+          let shaped = convertSnapshot(snap).inInterfaceShape(landscape: smixInterfaceIsLandscape(app))
+          chain = HitChain.at(point: CGPoint(x: px, y: py), in: shaped)
+          spaces = smixSpacesRefusal(appFrame: tapFrame, rootFrame: shaped.frame, layout: tapLayout, nx: nx, ny: ny)
           return true
         } } == true
+        if let spaces { return (ok: false, chain: chain, press: nil, refused: .spaces(spaces)) }
         // Gone from the point already: no touch, so nothing under it is
         // pressed in its place.
         if let aimedAt, let saw = AimCheck.gone(target: aimedAt, chain: chain, readable: readable) {
@@ -3298,34 +3302,19 @@ final class SmixRunnerUITests: XCTestCase {
       // thing while the touches do another.
       coordinateSpaceHandler: { nx, ny in
         let app = await resolveApp()
-        var appFrame = CGRect.zero
-        var rootFrame = CGRect.zero
-        var interface = "unknown"
-        var csLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
-        var resolved = CGPoint.zero
+        var answer = (
+          appFrame: CGRect.zero, snapshotRootFrame: CGRect.zero, deviceOrientation: "unknown",
+          eventRecordOrientation: "unknown", stampStrategy: smixEventStampStrategy.rawValue,
+          resolvedPoint: CGPoint.zero)
         _ = smixGuarded("coordinate-space") {
           let frame = smixAppFrame(app)
-          appFrame = frame
-          resolved = CGPoint(
-            x: frame.origin.x + frame.size.width * CGFloat(nx),
-            y: frame.origin.y + frame.size.height * CGFloat(ny))
-          if let snapshot = try? app.snapshot() {
-            rootFrame = convertSnapshot(snapshot)
-              .inInterfaceShape(landscape: smixInterfaceIsLandscape(app)).frame
-          }
-          interface = describeDeviceOrientation(smixDeviceOrientationNow())
-          csLayout = smixLayout(of: app)
+          let root = (try? app.snapshot()).map {
+            convertSnapshot($0).inInterfaceShape(landscape: smixInterfaceIsLandscape(app)).frame
+          } ?? .zero
+          answer = smixSpaceAnswer(appFrame: frame, rootFrame: root, layout: smixLayout(of: app), nx: nx, ny: ny)
           return true
         }
-        return (
-          appFrame: appFrame,
-          snapshotRootFrame: rootFrame,
-          deviceOrientation: interface,
-          eventRecordOrientation: describeInterfaceOrientation(
-            smixDelivery(of: .zero, layout: csLayout).orientation),
-          stampStrategy: smixEventStampStrategy.rawValue,
-          resolvedPoint: resolved
-        )
+        return answer
       }
     )
   }

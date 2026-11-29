@@ -131,7 +131,7 @@ pub(super) async fn resolve_aimed(
                 let wait = crate::settle::with_runner_check(
                     driver.settle(),
                     &first,
-                    driver.runner().aim_checks_frame(),
+                    driver.runner().aim_checks().frame(),
                 );
                 let (nx, ny, aimed) = crate::phases::time(
                     "settle",

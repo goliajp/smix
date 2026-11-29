@@ -307,6 +307,26 @@ pub fn target_moved_before_touch(e: &RunnerTransportError) -> Option<String> {
     refused_before_touch(e, "target_moved_before_touch")
 }
 
+/// The coordinate space the runner found, when it did not send a touch
+/// because the point would be read in another space than the tree's — the
+/// `/coordinate-space` answer — or `None` for any other error.
+#[must_use]
+pub fn coordinate_space_refused(
+    e: &RunnerTransportError,
+) -> Option<smix_runner_wire::CoordinateSpace> {
+    let RunnerTransportError::NonSuccessStatus {
+        status: 409, body, ..
+    } = e
+    else {
+        return None;
+    };
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    if v.get("error")?.as_str()? != "coordinate_space_mismatch" {
+        return None;
+    }
+    serde_json::from_value(v.get("space")?.clone()).ok()
+}
+
 fn refused_before_touch(e: &RunnerTransportError, kind: &str) -> Option<String> {
     let RunnerTransportError::NonSuccessStatus {
         status: 409, body, ..

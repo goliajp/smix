@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use smix_error::{ExpectationFailure, FailureCode, FailureInit};
 use smix_runner_client::{
-    RunnerTransportError, TapTarget, target_covered_before_touch, target_gone_before_touch,
-    target_moved_before_touch,
+    RunnerTransportError, TapTarget, coordinate_space_refused, target_covered_before_touch,
+    target_gone_before_touch, target_moved_before_touch,
 };
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector::Selector;
@@ -74,6 +74,8 @@ where
                     Refusal::Covered(saw)
                 } else if let Some(saw) = target_moved_before_touch(&e) {
                     Refusal::Moved(saw)
+                } else if let Some(space) = coordinate_space_refused(&e) {
+                    return Err(crate::ios_space::spaces_refusal(&space));
                 } else {
                     return Err(transport(e));
                 };
@@ -338,6 +340,38 @@ mod tests {
             "{}",
             e.message
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_touch_the_runner_refused_as_read_in_another_space_is_a_mismatch() {
+        let space = serde_json::json!({
+            "appFrame": {"x": 0, "y": 0, "w": 874, "h": 402},
+            "snapshotRootFrame": {"x": 0, "y": 0, "w": 874, "h": 402},
+            "deviceOrientation": "landscapeLeft",
+            "eventRecordOrientation": "portrait",
+            "spacesAgree": false,
+        });
+        let body =
+            serde_json::json!({"ok": false, "error": "coordinate_space_mismatch", "space": space});
+        let e = touch_where_aimed(
+            &selector(),
+            || async { Ok(aimed()) },
+            |_, _, _, _| {
+                let body = body.to_string();
+                async move {
+                    Err(RunnerTransportError::NonSuccessStatus {
+                        endpoint: "/tap-at-norm-coord".into(),
+                        status: 409,
+                        body,
+                    })
+                }
+            },
+            failed,
+        )
+        .await
+        .expect_err("a touch read in another space was reported sent");
+        assert_eq!(e.code, FailureCode::CoordinateSpaceMismatch);
+        assert!(e.message.contains("874x402"), "{}", e.message);
     }
 
     #[tokio::test(start_paused = true)]

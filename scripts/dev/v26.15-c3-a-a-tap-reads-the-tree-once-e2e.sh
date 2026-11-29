@@ -87,8 +87,14 @@ SMIX_RUNNER_PORT="$AND_PORT" with_deadline 180 "$SMIX_RUN" --device "$SERIAL" "$
 with_deadline 60 "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" -s "$SERIAL" shell am start -W -n dev.smix.fixture/.HoldActivity --ez busy true >/dev/null 2>&1 \
   || cannot_judge "could not open the fixture's busy hold screen"
 count() { text_of "$SERIAL" "$AND_PORT" android hold_result | sed -nE 's/.*clicked ([0-9]+).*/\1/p'; }
-before="$(count)"
-[ -n "$before" ] || cannot_judge "the hold screen shows no click count"
+# `am start -W` returns before the screen is drawn: wait for its count
+before=""
+for _ in $(seq 1 20); do
+  before="$(count)"
+  [ -n "$before" ] && break
+  sleep 0.5
+done
+[ -n "$before" ] || cannot_judge "the hold screen shows no click count after 10 s"
 for i in 1 2 3 4 5; do
   SMIX_TIMING=1 with_deadline 60 "$SMIX" tap --device "$SERIAL" --port "$AND_PORT" --platform android id:hold_plain \
     >/dev/null 2>"$WORK/atap.$i" || fail "1: tap $i failed: $(grep -m1 error "$WORK/atap.$i")"

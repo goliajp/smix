@@ -61,7 +61,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as long as before (3 s). A tap went from about 885 ms to 650 ms on an iOS
   simulator and from 840 ms to 225 ms on an Android emulator, with the
   idle wait above. An older runner, which does not say it checks the
-  frame (`X-Smix-Aim`), is still read twice.
+  frame (`X-Smix-Aim`), is still read twice. The iOS runner also makes the
+  coordinate-space check before each touch from the snapshot it already
+  took, so a tap no longer asks `/coordinate-space` first (76-98 ms); a
+  touch whose point would be read in another space is refused with the
+  same COORDINATE_SPACE_MISMATCH as before.
 - **Fewer host tools per command.** An iOS runner names its simulator in
   `/health` (`X-Smix-Device`), so a command asks the port which device it
   reaches in one loopback request instead of listing the machine's

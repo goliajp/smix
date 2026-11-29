@@ -207,6 +207,13 @@ public enum TapAtCoordRoute {
     case gone(String)
     /// The element is not where the host saw it; where it is now.
     case moved(String)
+    /// The point would be read in another space than the snapshot's: the
+    /// `/coordinate-space` answer, as JSON.
+    case spaces(String)
+  }
+
+  public static func spacesDisagree(json: String) -> HTTPResponse {
+    envelope(.conflict, Data(#"{"ok":false,"error":"coordinate_space_mismatch","space":\#(json)}"#.utf8))
   }
 
   public static func targetMoved(saw: String) -> HTTPResponse {
