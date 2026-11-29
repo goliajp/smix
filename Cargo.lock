@@ -3265,6 +3265,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "smix-target"
+version = "26.15.0"
+dependencies = [
+ "serde_json",
+ "smix-adb",
+ "smix-lease",
+ "smix-runner-wire",
+ "smix-simctl",
+ "smix-timing",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "smix-timing"
 version = "26.15.0"
 

@@ -46,6 +46,12 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-runner-wire")]
 
+/// The port an iOS runner listens on when nothing names another.
+pub const DEFAULT_IOS_RUNNER_PORT: u16 = 22087;
+
+/// The port an Android runner listens on when nothing names another.
+pub const DEFAULT_ANDROID_RUNNER_PORT: u16 = 28080;
+
 use serde::{Deserialize, Serialize};
 use smix_selector::Selector;
 use thiserror::Error;

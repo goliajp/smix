@@ -1,0 +1,28 @@
+[package]
+name = "smix-target"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "smix-target — which device a command means and how to reach its runner, decided once per command against one look at the host."
+documentation = "https://docs.rs/smix-target"
+readme = "README.md"
+keywords = ["ios", "android", "simulator", "emulator", "automation"]
+categories = ["development-tools::testing"]
+
+[lints]
+workspace = true
+
+[dependencies]
+smix-adb = { path = "../smix-adb", version = "26.15.0" }
+smix-lease = { path = "../smix-lease", version = "26.15.0" }
+smix-runner-wire = { path = "../smix-runner-wire", version = "26.15.0" }
+smix-simctl = { path = "../smix-simctl", version = "26.15.0" }
+smix-timing = { path = "../smix-timing", version = "26.15.0" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = { workspace = true }
+serde_json.workspace = true
