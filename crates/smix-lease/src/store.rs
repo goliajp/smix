@@ -458,6 +458,21 @@ fn holds_a_secret(v: &serde_json::Value) -> bool {
     }
 }
 
+fn redact_value(v: &mut serde_json::Value) {
+    match v {
+        serde_json::Value::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                match v {
+                    serde_json::Value::String(c) if k == "cmd" => *c = redacted(c),
+                    v => redact_value(v),
+                }
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(redact_value),
+        _ => {}
+    }
+}
+
 pub(crate) fn serialize_redacted<S: serde::Serializer>(cmd: &str, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_str(&redacted(cmd))
 }
@@ -496,7 +511,9 @@ pub fn write(dir: &LeaseDir, lease: &Lease) -> Result<(), LeaseError> {
 /// round trip loses nothing, which is every write but one made after a
 /// newer smix wrote the file.
 fn unknown_fields_on_disk(path: &Path) -> Option<(serde_json::Value, serde_json::Value)> {
-    let disk: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let mut disk: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    // a secret an older smix wrote is not a field to carry forward
+    redact_value(&mut disk);
     let lease: Lease = serde_json::from_value(disk.clone()).ok()?;
     let seen = serde_json::to_value(&lease).ok()?;
     (seen != disk).then_some((disk, seen))
