@@ -80,7 +80,7 @@ machine:
   "mcpServers": {
     "smix": {
       "command": "ssh",
-      "args": ["-T", "mini2", "smix-mcp"],
+      "args": ["-T", "build-mac", "smix-mcp"],
       "env": {}
     }
   }
@@ -88,7 +88,7 @@ machine:
 ```
 
 Settings such as `SMIX_UDID` go on that machine's side
-(`"args": ["-T", "mini2", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
+(`"args": ["-T", "build-mac", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
 writes a file (`smix_screenshot` with a path) writes it on that machine.
 The CLI's `--host` is the same for single commands.
 

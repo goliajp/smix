@@ -2756,12 +2756,12 @@ machine — the one whose simulators and emulators it is about — and answers
 here as if it had run here:
 
 ```bash
-smix sim boot insight-iphone --host mini2
-smix sim install insight-iphone build/App.app --host mini2     # the .app here is sent there
-smix tap --device insight-iphone "text:Sign in" --host mini2
-smix sim screenshot insight-iphone shots/home.png --host mini2 # the PNG lands in shots/ here
-smix run flows/login.yaml --host mini2 --debug-output ./artifacts
-smix lease status --scope insight --host mini2
+smix sim boot qa-iphone --host build-mac
+smix sim install qa-iphone build/App.app --host build-mac     # the .app here is sent there
+smix tap --device qa-iphone "text:Sign in" --host build-mac
+smix sim screenshot qa-iphone shots/home.png --host build-mac # the PNG lands in shots/ here
+smix run flows/login.yaml --host build-mac --debug-output ./artifacts
+smix lease status --scope qa --host build-mac
 ```
 
 - **Files.** Each path argument a command reads is sent ahead into a
@@ -6138,7 +6138,7 @@ machine:
   "mcpServers": {
     "smix": {
       "command": "ssh",
-      "args": ["-T", "mini2", "smix-mcp"],
+      "args": ["-T", "build-mac", "smix-mcp"],
       "env": {}
     }
   }
@@ -6146,7 +6146,7 @@ machine:
 ```
 
 Settings such as `SMIX_UDID` go on that machine's side
-(`"args": ["-T", "mini2", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
+(`"args": ["-T", "build-mac", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
 writes a file (`smix_screenshot` with a path) writes it on that machine.
 The CLI's `--host` is the same for single commands.
 
