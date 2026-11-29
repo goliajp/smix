@@ -201,6 +201,19 @@ public enum TapAtCoordRoute {
   }
 
   /// The touch was not sent: what it was aimed at had left the point.
+  /// Why a touch aimed at an element was not sent.
+  public enum Refusal: Sendable, Equatable {
+    /// The element had left the point; what is there instead.
+    case gone(String)
+    /// The element is not where the host saw it; where it is now.
+    case moved(String)
+  }
+
+  public static func targetMoved(saw: String) -> HTTPResponse {
+    let body = Data(#"{"ok":false,"error":"target_moved_before_touch","saw":"\#(jsonEscape(saw))"}"#.utf8)
+    return envelope(.conflict, body)
+  }
+
   public static func targetGone(saw: String) -> HTTPResponse {
     let body = Data(#"{"ok":false,"error":"target_gone_before_touch","saw":"\#(jsonEscape(saw))"}"#.utf8)
     return envelope(.conflict, body)

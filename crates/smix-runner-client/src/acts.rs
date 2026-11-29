@@ -299,6 +299,14 @@ pub fn target_covered_before_touch(e: &RunnerTransportError) -> Option<String> {
     refused_before_touch(e, "target_covered_before_touch")
 }
 
+/// The runner's note when it did not send a touch because the element
+/// aimed at is not where the host saw it — it has moved since the tree
+/// was read — or `None` for any other error.
+#[must_use]
+pub fn target_moved_before_touch(e: &RunnerTransportError) -> Option<String> {
+    refused_before_touch(e, "target_moved_before_touch")
+}
+
 fn refused_before_touch(e: &RunnerTransportError, kind: &str) -> Option<String> {
     let RunnerTransportError::NonSuccessStatus {
         status: 409, body, ..

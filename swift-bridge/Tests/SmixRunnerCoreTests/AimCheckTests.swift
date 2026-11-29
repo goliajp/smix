@@ -44,4 +44,35 @@ final class AimCheckTests: XCTestCase {
     let r = TapAtCoordRoute.targetGone(saw: "id=scrim")
     XCTAssertEqual(r.statusCode.code, 409)
   }
+
+  private func at(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat = 100, _ h: CGFloat = 40) -> HitChainEntry {
+    HitChainEntry(identifier: "btn-confirm", label: "Delete", frame: CGRect(x: x, y: y, width: w, height: h))
+  }
+
+  // the second of the two readings: the target slid 30 points since the host read it
+  func testATargetThatMovedIsNotTouchedAndWhereItIsIsSaid() {
+    XCTAssertEqual(
+      AimCheck.moved(target: target, chain: [at(10, 40)], readable: true),
+      "id=btn-confirm is at (10,40 100×40), not (10,10 100×40)")
+  }
+
+  func testATargetLessThanAPointOffHasNotMoved() {
+    XCTAssertNil(AimCheck.moved(target: target, chain: [at(10.5, 10.4)], readable: true))
+  }
+
+  func testATargetNotAtThePointIsGoneNotMoved() {
+    XCTAssertNil(AimCheck.moved(target: target, chain: [entry("scrim")], readable: true))
+  }
+
+  func testAResizedTargetHasMoved() {
+    XCTAssertNotNil(AimCheck.moved(target: target, chain: [at(10, 10, 100, 80)], readable: true))
+  }
+
+  // a UIButton and its title carry one name at one point: the button is
+  // where the host saw it, the title is smaller and inside it
+  func testAControlWhoseTitleCarriesItsNameHasNotMoved() {
+    let title = HitChainEntry(
+      identifier: "btn-confirm", label: "Delete", frame: CGRect(x: 30, y: 20, width: 60, height: 18))
+    XCTAssertNil(AimCheck.moved(target: target, chain: [title, at(10, 10)], readable: true))
+  }
 }

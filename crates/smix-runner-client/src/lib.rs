@@ -39,8 +39,13 @@
 #![doc(html_root_url = "https://docs.smix.dev/smix-runner-client")]
 
 mod acts;
+mod response_body;
+use response_body::classify_error_body;
+pub use response_body::error_body;
 mod response_headers;
-pub use acts::{TapTarget, target_covered_before_touch, target_gone_before_touch};
+pub use acts::{
+    TapTarget, target_covered_before_touch, target_gone_before_touch, target_moved_before_touch,
+};
 mod combo;
 mod device;
 mod drag;
@@ -427,69 +432,6 @@ fn send_again(replay: Replay, never_connected: bool) -> bool {
 /// Backoff between transport retry attempts.
 const TRANSPORT_BACKOFF_MS: u64 = 100;
 
-/// Classify a non-2xx runner response body. When the body
-/// carries `snapshot_unavailable` (bare shape) or the enriched
-/// `{"ok":false,"error":"snapshot_unavailable","target":"...","reason":"..."}`
-/// shape, lift it to a first-class
-/// `RunnerTransportError::AppUnavailable` variant. Otherwise fall
-/// through to the generic `NonSuccessStatus`.
-fn classify_error_body(endpoint: &str, status: u16, body: &str) -> RunnerTransportError {
-    if body.contains("snapshot_unavailable") {
-        // Parse enriched body when present. Any parse miss falls back to
-        // just the marker string — still surfaces useful hint upstream.
-        #[derive(Deserialize)]
-        struct Unavailable {
-            #[serde(default)]
-            target: Option<String>,
-            #[serde(default)]
-            reason: Option<String>,
-            #[serde(default)]
-            hint: Option<String>,
-        }
-        let parsed: Option<Unavailable> = serde_json::from_str(body).ok();
-        // The wire's `reason` field carries the kebab-case category
-        // enum on newer runners and a free-form string on older ones.
-        // Discriminate by matching against the known category values;
-        // anything else falls through to the legacy `reason` slot.
-        let parsed_reason = parsed.as_ref().and_then(|p| p.reason.clone());
-        let (category, legacy_reason) = match parsed_reason.as_deref() {
-            Some(r) if KNOWN_UNAVAILABLE_CATEGORIES.contains(&r) => {
-                (parsed_reason.clone(), parsed_reason)
-            }
-            _ => (None, parsed_reason),
-        };
-        return RunnerTransportError::AppUnavailable {
-            endpoint: endpoint.to_string(),
-            target: parsed.as_ref().and_then(|p| p.target.clone()),
-            reason: legacy_reason,
-            category,
-            hint: parsed.as_ref().and_then(|p| p.hint.clone()),
-        };
-    }
-    RunnerTransportError::NonSuccessStatus {
-        endpoint: endpoint.to_string(),
-        status,
-        body: error_body(body),
-    }
-}
-
-/// What of a non-success body to keep.
-///
-/// A body the runner wrote as `{"error", "message"}` is its explanation,
-/// and the part that says what happened is at the end: cutting it at 200
-/// characters turned "chunk 1 did not land … The field held \"\" and holds
-/// \"…\"" into "… The field he". Anything else — an HTML error page, a
-/// proxy's response — is kept to its first 200 characters.
-pub fn error_body(body: &str) -> String {
-    let structured = serde_json::from_str::<serde_json::Value>(body)
-        .is_ok_and(|v| v.get("message").is_some_and(serde_json::Value::is_string));
-    if structured {
-        body.to_string()
-    } else {
-        body.chars().take(200).collect()
-    }
-}
-
 // -------------------- Client --------------------------------------------
 
 /// HTTP client to the swift-side SmixRunnerCore. Async (tokio-based).
@@ -532,6 +474,8 @@ pub struct HttpRunnerClient {
     owner_probe: Option<OwnerProbe>,
     /// The refusal, or its absence, computed once.
     port_verdict: Arc<std::sync::OnceLock<Option<String>>>,
+    /// Whether the runner said it checks an aimed-at element's frame before a touch.
+    aim_checks_frame: Arc<AtomicBool>,
     /// Rolling-window state for liveness observability. `None` when
     /// disabled (default). See [`Self::with_liveness_window`].
     liveness: Arc<std::sync::Mutex<Option<LivenessState>>>,
@@ -753,6 +697,7 @@ impl HttpRunnerClient {
             expected_device: None,
             owner_probe: None,
             port_verdict: Arc::new(std::sync::OnceLock::new()),
+            aim_checks_frame: Arc::new(AtomicBool::new(false)),
             liveness: Arc::new(std::sync::Mutex::new(None)),
             sim_health: None,
             session_state: Arc::new(std::sync::Mutex::new(None)),
@@ -781,6 +726,13 @@ impl HttpRunnerClient {
             .lock()
             .expect("session_state mutex must not be poisoned");
         *guard = Some(state);
+    }
+
+    /// Whether this runner has said it refuses a touch aimed at an element
+    /// that is not where the host saw it (`X-Smix-Aim: frame`), so that
+    /// check can stand in for a second reading of the tree.
+    pub fn aim_checks_frame(&self) -> bool {
+        self.aim_checks_frame.load(Ordering::Relaxed)
     }
 
     fn store_session_state(&self, state: u8) {
@@ -1028,6 +980,9 @@ impl HttpRunnerClient {
             match request.send().await {
                 Ok(res) => {
                     response_headers::record_stages(endpoint, res.headers());
+                    if response_headers::aim_checks_frame(res.headers()) {
+                        self.aim_checks_frame.store(true, Ordering::Relaxed);
+                    }
                     if let Some(state) = response_headers::sim_health(res.headers()) {
                         self.store_session_state(state);
                     }

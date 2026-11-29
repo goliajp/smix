@@ -36,6 +36,15 @@ pub(crate) fn sim_health(headers: &reqwest::header::HeaderMap) -> Option<u8> {
     }
 }
 
+/// Whether the runner says it checks an aimed-at element's frame before
+/// a touch (`X-Smix-Aim: frame`).
+pub(crate) fn aim_checks_frame(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get("X-Smix-Aim")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(',').any(|w| w.trim() == "frame"))
+}
+
 /// `name=ms` pairs, a pair that does not parse left out.
 fn parse(stages: &str) -> impl Iterator<Item = (&str, u64)> {
     stages

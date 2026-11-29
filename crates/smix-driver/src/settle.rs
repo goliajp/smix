@@ -70,6 +70,19 @@ impl Default for Settle {
     }
 }
 
+/// The wait for a tap aimed at `first`, when the runner checks the frame it
+/// is sent before touching: that check is the last of the readings that
+/// must agree, so the host takes one fewer. Only for an aim at an element —
+/// a bare point carries no frame for the runner to check.
+#[must_use]
+pub fn with_runner_check(settle: Settle, first: &Aim, runner_checks_frame: bool) -> Settle {
+    if runner_checks_frame && first.2.is_some() {
+        Settle::new(settle.limit, settle.readings.saturating_sub(1).max(1))
+    } else {
+        settle
+    }
+}
+
 /// Do two readings of a frame put the element in the same place?
 ///
 /// Every edge within one device-independent point. maestro compares for

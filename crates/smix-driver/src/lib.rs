@@ -446,29 +446,6 @@ impl IosDriver {
     /// Returns an outcome rather than unit: "the touch was synthesised"
     /// and "the element was tapped" are different claims, and this used
     /// to make the first while callers read the second.
-    /// Stop before a tap that cannot land where the tree says.
-    ///
-    /// A runner without `/coordinate-space` answers nothing and this
-    /// returns `Ok(())`: those runners drive apps correctly, and
-    /// failing them for the absence of a check would be the check
-    /// causing the outage it exists to prevent.
-    async fn refuse_if_spaces_disagree(&self) -> Result<(), ExpectationFailure> {
-        // A transport error here is not this check's business — the tap
-        // itself is about to hit the same transport and will report it
-        // in its own terms.
-        let Ok(Some(space)) = self.runner.coordinate_space(0.5, 0.5).await else {
-            return Ok(());
-        };
-        match decide_tap_outcome(&space) {
-            TapSpaceVerdict::Proceed => Ok(()),
-            TapSpaceVerdict::Refuse { message } => Err(ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::CoordinateSpaceMismatch),
-                message,
-                ..Default::default()
-            })),
-        }
-    }
-
     pub async fn tap(
         &self,
         selector: &Selector,
@@ -578,6 +555,11 @@ impl IosDriver {
                     // Aimed only at a target that has stopped moving: this
                     // tree may be a frame of an entrance still under way.
                     // iOS frames are in points.
+                    let wait = settle::with_runner_check(
+                        self.settle,
+                        &first,
+                        self.runner.aim_checks_frame(),
+                    );
                     let (nx, ny, aimed) = phases::time(
                         "settle",
                         settle::until_settled(
@@ -589,7 +571,7 @@ impl IosDriver {
                             },
                             1.0,
                             settle::POLL,
-                            self.settle,
+                            wait,
                         ),
                     )
                     .await?;
@@ -1890,6 +1872,7 @@ mod android_input;
 mod android_notes;
 mod android_point;
 mod app_away;
+mod ios_space;
 mod landing;
 mod locate;
 pub mod phases;

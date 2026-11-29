@@ -106,13 +106,13 @@ class AimCheckTest {
 
     @Test
     fun aTargetTheTouchReachesIsTouchedWhereItWasAimed() {
-        val placed = AimCheck.place(menu, 995, 160, 1080, 2340, ::toastScreen)
+        val placed = AimCheck.place(menu, 995, 160, 1080, 2340, 3, ::toastScreen)
         assertEquals(995 to 160, (placed as AimCheck.Placement.Touch).let { it.x to it.y })
     }
 
     @Test
     fun aTargetPartlyCoveredIsTouchedOnThePartThatShows() {
-        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, ::toastScreen)
+        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, 3, ::toastScreen)
         val touch = placed as AimCheck.Placement.Touch
         assert(!toast.bounds.contains(touch.x, touch.y)) { "touched at ${touch.x},${touch.y}, on the toast" }
         assert(AimCheck.reaches(menu, touch.reading))
@@ -121,7 +121,7 @@ class AimCheckTest {
     @Test
     fun aTargetCoveredEverywhereIsNotTouchedAndTheCoverIsNamed() {
         val sheet = HitChain.Entry("", "Close panel", HitChain.Box(0, 0, 1080, 2340))
-        val placed = AimCheck.place(menu, 995, 205, 1080, 2340) { _, _ ->
+        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, 3) { _, _ ->
             HitChain.Reading.Read(HitChain.Reader.SEMANTICS, listOf(sheet), listOf(sheet, menuEntry))
         }
         val body = (placed as AimCheck.Placement.Refuse).body
@@ -129,8 +129,30 @@ class AimCheckTest {
     }
 
     @Test
+    fun aTargetThatMovedMoreThanTheSlackIsNotTouchedAndWhereItIsIsSaid() {
+        val slid = HitChain.Entry("btn_open_menu", "Open menu", HitChain.Box(932, 182, 1058, 308))
+        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, 3) { _, _ -> read(slid) }
+        val body = (placed as AimCheck.Placement.Refuse).body
+        assert(body.contains("target_moved_before_touch") && body.contains("(932,182 126×126)")) { body }
+    }
+
+    @Test
+    fun aTargetWithinTheSlackHasNotMoved() {
+        val nudged = HitChain.Entry("btn_open_menu", "Open menu", HitChain.Box(934, 144, 1060, 270))
+        assertNull(AimCheck.moved(menu, read(nudged), 3))
+        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, 3) { _, _ -> read(nudged) }
+        assert(placed is AimCheck.Placement.Touch)
+    }
+
+    @Test
+    fun aControlWhoseTextCarriesItsNameHasNotMoved() {
+        val text = HitChain.Entry("btn_open_menu", "Open menu", HitChain.Box(950, 190, 1040, 220))
+        assertNull(AimCheck.moved(menu, read(text, menuEntry), 3))
+    }
+
+    @Test
     fun aTargetGoneIsStillRefusedAsGone() {
-        val placed = AimCheck.place(menu, 995, 205, 1080, 2340) { _, _ -> read(toast) }
+        val placed = AimCheck.place(menu, 995, 205, 1080, 2340, 3) { _, _ -> read(toast) }
         assert((placed as AimCheck.Placement.Refuse).body.contains("target_gone_before_touch"))
     }
 }

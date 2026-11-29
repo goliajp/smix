@@ -7,6 +7,7 @@ use std::time::Duration;
 use smix_error::{ExpectationFailure, FailureCode, FailureInit};
 use smix_runner_client::{
     RunnerTransportError, TapTarget, target_covered_before_touch, target_gone_before_touch,
+    target_moved_before_touch,
 };
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector::Selector;
@@ -65,21 +66,22 @@ where
         {
             Ok(landed) => return Ok((aimed, landed)),
             Err(e) => {
-                // a target that left and one under a toast both come back
-                // in a moment as often as not: aim again either way
-                let (saw, covered) = match (
-                    target_gone_before_touch(&e),
-                    target_covered_before_touch(&e),
-                ) {
-                    (Some(saw), _) => (saw, false),
-                    (None, Some(saw)) => (saw, true),
-                    (None, None) => return Err(transport(e)),
+                // a target that left, one under a toast and one still on its
+                // way in all come back in a moment as often as not: aim again
+                let refusal = if let Some(saw) = target_gone_before_touch(&e) {
+                    Refusal::Gone(saw)
+                } else if let Some(saw) = target_covered_before_touch(&e) {
+                    Refusal::Covered(saw)
+                } else if let Some(saw) = target_moved_before_touch(&e) {
+                    Refusal::Moved(saw)
+                } else {
+                    return Err(transport(e));
                 };
                 if budget.spent_by(look) {
-                    return Err(if covered {
-                        under(selector, target.as_ref(), &saw)
-                    } else {
-                        gone(selector, target.as_ref(), &saw)
+                    return Err(match refusal {
+                        Refusal::Gone(saw) => gone(selector, target.as_ref(), &saw),
+                        Refusal::Covered(saw) => under(selector, target.as_ref(), &saw),
+                        Refusal::Moved(saw) => moving(selector, &saw),
                     });
                 }
                 // A target leaving answers at once; without a pause the
@@ -88,6 +90,30 @@ where
             }
         }
     }
+}
+
+/// Why the runner sent no touch.
+enum Refusal {
+    Gone(String),
+    Covered(String),
+    Moved(String),
+}
+
+/// The runner found the target somewhere other than where the tree had it,
+/// every time, until the time to aim again ran out: it never held still.
+fn moving(selector: &Selector, saw: &str) -> ExpectationFailure {
+    ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::Timeout),
+        message: format!(
+            "{} kept moving: each time it was aimed at, it had moved by the moment before \
+             the touch, for {} s; nothing was touched. Last: {saw}",
+            smix_selector::describe_selector(selector),
+            AIM_AGAIN_FOR.as_secs()
+        ),
+        selector: Some(selector.clone()),
+        hint: Some("wait for what moves it to finish first".to_string()),
+        ..Default::default()
+    })
 }
 
 fn gone(selector: &Selector, target: Option<&HitElement>, saw: &str) -> ExpectationFailure {
@@ -256,6 +282,60 @@ mod tests {
         assert!(
             e.message.contains("toast_close"),
             "the cover is not named: {}",
+            e.message
+        );
+    }
+
+    fn moved_error() -> RunnerTransportError {
+        RunnerTransportError::NonSuccessStatus {
+            endpoint: "/tap-at-norm-coord".into(),
+            status: 409,
+            body: r#"{"error":"target_moved_before_touch","saw":"id=btn_go_live is at (41,982 171×126), not (41,942 171×126)"}"#.into(),
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_target_that_moved_since_the_reading_is_aimed_at_again_and_then_touched() {
+        let aims = Cell::new(0);
+        let touches = Cell::new(0);
+        touch_where_aimed(
+            &selector(),
+            || {
+                aims.set(aims.get() + 1);
+                async { Ok(aimed()) }
+            },
+            |_, _, _, _| {
+                touches.set(touches.get() + 1);
+                let first = touches.get() == 1;
+                async move {
+                    if first {
+                        Err(moved_error())
+                    } else {
+                        Ok(TapAtCoordResult::default())
+                    }
+                }
+            },
+            failed,
+        )
+        .await
+        .expect("the second touch went in");
+        assert_eq!((aims.get(), touches.get()), (2, 2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_target_that_never_holds_still_is_a_timeout_naming_where_it_went() {
+        let e = touch_where_aimed(
+            &selector(),
+            || async { Ok(aimed()) },
+            |_, _, _, _| async { Err(moved_error()) },
+            failed,
+        )
+        .await
+        .expect_err("a target moving at every touch was reported touched");
+        assert_eq!(e.code, FailureCode::Timeout);
+        assert!(
+            e.message.contains("kept moving") && e.message.contains("(41,982"),
+            "{}",
             e.message
         );
     }

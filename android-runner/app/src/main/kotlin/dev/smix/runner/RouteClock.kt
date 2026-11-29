@@ -86,6 +86,9 @@ object RouteLog {
     /** The response header a route's stages go out in, as [RouteClock.stagesText] writes them. */
     const val STAGES_HEADER = "X-Smix-Stages"
 
+    /** Said on every response: a touch aimed at an element is refused when the element is not where the host saw it. */
+    const val AIM_HEADER = "X-Smix-Aim"
+
     val current = ThreadLocal<RouteClock?>()
 
     fun line(path: String, status: Int, tookMs: Long, clock: RouteClock?): String = buildString {
