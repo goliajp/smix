@@ -112,6 +112,30 @@ impl AdbClient {
         Ok(())
     }
 
+    /// Mark one runtime permission of `<pkg>` as the user's decision not to
+    /// be asked again (`USER_SET|USER_FIXED`), or clear that mark so the
+    /// app's next request prompts. `pm revoke` alone leaves neither: the
+    /// app reads it as never asked.
+    pub async fn pm_user_fixed(
+        &self,
+        serial: &str,
+        package: &str,
+        permission: &str,
+        fixed: bool,
+    ) -> Result<(), AdbError> {
+        let verb = if fixed {
+            "set-permission-flags"
+        } else {
+            "clear-permission-flags"
+        };
+        self.shell(
+            serial,
+            &["pm", verb, package, permission, "user-set", "user-fixed"],
+        )
+        .await?;
+        Ok(())
+    }
+
     /// The device's own line for one runtime permission of `<pkg>`
     /// (`<name>: granted=<bool>, flags=[...]`), or `None` when the app has
     /// no runtime state for it.

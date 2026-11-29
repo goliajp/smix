@@ -3050,7 +3050,8 @@ state, and — when something goes wrong — an answer to "what was in front" an
 ```bash
 smix sim wake <DEVICE>                                    # turn the screen on
 smix sim stay-awake <DEVICE> on                           # and keep it on while charging
-smix sim permission <DEVICE> <BUNDLE> camera grant        # grant (allow) / revoke (deny) / reset one permission
+smix sim permission <DEVICE> <BUNDLE> camera grant        # grant (allow) / revoke (deny) / reset one permission, read back
+smix sim permission <DEVICE> <BUNDLE> camera              # what it is: granted, denied, limited or not asked
 smix sim lock <DEVICE>                                    # screen off, locked when it has a lock screen
 smix sim frontmost <DEVICE>                               # which app is in front
 smix sim crashes <DEVICE> --app <BUNDLE>                  # what the device recorded
@@ -3060,6 +3061,13 @@ smix sim split <EMULATOR> --primary <PKG> --secondary <PKG> --ratio 0.33  # two 
 
 Things worth knowing before you rely on them:
 
+- **`permission` reads the device back** after a change and fails when it
+  does not read as asked: grant reads `granted`, revoke `denied` (the user
+  declined and is not asked again), reset `not asked` (the app's next
+  request prompts, for retesting a first launch). An Android revoke marks
+  the permission declined-for-good, as iOS keeps a decline; a reset clears
+  that mark. iOS location is written and not read back: iOS keeps it where
+  smix does not read.
 - **`wake` turns the screen on. It does not unlock.** A device with a passcode
   keeps its keyguard, and nothing here gets past it.
 - **`stay-awake` writes a device setting**, so it outlives the run that set it.

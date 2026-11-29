@@ -16,9 +16,11 @@ pub struct PermissionArgs {
     /// Which permission, e.g. `camera`, `location`, `notifications`.
     pub permission: String,
     /// What to do with it: `grant` (or `allow`), `revoke` (or `deny`), or
-    /// `reset`, which is as if it had never been asked.
+    /// `reset`, which is as if it had never been asked. None: say what it
+    /// is. Either way the device is read afterwards, and a change that does
+    /// not read as asked fails.
     #[arg(value_parser = parse_action)]
-    pub action: PermissionAction,
+    pub action: Option<PermissionAction>,
 }
 
 fn parse_action(s: &str) -> Result<PermissionAction, String> {
@@ -43,6 +45,100 @@ fn word(action: PermissionAction) -> &'static str {
 pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crate::CliError> {
     let permission = Permission::from_name(&args.permission).map_err(crate::CliError::Other)?;
     let app = args.bundle_id.as_str();
+    let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
+    let id = if ios {
+        crate::resolve_device(&args.device)?
+    } else {
+        crate::resolve_android_serial(&args.device)?
+    };
+    let Some(action) = args.action else {
+        let state = read_back(simctl, ios, &id, app, permission).await?;
+        println!(
+            "permission: {id} {app} {} {}",
+            permission.name(),
+            state.unwrap_or_else(|| "— (iOS keeps it where smix does not read)".into())
+        );
+        return Ok(());
+    };
+    change(simctl, &args, permission, action).await?;
+    let want = match action {
+        PermissionAction::Grant => "granted",
+        PermissionAction::Revoke => "denied",
+        PermissionAction::Reset => "not asked",
+    };
+    match read_back(simctl, ios, &id, app, permission).await? {
+        Some(got) if got == want => println!("  reads back: {got}"),
+        Some(got) => {
+            return Err(crate::CliError::Other(format!(
+                "{id}: {app} {} was set to {want} and reads {got}",
+                permission.name()
+            )));
+        }
+        None => println!(
+            "  not read back: iOS keeps {} where smix does not read",
+            permission.name()
+        ),
+    }
+    Ok(())
+}
+
+/// What the device says of `app` and `permission`: `granted`, `denied`,
+/// `limited` or `not asked`; `None` where iOS keeps it out of reach
+/// (location, in locationd's encrypted cache).
+async fn read_back(
+    simctl: &SimctlClient,
+    ios: bool,
+    id: &str,
+    app: &str,
+    permission: Permission,
+) -> Result<Option<String>, crate::CliError> {
+    let err = crate::CliError::Other;
+    if ios {
+        let Some(p) = permission.to_simctl() else {
+            return Ok(None);
+        };
+        if p == SimctlPermission::Notifications {
+            let a = simctl.notification_authorization(id, app).await?;
+            return Ok(Some(
+                match a {
+                    Authorization::Allowed => "granted",
+                    Authorization::Denied => "denied",
+                    Authorization::NotDetermined => "not asked",
+                }
+                .into(),
+            ));
+        }
+        return Ok(smix_simctl::tcc::grant(id, app, p)
+            .map_err(err)?
+            .map(|g| g.word().into()));
+    }
+    let Some(name) = permission.to_android() else {
+        return Ok(None);
+    };
+    let line = smix_adb::AdbClient::new()
+        .runtime_permission(id, app, name)
+        .await
+        .map_err(|e| err(e.to_string()))?;
+    Ok(Some(android_state(line.as_deref()).into()))
+}
+
+/// An Android runtime permission's line as a decision: granted, or refused
+/// by the user (a flag says the user set it), or never asked.
+fn android_state(line: Option<&str>) -> &'static str {
+    match line {
+        Some(l) if l.contains("granted=true") => "granted",
+        Some(l) if l.contains("USER_SET") || l.contains("USER_FIXED") => "denied",
+        _ => "not asked",
+    }
+}
+
+async fn change(
+    simctl: &SimctlClient,
+    args: &PermissionArgs,
+    permission: Permission,
+    action: PermissionAction,
+) -> Result<(), crate::CliError> {
+    let app = args.bundle_id.as_str();
     let failed = |e: smix_simctl::DeviceControlError| crate::CliError::Other(e.to_string());
     let device = if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
@@ -55,17 +151,17 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
             )));
         }
         if permission.to_simctl() == Some(SimctlPermission::Notifications) {
-            return notifications(simctl, &udid, app, args.action).await;
+            return notifications(simctl, &udid, app, action).await;
         }
         smix_sdk::ios_device::IosDeviceControl::new()
-            .set_permission(&udid, app, permission, args.action)
+            .set_permission(&udid, app, permission, action)
             .await
             .map_err(failed)?;
         udid
     } else {
         let serial = crate::resolve_android_serial(&args.device)?;
         smix_sdk::android_device::AndroidDeviceControl::new()
-            .set_permission(&serial, app, permission, args.action)
+            .set_permission(&serial, app, permission, action)
             .await
             .map_err(failed)?;
         serial
@@ -73,7 +169,7 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
     println!(
         "permission: {device} {app} {} {}",
         permission.name(),
-        word(args.action)
+        word(action)
     );
     Ok(())
 }

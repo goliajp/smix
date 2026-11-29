@@ -156,6 +156,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim permission` reads the device back and means the same on both
+  platforms.** With no action it says what the permission is; after one it
+  fails when the device does not read as asked. On Android a revoke only
+  took the grant away, which an app reads as never asked; it is now also
+  marked as the user's decline (`USER_FIXED`), as iOS keeps one, and a
+  reset clears that mark so the next request prompts. Measured on an
+  emulator and a simulator: camera, microphone, photos and notifications
+  read granted / denied / not asked after grant / revoke / reset.
+
 - **An emulator turns to both landscapes for an activity that follows its
   sensor.** `sim orientation` and `setOrientation` set the user's rotation,
   which `sensorLandscape` ignores, so landscapeRight was refused
