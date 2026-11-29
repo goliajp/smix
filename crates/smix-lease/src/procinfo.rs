@@ -30,15 +30,19 @@ pub struct ProcRow {
 
 /// Start time, state and command line of `pid`, or `None` when there is
 /// no process with that id.
+///
+/// Pid 0 is never a process here, as `ps` never lists it: on macOS the
+/// kernel answers for it with its own task, and a ledger uses 0 for "no
+/// process".
 #[must_use]
 pub fn facts(pid: u32) -> Option<PsFacts> {
-    sys::facts(pid)
+    (pid != 0).then(|| sys::facts(pid)).flatten()
 }
 
 /// The parent of `pid`, or `None` when there is no process with that id.
 #[must_use]
 pub fn parent(pid: u32) -> Option<u32> {
-    sys::parent(pid)
+    (pid != 0).then(|| sys::parent(pid)).flatten()
 }
 
 /// Every process this user can see, with its parent and command line.
@@ -470,6 +474,13 @@ mod tests {
             "{seen:?}"
         );
         assert!(crate::store::identify(pid).is_none());
+    }
+
+    #[test]
+    fn pid_zero_is_no_process_as_ps_says() {
+        assert!(facts(0).is_none());
+        assert!(parent(0).is_none());
+        assert!(crate::store::identify(0).is_none());
     }
 
     #[test]
