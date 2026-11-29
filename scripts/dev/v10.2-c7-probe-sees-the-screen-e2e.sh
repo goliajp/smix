@@ -39,6 +39,7 @@ APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 
 log()  { printf '[c7-probe] %s\n' "$*" >&2; }
 fail() { printf '[c7-probe] FAIL: %s\n' "$*" >&2; exit 1; }
+cannot_judge() { printf '[c7-probe] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 
 SERIAL="" WE_BOOTED=0 WE_UPPED=0
 cleanup() {
@@ -59,7 +60,14 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
 SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
-[ -n "$SERIAL" ] || fail "no device registered as $ALIAS"
+# an emulator that is not running has no serial yet: start it by its name
+if [ -z "$SERIAL" ]; then
+  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 \
+    || cannot_judge "no emulator registered as '$ALIAS' that starts"
+  WE_BOOTED=1
+  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+fi
+[ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
 case "$SERIAL" in
   emulator-*) : ;;
   # This drives a fixture app and installs it. A registered phone belongs

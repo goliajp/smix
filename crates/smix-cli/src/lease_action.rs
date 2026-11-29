@@ -109,11 +109,15 @@ pub enum LeaseAction {
     /// `0` means a ledger says smix booted it, and names the session;
     /// `3` means no ledger says that — somebody else turned it on, or
     /// nobody wrote it down; `1` means the question could not be asked.
-    /// Three codes rather than two: a check that answers "safe" when it
+    /// More codes than two: a check that answers "safe" when it
     /// means "I do not know" is the shape this cycle keeps finding.
     ///
     /// A claim answers `0` as well, and says so: the same entitlement to
     /// drive, deliberately not to shut down.
+    ///
+    /// `4` means a scope somebody else holds covers it, whoever booted it:
+    /// a device command on it, under this `SMIX_LEASE_HOLDER`, would be
+    /// refused.
     ///
     /// Not a teardown permission: it answers "did smix boot this", not
     /// "did *you*" — which task a device is for is its owner, in

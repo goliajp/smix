@@ -223,6 +223,29 @@ fn a_device_command_on_a_held_scope_is_refused_unless_it_is_the_holders() {
 }
 
 #[test]
+fn a_device_in_a_scope_somebody_else_holds_is_not_this_commands_to_drive() {
+    let m = machine("owner");
+    declared(&m);
+    let o = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let o = run(&m, &["lease", "owner", "emulator-5998"]);
+    assert_eq!(o.status.code(), Some(4), "{}", text(&o));
+    assert!(text(&o).contains("scope s"), "{}", text(&o));
+    // its holder gets the ledger's answer: nothing here booted it
+    let o = smix(&m, &["lease", "owner", "emulator-5998"])
+        .env("SMIX_LEASE_HOLDER", "a")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    // and once the scope is given up, so does everyone
+    let o = run(&m, &["lease", "release", "--scope", "s", "--holder", "a"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let o = run(&m, &["lease", "owner", "emulator-5998"]);
+    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+#[test]
 fn a_status_as_json_says_who_holds_it_and_null_when_nobody_does() {
     let m = machine("json");
     declared(&m);
