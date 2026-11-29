@@ -3368,11 +3368,20 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     // without recording it is the same as not having it.
                     if physical_team.is_none() {
                         let simctl = SimctlClient::new();
+                        // the same room a `sim boot` needs; a device already up needs none
+                        budget::check_boot(&udid, 0).await.map_err(|e| {
+                            CliError::Other(format!(
+                                "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
+                            ))
+                        })?;
                         let claim = boot_record::claim_before_boot(&simctl, &udid).await;
                         simctl
                             .boot_and_wait(&udid, std::time::Duration::from_secs(120))
                             .await?;
                         boot_record::record_simulator_boot(&udid, claim);
+                        if claim == BootClaim::ClaimAsOurs {
+                            settings_cmd::defaults::apply_at_boot(&simctl, &udid, &udid).await?;
+                        }
                     }
                     smix_capsule::runner::up_on(
                         &root,
@@ -5527,6 +5536,9 @@ async fn cmd_init(
             // a raw CoreSimulator error code.
             // The boot is recorded like any other; it was not, and `smix
             // down` left running a simulator smix had turned on.
+            budget::check_boot(&plan.udid, 0)
+                .await
+                .map_err(CliError::Other)?;
             let claim = boot_record::claim_before_boot(simctl, &plan.udid).await;
             if let Err(e) = simctl.boot(&plan.udid).await
                 && !e.to_string().contains("current state: Booted")
