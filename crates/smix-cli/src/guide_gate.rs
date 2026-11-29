@@ -842,14 +842,22 @@ const KNOWN_BROKEN: &[(&str, usize, &str)] = &[
     ),
     (
         "02-yaml-reference",
-        17,
+        5,
+        "the stays / extendedWaitUntil pair on a docking button asks for a \
+         change over time — at least 0.9 shown, then below 0.7; a mock's \
+         screen never changes, so one of the pair fails whichever way the \
+         mock answered.",
+    ),
+    (
+        "02-yaml-reference",
+        18,
         "setEnvironment reads, sets and puts back a real device's settings \
          and keeps the values in this machine's ledger; a mock has neither, \
          and a test must not write the machine's ledger.",
     ),
     (
         "02-yaml-reference",
-        21,
+        22,
         "repeat.while.visible loops until the element leaves the screen; \
          a mock that always says visible never exits, and one that said \
          otherwise would be inventing a screen.",
