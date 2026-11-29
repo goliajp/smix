@@ -50,6 +50,21 @@ class RouteClock(
         }
     }
 
+    /**
+     * Runs [block] as stage [name] whatever is left of the limit, and times
+     * it. For a route whose stages must all run — a touch is not skipped
+     * because looking for its target was slow — and that still says where
+     * its time went.
+     */
+    fun <T> timed(name: String, block: () -> T): T {
+        val began = nowMs()
+        try {
+            return block()
+        } finally {
+            stages += name to (nowMs() - began)
+        }
+    }
+
     /** "focus=12 set-text=3 idle=401 readback=80" — each stage that ran. */
     fun stagesText(): String = stages.joinToString(" ") { "${it.first}=${it.second}" }
 
@@ -68,12 +83,15 @@ class RouteClock(
 object RouteLog {
     const val TAG = "smix-route"
 
+    /** The response header a route's stages go out in, as [RouteClock.stagesText] writes them. */
+    const val STAGES_HEADER = "X-Smix-Stages"
+
     val current = ThreadLocal<RouteClock?>()
 
     fun line(path: String, status: Int, tookMs: Long, clock: RouteClock?): String = buildString {
         append("route=$path status=$status tookMs=$tookMs")
         if (clock != null) {
-            append(" limitMs=${clock.limitMs}")
+            if (clock.limitMs != Long.MAX_VALUE) append(" limitMs=${clock.limitMs}")
             clock.stoppedBefore?.let { append(" stoppedBefore=$it") }
             val stages = clock.stagesText()
             if (stages.isNotEmpty()) append(" stages=[$stages]")

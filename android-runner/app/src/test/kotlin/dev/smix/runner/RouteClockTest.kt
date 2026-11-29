@@ -44,6 +44,16 @@ class RouteClockTest {
     }
 
     @Test
+    fun a_timed_stage_runs_after_the_limit_is_spent_and_is_still_timed() {
+        val c = clock(1_000)
+        c.stage("aim") { now += 1_500 }
+        var touched = false
+        c.timed("touch") { now += 40; touched = true }
+        assertTrue("a timed stage is never skipped", touched)
+        assertEquals("aim=1500 touch=40", c.stagesText())
+    }
+
+    @Test
     fun a_budget_is_clamped_to_what_is_left() {
         val c = clock(1_000)
         now += 800
