@@ -57,6 +57,7 @@ pub fn footprints(pids: &[u32]) -> HashMap<u32, u64> {
         .collect()
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 /// `epoch` seconds as `ps -o lstart=` prints them in the C locale, in
 /// local time: `Sun Nov 29 15:24:33 2026`, day of month padded with a
 /// space.
@@ -84,6 +85,7 @@ fn lstart(epoch: i64) -> Option<String> {
     ))
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 /// Arguments joined by spaces, the way `ps -o command=` joins them.
 fn join_args<'a>(args: impl Iterator<Item = &'a [u8]>) -> String {
     args.map(String::from_utf8_lossy)
@@ -237,7 +239,7 @@ mod sys {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 mod sys {
     use super::{ProcRow, join_args, lstart};
     use crate::store::PsFacts;
@@ -324,6 +326,31 @@ mod sys {
             .parse()
             .ok()?;
         Some(kb * 1024)
+    }
+}
+
+/// A platform with no process table this process may read — iOS, where
+/// these crates are built into the SDK's library. `ps` did not run there
+/// either.
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
+mod sys {
+    use super::ProcRow;
+    use crate::store::PsFacts;
+
+    pub(super) fn facts(_pid: u32) -> Option<PsFacts> {
+        None
+    }
+
+    pub(super) fn parent(_pid: u32) -> Option<u32> {
+        None
+    }
+
+    pub(super) fn list() -> Vec<ProcRow> {
+        Vec::new()
+    }
+
+    pub(super) fn footprint(_pid: u32) -> Option<u64> {
+        None
     }
 }
 
