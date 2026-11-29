@@ -1215,7 +1215,9 @@ async fn simctl_capture_env(
         cmd.env(k, v);
     }
     let started = std::time::Instant::now();
+    let span = smix_timing::span_with(|| format!("spawn xcrun simctl {}", args.join(" ")));
     let output = cmd.output().await?;
+    drop(span);
     let wall_ms = started.elapsed().as_millis() as u64;
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     // Every simctl invocation records to the ring buffer regardless of

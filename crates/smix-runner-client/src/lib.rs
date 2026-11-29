@@ -1026,6 +1026,7 @@ impl HttpRunnerClient {
         if let Some(err) = self.preflight_liveness() {
             return Err(err);
         }
+        let _span = smix_timing::span_with(|| format!("http {endpoint}"));
         let mut attempts_left = TRANSPORT_MAX_ATTEMPTS;
         loop {
             attempts_left -= 1;

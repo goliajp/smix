@@ -814,7 +814,7 @@ python3 "$ROOT/scripts/dev/cheap-gates-come-first.py" "$SHIP_PROFILE" \
 if [ "$SHIP_CHANNELS" = all ]; then
 note "publish crates.io DAG at $VERSION"
 CRATES=(
-  smix-sim-health smix-runner-sources
+  smix-timing smix-sim-health smix-runner-sources
   smix-screen smix-selector smix-input smix-error
   smix-verbs smix-metro-log smix-adb smix-ai-tier smix-contract
   smix-runner-wire smix-selector-resolver smix-fixture

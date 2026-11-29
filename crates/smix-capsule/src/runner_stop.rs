@@ -7,17 +7,7 @@ use std::time::Duration;
 /// exited and only waits for a parent to reap it, which a long-lived
 /// host such as the MCP server may never do for a child it let go of.
 pub(crate) fn running(pid: u32) -> bool {
-    let Ok(out) = smix_lease::query::query(std::process::Command::new("ps").args([
-        "-o",
-        "stat=",
-        "-p",
-        &pid.to_string(),
-    ])) else {
-        return true;
-    };
-    let stat = String::from_utf8_lossy(&out.stdout);
-    let stat = stat.trim();
-    !stat.is_empty() && !stat.starts_with('Z')
+    smix_lease::procinfo::facts(pid).is_some_and(|f| smix_lease::store::is_running(&f))
 }
 
 fn gone_within(pid: u32, limit: Duration) -> bool {

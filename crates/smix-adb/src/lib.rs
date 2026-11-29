@@ -523,6 +523,7 @@ impl AdbClient {
             cmd.arg(a);
         }
         let limit = command_limit(subcommand);
+        let _span = smix_timing::span_with(|| format!("spawn adb {subcommand} {}", args.join(" ")));
         let output = tokio::time::timeout(limit, cmd.output())
             .await
             .map_err(|_| AdbError::TimedOut {

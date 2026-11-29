@@ -26,6 +26,7 @@ mod budget_cmd;
 mod cleanup_cmd;
 mod command_devices;
 mod footprint;
+mod host_view;
 mod settle_flags;
 mod status_cmd;
 use settle_flags::settle_from_flags;
@@ -2692,6 +2693,13 @@ fn write_stdout(args: std::fmt::Arguments<'_>) {
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> ExitCode {
+    smix_timing::start();
+    let code = run_main().await;
+    smix_timing::report();
+    code
+}
+
+async fn run_main() -> ExitCode {
     let cli: Cli = fill_secret::parse_or_exit();
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");
@@ -2821,7 +2829,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     if registered {
                         cmd_sim_list_registered(json)?;
                     } else {
-                        sim_list::cmd_sim_list(&simctl, json).await?;
+                        sim_list::cmd_sim_list(json).await?;
                     }
                 }
                 SimAction::Migrate { from, dry_run } => sim_migrate::migrate(from, dry_run)?,
@@ -4258,7 +4266,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             let udid = device
                 .as_deref()
                 .map(|d| resolve_device(d).unwrap_or_else(|_| d.to_string()));
-            fence::refuse_if_outside(&simctl, udid.as_deref()).await?;
+            fence::refuse_if_outside(udid.as_deref()).await?;
             // Announce the run before it starts, and hold the device for
             // as long as this command lasts — every flow, every retry.
             // Released when this binding goes out of scope.

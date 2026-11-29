@@ -125,6 +125,7 @@ pub fn adb_usable() -> Result<(), String> {
 }
 
 fn check_starts(path: &Path, source: AdbSource, within: Duration) -> Result<(), String> {
+    let _span = smix_timing::span("spawn adb version (usable?)");
     let mut child = match std::process::Command::new(path)
         .arg("version")
         .stdin(std::process::Stdio::null())
@@ -143,10 +144,16 @@ fn check_starts(path: &Path, source: AdbSource, within: Duration) -> Result<(), 
         }
     };
     let began = Instant::now();
+    // `adb version` exits in about 10 ms; a fixed 50 ms pause made every
+    // first adb use of a command wait 50 ms
+    let mut pause = Duration::from_millis(1);
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return Ok(()),
-            Ok(None) if began.elapsed() < within => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) if began.elapsed() < within => {
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(Duration::from_millis(20));
+            }
             Ok(None) | Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();

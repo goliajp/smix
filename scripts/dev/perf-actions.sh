@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# How long the commands an agent runs most take, end to end, on a device:
+# `smix tap`, `smix tree --json` and a five-step flow, on an Android
+# emulator and an iOS simulator, each repeated and reported by median.
+#
+# With a binary that reports `SMIX_TIMING`, each command's time is split by
+# span (device resolution, ledger reads, host tools, runner requests, step
+# phases), and the script checks its own instrument: the wall time it
+# measured outside the process and the total the process reported must
+# agree within 15%, or the run is red — a span list that misses the
+# process start or exit would otherwise read as a fast command.
+#
+#   perf-actions.sh [--reps N] [--platform ios|android|both] [--out FILE]
+#
+# SMIX_BIN picks the binary (a release build, for numbers worth keeping).
+# Exit: 0 measured, 1 the instrument disagreed or a command failed,
+# 2 could not judge (no fixture, no device).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/gate-port.sh"
+source "$ROOT/scripts/lib/deadline.sh"
+source "$ROOT/scripts/lib/e2e-devices.sh"
+
+REPS=5 PLATFORM=both OUT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --reps) REPS="$2"; shift 2 ;;
+    --platform) PLATFORM="$2"; shift 2 ;;
+    --out|--baseline) OUT="$2"; shift 2 ;;
+    *) printf 'perf-actions: unknown argument %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+
+AND_ALIAS="${SMIX_PERF_ANDROID:-$E2E_ANDROID}"
+IOS_ALIAS="${SMIX_PERF_IOS:-$E2E_IOS}"
+AND_APPID="dev.smix.fixture"
+IOS_APPID="jp.golia.smix.fixture"
+APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
+APP="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
+WORK="$(mktemp -d)"
+AND_PORT="" IOS_PORT=""
+gate_free_port AND_PORT
+gate_free_port IOS_PORT
+
+log()  { printf '[perf-actions] %s\n' "$*" >&2; }
+fail() { printf '[perf-actions] FAIL: %s\n' "$*" >&2; exit 1; }
+cannot_judge() { printf '[perf-actions] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
+
+SERIAL="" UDID="" AND_UPPED=0 IOS_UPPED=0 AND_BOOTED=0 IOS_BOOTED=0
+cleanup() {
+  if [ "$AND_UPPED" = 1 ]; then
+    "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT" >/dev/null 2>&1 || true
+  fi
+  if [ "$IOS_UPPED" = 1 ]; then
+    "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true
+  fi
+  if [ "$AND_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  rm -rf "${WORK:?}"
+}
+trap cleanup EXIT
+
+[ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
+[ -d "$APP" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
+
+if SMIX_TIMING=1 "$SMIX" sim resolve "$AND_ALIAS" 2>&1 >/dev/null | grep -q '^timing: total'; then
+  TIMED=1
+else
+  TIMED=0
+  log "$SMIX does not report SMIX_TIMING; measuring wall time only"
+fi
+
+# $1 label $2.. command; appends one JSON line per run to $WORK/runs.jsonl
+measure() {
+  local label="$1"; shift
+  local i err start end rc
+  for i in $(seq 1 "$REPS"); do
+    err="$WORK/err.$label.$i"
+    start="$(python3 -c 'import time; print(time.time())')"
+    rc=0
+    SMIX_TIMING=1 with_deadline 120 "$@" >/dev/null 2>"$err" || rc=$?
+    end="$(python3 -c 'import time; print(time.time())')"
+    [ "$rc" = 0 ] || fail "$label run $i exited $rc: $(tail -3 "$err" | tr '\n' ' ')"
+    python3 - "$label" "$start" "$end" "$err" >> "$WORK/runs.jsonl" <<'PY'
+import json, re, sys
+label, start, end, err = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+spans, total, untracked = {}, None, None
+for line in open(err, encoding="utf-8", errors="replace"):
+    m = re.match(r"timing: total (\d+) ms, untracked (\d+) ms", line)
+    if m:
+        total, untracked = int(m[1]), int(m[2])
+        continue
+    m = re.match(r"timing:\s+\d+ ms\s+(\d+) ms  (.*)", line)
+    if m:
+        # numbers in a span name (pids, ports) would split one kind of
+        # span into many rows
+        name = re.sub(r"\b\d+\b", "N", m[2].strip())
+        spans[name] = spans.get(name, 0) + int(m[1])
+print(json.dumps({"label": label, "wall": round((end - start) * 1000),
+                  "total": total, "untracked": untracked, "spans": spans}))
+PY
+  done
+}
+
+up_android() {
+  if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ] \
+     || ! "$SMIX" sim list --json 2>/dev/null | grep -q "\"$SERIAL\""; then
+    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
+    AND_BOOTED=1
+    SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
+  fi
+  case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
+  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >/dev/null 2>&1 || fail "android sim install"
+  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >/dev/null 2>&1 \
+    || fail "android runner up"
+  AND_UPPED=1
+}
+
+up_ios() {
+  UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
+  if [ "$(simulator_state "$UDID")" != Booted ]; then
+    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
+    IOS_BOOTED=1
+  fi
+  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
+  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
+    || fail "ios runner up"
+  IOS_UPPED=1
+}
+
+# $1 platform tag $2 device $3 port $4 app id $5 submit id $6 input id
+run_platform() {
+  local tag="$1" dev="$2" port="$3" app="$4" submit="$5" input="$6" plat
+  plat=ios; [ "$tag" = android ] && plat=android
+  printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: %s\n' "$app" "$submit" > "$WORK/$tag-launch.yaml"
+  SMIX_RUNNER_PORT="$port" with_deadline 180 "$SMIX" run --device "$dev" "$WORK/$tag-launch.yaml" >/dev/null 2>&1 \
+    || fail "$tag launch flow"
+  printf 'appId: %s\n---\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n' \
+    "$app" "$submit" "$submit" "$input" "$submit" "$submit" > "$WORK/$tag-five.yaml"
+  measure "$tag.tap" "$SMIX" tap --device "$dev" --port "$port" --platform "$plat" "id:$submit"
+  measure "$tag.tree" "$SMIX" tree --device "$dev" --port "$port" --platform "$plat" --json
+  measure "$tag.flow5" env SMIX_RUNNER_PORT="$port" "$SMIX" run --device "$dev" "$WORK/$tag-five.yaml"
+}
+
+case "$PLATFORM" in both|android) up_android; run_platform android "$SERIAL" "$AND_PORT" "$AND_APPID" fixture_submit fixture_input ;; esac
+case "$PLATFORM" in both|ios) up_ios; run_platform ios "$UDID" "$IOS_PORT" "$IOS_APPID" fixture-submit fixture-input ;; esac
+
+python3 - "$WORK/runs.jsonl" "$TIMED" "$SMIX" "$REPS" "${OUT:-}" <<'PY'
+import json, statistics, subprocess, sys, datetime, os
+path, timed, binary, reps, out = sys.argv[1], sys.argv[2] == "1", sys.argv[3], sys.argv[4], sys.argv[5]
+runs = [json.loads(l) for l in open(path)]
+labels = list(dict.fromkeys(r["label"] for r in runs))
+med = lambda xs: round(statistics.median(xs)) if xs else None
+version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip()
+load = os.getloadavg()[0]
+lines = [f"# perf-actions — {datetime.datetime.now():%Y-%m-%d %H:%M}",
+         "", f"binary: `{version}` ({binary}); {reps} runs each, medians; load1 at the end {load:.1f}", "",
+         "| command | wall ms | total ms | untracked ms |", "|---|---:|---:|---:|"]
+red = []
+for lab in labels:
+    rs = [r for r in runs if r["label"] == lab]
+    wall = med([r["wall"] for r in rs])
+    total = med([r["total"] for r in rs if r["total"] is not None])
+    untracked = med([r["untracked"] for r in rs if r["untracked"] is not None])
+    lines.append(f"| {lab} | {wall} | {total if total is not None else '—'} | {untracked if untracked is not None else '—'} |")
+    if timed:
+        if total is None:
+            red.append(f"{lab}: no `timing: total` line")
+        elif abs(wall - total) > 0.15 * wall:
+            red.append(f"{lab}: wall {wall} ms vs reported total {total} ms")
+if timed:
+    for lab in labels:
+        rs = [r for r in runs if r["label"] == lab]
+        names = sorted({n for r in rs for n in r["spans"]})
+        rows = sorted(((med([r["spans"].get(n, 0) for r in rs]), n) for n in names), reverse=True)
+        lines += ["", f"## {lab}", "", "| span | median ms |", "|---|---:|"]
+        lines += [f"| `{n}` | {m} |" for m, n in rows if m]
+text = "\n".join(lines) + "\n"
+sys.stdout.write(text)
+if out:
+    open(out, "w").write(text)
+if red:
+    sys.stderr.write("[perf-actions] FAIL: the instrument disagrees with the wall clock:\n  " + "\n  ".join(red) + "\n")
+    sys.exit(1)
+PY

@@ -17,6 +17,7 @@ categories = ["development-tools::testing", "command-line-utilities"]
 workspace = true
 
 [dependencies]
+smix-timing = { path = "../smix-timing", version = "26.14.0" }
 smix-lease = { path = "../smix-lease", version = "26.14.0" }
 smix-store = { path = "../smix-store", version = "26.14.0" }
 smix-error = { path = "../smix-error", version = "26.14.0" }

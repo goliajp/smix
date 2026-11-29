@@ -966,20 +966,9 @@ fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
     }
 }
 
-/// `ps -p <pid> -o command=` — None if the pid is gone.
+/// The command line of `pid` — None if the pid is gone.
 pub(crate) fn pid_command(pid: u32) -> Option<String> {
-    let out = smix_lease::query::query(std::process::Command::new("ps").args([
-        "-p",
-        &pid.to_string(),
-        "-o",
-        "command=",
-    ]))
-    .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let cmd = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    if cmd.is_empty() { None } else { Some(cmd) }
+    smix_lease::procinfo::facts(pid).map(|f| f.cmd)
 }
 
 /// The simulator UDID a runner-app process belongs to, read off its
