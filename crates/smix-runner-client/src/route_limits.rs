@@ -172,6 +172,7 @@ const REQ: Option<Longest> = Some(Req);
 pub const ROUTES: &[Route] = &[
     r("/health", ms(0), ms(0), false),
     r("/display", NONE, ms(0), false),
+    r("/accessibility", ms(0), ms(0), false),
     r("/windows", NONE, ms(0), false),
     r("/coordinate-space", ms(0), NONE, true),
     // Android: the screenshot pacer's longest hold (circuit open, 3 s).

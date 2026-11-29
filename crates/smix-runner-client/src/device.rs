@@ -32,6 +32,12 @@ fn turn_takes(rotations: f64, velocity: Option<f64>) -> Duration {
 }
 
 impl HttpRunnerClient {
+    /// `GET /accessibility` — the device's accessibility settings as an app
+    /// on it reads them, in the runner's platform's own names.
+    pub async fn accessibility(&self) -> Result<serde_json::Value, RunnerTransportError> {
+        self.json_get("/accessibility", None).await
+    }
+
     /// `POST /set-orientation` — rotate sim via swift
     /// `XCUIDevice.shared.orientation` setter. `orientation` literal:
     /// "portrait" | "portraitUpsideDown" | "landscapeLeft" | "landscapeRight".

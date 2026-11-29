@@ -101,6 +101,10 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
         "light or dark, and reversible by the same verb",
     ),
     (
+        "Accessibility",
+        "each setting on or off, and reversible by the same verb",
+    ),
+    (
         "Navigation",
         "three-button or gesture on an emulator, and reversible by the same verb",
     ),

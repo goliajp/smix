@@ -18,7 +18,7 @@ class HitReader(private val instrumentation: Instrumentation) {
     /// from, and only that one; see [HitChain.read]. `app` is the package
     /// whose probe answers for the semantics tree.
     fun read(reader: HitChain.Reader, app: String?, display: HitChain.Box, px: Int, py: Int): HitChain.Reading {
-        val windows = instrumentation.uiAutomation.windows.mapNotNull { w ->
+        val windows = instrumentation.automation.windows.mapNotNull { w ->
             val root = w.root ?: return@mapNotNull null
             try {
                 val wb = Rect()

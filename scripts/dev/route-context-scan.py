@@ -71,6 +71,8 @@ DRIVES_THE_APP = {
 # list" would let a new app-driving route be silently exempt.
 INFRASTRUCTURE = {
     "GET /health",
+    # the device's accessibility settings, read in the runner's own process
+    "GET /accessibility",
     "POST /shutdown",
     "POST /soft-cycle",
     "POST /press-key",

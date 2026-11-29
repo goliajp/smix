@@ -6,6 +6,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix sim accessibility <device>`** reads, or changes and reads back, the
+  accessibility settings apps on a simulator or emulator see: screen
+  reader, switch control, reduce motion, reduce transparency, bold text,
+  increase contrast, text size. On a simulator apps read VoiceOver and
+  Switch Control as running (the simulator runs neither); on an emulator
+  they are TalkBack and Switch Access themselves. With a smix runner on the
+  device, the command also says what an app reads (`GET /accessibility` on
+  both runners) and fails where that differs. Physical devices are refused.
 - **The MCP server takes a simulator's alias or device name.** `smix_use`
   and `SMIX_UDID` accept what `--device` accepts on the CLI, and without a
   `port` find the runner the same way: `SMIX_RUNNER_PORT`, the runner smix
@@ -65,6 +73,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   five to nine times before.
 
 ### Fixed
+
+- **TalkBack and Switch Access run while an Android runner is up.** The
+  runner's UiAutomation connection suppressed every other accessibility
+  service, so an app under test never read its screen reader as on. It
+  now asks not to (`FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES`).
 
 - **A flow takes a phone registered on this machine for a phone.** The flow
   runner read devices only from the checkout's registry, which stopped

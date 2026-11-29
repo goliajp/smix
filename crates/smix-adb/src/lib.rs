@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::io;
+pub mod accessibility;
 mod binary;
 mod crash;
 mod launch;

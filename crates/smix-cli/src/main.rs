@@ -31,6 +31,7 @@ mod host_view;
 mod settle_flags;
 mod status_cmd;
 use settle_flags::settle_from_flags;
+mod accessibility_cmd;
 mod annotation_spec;
 mod appearance_cmd;
 mod authoring;
@@ -1851,6 +1852,8 @@ enum SimAction {
     Orientation(orientation_cmd::OrientationArgs),
     /// Set light or dark appearance (an emulator: its system night mode).
     Appearance(appearance_cmd::AppearanceArgs),
+    /// Read, or change and read back, the accessibility settings apps on a simulator or emulator see: screen reader, switch control, reduce motion, reduce transparency, bold text, increase contrast, text size
+    Accessibility(accessibility_cmd::AccessibilityArgs),
     /// Switch an emulator between three-button and gesture navigation, or print which is in use.
     Navigation(navigation_cmd::NavigationArgs),
     /// Make a new Android AVD from an installed system image (`--android`).
@@ -2205,6 +2208,7 @@ fn sim_action_device(action: &SimAction) -> Option<&str> {
         | SimAction::Split(sim_split::SplitArgs { device, .. })
         | SimAction::Openurl { device, .. }
         | SimAction::Appearance(appearance_cmd::AppearanceArgs { device, .. })
+        | SimAction::Accessibility(accessibility_cmd::AccessibilityArgs { device, .. })
         | SimAction::Navigation(navigation_cmd::NavigationArgs { device, .. })
         | SimAction::Orientation(orientation_cmd::OrientationArgs { device, .. })
         | SimAction::AllowDestructive { device }
@@ -2276,6 +2280,8 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             SimAction::Boot { .. } | SimAction::Shutdown { .. } => POWERABLE,
             // both runners turn the display; both kinds have a night mode
             SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
+            // a phone's accessibility is its owner's
+            SimAction::Accessibility(_) => POWERABLE,
             // a phone's notifications and pushes are its owner's
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
@@ -2361,6 +2367,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Erase { .. }
         | SimAction::Repair { .. }
         | SimAction::Appearance(_)
+        | SimAction::Accessibility(_)
         | SimAction::Navigation(_)
         | SimAction::Locale(_)
         | SimAction::Keyboard(_)
@@ -3291,6 +3298,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 }
                 SimAction::Orientation(args) => orientation_cmd::run(&simctl, args).await?,
                 SimAction::Appearance(args) => appearance_cmd::run(&simctl, args).await?,
+                SimAction::Accessibility(args) => accessibility_cmd::run(&simctl, args).await?,
                 SimAction::Navigation(args) => navigation_cmd::run(args).await?,
                 SimAction::Create(args) => sim_create::run(args).await?,
                 SimAction::Log(args) => sim_log::run(args).await?,
@@ -4726,6 +4734,7 @@ fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Notification(_)
         | SimAction::Lock(_)
         | SimAction::Appearance(_)
+        | SimAction::Accessibility(_)
         | SimAction::Navigation(_)
         | SimAction::Orientation(_)
         | SimAction::Keyboard(_)
@@ -6472,6 +6481,20 @@ mod tests {
                 SimAction::Appearance(appearance_cmd::AppearanceArgs {
                     device: d(),
                     mode: smix_simctl::Appearance::Light,
+                }),
+            ),
+            (
+                "accessibility",
+                SimAction::Accessibility(accessibility_cmd::AccessibilityArgs {
+                    device: d(),
+                    screen_reader: None,
+                    switch_control: None,
+                    reduce_motion: None,
+                    reduce_transparency: None,
+                    bold_text: None,
+                    increase_contrast: None,
+                    text_size: None,
+                    json: false,
                 }),
             ),
             (
