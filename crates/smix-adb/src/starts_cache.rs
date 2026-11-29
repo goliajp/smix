@@ -43,7 +43,11 @@ fn note_for(path: &Path) -> Option<PathBuf> {
     let located = located(path)?;
     let mut name = String::from("smix-adb-starts-");
     for b in located.to_string_lossy().bytes() {
-        name.push(if b.is_ascii_alphanumeric() { b as char } else { '_' });
+        name.push(if b.is_ascii_alphanumeric() {
+            b as char
+        } else {
+            '_'
+        });
     }
     Some(std::env::temp_dir().join(name))
 }
