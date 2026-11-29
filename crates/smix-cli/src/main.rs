@@ -6441,6 +6441,18 @@ mod tests {
                 }),
             ),
             (
+                "settings",
+                SimAction::Settings(settings_cmd::SettingsArgs {
+                    device: Some(d()),
+                    set: Vec::new(),
+                    app: None,
+                    relaunch: false,
+                    default: false,
+                    list: false,
+                    json: false,
+                }),
+            ),
+            (
                 "create",
                 SimAction::Create(sim_create::CreateArgs {
                     android: true,
