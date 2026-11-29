@@ -2778,7 +2778,14 @@ smix lease status --scope qa --host build-mac
   sent, except those naming a path here (`SMIX_MACHINE_DIR`,
   `SMIX_SIMS_JSON`, …) and `SMIX_HOST` itself.
 - **bench-lock.** On a machine with `/usr/local/bin/bench-lock` the command
-  runs under `bench-lock heavy`, so a benchmark there is not run over.
+  runs under `bench-lock heavy`, so a benchmark there is not run over. A
+  `sim boot` that goes ahead also leaves a `bench-lock heavy` holder there
+  for as long as the device stays up (`smix keeps <device> up` in
+  `bench-lock status`); it looks every 30 s and ends when the device is no
+  longer running, whoever shut it down.
+- **Stopping.** Stopping the command here (Ctrl-C, SIGTERM) stops it there.
+  A caller killed outright (SIGKILL) or a dropped connection cannot say so,
+  and the command there runs until it ends by itself.
 - **Exit code** is the command's own; 255 means ssh could not reach the
   machine. When the other machine runs a different smix version, a note
   on stderr says so.

@@ -81,7 +81,13 @@ fn send_and_run(
         }
     }
     let args = rewrite(argv, staged);
-    let script = remote_script(&args, &forwarded_env(), &verb(cmd), base);
+    let mut script = remote_script(&args, &forwarded_env(), &verb(cmd), base);
+    if let crate::Cmd::Sim {
+        action: crate::SimAction::Boot { device, .. },
+    } = cmd
+    {
+        script.push_str(&keep_while_up(device));
+    }
     match relay(host, ssh(host).arg(script), staged) {
         Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
             eprintln!("smix: stopped; the command on {host} was stopped too");
@@ -398,6 +404,31 @@ fn remote_script(args: &[String], env: &[(String, String)], verb: &str, base: &s
          c=$!; echo \"{PID_LINE}$c\" >&2; wait \"$c\"",
         until = quote(&format!("+10m smix {verb} ({base})")),
         cmd = line.join(" "),
+    )
+}
+
+/// After a boot that went ahead there, a `bench-lock heavy` held for as long
+/// as the device stays up: a machine that shares its cores with benchmarks
+/// counts a running simulator as heavy work for its whole life, not only
+/// while a command is driving it, and between two `--host` commands nothing
+/// else would say so. The holder looks every 30 s and ends when the device
+/// is no longer listed as running, whoever shut it down. It is left behind
+/// on purpose, detached from this ssh session; on a machine without
+/// `bench-lock` nothing is left.
+fn keep_while_up(device: &str) -> String {
+    format!(
+        "; r=$?; if [ $r -eq 0 ] && [ -x /usr/local/bin/bench-lock ]; then \
+         id=$(smix sim resolve {dev} 2>/dev/null | tail -1); \
+         [ -n \"$id\" ] && ! /usr/local/bin/bench-lock status 2>/dev/null | grep -qF {mark} && \
+         nohup /usr/local/bin/bench-lock heavy --until {until} \
+         sh -c {watch} </dev/null >/dev/null 2>&1 & \
+         fi; exit $r",
+        dev = quote(device),
+        until = quote(&format!("smix keeps {device} up")),
+        mark = quote(&format!("smix keeps {device} up")),
+        watch = quote(
+            "while smix sim list 2>/dev/null | awk -v id=\"$0\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'; do sleep 30; done"
+        ) + " \"$id\"",
     )
 }
 
