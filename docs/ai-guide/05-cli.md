@@ -1262,6 +1262,24 @@ An idle iPhone simulator is about 8.5 GiB, an Apple TV about 3.7 GiB, an
 Android 16 phone emulator about 6.7 GiB. It reads; it sends no device a
 command.
 
+### A machine's own lock around a boot (`SMIX_BOOT_LOCK`, `SMIX_DEVICE_HOLD`)
+
+A machine that shares its cores with benchmarks may keep a lock that a
+benchmark waits on. smix knows no particular lock; a machine names its own
+in two settings (its shell environment, e.g. `~/.zshenv`), each a command
+prefix smix adds a note and then a command to:
+
+```bash
+export SMIX_BOOT_LOCK='/usr/local/bin/bench-lock heavy --until'    # the boot itself
+export SMIX_DEVICE_HOLD='/usr/local/bin/bench-lock hold --until'   # while the device stays up
+```
+
+`smix sim boot` then waits for room taking no lock, boots under
+`SMIX_BOOT_LOCK` (note `smix boots <device> for <SMIX_LEASE_HOLDER or
+SMIX_OWNER>`), and once the device is up starts a watch under
+`SMIX_DEVICE_HOLD` (note `smix keeps <device> up (<udid>)`) that ends when
+the device is no longer running. Unset, a boot is what it always was.
+
 ### Room to boot (`smix sim boot --wait`)
 
 `smix sim boot` first weighs what is already running on the machine — every

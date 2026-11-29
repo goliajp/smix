@@ -110,7 +110,11 @@ fn send_and_run(
     let (args, prelude, until) = match boot {
         Some((device, wait)) => {
             let (prelude, until) = boot_steps(device, wait);
-            (without_wait(&args), prelude, until)
+            (
+                crate::boot_lock::without_wait(args.iter().cloned()),
+                prelude,
+                until,
+            )
         }
         None => (
             args,
@@ -504,7 +508,7 @@ fn keep_while_up(device: &str, wait_secs: u64) -> String {
 fn boot_steps(device: &str, wait: u64) -> (String, String) {
     let dev = quote(device);
     let prelude = format!(
-        "u=$(\"$S\" sim resolve {dev} 2>/dev/null | tail -1); \
+        "export SMIX_BOOT_LOCKED=1; u=$(\"$S\" sim resolve {dev} 2>/dev/null | tail -1); \
          \"$S\" sim budget --for {dev} --wait {wait} >&2 || exit $?; "
     );
     let until = format!(
@@ -512,24 +516,6 @@ fn boot_steps(device: &str, wait: u64) -> (String, String) {
         device.replace(['"', '$', '`', '\\'], "")
     );
     (prelude, until)
-}
-
-/// `args` without `--wait`: the wait for room has happened before the lock
-/// is taken, and a boot under the lock that finds the room gone again says
-/// so rather than waiting with the lock held.
-fn without_wait(args: &[String]) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut skip = false;
-    for a in args {
-        if skip {
-            skip = false;
-        } else if a == "--wait" {
-            skip = true;
-        } else if !a.starts_with("--wait=") {
-            out.push(a.clone());
-        }
-    }
-    out
 }
 
 /// Where commands sent with `--host` keep the runner state a workspace
@@ -687,7 +673,10 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        assert_eq!(without_wait(&argv), ["smix", "sim", "boot", "x", "--cold"]);
+        assert_eq!(
+            crate::boot_lock::without_wait(argv),
+            ["smix", "sim", "boot", "x", "--cold"]
+        );
         let (prelude, until) = boot_steps("qip-insight-01", 600);
         assert!(
             prelude.contains("sim budget --for 'qip-insight-01' --wait 600"),
