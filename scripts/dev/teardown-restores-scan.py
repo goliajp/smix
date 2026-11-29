@@ -182,7 +182,7 @@ BOOT_COMMAND = re.compile(r"sim boot|emulator -avd")
 BOOT_MARK = re.compile(r"^\s*[A-Z_]*BOOTED[A-Z_]*=1\s*$")
 
 
-def flag_set_after_boot(code: str) -> str | None:
+def flag_set_after_boot(code):
     """The first boot mark set within five lines after a boot command and
     not just before another one (a script that boots two devices marks the
     second right after the first)."""
