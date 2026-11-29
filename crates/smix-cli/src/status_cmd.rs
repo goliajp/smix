@@ -63,7 +63,7 @@ fn ledger_rows(rows: &mut BTreeMap<String, DeviceRow>) {
         row.holder = Some(Holder {
             pid: lease.holder.pid,
             alive: held.pid_exists && held.identity_matches,
-            cmd: lease.holder.cmd.clone(),
+            cmd: smix_lease::store::redacted(&lease.holder.cmd),
         });
         for r in lease.known_resources() {
             match r {

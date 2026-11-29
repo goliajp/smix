@@ -124,7 +124,7 @@ fn send_and_run(
     };
     let script = remote_script(
         &args,
-        &forwarded_env(),
+        &forwarded_env(&args),
         &until,
         &prelude,
         drives,
@@ -392,10 +392,33 @@ fn rewrite(argv: &[String], staged: &[Staged]) -> Vec<String> {
     out
 }
 
-/// `SMIX_*` settings that mean the same on the other machine. Paths of
-/// this one and `SMIX_HOST` itself stay here.
-fn forwarded_env() -> Vec<(String, String)> {
-    std::env::vars().filter(|(k, _)| keeps(k)).collect()
+/// `SMIX_*` settings that mean the same on the other machine, and each
+/// variable a bare `--env KEY` names, so its value travels as the
+/// variable and not on the command line. Paths of this one and
+/// `SMIX_HOST` itself stay here.
+fn forwarded_env(args: &[String]) -> Vec<(String, String)> {
+    let named = bare_env_names(args);
+    std::env::vars()
+        .filter(|(k, _)| keeps(k) || named.contains(k))
+        .collect()
+}
+
+/// The variables `--env KEY` / `--env=KEY` name without a value.
+fn bare_env_names(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = if a == "--env" || a == "--child-env" {
+            it.next().map(String::as_str)
+        } else {
+            a.strip_prefix("--env=")
+                .or_else(|| a.strip_prefix("--child-env="))
+        };
+        if let Some(v) = v.filter(|v| !v.is_empty() && !v.contains('=')) {
+            out.push(v.to_string());
+        }
+    }
+    out
 }
 
 fn keeps(key: &str) -> bool {
@@ -701,6 +724,17 @@ mod tests {
         assert!(keeps("SMIX_OWNER"));
         assert!(keeps("SMIX_TIMING"));
         assert!(!keeps("SMIX_HOST"));
+        let args = [
+            "run",
+            "--env",
+            "QA_PASSWORD",
+            "--env",
+            "A=1",
+            "--env=QA_EMAIL",
+            "f.yaml",
+        ]
+        .map(String::from);
+        assert_eq!(bare_env_names(&args), ["QA_PASSWORD", "QA_EMAIL"]);
         assert!(!keeps("SMIX_MACHINE_DIR"));
         assert!(!keeps("SMIX_SIMS_JSON"));
         assert!(!keeps("SMIX_WORKSPACE"));

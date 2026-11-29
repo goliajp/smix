@@ -14,7 +14,9 @@ pub fn describe(device_id: &str, admission: &Admission) -> String {
         Admission::Granted => format!("{device_id}: free"),
         Admission::Denied(c) if c.holder_alive => format!(
             "{device_id}: held by pid {} ({}) since {}",
-            c.holder.pid, c.holder.cmd, c.acquired_at
+            c.holder.pid,
+            smix_lease::store::redacted(&c.holder.cmd),
+            c.acquired_at
         ),
         Admission::Denied(c) => format!(
             "{device_id}: in use — the command that took it (pid {}) has exited, \
@@ -51,7 +53,7 @@ pub fn held_by_json(admission: &Admission) -> serde_json::Value {
     match admission {
         Admission::Denied(c) => serde_json::json!({
             "pid": c.holder.pid,
-            "cmd": c.holder.cmd,
+            "cmd": smix_lease::store::redacted(&c.holder.cmd),
             "alive": c.holder_alive,
         }),
         Admission::Granted | Admission::Adoptable | Admission::Reclaimable { .. } => {

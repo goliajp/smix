@@ -46,7 +46,8 @@ pub(crate) fn select(
                 kind,
                 format!(
                     "held by pid {} ({}), which is still running",
-                    lease.holder.pid, lease.holder.cmd
+                    lease.holder.pid,
+                    smix_lease::store::redacted(&lease.holder.cmd)
                 ),
             )),
             Some(o) if o == owner => take.push(r.clone()),

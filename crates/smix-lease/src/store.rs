@@ -523,8 +523,52 @@ pub fn identify(pid: u32) -> Option<ProcIdentity> {
     Some(ProcIdentity {
         pid,
         started_at: facts.started_at,
-        cmd: facts.cmd,
+        cmd: redacted(&facts.cmd),
     })
+}
+
+/// A command line as a ledger keeps and shows it: the values of `--env`
+/// (an app's environment, often an account and its password) and of
+/// `--unlock-pin` left out. Ledgers are files any session on the machine
+/// reads, and `smix status` prints them.
+#[must_use]
+pub fn redacted(cmd: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut next_is = None::<&str>;
+    for w in cmd.split(' ') {
+        match next_is.take() {
+            Some("--env") => {
+                out.push(
+                    w.split_once('=')
+                        .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…")),
+                );
+                continue;
+            }
+            Some(_) => {
+                out.push("…".into());
+                continue;
+            }
+            None => {}
+        }
+        if w == "--env" || w == "--unlock-pin" {
+            next_is = Some(if w == "--env" {
+                "--env"
+            } else {
+                "--unlock-pin"
+            });
+            out.push(w.into());
+        } else if let Some(v) = w.strip_prefix("--env=") {
+            out.push(
+                v.split_once('=')
+                    .map_or_else(|| "--env=…".into(), |(k, _)| format!("--env={k}=…")),
+            );
+        } else if w.starts_with("--unlock-pin=") {
+            out.push("--unlock-pin=…".into());
+        } else {
+            out.push(w.into());
+        }
+    }
+    out.join(" ")
 }
 
 /// This process, as the ledger will record it.
@@ -542,7 +586,7 @@ pub fn identify_self() -> ProcIdentity {
         // compares equal to nothing, so a ledger written this way is
         // reclaimable rather than permanently held — the safe direction.
         started_at: String::new(),
-        cmd: std::env::args().collect::<Vec<_>>().join(" "),
+        cmd: redacted(&std::env::args().collect::<Vec<_>>().join(" ")),
     })
 }
 
@@ -898,4 +942,26 @@ pub fn collect_facts(dir: &LeaseDir, device_id: &str) -> Result<Facts, LeaseErro
         now: now_rfc3339(),
         self_pid: std::process::id(),
     })
+}
+
+#[cfg(test)]
+mod redaction_tests {
+    use super::redacted;
+
+    #[test]
+    fn a_ledger_keeps_no_secret_a_command_line_carried() {
+        assert_eq!(
+            redacted("smix run --env QA_EMAIL=a@b.jp --env QA_PASSWORD=hunter2 flow.yaml"),
+            "smix run --env QA_EMAIL=… --env QA_PASSWORD=… flow.yaml"
+        );
+        assert_eq!(
+            redacted("smix sim boot qip --unlock-pin 1234 --wait 600"),
+            "smix sim boot qip --unlock-pin … --wait 600"
+        );
+        assert_eq!(redacted("smix run --env=K=v x"), "smix run --env=K=… x");
+        assert_eq!(
+            redacted("smix tap --device x text:Env"),
+            "smix tap --device x text:Env"
+        );
+    }
 }

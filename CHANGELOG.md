@@ -156,6 +156,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A secret passed with `--env` no longer shows up in `smix status`.**
+  The device ledgers recorded the holding command line as it was, so a
+  `--env QA_PASSWORD=…` was printed to anyone who ran `smix status`,
+  `smix lease`, `smix down` or `smix cleanup`. The values of `--env` and
+  `--unlock-pin` are now left out where a command line is recorded or
+  shown, including ledgers written before. A bare `--env NAME` (and
+  `--child-env NAME`) takes the value from the environment, so it need not
+  be on the command line at all; `--host` sends such a variable along.
+
 - **`smix sim permission` reads the device back and means the same on both
   platforms.** With no action it says what the permission is; after one it
   fails when the device does not read as asked. On Android a revoke only

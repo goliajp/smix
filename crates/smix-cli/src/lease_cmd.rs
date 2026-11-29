@@ -267,7 +267,7 @@ fn owner(leases: &LeaseDir, device: &str) -> Result<u8, crate::CliError> {
         println!(
             "{udid}: booted by smix — holder pid {} ({}), {}",
             held.lease.holder.pid,
-            held.lease.holder.cmd,
+            smix_lease::store::redacted(&held.lease.holder.cmd),
             if alive { "still running" } else { "exited" }
         );
     } else {
@@ -276,7 +276,7 @@ fn owner(leases: &LeaseDir, device: &str) -> Result<u8, crate::CliError> {
              it, so it is this machine's to drive and not to shut down.",
             claimed_at.unwrap_or_default(),
             held.lease.holder.pid,
-            held.lease.holder.cmd,
+            smix_lease::store::redacted(&held.lease.holder.cmd),
             if alive { "still running" } else { "exited" }
         );
     }
@@ -291,7 +291,9 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
     if let Admission::Denied(c) = smix_lease::assess(&facts) {
         println!(
             "{udid}: held by pid {} ({}) since {} — not a device to claim",
-            c.holder.pid, c.holder.cmd, c.acquired_at
+            c.holder.pid,
+            smix_lease::store::redacted(&c.holder.cmd),
+            c.acquired_at
         );
         return Ok(3);
     }

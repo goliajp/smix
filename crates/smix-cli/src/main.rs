@@ -808,7 +808,10 @@ Documentation: docs/AI_GUIDE.md
         /// Env var for yaml `${NAME}` interpolation. Repeatable:
         /// `--env A=1 --env B=2`. Wins over inherited process env
         /// (which is the fallback). Matches maestro `test -e KEY=VAL`
-        /// semantics. VALUE may contain `=`.
+        /// semantics. VALUE may contain `=`. A bare `--env KEY` takes the
+        /// value of this process's `KEY`: for secrets, which a command
+        /// line shows to every process on the machine (with `--host` the
+        /// variable is sent over too).
         #[arg(long = "env", value_parser = parse_kv_pair, action = clap::ArgAction::Append)]
         env: Vec<(String, String)>,
         /// Directory for debug artifacts: `step-<n>-<verb>.json` as each
@@ -1962,14 +1965,21 @@ fn parse_on_off(s: &str) -> Result<bool, String> {
     }
 }
 
-/// Parse `KEY=VAL` clap value. Empty KEY or missing `=` is rejected.
-/// KEY is taken verbatim (caller / [`smix_simctl::compose_child_env`]
-/// adds `SIMCTL_CHILD_` prefix); VAL may contain `=` characters (only
-/// the first `=` splits).
+/// Parse `KEY=VAL` clap value, or a bare `KEY` whose value is this
+/// process's own variable of that name, so a secret need not be on the
+/// command line where every process on the machine can read it. KEY is
+/// taken verbatim (caller / [`smix_simctl::compose_child_env`] adds
+/// `SIMCTL_CHILD_` prefix); VAL may contain `=` characters (only the
+/// first `=` splits).
 fn parse_kv_pair(s: &str) -> Result<(String, String), String> {
-    let (k, v) = s
-        .split_once('=')
-        .ok_or_else(|| format!("expected `KEY=VALUE`, got `{s}`"))?;
+    let Some((k, v)) = s.split_once('=') else {
+        if s.is_empty() {
+            return Err("expected `KEY=VALUE` or `KEY`, got nothing".into());
+        }
+        return std::env::var(s).map(|v| (s.to_string(), v)).map_err(|_| {
+            format!("`{s}` takes its value from the environment, and `{s}` is not set there")
+        });
+    };
     if k.is_empty() {
         return Err(format!("empty KEY in `{s}`"));
     }
@@ -7159,7 +7169,7 @@ mod tests {
     }
 
     #[test]
-    fn sim_launch_rejects_child_env_without_equals() {
+    fn a_bare_key_naming_an_unset_variable_is_refused() {
         let err = Cli::try_parse_from([
             "smix",
             "sim",
@@ -7167,14 +7177,19 @@ mod tests {
             "02",
             "com.example.app",
             "--child-env",
-            "NOEQUALS",
+            "SMIX_TEST_NEVER_SET_ANYWHERE",
         ])
-        .expect_err("must reject KEY without =");
+        .expect_err("an unset variable has no value to take");
         let msg = format!("{err}");
-        assert!(
-            msg.contains("KEY=VALUE") || msg.contains("="),
-            "expected error to hint KEY=VALUE shape; got: {msg}"
-        );
+        assert!(msg.contains("is not set"), "got: {msg}");
+    }
+
+    #[test]
+    fn a_bare_key_takes_the_value_from_the_environment() {
+        // PATH is set in every process that runs these tests
+        let (k, v) = super::parse_kv_pair("PATH").expect("parse");
+        assert_eq!(k, "PATH");
+        assert_eq!(v, std::env::var("PATH").unwrap());
     }
 
     #[test]
