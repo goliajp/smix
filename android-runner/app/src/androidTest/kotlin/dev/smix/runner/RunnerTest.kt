@@ -319,7 +319,7 @@ class SmixHttpServer(
                 uri == "/probe" && session.method == Method.GET -> serveProbe(session)
                 // LONGEST WAIT /probe/tree: 0 ms — as /probe
                 uri == "/probe/tree" && session.method == Method.GET -> serveProbeTree(session)
-                // LONGEST WAIT /tap-at-norm-coord: from the request — times × interval and each touch, then a 0.5 s idle wait
+                // LONGEST WAIT /tap-at-norm-coord: from the request — times × interval and each touch
                 uri == "/tap-at-norm-coord" && session.method == Method.POST ->
                     serveTapAtNormCoord(session)
                 // LONGEST WAIT /swipe-at-norm-coord: 500 ms — a 0.5 s idle wait
@@ -422,6 +422,10 @@ class SmixHttpServer(
                 RouteLog.current.get(),
             ),
         )
+        // the same stages, for the host's SMIX_TIMING
+        RouteLog.current.get()?.stagesText()?.takeIf { it.isNotEmpty() }?.let {
+            response.addHeader(RouteLog.STAGES_HEADER, it)
+        }
         RouteLog.current.remove()
         return response
     }
@@ -429,6 +433,11 @@ class SmixHttpServer(
     /// A route's clock, kept where the request's log line can read it.
     private fun routeClock(path: String): RouteClock =
         RouteClock(RouteLimits.of(path)).also { RouteLog.current.set(it) }
+
+    /// A clock with no limit, for a route that has none and still says
+    /// where its time went, in its log line and its stages header.
+    private fun stageTimer(): RouteClock =
+        RouteClock(Long.MAX_VALUE).also { RouteLog.current.set(it) }
 
     private fun serveHealth(): Response {
         val body = RunnerWire.healthBody(SmixRunner.VERSION)
@@ -680,21 +689,31 @@ class SmixHttpServer(
         // OK MEANS: injected — `UiDevice.click` is `clickNoSync`, which
         // is `injectEventSync` for every touch and refuses a point off the
         // display. Whether the app did anything is the next assertion.
+        val clock = stageTimer()
         val payload = readBodyString(session)
         val req = RunnerWire.decodeNormCoord(payload)
         val (w, h) = displaySize()
         val px = RunnerWire.normToPixel(req.nx, w)
         val py = RunnerWire.normToPixel(req.ny, h)
         // Before the touch: a confirm that lands takes its dialog away; a covered target is touched where it shows.
-        val placed = AimCheck.place(AimCheck.decode(payload), px, py, w, h) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
+        val placed = clock.timed("aim") {
+            AimCheck.place(AimCheck.decode(payload), px, py, w, h) { x, y -> hitChainAt(session, RunnerWire.decodeAimedBy(payload), x, y) }
+        }
         if (placed is AimCheck.Placement.Refuse) return newFixedLengthResponse(Response.Status.CONFLICT, "application/json", placed.body)
         val (tx, ty, chain) = (placed as AimCheck.Placement.Touch).let { Triple(it.x, it.y, it.reading) }
-        val ok = TapBurst.decode(payload).touch(
-            { device.click(tx, ty) }, { hold(tx, ty, it) }, Thread::sleep,
-        )
-        // Give the dispatched IO event time to render before /tree probes
-        // observe the post-tap UI state.
-        device.waitForIdle(500)
+        val ok = clock.timed("touch") {
+            TapBurst.decode(payload).touch(
+                { device.click(tx, ty) }, { hold(tx, ty, it) }, Thread::sleep,
+            )
+        }
+        // No idle wait after the touch. `waitForIdle(500)` waited for half a
+        // second without accessibility events, which a tap that changes
+        // anything always produces: ~490 ms on four taps in five. With the
+        // fixture's main thread busy every frame, a tree read right after
+        // the tap saw the tap's effect ten times in ten with and without
+        // it, and the host already waits where it reads — a step's
+        // implicit wait, and a target holding still across two readings
+        // before the next touch.
         val body = RunnerWire.tapAtNormCoordBody(ok, w, h, tx, ty, chain)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }

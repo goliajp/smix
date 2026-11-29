@@ -39,6 +39,7 @@
 #![doc(html_root_url = "https://docs.smix.dev/smix-runner-client")]
 
 mod acts;
+mod response_headers;
 pub use acts::{TapTarget, target_covered_before_touch, target_gone_before_touch};
 mod combo;
 mod device;
@@ -782,26 +783,13 @@ impl HttpRunnerClient {
         *guard = Some(state);
     }
 
-    fn update_session_state_from_header(&self, header: Option<&str>) {
-        let Some(value) = header else {
-            return;
-        };
-        let Some(state) = smix_runner_wire::SimHealthWireState::from_header(value) else {
-            return;
-        };
-        let byte = match state {
-            smix_runner_wire::SimHealthWireState::Healthy => 0u8,
-            smix_runner_wire::SimHealthWireState::Degraded => 1u8,
-            smix_runner_wire::SimHealthWireState::Cycling => 2u8,
-            smix_runner_wire::SimHealthWireState::Dead => 3u8,
-            _ => return,
-        };
+    fn store_session_state(&self, state: u8) {
         let guard = self
             .session_state
             .lock()
             .expect("session_state mutex must not be poisoned");
         if let Some(atomic) = guard.as_ref() {
-            atomic.store(byte, std::sync::atomic::Ordering::Release);
+            atomic.store(state, std::sync::atomic::Ordering::Release);
         }
     }
 
@@ -1039,15 +1027,10 @@ impl HttpRunnerClient {
             };
             match request.send().await {
                 Ok(res) => {
-                    // Parse the `X-Sim-Health` response header
-                    // and propagate to the attached Session state atomic
-                    // (if any). Absent header leaves state unchanged.
-                    let sim_health_hdr = res
-                        .headers()
-                        .get("X-Sim-Health")
-                        .and_then(|v| v.to_str().ok())
-                        .map(|s| s.to_string());
-                    self.update_session_state_from_header(sim_health_hdr.as_deref());
+                    response_headers::record_stages(endpoint, res.headers());
+                    if let Some(state) = response_headers::sim_health(res.headers()) {
+                        self.store_session_state(state);
+                    }
                     // Record but don't classify yet — status-level handling
                     // happens in the json_* helpers so the "5xx but recovered
                     // via retry" case is still counted as success.

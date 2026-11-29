@@ -98,6 +98,22 @@ pub fn mark(name: &'static str, since: Instant) {
     }
 }
 
+/// Record spans another process timed, back to back in the order given,
+/// the last ending now. `spans` runs only when recording is on.
+pub fn sequence_ending_now(spans: impl FnOnce() -> Vec<(String, Duration)>) {
+    if !enabled() {
+        return;
+    }
+    let spans = spans();
+    let now = Instant::now();
+    let total: Duration = spans.iter().map(|(_, len)| *len).sum();
+    let mut at = now.checked_sub(total).unwrap_or(now);
+    for (name, len) in spans {
+        push(Cow::Owned(name), at, at + len);
+        at += len;
+    }
+}
+
 fn push(name: Cow<'static, str>, since: Instant, until: Instant) {
     let origin = origin();
     let record = Record {
@@ -168,6 +184,9 @@ fn covered(spans: &[Record], total: Duration) -> Duration {
 mod tests {
     use super::*;
 
+    // the two tests below change the process-wide switch and span list
+    static GLOBAL: Mutex<()> = Mutex::new(());
+
     fn rec(name: &'static str, start: u64, len: u64) -> Record {
         Record {
             name: Cow::Borrowed(name),
@@ -202,7 +221,37 @@ mod tests {
     }
 
     #[test]
+    fn spans_another_process_timed_go_back_to_back_ending_now() {
+        let _g = GLOBAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        set(true);
+        // the spans end now and began 40 ms ago, after the clock started
+        std::thread::sleep(Duration::from_millis(50));
+        let before = SPANS.lock().unwrap().len();
+        sequence_ending_now(|| {
+            vec![
+                ("aim".to_owned(), Duration::from_millis(10)),
+                ("touch".to_owned(), Duration::from_millis(30)),
+            ]
+        });
+        let all = SPANS.lock().unwrap().clone();
+        let (aim, touch) = (&all[before], &all[before + 1]);
+        assert_eq!((aim.name.as_ref(), touch.name.as_ref()), ("aim", "touch"));
+        assert_eq!(
+            aim.start + aim.len,
+            touch.start,
+            "touch starts where aim ends"
+        );
+        SPANS.lock().unwrap().truncate(before);
+    }
+
+    #[test]
     fn nothing_is_recorded_while_off_and_spans_are_kept_while_on() {
+        let _g = GLOBAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        SPANS.lock().unwrap().clear();
         set(false);
         drop(span("off"));
         mark("off too", Instant::now());

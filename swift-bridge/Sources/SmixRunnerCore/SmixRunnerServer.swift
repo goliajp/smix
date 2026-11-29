@@ -1063,9 +1063,10 @@ public actor SmixRunnerServer {
     fallback: HTTPResponse,
     _ build: () async throws -> HTTPResponse
   ) async -> HTTPResponse {
-    let raw: HTTPResponse
+    var raw: HTTPResponse
+    let stages = RouteStages()
     do {
-      raw = try await build()
+      raw = try await RouteStages.$current.withValue(stages) { try await build() }
     } catch {
       // Surface the caught exception type+reason to stderr so modal-overlay
       // side-effects stay diagnosable (e.g. a snapshot 500 on the dashboard
@@ -1078,30 +1079,12 @@ public actor SmixRunnerServer {
     // The task-local publisher is set per-request by runForever's
     // wrapping context; a nil publisher means the runner opted out and
     // no header is emitted.
+    if let timed = stages.value { raw = await withHeader(raw, name: RouteStages.header, value: timed) }
     if let publisher = Self.currentSimHealth {
       let state = await publisher.snapshot()
       return await withHeader(raw, name: "X-Sim-Health", value: state.rawValue)
     }
     return raw
-  }
-
-  /// Return a copy of the response with an extra
-  /// header injected. FlyingFox's HTTPResponse is a value type so
-  /// mutating a copy is cheap.
-  public static func withHeader(_ response: HTTPResponse, name: String, value: String) async -> HTTPResponse {
-    var headers = response.headers
-    headers[HTTPHeader(name)] = value
-    let body: Data
-    do {
-      body = try await response.bodyData
-    } catch {
-      body = Data()
-    }
-    return HTTPResponse(
-      statusCode: response.statusCode,
-      headers: headers,
-      body: body
-    )
   }
 
   /// [`guardedResponse`] with the request's `App-Bundle-Id` /

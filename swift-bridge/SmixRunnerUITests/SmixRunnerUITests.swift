@@ -2365,13 +2365,13 @@ final class SmixRunnerUITests: XCTestCase {
       // skeleton loader for 30 s instead of populating.
       tapAtCoordHandler: { nx, ny, times, intervalMs, holdMs, doubleTap, aimedAt in
         let entryMs = Date().timeIntervalSince1970 * 1000.0
-        let app = await resolveApp()
+        let app = await RouteStages.time("app") { await resolveApp() }
         // Compute the physical point (nx × app.frame.width + frame.origin)
         // on the main thread.
         var px: CGFloat = 0
         var py: CGFloat = 0
         var tapLayout = SmixLayout(size: .zero, orientation: .portrait, source: "frame", displayID: nil)
-        let setupOk = smixGuarded("tap-at-norm-coord-setup") {
+        let setupOk = RouteStages.time("frame") { smixGuarded("tap-at-norm-coord-setup") {
           let frame = smixAppFrame(app)
           // An app just launched has no frame yet, and a point scaled by
           // nothing is not on the screen: XCTest asserts on such a touch
@@ -2385,7 +2385,7 @@ final class SmixRunnerUITests: XCTestCase {
           py = frame.origin.y + frame.size.height * CGFloat(ny)
           tapLayout = smixLayout(of: app)
           return px.isFinite && py.isFinite
-        }
+        } }
         guard setupOk == true else { return (ok: false, chain: [], press: nil, gone: nil) }
 
         let delivery = smixDelivery(
@@ -2441,14 +2441,14 @@ final class SmixRunnerUITests: XCTestCase {
         // failed tap: the touch still happens, and the host reads an
         // empty chain as "could not be judged" rather than as a pass.
         var chain: [HitChainEntry] = []
-        let readable = smixGuarded("tap-at-norm-coord-chain") { () -> Bool in
+        let readable = RouteStages.time("snapshot") { smixGuarded("tap-at-norm-coord-chain") { () -> Bool in
           guard let snap = try? app.snapshot() else { return false }
           chain = HitChain.at(
             point: CGPoint(x: px, y: py),
             in: convertSnapshot(snap)
               .inInterfaceShape(landscape: smixInterfaceIsLandscape(app)))
           return true
-        } == true
+        } } == true
         // Gone from the point already: no touch, so nothing under it is
         // pressed in its place.
         if let aimedAt, let saw = AimCheck.gone(target: aimedAt, chain: chain, readable: readable) {
@@ -2473,12 +2473,12 @@ final class SmixRunnerUITests: XCTestCase {
         do {
           // Each touch starts at its scheduled offset, or as soon as the
           // one before it has been delivered if that took longer.
-          for (record, down) in zip(records, downs) {
+          try await RouteStages.time("synthesize") { for (record, down) in zip(records, downs) {
             let due = callStartMs + down * 1000.0
             let wait = due - Date().timeIntervalSince1970 * 1000.0
             if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000)) }
             try await SmixRunnerDaemonProxy.shared.synthesize(record: record)
-          }
+          } }
         } catch {
           FileHandle.standardError.write(
             Data("smix-runner: tap-at-norm-coord: synthesize error: \(error)\n".utf8))
