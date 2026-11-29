@@ -217,6 +217,37 @@ impl AdbClient {
         }
     }
 
+    /// Wait for touch exploration to read `on`: TalkBack turns it on once it
+    /// has started, and it is what apps ask (`isTouchExplorationEnabled`).
+    /// Measured on an API 36 emulator, within a second of the setting.
+    ///
+    /// # Errors
+    ///
+    /// What stopped adb, or touch exploration still otherwise after 5 s.
+    pub async fn await_touch_exploration(&self, serial: &str, on: bool) -> Result<(), AdbError> {
+        let want = if on { "1" } else { "0" };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let looked = std::time::Instant::now();
+            let now = self
+                .setting(serial, "secure", "touch_exploration_enabled")
+                .await?;
+            if now == want {
+                return Ok(());
+            }
+            if looked >= deadline {
+                return Err(AdbError::Malformed {
+                    subcommand: "settings get secure touch_exploration_enabled".into(),
+                    detail: format!(
+                        "TalkBack was turned {} and touch exploration still reads {now} after 5 s",
+                        if on { "on" } else { "off" }
+                    ),
+                });
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
+    }
+
     /// Set the text scale on `serial` (`font_scale`; 1.0 is the default).
     ///
     /// # Errors

@@ -31,6 +31,8 @@ mod host_files;
 mod host_remote;
 mod host_view;
 mod settings_cmd;
+mod sim_device;
+use sim_device::sim_action_device;
 mod settle_flags;
 mod status_cmd;
 use settle_flags::settle_from_flags;
@@ -2182,52 +2184,6 @@ fn classify_device(reg: &SimRegistry, device_ref: &str) -> smix_simctl::registry
 /// preserved — `adb` matches serials verbatim.
 fn adb_knows(serial: &str) -> bool {
     host::host().adb_knows(serial)
-}
-
-/// The device a `sim` verb was pointed at, if it names one.
-///
-/// Exhaustive for the same reason as [`sim_verb_supports`]: a new verb
-/// has to say whether it takes a device before this compiles.
-fn sim_action_device(action: &SimAction) -> Option<&str> {
-    match action {
-        SimAction::List { .. } | SimAction::Migrate { .. } | SimAction::Budget(_) => None,
-        SimAction::Create(_) => None,
-        SimAction::Unregister { .. } => None,
-        SimAction::Settings(args) => args.device.as_deref().filter(|_| !args.default),
-        SimAction::Register { udid, .. } => Some(udid),
-        SimAction::Resolve { device, .. }
-        | SimAction::Boot { device, .. }
-        | SimAction::Shutdown { device }
-        | SimAction::Erase { device }
-        | SimAction::Repair { device }
-        | SimAction::Screenshot { device, .. }
-        | SimAction::Posture { device, .. }
-        | SimAction::Launch { device, .. }
-        | SimAction::Terminate(terminate_cmd::TerminateArgs { device, .. })
-        | SimAction::Install { device, .. }
-        | SimAction::Uninstall { device, .. }
-        | SimAction::Reverse { device, .. }
-        | SimAction::Wake { device }
-        | SimAction::StayAwake { device, .. }
-        | SimAction::Permission(permission_cmd::PermissionArgs { device, .. })
-        | SimAction::Push(push_cmd::PushArgs { device, .. })
-        | SimAction::Lock(lock_cmd::LockArgs { device })
-        | SimAction::Frontmost { device, .. }
-        | SimAction::Crashes { device, .. }
-        | SimAction::Log(sim_log::LogArgs { device, .. })
-        | SimAction::Split(sim_split::SplitArgs { device, .. })
-        | SimAction::Openurl { device, .. }
-        | SimAction::Appearance(appearance_cmd::AppearanceArgs { device, .. })
-        | SimAction::Accessibility(accessibility_cmd::AccessibilityArgs { device, .. })
-        | SimAction::Navigation(navigation_cmd::NavigationArgs { device, .. })
-        | SimAction::Orientation(orientation_cmd::OrientationArgs { device, .. })
-        | SimAction::AllowDestructive { device }
-        | SimAction::KeychainReset { device }
-        | SimAction::Locale(locale_cmd::LocaleArgs { device, .. })
-        | SimAction::Keyboard(keyboard_cmd::KeyboardArgs { device, .. })
-        | SimAction::Exec { device, .. } => Some(device),
-        SimAction::Notification(args) => Some(args.device()),
-    }
 }
 
 /// Which device kinds each `smix sim` verb can actually act on.

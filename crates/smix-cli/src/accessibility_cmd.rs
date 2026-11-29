@@ -2,8 +2,6 @@
 //! read, or change and read back, the accessibility settings apps on a
 //! simulator or emulator see.
 
-use std::time::{Duration, Instant};
-
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::DeviceKind;
 
@@ -304,7 +302,9 @@ async fn apply_android(
             .await
             .map_err(|e| e.to_string())?;
         if *s == Setting::ScreenReader {
-            touch_exploration_follows(&adb, serial, *on).await?;
+            adb.await_touch_exploration(serial, *on)
+                .await
+                .map_err(|e| e.to_string())?;
         }
     }
     if let Some(scale) = scale {
@@ -313,39 +313,6 @@ async fn apply_android(
             .map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// TalkBack turns touch exploration on once it has started: what apps ask
-/// (`isTouchExplorationEnabled`). Measured on an API 36 emulator, within a
-/// second of the setting.
-async fn touch_exploration_follows(
-    adb: &smix_adb::AdbClient,
-    serial: &str,
-    on: bool,
-) -> Result<(), String> {
-    let want = if on { "1" } else { "0" };
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let looked = Instant::now();
-        let now = adb
-            .shell(
-                serial,
-                &["settings", "get", "secure", "touch_exploration_enabled"],
-            )
-            .await
-            .map_err(|e| e.to_string())?;
-        if now.trim() == want {
-            return Ok(());
-        }
-        if looked >= deadline {
-            return Err(format!(
-                "TalkBack was turned {} and touch exploration still reads {} after 5 s",
-                if on { "on" } else { "off" },
-                now.trim()
-            ));
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
 }
 
 async fn read_android(serial: &str) -> Result<Read, String> {
