@@ -352,7 +352,7 @@ fn forwarded_env() -> Vec<(String, String)> {
 fn keeps(key: &str) -> bool {
     key.starts_with("SMIX_")
         && key != "SMIX_HOST"
-        && !["DIR", "PATH", "JSON", "FILE", "BIN", "PROJECT"]
+        && !["DIR", "PATH", "JSON", "FILE", "BIN", "PROJECT", "WORKSPACE"]
             .iter()
             .any(|w| key.contains(w))
 }
@@ -387,7 +387,9 @@ fn remote_script(args: &[String], env: &[(String, String)], verb: &str, base: &s
     let line: Vec<String> = args.iter().skip(1).map(|a| quote(a)).collect();
     let ours = env!("CARGO_PKG_VERSION");
     format!(
-        "cd \"$HOME\" && {exports}v=$(smix --version 2>/dev/null); \
+        "cd \"$HOME\" && {exports}\
+         export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
+         v=$(smix --version 2>/dev/null); \
          [ \"$v\" = \"smix {ours}\" ] || echo \"note: $(hostname -s) runs ${{v:-no smix}}, this is smix {ours}\" >&2; \
          exec 3<&0; \
          if [ -x /usr/local/bin/bench-lock ]; then \
@@ -398,6 +400,11 @@ fn remote_script(args: &[String], env: &[(String, String)], verb: &str, base: &s
         cmd = line.join(" "),
     )
 }
+
+/// Where commands sent with `--host` keep the runner state a workspace
+/// holds (`.smix/`), under the other machine's home: one place, kept from
+/// one command to the next, as `runner up`, `tap` and `runner down` share it.
+const WORKSPACE: &str = ".local/share/smix/host-workspace";
 
 /// The line the remote script says its command's process id on, first,
 /// on standard error; kept from the caller.
@@ -557,6 +564,7 @@ mod tests {
         assert!(!keeps("SMIX_HOST"));
         assert!(!keeps("SMIX_MACHINE_DIR"));
         assert!(!keeps("SMIX_SIMS_JSON"));
+        assert!(!keeps("SMIX_WORKSPACE"));
         assert!(!keeps("HOME"));
     }
 
