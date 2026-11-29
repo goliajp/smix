@@ -146,6 +146,43 @@ is reported as itself. `optional: true` turns a sighting into a skip, as
 it does on a `runFlow` block; `label:` is the element's accessibility
 label here, as on every verb with a selector.
 
+```yaml
+# A floating button that docks itself at the screen's edge when idle: it
+# stays visible the whole time, so only how much of it shows changes.
+- stays:                                 # at every reading for the span…
+    shown: { id: "btn-fab", atLeast: 0.9 }   # …at least 90% of its frame on screen
+    for: 3.5s                            # or `during: [<steps>]`
+- extendedWaitUntil:                     # …and then, within 1.5 s, docked
+    shown: { id: "btn-fab", below: 0.7 }
+    timeout: 1500
+- stays:
+    visible: { id: "btn-fab" }           # or `notVisible:`
+    during:
+      - longPressOn: { id: "row-1" }
+```
+
+`shown` is how much of an element is on screen, as a fraction of its
+frame's area: on Android the part the accessibility reader says shows, on
+iOS the frame cut to the screen. A button docked with 40% of itself past
+the edge shows 0.6; one scrolled out of view shows 0. An element that is
+not on the screen at all meets neither `atLeast` nor `below`: a screen
+still loading must not pass for one on which it slid away. Give one of
+the two, a number from 0 to 1.
+
+`stays` is smix's own. The asserts answer about one instant, and a pause
+between two of them asserts nothing about the time in between; `stays`
+holds one condition — `visible`, `notVisible` or `shown` — at every
+reading for `for: <duration>` (ms, or a number with `ms` or `s`) or while
+the steps under `during` run, read as fast as the device answers with no
+sleep between looks, and at least once after each inner step. The first
+reading that breaks it fails the step, saying what it read and how long
+into the span; a pass is reported with how many readings it took and the
+longest stretch between two. It is the way to say "not before": put it
+before an `extendedWaitUntil` for the change, and the pair tests a timer
+from both sides. `optional:` and `label:` work as on a block. It refuses
+`ocrText` and `anchorRelative`: it reads the accessibility tree at every
+look, and an anchor plus a shift is a point.
+
 `assertScreenshot` auto-records the baseline on the first run and diffs
 against it afterwards. It compares one of two ways, and they measure
 different things:

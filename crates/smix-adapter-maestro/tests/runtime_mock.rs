@@ -241,6 +241,11 @@ struct MockApp {
     /// A tap on `fixture-input` itself moves it by `move_by`: a tap that
     /// landed and started a transition.
     input_moves_when_tapped: Mutex<bool>,
+    /// `fab`, a 100-wide button wholly on the 1000-wide screen until this
+    /// long after the mock was made, then docked with 40 of it past the
+    /// right edge (0.6 shown), as a floating button that docks when idle.
+    /// `None`: there is no `fab`.
+    fab_docks_after: Mutex<Option<(std::time::Instant, Duration)>>,
     /// What `system_popups` answers.
     popups: Mutex<Vec<smix_sdk::SystemPopup>>,
     /// `assert_visible` on these selectors (by description) fails with
@@ -281,6 +286,7 @@ impl MockApp {
             platform: Mutex::new(smix_driver::Platform::Ios),
             pixels_per_point: Mutex::new(1.0),
             input_shift: Mutex::new(0.0),
+            fab_docks_after: Mutex::new(None),
             move_by: Mutex::new(0.0),
             input_moves_when_tapped: Mutex::new(false),
             popups: Mutex::new(Vec::new()),
@@ -979,20 +985,21 @@ impl AppLike for MockApp {
             }
         }
         let r = |x: f64, y: f64, w: f64, h: f64| smix_sdk::Rect { x, y, w, h };
-        Ok(node(
-            None,
-            r(0.0, 0.0, 1000.0, 1000.0),
-            vec![node(
-                Some("fixture-input"),
-                r(
-                    100.0,
-                    200.0 + *self.input_shift.lock().unwrap(),
-                    800.0,
-                    400.0,
-                ),
-                vec![],
-            )],
-        ))
+        let mut children = vec![node(
+            Some("fixture-input"),
+            r(
+                100.0,
+                200.0 + *self.input_shift.lock().unwrap(),
+                800.0,
+                400.0,
+            ),
+            vec![],
+        )];
+        if let Some((made, after)) = *self.fab_docks_after.lock().unwrap() {
+            let x = if made.elapsed() < after { 880.0 } else { 940.0 };
+            children.push(node(Some("fab"), r(x, 800.0, 100.0, 100.0), vec![]));
+        }
+        Ok(node(None, r(0.0, 0.0, 1000.0, 1000.0), children))
     }
 
     async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
@@ -5275,4 +5282,113 @@ async fn an_optional_assertion_is_skipped_at_the_top_and_inside_a_run_flow() {
                 .expect_err("without optional the assertion fails the flow");
         }
     }
+}
+
+fn docking_fab(after_ms: u64) -> MockApp {
+    let app = MockApp::new();
+    *app.fab_docks_after.lock().unwrap() =
+        Some((std::time::Instant::now(), Duration::from_millis(after_ms)));
+    app
+}
+
+async fn run_yaml(app: &MockApp, steps: &str) -> Result<smix_adapter_maestro::RunReport, RunError> {
+    let flow = parse_inline(&format!("appId: x\n---\n{steps}"));
+    Adapter::new(app, fixtures_dir()).run(&flow).await
+}
+
+#[tokio::test]
+async fn stays_shown_passes_while_the_button_is_wholly_on_screen() {
+    let app = docking_fab(2_000);
+    let report = run_yaml(
+        &app,
+        "- stays:\n    shown: { id: fab, atLeast: 0.9 }\n    for: 300ms\n",
+    )
+    .await
+    .expect("a button wholly on screen for the whole span failed");
+    let note = report
+        .warnings
+        .iter()
+        .find(|w| w.starts_with("stays shown"))
+        .unwrap_or_else(|| panic!("no word on how the watch went: {:?}", report.warnings));
+    assert!(
+        note.contains("held at ") && !note.contains("held at 0 "),
+        "{note}"
+    );
+}
+
+#[tokio::test]
+async fn stays_shown_fails_when_the_button_docks_early_and_says_when() {
+    let app = docking_fab(150);
+    let err = run_yaml(
+        &app,
+        "- stays:\n    shown: { id: fab, atLeast: 0.9 }\n    for: 1s\n",
+    )
+    .await
+    .expect_err("a button that docked inside the span passed");
+    let msg = format!("{err}");
+    assert!(msg.contains("showed 0.60 of itself"), "no reading: {msg}");
+    assert!(msg.contains("ms into the span"), "no time: {msg}");
+    assert!(msg.contains("at least 0.9"), "no bound: {msg}");
+}
+
+#[tokio::test]
+async fn stays_on_an_element_that_is_not_there_fails() {
+    let app = MockApp::new();
+    let err = run_yaml(
+        &app,
+        "- stays:\n    shown: { id: fab, below: 0.7 }\n    for: 200ms\n",
+    )
+    .await
+    .expect_err("a bound on an element not on screen passed");
+    assert!(
+        format!("{err}").contains("was not on the screen at all"),
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn wait_until_shown_waits_for_the_dock_and_times_out_without_it() {
+    let app = docking_fab(300);
+    let began = std::time::Instant::now();
+    run_yaml(
+        &app,
+        "- extendedWaitUntil:\n    shown: { id: fab, below: 0.7 }\n    timeout: 3000\n",
+    )
+    .await
+    .expect("the dock never read as docked");
+    assert!(
+        began.elapsed() >= Duration::from_millis(300),
+        "passed before it docked"
+    );
+
+    let app = docking_fab(60_000);
+    let err = run_yaml(
+        &app,
+        "- extendedWaitUntil:\n    shown: { id: fab, below: 0.7 }\n    timeout: 300\n",
+    )
+    .await
+    .expect_err("a button that never docked passed");
+    let msg = format!("{err}");
+    assert!(msg.contains("never showed below 0.7"), "{msg}");
+    assert!(msg.contains("showed 1.00 of itself"), "{msg}");
+}
+
+#[tokio::test]
+async fn stays_during_steps_runs_them_and_holds_across_them() {
+    // `find` answers from what a test sets, not from the tree
+    let app = docking_fab(5_000).with_find("{ id=\"fab\" }", true);
+    run_yaml(
+        &app,
+        "- stays:\n    visible: { id: fab }\n    during:\n      - tapOn: { id: a }\n      - tapOn: { id: b }\n",
+    )
+    .await
+    .expect("a button that stayed through two taps failed");
+    let taps = app
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, MockCall::Tap(_)))
+        .count();
+    assert_eq!(taps, 2, "the inner steps did not run");
 }

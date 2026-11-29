@@ -184,6 +184,50 @@ fn bounds_verbs_round_trip() {
     assert_eq!(flow.steps, steps, "round-trip must be faithful\n{yaml}");
 }
 
+/// `stays` over each condition and both spans, and `extendedWaitUntil`
+/// over `shown`, come back as they went out.
+#[test]
+fn stays_and_a_shown_wait_round_trip() {
+    use smix_adapter_maestro::{Condition, Shown, ShownBound, Span};
+    let shown = |bound| Shown {
+        selector: id("fab"),
+        bound,
+    };
+    let steps = vec![
+        launch("com.x"),
+        Step::Stays {
+            condition: Condition::Shown(shown(ShownBound::AtLeast(0.9))),
+            span: Span::For(3500),
+            opts: smix_adapter_maestro::BlockOptions::default(),
+        },
+        Step::ExtendedWaitUntilShown {
+            shown: shown(ShownBound::Below(0.7)),
+            timeout_ms: 1500,
+        },
+        Step::Stays {
+            condition: Condition::Visible(id("fab")),
+            span: Span::During(vec![Step::TapOn {
+                selector: id("row"),
+                optional: false,
+                dispatch: None,
+            }]),
+            opts: smix_adapter_maestro::BlockOptions {
+                label: Some("held".into()),
+                optional: true,
+            },
+        },
+        Step::Stays {
+            condition: Condition::NotVisible(text("Loading")),
+            span: Span::For(500),
+            opts: smix_adapter_maestro::BlockOptions::default(),
+        },
+    ];
+    let yaml = emit_flow_yaml(&steps, "com.x").expect("stays emits");
+    let flow =
+        parse_flow_yaml(&yaml).unwrap_or_else(|e| panic!("emitted yaml must parse: {e}\n{yaml}"));
+    assert_eq!(flow.steps, steps, "round-trip must be faithful\n{yaml}");
+}
+
 /// A watch comes back with its selector, its inner steps and its
 /// `optional`, and a default watch writes no `optional` at all.
 #[test]

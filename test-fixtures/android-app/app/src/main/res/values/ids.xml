@@ -4,6 +4,7 @@
     <item name="edge_count" type="id" />
     <item name="edge_button" type="id" />
     <item name="edge_inset" type="id" />
+    <item name="edge_wake" type="id" />
     <item name="scale_state" type="id" />
     <item name="scale_reset" type="id" />
     <item name="scale_surface" type="id" />

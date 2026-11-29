@@ -50,7 +50,7 @@ that is why.
 |---|---|---|---|
 | `assertVisible` / `expect` | ✅ | ✅ | Visibility check via a11y tree bounds + visible flag |
 | `assertNotVisible` / `expectNotVisible` | ✅ | ✅ | |
-| `extendedWaitUntil` | ✅ | ✅ | `timeout` field; polls at 250 ms; `ocrText` in `fallback:` fires OCR per iteration; auto-captures screenshot + tree JSON to `.smix/timeouts/` on timeout |
+| `extendedWaitUntil` | ✅ | ✅ | `timeout` field; `visible`, `notVisible`, or `shown: { <selector>, atLeast | below: <fraction> }` (how much of the element is on screen — smix's own); polls at 250 ms; `ocrText` in `fallback:` fires OCR per iteration; auto-captures screenshot + tree JSON to `.smix/timeouts/` on timeout |
 | `expect: { signal }` | ✅ | ✅ | Metro log signal; consumer configures `.smix/config.json` metroLog |
 | `expect: { signals }` | ✅ | ✅ | Ordered / any-order variants |
 | `expectLogClean` | ✅ | ✅ | Allowlist multi-source merge |
@@ -61,6 +61,7 @@ that is why.
 | `assertVideoFrozen` | ✅ | ✅ | smix's own. The same comparison; passes when no frame differs for `within` (default 2s), fails naming when one did |
 | `assertBoundsUnchanged` | ✅ | ✅ | smix's own — maestro has no verb for it. The element's box now matches the one `rememberBounds` kept under `was`, every edge within `within` device-independent pixels (default 0). A failure prints both boxes and how far each edge moved |
 | `neverVisible` | ✅ | ✅ | smix's own — maestro has no verb for it. Runs the steps under `during` and, beside them, keeps asking the question `assertNotVisible` asks, as fast as the device answers; one sighting fails it, with the time since the span began and the inner step that was running. A pass says how many times it looked and the longest stretch nobody was looking. Refuses `ocrText` and `anchorRelative` for the same reason `assertNotVisible` does |
+| `stays` | ✅ | ✅ | smix's own — maestro has no verb for it. One condition on one element (`visible`, `notVisible`, or `shown: { <selector>, atLeast \| below }`) held at every reading for `for: <duration>` or while the steps under `during` run, read as fast as the device answers; the first reading that breaks it fails the step with what it read and when. Refuses `ocrText` and `anchorRelative` |
 
 ## Control flow
 
