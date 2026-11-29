@@ -62,6 +62,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   simulator and from 840 ms to 225 ms on an Android emulator, with the
   idle wait above. An older runner, which does not say it checks the
   frame (`X-Smix-Aim`), is still read twice.
+- **Fewer host tools per command.** An iOS runner names its simulator in
+  `/health` (`X-Smix-Device`), so a command asks the port which device it
+  reaches in one loopback request instead of listing the machine's
+  listening sockets (`lsof`, then `ps` per listener: 40-60 ms); an older
+  runner is still checked the old way. That an adb binary starts is
+  remembered against the file, so `adb version` is not run by every
+  command. An Android run reads, sets and puts back the animation scales
+  in one shell each: four round trips where it took twelve.
 - **`SMIX_TIMING=1` sees inside the runner.** Both runners send what each
   stage of a request took (`X-Smix-Stages`), shown as
   `runner <route> <stage>` — for a tap, the aim, the touch and, on iOS, the

@@ -328,6 +328,75 @@ pub fn ask_ios(port: u16) -> Authority {
     Authority::Consulted(found)
 }
 
+/// The device an iOS runner says it runs on: its `/health` names its
+/// simulator in `X-Smix-Device`. `None` when it says nothing — an older
+/// runner, or one on a phone — or does not answer in time.
+async fn runner_says(client: &reqwest::Client, base: &str) -> Option<Authority> {
+    let asked = client
+        .get(format!("{}/health", base.trim_end_matches('/')))
+        .send();
+    let res = tokio::time::timeout(std::time::Duration::from_secs(2), asked)
+        .await
+        .ok()?
+        .ok()?;
+    let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;
+    Some(Authority::Consulted(vec![udid.to_ascii_uppercase()]))
+}
+
+impl crate::HttpRunnerClient {
+    /// The refusal from the port-ownership judgement, computed once.
+    ///
+    /// An iOS runner is asked first: it names its own simulator in one
+    /// loopback round trip, where listing the machine's listening sockets
+    /// (`lsof`, then `ps` per listener) took 40-60 ms on every command.
+    pub(crate) async fn preflight_port_owner(&self) -> Option<crate::RunnerTransportError> {
+        let probe = self.owner_probe?;
+        if self.port_verdict.get().is_none() {
+            let verdict = self.port_verdict_now(probe).await;
+            let _ = self.port_verdict.set(verdict);
+        }
+        self.port_verdict
+            .get()
+            .cloned()
+            .flatten()
+            .map(|reason| crate::RunnerTransportError::WrongDevice { reason })
+    }
+
+    async fn port_verdict_now(&self, probe: crate::OwnerProbe) -> Option<String> {
+        let port = self
+            .base
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .and_then(|s| s.parse::<u16>().ok());
+        // No port to ask about is a refusal rather than a pass: this code
+        // only runs because a caller asked for the check, and answering
+        // "fine" to a question that could not be put is the empty predicate.
+        let Some(port) = port else {
+            return Some(format!(
+                "{} carries no port, so there is nothing to ask who it reaches",
+                self.base
+            ));
+        };
+        let authority = match probe {
+            crate::OwnerProbe::Android => ask_android(port),
+            crate::OwnerProbe::Ios => match runner_says(&self.client, &self.base).await {
+                Some(said) => said,
+                None => ask_ios(port),
+            },
+        };
+        match decide(port, self.expected_device.as_deref(), &authority) {
+            Verdict::Proceed { unchecked, .. } => {
+                if let Some(said) = unchecked {
+                    eprintln!("warning: {said}");
+                }
+                None
+            }
+            Verdict::Refuse { reason } => Some(reason),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

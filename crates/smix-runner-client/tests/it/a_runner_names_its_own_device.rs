@@ -1,0 +1,60 @@
+//! An iOS runner names the simulator it runs on, and the host takes that
+//! as who the port reaches instead of listing the machine's sockets.
+
+use smix_runner_client::{HttpRunnerClient, OwnerProbe, RunnerTransportError};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const MINE: &str = "0A000000-0000-4000-8000-0000000005C1";
+const OTHER: &str = "0A000000-0000-4000-8000-0000000005C2";
+
+async fn runner_saying(device: Option<&str>) -> MockServer {
+    let server = MockServer::start().await;
+    let mut health = ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#);
+    if let Some(d) = device {
+        health = health.insert_header("X-Smix-Device", d);
+    }
+    Mock::given(method("GET"))
+        .and(path("/health"))
+        .respond_with(health)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/accessibility"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    server
+}
+
+fn client(server: &MockServer, expected: &str) -> HttpRunnerClient {
+    HttpRunnerClient::with_base(server.uri())
+        .with_port_owner_check(Some(expected.to_owned()), OwnerProbe::Ios)
+}
+
+#[tokio::test]
+async fn a_runner_on_the_named_simulator_is_driven() {
+    let server = runner_saying(Some(&MINE.to_ascii_lowercase())).await;
+    client(&server, MINE)
+        .accessibility()
+        .await
+        .expect("the port reaches the named simulator");
+}
+
+#[tokio::test]
+async fn a_runner_on_another_simulator_is_refused_before_any_request() {
+    let server = runner_saying(Some(OTHER)).await;
+    let e = client(&server, MINE)
+        .accessibility()
+        .await
+        .expect_err("a runner on another simulator was driven");
+    assert!(matches!(e, RunnerTransportError::WrongDevice { .. }), "{e}");
+    let asked: Vec<_> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| r.url.path().to_owned())
+        .collect();
+    assert_eq!(asked, ["/health"], "something past the check was sent");
+}

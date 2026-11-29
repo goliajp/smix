@@ -1433,21 +1433,9 @@ public actor SmixRunnerServer {
     // side of `smix runner up`); uptime is measured from server start.
     // sessionsOpen / activationsTotal are placeholders reporting 0 so
     // the wire shape stays stable.
-    let runnerVersion = ProcessInfo.processInfo.environment[
-      "SMIX_RUNNER_VERSION"
-    ] ?? "unknown"
-    let bootDate = Date()
     // LONGEST WAIT /health: 0 ms
-    await server.appendRoute("GET /health") { _ in
-      let uptime = UInt64(Date().timeIntervalSince(bootDate) * 1000)
-      return HealthRoute.responseDetail(
-        runnerVersion: runnerVersion,
-        uptimeMs: uptime,
-        lastRequestAtMs: 0,
-        sessionsOpen: 0,
-        activationsTotal: 0
-      )
-    }
+    let health = HealthRoute.Answer()
+    await server.appendRoute("GET /health") { _ in await health.response() }
 
     // LONGEST WAIT /accessibility: 0 ms
     await server.appendRoute("GET /accessibility") { _ in await AccessibilityRoute.response() }

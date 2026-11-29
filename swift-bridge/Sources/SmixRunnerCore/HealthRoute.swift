@@ -7,6 +7,31 @@ import Foundation
 /// extended payload with liveness counters that the Rust client parses
 /// via `HttpRunnerClient::health_detail`.
 public enum HealthRoute {
+  /// `GET /health`, answered from the version `smix runner up` forwarded
+  /// and the time the server started; the runner's simulator, when it runs
+  /// in one, goes back in `X-Smix-Device` so a host can ask the port which
+  /// device it reaches without listing the machine's sockets.
+  public struct Answer: Sendable {
+    let runnerVersion = ProcessInfo.processInfo.environment["SMIX_RUNNER_VERSION"] ?? "unknown"
+    let bootDate = Date()
+    let device = ProcessInfo.processInfo.environment["SIMULATOR_UDID"]
+
+    public init() {}
+
+    public func response() async -> HTTPResponse {
+      let uptime = UInt64(Date().timeIntervalSince(bootDate) * 1000)
+      let health = responseDetail(
+        runnerVersion: runnerVersion,
+        uptimeMs: uptime,
+        lastRequestAtMs: 0,
+        sessionsOpen: 0,
+        activationsTotal: 0
+      )
+      guard let device else { return health }
+      return await SmixRunnerServer.withHeader(health, name: RouteStages.deviceHeader, value: device)
+    }
+  }
+
   /// The wire schemas this runner speaks.
   ///
   /// Kept equal to `smix_runner_wire::WIRE_SCHEMA_SUPPORTED`, which a test
