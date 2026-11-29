@@ -252,7 +252,12 @@ smix lease status --scope qa --host build-mac
   and the command there runs until it ends by itself.
 - **Exit code** is the command's own; 255 means ssh could not reach the
   machine. When the other machine runs a different smix version, a note
-  on stderr says so.
+  on stderr says so. `SMIX_HOST_SMIX=<path there>` runs a smix other than
+  the one on that machine's `PATH`.
+- **A boot** waits for room first holding no lock (`smix sim budget --for
+  <device> --wait <s>`), then boots under `bench-lock heavy` (its note:
+  `smix boots <device> (<udid>) for <SMIX_LEASE_HOLDER or SMIX_OWNER>`), so
+  a benchmark measuring there holds the boot back.
 - Not with `smix run --nodes`, which already places flows on machines.
 
 The MCP server needs no `--host`: it speaks over standard input and output,
@@ -292,6 +297,13 @@ smix sim keychain-reset <ALIAS|UDID>   # simulator only
 smix sim allow-destructive <ALIAS|UDID>   # physical devices only; once, not per command
 smix sim exec <ALIAS|UDID> <verb> [args...]
 ```
+
+`sim orientation` on an emulator also turns the device as a hand would:
+its gravity sensor reads the side asked for as down. An activity that
+follows the sensor (`sensorLandscape`, `fullSensor`) ignores the rotation
+a user locked, and used to stay where it was (`rotation_did_not_take`);
+it now turns to either landscape, and the runner's read-back agrees for
+every kind of activity.
 
 `sim accessibility`, setting by setting:
 

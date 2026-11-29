@@ -150,6 +150,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An emulator turns to both landscapes for an activity that follows its
+  sensor.** `sim orientation` and `setOrientation` set the user's rotation,
+  which `sensorLandscape` ignores, so landscapeRight was refused
+  (`rotation_did_not_take`). The emulator's gravity sensor is now laid for
+  the side asked for first; measured on the fixture's sensorLandscape
+  screen, both landscapes are reached and read back.
+- **A boot over `--host` waits for room with no lock, then boots under
+  `bench-lock heavy`.** It booted with no lock at all, so a benchmark
+  measuring on that machine had a simulator start in the middle of it.
+  `smix sim budget --for <device> --wait <s>` is the wait on its own.
+
 - **`smix sim boot --wait` sees a device go away while it waits.** Each
   look after the first read the simulators as the command first saw them,
   so a simulator shut down during the wait was counted until the wait ran

@@ -17,6 +17,14 @@ pub(crate) struct BudgetArgs {
     /// what is short, when there is not room for all of them.
     #[arg(long = "need", value_parser = parse_class)]
     pub(crate) need: Vec<Class>,
+    /// Wait for room for this device, by UDID, serial or alias, as `sim
+    /// boot` does before it boots; none is needed when it is already up.
+    /// Exits 0 once there is room, 1 when `--wait` runs out first.
+    #[arg(long = "for", conflicts_with = "need")]
+    pub(crate) device: Option<String>,
+    /// How long `--for` waits for room, in seconds.
+    #[arg(long, default_value_t = 0, requires = "device")]
+    pub(crate) wait: u64,
 }
 
 fn parse_class(s: &str) -> Result<Class, String> {
@@ -39,6 +47,11 @@ fn parse_class(s: &str) -> Result<Class, String> {
 
 /// Print the room, and check it against `args.need`.
 pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
+    if let Some(device) = &args.device {
+        crate::budget::check_boot(device, args.wait).await?;
+        println!("room for: {device}");
+        return Ok(());
+    }
     let m = machine();
     let l = limits(m.total_gib)?;
     let up = running().await;

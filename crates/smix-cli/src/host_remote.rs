@@ -107,12 +107,23 @@ fn send_and_run(
         crate::command_devices::of(cmd),
         crate::command_devices::Touches::Nothing
     );
+    let (args, prelude, until) = match boot {
+        Some((device, wait)) => {
+            let (prelude, until) = boot_steps(device, wait);
+            (without_wait(&args), prelude, until)
+        }
+        None => (
+            args,
+            String::new(),
+            quote(&format!("+10m smix {} ({base})", verb(cmd))),
+        ),
+    };
     let script = remote_script(
         &args,
         &forwarded_env(),
-        &verb(cmd),
-        base,
-        drives && boot.is_none(),
+        &until,
+        &prelude,
+        drives,
         boot.map(|(device, wait)| keep_while_up(device, wait))
             .as_deref(),
     );
@@ -416,8 +427,8 @@ fn verb(cmd: &crate::Cmd) -> String {
 fn remote_script(
     args: &[String],
     env: &[(String, String)],
-    verb: &str,
-    base: &str,
+    until: &str,
+    prelude: &str,
     locked: bool,
     before: Option<&str>,
 ) -> String {
@@ -428,16 +439,17 @@ fn remote_script(
     let line: Vec<String> = args.iter().skip(1).map(|a| quote(a)).collect();
     let ours = env!("CARGO_PKG_VERSION");
     format!(
-        "cd \"$HOME\" && {exports}\
+        "cd \"$HOME\" && {exports}S=\"${{SMIX_HOST_SMIX:-smix}}\"; \
          export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
-         v=$(smix --version 2>/dev/null); \
+         v=$($S --version 2>/dev/null); \
          [ \"$v\" = \"smix {ours}\" ] || echo \"note: $(hostname -s) runs ${{v:-no smix}}, this is smix {ours}\" >&2; \
-         exec 3<&0; \
+         {prelude}exec 3<&0; \
          if [ {locked} = 1 ] && [ -x /usr/local/bin/bench-lock ]; then \
-         /usr/local/bin/bench-lock heavy --until {until} smix {cmd} <&3 & \
-         else smix {cmd} <&3 & fi; \
+         /usr/local/bin/bench-lock heavy --until {until} \"$S\" {cmd} <&3 & \
+         else \"$S\" {cmd} <&3 & fi; \
          c=$!; echo \"{PID_LINE}$c\" >&2; {before}wait \"$c\"",
-        until = quote(&format!("+10m smix {verb} ({base})")),
+        until = until,
+        prelude = prelude,
         cmd = line.join(" "),
         locked = u8::from(locked),
         before = before.unwrap_or(""),
@@ -457,12 +469,12 @@ fn remote_script(
 /// on purpose; on a machine without `bench-lock` it is not started, and a
 /// device that already has one gets no second.
 fn keep_while_up(device: &str, wait_secs: u64) -> String {
-    let up = "smix sim list 2>/dev/null | awk -v id=\"$1\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'";
+    let up = "${SMIX_HOST_SMIX:-smix} sim list 2>/dev/null | awk -v id=\"$1\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'";
     let watch = format!(
         "dev=\"$0\"; boot=\"$1\"; mark=\"smix keeps $dev up\"; left={limit}; \
          up() {{ {up}; }}; \
          while [ \"$left\" -gt 0 ]; do \
-           id=$(smix sim resolve \"$dev\" 2>/dev/null | tail -1); \
+           id=$(${{SMIX_HOST_SMIX:-smix}} sim resolve \"$dev\" 2>/dev/null | tail -1); \
            [ -n \"$id\" ] && up \"$id\" && break; \
            kill -0 \"$boot\" 2>/dev/null || break; \
            sleep 5; left=$((left - 5)); \
@@ -480,6 +492,44 @@ fn keep_while_up(device: &str, wait_secs: u64) -> String {
         watch = quote(&watch),
         dev = quote(device),
     )
+}
+
+/// A boot over there in two steps: the wait for room first, holding no
+/// lock (a waiting holder keeps a queued benchmark, and everything behind
+/// it, waiting too), then the boot itself under `bench-lock heavy`, so a
+/// benchmark measuring or queued there holds the boot back rather than the
+/// boot landing in its measurement. The lock's note names the device's
+/// UDID or serial and who asked (`SMIX_LEASE_HOLDER`, else `SMIX_OWNER`).
+/// Returns the shell run before the command and the lock's note.
+fn boot_steps(device: &str, wait: u64) -> (String, String) {
+    let dev = quote(device);
+    let prelude = format!(
+        "u=$(\"$S\" sim resolve {dev} 2>/dev/null | tail -1); \
+         \"$S\" sim budget --for {dev} --wait {wait} >&2 || exit $?; "
+    );
+    let until = format!(
+        "\"smix boots {} (${{u:-starting}}) for ${{SMIX_LEASE_HOLDER:-${{SMIX_OWNER:-someone}}}}\"",
+        device.replace(['"', '$', '`', '\\'], "")
+    );
+    (prelude, until)
+}
+
+/// `args` without `--wait`: the wait for room has happened before the lock
+/// is taken, and a boot under the lock that finds the room gone again says
+/// so rather than waiting with the lock held.
+fn without_wait(args: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for a in args {
+        if skip {
+            skip = false;
+        } else if a == "--wait" {
+            skip = true;
+        } else if !a.starts_with("--wait=") {
+            out.push(a.clone());
+        }
+    }
+    out
 }
 
 /// Where commands sent with `--host` keep the runner state a workspace
@@ -627,6 +677,25 @@ mod tests {
         assert_eq!(
             said_here("nothing staged here", &swaps),
             "nothing staged here"
+        );
+    }
+
+    #[test]
+    fn a_boot_s_own_wait_is_left_out_under_the_lock() {
+        let argv: Vec<String> = [
+            "smix", "sim", "boot", "x", "--wait", "600", "--cold", "--wait=5",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(without_wait(&argv), ["smix", "sim", "boot", "x", "--cold"]);
+        let (prelude, until) = boot_steps("qip-insight-01", 600);
+        assert!(
+            prelude.contains("sim budget --for 'qip-insight-01' --wait 600"),
+            "{prelude}"
+        );
+        assert!(
+            until.contains("smix boots qip-insight-01 (${u:-starting})"),
+            "{until}"
         );
     }
 
