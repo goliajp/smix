@@ -17,6 +17,7 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
+smix-target = { path = "../smix-target", version = "26.15.0" }
 smix-screen = { path = "../smix-screen", version = "26.15.0" }
 smix-selector = { path = "../smix-selector", version = "26.15.0" }
 smix-input = { path = "../smix-input", version = "26.15.0" }

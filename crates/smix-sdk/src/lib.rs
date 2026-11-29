@@ -30,6 +30,8 @@ mod launch_env;
 pub use launch_env::LaunchAppOptions;
 pub(crate) mod png_gray;
 mod point_touch;
+mod runner_port;
+pub use runner_port::runner_port_for;
 pub mod screenshot_compare;
 pub(crate) mod screenshot_hash;
 /// Smaller copies of a screenshot, for a caller that cannot take the full one.

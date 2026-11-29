@@ -21,6 +21,7 @@ name = "smix-maestro"
 path = "src/bin/smix-maestro.rs"
 
 [dependencies]
+smix-target = { path = "../smix-target", version = "26.15.0" }
 smix-lease = { path = "../smix-lease", version = "26.15.0" }
 smix-adb = { path = "../smix-adb", version = "26.15.0" }
 smix-metro-log = { path = "../smix-metro-log", version = "26.15.0" }
