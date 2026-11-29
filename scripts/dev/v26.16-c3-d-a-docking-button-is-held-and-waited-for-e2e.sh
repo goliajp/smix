@@ -66,7 +66,11 @@ judge() {
   log "$name 2: refused, $(grep -o 'showed 0\.[0-9]* of itself[^,]*, [0-9]* ms into the span' "$WORK/$name-long.log" | head -1)"
 }
 
+PLATFORMS="${SMIX_C3D_PLATFORMS:-both}"
+case "$PLATFORMS" in android | ios | both) : ;; *) fail "SMIX_C3D_PLATFORMS is '$PLATFORMS' — it takes 'both', 'android' or 'ios'" ;; esac
+
 # ---- Android ----------------------------------------------------------
+if [ "$PLATFORMS" != ios ]; then
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
@@ -87,11 +91,8 @@ judge android "appId: dev.smix.fixture
 ---
 - tapOn: { id: edge_wake }" edge_button run_android
 
-case "${SMIX_C3D_PLATFORMS:-both}" in
-  android) log "C3-D-PASS (Android only, as SMIX_C3D_PLATFORMS asked)"; exit 0 ;;
-  both) : ;;
-  *) fail "SMIX_C3D_PLATFORMS is '${SMIX_C3D_PLATFORMS}' — it takes 'both' or 'android'" ;;
-esac
+fi
+[ "$PLATFORMS" = android ] && { log "C3-D-PASS (Android only, as SMIX_C3D_PLATFORMS asked)"; exit 0; }
 
 # ---- iOS --------------------------------------------------------------
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
@@ -113,4 +114,8 @@ judge ios "appId: jp.golia.smix.fixture
     arguments: [\"-dock\"]
 - tapOn: { id: dock-wake }" dock-fab run_ios
 
-log "C3-D-PASS (a docking button is held and waited for on both platforms)"
+if [ "$PLATFORMS" = ios ]; then
+  log "C3-D-PASS (iOS only, as SMIX_C3D_PLATFORMS asked)"
+else
+  log "C3-D-PASS (a docking button is held and waited for on both platforms)"
+fi
