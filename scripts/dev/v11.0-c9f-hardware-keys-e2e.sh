@@ -150,8 +150,8 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $AND_ALIAS"
-  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   AND_WE_BOOTED=1
+  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
@@ -232,8 +232,8 @@ IOS_UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1 | tr -d '[:sp
 [ -n "$IOS_UDID" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
 [ -d "$IOS_FIXTURE" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
-  "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "could not boot $IOS_UDID"
   IOS_WE_BOOTED=1
+  "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "could not boot $IOS_UDID"
 fi
 "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
   || cannot_judge "could not install the iOS fixture: $(tail -3 "$WORK/ios-install.log" | tr '\n' ' ')"

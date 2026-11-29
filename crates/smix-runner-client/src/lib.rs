@@ -58,6 +58,7 @@ mod mouse;
 mod paced_fill;
 mod window;
 pub use paced_fill::{FILL_PACE, paced_fill_budget};
+mod get;
 mod pinch;
 mod popups;
 pub mod port_owner;
@@ -1198,38 +1199,6 @@ impl HttpRunnerClient {
         }
         self.record_outcome(endpoint, true, "");
         Ok(bytes.to_vec())
-    }
-
-    async fn json_get<T: for<'de> Deserialize<'de>>(
-        &self,
-        endpoint: &str,
-        include: Option<IncludeScope>,
-    ) -> Result<T, RunnerTransportError> {
-        let url = self.url(endpoint, include);
-        let res = self
-            .send_with_retry(endpoint, Replay::Safe, |c| self.apply_context(c.get(&url)))
-            .await?;
-        let status = res.status();
-        if !status.is_success() {
-            let body = res.text().await.unwrap_or_default();
-            let err = classify_error_body(endpoint, status.as_u16(), &body);
-            self.record_outcome(endpoint, false, &err.to_string());
-            return Err(err);
-        }
-        match res.json::<T>().await {
-            Ok(v) => {
-                self.record_outcome(endpoint, true, "");
-                Ok(v)
-            }
-            Err(source) => {
-                let err = RunnerTransportError::NonJsonBody {
-                    endpoint: endpoint.to_string(),
-                    source,
-                };
-                self.record_outcome(endpoint, false, &err.to_string());
-                Err(err)
-            }
-        }
     }
 
     async fn json_post<B: Serialize, T: for<'de> Deserialize<'de>>(

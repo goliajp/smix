@@ -8,7 +8,7 @@ use smix_input::{KeyName, SwipeDirection};
 use smix_runner_client::{HttpRunnerClient, IncludeScope, OwnerProbe, TapMode};
 use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector};
-use wiremock::matchers::{body_json, method, path, query_param};
+use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 fn text_sel(t: &str) -> Selector {
@@ -175,18 +175,24 @@ async fn a_caller_who_named_no_app_is_still_offered_the_probes_tree() {
 #[tokio::test]
 async fn a_named_app_is_the_app_the_probe_is_asked_about() {
     let server = MockServer::start().await;
+    // the probe's tree, and the runner's own probe question on `/tree`,
+    // are both about the named app
     Mock::given(method("GET"))
-        .and(path("/probe"))
+        .and(path("/probe/tree"))
         .and(query_param("app", "com.example.app"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "present": false, "why": "com.example.app declares no smix probe",
-        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
         .expect(1)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(minimal_tree()))
+        .and(header("App-Bundle-Id", "com.example.app"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("X-Smix-Probe", "absent")
+                .set_body_json(minimal_tree()),
+        )
+        .expect(1)
         .mount(&server)
         .await;
     let client = HttpRunnerClient::with_base(server.uri()).with_target_bundle_id("com.example.app");
@@ -532,7 +538,6 @@ async fn non_2xx_returns_non_success_status_error() {
 // -------------------- session lifecycle --------------------------------
 
 use smix_runner_client::{SessionCloseRequest, SessionOpenRequest, SessionRenewActivationRequest};
-use wiremock::matchers::header;
 
 #[tokio::test]
 async fn open_session_sends_bundle_id_and_returns_session_id() {
@@ -923,10 +928,10 @@ async fn a_relay_that_cannot_name_its_device_is_driven_and_said_out_loud() {
     // wiremock verifies .expect(1) on drop — the request arrived.
 }
 
-/// A look does not ask whether the probe is there once it has answered:
-/// the question cost a round trip of its own on every look, and its
-/// answer does not change while the app runs. A tree that cannot be had
-/// is what sends the next look back to asking.
+/// A look does not ask whether the probe is there: the runner answers that
+/// in the same `/tree` request, and once it has said present the next looks
+/// read the probe's tree beside the rest of the screen. A tree that cannot
+/// be had is what sends the next look back to asking.
 #[tokio::test]
 async fn a_probe_that_has_answered_is_not_asked_again_until_its_tree_fails() {
     let server = MockServer::start().await;
@@ -935,7 +940,7 @@ async fn a_probe_that_has_answered_is_not_asked_again_until_its_tree_fails() {
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "present": true, "app": "dev.smix.fixture", "version": "1", "roots": 1, "quietMs": 40,
         })))
-        .expect(2)
+        .expect(0)
         .mount(&server)
         .await;
     let probe_tree = serde_json::json!({
@@ -957,7 +962,11 @@ async fn a_probe_that_has_answered_is_not_asked_again_until_its_tree_fails() {
         .await;
     Mock::given(method("GET"))
         .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(minimal_tree()))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("X-Smix-Probe", "present dev.smix.fixture 1")
+                .set_body_json(minimal_tree()),
+        )
         .mount(&server)
         .await;
     let client =
@@ -969,6 +978,7 @@ async fn a_probe_that_has_answered_is_not_asked_again_until_its_tree_fails() {
     // The tree is gone: this look falls back and asks again.
     let tree = client.get_tree(None).await.expect("tree");
     assert_eq!(tree.source, smix_runner_client::TreeSource::Accessibility);
+    server.verify().await;
 }
 
 /// After launching the app itself, the host asks the runner to wait until

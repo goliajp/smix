@@ -130,8 +130,8 @@ OPEN
 if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $AND_ALIAS"
-  with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
@@ -168,8 +168,8 @@ if ! UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$
 fi
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $IOS_ALIAS"
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
   IOS_WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
 with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
 with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \

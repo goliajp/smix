@@ -75,8 +75,8 @@ resolve() { "$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1; }
 SERIAL="$(resolve)" || true
 if [ -z "$SERIAL" ]; then
   log "booting $ALIAS"
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   WE_BOOTED=1
+  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   SERIAL="$(resolve)" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "$ALIAS did not resolve to a running emulator, even after booting it"

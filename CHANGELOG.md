@@ -89,6 +89,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
     step waits for what it reads. A double tap went from about 560 ms to
     250 ms
   Needs the runner from this release (`smix runner install --force`).
+- **A look at the screen is one round trip.** It asked `/probe` whether the
+  app in front carries the semantics probe, then read the tree; an app
+  without the probe paid that question on every look of a flow (3-6 ms on
+  an idle emulator, 36-70 ms on a busy one). The Android runner now answers
+  it inside `/tree` (`hollow=@probe`, header `X-Smix-Probe`) while the
+  probe's tree is asked for beside it. An iOS runner and an older Android
+  runner, which do not answer it, are read in one round trip too, unless
+  the app carries the probe on a runner that predates this.
+- **adb's own questions no longer start the adb client.** Which devices
+  adb has and which local ports it forwards are asked of the adb server's
+  socket, and which AVD an emulator runs of the emulator's console, as the
+  adb client itself does; each start of the client was ~10 ms. On a
+  machine with a scope declared, the scope check before a device command
+  went from 31 ms to 9 ms, and an Android tap no longer spends 11 ms on
+  `adb forward --list`. With no adb server running, the client is started
+  as before, which starts the server.
 - **Fewer host tools per command.** An iOS runner names its simulator in
   `/health` (`X-Smix-Device`), so a command asks the port which device it
   reaches in one loopback request instead of listing the machine's

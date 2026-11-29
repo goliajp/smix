@@ -76,8 +76,8 @@ with adb and will not do that to a phone." ;;
 esac
 
 if ! adb devices | grep -q "^${SERIAL}[[:space:]]*device"; then
-  "$SMIX" sim boot "$SERIAL" --no-window >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  "$SMIX" sim boot "$SERIAL" --no-window >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 
 keyguard() { adb -s "$SERIAL" shell dumpsys window | sed -n 's/^ *isKeyguardShowing=//p' | tr -d '\r'; }

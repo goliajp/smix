@@ -108,8 +108,8 @@ case "$SERIAL" in
 esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $SERIAL"
-  "$SMIX" sim boot "$SERIAL" >/dev/null 2>&1 || fail "could not boot $SERIAL"
   WE_BOOTED=1
+  "$SMIX" sim boot "$SERIAL" >/dev/null 2>&1 || fail "could not boot $SERIAL"
   adb -s "$SERIAL" wait-for-device
 fi
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"

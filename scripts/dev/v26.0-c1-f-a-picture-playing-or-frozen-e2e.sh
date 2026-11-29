@@ -73,8 +73,8 @@ e2e_yield_if_held "$UDID"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || fail "fixture build: $(tail -5 "$WORK/fixture.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED_IOS=1
+  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/boot.log")"
 fi
 xcrun simctl install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >"$WORK/install.log" 2>&1 \
   || fail "install: $(cat "$WORK/install.log")"
@@ -95,8 +95,8 @@ APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/aboot.log")"
   WE_BOOTED_ANDROID=1
+  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/aboot.log")"
   SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in

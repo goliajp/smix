@@ -89,8 +89,8 @@ cat >"$APP/Info.plist" <<PLIST
 PLIST
 
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 runtime="$(xcrun simctl getenv "$UDID" SIMULATOR_RUNTIME_VERSION 2>/dev/null || true)"
 case "$runtime" in 27.*) : ;; *) cannot_judge "$IOS_ALIAS runs iOS '${runtime:-?}'; the stop at launch is iOS 27's" ;; esac

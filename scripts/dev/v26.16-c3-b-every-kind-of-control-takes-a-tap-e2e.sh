@@ -44,8 +44,8 @@ trap cleanup EXIT
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 
 if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $ALIAS"
   WE_BOOTED=1
+  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $ALIAS"
   SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$ALIAS is '$SERIAL', not an emulator" ;; esac

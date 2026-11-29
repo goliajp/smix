@@ -107,8 +107,8 @@ case "$(simulator_name "$DEVICE")" in
   *) cannot_judge "'$SECOND_SIM' resolves to $DEVICE, which is not one of smix's own simulators" ;;
 esac
 if [ "$(simulator_state "$DEVICE")" != Booted ]; then
-  with_deadline 900 "$SMIX" sim boot "$DEVICE" --wait 600 >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  with_deadline 900 "$SMIX" sim boot "$DEVICE" --wait 600 >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 read -r _ primary _ <<<"$(lit "$DEVICE")"
 [ "$primary" = 1 ] && FOUND_POSTURE=closed || FOUND_POSTURE=open

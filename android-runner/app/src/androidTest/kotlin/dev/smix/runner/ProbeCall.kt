@@ -23,4 +23,55 @@ object ProbeCall {
             ?: throw IllegalArgumentException("Unknown authority $app.smixprobe")
         return client.use { it.call(method, null, extras) }
     }
+
+    /// `app` and its probe library's version when `app` carries a probe
+    /// that answers; null for no app, no probe, or one that refuses — what
+    /// `/probe` answers `present:false` to.
+    fun hello(ctx: Context, app: String?): Pair<String, String>? {
+        if (app.isNullOrEmpty()) return null
+        val hello = try {
+            call(ctx, app, "hello")
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        return app to (hello.getString("library") ?: "?")
+    }
+
+    /// `/probe`'s answer about `app`: whether its probe is there and, when
+    /// it is, what it says of itself and of how still its tree has been.
+    fun presence(ctx: Context, app: String): String {
+        return try {
+            val hello = call(ctx, app, "hello")
+            if (hello == null) {
+                """{"present":false,"why":"$app has no smix probe in this build"}"""
+            } else {
+                // Milliseconds the semantics tree has looked unchanged, or
+                // -1 for "never looked". Not a boolean: the caller decides
+                // how still is still enough, and a boolean would bake that
+                // threshold in here where nobody can see it.
+                val idle = call(ctx, app, "idle")
+                val quiet = idle?.getLong("quietMs") ?: -1L
+                // absent from a probe older than the field: null, not -1
+                val late = idle?.takeIf { it.containsKey("sampleLateMs") }?.getLong("sampleLateMs")
+                val pending = idle?.takeIf { it.containsKey("framesPending") }?.getBoolean("framesPending")
+                val roots = hello.getInt("roots", 0)
+                val version = hello.getString("version") ?: "?"
+                RunnerWire.probePresentBody(app, version, roots, quiet, hello.getString("library"), late, pending)
+            }
+        } catch (e: IllegalArgumentException) {
+            // Resolving an authority nothing declares throws rather than
+            // returning null, and this is the ORDINARY case: almost no app
+            // carries the probe. Reading it back as an exception would make
+            // the normal state look like a fault, which is how a caller
+            // learns to ignore the field.
+            """{"present":false,"why":"$app declares no smix probe — it is not in this build"}"""
+        } catch (e: SecurityException) {
+            // There and refusing. A different problem from not being there,
+            // and the caller can act on the difference: the probe answers
+            // adb, the host app, and smix's own instrumentation.
+            """{"present":false,"why":"$app has a smix probe and it refused this caller"}"""
+        } catch (e: Exception) {
+            """{"present":false,"why":"asking $app.smixprobe raised ${e.javaClass.simpleName}"}"""
+        }
+    }
 }

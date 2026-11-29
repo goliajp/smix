@@ -60,8 +60,8 @@ case "$(simulator_name "$UDID")" in
   *) cannot_judge "'$E2E_IOS' resolves to $UDID, which is not one of smix's own simulators" ;;
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED_IOS=1
+  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 "$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 "$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
@@ -99,9 +99,9 @@ grep -q "expectSignal → FAILED" "$WORK/ios-only.log" || fail "3: failed elsewh
 log "2. Android: the app's logcat"
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
 if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+  WE_BOOTED_AND=1
   with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/aboot.log")"
   SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
-  WE_BOOTED_AND=1
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
 for _ in $(seq 1 60); do

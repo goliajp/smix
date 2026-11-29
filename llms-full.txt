@@ -6467,6 +6467,16 @@ the windows the probe cannot see (the keyboard, the system bars, another
 app's dialog) are walked as always. A runner that predates the parameter
 ignores it and walks everything.
 
+`hollow=@probe` (Android, 26.16+): the runner picks the app the way
+`/probe` does (the app named in `App-Bundle-Id`, else the window holding
+the focus), asks that app's probe whether it is there, and leaves the
+app's windows hollow only when it is. The `X-Smix-Probe` header says
+which: `present <package> <probe library version>`, or `absent`, in which
+case the tree is the whole screen. The host asks this beside
+`/probe/tree`, so one round trip replaces `/probe` followed by `/tree`. A
+runner that sends no `X-Smix-Probe` (iOS, an older Android runner) has
+walked the whole screen.
+
 Node fields of note:
 
 - `rawType` — element type name. iOS: camelCase `XCUIElement.ElementType` name (`"button"`, `"staticText"`, …); Android: full a11y class name (`"android.widget.Button"`, …).
@@ -6482,6 +6492,7 @@ Response headers (metadata only — body shape unchanged; all additive):
 | `X-Tree-Node-Count` | v1.2 | Total node count |
 | `X-Tree-Snapshot-Refresh-Count` | v1.0.23 (iOS) / v1.0.26 (Android) | Monotonic count of successful `/tree` serves since runner boot — a flat value across polls indicates a stalled snapshot pipeline |
 | `X-Tree-Snapshot-Wall-Ms` | v1.0.23 (iOS) / v1.0.26 (Android) | Wall time of this snapshot walk — trending upward across a batch indicates the OS a11y pipeline is bogging down |
+| `X-Smix-Probe` | 26.16 (Android) | With `hollow=@probe` only: `present <package> <library>` or `absent` |
 
 ### `POST /find`
 

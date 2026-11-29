@@ -95,9 +95,9 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 # an emulator that is not running has no serial yet: start it by its name
 if [ -z "$SERIAL" ]; then
+  WE_BOOTED=1
   "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 \
     || cannot_judge "no emulator registered as '$ALIAS' that starts — register one, or set SMIX_C10_ANDROID: $(tail -2 "$WORK/boot.log")"
-  WE_BOOTED=1
   SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
@@ -113,8 +113,8 @@ fi
 
 step "device: $ALIAS ($SERIAL)"
 if ! adb devices | grep -q "^${SERIAL}[[:space:]]*device"; then
-  "$SMIX" sim boot "$SERIAL" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
   WE_BOOTED=1
+  "$SMIX" sim boot "$SERIAL" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
 fi
 "$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || fail "install: $(tail -3 "$WORK/install.log")"

@@ -62,9 +62,9 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
 # an emulator that is not running has no serial yet: start it by its name
 if [ -z "$SERIAL" ]; then
+  WE_BOOTED=1
   "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 \
     || cannot_judge "no emulator registered as '$ALIAS' that starts"
-  WE_BOOTED=1
   SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
@@ -79,8 +79,8 @@ esac
 
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $SERIAL"
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   WE_BOOTED=1
+  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   adb -s "$SERIAL" wait-for-device
 fi
 

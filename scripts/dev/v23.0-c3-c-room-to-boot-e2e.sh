@@ -48,9 +48,9 @@ done
 "$SMIX" sim resolve "$E2E_ANDROID" >/dev/null 2>&1 && cannot_judge "$E2E_ANDROID is already on; this needs to boot it"
 
 log "1. task A boots an iPhone"
+WE_BOOTED_IOS=1
 SMIX_DEVICE_BUDGET_GIB=$OPEN with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 \
   || fail "boot: $(tail -3 "$WORK/boot.log")"
-WE_BOOTED_IOS=1
 
 log "2. task B's Apple TV is refused"
 if SMIX_DEVICE_BUDGET_GIB=$OPEN "$SMIX" --owner "$B" sim boot "$TV_UDID" >"$WORK/tv.log" 2>&1; then
@@ -72,9 +72,9 @@ grep -q "$UDID (owner $A" "$WORK/em.log" || fail "3: the refusal does not name A
 "$SMIX" sim resolve "$E2E_ANDROID" >/dev/null 2>&1 && fail "3: the emulator is running anyway"
 
 log "4. the same emulator under the open budget boots"
+WE_BOOTED_AND=1
 SMIX_DEVICE_BUDGET_GIB=$OPEN SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window \
   >"$WORK/em2.log" 2>&1 || fail "4: $(tail -3 "$WORK/em2.log")"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
-WE_BOOTED_AND=1
 
 log "V23.0-C3-C-ROOM-TO-BOOT-PASS"

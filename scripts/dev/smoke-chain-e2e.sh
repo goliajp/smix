@@ -60,8 +60,8 @@ link_failed() { printf '[smoke-chain] FAIL: %s: %s — %s\n' "$1" "$2" "$(printf
 # ---- Android ----------------------------------------------------------
 out=""
 if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
-  out="$(with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" 2>&1)" || link_failed android "sim boot $AND_ALIAS" "$out"
   WE_BOOTED=1
+  out="$(with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" 2>&1)" || link_failed android "sim boot $AND_ALIAS" "$out"
   SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
     || link_failed android "sim resolve $AND_ALIAS after boot" ""
 fi
@@ -85,8 +85,8 @@ log "android: sim boot → runner up → run → runner down, each answered"
 UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" \
   || cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
-  out="$(with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" 2>&1)" || link_failed ios "sim boot $IOS_ALIAS" "$out"
   IOS_WE_BOOTED=1
+  out="$(with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" 2>&1)" || link_failed ios "sim boot $IOS_ALIAS" "$out"
 fi
 out="$(with_deadline 180 "$SMIX" sim install "$UDID" "$APP" 2>&1)" || link_failed ios "sim install" "$out"
 out="$(with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" 2>&1)" \

@@ -3,6 +3,7 @@
 
 use smix_screen::{A11yNode, derive_roles_recursive};
 
+mod one_look;
 mod probe_source;
 
 use probe_source::probe_version_note;
@@ -89,6 +90,9 @@ impl HttpRunnerClient {
                 });
             }
             self.forget_probe();
+        }
+        if let Some(read) = self.one_look(include).await? {
+            return Ok(read);
         }
         if let Some(answered_for) = self.probe_present(named).await {
             if let Some(app) = named {

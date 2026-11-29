@@ -178,6 +178,26 @@ NOT_A_SHUTDOWN = {
     "v2.13-c6-guard-e2e.sh": "the `shutdown all` in it is the guard's target, not a teardown",
 }
 
+BOOT_COMMAND = re.compile(r"sim boot|emulator -avd")
+BOOT_MARK = re.compile(r"^\s*[A-Z_]*BOOTED[A-Z_]*=1\s*$")
+
+
+def flag_set_after_boot(code):
+    """The first boot mark set within five lines after a boot command and
+    not just before another one (a script that boots two devices marks the
+    second right after the first)."""
+    lines = code.splitlines()
+    for i, line in enumerate(lines):
+        if not BOOT_MARK.match(line):
+            continue
+        if any(BOOT_COMMAND.search(ahead) for ahead in lines[i + 1 : i + 4]):
+            continue
+        for back in lines[max(0, i - 5) : i]:
+            if BOOT_COMMAND.search(back):
+                return f"{back.strip()}  →  {line.strip()}"
+    return None
+
+
 problems: list[str] = []
 checked = 0
 careful = 0
@@ -197,6 +217,15 @@ for name in sorted(os.listdir(DEV)) if os.path.isdir(DEV) else []:
         continue
     checked += 1
     found.add(name)
+    late = flag_set_after_boot(code)
+    if late:
+        problems.append(
+            f"{name} marks a device as its own to shut down only after `sim boot` "
+            f"succeeded. A boot that fails after starting the device (booted, "
+            f"then its lock screen stayed) leaves it running for the rest of the "
+            f"machine: set the mark before the boot.\n      {late}"
+        )
+        continue
     if KNOWS_PRIOR_STATE.search(code):
         careful += 1
         continue

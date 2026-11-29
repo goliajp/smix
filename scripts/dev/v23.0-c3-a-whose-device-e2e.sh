@@ -62,12 +62,12 @@ esac
 "$SMIX" sim resolve "$E2E_ANDROID" >/dev/null 2>&1 && cannot_judge "$E2E_ANDROID is already on; this needs to boot it"
 
 log "1. task A boots the simulator, task B the emulator"
-with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 WE_BOOTED_IOS=1
+with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+WE_BOOTED_AND=1
 SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
   || fail "boot: $(tail -3 "$WORK/aboot.log")"
 SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
-WE_BOOTED_AND=1
 [ "$(owner_of "$UDID" booted)" = "$A" ] || fail "1: the simulator's boot is not $A's: '$(owner_of "$UDID" booted)'"
 [ "$(owner_of "$SERIAL" booted)" = "$B" ] || fail "1: the emulator's boot is not $B's: '$(owner_of "$SERIAL" booted)'"
 [ "$(booted_by_smix "$UDID")" = True ] || fail "1: status does not say smix booted the simulator"

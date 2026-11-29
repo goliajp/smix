@@ -110,6 +110,9 @@ class SmixHttpServer(
 
     private val input = Input(instrumentation)
 
+    private val HOLLOW_IF_PROBE = "@probe"
+    private val PROBE_HEADER = "X-Smix-Probe"
+
     /// Delete keys per shell command in the fallback, so the route can stop
     /// between commands when its limit runs out.
     private val DELETE_BATCH = 16
@@ -518,40 +521,7 @@ class SmixHttpServer(
                 """{"present":false,"why":"no app was named and no application window holds the focus; ask /probe?app=<applicationId>"}""",
             )
         }
-        val body = try {
-            val ctx = InstrumentationRegistry.getInstrumentation().context
-            val hello = ProbeCall.call(ctx, app, "hello")
-            if (hello == null) {
-                """{"present":false,"why":"$app has no smix probe in this build"}"""
-            } else {
-                // Milliseconds the semantics tree has looked unchanged, or
-                // -1 for "never looked". Not a boolean: the caller decides
-                // how still is still enough, and a boolean would bake that
-                // threshold in here where nobody can see it.
-                val idle = ProbeCall.call(ctx, app, "idle")
-                val quiet = idle?.getLong("quietMs") ?: -1L
-                // absent from a probe older than the field: null, not -1
-                val late = idle?.takeIf { it.containsKey("sampleLateMs") }?.getLong("sampleLateMs")
-                val pending = idle?.takeIf { it.containsKey("framesPending") }?.getBoolean("framesPending")
-                val roots = hello.getInt("roots", 0)
-                val version = hello.getString("version") ?: "?"
-                RunnerWire.probePresentBody(app, version, roots, quiet, hello.getString("library"), late, pending)
-            }
-        } catch (e: IllegalArgumentException) {
-            // Resolving an authority nothing declares throws rather than
-            // returning null, and this is the ORDINARY case: almost no app
-            // carries the probe. Reading it back as an exception would make
-            // the normal state look like a fault, which is how a caller
-            // learns to ignore the field.
-            """{"present":false,"why":"$app declares no smix probe — it is not in this build"}"""
-        } catch (e: SecurityException) {
-            // There and refusing. A different problem from not being there,
-            // and the caller can act on the difference: the probe answers
-            // adb, the host app, and smix's own instrumentation.
-            """{"present":false,"why":"$app has a smix probe and it refused this caller"}"""
-        } catch (e: Exception) {
-            """{"present":false,"why":"asking $app.smixprobe raised ${e.javaClass.simpleName}"}"""
-        }
+        val body = ProbeCall.presence(InstrumentationRegistry.getInstrumentation().context, app)
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
 
@@ -615,7 +585,16 @@ class SmixHttpServer(
         // slowdown across a batch without any wire-body change.
         val walkStart = System.currentTimeMillis()
         val automation = instrumentation.automation
-        val hollow = session.parameters["hollow"]?.firstOrNull()?.takeIf { it.isNotEmpty() }
+        val asked = session.parameters["hollow"]?.firstOrNull()?.takeIf { it.isNotEmpty() }
+        // `@probe`: the app the probe routes would ask, hollow only when it
+        // carries a probe, and the header says which — the host's
+        // `/probe` question answered in the same request
+        val probe = if (asked == HOLLOW_IF_PROBE) {
+            ProbeCall.hello(InstrumentationRegistry.getInstrumentation().context, probeTarget(session))
+        } else {
+            null
+        }
+        val hollow = if (asked == HOLLOW_IF_PROBE) probe?.first else asked
         val ids = hollow?.let(::appWindowIds).orEmpty()
         val askedMs = System.currentTimeMillis() - walkStart
         val root = TreeBuilder.fromWindows(automation, displaySize(), hollow, ids)
@@ -630,6 +609,9 @@ class SmixHttpServer(
         resp.addHeader("X-Tree-Snapshot-Wall-Ms", wallMs.toString())
         // the part of the wall spent asking the app's probe which windows are its own
         resp.addHeader("X-Tree-App-Windows-Ms", askedMs.toString())
+        if (asked == HOLLOW_IF_PROBE) {
+            resp.addHeader(PROBE_HEADER, probe?.let { (app, library) -> "present $app $library" } ?: "absent")
+        }
         return resp
     }
 
