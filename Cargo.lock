@@ -2761,6 +2761,7 @@ dependencies = [
  "smix-lease",
  "smix-metro-log",
  "smix-migrate",
+ "smix-runner-wire",
  "smix-sdk",
  "smix-selector",
  "smix-selector-resolver",

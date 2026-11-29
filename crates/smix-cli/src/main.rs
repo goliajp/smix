@@ -1421,7 +1421,7 @@ enum RunnerAction {
         /// Device UDID.
         device: String,
         /// Port, the same on both sides.
-        #[arg(long, default_value_t = 22087)]
+        #[arg(long, default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
         port: u16,
     },
     /// Remove the Android instrumentation package `runner up` installed.
@@ -3384,7 +3384,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     }
                     // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
                     let sims_port = lookup_registered(&device).and_then(|s| s.runner_port);
-                    let port = port_flag.or(sims_port).unwrap_or(22087);
+                    let port = port_flag
+                        .or(sims_port)
+                        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT);
                     let udid = resolve_device(&device)?;
                     // a physical device needs a signing team and another
                     // destination; the registry says which, never the id's shape
@@ -4432,7 +4434,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             .and_then(lookup_registered)
                             .and_then(|sim| sim.runner_port)
                     })
-                    .unwrap_or(28080);
+                    .unwrap_or(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT);
                 return authoring::cmd_tap_record(
                     port,
                     duration,
@@ -4839,7 +4841,7 @@ fn runner_port() -> u16 {
     std::env::var("SMIX_RUNNER_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(22087)
+        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)
 }
 
 /// smix workspace root = nearest ancestor with a `.smix/` dir (env
