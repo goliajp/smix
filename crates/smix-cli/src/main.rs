@@ -27,6 +27,8 @@ mod cleanup_cmd;
 mod command_devices;
 mod footprint;
 mod host;
+mod host_files;
+mod host_remote;
 mod host_view;
 mod settle_flags;
 mod status_cmd;
@@ -186,6 +188,10 @@ struct Cli {
     /// recorded as that task's, for `smix status` and cleanup.
     #[arg(long, global = true, env = "SMIX_OWNER")]
     owner: Option<String>,
+    /// Run the command on this machine, over ssh (`mini2`, `user@host`):
+    /// files it reads are sent there first, files it writes come back.
+    #[arg(long, global = true, env = "SMIX_HOST")]
+    host: Option<String>,
 }
 
 // A clap top-level command enum: parsed once, held as a single value, never
@@ -2598,6 +2604,9 @@ async fn main() -> ExitCode {
 
 async fn run_main() -> ExitCode {
     let cli: Cli = fill_secret::parse_or_exit();
+    if let Some(host) = cli.host.as_deref() {
+        return host_remote::run(host, &cli.cmd, &std::env::args().collect::<Vec<_>>());
+    }
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");
         return ExitCode::from(2);
@@ -2609,37 +2618,6 @@ async fn run_main() -> ExitCode {
             ExitCode::from(device_in_use::EXIT_CODE)
         }
         Err(e) => runner_target::fail(&e.to_string()),
-    }
-}
-
-/// Record that smix booted (or found running) this emulator, with which
-/// AVD it is when that is known. A write that fails is said, not fatal:
-/// the device is up either way.
-fn record_emulator_boot(udid: &str, claim: BootClaim, identity: Option<smix_lease::Resource>) {
-    let Ok(leases) = smix_capsule::runner::machine_leases() else {
-        return;
-    };
-    if let Err(e) = smix_lease::store::record_boot(&leases, udid, claim == BootClaim::ClaimAsOurs) {
-        eprintln!("warning: boot not recorded in the device ledger: {e}");
-    }
-    if let Some(row) = identity
-        && let Err(e) = smix_lease::store::add_resource(&leases, udid, row)
-    {
-        eprintln!("warning: which AVD {udid} is was not recorded in the device ledger: {e}");
-    }
-}
-
-/// Take back a boot record written before a start that never came up.
-fn withdraw_emulator_boot(udid: &str) {
-    let Ok(leases) = smix_capsule::runner::machine_leases() else {
-        return;
-    };
-    if let Err(e) = smix_lease::store::drop_resource_kind(
-        &leases,
-        udid,
-        &smix_lease::Resource::Booted { by_us: true },
-    ) {
-        eprintln!("warning: the boot record for {udid} was not withdrawn: {e}");
     }
 }
 
@@ -2986,7 +2964,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             started.map_err(|e| CliError::Other(format!("{e}")))?;
                             // recorded before the wait, which a Ctrl-C the emulator
                             // outlives may cut; withdrawn below if it never comes up
-                            record_emulator_boot(
+                            boot_record::record_emulator_boot(
                                 &udid,
                                 claim,
                                 Some(smix_lease::Resource::Emulator {
@@ -3000,7 +2978,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             if let Err(e) = ready {
                                 let stopped = match adb.stop_emulator(&udid).await {
                                     Ok(()) => {
-                                        withdraw_emulator_boot(&udid);
+                                        boot_record::withdraw_emulator_boot(&udid);
                                         "it has been stopped and the ledger no longer says \
                                          smix booted it"
                                             .to_string()
@@ -3029,7 +3007,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 }
                                 _ => None,
                             };
-                            record_emulator_boot(&udid, claim, identity);
+                            boot_record::record_emulator_boot(&udid, claim, identity);
                         }
                         boot_unlock::leave_unlocked(&udid, unlock_pin.as_deref())
                             .await

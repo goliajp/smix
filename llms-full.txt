@@ -2749,6 +2749,45 @@ person at its keyboard would have provided:
   that release; a probe from that release or later is current whatever its
   number.
 
+### One command on another machine (`--host`)
+
+`--host <ssh target>` (or `SMIX_HOST`) runs a single command on another
+machine — the one whose simulators and emulators it is about — and answers
+here as if it had run here:
+
+```bash
+smix sim boot qa-iphone --host build-mac
+smix sim install qa-iphone build/App.app --host build-mac     # the .app here is sent there
+smix tap --device qa-iphone "text:Sign in" --host build-mac
+smix sim screenshot qa-iphone shots/home.png --host build-mac # the PNG lands in shots/ here
+smix run e2e/login.yaml --host build-mac --debug-output ./artifacts
+smix lease status --scope qa --host build-mac
+```
+
+- **Files.** Each path argument a command reads is sent ahead into a
+  staging directory over there; each one it writes is brought back to the
+  path given here; the staging directory is removed afterwards. Which
+  arguments are which is decided per command. Output that names a staged
+  path says the path given here. A flow is sent with the directory it is
+  in, which holds what it refers to by relative path; a flow that refers to
+  a file outside its directory (`../shared/login.yaml`, an absolute path)
+  is refused before anything is sent.
+- **That machine's state.** Devices, the registry, the device ledger and
+  lease scopes are the other machine's: a scope declared there is checked
+  there, against the `SMIX_LEASE_HOLDER` sent along. `SMIX_*` settings are
+  sent, except those naming a path here (`SMIX_MACHINE_DIR`,
+  `SMIX_SIMS_JSON`, …) and `SMIX_HOST` itself.
+- **bench-lock.** On a machine with `/usr/local/bin/bench-lock` the command
+  runs under `bench-lock heavy`, so a benchmark there is not run over.
+- **Exit code** is the command's own; 255 means ssh could not reach the
+  machine. When the other machine runs a different smix version, a note
+  on stderr says so.
+- Not with `smix run --nodes`, which already places flows on machines.
+
+The MCP server needs no `--host`: it speaks over standard input and output,
+so `ssh <machine> smix-mcp` as the server's command runs every tool there.
+See [the MCP guide](11-mcp.md#on-another-machine).
+
 ## `smix` — environment + low-level
 
 ### Sim management (`smix sim …`)
@@ -6087,6 +6126,29 @@ had no command for 30 minutes gives the device back by itself — runner down,
 lease released, as `smix_release` does — and its next tool call says so and
 names `smix_use`. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`,
 or `off` to keep the device for as long as the server runs.
+
+## On another machine
+
+When the simulators are on another machine, run the server there over ssh;
+it speaks over standard input and output, so every tool then runs on that
+machine:
+
+```json
+{
+  "mcpServers": {
+    "smix": {
+      "command": "ssh",
+      "args": ["-T", "build-mac", "smix-mcp"],
+      "env": {}
+    }
+  }
+}
+```
+
+Settings such as `SMIX_UDID` go on that machine's side
+(`"args": ["-T", "build-mac", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
+writes a file (`smix_screenshot` with a path) writes it on that machine.
+The CLI's `--host` is the same for single commands.
 
 ## A session
 

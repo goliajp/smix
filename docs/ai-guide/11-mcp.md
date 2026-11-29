@@ -69,6 +69,29 @@ lease released, as `smix_release` does — and its next tool call says so and
 names `smix_use`. `SMIX_MCP_IDLE_RELEASE` sets the limit: `45m`, `2h`, `90s`,
 or `off` to keep the device for as long as the server runs.
 
+## On another machine
+
+When the simulators are on another machine, run the server there over ssh;
+it speaks over standard input and output, so every tool then runs on that
+machine:
+
+```json
+{
+  "mcpServers": {
+    "smix": {
+      "command": "ssh",
+      "args": ["-T", "build-mac", "smix-mcp"],
+      "env": {}
+    }
+  }
+}
+```
+
+Settings such as `SMIX_UDID` go on that machine's side
+(`"args": ["-T", "build-mac", "SMIX_UDID=<udid> smix-mcp"]`), and a tool that
+writes a file (`smix_screenshot` with a path) writes it on that machine.
+The CLI's `--host` is the same for single commands.
+
 ## A session
 
 What driving actually looks like:

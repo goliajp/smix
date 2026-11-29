@@ -45,7 +45,8 @@ smix-host-coord-resolver = { path = "../smix-host-coord-resolver", version = "26
 serde_norway.workspace = true
 smix-selector = { path = "../smix-selector", version = "26.16.0" }
 smix-screen = { path = "../smix-screen", version = "26.16.0" }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal"] }
+libc.workspace = true
 clap = { workspace = true, features = ["env"] }
 serde.workspace = true
 serde_json.workspace = true
