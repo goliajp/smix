@@ -1252,12 +1252,17 @@ pub struct HitElement {
     pub behind: bool,
 }
 
-/// The element a touch is aimed at, as the verdict compares it.
+/// The element a touch is aimed at, as the verdict compares it: by the
+/// part of it that shows where the reader says (Android), as the runner
+/// reads the element before the touch and in what it reached. An element
+/// out past the screen's edge has a whole frame wider than what shows, and
+/// comparing the one with the other read it as moved every time.
 pub(crate) fn hit_element(n: &A11yNode) -> HitElement {
+    let b = n.visible_bounds.unwrap_or(n.bounds);
     HitElement {
         identifier: n.identifier.clone().unwrap_or_default(),
         label: n.label.clone().unwrap_or_default(),
-        frame: (n.bounds.x, n.bounds.y, n.bounds.w, n.bounds.h),
+        frame: (b.x, b.y, b.w, b.h),
         behind: false,
     }
 }
@@ -2052,6 +2057,29 @@ mod describe_meta_tests {
     /// as the tree root's identifier so host-side smoke can assert on
     /// it. The ledger recorded this field as having no honest source
     /// outside the runner, which was wrong.
+    /// The numbers of a consumer's docked button: a frame 178 wide at
+    /// x 980 on a 1080-wide screen, 100 of it showing.
+    #[test]
+    fn a_target_past_the_edge_is_sent_as_the_part_that_shows() {
+        let mut n = node_with_identifier(Some("btn_merlin_fab"));
+        n.bounds = smix_screen::Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 178.0,
+            h: 178.0,
+        };
+        n.visible_bounds = Some(smix_screen::Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 100.0,
+            h: 178.0,
+        });
+        assert_eq!(hit_element(&n).frame, (980.0, 1955.0, 100.0, 178.0));
+        // a reader that says nothing of what shows: the frame, as before
+        n.visible_bounds = None;
+        assert_eq!(hit_element(&n).frame, (980.0, 1955.0, 178.0, 178.0));
+    }
+
     #[test]
     fn describe_meta_front_app_reads_tree_root_identifier() {
         let tree = node_with_identifier(Some("com.apple.Preferences"));

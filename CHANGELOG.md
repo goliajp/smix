@@ -156,6 +156,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An Android tap by id reaches a control that sticks out past the
+  screen's edge.** The host handed the runner the element's whole frame and
+  the runner compared it with the part on screen, so a button docked
+  half off the edge read as moved before every touch and the tap gave up
+  after 5 s with "kept moving". Both sides now compare the part that
+  shows. Measured on an emulator with a View button pushed past the right
+  edge with `translationX` (178 px wide, 100 on screen): 26.16.0 failed,
+  this taps it, and again with all but its last few pixels on screen.
+- **`smix sim boot` under `SMIX_BOOT_LOCK` no longer fails after a good
+  boot.** The process that handed the boot to the lock read the machine's
+  devices before it and not again, so it reported the device it had just
+  booted as not running and exited 1.
+
 - **A secret passed with `--env` no longer shows up in `smix status`.**
   The device ledgers recorded the holding command line as it was, so a
   `--env QA_PASSWORD=…` was printed to anyone who ran `smix status`,

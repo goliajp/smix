@@ -100,6 +100,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v26.12-c1-a-notification-is-opened-e2e.sh",
     "v26.15-c3-a-a-tap-reads-the-tree-once-e2e.sh",
     "v26.16-c3-b-every-kind-of-control-takes-a-tap-e2e.sh",
+    "v26.16-c3-c-a-control-past-the-edge-takes-a-tap-e2e.sh",
     "v2.14-c2-android-clear-e2e.sh",
     "smoke-chain-e2e.sh",
     "v11.0-c5-runner-brings-the-app-back-e2e.sh",
