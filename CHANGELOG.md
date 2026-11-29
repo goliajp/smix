@@ -39,6 +39,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   from the moment it is up until it is shut down. Stopping the command here stops it there. The MCP server
   runs on another machine as `ssh <machine> smix-mcp`.
 
+- **`smix sim settings <device> [name=value …]`** reads every user setting a
+  test may vary, or changes some and reads them all back, failing on a
+  mismatch: accessibility, each Android animator scale, display size,
+  appearance, language, region, hour cycle, first weekday and units (iOS),
+  time zone (Android) and forced right-to-left (Android). A setting a
+  platform cannot take is refused with the reason. `--app` adds what an
+  app sees (its own language overrides the device's), `--relaunch`
+  restarts it, `--json` records the state, `--list` names every setting.
+- **A device starts in the settings this machine chose, not the Mac's.**
+  `smix sim settings --default language=en region=US` (or
+  `SMIX_DEFAULT_LOCALE`) is applied by every `smix sim boot` here; with
+  none, a boot says the language and region the device came up with.
+
 ### Changed
 
 - **Commands no longer run `ps` or `footprint` to learn about a process.**

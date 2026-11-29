@@ -147,6 +147,7 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         | SimAction::Orientation { .. }
         | SimAction::Appearance { .. }
         | SimAction::Accessibility { .. }
+        | SimAction::Settings(_)
         | SimAction::Navigation { .. }
         | SimAction::Create(_)
         | SimAction::Log { .. }

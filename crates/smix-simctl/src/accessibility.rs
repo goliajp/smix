@@ -49,6 +49,16 @@ pub enum Switch {
     IncreaseContrast,
 }
 
+/// Every switch, in the order they are listed.
+pub const ALL_SWITCHES: [Switch; 6] = [
+    Switch::ScreenReader,
+    Switch::SwitchControl,
+    Switch::ReduceMotion,
+    Switch::ReduceTransparency,
+    Switch::BoldText,
+    Switch::IncreaseContrast,
+];
+
 impl Switch {
     /// The preference that holds it, or `None` for one `simctl ui` sets.
     #[must_use]
@@ -75,7 +85,7 @@ pub struct State {
 
 /// `Key = 1;` lines of `defaults read <domain>`, as booleans. A key the
 /// domain does not hold is off.
-fn parse_domain(out: &str) -> BTreeMap<String, bool> {
+pub(crate) fn parse_domain(out: &str) -> BTreeMap<String, bool> {
     out.lines()
         .filter_map(|l| {
             let (k, v) = l.trim().strip_suffix(';')?.split_once(" = ")?;

@@ -30,6 +30,9 @@ mod host;
 mod host_files;
 mod host_remote;
 mod host_view;
+mod settings_cmd;
+mod sim_device;
+use sim_device::sim_action_device;
 mod settle_flags;
 mod status_cmd;
 use settle_flags::settle_from_flags;
@@ -1860,6 +1863,8 @@ enum SimAction {
     Appearance(appearance_cmd::AppearanceArgs),
     /// Read, or change and read back, the accessibility settings apps on a simulator or emulator see: screen reader, switch control, reduce motion, reduce transparency, bold text, increase contrast, text size
     Accessibility(accessibility_cmd::AccessibilityArgs),
+    /// Read every user setting a test may vary (accessibility, animations, display size, appearance, language, region, hour cycle, time zone, layout direction), or change some as name=value and read them all back; `--list` names them, `--default` sets what every boot here applies
+    Settings(settings_cmd::SettingsArgs),
     /// Switch an emulator between three-button and gesture navigation, or print which is in use.
     Navigation(navigation_cmd::NavigationArgs),
     /// Make a new Android AVD from an installed system image (`--android`).
@@ -2181,51 +2186,6 @@ fn adb_knows(serial: &str) -> bool {
     host::host().adb_knows(serial)
 }
 
-/// The device a `sim` verb was pointed at, if it names one.
-///
-/// Exhaustive for the same reason as [`sim_verb_supports`]: a new verb
-/// has to say whether it takes a device before this compiles.
-fn sim_action_device(action: &SimAction) -> Option<&str> {
-    match action {
-        SimAction::List { .. } | SimAction::Migrate { .. } | SimAction::Budget(_) => None,
-        SimAction::Create(_) => None,
-        SimAction::Unregister { .. } => None,
-        SimAction::Register { udid, .. } => Some(udid),
-        SimAction::Resolve { device, .. }
-        | SimAction::Boot { device, .. }
-        | SimAction::Shutdown { device }
-        | SimAction::Erase { device }
-        | SimAction::Repair { device }
-        | SimAction::Screenshot { device, .. }
-        | SimAction::Posture { device, .. }
-        | SimAction::Launch { device, .. }
-        | SimAction::Terminate(terminate_cmd::TerminateArgs { device, .. })
-        | SimAction::Install { device, .. }
-        | SimAction::Uninstall { device, .. }
-        | SimAction::Reverse { device, .. }
-        | SimAction::Wake { device }
-        | SimAction::StayAwake { device, .. }
-        | SimAction::Permission(permission_cmd::PermissionArgs { device, .. })
-        | SimAction::Push(push_cmd::PushArgs { device, .. })
-        | SimAction::Lock(lock_cmd::LockArgs { device })
-        | SimAction::Frontmost { device, .. }
-        | SimAction::Crashes { device, .. }
-        | SimAction::Log(sim_log::LogArgs { device, .. })
-        | SimAction::Split(sim_split::SplitArgs { device, .. })
-        | SimAction::Openurl { device, .. }
-        | SimAction::Appearance(appearance_cmd::AppearanceArgs { device, .. })
-        | SimAction::Accessibility(accessibility_cmd::AccessibilityArgs { device, .. })
-        | SimAction::Navigation(navigation_cmd::NavigationArgs { device, .. })
-        | SimAction::Orientation(orientation_cmd::OrientationArgs { device, .. })
-        | SimAction::AllowDestructive { device }
-        | SimAction::KeychainReset { device }
-        | SimAction::Locale(locale_cmd::LocaleArgs { device, .. })
-        | SimAction::Keyboard(keyboard_cmd::KeyboardArgs { device, .. })
-        | SimAction::Exec { device, .. } => Some(device),
-        SimAction::Notification(args) => Some(args.device()),
-    }
-}
-
 /// Which device kinds each `smix sim` verb can actually act on.
 fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::DeviceKind>> {
     use DeviceKind::{Emulator, Simulator};
@@ -2287,7 +2247,7 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             // both runners turn the display; both kinds have a night mode
             SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
             // a phone's accessibility is its owner's
-            SimAction::Accessibility(_) => POWERABLE,
+            SimAction::Accessibility(_) | SimAction::Settings(_) => POWERABLE,
             // a phone's notifications and pushes are its owner's
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
@@ -2374,6 +2334,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Repair { .. }
         | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
+        | SimAction::Settings(_)
         | SimAction::Navigation(_)
         | SimAction::Locale(_)
         | SimAction::Keyboard(_)
@@ -3013,6 +2974,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             .await
                             .map_err(CliError::Other)?;
                         println!("booted: {udid}");
+                        settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                         return Ok(std::process::ExitCode::SUCCESS);
                     }
                     // whether this command brought the device up decides
@@ -3039,6 +3001,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     // happened to be.
                     boot_record::record_simulator_boot(&udid, claim);
                     boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
+                    settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                 }
                 SimAction::Shutdown { device } => {
                     let udid = resolve_device(&device)?;
@@ -3277,6 +3240,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 SimAction::Orientation(args) => orientation_cmd::run(&simctl, args).await?,
                 SimAction::Appearance(args) => appearance_cmd::run(&simctl, args).await?,
                 SimAction::Accessibility(args) => accessibility_cmd::run(&simctl, args).await?,
+                SimAction::Settings(args) => settings_cmd::run(&simctl, args).await?,
                 SimAction::Navigation(args) => navigation_cmd::run(args).await?,
                 SimAction::Create(args) => sim_create::run(args).await?,
                 SimAction::Log(args) => sim_log::run(args).await?,
@@ -3404,11 +3368,20 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     // without recording it is the same as not having it.
                     if physical_team.is_none() {
                         let simctl = SimctlClient::new();
+                        // the same room a `sim boot` needs; a device already up needs none
+                        budget::check_boot(&udid, 0).await.map_err(|e| {
+                            CliError::Other(format!(
+                                "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
+                            ))
+                        })?;
                         let claim = boot_record::claim_before_boot(&simctl, &udid).await;
                         simctl
                             .boot_and_wait(&udid, std::time::Duration::from_secs(120))
                             .await?;
                         boot_record::record_simulator_boot(&udid, claim);
+                        if claim == BootClaim::ClaimAsOurs {
+                            settings_cmd::defaults::apply_at_boot(&simctl, &udid, &udid).await?;
+                        }
                     }
                     smix_capsule::runner::up_on(
                         &root,
@@ -4713,6 +4686,7 @@ fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Lock(_)
         | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
+        | SimAction::Settings(_)
         | SimAction::Navigation(_)
         | SimAction::Orientation(_)
         | SimAction::Keyboard(_)
@@ -5562,6 +5536,9 @@ async fn cmd_init(
             // a raw CoreSimulator error code.
             // The boot is recorded like any other; it was not, and `smix
             // down` left running a simulator smix had turned on.
+            budget::check_boot(&plan.udid, 0)
+                .await
+                .map_err(CliError::Other)?;
             let claim = boot_record::claim_before_boot(simctl, &plan.udid).await;
             if let Err(e) = simctl.boot(&plan.udid).await
                 && !e.to_string().contains("current state: Booted")
@@ -6472,6 +6449,18 @@ mod tests {
                     bold_text: None,
                     increase_contrast: None,
                     text_size: None,
+                    json: false,
+                }),
+            ),
+            (
+                "settings",
+                SimAction::Settings(settings_cmd::SettingsArgs {
+                    device: Some(d()),
+                    set: Vec::new(),
+                    app: None,
+                    relaunch: false,
+                    default: false,
+                    list: false,
                     json: false,
                 }),
             ),

@@ -105,6 +105,10 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
         "each setting on or off, and reversible by the same verb",
     ),
     (
+        "Settings",
+        "each setting changed is read back and changed again by the same verb; no app data is touched",
+    ),
+    (
         "Navigation",
         "three-button or gesture on an emulator, and reversible by the same verb",
     ),

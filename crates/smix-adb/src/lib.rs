@@ -25,6 +25,7 @@ mod launcher;
 mod live;
 mod runtime_permission;
 pub mod server;
+pub mod settings;
 mod split_screen;
 mod starts_cache;
 mod unlock;

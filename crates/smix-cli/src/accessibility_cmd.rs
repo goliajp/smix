@@ -2,8 +2,6 @@
 //! read, or change and read back, the accessibility settings apps on a
 //! simulator or emulator see.
 
-use std::time::{Duration, Instant};
-
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::DeviceKind;
 
@@ -254,6 +252,31 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     }
 }
 
+/// The accessibility switches `asked` names, made so on `serial` the way
+/// this command makes them: a service the image lacks is refused, and
+/// TalkBack is waited for until apps read it.
+pub(crate) async fn apply_android_switches(
+    serial: &str,
+    asked: &[(crate::settings_cmd::key::Key, bool)],
+) -> Result<(), String> {
+    use crate::settings_cmd::key::Key;
+    let mapped: Vec<(Setting, bool)> = asked
+        .iter()
+        .filter_map(|(k, on)| {
+            let s = match k {
+                Key::ScreenReader => Setting::ScreenReader,
+                Key::SwitchControl => Setting::SwitchControl,
+                Key::ReduceMotion => Setting::ReduceMotion,
+                Key::BoldText => Setting::BoldText,
+                Key::IncreaseContrast => Setting::IncreaseContrast,
+                _ => return None,
+            };
+            Some((s, *on))
+        })
+        .collect();
+    apply_android(serial, &mapped, None).await
+}
+
 async fn apply_android(
     serial: &str,
     asked: &[(Setting, bool)],
@@ -279,7 +302,9 @@ async fn apply_android(
             .await
             .map_err(|e| e.to_string())?;
         if *s == Setting::ScreenReader {
-            touch_exploration_follows(&adb, serial, *on).await?;
+            adb.await_touch_exploration(serial, *on)
+                .await
+                .map_err(|e| e.to_string())?;
         }
     }
     if let Some(scale) = scale {
@@ -288,39 +313,6 @@ async fn apply_android(
             .map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// TalkBack turns touch exploration on once it has started: what apps ask
-/// (`isTouchExplorationEnabled`). Measured on an API 36 emulator, within a
-/// second of the setting.
-async fn touch_exploration_follows(
-    adb: &smix_adb::AdbClient,
-    serial: &str,
-    on: bool,
-) -> Result<(), String> {
-    let want = if on { "1" } else { "0" };
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let looked = Instant::now();
-        let now = adb
-            .shell(
-                serial,
-                &["settings", "get", "secure", "touch_exploration_enabled"],
-            )
-            .await
-            .map_err(|e| e.to_string())?;
-        if now.trim() == want {
-            return Ok(());
-        }
-        if looked >= deadline {
-            return Err(format!(
-                "TalkBack was turned {} and touch exploration still reads {} after 5 s",
-                if on { "on" } else { "off" },
-                now.trim()
-            ));
-        }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
 }
 
 async fn read_android(serial: &str) -> Result<Read, String> {

@@ -85,6 +85,18 @@ fn send_and_run(
         crate::Cmd::Sim {
             action: crate::SimAction::Boot { device, wait, .. },
         } => Some((device.as_str(), *wait)),
+        // `runner up` boots a simulator that is not running
+        crate::Cmd::Runner {
+            action:
+                crate::RunnerAction::Up {
+                    device,
+                    device_flag,
+                    ..
+                },
+        } => device
+            .as_ref()
+            .or(device_flag.as_ref())
+            .map(|d| (d.as_str(), 0)),
         _ => None,
     };
     // a command that drives no device, or that only waits (for a scope,
