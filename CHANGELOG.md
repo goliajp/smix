@@ -46,6 +46,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   times in ten without the wait as with it; a flow's next step already
   waits for what it reads. Needs the runner from this release
   (`smix runner install --force`).
+- **A tap on an element reads the tree once.** The second reading that
+  makes sure the target has stopped moving now happens in the runner, the
+  moment before the touch, against the frame the host aimed at: a target
+  that is not where it was seen is not touched, and the host aims again,
+  as long as before (3 s). A tap went from about 885 ms to 650 ms on an iOS
+  simulator and from 840 ms to 225 ms on an Android emulator, with the
+  idle wait above. An older runner, which does not say it checks the
+  frame (`X-Smix-Aim`), is still read twice.
 - **`SMIX_TIMING=1` sees inside the runner.** Both runners send what each
   stage of a request took (`X-Smix-Stages`), shown as
   `runner <route> <stage>` — for a tap, the aim, the touch and, on iOS, the

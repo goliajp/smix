@@ -69,6 +69,21 @@ mod tests {
     }
 
     #[test]
+    fn a_runner_says_it_checks_the_aimed_frame_and_an_older_one_says_nothing() {
+        let with = |v: Option<&str>| {
+            let mut h = reqwest::header::HeaderMap::new();
+            if let Some(v) = v {
+                h.insert("X-Smix-Aim", v.parse().unwrap());
+            }
+            super::aim_checks_frame(&h)
+        };
+        assert!(with(Some("frame")));
+        assert!(with(Some("point, frame")));
+        assert!(!with(Some("point")));
+        assert!(!with(None));
+    }
+
+    #[test]
     fn a_runners_stages_are_read_and_a_malformed_one_is_left_out() {
         let mut h = reqwest::header::HeaderMap::new();
         h.insert(
