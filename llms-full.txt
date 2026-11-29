@@ -6053,6 +6053,13 @@ smix_devices                                          → the simulators, with U
 smix_use        { "udid": "<udid>", "bundleId": "com.example.app" }
 ```
 
+`udid` is the simulator's UDID, or its alias or device name in this machine's
+registry (`smix sim list --registered`); `SMIX_UDID` takes the same. Without a
+`port`, the runner's port comes from `SMIX_RUNNER_PORT`, then the runner smix
+already brought up on that simulator, then its registered `runnerPort`, then
+22087 — the order the CLI's `--device` follows. An Android emulator or a
+physical device is refused by name: drive those with the CLI.
+
 `smix_use` boots the simulator if it is off and brings the runner up for that
 app; `bundleId` is required. Until a `smix_use` has succeeded, every other tool
 answers that no device is bound and names `smix_use`.

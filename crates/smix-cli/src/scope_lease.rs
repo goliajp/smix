@@ -7,7 +7,6 @@
 mod status;
 
 use smix_lease::scope::{Check, DEFAULT_IDLE_SECS, Granted, Request, Scope, ScopeDir};
-use std::collections::BTreeSet;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -281,59 +280,6 @@ fn remove(name: &str) -> Result<u8, crate::CliError> {
     Ok(0)
 }
 
-/// The names devices are known by, read against one look at the registry
-/// and, when an emulator is asked about, one look at what adb has running.
-///
-/// A scope lists a dozen devices and each is matched against every
-/// target; reading the registry and asking adb (`devices`, then
-/// `emu avd name` per running emulator) for each made the check cost
-/// more than most commands it guarded.
-pub(crate) struct Names {
-    view: smix_simctl::registry::MergedRegistry,
-    live: std::cell::OnceCell<Vec<(String, String)>>,
-    known: std::cell::RefCell<std::collections::HashMap<String, BTreeSet<String>>>,
-}
-
-impl Names {
-    pub(crate) fn new() -> Self {
-        Self {
-            view: crate::load_registry(),
-            live: std::cell::OnceCell::new(),
-            known: Default::default(),
-        }
-    }
-
-    /// Every name `device` is known by: as written, upper-cased (a UDID),
-    /// and through the registry, the UDID, device name and — for an
-    /// emulator that is running — the serial it runs as.
-    pub(crate) fn of(&self, device: &str) -> BTreeSet<String> {
-        if let Some(hit) = self.known.borrow().get(device) {
-            return hit.clone();
-        }
-        let mut ids = BTreeSet::from([device.to_string(), device.to_ascii_uppercase()]);
-        if let Some(sim) = self.view.registry.lookup(device) {
-            ids.insert(sim.udid.clone());
-            ids.insert(sim.udid.to_ascii_uppercase());
-            ids.insert(sim.device_name.clone());
-            if sim.kind == smix_simctl::registry::DeviceKind::Emulator {
-                use smix_simctl::registry::EmulatorAddress;
-                let live = self
-                    .live
-                    .get_or_init(|| smix_adb::AdbClient::new().live_emulators());
-                if let EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } =
-                    smix_simctl::registry::emulator_address(sim.avd_name(), &sim.udid, live)
-                {
-                    ids.insert(serial);
-                }
-            }
-        }
-        self.known
-            .borrow_mut()
-            .insert(device.to_owned(), ids.clone());
-        ids
-    }
-}
-
 /// Refuse `cmd` when it acts on a device in a scope somebody else holds.
 /// `Some(code)` is the exit code to stop with; `None` lets it run.
 pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
@@ -344,11 +290,11 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
     let _span = smix_timing::span("scope lease gate");
     let devices = crate::command_devices::devices(cmd);
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
-    let names = Names::new();
+    let names = crate::host::host().scope_names(devices.iter().map(String::as_str));
     let ids = |d: &str| names.of(d);
-    let targets: BTreeSet<String> = devices.iter().flat_map(|d| ids(d)).collect();
+    let targets = &names.targets;
     let check =
-        smix_lease::scope::check(&ScopeDir::machine()?, &targets, &ids, me.as_deref(), &alive);
+        smix_lease::scope::check(&ScopeDir::machine()?, targets, &ids, me.as_deref(), &alive);
     match check {
         Check::Refused(why) => {
             eprintln!("error: {why}");

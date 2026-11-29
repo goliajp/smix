@@ -277,7 +277,8 @@ mod window_size;
 pub use emitter::{EmitError, emit_flow_yaml};
 
 pub use entry::{
-    FlowArgs, FlowOutcome, FlowPlatform, OutputFormat, run_flow, run_flow_code, run_flow_outcome,
+    FlowArgs, FlowOutcome, FlowPlatform, OutputFormat, registered_device, run_flow, run_flow_code,
+    run_flow_outcome,
 };
 pub use junit::junit_document;
 

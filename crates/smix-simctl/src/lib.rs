@@ -26,6 +26,7 @@ mod boot;
 mod bplist;
 mod capture;
 pub mod crash_report;
+pub mod devices;
 /// Which of a simulator's screens is lit.
 pub mod displays;
 /// Folding a foldable simulator.
@@ -1452,39 +1453,7 @@ impl SimctlClient {
 
     /// `xcrun simctl list devices -j` → flattened `Vec<SimctlDevice>`.
     pub async fn list_devices(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
-        let raw = simctl_run(&["list", "devices", "-j"]).await?;
-        #[derive(Deserialize)]
-        struct Wrap {
-            devices: std::collections::BTreeMap<String, Vec<RawDevice>>,
-        }
-        #[derive(Deserialize)]
-        struct RawDevice {
-            udid: String,
-            name: String,
-            state: String,
-            #[serde(rename = "isAvailable", default)]
-            is_available: bool,
-            #[serde(rename = "deviceTypeIdentifier", default)]
-            device_type_identifier: String,
-        }
-        let w: Wrap = serde_json::from_str(&raw).map_err(|e| DeviceControlError::Malformed {
-            subcommand: "list devices".into(),
-            detail: e.to_string(),
-        })?;
-        let mut out = Vec::new();
-        for (runtime_id, devices) in w.devices {
-            for d in devices {
-                out.push(SimctlDevice {
-                    udid: d.udid,
-                    name: d.name,
-                    state: d.state,
-                    is_available: d.is_available,
-                    device_type_identifier: d.device_type_identifier,
-                    runtime_identifier: runtime_id.clone(),
-                });
-            }
-        }
-        Ok(out)
+        devices::parse(&simctl_run(&["list", "devices", "-j"]).await?)
     }
 
     // ---- lifecycle ------------------------------------------------------

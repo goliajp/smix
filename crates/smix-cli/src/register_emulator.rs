@@ -101,6 +101,7 @@ pub(crate) async fn register(
             destructive_opt_in: false,
         },
     )?;
+    crate::host::forget();
     let verb = match outcome {
         smix_simctl::registry::RegisterOutcome::Added => "registered",
         smix_simctl::registry::RegisterOutcome::Updated => "updated",

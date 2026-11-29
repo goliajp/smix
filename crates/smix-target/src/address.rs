@@ -1,0 +1,152 @@
+//! Whether a name may be addressed, and which device it is.
+
+use smix_lease::{DeviceClass, Known, NotAddressable};
+use smix_simctl::registry::{self, DeviceKind, EmulatorAddress, RegisteredSim, RegistryError};
+
+use crate::host::{Host, Sources};
+
+/// A device a command may address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Addressed {
+    /// The identifier its platform addresses it by: a UDID (upper-cased),
+    /// or an adb serial (verbatim).
+    pub id: String,
+    /// The alias the name matched, when it matched one.
+    pub alias: Option<String>,
+    /// What kind of device it is.
+    pub kind: DeviceKind,
+    /// For an emulator alias running on another slot than it was
+    /// registered on, the serial it was registered with.
+    pub moved_from: Option<String>,
+}
+
+/// Why a name does not lead to a device a command may drive.
+#[derive(Debug, thiserror::Error)]
+pub enum TargetError {
+    /// The registry could not answer, or two books disagree about the name.
+    #[error(transparent)]
+    Registry(#[from] RegistryError),
+    /// Nothing registered the name and no platform claims it.
+    #[error("{unknown}\nIf {device} is a phone attached here: {refusal}")]
+    Unknown {
+        /// The name as given.
+        device: String,
+        /// The registry's answer, listing the names it holds.
+        unknown: RegistryError,
+        /// The rule a phone nobody registered meets.
+        refusal: NotAddressable,
+    },
+    /// An identifier no platform claims and nothing registered.
+    #[error("{0}")]
+    NotAddressable(NotAddressable),
+    /// An emulator alias whose AVD is not running, or whose identity was
+    /// never recorded.
+    #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
+    Emulator {
+        /// The alias as given.
+        alias: String,
+        /// Its registry entry.
+        sim: Box<RegisteredSim>,
+        /// What adb said about it.
+        address: EmulatorAddress,
+    },
+}
+
+impl From<NotAddressable> for TargetError {
+    fn from(e: NotAddressable) -> Self {
+        Self::NotAddressable(e)
+    }
+}
+
+fn class_of(sim: &RegisteredSim) -> Known {
+    Known::Registered(DeviceClass {
+        physical: sim.kind.is_physical(),
+        destructive_opt_in: sim.destructive_opt_in,
+    })
+}
+
+impl<S: Sources> Host<S> {
+    /// Which device `name` is, and whether it may be addressed at all.
+    ///
+    /// A UDID is addressable when it is registered or simctl lists it; an
+    /// `emulator-<port>` serial always is (a platform names it virtual);
+    /// anything else must be in the registry. An emulator alias becomes
+    /// the serial its AVD runs as now, since a serial is a port and the
+    /// AVD may have taken another one.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError`] naming what stopped it.
+    pub fn address(&self, name: &str) -> Result<Addressed, TargetError> {
+        if registry::is_udid(name) {
+            let udid = name.to_ascii_uppercase();
+            let sim = self.registered(&udid);
+            let known = match sim {
+                Some(s) => class_of(s),
+                None if self.simctl_knows(&udid) => Known::UnregisteredVirtual,
+                None => Known::Unknown,
+            };
+            smix_lease::may_address(&udid, known)?;
+            return Ok(Addressed {
+                id: udid,
+                alias: None,
+                kind: sim.map_or(DeviceKind::Simulator, |s| s.kind),
+                moved_from: None,
+            });
+        }
+        if registry::is_emulator_serial(name) {
+            smix_lease::may_address(name, Known::UnregisteredVirtual)?;
+            return Ok(Addressed {
+                id: name.to_string(),
+                alias: None,
+                kind: DeviceKind::Emulator,
+                moved_from: None,
+            });
+        }
+        let resolved = match self.registry().resolve_ref(name) {
+            Ok(r) => r,
+            Err(unknown @ RegistryError::UnknownDevice { .. }) => {
+                return Err(TargetError::Unknown {
+                    device: name.to_string(),
+                    unknown,
+                    refusal: NotAddressable {
+                        device: name.to_string(),
+                    },
+                });
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let sim = self
+            .registered(name)
+            .expect("a name the registry resolved is one it holds");
+        smix_lease::may_address(name, class_of(sim))?;
+        let alias = Some(resolved.alias);
+        if sim.kind != DeviceKind::Emulator {
+            return Ok(Addressed {
+                id: resolved.id,
+                alias,
+                kind: sim.kind,
+                moved_from: None,
+            });
+        }
+        match self.emulator_address(sim) {
+            EmulatorAddress::At { serial } => Ok(Addressed {
+                id: serial,
+                alias,
+                kind: DeviceKind::Emulator,
+                moved_from: None,
+            }),
+            EmulatorAddress::MovedTo { serial, recorded } => Ok(Addressed {
+                id: serial,
+                alias,
+                kind: DeviceKind::Emulator,
+                moved_from: Some(recorded),
+            }),
+            address => Err(TargetError::Emulator {
+                alias: name.to_string(),
+                sim: Box::new(sim.clone()),
+                address,
+            }),
+        }
+    }
+}

@@ -1,0 +1,414 @@
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+use smix_simctl::registry::{DeviceKind, MergedRegistry, RegisteredSim, SimRegistry};
+
+use smix_simctl::{DeviceControlError, SimctlDevice};
+
+use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
+
+const SIM: &str = "0A000000-0000-4000-8000-000000000001";
+const SIM_UNREGISTERED: &str = "0A000000-0000-4000-8000-000000000002";
+const PHONE: &str = "R0000000001";
+
+/// What a test says is running, and how often each was asked.
+#[derive(Default)]
+struct Fake {
+    sims: Vec<&'static str>,
+    adb: Vec<&'static str>,
+    live: Vec<(&'static str, &'static str)>,
+    asked_sims: AtomicU32,
+    asked_adb: AtomicU32,
+    asked_live: AtomicU32,
+}
+
+impl Sources for &Fake {
+    fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
+        self.asked_sims.fetch_add(1, Relaxed);
+        Ok(self
+            .sims
+            .iter()
+            .map(|u| {
+                serde_json::from_value(serde_json::json!({
+                    "udid": u, "name": "sim", "state": "Booted", "is_available": true,
+                }))
+                .expect("a simctl row")
+            })
+            .collect())
+    }
+    fn adb_serials(&self) -> Option<Vec<String>> {
+        self.asked_adb.fetch_add(1, Relaxed);
+        Some(self.adb.iter().map(|s| s.to_string()).collect())
+    }
+    fn live_emulators(&self) -> Vec<(String, String)> {
+        self.asked_live.fetch_add(1, Relaxed);
+        self.live
+            .iter()
+            .map(|(s, a)| (s.to_string(), a.to_string()))
+            .collect()
+    }
+}
+
+fn row(json: serde_json::Value) -> RegisteredSim {
+    serde_json::from_value(json).expect("a registry row")
+}
+
+fn registry() -> MergedRegistry {
+    let mut reg = SimRegistry::default();
+    reg.insert(
+        "iphone",
+        row(serde_json::json!({
+            "deviceName": "iPhone Test", "kind": "simulator", "udid": SIM,
+            "runtime": "r", "deviceType": "t", "runnerPort": 22300,
+        })),
+    );
+    reg.insert(
+        "pixel",
+        row(serde_json::json!({
+            "deviceName": "Pixel Test", "kind": "emulator", "udid": "emulator-5554",
+            "runtime": "", "deviceType": "", "avdName": "pixel_avd",
+        })),
+    );
+    reg.insert(
+        "phone",
+        row(serde_json::json!({
+            "deviceName": "Phone Test", "kind": "physicalAndroid", "udid": PHONE,
+            "runtime": "", "deviceType": "",
+        })),
+    );
+    MergedRegistry {
+        registry: reg,
+        ..MergedRegistry::default()
+    }
+}
+
+fn host(fake: &Fake) -> Host<&Fake> {
+    Host::with(registry(), None, fake)
+}
+
+fn set(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn every_name_of_a_device_leads_to_it() {
+    let fake = Fake {
+        live: vec![("emulator-5556", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    for name in ["iphone", "iPhone Test", SIM, &SIM.to_ascii_lowercase()] {
+        assert_eq!(h.address(name).unwrap().id, SIM, "{name}");
+    }
+    // the AVD took another port this time: the alias follows it
+    let pixel = h.address("pixel").unwrap();
+    assert_eq!(pixel.id, "emulator-5556");
+    assert_eq!(pixel.moved_from.as_deref(), Some("emulator-5554"));
+    assert_eq!(
+        h.names("pixel"),
+        set(&[
+            "pixel",
+            "PIXEL",
+            "emulator-5554",
+            "EMULATOR-5554",
+            "Pixel Test",
+            "emulator-5556"
+        ])
+    );
+}
+
+#[test]
+fn a_phone_nobody_registered_is_refused_and_a_registered_one_is_not() {
+    let fake = Fake::default();
+    let h = host(&fake);
+    assert!(matches!(
+        h.address("R9999999999"),
+        Err(TargetError::Unknown { .. })
+    ));
+    let unknown = h.address("R9999999999").unwrap_err().to_string();
+    assert!(unknown.contains("recorded aliases"), "{unknown}");
+    assert!(unknown.contains("smix sim register"), "{unknown}");
+    let phone = h.address(PHONE).unwrap();
+    assert_eq!(
+        (phone.id.as_str(), phone.kind),
+        (PHONE, DeviceKind::PhysicalAndroid)
+    );
+    // a UDID simctl does not list and nothing registered
+    assert!(matches!(
+        h.address(SIM_UNREGISTERED),
+        Err(TargetError::NotAddressable(_))
+    ));
+}
+
+#[test]
+fn a_raw_simulator_or_emulator_needs_no_registration() {
+    let fake = Fake {
+        sims: vec![SIM_UNREGISTERED],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    assert_eq!(
+        h.address(SIM_UNREGISTERED).unwrap().kind,
+        DeviceKind::Simulator
+    );
+    assert_eq!(
+        h.address("emulator-5600").unwrap().kind,
+        DeviceKind::Emulator
+    );
+}
+
+#[test]
+fn an_emulator_alias_whose_avd_is_not_running_is_refused() {
+    let fake = Fake::default();
+    assert!(matches!(
+        host(&fake).address("pixel"),
+        Err(TargetError::Emulator { .. })
+    ));
+}
+
+#[test]
+fn the_port_comes_from_the_first_rung_that_says() {
+    let fake = Fake {
+        adb: vec!["emulator-5600"],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    let at = |ask: Ask<'_>| {
+        let t = h.target(&ask).unwrap();
+        (t.port, t.port_from, t.platform)
+    };
+    let dev = |d| Ask {
+        device: Some(d),
+        ..Ask::default()
+    };
+    assert_eq!(
+        at(Ask {
+            port: Some(1),
+            env_port: Some(2),
+            ..dev("iphone")
+        }),
+        (1, PortFrom::Flag, Platform::Ios)
+    );
+    assert_eq!(
+        at(Ask {
+            env_port: Some(2),
+            ..dev("iphone")
+        }),
+        (2, PortFrom::Env, Platform::Ios)
+    );
+    assert_eq!(
+        at(dev("iphone")),
+        (22300, PortFrom::Registry, Platform::Ios)
+    );
+    assert_eq!(
+        at(dev("phone")),
+        (28080, PortFrom::Default, Platform::Android)
+    );
+    assert_eq!(
+        at(dev("emulator-5600")),
+        (28080, PortFrom::Default, Platform::Android)
+    );
+    assert_eq!(
+        at(Ask::default()),
+        (22087, PortFrom::Default, Platform::Ios)
+    );
+}
+
+#[test]
+fn a_device_nothing_classifies_needs_a_platform() {
+    let fake = Fake::default();
+    let h = host(&fake);
+    let ask = Ask {
+        device: Some("emulator-5700"),
+        ..Ask::default()
+    };
+    assert!(matches!(h.target(&ask), Err(NoPlatform::Device(_))));
+    let said = Ask {
+        platform: Some(Platform::Android),
+        ..ask
+    };
+    assert_eq!(h.target(&said).unwrap().platform, Platform::Android);
+}
+
+#[test]
+fn a_port_two_platforms_are_registered_on_is_refused_without_a_device() {
+    let mut reg = registry();
+    reg.registry.insert(
+        "tablet",
+        row(serde_json::json!({
+            "deviceName": "Tablet", "kind": "emulator", "udid": "emulator-5560",
+            "runtime": "", "deviceType": "", "runnerPort": 22300,
+        })),
+    );
+    let fake = Fake::default();
+    let h = Host::with(reg, None, &fake);
+    let ask = Ask {
+        port: Some(22300),
+        ..Ask::default()
+    };
+    assert_eq!(h.target(&ask), Err(NoPlatform::MixedPort(22300)));
+}
+
+#[test]
+fn one_host_asks_each_tool_at_most_once() {
+    let fake = Fake {
+        sims: vec![SIM_UNREGISTERED],
+        adb: vec!["emulator-5600"],
+        live: vec![("emulator-5554", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    for _ in 0..3 {
+        h.address(SIM_UNREGISTERED).unwrap();
+        h.address("pixel").unwrap();
+        h.names("pixel");
+        h.kind_of("emulator-5600");
+        h.target(&Ask {
+            device: Some("emulator-5600"),
+            ..Ask::default()
+        })
+        .unwrap();
+    }
+    assert_eq!(
+        (
+            fake.asked_sims.load(Relaxed),
+            fake.asked_adb.load(Relaxed),
+            fake.asked_live.load(Relaxed)
+        ),
+        (1, 1, 1)
+    );
+}
+
+#[test]
+fn a_registered_name_is_answered_without_asking_any_tool() {
+    let fake = Fake::default();
+    let h = host(&fake);
+    h.address("iphone").unwrap();
+    h.target(&Ask {
+        device: Some("iphone"),
+        ..Ask::default()
+    })
+    .unwrap();
+    assert_eq!(
+        (
+            fake.asked_sims.load(Relaxed),
+            fake.asked_adb.load(Relaxed),
+            fake.asked_live.load(Relaxed)
+        ),
+        (0, 0, 0)
+    );
+}
+
+#[test]
+fn a_live_runner_in_the_ledger_comes_before_the_registered_port_and_a_gone_one_does_not() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    let runner = |proc| smix_lease::Resource::Runner {
+        port: 22400,
+        proc,
+        bundle: None,
+        log: None,
+    };
+    let fake = Fake::default();
+    let ask = Ask {
+        device: Some("iphone"),
+        ..Ask::default()
+    };
+    // this process is the runner the ledger names
+    smix_lease::store::add_resource(&leases, SIM, runner(smix_lease::store::identify_self()))
+        .expect("ledger row");
+    let h = Host::with(registry(), Some(leases.clone()), &fake);
+    let live = h.target(&ask).unwrap();
+    assert_eq!((live.port, live.port_from), (22400, PortFrom::Ledger));
+    // a recorded process that is not the one at that pid any more
+    let mut gone = smix_lease::store::identify_self();
+    gone.started_at = "Thu Jan  1 00:00:00 1970".into();
+    smix_lease::store::add_resource(&leases, SIM, runner(gone)).expect("ledger row");
+    let h = Host::with(registry(), Some(leases), &fake);
+    let stale = h.target(&ask).unwrap();
+    assert_eq!((stale.port, stale.port_from), (22300, PortFrom::Registry));
+}
+
+#[test]
+fn an_unclassified_device_is_told_how_to_be_classified() {
+    let fake = Fake::default();
+    let err = host(&fake)
+        .platform(
+            &Ask {
+                device: Some("emulator-5701"),
+                ..Ask::default()
+            },
+            1,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("register") && err.contains("--platform"),
+        "{err}"
+    );
+}
+
+/// A consumer dialled by port (`--port 22088`, no device): the devices
+/// registered on that port say which platform it is.
+#[test]
+fn with_no_device_the_ports_registered_devices_decide() {
+    let fake = Fake::default();
+    let h = host(&fake);
+    let by_port = |port| {
+        h.platform(
+            &Ask {
+                port: Some(port),
+                ..Ask::default()
+            },
+            port,
+        )
+    };
+    assert_eq!(by_port(22300), Ok(Platform::Ios), "one simulator holds it");
+    assert_eq!(
+        by_port(22999),
+        Ok(Platform::Ios),
+        "a port nobody registered"
+    );
+    let mut reg = registry();
+    reg.registry.insert(
+        "second",
+        row(serde_json::json!({
+            "deviceName": "Second", "kind": "simulator", "udid": SIM_UNREGISTERED,
+            "runtime": "", "deviceType": "", "runnerPort": 22300,
+        })),
+    );
+    let h = Host::with(reg, None, &fake);
+    assert_eq!(
+        h.platform(
+            &Ask {
+                port: Some(22300),
+                ..Ask::default()
+            },
+            22300
+        ),
+        Ok(Platform::Ios),
+        "two devices of one platform are not a conflict"
+    );
+}
+
+#[test]
+fn a_scope_is_matched_without_adb_unless_a_target_is_an_emulator_serial() {
+    let fake = Fake {
+        live: vec![("emulator-5556", "pixel_avd")],
+        ..Fake::default()
+    };
+    let h = host(&fake);
+    // a simulator command against a scope that lists an emulator alias
+    let sim = h.scope_names(["iphone"]);
+    assert!(sim.targets.contains(SIM));
+    assert!(!sim.of("pixel").contains("emulator-5556"));
+    assert_eq!(
+        fake.asked_live.load(Relaxed),
+        0,
+        "adb was asked for a simulator"
+    );
+    // the emulator's serial now is a target: the alias must match it
+    let emu = h.scope_names(["emulator-5556"]);
+    assert!(emu.of("pixel").contains("emulator-5556"));
+    assert_eq!(fake.asked_live.load(Relaxed), 1);
+}

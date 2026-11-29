@@ -1,0 +1,19 @@
+//! Which device a command means, and how to reach its runner.
+//!
+//! A [`Host`] is one command's look at the machine: the registry it opens
+//! with, and the ledgers, simctl's device list and adb's, each read the
+//! first time an answer needs it and never again. On it,
+//! [`Host::address`] says which device a name is and whether it may be
+//! addressed, [`Host::target`] which port and platform reach its runner,
+//! and [`Host::names`] every name the device goes by.
+
+mod address;
+mod host;
+mod port;
+
+pub use address::{Addressed, TargetError};
+pub use host::{Host, ScopeNames, Sources, SystemSources};
+pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};
+
+#[cfg(test)]
+mod tests;

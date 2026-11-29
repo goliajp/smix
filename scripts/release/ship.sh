@@ -819,7 +819,7 @@ CRATES=(
   smix-verbs smix-metro-log smix-adb smix-ai-tier smix-contract
   smix-runner-wire smix-selector-resolver smix-fixture
   smix-annotate smix-migrate smix-authoring-ir
-  smix-store smix-lease smix-simctl smix-runner-client
+  smix-store smix-lease smix-simctl smix-target smix-runner-client
   smix-usbmux
   smix-capsule
   smix-host-coord-resolver smix-driver

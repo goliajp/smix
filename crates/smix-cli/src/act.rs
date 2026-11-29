@@ -35,7 +35,7 @@ pub use crate::tree_cmd::{TreeReader, cmd_tree, fetch_tree_json};
 ///
 /// The bottom rung of the ladder, and the only place it is spelled:
 /// `run_port` reads it from here so the two paths cannot drift.
-pub const DEFAULT_RUNNER_PORT: u16 = 22087;
+pub const DEFAULT_RUNNER_PORT: u16 = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT;
 
 /// Read SMIX_RUNNER_PORT env, or nothing.
 ///

@@ -51,7 +51,7 @@ pub(crate) enum Cmd {
         #[arg(long, env = "SMIX_BUNDLE_ID")]
         bundle_id: Option<String>,
         /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT", default_value = "22087")]
+        #[arg(long, env = "SMIX_RUNNER_PORT", default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
         runner_port: u16,
         /// Skip the initial foreground call.
         #[arg(long, default_value_t = false)]

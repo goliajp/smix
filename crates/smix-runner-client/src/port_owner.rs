@@ -212,6 +212,7 @@ fn is_apple_device_id(s: &str) -> bool {
 
 /// Ask adb which device holds `port`.
 pub fn ask_android(port: u16) -> Authority {
+    let _span = smix_timing::span("port owner: adb forward --list");
     let mut adb = match smix_adb::std_command() {
         Ok(c) => c,
         Err(why) => return Authority::Unavailable { why },
@@ -290,6 +291,7 @@ pub fn ios_listener_question(port: u16) -> Vec<String> {
 }
 
 pub fn ask_ios(port: u16) -> Authority {
+    let _span = smix_timing::span("port owner: lsof + ps");
     let pids = match std::process::Command::new("lsof")
         .args(ios_listener_question(port))
         .output()

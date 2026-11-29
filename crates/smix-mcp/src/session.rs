@@ -73,23 +73,68 @@ pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> 
         return Ok(());
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let registry = smix_simctl::registry::SimRegistry::open_all(&cwd).registry;
-    let ids = |name: &str| {
-        let mut ids =
-            std::collections::BTreeSet::from([name.to_string(), name.to_ascii_uppercase()]);
-        if let Some(sim) = registry.lookup(name) {
-            ids.extend([sim.udid.to_ascii_uppercase(), sim.device_name.clone()]);
-        }
-        ids
-    };
+    let host = smix_target::Host::open(&cwd);
+    let names = host.scope_names([udid]);
+    let ids = |name: &str| names.of(name);
     let me = std::env::var(smix_lease::scope::HOLDER_ENV)
         .ok()
         .filter(|s| !s.is_empty());
     let alive = |p: &smix_lease::ProcIdentity| smix_lease::store::probe(p).identity_matches;
-    match smix_lease::scope::refusal(&dir, &ids(udid), &ids, me.as_deref(), &alive) {
+    match smix_lease::scope::refusal(&dir, &names.targets, &ids, me.as_deref(), &alive) {
         Some(why) => Err(why),
         None => Ok(()),
     }
+}
+
+/// The simulator `name` is — its UDID, or an alias or device name in this
+/// machine's registry — and the port its runner should be on: `port` when
+/// given, then `SMIX_RUNNER_PORT`, then the runner smix brought up on it,
+/// then its registered `runnerPort`, then 22087. The same rules the CLI's
+/// `--device` follows.
+///
+/// # Errors
+///
+/// Why the name leads to no simulator this server can drive, in words.
+pub fn resolve_use(name: &str, port: Option<u16>) -> Result<(String, u16), String> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let env_port = std::env::var("SMIX_RUNNER_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok());
+    resolve_use_on(&smix_target::Host::open(&cwd), name, port, env_port)
+}
+
+/// [`resolve_use`] against a given host, with `SMIX_RUNNER_PORT` already read.
+///
+/// # Errors
+///
+/// Why the name leads to no simulator this server can drive, in words.
+pub fn resolve_use_on<S: smix_target::Sources>(
+    host: &smix_target::Host<S>,
+    name: &str,
+    port: Option<u16>,
+    env_port: Option<u16>,
+) -> Result<(String, u16), String> {
+    use smix_simctl::registry::DeviceKind;
+    let device = host.address(name).map_err(|e| e.to_string())?;
+    let what = match device.kind {
+        DeviceKind::Simulator => None,
+        DeviceKind::Emulator => Some("an Android emulator"),
+        DeviceKind::PhysicalAndroid => Some("an Android phone"),
+        DeviceKind::PhysicalIos => Some("a physical iPhone or iPad"),
+    };
+    if let Some(what) = what {
+        return Err(format!(
+            "{name} is {what}, and this server drives iOS simulators. Drive it with \
+             the smix CLI, whose commands take --device {name}."
+        ));
+    }
+    let (port, _) = host.port(&smix_target::Ask {
+        device: Some(&device.id),
+        port,
+        env_port,
+        platform: Some(smix_target::Platform::Ios),
+    });
+    Ok((device.id, port))
 }
 
 impl SessionState {
@@ -287,5 +332,75 @@ mod tests {
                 port: 22099
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::resolve_use_on;
+    use smix_simctl::registry::{MergedRegistry, RegisteredSim, SimRegistry};
+    use smix_simctl::{DeviceControlError, SimctlDevice};
+
+    const SIM: &str = "0A000000-0000-4000-8000-0000000005B1";
+
+    struct Nothing;
+    impl smix_target::Sources for Nothing {
+        fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
+            Ok(Vec::new())
+        }
+        fn adb_serials(&self) -> Option<Vec<String>> {
+            Some(Vec::new())
+        }
+        fn live_emulators(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+
+    fn host() -> smix_target::Host<Nothing> {
+        let mut reg = SimRegistry::default();
+        let row = |v: serde_json::Value| -> RegisteredSim { serde_json::from_value(v).unwrap() };
+        reg.insert(
+            "iphone",
+            row(
+                serde_json::json!({"deviceName": "iPhone Test", "kind": "simulator",
+                "udid": SIM, "runtime": "", "deviceType": "", "runnerPort": 22310}),
+            ),
+        );
+        reg.insert(
+            "pixel",
+            row(
+                serde_json::json!({"deviceName": "Pixel", "kind": "emulator",
+                "udid": "emulator-5554", "runtime": "", "deviceType": "", "avdName": "p"}),
+            ),
+        );
+        let view = MergedRegistry {
+            registry: reg,
+            ..MergedRegistry::default()
+        };
+        smix_target::Host::with(view, None, Nothing)
+    }
+
+    #[test]
+    fn an_alias_reaches_the_simulator_and_its_registered_port() {
+        let h = host();
+        for name in ["iphone", "iPhone Test", SIM] {
+            assert_eq!(
+                resolve_use_on(&h, name, None, None).unwrap(),
+                (SIM.to_string(), 22310),
+                "{name}"
+            );
+        }
+        assert_eq!(resolve_use_on(&h, "iphone", Some(1), Some(2)).unwrap().1, 1);
+        assert_eq!(resolve_use_on(&h, "iphone", None, Some(2)).unwrap().1, 2);
+    }
+
+    #[test]
+    fn a_device_this_server_cannot_drive_is_refused_by_what_it_is() {
+        let err = resolve_use_on(&host(), "emulator-5600", None, None).unwrap_err();
+        assert!(
+            err.contains("Android emulator") && err.contains("--device"),
+            "{err}"
+        );
+        assert!(resolve_use_on(&host(), "no-such-device", None, None).is_err());
     }
 }

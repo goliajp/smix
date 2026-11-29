@@ -22,8 +22,8 @@ use std::process::{Command, Stdio};
 
 use crate::runner::health_ok;
 
-/// The Kotlin runner's HTTP port, by convention. iOS uses 22087.
-pub const DEFAULT_ANDROID_PORT: u16 = 28080;
+/// The Kotlin runner's HTTP port, by convention.
+pub const DEFAULT_ANDROID_PORT: u16 = smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT;
 
 /// Instrumentation coordinates of the runner's server entry point.
 /// `am instrument` needs all three, and a typo in any of them produces

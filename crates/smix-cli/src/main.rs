@@ -26,6 +26,7 @@ mod budget_cmd;
 mod cleanup_cmd;
 mod command_devices;
 mod footprint;
+mod host;
 mod host_view;
 mod settle_flags;
 mod status_cmd;
@@ -1420,7 +1421,7 @@ enum RunnerAction {
         /// Device UDID.
         device: String,
         /// Port, the same on both sides.
-        #[arg(long, default_value_t = 22087)]
+        #[arg(long, default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
         port: u16,
     },
     /// Remove the Android instrumentation package `runner up` installed.
@@ -2029,32 +2030,7 @@ fn free_console_serial() -> Result<String, CliError> {
 fn emulator_alias_address(
     sim: &smix_simctl::registry::RegisteredSim,
 ) -> smix_simctl::registry::EmulatorAddress {
-    let live = smix_adb::AdbClient::new().live_emulators();
-    registry::emulator_address(sim.avd_name(), &sim.udid, &live)
-}
-
-/// The same answer, as the thing a caller who wants to *drive* it needs.
-///
-/// `sim boot` reads the answer itself: "not running" is a refusal here
-/// and the whole job there, and folding the two together would have
-/// made the refusal recommend a command this very check refuses.
-fn address_emulator_alias(
-    device_ref: &str,
-    sim: &smix_simctl::registry::RegisteredSim,
-) -> Result<String, CliError> {
-    use smix_simctl::registry::EmulatorAddress;
-    match emulator_alias_address(sim) {
-        EmulatorAddress::At { serial } => Ok(serial),
-        EmulatorAddress::MovedTo { serial, recorded } => {
-            eprintln!(
-                "note: {device_ref} is running as {serial}, not the {recorded} it was \
-                 registered on — an emulator serial is a port, and this one took a \
-                 different one this time"
-            );
-            Ok(serial)
-        }
-        addr => Err(emulator_address_refusal(device_ref, sim, addr)),
-    }
+    host::host().emulator_address(sim)
 }
 
 /// What to say when an emulator alias cannot be turned into a device.
@@ -2112,45 +2088,36 @@ fn emulator_address_refusal(
 /// So a raw UDID now has to be one of ours: either registered, or a
 /// simulator the platform itself lists.
 fn resolve_device(device_ref: &str) -> Result<String, CliError> {
-    if registry::is_udid(device_ref) {
-        let udid = device_ref.to_ascii_uppercase();
-        let known = if lookup_registered(&udid).is_some() {
-            // The class does not matter here — what may be *done* to a
-            // registered device is `guard_destructive`'s question.
-            smix_lease::Known::Registered(smix_lease::DeviceClass {
-                physical: false,
-                destructive_opt_in: false,
-            })
-        } else if simctl_knows(&udid) {
-            smix_lease::Known::UnregisteredVirtual
-        } else {
-            smix_lease::Known::Unknown
-        };
-        smix_lease::may_address(&udid, known).map_err(|e| CliError::Other(e.to_string()))?;
-        return Ok(udid);
+    let addressed = address(device_ref)?;
+    if addressed.alias.is_some() {
+        note_if_unmigrated(host::host().registry(), device_ref);
     }
-    // An adb serial is an identifier too. Without this, `emulator-5554`
-    // fell through to the alias lookup and came back "unknown device
-    // ref" — from a tool that had just listed it, screenshotted it, and
-    // accepted it at `sim register`. Resolving is only about what this
-    // reference means and whether it may be addressed; whether a
-    // particular verb can act on that kind of device is
-    // `guard_sim_verb`'s question, asked separately.
-    if registry::is_emulator_serial(device_ref) {
-        smix_lease::may_address(device_ref, smix_lease::Known::UnregisteredVirtual)
-            .map_err(|e| CliError::Other(e.to_string()))?;
-        return Ok(device_ref.to_string());
+    Ok(addressed.id)
+}
+
+/// Which device `device_ref` is, refused when it may not be addressed;
+/// an emulator alias running on another slot than it was registered on
+/// says so.
+fn address(device_ref: &str) -> Result<smix_target::Addressed, CliError> {
+    use smix_target::TargetError;
+    match host::host().address(device_ref) {
+        Ok(a) => {
+            if let Some(recorded) = &a.moved_from {
+                eprintln!(
+                    "note: {device_ref} is running as {}, not the {recorded} it was \
+                     registered on — an emulator serial is a port, and this one took a \
+                     different one this time",
+                    a.id
+                );
+            }
+            Ok(a)
+        }
+        Err(TargetError::Registry(e)) => Err(e.into()),
+        Err(TargetError::Emulator { sim, address, .. }) => {
+            Err(emulator_address_refusal(device_ref, &sim, address))
+        }
+        Err(e) => Err(CliError::Other(e.to_string())),
     }
-    let view = load_registry();
-    let resolved = view.resolve_ref(device_ref)?.id;
-    note_if_unmigrated(&view, device_ref);
-    if alias_needs_identity_check(device_ref)
-        && let Some(sim) = view.registry.lookup(device_ref)
-        && sim.kind == smix_simctl::registry::DeviceKind::Emulator
-    {
-        return address_emulator_alias(device_ref, sim);
-    }
-    Ok(resolved)
 }
 
 /// Resolve an Android device ref to the serial `adb` will be given.
@@ -2165,42 +2132,7 @@ fn resolve_device(device_ref: &str) -> Result<String, CliError> {
 /// Case is preserved rather than upper-cased the way UDIDs are: `adb`
 /// serials are matched verbatim, and `EMULATOR-5554` is not a device.
 fn resolve_android_serial(device_ref: &str) -> Result<String, CliError> {
-    // The same stop `resolve_device` makes: a checkout's book that gives
-    // this alias to another device halts the decision, it does not make it.
-    if alias_needs_identity_check(device_ref)
-        && let Err(e @ smix_simctl::registry::RegistryError::Diverged { .. }) =
-            load_registry().resolve_ref(device_ref)
-    {
-        return Err(e.into());
-    }
-    let registered = lookup_registered(device_ref);
-    let known = match &registered {
-        Some(s) => smix_lease::Known::Registered(smix_lease::DeviceClass {
-            physical: s.kind.is_physical(),
-            destructive_opt_in: s.destructive_opt_in,
-        }),
-        // Not a heuristic: `adb` is the one naming these. An emulator is
-        // `emulator-<port>`; a physical device answers with its hardware
-        // serial, which never takes that form. An emulator is virtual,
-        // so it needs no registration — the same standing a simulator
-        // has, decided by the same function rather than by an early
-        // return that skipped past it.
-        None if device_ref.starts_with("emulator-") => smix_lease::Known::UnregisteredVirtual,
-        None => smix_lease::Known::Unknown,
-    };
-    smix_lease::may_address(device_ref, known).map_err(|e| CliError::Other(e.to_string()))?;
-    // An alias resolves to the device it names — which is not the same
-    // as the serial it was registered with, because that serial is a
-    // port. A serial given directly is already the answer.
-    match &registered {
-        Some(sim)
-            if sim.kind == smix_simctl::registry::DeviceKind::Emulator
-                && alias_needs_identity_check(device_ref) =>
-        {
-            address_emulator_alias(device_ref, sim)
-        }
-        _ => Ok(registered.map_or_else(|| device_ref.to_string(), |s| s.udid)),
-    }
+    address(device_ref).map(|a| a.id)
 }
 
 /// Which platform's tooling addresses this device.
@@ -2234,51 +2166,10 @@ fn classify_device(reg: &SimRegistry, device_ref: &str) -> smix_simctl::registry
     DeviceKind::Simulator
 }
 
-/// Does `simctl` list a simulator with this UDID?
-///
-/// Only ever asked when the registry missed, so the common case pays
-/// nothing for it. A substring match over the JSON is enough and cannot
-/// collide: a UDID is 36 characters of a shape nothing else in that
-/// document has.
-///
-/// A machine with no `xcrun` answers no, which is the truthful answer —
-/// there are no simulators there for the UDID to be one of.
-fn simctl_knows(udid: &str) -> bool {
-    std::process::Command::new("xcrun")
-        .args(["simctl", "list", "devices", "-j"])
-        .output()
-        .is_ok_and(|out| {
-            out.status.success()
-                && String::from_utf8_lossy(&out.stdout)
-                    .to_ascii_uppercase()
-                    .contains(udid)
-        })
-}
-
-/// Does `adb` list a device with this serial?
-///
-/// [`simctl_knows`]'s twin, and deliberately the same shape: each virtual
-/// device is checked against the catalogue its own platform keeps. Case
-/// is preserved — `adb` matches serials verbatim.
+/// Does `adb` list a device with this serial, ready to drive? Case is
+/// preserved — `adb` matches serials verbatim.
 fn adb_knows(serial: &str) -> bool {
-    // An adb that cannot start has said why, once, on stderr.
-    let Ok(mut adb) = smix_adb::std_command() else {
-        return false;
-    };
-    adb.arg("devices").output().is_ok_and(|out| {
-        out.status.success()
-            && String::from_utf8_lossy(&out.stdout)
-                .lines()
-                // `adb devices` prints "<serial>\t<state>"; a device
-                // that is listed as `offline` or `unauthorized` is
-                // known but cannot be driven, and registering an
-                // alias for one would hand out a name that fails
-                // later somewhere else.
-                .any(|l| {
-                    l.split('\t').next().is_some_and(|s| s == serial)
-                        && l.split('\t').nth(1).is_some_and(|s| s.trim() == "device")
-                })
-    })
+    host::host().adb_knows(serial)
 }
 
 /// The device a `sim` verb was pointed at, if it names one.
@@ -2576,8 +2467,7 @@ fn registry_path() -> Result<PathBuf, CliError> {
 /// each deciding where the registry lives is how four checkouts came to
 /// hold four answers in the first place.
 fn load_registry() -> smix_simctl::registry::MergedRegistry {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    SimRegistry::open_all(&cwd)
+    host::host().registry().clone()
 }
 
 /// Say so when a device is recorded in a checkout and not on this machine.
@@ -2660,7 +2550,7 @@ fn resolution_json(
 /// when the device was given as a raw UDID with no registry entry for
 /// it — `smix sim boot <unregistered-udid>` is legitimate.
 fn lookup_registered(device_ref: &str) -> Option<smix_simctl::registry::RegisteredSim> {
-    load_registry().registry.lookup(device_ref).cloned()
+    host::host().registered(device_ref).cloned()
 }
 
 /// Set once stdout's reader has gone; every later write is dropped.
@@ -2837,6 +2727,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     let path = registry_path()?;
                     let sim = SimRegistry::unregister(&path, &alias)
                         .map_err(|e| CliError::Other(e.to_string()))?;
+                    host::forget();
                     println!("forgot `{alias}` -> {} in {}", sim.udid, path.display());
                 }
                 SimAction::Resolve { device, json } => {
@@ -2917,6 +2808,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 destructive_opt_in: false,
                             },
                         )?;
+                        host::forget();
                         let verb = match outcome {
                             smix_simctl::registry::RegisterOutcome::Added => "registered",
                             smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -2972,6 +2864,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             destructive_opt_in: false,
                         },
                     )?;
+                    host::forget();
                     let verb = match outcome {
                         smix_simctl::registry::RegisterOutcome::Added => "registered",
                         smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -3404,7 +3297,10 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 SimAction::Split(args) => sim_split::run(args).await?,
                 SimAction::AllowDestructive { device } => {
                     let path = registry_path()?;
-                    match smix_simctl::registry::SimRegistry::allow_destructive(&path, &device) {
+                    let allowed =
+                        smix_simctl::registry::SimRegistry::allow_destructive(&path, &device);
+                    host::forget();
+                    match allowed {
                         Ok((alias, already)) => {
                             if already {
                                 println!("{alias}: destructive actions were already allowed");
@@ -3485,7 +3381,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     }
                     // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
                     let sims_port = lookup_registered(&device).and_then(|s| s.runner_port);
-                    let port = port_flag.or(sims_port).unwrap_or(22087);
+                    let port = port_flag
+                        .or(sims_port)
+                        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT);
                     let udid = resolve_device(&device)?;
                     // a physical device needs a signing team and another
                     // destination; the registry says which, never the id's shape
@@ -4533,7 +4431,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                             .and_then(lookup_registered)
                             .and_then(|sim| sim.runner_port)
                     })
-                    .unwrap_or(28080);
+                    .unwrap_or(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT);
                 return authoring::cmd_tap_record(
                     port,
                     duration,
@@ -4940,7 +4838,7 @@ fn runner_port() -> u16 {
     std::env::var("SMIX_RUNNER_PORT")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(22087)
+        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)
 }
 
 /// smix workspace root = nearest ancestor with a `.smix/` dir (env
@@ -5650,6 +5548,7 @@ async fn cmd_init(
         .ok_or_else(|| CliError::Other(format!("device {} vanished mid-init", plan.udid)))?;
     SimRegistry::register(&path, &plan.alias, sim)
         .map_err(|e| CliError::Other(format!("register: {e}")))?;
+    host::forget();
 
     // Record which device this project defaults to — a pointer (the alias
     // string, keyed by the project path) in the machine store, so a later
@@ -6104,10 +6003,8 @@ mod phone_screenshot_routing {
 }
 
 #[cfg(test)]
-mod dial_platform {
+mod dial_entrance {
     use super::*;
-    use crate::platform::{DeviceDial, dial_platform};
-    use smix_simctl::registry::DeviceKind;
 
     #[test]
     fn run_device_ref_prefers_explicit_then_pointer_then_none() {
@@ -6128,33 +6025,6 @@ mod dial_platform {
         );
     }
 
-    // C3: the same capability has to reach the same driver from every
-    // entrance. The CLI act verbs always built a SimctlDriver, so `fill`
-    // and `find text:` were 501 on Android while the flow's inputText
-    // worked on the same device. dial_platform brings C1's rule — the
-    // platform is a property of the device — to the verb entrance.
-
-    #[test]
-    fn a_registered_device_decides_by_its_kind() {
-        assert_eq!(
-            dial_platform(Some(DeviceDial::Known(DeviceKind::Emulator)), &[]).unwrap(),
-            RunPlatform::Android,
-            "an emulator names the Android driver"
-        );
-        assert_eq!(
-            dial_platform(Some(DeviceDial::Known(DeviceKind::Simulator)), &[]).unwrap(),
-            RunPlatform::Ios,
-            "a simulator names the iOS driver"
-        );
-        assert_eq!(
-            dial_platform(Some(DeviceDial::Known(DeviceKind::PhysicalAndroid)), &[]).unwrap(),
-            RunPlatform::Android,
-        );
-    }
-
-    /// The same judgement `smix run` makes: a --device the registry does
-    /// not know is an error naming the fix, not a silent iOS guess. The
-    /// two entrances must not carry two rules.
     /// A device this machine has not registered is driven as the caller
     /// says, the way `smix run --platform` drives it — a consumer's fresh
     /// machine knew none of its emulators, and `wait-for` had no way to say.
@@ -6168,49 +6038,6 @@ mod dial_platform {
         .unwrap();
         assert_eq!(port, 28999);
         assert_eq!(plat, smix_driver::Platform::Android);
-    }
-
-    #[test]
-    fn an_unregistered_device_refuses_and_names_register() {
-        let err = dial_platform(Some(DeviceDial::Unknown), &[]).unwrap_err();
-        assert!(
-            err.to_lowercase().contains("register"),
-            "the error must name the durable fix: {err}"
-        );
-    }
-
-    /// The consumer dialed by port (`--port 22088`, no --device); 5560
-    /// was registered with `--runner-port 22088`, so the port's holder
-    /// classifies it.
-    #[test]
-    fn a_ports_single_holder_decides_when_no_device() {
-        assert_eq!(
-            dial_platform(None, &[DeviceKind::Emulator]).unwrap(),
-            RunPlatform::Android,
-        );
-        assert_eq!(
-            dial_platform(None, &[DeviceKind::Simulator, DeviceKind::Simulator]).unwrap(),
-            RunPlatform::Ios,
-            "two holders of the same platform is not a conflict",
-        );
-    }
-
-    /// A bare port nobody registered keeps the old iOS default. A wrong
-    /// guess here ends in a loud 501 from the Android runner, not a
-    /// silent mis-drive — so the default is safe to keep.
-    #[test]
-    fn a_bare_port_keeps_the_ios_default() {
-        assert_eq!(dial_platform(None, &[]).unwrap(), RunPlatform::Ios);
-    }
-
-    /// Two platforms on one port is a coin toss, so refuse instead.
-    #[test]
-    fn two_platforms_on_one_port_refuses() {
-        let err = dial_platform(None, &[DeviceKind::Emulator, DeviceKind::Simulator]).unwrap_err();
-        assert!(
-            err.to_lowercase().contains("--device"),
-            "the error must name the way out: {err}"
-        );
     }
 }
 

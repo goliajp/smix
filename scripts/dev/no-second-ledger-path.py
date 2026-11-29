@@ -52,6 +52,8 @@ MACHINE_LEDGER_CALLERS = {
     "crates/smix-mcp/src/main.rs": "the server takes a lease per session; it has no capsule",
     "crates/smix-adapter-maestro/src/runtime/environment.rs": "a flow's setEnvironment keeps the "
     "values from before in the device's ledger; the flow runtime has no capsule",
+    "crates/smix-target/src/host.rs": "the host view every front end resolves devices through "
+    "reads which runner smix brought up on a device; it sits below the capsule",
 }
 
 # Who may name a tree's old book.

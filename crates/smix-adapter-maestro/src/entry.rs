@@ -158,6 +158,19 @@ pub struct FlowArgs {
     pub launch_fresh_force_reinstall: Option<bool>,
 }
 
+/// What kind of device `udid` is registered as, and whether it was opted
+/// in to having its own state changed; `None` when it is not registered.
+///
+/// It decides whether a flow reaches the device through its platform's
+/// device tooling or a phone's, and whether steps that change the user's
+/// own state (clipboard, location, photos, animations) may run on it.
+pub fn registered_device(udid: &str) -> Option<(smix_simctl::registry::DeviceKind, bool)> {
+    let cwd = std::env::current_dir().ok()?;
+    let host = smix_target::Host::open(&cwd);
+    let row = host.registered(udid)?;
+    Some((row.kind, row.destructive_opt_in))
+}
+
 /// Run a flow file end-to-end; the [`ExitCode`] goes straight back from
 /// `main`:
 /// - 0  success
@@ -307,13 +320,7 @@ async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -> u8 {
     // answer through. The same row says whether the phone was opted in to
     // having its own state changed (clipboard, location, photos,
     // animations); without that, those steps are refused on it.
-    let registered = args.udid.as_deref().and_then(|u| {
-        let cwd = std::env::current_dir().ok()?;
-        let dir = smix_simctl::registry::SimRegistry::discover(&cwd)?;
-        let reg = smix_simctl::registry::SimRegistry::load(&dir).ok()?;
-        let row = reg.lookup(u)?;
-        Some((row.kind, row.destructive_opt_in))
-    });
+    let registered = args.udid.as_deref().and_then(registered_device);
     let guarded = |inner: Box<dyn smix_sdk::DeviceControl>, opted_in: bool| {
         Box::new(smix_sdk::user_state::UserStateGuard::new(
             inner,
