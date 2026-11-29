@@ -2166,11 +2166,8 @@ fn classify_device(reg: &SimRegistry, device_ref: &str) -> smix_simctl::registry
     DeviceKind::Simulator
 }
 
-/// Does `adb` list a device with this serial?
-///
-/// [`simctl_knows`]'s twin, and deliberately the same shape: each virtual
-/// device is checked against the catalogue its own platform keeps. Case
-/// is preserved — `adb` matches serials verbatim.
+/// Does `adb` list a device with this serial, ready to drive? Case is
+/// preserved — `adb` matches serials verbatim.
 fn adb_knows(serial: &str) -> bool {
     host::host().adb_knows(serial)
 }
