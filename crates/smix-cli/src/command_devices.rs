@@ -53,6 +53,11 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::Session { action } => match action {
             SessionAction::State { port, device, .. } => runner(device.as_ref(), *port),
         },
+        // naming a device is not driving it: the scope's holder cannot be
+        // disturbed by somebody learning which serial an alias runs as
+        Cmd::Sim {
+            action: crate::SimAction::Resolve { .. },
+        } => Touches::Nothing,
         Cmd::Sim { action } => match crate::sim_action_device(action) {
             Some(d) => Touches::Devices(vec![d]),
             None => Touches::Nothing,

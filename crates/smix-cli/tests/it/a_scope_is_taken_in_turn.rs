@@ -246,6 +246,25 @@ fn a_device_in_a_scope_somebody_else_holds_is_not_this_commands_to_drive() {
 }
 
 #[test]
+fn naming_a_device_in_a_held_scope_is_not_refused() {
+    // resolving an alias drives nothing, so it is not the holder's to refuse
+    let m = machine("resolve");
+    declared(&m);
+    let o = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let o = run(&m, &["sim", "resolve", "emulator-5998"]);
+    assert!(
+        !text(&o).contains("which a holds"),
+        "refused for the scope: {}",
+        text(&o)
+    );
+    // a command that drives it still is
+    let o = run(&m, &["sim", "shutdown", "emulator-5998"]);
+    assert!(text(&o).contains("which a holds"), "{}", text(&o));
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+#[test]
 fn a_status_as_json_says_who_holds_it_and_null_when_nobody_does() {
     let m = machine("json");
     declared(&m);
