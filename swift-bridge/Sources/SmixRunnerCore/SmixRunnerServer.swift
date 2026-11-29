@@ -1081,7 +1081,7 @@ public actor SmixRunnerServer {
     // wrapping context; a nil publisher means the runner opted out and
     // no header is emitted.
     if let timed = stages.value { raw = await withHeader(raw, name: RouteStages.header, value: timed) }
-    raw = await withHeader(raw, name: RouteStages.aimHeader, value: "frame")
+    raw = await withHeader(raw, name: RouteStages.aimHeader, value: "frame, space")
     if let publisher = Self.currentSimHealth {
       let state = await publisher.snapshot()
       return await withHeader(raw, name: "X-Sim-Health", value: state.rawValue)
@@ -1999,6 +1999,7 @@ public actor SmixRunnerServer {
           switch outcome.refused {
           case .gone(let saw)?: return TapAtCoordRoute.targetGone(saw: saw)
           case .moved(let saw)?: return TapAtCoordRoute.targetMoved(saw: saw)
+          case .spaces(let json)?: return TapAtCoordRoute.spacesDisagree(json: json)
           case nil: break
           }
           return TapAtCoordRoute.success(

@@ -44,8 +44,10 @@ use response_body::classify_error_body;
 pub use response_body::error_body;
 mod response_headers;
 pub use acts::{
-    TapTarget, target_covered_before_touch, target_gone_before_touch, target_moved_before_touch,
+    TapTarget, coordinate_space_refused, target_covered_before_touch, target_gone_before_touch,
+    target_moved_before_touch,
 };
+pub use response_headers::AimChecks;
 mod combo;
 mod device;
 mod drag;
@@ -474,8 +476,8 @@ pub struct HttpRunnerClient {
     owner_probe: Option<OwnerProbe>,
     /// The refusal, or its absence, computed once.
     port_verdict: Arc<std::sync::OnceLock<Option<String>>>,
-    /// Whether the runner said it checks an aimed-at element's frame before a touch.
-    aim_checks_frame: Arc<AtomicBool>,
+    /// What the runner said it checks before a touch.
+    aim_checks: Arc<std::sync::atomic::AtomicU8>,
     /// Rolling-window state for liveness observability. `None` when
     /// disabled (default). See [`Self::with_liveness_window`].
     liveness: Arc<std::sync::Mutex<Option<LivenessState>>>,
@@ -697,7 +699,7 @@ impl HttpRunnerClient {
             expected_device: None,
             owner_probe: None,
             port_verdict: Arc::new(std::sync::OnceLock::new()),
-            aim_checks_frame: Arc::new(AtomicBool::new(false)),
+            aim_checks: Arc::new(std::sync::atomic::AtomicU8::new(0)),
             liveness: Arc::new(std::sync::Mutex::new(None)),
             sim_health: None,
             session_state: Arc::new(std::sync::Mutex::new(None)),
@@ -728,11 +730,9 @@ impl HttpRunnerClient {
         *guard = Some(state);
     }
 
-    /// Whether this runner has said it refuses a touch aimed at an element
-    /// that is not where the host saw it (`X-Smix-Aim: frame`), so that
-    /// check can stand in for a second reading of the tree.
-    pub fn aim_checks_frame(&self) -> bool {
-        self.aim_checks_frame.load(Ordering::Relaxed)
+    /// What this runner has said it checks itself before a touch.
+    pub fn aim_checks(&self) -> AimChecks {
+        AimChecks::from_bits(self.aim_checks.load(Ordering::Relaxed))
     }
 
     fn store_session_state(&self, state: u8) {
@@ -980,9 +980,8 @@ impl HttpRunnerClient {
             match request.send().await {
                 Ok(res) => {
                     response_headers::record_stages(endpoint, res.headers());
-                    if response_headers::aim_checks_frame(res.headers()) {
-                        self.aim_checks_frame.store(true, Ordering::Relaxed);
-                    }
+                    let said = response_headers::aim_checks(res.headers()).bits();
+                    self.aim_checks.fetch_or(said, Ordering::Relaxed);
                     if let Some(state) = response_headers::sim_health(res.headers()) {
                         self.store_session_state(state);
                     }

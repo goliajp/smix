@@ -21,6 +21,32 @@ import Foundation
 // This is the measurement. Sensing is a flat core capability, so it lives
 // here beside `/tree` rather than inside whatever happens to need it.
 public enum CoordinateSpaceRoute {
+  /// Whether a point computed against `appFrame` is read, as delivered, in
+  /// the space the snapshot describes. The tap route asks the same before
+  /// each touch, so a host need not ask `/coordinate-space` first.
+  public static func agree(
+    appFrame: CGRect, snapshotRootFrame: CGRect, eventRecordOrientation: String,
+    stampStrategy: String
+  ) -> Bool {
+    let sameShape =
+      appFrame.size.width == snapshotRootFrame.size.width
+      && appFrame.size.height == snapshotRootFrame.size.height
+    let eventSpaceIsLandscape =
+      eventRecordOrientation == "landscapeLeft" || eventRecordOrientation == "landscapeRight"
+    let appSpaceIsLandscape = appFrame.size.width > appFrame.size.height
+
+    // The question is whether the point as delivered is read in the
+    // space it was computed for — not whether the stamp happens to
+    // match the layout. One of the repairs keeps the stamp portrait on
+    // purpose and rotates the point instead; judging it by the stamp
+    // alone called a compensated delivery a mismatch, and the refusal
+    // then blocked the very experiment meant to choose between the
+    // repairs. Three identical rows, and none of them a measurement.
+    let deliveryIsCompensated = stampStrategy == EventStampStrategy.convertPointToDeviceSpace.rawValue
+    let readInTheRightSpace = deliveryIsCompensated || (eventSpaceIsLandscape == appSpaceIsLandscape)
+    return sameShape && readInTheRightSpace
+  }
+
   public static func body(
     appFrame: CGRect,
     snapshotRootFrame: CGRect,
@@ -51,23 +77,9 @@ public enum CoordinateSpaceRoute {
     // against that called portrait — where every tap lands — a
     // disagreement. A predicate that fires where nothing is wrong
     // teaches its reader to ignore it.
-    let sameShape =
-      appFrame.size.width == snapshotRootFrame.size.width
-      && appFrame.size.height == snapshotRootFrame.size.height
-    let eventSpaceIsLandscape =
-      eventRecordOrientation == "landscapeLeft" || eventRecordOrientation == "landscapeRight"
-    let appSpaceIsLandscape = appFrame.size.width > appFrame.size.height
-
-    // The question is whether the point as delivered is read in the
-    // space it was computed for — not whether the stamp happens to
-    // match the layout. One of the repairs keeps the stamp portrait on
-    // purpose and rotates the point instead; judging it by the stamp
-    // alone called a compensated delivery a mismatch, and the refusal
-    // then blocked the very experiment meant to choose between the
-    // repairs. Three identical rows, and none of them a measurement.
-    let deliveryIsCompensated = stampStrategy == EventStampStrategy.convertPointToDeviceSpace.rawValue
-    let readInTheRightSpace = deliveryIsCompensated || (eventSpaceIsLandscape == appSpaceIsLandscape)
-    let agree = sameShape && readInTheRightSpace
+    let agree = Self.agree(
+      appFrame: appFrame, snapshotRootFrame: snapshotRootFrame,
+      eventRecordOrientation: eventRecordOrientation, stampStrategy: stampStrategy)
 
     func rect(_ r: CGRect) -> String {
       #"{"x":\#(Double(r.origin.x)),"y":\#(Double(r.origin.y)),"#

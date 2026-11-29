@@ -485,18 +485,22 @@ impl IosDriver {
         let budget = poll::Budget::new(Duration::from_millis(TOTAL_TIMEOUT_MS));
         let began = std::time::Instant::now();
 
-        // Before resolving anything: if the point this is about to
-        // compute will be read in a different space than it is computed
-        // in, the touch cannot land where the tree says the element is,
-        // and every signal after this line would say it did.
-        self.refuse_if_spaces_disagree().await?;
-
+        // Before aiming: if the point this is about to compute will be read
+        // in a different space than it is computed in, the touch cannot
+        // land where the tree says the element is. Asked after the first
+        // reading of the tree, whose answer says whether the runner checks
+        // this itself before the touch.
+        let mut spaces_checked = false;
         loop {
             // Transport retry parity with wait_for / find. Tree fetch
             // transient transport drops (runner socket refusal /
             // concurrent-handling hiccup) are re-tried in-loop.
             let look = budget.look();
             let perceived = self.perceived_with_retry(include).await?;
+            if !spaces_checked {
+                self.refuse_if_spaces_disagree().await?;
+                spaces_checked = true;
+            }
             let read_by = std::sync::Mutex::new(perceived.source);
             let tree = perceived.root;
             match resolve_to_norm_coord(&tree, selector) {
@@ -558,7 +562,7 @@ impl IosDriver {
                     let wait = settle::with_runner_check(
                         self.settle,
                         &first,
-                        self.runner.aim_checks_frame(),
+                        self.runner.aim_checks().frame(),
                     );
                     let (nx, ny, aimed) = phases::time(
                         "settle",

@@ -36,13 +36,49 @@ pub(crate) fn sim_health(headers: &reqwest::header::HeaderMap) -> Option<u8> {
     }
 }
 
-/// Whether the runner says it checks an aimed-at element's frame before
-/// a touch (`X-Smix-Aim: frame`).
-pub(crate) fn aim_checks_frame(headers: &reqwest::header::HeaderMap) -> bool {
-    headers
+/// What a runner says it checks itself the moment before a touch
+/// (`X-Smix-Aim: frame, space`), so the host need not ask first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AimChecks(u8);
+
+impl AimChecks {
+    const FRAME: u8 = 1;
+    const SPACE: u8 = 2;
+
+    /// It refuses a touch aimed at an element that is not where the host
+    /// saw it, which stands in for a second reading of the tree.
+    #[must_use]
+    pub fn frame(self) -> bool {
+        self.0 & Self::FRAME != 0
+    }
+
+    /// It refuses a touch whose point would be read in another space than
+    /// the tree's, which stands in for asking `/coordinate-space` first.
+    #[must_use]
+    pub fn space(self) -> bool {
+        self.0 & Self::SPACE != 0
+    }
+
+    pub(crate) fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub(crate) fn from_bits(bits: u8) -> Self {
+        Self(bits)
+    }
+}
+
+/// What the runner says it checks before a touch, from `X-Smix-Aim`.
+pub(crate) fn aim_checks(headers: &reqwest::header::HeaderMap) -> AimChecks {
+    let said = headers
         .get("X-Smix-Aim")
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.split(',').any(|w| w.trim() == "frame"))
+        .unwrap_or("");
+    AimChecks(said.split(',').fold(0, |bits, w| match w.trim() {
+        "frame" => bits | AimChecks::FRAME,
+        "space" => bits | AimChecks::SPACE,
+        _ => bits,
+    }))
 }
 
 /// `name=ms` pairs, a pair that does not parse left out.
@@ -69,18 +105,19 @@ mod tests {
     }
 
     #[test]
-    fn a_runner_says_it_checks_the_aimed_frame_and_an_older_one_says_nothing() {
+    fn a_runner_says_what_it_checks_and_an_older_one_says_nothing() {
         let with = |v: Option<&str>| {
             let mut h = reqwest::header::HeaderMap::new();
             if let Some(v) = v {
                 h.insert("X-Smix-Aim", v.parse().unwrap());
             }
-            super::aim_checks_frame(&h)
+            let c = super::aim_checks(&h);
+            (c.frame(), c.space())
         };
-        assert!(with(Some("frame")));
-        assert!(with(Some("point, frame")));
-        assert!(!with(Some("point")));
-        assert!(!with(None));
+        assert_eq!(with(Some("frame")), (true, false));
+        assert_eq!(with(Some("frame, space")), (true, true));
+        assert_eq!(with(Some("point")), (false, false));
+        assert_eq!(with(None), (false, false));
     }
 
     #[test]
