@@ -35,6 +35,8 @@ const DESTRUCTIVE: &[&str] = &[
     // Removes the simulator's PosterBoard store: its wallpaper and clock face.
     "Repair",
     "Uninstall",
+    // Empties the app's files and preferences; on Android its grants too.
+    "ClearData",
     "KeychainReset",
     // Runs an arbitrary command on the device. Whatever the worst thing
     // that command can do is, this verb can do it — which makes it no
