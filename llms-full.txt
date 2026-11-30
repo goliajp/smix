@@ -3855,7 +3855,9 @@ beside the device's ledger for each thing recorded — the boot, the runner, a
 recording, a forward — and goes when that thing does. The boot keeps the
 owner of whoever turned the device on: a later command that finds it up and
 brings its own runner owns the runner, not the device. No name given is
-recorded as none, shown as `owner —`, never guessed.
+recorded as none, never guessed: shown as `owner —`, and for a device smix
+booted, with `booted without --owner or SMIX_OWNER`, in `smix status` and in
+the device budget's refusal, so whoever is waiting knows what was missing.
 
 `smix status` lists every simulator and emulator running here and every
 device smix keeps a ledger for: its alias, owner, whether smix booted it,

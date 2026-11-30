@@ -29,6 +29,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   battery saver off on the charger. A simulator has none of these, and
   says why for each.
 
+- **A device booted without an owner says so.** `smix status` and the
+  device budget's refusal show `booted without --owner or SMIX_OWNER`
+  instead of a bare `—` for a device smix booted, so whoever waits for
+  room learns what the booting command left out.
+
 - **`smix sim accessibility <device>`** reads, or changes and reads back, the
   accessibility settings apps on a simulator or emulator see: screen
   reader, switch control, reduce motion, reduce transparency, bold text,

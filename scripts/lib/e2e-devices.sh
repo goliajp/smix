@@ -27,6 +27,13 @@ E2E_ANDROID_TABLET="${SMIX_E2E_ANDROID_TABLET:-sim-smix-tablet-01}"
 # machine somebody is using, and windows opening on their screen are not
 # the suite's to open. A caller who wants to watch sets it to 0.
 export SMIX_EMULATOR_NO_WINDOW="${SMIX_EMULATOR_NO_WINDOW:-1}"
+# Every device a script boots carries an owner, so `smix status` and a
+# machine's device budget name the script holding it rather than "—". The
+# script's own name, cut to fit an owner's 64 characters; a caller's own
+# SMIX_OWNER wins.
+_e2e_script="$(basename "${0:-e2e}" .sh)"
+export SMIX_OWNER="${SMIX_OWNER:-smix-e2e:${_e2e_script:0:55}}"
+unset _e2e_script
 # All three are API 36 (google_apis) and the simulators iOS 27: the suite
 # runs on what consumers run, once, rather than on an older image with the
 # newer one as a second pass.
