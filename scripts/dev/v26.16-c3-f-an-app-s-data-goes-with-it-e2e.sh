@@ -11,8 +11,8 @@
 #   3. emulator, clear-data: a shared_prefs file is gone and the app is
 #      still installed
 #
-# The simulator half runs first and its device is shut down (if this
-# booted it) before the emulator starts, so the two never need room at
+# The emulator half runs first and its device is shut down (if this
+# booted it) before the simulator starts, so the two never need room at
 # the same time. Each boot waits up to 30 minutes for the machine's
 # device budget, which other people's devices share.
 #
@@ -63,6 +63,29 @@ read_key() {
 }
 running() { xcrun simctl spawn "$UDID" launchctl list | grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$BUNDLE\["; }
 
+# 3. on an emulator, clear-data is pm clear and keeps the app
+if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+  WE_BOOTED_EMU=1
+  with_deadline 2000 "$SMIX" sim boot "$E2E_ANDROID" --wait 1800 >/dev/null 2>&1 || cannot_judge "sim boot $E2E_ANDROID"
+  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+fi
+case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', not an emulator" ;; esac
+with_deadline 180 "$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "3: sim install"
+"$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'mkdir -p shared_prefs && echo x > shared_prefs/smix-e2e.xml'"
+"$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1 \
+  || cannot_judge "3: the prefs file written is not there"
+with_deadline 60 "$SMIX" sim clear-data "$SERIAL" "$PKG" >"$WORK_OUT" 2>&1 \
+  || fail "3: sim clear-data: $(cat "$WORK_OUT")"
+if "$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1; then
+  fail "3: shared_prefs/smix-e2e.xml is still there"
+fi
+"$ADB" -s "$SERIAL" shell pm path "$PKG" | grep -q '^package:' || fail "3: the app is no longer installed"
+log "3: clear-data emptied the emulator app's data and left it installed"
+
+"$ADB" -s "$SERIAL" uninstall "$PKG" >/dev/null 2>&1 || true
+SERIAL=""
+if [ "$WE_BOOTED_EMU" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; WE_BOOTED_EMU=0; fi
+
 UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1)" || cannot_judge "no simulator $E2E_IOS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_SIM=1
@@ -95,26 +118,4 @@ xcrun simctl get_app_container "$UDID" "$BUNDLE" app >/dev/null 2>&1 || fail "2:
 if running; then fail "2: the fixture is still running"; fi
 log "2: clear-data emptied a running app's defaults and files, and left it installed"
 
-xcrun simctl uninstall "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
-UDID=""
-if [ "$WE_BOOTED_SIM" = 1 ]; then "$SMIX" sim shutdown "$E2E_IOS" >/dev/null 2>&1 || true; WE_BOOTED_SIM=0; fi
-
-# 3. on an emulator, clear-data is pm clear and keeps the app
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
-  WE_BOOTED_EMU=1
-  with_deadline 2000 "$SMIX" sim boot "$E2E_ANDROID" --wait 1800 >/dev/null 2>&1 || cannot_judge "sim boot $E2E_ANDROID"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
-fi
-case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "3: sim install"
-"$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'mkdir -p shared_prefs && echo x > shared_prefs/smix-e2e.xml'"
-"$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1 \
-  || cannot_judge "3: the prefs file written is not there"
-with_deadline 60 "$SMIX" sim clear-data "$SERIAL" "$PKG" >"$WORK_OUT" 2>&1 \
-  || fail "3: sim clear-data: $(cat "$WORK_OUT")"
-if "$ADB" -s "$SERIAL" shell "run-as $PKG ls shared_prefs/smix-e2e.xml" >/dev/null 2>&1; then
-  fail "3: shared_prefs/smix-e2e.xml is still there"
-fi
-"$ADB" -s "$SERIAL" shell pm path "$PKG" | grep -q '^package:' || fail "3: the app is no longer installed"
-log "3: clear-data emptied the emulator app's data and left it installed"
 log "PASS"
