@@ -168,6 +168,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`longPressOn`, `doubleTapOn`, `inputText: { id, text }` and `drag` no
+  longer wait 5 s before looking for an element.** Each takes a point, an
+  `ocrText` or an anchor as well, and asked for one of those first, for
+  the whole implicit wait, even when the selector named an element; a long
+  press by id began to look 5 s after the step started. An element is now
+  resolved in the tree at once.
+
 - **An Android tap by id reaches a control that sticks out past the
   screen's edge.** The host handed the runner the element's whole frame and
   the runner compared it with the part on screen, so a button docked

@@ -886,14 +886,14 @@ fn known_broken(page: &str, block: usize) -> Option<&'static str> {
 /// The list is a claim about how much of the corpus this gate really
 /// judges, so it has to stay small enough to be worth having.
 ///
-/// Five today: three whose ending depends on a screen, and two that need
-/// a device itself — a picture that moves, settings to change and put
-/// back. The ceiling is the count, so a sixth is a deliberate act rather
-/// than a quiet one.
+/// Six today: three whose ending depends on a screen, and three that need
+/// a device itself — a picture that moves, a button that docks itself at
+/// the edge over time, settings to change and put back. The ceiling is the
+/// count, so a seventh is a deliberate act rather than a quiet one.
 #[test]
 fn the_unjudged_list_stays_short() {
     assert!(
-        KNOWN_BROKEN.len() <= 5,
+        KNOWN_BROKEN.len() <= 6,
         "{} examples the gate does not judge — at some point the list \
          is the finding",
         KNOWN_BROKEN.len()

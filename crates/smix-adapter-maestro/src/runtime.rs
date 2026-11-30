@@ -4100,18 +4100,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         out
     }
 
-    /// One-shot visibility probe. Returns Ok(true) if the
-    /// selector matches on the current screen (via tree or OCR). Used
-    /// by tapOn poll + scrollUntilVisible poll. Uses `App::find` for
-    /// tree-based subs and `App::find_by_text_ocr` for OcrText subs.
-    /// Where on screen a selector the tree cannot read points to.
-    ///
-    /// `ocrText:` recognises the words and gives back their box; an
-    /// anchor plus a shift resolves the anchor and moves from it. Both
-    /// end at a point, which is what the coordinate acts take. `None`
-    /// means the form was read and nothing was there — distinct from a
-    /// form this layer does not read at all, which is refused before
-    /// any of this runs.
     /// One end of a drag: a point as it is, an `ocrText` or an anchor plus
     /// a shift as the point it reads to, an element as its centre.
     async fn drag_end(&mut self, sel: &Selector, end: &str) -> Result<(f64, f64), RunError> {
@@ -4122,11 +4110,24 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         Ok(crate::drag::element_centre(self.app, &sel, end, IMPLICIT_WAIT).await?)
     }
 
+    /// Where on screen a selector the tree cannot read points to, waited
+    /// for: a point as it is, `ocrText:` the middle of the words it
+    /// recognises, an anchor plus a shift the anchor moved by it. `None`
+    /// at once for every other selector, which the caller resolves in the
+    /// tree: there is nothing here to wait for, and waiting the whole
+    /// budget first held a long press by id 5 s before it began to look.
+    /// `None` after the budget: the form was read and nothing was there.
     async fn point_for_unreadable(
         &mut self,
         sel: &Selector,
         budget: Duration,
     ) -> Result<Option<(f64, f64)>, RunError> {
+        if !matches!(
+            sel,
+            Selector::Point { .. } | Selector::OcrText { .. } | Selector::AnchorRelative { .. }
+        ) {
+            return Ok(None);
+        }
         let budget = smix_driver::poll::Budget::new(budget);
         loop {
             let look = budget.look();
@@ -4176,6 +4177,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
     }
 
+    /// One-shot visibility probe. Returns Ok(true) if the
+    /// selector matches on the current screen (via tree or OCR). Used
+    /// by tapOn poll + scrollUntilVisible poll. Uses `App::find` for
+    /// tree-based subs and `App::find_by_text_ocr` for OcrText subs.
     async fn check_selector_visible(&mut self, sel: &Selector) -> Result<bool, RunError> {
         // A locale map reaching the resolver matches nothing, and this
         // probe answers a gate: `when.notVisible` would fire because

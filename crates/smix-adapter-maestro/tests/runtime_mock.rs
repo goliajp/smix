@@ -5392,3 +5392,45 @@ async fn stays_during_steps_runs_them_and_holds_across_them() {
         .count();
     assert_eq!(taps, 2, "the inner steps did not run");
 }
+
+/// A selector the tree reads is resolved in the tree at once by the verbs
+/// that also take a point, OCR or an anchor: none of them first waits out
+/// the implicit wait on a form it was not given. A long press by id began
+/// to look only after 5 s.
+#[tokio::test]
+async fn verbs_that_take_a_point_do_not_wait_before_resolving_an_element() {
+    for (steps, called) in [
+        (
+            "- longPressOn: { id: fixture-input, duration: 100 }\n",
+            "long press",
+        ),
+        ("- doubleTapOn: { id: fixture-input }\n", "double tap"),
+        ("- inputText: { id: fixture-input, text: hi }\n", "fill"),
+        (
+            "- drag: { from: { id: fixture-input }, to: { id: fixture-input } }\n",
+            "drag",
+        ),
+    ] {
+        let app = MockApp::new().with_find("{ id=\"fixture-input\" }", true);
+        let began = std::time::Instant::now();
+        run_yaml(&app, steps)
+            .await
+            .unwrap_or_else(|e| panic!("{called} failed: {e}"));
+        let took = began.elapsed();
+        assert!(
+            took < Duration::from_secs(2),
+            "{called} took {took:?} before it acted"
+        );
+        let calls = app.calls.lock().unwrap();
+        let acted = calls.iter().any(|c| match called {
+            "long press" => matches!(
+                c,
+                MockCall::LongPress(..) | MockCall::LongPressCapturing(..)
+            ),
+            "double tap" => matches!(c, MockCall::DoubleTap(_)),
+            "fill" => matches!(c, MockCall::Fill(..)),
+            _ => matches!(c, MockCall::Drag(_)),
+        });
+        assert!(acted, "{called} never reached the element: {calls:?}");
+    }
+}
