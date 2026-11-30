@@ -421,6 +421,8 @@ python3 scripts/dev/fixture-apk-stamp.test.py
 python3 scripts/dev/fixture-apk-stamp.py --check --kind ios
 # The inline-python gate still goes red on an indented snippet.
 python3 scripts/dev/inline-python-compiles.test.py
+# The dex smix-adb runs on emulators is built from the source beside it.
+python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
 # The two-paths gate over recorded payloads, without a runner.
 python3 scripts/dev/two-paths-agree.test.py
 # No runner route can take longer than the host waits for it.

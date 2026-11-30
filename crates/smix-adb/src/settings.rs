@@ -71,10 +71,11 @@ impl AdbClient {
     pub async fn settings(&self, serial: &str) -> Result<Read, AdbError> {
         // one word: adb joins its arguments into the line the device's
         // shell reads, so the script goes as that line
-        Ok(parse(&self.shell(serial, &[READ_ALL]).await?))
+        let script = format!("{READ_ALL}; {}", crate::device_state::READ_STATE);
+        Ok(parse(&self.shell(serial, &[&script]).await?))
     }
 
-    async fn put_setting(
+    pub(crate) async fn put_setting(
         &self,
         serial: &str,
         ns: &str,

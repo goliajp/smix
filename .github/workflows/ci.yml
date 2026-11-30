@@ -193,6 +193,10 @@ jobs:
         run: python3 scripts/dev/inline-python-compiles.py
       - name: the inline-python gate can still go red
         run: python3 scripts/dev/inline-python-compiles.test.py
+      # smix-adb embeds a dex built from SmixShell.java and runs it on
+      # emulators; an edit without a rebuild ships the old behaviour.
+      - name: the shell dex is built from its source
+        run: python3 scripts/dev/the-shell-dex-is-built-from-its-source.py
       # A new crate joins the workspace by existing (members = crates/*)
       # and joins the release by being typed into a hand-written array.
       # Nothing compared the two, and the quiet half of that gap is a

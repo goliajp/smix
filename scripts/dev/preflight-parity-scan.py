@@ -67,6 +67,7 @@ LOCAL = {
     "hygiene scan": "hygiene-scan",
     "inline python compiles": "inline-python-compiles",
     "the inline-python gate can still go red": "inline-python-compiles.test",
+    "the shell dex is built from its source": "the-shell-dex-is-built-from-its-source",
     "publish dag is complete": "publish-dag-is-complete",
     "actions are pinned": "actions-are-pinned",
     "jobs have a ceiling": "jobs-have-a-ceiling",

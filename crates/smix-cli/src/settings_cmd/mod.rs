@@ -7,8 +7,10 @@
 
 mod android;
 pub(crate) mod defaults;
+mod device_keys;
 mod ios;
 pub(crate) mod key;
+mod tag;
 
 use std::collections::BTreeMap;
 

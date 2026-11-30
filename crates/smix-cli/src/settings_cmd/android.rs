@@ -10,11 +10,12 @@ use super::key::{Key, Value, language, region};
 
 /// Every setting the emulator has, as read.
 pub(crate) async fn read(serial: &str) -> Result<BTreeMap<Key, Value>, String> {
-    let r = smix_adb::AdbClient::new()
-        .settings(serial)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(from(&r))
+    let adb = smix_adb::AdbClient::new();
+    let r = adb.settings(serial).await.map_err(|e| e.to_string())?;
+    let net = adb.network(serial).await.map_err(|e| e.to_string())?;
+    let mut m = from(&r);
+    super::device_keys::read_android(&mut m, &r, net);
+    Ok(m)
 }
 
 fn from(r: &Read) -> BTreeMap<Key, Value> {
@@ -100,8 +101,14 @@ pub(crate) async fn set(
     let adb = smix_adb::AdbClient::new();
     let e = |e: smix_adb::AdbError| e.to_string();
     let get = |k: Key| asked.iter().find(|(a, _)| *a == k).map(|(_, v)| v);
+    if let Some(why) = super::device_keys::refusal(asked, now) {
+        return Err(why);
+    }
     let mut accessibility = Vec::new();
     for (k, v) in asked {
+        if super::device_keys::set_android(serial, *k, v).await? {
+            continue;
+        }
         match (k, v) {
             (
                 Key::ScreenReader
@@ -179,7 +186,7 @@ pub(crate) async fn set(
     if !accessibility.is_empty() {
         crate::accessibility_cmd::apply_android_switches(serial, &accessibility).await?;
     }
-    Ok(())
+    super::device_keys::saver_after(serial, asked).await
 }
 
 #[cfg(test)]
