@@ -287,7 +287,8 @@ smix sim posture <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator o
 smix sim launch <ALIAS|UDID> <bundle-id>   # every kind; --child-env is a simulator facility and is refused elsewhere
 smix sim terminate <ALIAS|UDID> <bundle-id>   # every kind but a physical iPhone (devicectl stops by pid, not by bundle id)
 smix sim install <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinstalling stops the running copy of the app, and the command says so
-smix sim uninstall <ALIAS|UDID> <bundle-id|package>  # every kind; on a physical one, after allow-destructive
+smix sim uninstall <ALIAS|UDID> <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
+smix sim clear-data <ALIAS|UDID|SERIAL> <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
 smix sim openurl <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
 smix sim appearance <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
 smix sim accessibility <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it

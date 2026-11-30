@@ -6,6 +6,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix sim clear-data <device> <app>`** empties an app's data and leaves
+  it installed: on a simulator its container's files and its preferences,
+  with the app stopped first if it is running; on an emulator or an
+  Android phone `pm clear`, which takes the permission grants too. A
+  physical Android device needs `allow-destructive` first; a physical
+  iPhone is refused, since devicectl cannot empty a container in place.
+
 - **`stays` and `shown`: a condition held over time, and how much of an
   element is on screen.** `shown: { <selector>, atLeast | below: <fraction> }`
   is the share of the element's frame on screen (Android: what the reader
@@ -183,6 +190,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   five to nine times before.
 
 ### Fixed
+
+- **An app put back on a simulator no longer starts with the last one's
+  preferences.** The simulator's cfprefsd kept an app's defaults domain
+  after `simctl uninstall`, and the next install of the same bundle wrote
+  it into its new container the first time it set a preference. `smix sim
+  uninstall`, `launchApp: { clearState: true }` and `clearAppData` now
+  delete the domain through cfprefsd as well.
 
 - **A simulator UDID is no longer refused as an unregistered phone when
   simctl is slow.** The device list now has 60 s instead of the 10 s a

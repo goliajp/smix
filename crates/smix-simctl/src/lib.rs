@@ -15,6 +15,8 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-simctl")]
 
+mod app_data;
+pub use app_data::sandbox_paths;
 mod defaults;
 use defaults::did_not_start;
 pub use defaults::{
@@ -1613,12 +1615,6 @@ impl SimctlClient {
         Ok(())
     }
 
-    /// `xcrun simctl uninstall <udid> <bundle-id>`.
-    pub async fn uninstall(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
-        simctl_run(&["uninstall", udid, bundle_id]).await?;
-        Ok(())
-    }
-
     /// `xcrun simctl terminate <udid> <bundle-id>` — kill a running app.
     pub async fn terminate(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
         simctl_run(&["terminate", udid, bundle_id]).await?;
@@ -1744,65 +1740,6 @@ impl SimctlClient {
         }
     }
 
-    /// Wipe the app's sandbox on the sim: locate the Data container via
-    /// `simctl get_app_container <udid> <bundle> data`, then delete
-    /// `Documents`, `Library` and `tmp` inside it. The app remains
-    /// installed (no `simctl uninstall`), so the XCUITest binding is
-    /// preserved and macOS `ReportCrash` does not misinterpret a missing
-    /// install-receipt as a crash.
-    ///
-    /// The deletion happens here, on the host. A simulator's container
-    /// IS a directory on this Mac — `get_app_container` answers with its
-    /// host path — so the `simctl spawn <udid> /bin/rm` this used to run
-    /// was starting a process inside the simulator to delete files the
-    /// caller could already reach. On Xcode 27 it cannot: the runtime
-    /// root ships `df` and `launchctl` and nothing else, so spawning
-    /// `/bin/rm` exits 111 with `Invalid or missing Program`, and
-    /// `launchApp: { clearState: true }` failed with it. (Measured
-    /// 2026-09-23 against iOS 27.0 and 26.5; `/bin/echo` fails the same
-    /// way, so it is the runtime's contents and not this call's shape.)
-    pub async fn clear_app_sandbox(
-        &self,
-        udid: &str,
-        bundle_id: &str,
-    ) -> Result<(), DeviceControlError> {
-        let raw = simctl_run(&["get_app_container", udid, bundle_id, "data"])
-            .await
-            .map_err(|e| match e {
-                // get_app_container failing IS "not installed" — the
-                // subprocess text (`NSPOSIXErrorDomain code=2`) says
-                // nothing a flow author can act on.
-                DeviceControlError::NonZeroExit { .. } => DeviceControlError::AppNotInstalled {
-                    bundle_id: bundle_id.to_string(),
-                    udid: udid.to_string(),
-                },
-                other => other,
-            })?;
-        let container = raw.trim();
-        if container.is_empty() {
-            return Err(DeviceControlError::Malformed {
-                subcommand: "clear_app_sandbox".into(),
-                detail: format!("empty Data container path for bundle {bundle_id}"),
-            });
-        }
-        for path in sandbox_paths(container) {
-            // A directory that was never written to is not there, and
-            // that is the state this call exists to produce. `rm -rf`
-            // read it the same way.
-            match std::fs::remove_dir_all(&path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    return Err(DeviceControlError::Malformed {
-                        subcommand: "clear_app_sandbox".into(),
-                        detail: format!("{path}: {e}"),
-                    });
-                }
-            }
-        }
-        Ok(())
-    }
-
     /// `xcrun simctl openurl <udid> <url>` — open a URL on the device.
     ///
     /// **URL bytes are passed to `xcrun simctl` verbatim** — no
@@ -1822,24 +1759,6 @@ impl SimctlClient {
     }
 }
 
-/// The three directories inside an app's Data container that
-/// `clearState` empties, as paths on this host.
-///
-/// `Documents`, `Library` and `tmp` rather than the container itself:
-/// the container holds the app's identity for the installed record, and
-/// removing it is `uninstall` by another name — which is the pairing
-/// that costs the XCUITest binding and raises a crash dialog.
-#[doc(hidden)]
-pub fn sandbox_paths(container: &str) -> [String; 3] {
-    let base = container.trim_end_matches('/');
-    [
-        format!("{base}/Documents"),
-        format!("{base}/Library"),
-        format!("{base}/tmp"),
-    ]
-}
-
-/// Argv construction for `xcrun simctl openurl`. Extracted
 /// as a test-visible helper so the URL-preservation contract is
 /// unit-testable without invoking `xcrun`.
 #[doc(hidden)]
