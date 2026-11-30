@@ -252,12 +252,9 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
     // 2. Boot sim. `boot_and_wait` returns once the sim is fully ready,
     // and answers the same whether it was already running — which is why
     // who turned it on is read before it.
-    let claim = crate::boot_record::claim_before_boot(&simctl, opts.udid).await;
-    simctl
-        .boot_and_wait(opts.udid, std::time::Duration::from_secs(120))
+    crate::boot_record::boot_and_record(&simctl, opts.udid, std::time::Duration::from_secs(120))
         .await
         .map_err(|e| format!("simctl boot {}: {e}", opts.udid))?;
-    crate::boot_record::record_simulator_boot(opts.udid, claim);
 
     // 3. Capture start. Skipped when --no-capture (releases the
     // simctl io recordVideo lock for in-scenario recording segments).

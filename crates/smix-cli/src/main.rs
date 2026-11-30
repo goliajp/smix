@@ -1930,13 +1930,13 @@ enum SimAction {
     /// does NOT reboot; running apps cache locale at process-start so
     /// they'll continue in the old locale until relaunched. Pass
     /// `--reboot` to have smix shut the sim down and boot it back up
-    /// so the next app launch picks up the new locale cleanly.
+    /// so the next app launch picks up the new locale cleanly. A sim
+    /// that is shut down has its preferences file written instead, and
+    /// starts with the new locale.
     ///
     /// Note: a locale registered with the device (`smix sim register
-    /// --locale`) is applied at *next
-    /// sim boot* (by `smix runner up` / `smix sim boot`); this command
-    /// covers the "sim is already booted, want to change locale now"
-    /// gap.
+    /// --locale`) is applied at the next boot (`smix runner up` / `smix
+    /// sim boot`).
     Locale(locale_cmd::LocaleArgs),
     /// Press keys on a simulator's hardware keyboard, or switch Full Keyboard Access.
     Keyboard(keyboard_cmd::KeyboardArgs),
@@ -2997,9 +2997,6 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                         settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                         return Ok(std::process::ExitCode::SUCCESS);
                     }
-                    // whether this command brought the device up decides
-                    // later whether smix may shut it down
-                    let claim = boot_record::claim_before_boot(&simctl, &udid).await;
                     // Wait for the device to finish booting, not just to accept
                     // the boot. `simctl boot` returns while CoreSimulator is
                     // still bringing the render surfaces up, and a device in
@@ -3010,16 +3007,16 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     // statement that is not yet true, and everything the next
                     // command does with the device fails in ways that do not
                     // name this as the cause.
-                    simctl
-                        .boot_and_wait(&udid, std::time::Duration::from_secs(120))
-                        .await?;
+                    // Recorded wherever the shell stands: who booted a
+                    // device is a fact about the machine.
+                    boot_record::boot_and_record(
+                        &simctl,
+                        &udid,
+                        std::time::Duration::from_secs(120),
+                    )
+                    .await
+                    .map_err(CliError::Other)?;
                     println!("booted: {udid}");
-                    // Not gated on standing in a workspace. It was, and
-                    // "no `.smix` above the working directory" meant no
-                    // record of who booted this device — a fact about the
-                    // machine, withheld because of where somebody's shell
-                    // happened to be.
-                    boot_record::record_simulator_boot(&udid, claim);
                     boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
                     settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
                 }
@@ -3385,11 +3382,13 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
                             ))
                         })?;
-                        let claim = boot_record::claim_before_boot(&simctl, &udid).await;
-                        simctl
-                            .boot_and_wait(&udid, std::time::Duration::from_secs(120))
-                            .await?;
-                        boot_record::record_simulator_boot(&udid, claim);
+                        let claim = boot_record::boot_and_record(
+                            &simctl,
+                            &udid,
+                            std::time::Duration::from_secs(120),
+                        )
+                        .await
+                        .map_err(CliError::Other)?;
                         if claim == BootClaim::ClaimAsOurs {
                             settings_cmd::defaults::apply_at_boot(&simctl, &udid, &udid).await?;
                         }

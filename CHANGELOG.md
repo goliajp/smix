@@ -191,6 +191,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim locale` sets the locale of a simulator that is shut down.**
+  It wrote through `simctl spawn defaults`, which a shut-down simulator
+  refuses, so the command failed and the simulator kept the host's
+  language. A shut-down simulator now has `AppleLanguages` and
+  `AppleLocale` written into its global preferences file, and starts with
+  them; the command says which of the two happened.
+
+- **A simulator whose first boot outlasts `smix sim boot`'s wait can be
+  shut down with smix.** A new simulator migrates its data on first boot
+  and ran past the two minutes the boot waits; the command failed before
+  writing who booted the device, and `smix sim shutdown` then refused it
+  as someone else's. The boot is now recorded whenever the simulator is
+  coming up, and the error says to run `smix sim boot` again to wait or
+  `smix sim shutdown` to stop it. The same holds for `runner up` and
+  `capsule up`, which boot a simulator the same way.
+
 - **An app put back on a simulator no longer starts with the last one's
   preferences.** The simulator's cfprefsd kept an app's defaults domain
   after `simctl uninstall`, and the next install of the same bundle wrote
