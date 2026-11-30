@@ -24,7 +24,10 @@ pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::C
         println!("locale already: {lang}");
         return Ok(());
     }
-    simctl.set_locale(&udid, lang).await?;
+    if simctl.set_locale(&udid, lang).await? == smix_simctl::LocaleWritten::OnDisk {
+        println!("locale: written {lang}; {udid} is shut down and starts with it");
+        return Ok(());
+    }
     if reboot {
         println!("locale: written {lang} — rebooting sim to apply");
         simctl.shutdown(&udid).await?;
