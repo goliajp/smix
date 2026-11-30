@@ -32,6 +32,43 @@ pub(crate) fn record_simulator_boot(udid: &str, claim: BootClaim) {
     }
 }
 
+/// Boot a simulator, wait for it to finish, and record who turned it on.
+///
+/// A wait that runs out still records the boot when the device is coming
+/// up: this command started it either way, and without the row `smix sim
+/// shutdown` refuses a device smix turned on. A simulator's first boot
+/// migrates its data and ran past the two minutes given here, which left a
+/// running simulator nobody could stop through smix.
+pub(crate) async fn boot_and_record(
+    simctl: &smix_simctl::SimctlClient,
+    udid: &str,
+    wait: std::time::Duration,
+) -> Result<BootClaim, String> {
+    let claim = claim_before_boot(simctl, udid).await;
+    match simctl.boot_and_wait(udid, wait).await {
+        Ok(()) => {
+            record_simulator_boot(udid, claim);
+            Ok(claim)
+        }
+        Err(e) if coming_up(simctl, udid).await => {
+            record_simulator_boot(udid, claim);
+            Err(format!(
+                "{e}: {udid} is still starting, recorded as booted by this command; \
+                 `smix sim boot {udid}` again waits for it, `smix sim shutdown {udid}` stops it"
+            ))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+async fn coming_up(simctl: &smix_simctl::SimctlClient, udid: &str) -> bool {
+    simctl.list_devices().await.is_ok_and(|ds| {
+        ds.iter().any(|d| {
+            d.udid.eq_ignore_ascii_case(udid) && matches!(d.state.as_str(), "Booting" | "Booted")
+        })
+    })
+}
+
 /// Registry-driven locale enforcement. When the device's registry entry
 /// has a `locale`, make the simulator's first AppleLanguages entry match;
 /// if it does not, write the preference and reboot once. This covers a

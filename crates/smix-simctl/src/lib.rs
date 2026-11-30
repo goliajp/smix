@@ -16,7 +16,9 @@
 #![doc(html_root_url = "https://docs.smix.dev/smix-simctl")]
 
 mod app_data;
+mod locale;
 pub use app_data::sandbox_paths;
+pub use locale::LocaleWritten;
 mod defaults;
 use defaults::did_not_start;
 pub use defaults::{
@@ -1493,37 +1495,6 @@ impl SimctlClient {
         Err(did_not_start_err.expect("DEFAULTS_PROGRAMS is not empty"))
     }
 
-    /// Read the sim's current BCP-47 locale (first entry of
-    /// `NSGlobalDomain AppleLanguages`). Returns `Ok(None)` when the
-    /// preference is unset (defaults read exits non-zero) or unparseable.
-    /// Wire format: `simctl spawn <udid> defaults read -g AppleLanguages`
-    /// stdout looks like `"(\n    \"en-US\"\n)\n"`; we extract the first
-    /// quoted token.
-    pub async fn current_locale(&self, udid: &str) -> Result<Option<String>, DeviceControlError> {
-        let out = match self
-            .spawn_defaults(udid, &["read", "-g", "AppleLanguages"])
-            .await
-        {
-            Ok(s) => s,
-            // An unset key is a legitimate "no opinion" state, not an
-            // error — when `defaults` says so, and only then.
-            Err(DeviceControlError::NonZeroExit { ref stderr, .. })
-                if defaults_key_is_absent(stderr) =>
-            {
-                return Ok(None);
-            }
-            Err(e) => return Err(e),
-        };
-        // First quoted substring.
-        if let Some(start) = out.find('"') {
-            let rest = &out[start + 1..];
-            if let Some(end) = rest.find('"') {
-                return Ok(Some(rest[..end].to_string()));
-            }
-        }
-        Ok(None)
-    }
-
     /// The value of `com.apple.keyboard.preferences`
     /// `AutomaticMinimizationEnabled` on this simulator.
     ///
@@ -1586,21 +1557,6 @@ impl SimctlClient {
             }
             Err(e) => Err(e),
         }
-    }
-
-    /// Write `AppleLanguages` (array) + `AppleLocale` (scalar) to the
-    /// sim's NSGlobalDomain so SpringBoard + apps re-localize on next
-    /// launch. AppleLocale is BCP-47 with hyphen replaced by underscore
-    /// (`en_US`); AppleLanguages is the BCP-47 tag verbatim.
-    /// **The caller must shutdown + reboot the sim for the change to
-    /// take effect** — running apps cache the locale at process start.
-    pub async fn set_locale(&self, udid: &str, locale: &str) -> Result<(), DeviceControlError> {
-        self.spawn_defaults(udid, &["write", "-g", "AppleLanguages", "-array", locale])
-            .await?;
-        let locale_underscore = locale.replace('-', "_");
-        self.spawn_defaults(udid, &["write", "-g", "AppleLocale", &locale_underscore])
-            .await?;
-        Ok(())
     }
 
     /// `xcrun simctl erase <udid>` — wipe device contents.

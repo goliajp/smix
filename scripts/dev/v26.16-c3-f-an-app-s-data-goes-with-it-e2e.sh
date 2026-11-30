@@ -30,12 +30,15 @@ APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 PKG=dev.smix.fixture
 ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
 KEY=smix.e2e.round
+# `ios` or `android` runs one half; unset runs both
+ONLY="${SMIX_C3F_ONLY:-}"
 WORK="$(mktemp -d)"
 WORK_OUT="$WORK/out"
 
 log()  { printf '[c3-f] %s\n' "$*" >&2; }
 fail() { printf '[c3-f] FAIL: %s\n' "$*" >&2; exit 1; }
 cannot_judge() { printf '[c3-f] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
+case "$ONLY" in ""|ios|android) : ;; *) cannot_judge "SMIX_C3F_ONLY is ios or android, not $ONLY" ;; esac
 
 UDID="" WE_BOOTED_SIM=0 SERIAL="" WE_BOOTED_EMU=0
 cleanup() {
@@ -64,6 +67,7 @@ read_key() {
 }
 running() { xcrun simctl spawn "$UDID" launchctl list | grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$BUNDLE\["; }
 
+if [ "$ONLY" != ios ]; then
 # 3. on an emulator, clear-data is pm clear and keeps the app
 if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_EMU=1
@@ -87,6 +91,9 @@ log "3: clear-data emptied the emulator app's data and left it installed"
 SERIAL=""
 if [ "$WE_BOOTED_EMU" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; WE_BOOTED_EMU=0; fi
 
+fi
+
+if [ "$ONLY" != android ]; then
 UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1)" || cannot_judge "no simulator $E2E_IOS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_SIM=1
@@ -123,4 +130,5 @@ xcrun simctl get_app_container "$UDID" "$BUNDLE" app >/dev/null 2>&1 || fail "2:
 if running; then fail "2: the fixture is still running"; fi
 log "2: clear-data emptied a running app's defaults and files, and left it installed"
 
+fi
 log "PASS"
