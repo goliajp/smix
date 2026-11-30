@@ -15,6 +15,8 @@ const PHONE: &str = "R0000000001";
 #[derive(Default)]
 struct Fake {
     sims: Vec<&'static str>,
+    /// simctl gives no answer
+    simctl_silent: bool,
     adb: Vec<&'static str>,
     live: Vec<(&'static str, &'static str)>,
     asked_sims: AtomicU32,
@@ -25,6 +27,12 @@ struct Fake {
 impl Sources for &Fake {
     fn simulators(&self) -> Result<Vec<SimctlDevice>, DeviceControlError> {
         self.asked_sims.fetch_add(1, Relaxed);
+        if self.simctl_silent {
+            return Err(DeviceControlError::Spawn(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "xcrun simctl list devices -j gave no answer within 10s",
+            )));
+        }
         Ok(self
             .sims
             .iter()
@@ -411,4 +419,24 @@ fn a_scope_is_matched_without_adb_unless_a_target_is_an_emulator_serial() {
     let emu = h.scope_names(["emulator-5556"]);
     assert!(emu.of("pixel").contains("emulator-5556"));
     assert_eq!(fake.asked_live.load(Relaxed), 1);
+}
+
+#[test]
+fn a_udid_simctl_could_not_be_asked_about_is_refused_for_that_reason() {
+    let fake = Fake {
+        sims: vec![SIM_UNREGISTERED],
+        simctl_silent: true,
+        ..Default::default()
+    };
+    let h = Host::with(registry(), None, &fake);
+    let err = h.address(SIM_UNREGISTERED).unwrap_err();
+    assert!(
+        matches!(&err, TargetError::SimctlUnanswered { .. }),
+        "{err}"
+    );
+    let said = err.to_string();
+    assert!(said.contains("simctl did not answer"), "{said}");
+    assert!(!said.contains("smix sim register"), "{said}");
+    // a registered one needs no answer from simctl
+    assert!(h.address(SIM).is_ok());
 }

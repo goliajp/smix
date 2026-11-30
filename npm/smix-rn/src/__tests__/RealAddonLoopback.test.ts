@@ -27,11 +27,14 @@ async function startFakeWire(): Promise<Wire> {
     req.on('data', (c) => (body += c))
     req.on('end', () => {
       const parsed = body ? JSON.parse(body) : {}
-      seen[req.url ?? ''] = parsed
+      // by path: a look asks `/tree?hollow=…`, and the real runner
+      // routes on the path whatever the query says
+      const path = (req.url ?? '').split('?')[0] ?? ''
+      seen[path] = parsed
       const reply =
-        req.url === '/tree'
+        path === '/tree'
           ? A11Y_ROOT
-          : req.url === '/session/open'
+          : path === '/session/open'
             ? '{"sessionId":"s-1"}'
             : '{"ok":true}'
       res.writeHead(200, { 'content-type': 'application/json' })

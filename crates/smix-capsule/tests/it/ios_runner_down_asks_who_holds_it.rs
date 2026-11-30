@@ -41,10 +41,11 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
     // read it once it is `sleep`: between fork and exec the child's
     // command line is still this test binary's, and a loaded machine
     // (measured on a 24-core runner) catches it there
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
     let identity = loop {
+        let look = deadline.look();
         let id = smix_lease::store::identify(child.id()).expect("identify the stranger");
-        if id.cmd.contains("sleep") || std::time::Instant::now() > deadline {
+        if id.cmd.contains("sleep") || deadline.passed_by(look) {
             break id;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
