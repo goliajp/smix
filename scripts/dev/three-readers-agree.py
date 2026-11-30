@@ -133,7 +133,12 @@ def main(suites):
             # subject, about something else entirely. Measured
             # 2026-08-30: the same suite alone, seconds later, 7/7.
             said = (r.stdout + r.stderr).strip().splitlines()
-            tail = "\n      ".join(ln[:160] for ln in said[-8:]) if said else "(it said nothing)"
+            # Gradle puts the cause under `* What went wrong:` and ends
+            # with advice about --stacktrace; the last eight lines were
+            # only the advice.
+            wrong = next((i for i, ln in enumerate(said) if ln.startswith("* What went wrong")), None)
+            shown = said[wrong:wrong + 16] if wrong is not None else said[-8:]
+            tail = "\n      ".join(ln[:160] for ln in shown) if said else "(it said nothing)"
             problems.append(
                 f"the {who} reader's suite did not pass — it is one of the "
                 f"three and cannot be excused. What it said:\n      {tail}"
