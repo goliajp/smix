@@ -68,10 +68,10 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
             r.id,
             r.class.name(),
             r.class.weight(),
-            r.owner
-                .as_deref()
-                .map(|o| format!(" — {o}"))
-                .unwrap_or_default()
+            r.owner.as_deref().map_or_else(
+                || " — no owner: booted without --owner or SMIX_OWNER".to_string(),
+                |o| format!(" — {o}")
+            )
         );
     }
     match room_for(&args.need, up, l.budget_gib, |c, r| decide(c, r, m, l)) {

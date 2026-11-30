@@ -20,6 +20,7 @@ use std::io;
 pub mod accessibility;
 mod binary;
 mod crash;
+pub mod device_state;
 mod launch;
 mod launcher;
 mod live;

@@ -117,7 +117,10 @@ fn render(rows: &[DeviceRow]) -> String {
         total += r.memory_bytes.unwrap_or(0);
         let name = r.name.as_deref().unwrap_or("—");
         let state = if r.running { "running" } else { "off" };
-        let owners = if r.owners.is_empty() {
+        let owners = if r.owners.is_empty() && r.booted_by_smix && r.running {
+            // say how to name one: "—" alone reads as smix not knowing
+            "owner — (booted without --owner or SMIX_OWNER)".to_string()
+        } else if r.owners.is_empty() {
             "owner —".to_string()
         } else {
             let mut names: Vec<&str> = r.owners.values().map(String::as_str).collect();
@@ -241,8 +244,20 @@ mod tests {
             running: true,
             ..Default::default()
         }];
-        assert!(render(&rows).contains("owner —"));
+        assert!(render(&rows).contains("owner —,"));
         assert!(render(&[]).contains("no device is running"));
+        // a boot of smix's own that named nobody says how to name one
+        let ours = [DeviceRow {
+            id: "emulator-5554".into(),
+            running: true,
+            booted_by_smix: true,
+            ..Default::default()
+        }];
+        assert!(
+            render(&ours).contains("owner — (booted without --owner or SMIX_OWNER)"),
+            "{}",
+            render(&ours)
+        );
     }
 
     #[test]

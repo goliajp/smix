@@ -18,6 +18,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `extendedWaitUntil` say "not before 3.5 s, docked by 5 s". There is still
   no step that just waits.
 
+- **`smix sim settings` sets an emulator's conditions.** network-speed and
+  network-delay (the emulator's own names, edge, umts, lte …, or
+  kbit/s and ms), airplane-mode, battery-level, charging, battery-saver,
+  dont-keep-activities, background-process-limit and auto-rotate, each
+  read back after the change like every other setting. The network and
+  the battery are the emulator's virtual hardware, so an app sees a slow
+  link or a draining battery as on a phone. `battery-saver=on` while the
+  device charges is refused with `add charging=off`: Android keeps
+  battery saver off on the charger. A simulator has none of these, and
+  says why for each.
+
+- **A device booted without an owner says so.** `smix status` and the
+  device budget's refusal show `booted without --owner or SMIX_OWNER`
+  instead of a bare `—` for a device smix booted, so whoever waits for
+  room learns what the booting command left out.
+
 - **`smix sim accessibility <device>`** reads, or changes and reads back, the
   accessibility settings apps on a simulator or emulator see: screen
   reader, switch control, reduce motion, reduce transparency, bold text,

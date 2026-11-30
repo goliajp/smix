@@ -470,6 +470,7 @@ a running simulator or emulator, read them back, and fail on a mismatch:
 smix sim settings qa-iphone                              # every setting, as read
 smix sim settings qa-iphone language=en region=US        # change, then read all back
 smix sim settings qa-pixel window-animation-scale=0 display-size=560 rtl=on
+smix sim settings qa-pixel network-speed=edge network-delay=umts charging=off battery-level=15 battery-saver=on
 smix sim settings qa-iphone language=ja --app com.example.app --relaunch
 smix sim settings qa-iphone --json                       # record the state with a result
 smix sim settings --list                                 # every setting, per platform
@@ -486,6 +487,17 @@ smix sim settings --default language=en region=US        # what every boot here 
   right-to-left). A setting a platform has no counterpart for is refused
   with why: a simulator has no Display Zoom, keeps the Mac's time zone, and
   has no device-wide right-to-left switch (use an RTL language).
+- **Conditions** (Android emulators): network-speed (the emulator's names
+  gsm, hscsd, gprs, edge, umts, hsdpa, lte, evdo, full, or
+  `download:upload` in whole kbit/s), network-delay (gsm, edge, umts, gprs,
+  none, or `least:most` in ms), airplane-mode, battery-level (0–100),
+  charging, battery-saver, dont-keep-activities, background-process-limit
+  (how many background processes the system keeps, or `default`), and
+  auto-rotate. The network and the battery are the emulator's virtual
+  hardware, so an app sees a slow link or an unplugged, draining battery
+  as on a phone. Android keeps battery saver off while the device charges,
+  so `battery-saver=on` needs `charging=off` with it. A simulator has
+  none of these: it uses the Mac's network and has no battery.
 - **Read back**: after a change every setting is read again; one that does
   not read as asked fails the command, naming it. On Android each change
   reaches running apps at once. On iOS an app reads its language and region
@@ -1259,7 +1271,9 @@ beside the device's ledger for each thing recorded — the boot, the runner, a
 recording, a forward — and goes when that thing does. The boot keeps the
 owner of whoever turned the device on: a later command that finds it up and
 brings its own runner owns the runner, not the device. No name given is
-recorded as none, shown as `owner —`, never guessed.
+recorded as none, never guessed: shown as `owner —`, and for a device smix
+booted, with `booted without --owner or SMIX_OWNER`, in `smix status` and in
+the device budget's refusal, so whoever is waiting knows what was missing.
 
 `smix status` lists every simulator and emulator running here and every
 device smix keeps a ledger for: its alias, owner, whether smix booted it,

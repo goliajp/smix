@@ -39,6 +39,15 @@ pub(crate) enum Key {
     Units,
     TimeZone,
     Rtl,
+    NetworkSpeed,
+    NetworkDelay,
+    AirplaneMode,
+    BatteryLevel,
+    Charging,
+    BatterySaver,
+    DontKeepActivities,
+    BackgroundProcessLimit,
+    AutoRotate,
 }
 
 /// A setting's value. `Default` is the platform's own: what the device
@@ -82,10 +91,11 @@ impl Value {
     }
 }
 
-const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+use super::tag::WEEKDAYS;
+pub(crate) use super::tag::{language, region, weekday_number, weekday_word};
 
 impl Key {
-    pub(crate) const ALL: [Key; 19] = [
+    pub(crate) const ALL: [Key; 28] = [
         Self::ScreenReader,
         Self::SwitchControl,
         Self::ReduceMotion,
@@ -105,6 +115,15 @@ impl Key {
         Self::Units,
         Self::TimeZone,
         Self::Rtl,
+        Self::NetworkSpeed,
+        Self::NetworkDelay,
+        Self::AirplaneMode,
+        Self::BatteryLevel,
+        Self::Charging,
+        Self::BatterySaver,
+        Self::DontKeepActivities,
+        Self::BackgroundProcessLimit,
+        Self::AutoRotate,
     ];
 
     /// The name on the command line, as `name=value`.
@@ -129,6 +148,15 @@ impl Key {
             Self::Units => "units",
             Self::TimeZone => "time-zone",
             Self::Rtl => "rtl",
+            Self::NetworkSpeed => "network-speed",
+            Self::NetworkDelay => "network-delay",
+            Self::AirplaneMode => "airplane-mode",
+            Self::BatteryLevel => "battery-level",
+            Self::Charging => "charging",
+            Self::BatterySaver => "battery-saver",
+            Self::DontKeepActivities => "dont-keep-activities",
+            Self::BackgroundProcessLimit => "background-process-limit",
+            Self::AutoRotate => "auto-rotate",
         }
     }
 
@@ -165,6 +193,7 @@ impl Key {
                 "Android keeps these in the locale's regional preferences, which only \
                  Settings can write without root",
             ),
+            (k, Ios) => super::device_keys::missing_on_ios(k),
             _ => None,
         }
     }
@@ -187,7 +216,12 @@ impl Key {
             | Self::ReduceTransparency
             | Self::BoldText
             | Self::IncreaseContrast
-            | Self::Rtl => match t.to_ascii_lowercase().as_str() {
+            | Self::Rtl
+            | Self::AirplaneMode
+            | Self::Charging
+            | Self::BatterySaver
+            | Self::DontKeepActivities
+            | Self::AutoRotate => match t.to_ascii_lowercase().as_str() {
                 "on" | "true" | "yes" => Ok(Value::Bool(true)),
                 "off" | "false" | "no" => Ok(Value::Bool(false)),
                 _ => Err(bad("on or off")),
@@ -233,42 +267,14 @@ impl Key {
             Self::TimeZone => (t.contains('/') && !t.contains(' '))
                 .then(|| Value::Text(t.into()))
                 .ok_or_else(|| bad("an IANA zone such as Asia/Tokyo")),
+            Self::NetworkSpeed
+            | Self::NetworkDelay
+            | Self::BatteryLevel
+            | Self::BackgroundProcessLimit => {
+                super::device_keys::parse(self, t).map_err(|what| bad(&what))
+            }
         }
     }
-}
-
-/// A language tag's language and script, its region left off: `ja-JP` is
-/// `ja`, `zh-Hans-CN` is `zh-Hans`.
-pub(crate) fn language(tag: &str) -> Option<Value> {
-    let parts: Vec<&str> = tag.split(['-', '_']).collect();
-    let first = parts
-        .first()
-        .filter(|p| (2..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphabetic()))?;
-    let script = parts.get(1).filter(|p| p.len() == 4);
-    Some(Value::Text(match script {
-        Some(s) => format!("{}-{s}", first.to_ascii_lowercase()),
-        None => first.to_ascii_lowercase(),
-    }))
-}
-
-/// A language tag's region, when it carries one: `ja-JP` → `JP`.
-pub(crate) fn region(tag: &str) -> Option<String> {
-    tag.split(['-', '_'])
-        .skip(1)
-        .find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()))
-        .map(str::to_ascii_uppercase)
-}
-
-/// The day `n` (1 Sunday … 7 Saturday) as a word, and back.
-pub(crate) fn weekday_word(n: u8) -> Option<&'static str> {
-    WEEKDAYS.get(usize::from(n).checked_sub(1)?).copied()
-}
-
-pub(crate) fn weekday_number(word: &str) -> Option<u8> {
-    WEEKDAYS
-        .iter()
-        .position(|d| *d == word)
-        .and_then(|i| u8::try_from(i + 1).ok())
 }
 
 #[cfg(test)]

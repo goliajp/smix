@@ -142,7 +142,9 @@ fn describe(r: &Running) -> String {
         "{} {} (owner {}, since {})",
         r.class.name(),
         r.id,
-        r.owner.as_deref().unwrap_or("—"),
+        r.owner
+            .as_deref()
+            .unwrap_or("— (booted without --owner or SMIX_OWNER)"),
         r.since.as_deref().unwrap_or("unknown")
     )
 }
