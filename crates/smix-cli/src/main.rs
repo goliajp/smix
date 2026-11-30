@@ -66,6 +66,7 @@ mod push_cmd;
 mod runner_target;
 mod scope_lease;
 use runner_target::{project_key, runner_dial_port, runner_dial_target};
+mod app_data_cmd;
 mod sim_crashes;
 mod swipe_cmd;
 mod terminate_cmd;
@@ -1744,6 +1745,7 @@ enum SimAction {
         /// The app to remove.
         bundle_id: String,
     },
+    ClearData(app_data_cmd::ClearDataArgs),
     /// Let an Android device reach a service running on this machine.
     ///
     /// The app under test dials `127.0.0.1:<port>` on the device and
@@ -2280,6 +2282,7 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             SimAction::Screenshot { .. }
             | SimAction::KeychainReset { .. }
             | SimAction::Uninstall { .. }
+            | SimAction::ClearData(_)
             | SimAction::Install { .. }
             | SimAction::Reverse { .. }
             | SimAction::Wake { .. }
@@ -2323,6 +2326,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         SimAction::Terminate(_) => Some("terminate"),
         SimAction::Install { .. } => Some("install"),
         SimAction::Uninstall { .. } => Some("uninstall"),
+        SimAction::ClearData(_) => Some("clear_app_sandbox"),
         SimAction::Openurl { .. } => Some("open_url"),
         SimAction::Screenshot { .. } => Some("screenshot"),
         SimAction::KeychainReset { .. } => Some("keychain_reset"),
@@ -3149,18 +3153,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     }
                 }
                 SimAction::Uninstall { device, bundle_id } => {
-                    let udid = resolve_device(&device)?;
-                    let bundle = bundle_id.clone();
-                    // The `_ =>` arm this replaces sent a registered
-                    // iPhone to `simctl`, which lists no phones.
-                    let control = device_control_for(device_kind_of(&device), &udid);
-                    with_device_lease(control.as_ref(), &udid, |leased| async move {
-                        leased.uninstall(&bundle).await?;
-                        Ok(((), leased))
-                    })
-                    .await?;
-                    println!("uninstalled: {bundle_id} on {udid}");
+                    app_data_cmd::uninstall(&device, &bundle_id).await?
                 }
+                SimAction::ClearData(args) => app_data_cmd::clear(args).await?,
                 SimAction::Reverse {
                     device,
                     port,
@@ -4662,6 +4657,7 @@ fn is_destructive(action: &SimAction) -> bool {
         // takes the simulator's wallpaper and clock face
         | SimAction::Repair { .. }
         | SimAction::Uninstall { .. }
+        | SimAction::ClearData(_)
         | SimAction::KeychainReset { .. }
         | SimAction::Exec { .. } => true,
 
@@ -6441,6 +6437,13 @@ mod tests {
                 },
             ),
             (
+                "clear-data",
+                SimAction::ClearData(app_data_cmd::ClearDataArgs {
+                    device: d(),
+                    bundle_id: d(),
+                }),
+            ),
+            (
                 "openurl",
                 SimAction::Openurl {
                     device: d(),
@@ -6714,7 +6717,7 @@ mod tests {
         // Exact, so that a verb quietly dropping out of the table's
         // answer shows up here rather than in a consumer's refusal.
         assert_eq!(
-            reconciled, 13,
+            reconciled, 14,
             "the number of verbs answered by the platform table changed"
         );
     }
@@ -7228,6 +7231,7 @@ mod tests {
             vec!["smix", "sim", "terminate", "02", "com.example.app"],
             vec!["smix", "sim", "install", "02", "/tmp/App.app"],
             vec!["smix", "sim", "uninstall", "02", "com.example.app"],
+            vec!["smix", "sim", "clear-data", "02", "com.example.app"],
             vec!["smix", "sim", "openurl", "02", "https://example.com"],
             vec!["smix", "sim", "appearance", "02", "dark"],
             vec!["smix", "sim", "navigation", "emulator-5554"],

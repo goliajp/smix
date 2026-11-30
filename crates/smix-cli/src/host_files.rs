@@ -135,6 +135,7 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         | SimAction::Launch { .. }
         | SimAction::Terminate { .. }
         | SimAction::Uninstall { .. }
+        | SimAction::ClearData(_)
         | SimAction::Reverse { .. }
         | SimAction::Wake { .. }
         | SimAction::StayAwake { .. }

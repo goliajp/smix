@@ -24,6 +24,7 @@ pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
         | SimAction::Terminate(crate::terminate_cmd::TerminateArgs { device, .. })
         | SimAction::Install { device, .. }
         | SimAction::Uninstall { device, .. }
+        | SimAction::ClearData(crate::app_data_cmd::ClearDataArgs { device, .. })
         | SimAction::Reverse { device, .. }
         | SimAction::Wake { device }
         | SimAction::StayAwake { device, .. }
