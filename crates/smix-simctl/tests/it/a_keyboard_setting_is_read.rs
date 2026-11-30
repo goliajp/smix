@@ -62,6 +62,11 @@ fn only_defaults_own_words_mean_the_key_is_unset() {
     assert!(defaults_key_is_absent(
         "Error: Domain 'com.example.nosuchdomain' not found.\n"
     ));
+    // iOS 26.2, verbatim from a CI runner on 2026-11-30: deleting a whole
+    // domain that is not there
+    assert!(defaults_key_is_absent(
+        "2026-11-30 17:39:10.589 defaults[22501:66221] \nDomain (jp.golia.smix.fixture) not found.\nDefaults have not been changed.\n"
+    ));
     assert!(!defaults_key_is_absent("Process spawn via launchd failed."));
     assert!(!defaults_key_is_absent(
         "Invalid device state: the domain was not found on a device that is not booted"

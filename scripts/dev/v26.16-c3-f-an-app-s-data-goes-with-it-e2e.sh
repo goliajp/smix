@@ -5,9 +5,10 @@
 #   1. simulator, uninstall: a defaults key the fixture's domain held is
 #      gone afterwards. simctl alone leaves it in the simulator's cfprefsd,
 #      and the next install of the bundle starts from it
-#   2. simulator, clear-data with the app running: the defaults key and a
-#      file in Documents are gone, the app is still installed and no
-#      longer running
+#   2. simulator, clear-data of an app that has no defaults domain passes
+#      (iOS 26 and 27 word that answer differently); then, with the app
+#      running, the defaults key and a file in Documents are gone, the app
+#      is still installed and no longer running
 #   3. emulator, clear-data: a shared_prefs file is gone and the app is
 #      still installed
 #
@@ -103,6 +104,10 @@ log "1: uninstall took the defaults domain with the app"
 
 # 2. clear-data empties the data of a running app and keeps the app
 with_deadline 120 "$SMIX" sim install "$UDID" "$APP" >/dev/null || fail "2: sim install"
+# an app that never wrote a preference has no domain, which is the state asked for
+[ "$(read_key)" = absent ] || cannot_judge "2: a fresh install already answers $KEY=$(read_key)"
+with_deadline 60 "$SMIX" sim clear-data "$UDID" "$BUNDLE" >"$WORK_OUT" 2>&1 \
+  || fail "2: sim clear-data of an app with no preferences: $(cat "$WORK_OUT")"
 DATA="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)"
 mkdir -p "$DATA/Documents"
 echo kept >"$DATA/Documents/smix-e2e.txt"

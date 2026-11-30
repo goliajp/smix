@@ -33,14 +33,15 @@ pub(crate) fn did_not_start(e: &DeviceControlError) -> bool {
 /// confident "no".
 ///
 /// Two generations of wording: up to iOS 26 `The domain/default pair of
-/// (D, K) does not exist`; from iOS 27 (and macOS 27) `Could not find key
-/// 'K' in domain 'D'.` or `Domain 'D' not found.`, for read and delete
-/// alike.
+/// (D, K) does not exist` for a key and `Domain (D) not found.` for a whole
+/// domain; from iOS 27 (and macOS 27) `Could not find key 'K' in domain
+/// 'D'.` or `Domain 'D' not found.`, for read and delete alike.
 #[must_use]
 pub fn defaults_key_is_absent(stderr: &str) -> bool {
     stderr.contains("does not exist")
         || (stderr.contains("Could not find key '") && stderr.contains("' in domain '"))
         || (stderr.contains("Domain '") && stderr.contains("' not found."))
+        || (stderr.contains("Domain (") && stderr.contains(") not found."))
 }
 
 /// `defaults read` of a boolean: `1` or `0` on a line of its own.
