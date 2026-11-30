@@ -44,6 +44,13 @@ pub fn parse(raw: &str) -> Result<Vec<SimctlDevice>, DeviceControlError> {
         .collect())
 }
 
+/// How long the device list may take. simctl answers through
+/// CoreSimulator, which is slow while a simulator boots: on a CI runner
+/// minutes after its first boot, the list took more than the 10 s a
+/// process table is given, and every command that asked found no
+/// simulators at all.
+const LIST_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// The device list read without an async runtime, for callers that resolve
 /// a device before they have one, with the host-tool time limit.
 ///
@@ -53,8 +60,9 @@ pub fn parse(raw: &str) -> Result<Vec<SimctlDevice>, DeviceControlError> {
 /// answer in time, [`DeviceControlError::Malformed`] for an answer that is
 /// not the device list.
 pub fn list_blocking() -> Result<Vec<SimctlDevice>, DeviceControlError> {
-    let out = smix_lease::query::query(
+    let out = smix_lease::query::query_within(
         std::process::Command::new("xcrun").args(["simctl", "list", "devices", "-j"]),
+        LIST_LIMIT,
     )?;
     if !out.status.success() {
         return Err(DeviceControlError::Malformed {

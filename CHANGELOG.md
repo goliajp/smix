@@ -184,6 +184,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A simulator UDID is no longer refused as an unregistered phone when
+  simctl is slow.** The device list now has 60 s instead of the 10 s a
+  process table gets: CoreSimulator answers slowly while a simulator
+  boots, and on a CI runner the list ran past 10 s, so every command
+  found no simulators and refused a fresh simulator as a phone nobody
+  had registered. When simctl gives no answer at all, the refusal now
+  says that simctl did not answer, rather than asking for a
+  registration.
+
 - **`longPressOn`, `doubleTapOn`, `inputText: { id, text }` and `drag` no
   longer wait 5 s before looking for an element.** Each takes a point, an
   `ocrText` or an anchor as well, and asked for one of those first, for

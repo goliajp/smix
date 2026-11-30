@@ -39,6 +39,20 @@ pub enum TargetError {
     /// An identifier no platform claims and nothing registered.
     #[error("{0}")]
     NotAddressable(NotAddressable),
+    /// A UDID nothing registered, while simctl could not be asked whether
+    /// it is a simulator: refused, since what it is is not known, but not
+    /// as a phone nobody registered.
+    #[error(
+        "{device} is not registered here, and whether it is a simulator could not be read: \
+         simctl did not answer ({why}). A simulator needs no registration, but smix does not \
+         address a device it cannot name as one; run the command again once simctl answers"
+    )]
+    SimctlUnanswered {
+        /// The UDID as given.
+        device: String,
+        /// What stopped simctl.
+        why: String,
+    },
     /// An emulator alias whose AVD is not running, or whose identity was
     /// never recorded.
     #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
@@ -83,8 +97,18 @@ impl<S: Sources> Host<S> {
             let sim = self.registered(&udid);
             let known = match sim {
                 Some(s) => class_of(s),
-                None if self.simctl_knows(&udid) => Known::UnregisteredVirtual,
-                None => Known::Unknown,
+                None => match self.simulators() {
+                    Ok(listed) if listed.iter().any(|r| r.udid.eq_ignore_ascii_case(&udid)) => {
+                        Known::UnregisteredVirtual
+                    }
+                    Ok(_) => Known::Unknown,
+                    Err(e) => {
+                        return Err(TargetError::SimctlUnanswered {
+                            device: udid,
+                            why: e.to_string(),
+                        });
+                    }
+                },
             };
             smix_lease::may_address(&udid, known)?;
             return Ok(Addressed {
