@@ -204,6 +204,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **An iOS control taller than the scroll view it is in takes a tap.** A
+  filter chip 44 points high in a horizontal scroll view 36 high was cut
+  to the scroll view when smix read the screen, and that cut frame went
+  with the touch; the runner, checking just before the touch, read the
+  chip's whole frame, took the difference for movement, and refused every
+  tap with "kept moving". On iOS the touch now carries the frame the
+  runner reads; it still lands on the part of the control that shows.
+  Android, whose runner reads the part that shows, is unchanged.
+
 - **`smix sim locale` sets the locale of a simulator that is shut down.**
   It wrote through `simctl spawn defaults`, which a shut-down simulator
   refuses, so the command failed and the simulator kept the host's

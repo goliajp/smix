@@ -548,7 +548,7 @@ impl IosDriver {
                     // the same rule as every re-reading below: a target that
                     // shows nowhere is not on screen yet, and its centre is
                     // not a place to touch.
-                    let Some(first) = aim_in(&tree, selector)? else {
+                    let Some(first) = aim_in(&tree, selector, RunnerFrame::Whole)? else {
                         if budget.spent_by(look) {
                             return Err(element_not_found(&tree, selector));
                         }
@@ -571,7 +571,7 @@ impl IosDriver {
                             || async {
                                 let t = self.perceived_with_retry(include).await?;
                                 *read_by.lock().expect("never poisoned") = t.source;
-                                settle_reading(&t.root, selector)
+                                settle_reading(&t.root, selector, RunnerFrame::Whole)
                             },
                             1.0,
                             settle::POLL,
@@ -1252,21 +1252,6 @@ pub struct HitElement {
     pub behind: bool,
 }
 
-/// The element a touch is aimed at, as the verdict compares it: by the
-/// part of it that shows where the reader says (Android), as the runner
-/// reads the element before the touch and in what it reached. An element
-/// out past the screen's edge has a whole frame wider than what shows, and
-/// comparing the one with the other read it as moved every time.
-pub(crate) fn hit_element(n: &A11yNode) -> HitElement {
-    let b = n.visible_bounds.unwrap_or(n.bounds);
-    HitElement {
-        identifier: n.identifier.clone().unwrap_or_default(),
-        label: n.label.clone().unwrap_or_default(),
-        frame: (b.x, b.y, b.w, b.h),
-        behind: false,
-    }
-}
-
 /// What a wait that never found its element says beyond the failure.
 ///
 /// Text that is on screen and in no accessibility tree is the app keeping
@@ -1888,7 +1873,7 @@ pub mod phases;
 mod point_settle;
 pub mod poll;
 mod system_ui;
-pub(crate) use aim::{aim_in, element_not_found, settle_reading};
+pub(crate) use aim::{RunnerFrame, aim_in, element_not_found, hit_element, settle_reading};
 pub use landing::{Aimed, ChainCoverage, landing_outcome, tap_landed_within, verdict_reader};
 pub use locate::locate;
 mod ios;
@@ -2058,29 +2043,6 @@ mod describe_meta_tests {
     /// as the tree root's identifier so host-side smoke can assert on
     /// it. The ledger recorded this field as having no honest source
     /// outside the runner, which was wrong.
-    /// The numbers of a consumer's docked button: a frame 178 wide at
-    /// x 980 on a 1080-wide screen, 100 of it showing.
-    #[test]
-    fn a_target_past_the_edge_is_sent_as_the_part_that_shows() {
-        let mut n = node_with_identifier(Some("btn_merlin_fab"));
-        n.bounds = smix_screen::Rect {
-            x: 980.0,
-            y: 1955.0,
-            w: 178.0,
-            h: 178.0,
-        };
-        n.visible_bounds = Some(smix_screen::Rect {
-            x: 980.0,
-            y: 1955.0,
-            w: 100.0,
-            h: 178.0,
-        });
-        assert_eq!(hit_element(&n).frame, (980.0, 1955.0, 100.0, 178.0));
-        // a reader that says nothing of what shows: the frame, as before
-        n.visible_bounds = None;
-        assert_eq!(hit_element(&n).frame, (980.0, 1955.0, 178.0, 178.0));
-    }
-
     #[test]
     fn describe_meta_front_app_reads_tree_root_identifier() {
         let tree = node_with_identifier(Some("com.apple.Preferences"));

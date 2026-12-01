@@ -113,7 +113,7 @@ pub(super) async fn resolve_aimed(
                 // its centre can be under the status bar, which takes it.
                 // Read by the same rule as every re-reading below: a target
                 // that shows nowhere is not on screen yet.
-                let Some(first) = crate::aim_in(&tree, selector)? else {
+                let Some(first) = crate::aim_in(&tree, selector, crate::RunnerFrame::Shown)? else {
                     if budget.spent_by(look) {
                         return Err(crate::element_not_found(&tree, selector));
                     }
@@ -140,7 +140,7 @@ pub(super) async fn resolve_aimed(
                         || async {
                             let t = driver.perceive(include).await?;
                             *read_by.lock().expect("never poisoned") = t.source;
-                            crate::settle_reading(&t.root, selector)
+                            crate::settle_reading(&t.root, selector, crate::RunnerFrame::Shown)
                         },
                         ppp,
                         crate::settle::POLL,

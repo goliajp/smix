@@ -6,7 +6,40 @@ use smix_screen::{A11yNode, WindowKind, screen_facts};
 use smix_selector::{Selector, describe_selector};
 use smix_selector_resolver::resolve_selector;
 
-use crate::{hit_element, settle};
+use crate::{HitElement, settle};
+
+/// Which frame of an element the runner on the other side of a touch
+/// reads, so the frame the host sends with the touch is comparable to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RunnerFrame {
+    /// The element's whole frame (iOS): the snapshot the runner reads
+    /// before the touch is not cut to scrolling containers; this side cuts
+    /// its own copy of the tree.
+    Whole,
+    /// The part of it that shows, where the tree says (Android): an element
+    /// out past the screen's edge is read by the runner as the part on it.
+    Shown,
+}
+
+/// The element a touch is aimed at, described by the frame the runner
+/// reads, before the touch and in what the touch reached.
+///
+/// Either frame sent to the other runner reads as moved every time. An
+/// Android control past the screen's edge has a whole frame wider than
+/// what shows. An iOS filter chip 44 high in a horizontal scroll view 36
+/// high was cut to 36 here and found 44 high by the runner.
+pub(crate) fn hit_element(n: &A11yNode, frame: RunnerFrame) -> HitElement {
+    let b = match frame {
+        RunnerFrame::Whole => n.bounds,
+        RunnerFrame::Shown => n.visible_bounds.unwrap_or(n.bounds),
+    };
+    HitElement {
+        identifier: n.identifier.clone().unwrap_or_default(),
+        label: n.label.clone().unwrap_or_default(),
+        frame: (b.x, b.y, b.w, b.h),
+        behind: false,
+    }
+}
 
 /// One reading of where `selector` is in `tree`: the point a touch reaches
 /// it at and the element, or `None` when it is not there.
@@ -22,12 +55,13 @@ use crate::{hit_element, settle};
 pub(crate) fn aim_in(
     tree: &A11yNode,
     selector: &Selector,
+    frame: RunnerFrame,
 ) -> Result<Option<settle::Aim>, ExpectationFailure> {
     let Some(node) = resolve_selector(tree, selector) else {
         return Ok(None);
     };
     match touch_point(tree, node) {
-        Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, Some(hit_element(node))))),
+        Ok(Touchable::At(nx, ny)) => Ok(Some((nx, ny, Some(hit_element(node, frame))))),
         Ok(Touchable::Covered(covers)) => Err(covered(tree, selector, &covers)),
         Err(_) => Ok(None),
     }
@@ -38,8 +72,9 @@ pub(crate) fn aim_in(
 pub(crate) fn settle_reading(
     tree: &A11yNode,
     selector: &Selector,
+    frame: RunnerFrame,
 ) -> Result<settle::Reading, ExpectationFailure> {
-    Ok(match aim_in(tree, selector)? {
+    Ok(match aim_in(tree, selector, frame)? {
         Some(aim) => settle::Reading::At(aim),
         None => settle::Reading::Gone(Box::new(element_not_found(tree, selector))),
     })
@@ -191,5 +226,68 @@ mod tests {
             .collect();
         assert!(named.contains(&"Sign in on Apple Watch"), "{named:?}");
         assert!(named.contains(&"Row 16"), "{named:?}");
+    }
+
+    /// A consumer's filter chip, measured on iOS 26: 44 high in a
+    /// horizontal scroll view 36 high, cut to the scroll view on this side.
+    fn chip_in_a_short_scroller() -> A11yNode {
+        let mut t: A11yNode = serde_json::from_value(serde_json::json!({
+            "rawType": "application", "elementTypeRaw": 2, "enabled": true, "selected": false,
+            "hasFocus": false, "visible": true,
+            "bounds": {"x": 0.0, "y": 0.0, "w": 402.0, "h": 874.0},
+            "children": [{
+                "rawType": "scrollView", "elementTypeRaw": 46, "enabled": true,
+                "selected": false, "hasFocus": false, "visible": true,
+                "bounds": {"x": 0.0, "y": 118.0, "w": 402.0, "h": 36.0},
+                "children": [{
+                    "rawType": "button", "elementTypeRaw": 9, "enabled": true,
+                    "selected": false, "hasFocus": false, "visible": true,
+                    "identifier": "chip-connection-offline", "label": "Offline",
+                    "bounds": {"x": 277.0, "y": 114.0, "w": 71.0, "h": 44.0}
+                }]
+            }]
+        }))
+        .expect("a screen");
+        smix_screen::clip_to_scrollers(&mut t);
+        t
+    }
+
+    #[test]
+    fn an_ios_target_is_sent_by_its_whole_frame_as_the_runner_reads_it() {
+        let t = chip_in_a_short_scroller();
+        let (_, ny, hit) = aim_in(&t, &text("Offline"), RunnerFrame::Whole)
+            .expect("no failure")
+            .expect("aimed");
+        assert_eq!(hit.expect("a node").frame, (277.0, 114.0, 71.0, 44.0));
+        // the touch still goes to the part that shows
+        assert!((ny - 136.0 / 874.0).abs() < 1e-9, "{ny}");
+    }
+
+    #[test]
+    fn an_android_target_is_sent_by_the_part_that_shows() {
+        // a consumer's docked button: 178 wide at x 980 on a 1080-wide screen
+        let mut n = chip_in_a_short_scroller().children[0].children[0].clone();
+        n.bounds = smix_screen::Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 178.0,
+            h: 178.0,
+        };
+        n.visible_bounds = Some(smix_screen::Rect {
+            x: 980.0,
+            y: 1955.0,
+            w: 100.0,
+            h: 178.0,
+        });
+        assert_eq!(
+            hit_element(&n, RunnerFrame::Shown).frame,
+            (980.0, 1955.0, 100.0, 178.0)
+        );
+        // a reader that says nothing of what shows: the frame
+        n.visible_bounds = None;
+        assert_eq!(
+            hit_element(&n, RunnerFrame::Shown).frame,
+            (980.0, 1955.0, 178.0, 178.0)
+        );
     }
 }
