@@ -12,11 +12,13 @@ use smix_migrate::Migrator;
 
 #[test]
 fn an_unimplemented_selector_key_is_reported() {
-    let yaml =
-        "appId: com.example.app\n---\n- assertVisible:\n    text: \"Submit\"\n    containsChild: { text: \"OK\" }\n";
+    let yaml = "appId: com.example.app\n---\n- assertVisible:\n    text: \"Submit\"\n    containsChild: { text: \"OK\" }\n";
     let (_out, report) = Migrator::default().migrate(yaml).expect("migrates");
     assert!(
-        report.unknown_selector_keys.iter().any(|k| k == "containsChild"),
+        report
+            .unknown_selector_keys
+            .iter()
+            .any(|k| k == "containsChild"),
         "migrate must name `containsChild`, which smix refuses: {:?}",
         report.unknown_selector_keys
     );
@@ -37,5 +39,9 @@ fn a_real_modifier_is_not_reported() {
 fn a_state_smix_takes_is_not_reported() {
     let yaml = "appId: com.example.app\n---\n- assertVisible:\n    id: \"tab-info\"\n    selected: true\n    enabled: true\n";
     let (_out, report) = Migrator::default().migrate(yaml).expect("migrates");
-    assert!(report.unknown_selector_keys.is_empty(), "{:?}", report.unknown_selector_keys);
+    assert!(
+        report.unknown_selector_keys.is_empty(),
+        "{:?}",
+        report.unknown_selector_keys
+    );
 }
