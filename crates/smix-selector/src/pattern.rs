@@ -55,7 +55,7 @@ impl Pattern {
     /// resulting `CompiledPattern` matches in `5-50 ns` per call — the
     /// regex compile gets fully amortized after just one re-use.
     ///
-    /// Use [`match_text`] for one-shot SDK convenience; use [`match_text_compiled`]
+    /// Use [`match_text`](crate::match_text) for one-shot SDK convenience; use [`match_text_compiled`](crate::match_text_compiled)
     /// inside any hot resolver loop after `Pattern::compile()` once.
     ///
     /// Returns `Err(regex::Error)` only for malformed regex patterns;
