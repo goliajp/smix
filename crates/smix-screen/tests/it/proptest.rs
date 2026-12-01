@@ -29,6 +29,7 @@ fn mk(bounds: Rect) -> A11yNode {
         bounds,
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children: vec![],

@@ -148,6 +148,14 @@ describe('Roundtrip with modifiers', () => {
     expect(reencoded).toBe(json)
   })
 
+  test('a state survives encode and decode, and false is kept', () => {
+    const original = Selector.id('tab-info').selected().checked(false).enabled()
+    const json = JSON.stringify(selectorToJsonValue(original))
+    expect(json).toBe('{"id":"tab-info","enabled":true,"selected":true,"checked":false}')
+    const reencoded = JSON.stringify(selectorToJsonValue(selectorFromJsonValue(JSON.parse(json))))
+    expect(reencoded).toBe(json)
+  })
+
   test('role with modifiers and name roundtrip', () => {
     const original = Selector.role('button', literal('Submit'))
       .below(Selector.text(literal('Email')))

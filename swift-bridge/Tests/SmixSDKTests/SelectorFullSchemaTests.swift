@@ -56,6 +56,18 @@ final class SelectorFullSchemaTests: XCTestCase {
         XCTAssertTrue(json.contains(#""nth":0"#), "got: \(json)")
     }
 
+    func testAStateSurvivesEncodeAndDecodeAndFalseIsKept() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let sel = SmixSDK.Selector.id("tab-info").selected().checked(false)
+        let data = try encoder.encode(sel)
+        XCTAssertEqual(
+            String(data: data, encoding: .utf8),
+            #"{"checked":false,"id":"tab-info","selected":true}"#
+        )
+        XCTAssertEqual(try JSONDecoder().decode(SmixSDK.Selector.self, from: data), sel)
+    }
+
     func testSelectorRoleWithNamePattern() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]

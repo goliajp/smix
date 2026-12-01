@@ -125,3 +125,25 @@ fn an_unknown_key_beside_a_selector_is_refused() {
         "the error must name the key: {err}"
     );
 }
+
+#[test]
+fn a_state_survives_on_tap_and_assert() {
+    let m = modifiers_of("- assertVisible:\n    id: \"tab-info\"\n    selected: true\n");
+    assert_eq!(m.selected, Some(true));
+    let m = modifiers_of("- tapOn:\n    text: \"Wi-Fi\"\n    checked: false\n    enabled: true\n");
+    assert_eq!(
+        (m.checked, m.enabled, m.selected),
+        (Some(false), Some(true), None)
+    );
+}
+
+#[test]
+fn a_state_that_is_not_true_or_false_is_refused() {
+    let yaml = "appId: com.example.app\n---\n- assertVisible:\n    id: \"tab-info\"\n    selected: \"yes\"\n";
+    let err = parse_flow_yaml(yaml).expect_err("a state must be a boolean");
+    let said = err.to_string();
+    assert!(
+        said.contains("selected") && said.contains("true or false"),
+        "{said}"
+    );
+}

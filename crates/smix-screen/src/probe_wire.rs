@@ -1,8 +1,6 @@
 //! The probe's semantics payload, read into the tree everything else uses.
 
-use crate::{
-    A11yNode, BULLET, Rect, Role, blank_node, carries_anything, modal_index, union_bounds,
-};
+use crate::{A11yNode, BULLET, Rect, Role, modal_index};
 
 /// Turn the probe's semantics payload into the tree everything downstream
 /// already speaks.
@@ -158,6 +156,11 @@ struct ProbeNodeWire {
     #[serde(default = "yes")]
     enabled: bool,
     #[serde(default)]
+    selected: bool,
+    /// Absent where the node cannot be checked, and from an older probe.
+    #[serde(default)]
+    checked: Option<bool>,
+    #[serde(default)]
     children: Vec<ProbeNodeWire>,
     /// On a window's root: whether that window takes every touch on the
     /// screen. Absent from a probe older than the field.
@@ -187,6 +190,8 @@ impl ProbeNodeWire {
             .clone()
             .or_else(|| self.editable_text.clone());
         n.enabled = self.enabled;
+        n.selected = self.selected;
+        n.checked = self.checked;
         n.has_focus = self.focused;
         n.visible = self.visible;
         if let Some(c) = &self.class_name {
@@ -223,5 +228,49 @@ impl ProbeNodeWire {
         }
         n.children = self.children.iter().map(ProbeNodeWire::to_a11y).collect();
         n
+    }
+}
+
+fn blank_node() -> A11yNode {
+    serde_json::from_str(
+        r#"{"rawType":"Other","bounds":{"x":0.0,"y":0.0,"w":0.0,"h":0.0},
+            "enabled":true,"selected":false,"hasFocus":false,"visible":true,
+            "children":[]}"#,
+    )
+    .expect("the blank node is well formed")
+}
+
+/// Whether a converted root names anything at all.
+fn carries_anything(n: &A11yNode) -> bool {
+    n.identifier.is_some()
+        || n.text.is_some()
+        || n.label.is_some()
+        || n.children.iter().any(carries_anything)
+}
+
+fn union_bounds(nodes: &[A11yNode]) -> Rect {
+    let mut x0 = f64::MAX;
+    let mut y0 = f64::MAX;
+    let mut x1 = f64::MIN;
+    let mut y1 = f64::MIN;
+    for n in nodes {
+        x0 = x0.min(n.bounds.x);
+        y0 = y0.min(n.bounds.y);
+        x1 = x1.max(n.bounds.x + n.bounds.w);
+        y1 = y1.max(n.bounds.y + n.bounds.h);
+    }
+    if nodes.is_empty() {
+        return Rect {
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+        };
+    }
+    Rect {
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
     }
 }

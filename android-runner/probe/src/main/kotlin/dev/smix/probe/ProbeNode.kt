@@ -69,6 +69,10 @@ data class ProbeNode(
     /// Whether a touch at the node stops there: `takes`, `through` or
     /// `maybe` (see [Touch]). Null where nobody read it.
     val touch: String? = null,
+    /// The selected one of its group (a tab, a segment).
+    val selected: Boolean = false,
+    /// On or off for a node that can be checked; null for one that cannot.
+    val checked: Boolean? = null,
 )
 
 data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
@@ -102,6 +106,8 @@ private fun ProbeNode.toJson(): String = buildString {
         .append(visibleBounds.right).append(',').append(visibleBounds.bottom).append(']')
     append(",\"focused\":").append(focused)
     append(",\"enabled\":").append(enabled)
+    append(",\"selected\":").append(selected)
+    if (checked != null) append(",\"checked\":").append(checked)
     append(",\"visible\":").append(visible)
     append(",\"actions\":")
         .append(actions.joinToString(prefix = "[", separator = ",", postfix = "]") { it.quoted() })

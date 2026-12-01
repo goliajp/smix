@@ -235,6 +235,9 @@ one that stops.
     text: "Continue"
     optional: true                       # skip if not visible (no error)
 - tapOn:
+    id: "tab-info"
+    selected: false                      # also enabled: / checked: — true or false
+- tapOn:
     point: "50%,80%"                     # fraction of the viewport, NOT pixels
                                          # `"0.5,0.8"` is the same point; `%` is optional
                                          # pixels are refused — a flow written in them

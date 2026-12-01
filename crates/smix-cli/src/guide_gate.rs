@@ -320,6 +320,7 @@ impl AppLike for MockApp {
                 },
                 enabled: true,
                 selected: false,
+                checked: None,
                 has_focus: false,
                 visible: true,
                 children,

@@ -39,6 +39,7 @@ fn mk(raw_type: &str, role: Option<Role>, children: Vec<A11yNode>) -> A11yNode {
         bounds: rect(),
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children,

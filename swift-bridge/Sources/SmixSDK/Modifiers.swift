@@ -51,6 +51,15 @@ public struct Modifiers: Sendable, Equatable, Codable {
     /// Pick the last match (`true`). Overridden by `nth` if both set.
     public var last: Bool?
 
+    // ---- state -------------------------------------------------------
+
+    /// The candidate takes input (`true`) or is disabled (`false`).
+    public var enabled: Bool?
+    /// The candidate is (or is not) the selected one of its group.
+    public var selected: Bool?
+    /// The candidate is (or is not) checked; what cannot be checked is not.
+    public var checked: Bool?
+
     public init(
         near: Selector? = nil,
         below: Selector? = nil,
@@ -61,7 +70,10 @@ public struct Modifiers: Sendable, Equatable, Codable {
         ancestor: Selector? = nil,
         nth: Int? = nil,
         first: Bool? = nil,
-        last: Bool? = nil
+        last: Bool? = nil,
+        enabled: Bool? = nil,
+        selected: Bool? = nil,
+        checked: Bool? = nil
     ) {
         self.near = near
         self.below = below
@@ -73,6 +85,9 @@ public struct Modifiers: Sendable, Equatable, Codable {
         self.nth = nth
         self.first = first
         self.last = last
+        self.enabled = enabled
+        self.selected = selected
+        self.checked = checked
     }
 
     /// Empty modifiers — no filtering or index pick applied.
@@ -81,8 +96,6 @@ public struct Modifiers: Sendable, Equatable, Codable {
     /// True when no modifier field is set — used by encoder to skip the
     /// shared modifier block entirely.
     public var isEmpty: Bool {
-        near == nil && below == nil && above == nil
-            && leftOf == nil && rightOf == nil && inside == nil
-            && ancestor == nil && nth == nil && first == nil && last == nil
+        self == Modifiers.empty
     }
 }

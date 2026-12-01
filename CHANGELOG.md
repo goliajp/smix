@@ -6,6 +6,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **Selectors take a state: `enabled`, `selected` and `checked`.** Each is
+  `true` or `false` and keeps only the matches in that state, on iOS and
+  Android alike: `assertVisible: { id: tab-info, selected: true }` asks
+  which tab is the selected one, `checked: false` that a switch is off. A
+  value that is not a boolean is refused when the flow is read. On iOS a
+  switch, checkbox or radio counts as checked when its value is 1. On
+  Android the runner now reports `checked` for nodes that can be checked,
+  and smix-probe reports `selected` and `checked` from the View and from
+  Compose semantics, where it used to say `selected: false` for every
+  node. Compose is read the way Compose announces it to TalkBack: a
+  `selectable` tab is selected, any other `selectable` is checked. The Kotlin, Swift and TypeScript SDKs carry the three fields and
+  `.enabled()`, `.selected()`, `.checked()` on a selector.
+
 - **`smix sim clear-data <device> <app>`** empties an app's data and leaves
   it installed: on a simulator its container's files and its preferences,
   with the app stopped first if it is running; on an emulator or an

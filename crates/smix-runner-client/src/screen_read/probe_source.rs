@@ -6,7 +6,7 @@
 
 /// The first release whose probe source is the one in this tree. A probe
 /// from this release or later answers exactly as this smix expects.
-pub(crate) const PROBE_SOURCE_SINCE: &str = "22.1.0";
+pub(crate) const PROBE_SOURCE_SINCE: &str = "26.16.0";
 
 /// sha256 of the probe source that [`PROBE_SOURCE_SINCE`] names, as
 /// `scripts/dev/probe-source-since-is-current.py` computes it. That script
@@ -14,7 +14,7 @@ pub(crate) const PROBE_SOURCE_SINCE: &str = "22.1.0";
 /// above has to move to the version the change ships in.
 #[expect(dead_code, reason = "read by the gate script, not by smix")]
 pub(crate) const PROBE_SOURCE_DIGEST: &str =
-    "b31d416b3f5e2e9832fa1b5a4a4059b1665d14e499fa75885643a2405120fb49";
+    "575e2b513b6c9f756411546d35e64a8eb963b9b792f6a9524f5789230d4a5974";
 
 /// What to say when the app's probe predates the probe source this smix
 /// reads, or `None`.
@@ -50,9 +50,10 @@ mod tests {
 
     #[test]
     fn a_probe_with_todays_source_says_nothing_whatever_its_number() {
-        assert_eq!(probe_version_note(Some(PROBE_SOURCE_SINCE), "26.6.0"), None);
-        assert_eq!(probe_version_note(Some("25.1.0"), "26.6.0"), None);
-        assert_eq!(probe_version_note(Some("26.6.0"), "26.6.0"), None);
+        // the release that started today's source, and ones after it
+        assert_eq!(probe_version_note(Some(PROBE_SOURCE_SINCE), "99.0.0"), None);
+        assert_eq!(probe_version_note(Some("99.0.0"), "99.0.0"), None);
+        assert_eq!(probe_version_note(Some("99.1.0"), "99.0.0"), None);
     }
 
     #[test]

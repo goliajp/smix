@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod device;
+mod modifiers;
+use modifiers::modifiers_from;
 mod environment;
 mod stays;
 mod video;
@@ -534,44 +536,6 @@ fn chosen_base<'a>(map: &serde_norway::Mapping) -> Option<&'a str> {
         .iter()
         .copied()
         .find(|k| map.contains_key(Value::String((*k).into())))
-}
-
-fn modifiers_from(map: &serde_norway::Mapping, field: &str) -> Result<Modifiers, ParseError> {
-    let anchor = |key: &str| -> Result<Option<Box<Selector>>, ParseError> {
-        match map.get(Value::String(key.into())) {
-            None => Ok(None),
-            Some(raw) => visible_to_selector(raw)
-                .map(|sel| Some(Box::new(sel)))
-                .map_err(|e| match e {
-                    ParseError::InvalidValue { field: f, reason } => ParseError::InvalidValue {
-                        field: format!("{field}.{key}.{f}"),
-                        reason,
-                    },
-                    other => other,
-                }),
-        }
-    };
-    let flag = |key: &str| map.get(Value::String(key.into())).and_then(Value::as_bool);
-    // `nth` is the guide's spelling; `index` is what the parser has
-    // always read, and flows were written against the code.
-    let nth = map
-        .get(Value::String("nth".into()))
-        .or_else(|| map.get(Value::String("index".into())))
-        .and_then(Value::as_u64)
-        .map(|n| n as usize);
-    Ok(Modifiers {
-        near: anchor("near")?,
-        below: anchor("below")?,
-        above: anchor("above")?,
-        left_of: anchor("leftOf")?,
-        right_of: anchor("rightOf")?,
-        inside: anchor("inside")?,
-        ancestor: anchor("ancestor")?,
-        nth,
-        first: flag("first"),
-        last: flag("last"),
-        and: Vec::new(),
-    })
 }
 
 fn reject_unknown_selector_keys(

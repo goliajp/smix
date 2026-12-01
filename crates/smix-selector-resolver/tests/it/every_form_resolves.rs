@@ -41,6 +41,7 @@ fn leaf(id: &str, label: &str, y: f64) -> A11yNode {
         },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: id == "focused-one",
         visible: true,
         children: vec![],

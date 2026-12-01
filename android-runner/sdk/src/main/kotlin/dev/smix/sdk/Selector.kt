@@ -74,6 +74,9 @@ sealed interface Selector {
     fun nth(index: Int): Selector = withModifiers { it.copy(nth = index) }
     fun first(): Selector = withModifiers { it.copy(first = true) }
     fun last(): Selector = withModifiers { it.copy(last = true) }
+    fun enabled(value: Boolean = true): Selector = withModifiers { it.copy(enabled = value) }
+    fun selected(value: Boolean = true): Selector = withModifiers { it.copy(selected = value) }
+    fun checked(value: Boolean = true): Selector = withModifiers { it.copy(checked = value) }
 
     private fun withModifiers(mutate: (Modifiers) -> Modifiers): Selector = when (this) {
         is Id -> Id(id, mutate(modifiers))
@@ -207,6 +210,9 @@ object SelectorSerializer : KSerializer<Selector> {
         m.nth?.let { map["nth"] = JsonPrimitive(it) }
         m.first?.let { map["first"] = JsonPrimitive(it) }
         m.last?.let { map["last"] = JsonPrimitive(it) }
+        m.enabled?.let { map["enabled"] = JsonPrimitive(it) }
+        m.selected?.let { map["selected"] = JsonPrimitive(it) }
+        m.checked?.let { map["checked"] = JsonPrimitive(it) }
     }
 
     private fun addIndex(map: MutableMap<String, JsonElement>, idx: IndexModifiers) {
@@ -226,6 +232,9 @@ object SelectorSerializer : KSerializer<Selector> {
         nth = obj["nth"]?.jsonPrimitive?.intOrNull,
         first = obj["first"]?.jsonPrimitive?.booleanOrNull,
         last = obj["last"]?.jsonPrimitive?.booleanOrNull,
+        enabled = obj["enabled"]?.jsonPrimitive?.booleanOrNull,
+        selected = obj["selected"]?.jsonPrimitive?.booleanOrNull,
+        checked = obj["checked"]?.jsonPrimitive?.booleanOrNull,
     )
 
     private fun decodeIndex(obj: JsonObject): IndexModifiers = IndexModifiers(

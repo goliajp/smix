@@ -42,6 +42,7 @@ fn login_tree() -> A11yNode {
         },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children: vec![A11yNode {
@@ -67,6 +68,7 @@ fn login_tree() -> A11yNode {
             },
             enabled: true,
             selected: false,
+            checked: None,
             has_focus: false,
             visible: true,
             children: vec![],

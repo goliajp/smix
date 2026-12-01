@@ -294,4 +294,27 @@ class TreeWireTest {
         assertFalse("only an application window", TreeWire.hollowById(3, 42, setOf(42)))
         assertFalse("no probe answer, nothing matched", TreeWire.hollowById(1, 42, emptySet()))
     }
+
+    // `checked` is said for a node that can be checked and left out of
+    // one that cannot, which the host reads as "cannot be checked".
+    @Test
+    fun nodeJsonCarriesCheckedOnlyWhenGiven() {
+        fun node(checked: Boolean?) = TreeWire.nodeJson(
+            rawType = "android.widget.Switch",
+            identifier = null,
+            label = null,
+            text = "Wi-Fi",
+            placeholder = null,
+            x = 0,
+            y = 0,
+            w = 100,
+            h = 40,
+            hasFocus = false,
+            children = JSONArray(),
+            checked = checked,
+        )
+        assertTrue(node(true).getBoolean("checked"))
+        assertFalse(node(false).getBoolean("checked"))
+        assertFalse(node(null).has("checked"))
+    }
 }

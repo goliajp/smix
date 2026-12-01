@@ -36,6 +36,7 @@ fn node(id: &str, x: f64, y: f64, w: f64, h: f64, children: Vec<A11yNode>) -> A1
         bounds: Rect { x, y, w, h },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children,

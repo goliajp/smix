@@ -47,7 +47,10 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-selector")]
 
+mod pattern;
 mod quotes;
+
+pub use pattern::{CompiledPattern, Pattern};
 
 use std::collections::BTreeMap;
 
@@ -173,97 +176,6 @@ pub fn role_from_name(name: &str) -> Option<Role> {
 /// role" message every surface owes its writer.
 pub const ROLE_NAMES: &str = "button, link, textField, secureTextField, searchField, switch, toggle, checkBox, radio, image, staticText (or heading), tab, tabBar, navigationBar, cell, alert, dialog, slider, progressBar, picker, menu, menuItem, scrollView, segmentedControl, table, collectionView, webView, keyboard";
 
-// -------------------- Pattern (string | regex wire form) -----------------
-
-/// String-or-regex pattern. Wire-compatible: plain JSON string ↔
-/// [`Pattern::Text`]; tagged object `{regex, flags}` ↔ [`Pattern::Regex`].
-///
-/// Matching is always case-insensitive: a regex missing the `/i` flag gets
-/// it injected automatically; plain text compares via
-/// `eq_ignore_ascii_case`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Pattern {
-    /// Plain literal string. An empty string never matches anything.
-    Text(String),
-    /// Compiled-on-call regex. `flags` defaults to "i" when absent to
-    /// satisfy maestro parity.
-    Regex {
-        /// Regex source string (PCRE-like syntax via the `regex` crate).
-        regex: String,
-        /// Flags string (currently only `"i"` is honored; defaulted to `"i"`).
-        #[serde(default = "default_regex_flags")]
-        flags: String,
-    },
-}
-
-fn default_regex_flags() -> String {
-    "i".to_string()
-}
-
-impl Pattern {
-    /// Construct a plain text pattern.
-    pub fn text<S: Into<String>>(s: S) -> Self {
-        Pattern::Text(s.into())
-    }
-
-    /// Construct a regex pattern. Auto-injects `i` flag if absent.
-    pub fn regex<P: Into<String>>(pattern: P) -> Self {
-        Pattern::Regex {
-            regex: pattern.into(),
-            flags: "i".to_string(),
-        }
-    }
-
-    /// Construct a regex pattern with explicit flags.
-    pub fn regex_with_flags<P: Into<String>, F: Into<String>>(pattern: P, flags: F) -> Self {
-        Pattern::Regex {
-            regex: pattern.into(),
-            flags: flags.into(),
-        }
-    }
-
-    /// Compile the wire-form pattern into a hot-path-ready [`CompiledPattern`].
-    /// One-time cost (~5-50 μs for regex compile, ~ns for text); the
-    /// resulting `CompiledPattern` matches in `5-50 ns` per call — the
-    /// regex compile gets fully amortized after just one re-use.
-    ///
-    /// Use [`match_text`] for one-shot SDK convenience; use [`match_text_compiled`]
-    /// inside any hot resolver loop after `Pattern::compile()` once.
-    ///
-    /// Returns `Err(regex::Error)` only for malformed regex patterns;
-    /// text patterns are infallible.
-    pub fn compile(&self) -> Result<CompiledPattern, regex::Error> {
-        match self {
-            Pattern::Text(s) => Ok(CompiledPattern::Text(quotes::fold(s).into_owned())),
-            Pattern::Regex { regex, flags: _ } => {
-                let regex = quotes::fold(regex);
-                let final_pattern = if regex.starts_with("(?i)") {
-                    regex.into_owned()
-                } else {
-                    format!("(?i){regex}")
-                };
-                regex::Regex::new(&final_pattern).map(CompiledPattern::Regex)
-            }
-        }
-    }
-}
-
-/// Compiled, hot-path-ready pattern. Caches the compiled `regex::Regex`
-/// so the DFA is built once and re-used across matches, rather than
-/// recompiled on every call.
-///
-/// Not serde-serializable (`regex::Regex` does not derive
-/// `Serialize`/`Deserialize`). Wire form is [`Pattern`]; resolver/SDK
-/// convert with `.compile()` once.
-#[derive(Clone, Debug)]
-pub enum CompiledPattern {
-    /// Plain literal string (case-insensitive ASCII equality).
-    Text(String),
-    /// Compiled regex (case-insensitive via auto-injected `(?i)` prefix).
-    Regex(regex::Regex),
-}
-
 // -------------------- Selector enum --------------------------------------
 
 /// Modifier set stackable on Text / Id / Label / Role base forms.
@@ -331,6 +243,17 @@ pub struct Modifiers {
     /// wire and the SDKs are unchanged by its arrival.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub and: Vec<Selector>,
+    /// The candidate takes input (`true`) or is disabled (`false`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// The candidate is (or is not) the selected one of its group: a
+    /// tab, a segment, a picked list row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+    /// The candidate is (or is not) checked: a switch, checkbox or radio
+    /// that is on. Anything that cannot be checked reads as not checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
 }
 
 impl Modifiers {
@@ -840,6 +763,15 @@ fn append_modifiers(m: &Modifiers, parts: &mut Vec<String>) {
     }
     if m.last == Some(true) {
         parts.push("last".into());
+    }
+    for (name, v) in [
+        ("enabled", m.enabled),
+        ("selected", m.selected),
+        ("checked", m.checked),
+    ] {
+        if let Some(v) = v {
+            parts.push(format!("{name}={v}"));
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 # 03 — Selectors
 
-> How to target an element on screen. smix supports 12 base selector forms + spatial / index modifiers. Pick by **specificity**: testid > role > text > spatial > coord.
+> How to target an element on screen. smix supports 12 base selector forms + spatial / index / state modifiers. Pick by **specificity**: testid > role > text > spatial > coord.
 
 ## Specificity order (use the first one that works for your case)
 
@@ -418,6 +418,42 @@ presses the row on the card rather than the one behind it with the same
 id. When every match is covered, the step fails `NOT_VISIBLE` rather than
 touching the cover. `smix tree` marks a covered element `(covered — a touch
 does not reach it)`.
+
+### State (enabled / selected / checked)
+
+Keep only the matches in a given state. Each takes `true` or `false`;
+anything else is refused when the flow is read.
+
+```yaml
+- assertVisible:
+    id: "tab-info"
+    selected: true      # the Info tab is the selected one
+
+- assertVisible:
+    text: "Wi-Fi"
+    checked: false      # the Wi-Fi switch is off
+
+- tapOn:
+    text: "Continue"
+    enabled: true       # the button that takes input, not the greyed copy
+```
+
+- `selected` — the selected one of its group: a tab, a segment, a picked
+  row.
+- `checked` — a switch, checkbox or radio that is on. An element that
+  cannot be checked reads as not checked, so `checked: false` also keeps
+  plain buttons and text.
+- `enabled` — `false` keeps only disabled elements.
+
+Where the state comes from: on iOS, `selected` and `enabled` are what
+XCUITest reports, and a switch, checkbox or radio counts as checked when
+its value is `1`. On Android, all three come from the accessibility node;
+in an app that carries smix-probe they come from the View (`isSelected`,
+`Checkable.isChecked`) or from Compose semantics, mapped the way Compose
+maps them for TalkBack: a `selectable` with `Role.Tab` is selected, any
+other `selectable` (a radio row) is checked, a `toggleable` is checked
+when on, and an indeterminate tri-state box is not checked. `smix tree --json` shows `selected` on every node and `checked`
+on the Android nodes that can be checked; an iOS switch shows its `value`.
 
 ### Combining modifiers
 

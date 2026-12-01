@@ -31,6 +31,7 @@ fn node(id: &str, y: f64) -> A11yNode {
         },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children: vec![],
