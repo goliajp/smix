@@ -230,6 +230,23 @@ impl AdbClient {
             })
     }
 
+    /// Lay the emulator for a turn counted in quarter turns from portrait
+    /// (0 portrait, 1 landscape-left, 2 upside down, 3 landscape-right), as
+    /// the runner counts: a screen that is landscape at rest starts a
+    /// quarter turn on, so its rotation is one less.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::lay_for_rotation`], or what stopped adb reading the size.
+    pub async fn lay_for_turn(&self, serial: &str, from_portrait: u8) -> Result<(), AdbError> {
+        let rotation = if self.natural_is_landscape(serial).await? {
+            (from_portrait + 3) % 4
+        } else {
+            from_portrait % 4
+        };
+        self.lay_for_rotation(serial, rotation).await
+    }
+
     /// Whether the emulator's screen is wider than tall at rest.
     ///
     /// # Errors

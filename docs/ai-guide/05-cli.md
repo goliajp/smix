@@ -299,12 +299,13 @@ smix sim allow-destructive <ALIAS|UDID>   # physical devices only; once, not per
 smix sim exec <ALIAS|UDID> <verb> [args...]
 ```
 
-`sim orientation` on an emulator also turns the device as a hand would:
-its gravity sensor reads the side asked for as down. An activity that
-follows the sensor (`sensorLandscape`, `fullSensor`) ignores the rotation
-a user locked, and used to stay where it was (`rotation_did_not_take`);
-it now turns to either landscape, and the runner's read-back agrees for
-every kind of activity.
+`sim orientation` and the flow step `setOrientation` on an emulator also
+turn the device as a hand would: its gravity sensor reads the side asked
+for as down. An activity that follows the sensor (`sensorLandscape`,
+`fullSensor`) ignores the rotation a user locked, and used to stay where
+it was (`rotation_did_not_take`); it now turns to either landscape, and
+the runner's read-back agrees for every kind of activity. A handset's own
+sensor reads how it is held, so on one only the runner's turn is made.
 
 `sim accessibility`, setting by setting:
 

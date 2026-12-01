@@ -90,23 +90,8 @@ pub enum AdmissionError {
     Ledger(#[from] store::LeaseError),
 }
 
-fn idle_clause(idle_secs: Option<u64>) -> String {
-    idle_secs.map_or_else(String::new, |s| {
-        format!(", ledger last written {} ago", smix_lease::beat::spoken(s))
-    })
-}
-
-/// The one holder that can be idle for hours while alive is an MCP
-/// server whose conversation moved on; say how that ends.
-fn mcp_clause(holder_cmd: &str) -> &'static str {
-    if holder_cmd.contains("smix-mcp") {
-        "\nAn smix-mcp session gives the device back after SMIX_MCP_IDLE_RELEASE (30m unless \
-         set) with no command; one that has not is an older server or set to keep it. Its \
-         conversation can call smix_release, or end that process."
-    } else {
-        ""
-    }
-}
+mod holder_words;
+use holder_words::{idle_clause, mcp_clause};
 
 /// A device this process holds the lease on.
 ///
@@ -417,6 +402,16 @@ impl<'a> Leased<'a> {
     /// Hold the screen on while charging, or stop.
     pub async fn set_stay_awake(&self, on: bool) -> Result<(), DeviceControlError> {
         self.inner.set_stay_awake(&self.device_id, on).await
+    }
+
+    /// Lay the device's motion sensor for `orientation` (an emulator).
+    pub async fn lay_for_orientation(
+        &self,
+        orientation: smix_driver::Orientation,
+    ) -> Result<(), DeviceControlError> {
+        self.inner
+            .lay_for_orientation(&self.device_id, orientation)
+            .await
     }
 }
 

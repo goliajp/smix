@@ -252,6 +252,14 @@ impl DeviceControl for UserStateGuard {
         self.inner.set_stay_awake(udid, on).await
     }
 
+    async fn lay_for_orientation(
+        &self,
+        udid: &str,
+        orientation: smix_driver::Orientation,
+    ) -> Result<(), DeviceControlError> {
+        self.inner.lay_for_orientation(udid, orientation).await
+    }
+
     async fn frontmost_app(&self, udid: &str) -> Result<Option<Frontmost>, DeviceControlError> {
         self.inner.frontmost_app(udid).await
     }

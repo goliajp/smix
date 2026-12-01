@@ -344,3 +344,21 @@ fn a_window_that_does_not_say_where_it_takes_touches_covers_nothing() {
     let p = at(touch_point(&tree, field_of(&tree)).expect("resolves"));
     assert!(close(p, (429.0 / 1080.0, 110.0 / 2400.0)), "{p:?}");
 }
+
+/// A chip at the end of a horizontal row that runs past the screen's right
+/// edge, cut by its scroll view: 80 wide at x 368 on a 402-wide screen, 34
+/// of it showing. It is reached at the middle of what shows, not refused
+/// for the middle of its whole frame being off the screen.
+#[test]
+fn a_chip_cut_by_its_row_is_reached_where_it_shows() {
+    let mut chip = node("button", r(368.0, 118.0, 80.0, 44.0), vec![]);
+    chip.identifier = Some("chip-dwell time".into());
+    chip.visible_bounds = Some(r(368.0, 122.0, 34.0, 36.0));
+    let tree = node("application", r(0.0, 0.0, 402.0, 874.0), vec![chip]);
+    let Touchable::At(nx, ny) = touch_point(&tree, &tree.children[0]).expect("on the screen")
+    else {
+        panic!("nothing is over it");
+    };
+    assert!((nx - 385.0 / 402.0).abs() < 1e-9, "{nx}");
+    assert!((ny - 140.0 / 874.0).abs() < 1e-9, "{ny}");
+}

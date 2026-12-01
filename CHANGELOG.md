@@ -204,6 +204,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A control at the end of a row that runs past the screen's edge takes a
+  tap.** A tab in a horizontal scroll view, of which only the left part
+  showed, was refused as "offscreen": smix judged whether it was on the
+  screen by the middle of its whole frame, which was past the edge, though
+  the middle of the part that shows was on it. It is now judged and
+  touched by the part its scrolling container shows, as the rest of the
+  aim already was.
+
+- **`setOrientation` in a flow turns an emulator's sensor-following
+  activities.** An activity declared `sensorLandscape` or `fullSensor`
+  follows the gravity sensor and ignores the rotation the runner sets, so
+  the step failed with `rotation_did_not_take` on it, while `smix sim
+  orientation` (which also lays the sensor) turned it. The flow step now
+  lays the emulator's gravity sensor for the side asked for before the
+  runner turns the display, as the command does. A handset is turned by
+  the runner alone. `DeviceControl::lay_for_orientation` is the new
+  device-level call that does it (and `Leased::lay_for_orientation`).
+
 - **An iOS control taller than the scroll view it is in takes a tap.** A
   filter chip 44 points high in a horizontal scroll view 36 high was cut
   to the scroll view when smix read the screen, and that cut frame went

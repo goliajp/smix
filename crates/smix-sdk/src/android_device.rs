@@ -36,16 +36,7 @@ const GEO_FIX_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 /// machine without letting a device that will never wake hold a run.
 const WAKE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Great-circle distance in metres. Used only to turn a leg into a
-/// duration, which is why the earth is a sphere here.
-fn haversine_metres(from: (f64, f64), to: (f64, f64)) -> f64 {
-    const EARTH_RADIUS_M: f64 = 6_371_000.0;
-    let (lat1, lat2) = (from.0.to_radians(), to.0.to_radians());
-    let d_lat = lat2 - lat1;
-    let d_lon = (to.1 - from.1).to_radians();
-    let a = (d_lat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (d_lon / 2.0).sin().powi(2);
-    2.0 * EARTH_RADIUS_M * a.sqrt().asin()
-}
+use crate::great_circle::haversine_metres;
 
 /// An `adb shell screenrecord` in flight.
 ///
@@ -163,6 +154,8 @@ impl AndroidDeviceControl {
 /// The subcommand is prefixed with `adb` so the message names the tool that
 /// actually ran. `DeviceControlError` is shared by both platforms, and a reader
 /// chasing an Android failure should not be pointed at Xcode.
+use crate::android_words::{activity_from_brief, shell_quoted};
+
 pub(crate) fn adb_to_simctl_err(e: AdbError, subcommand: &str) -> DeviceControlError {
     let subcommand = &format!("adb {subcommand}");
     match e {
@@ -698,6 +691,21 @@ impl DeviceControl for AndroidDeviceControl {
 
     /// `svc power stayon`, then read the setting back and hold it
     /// against what was asked for.
+    async fn lay_for_orientation(
+        &self,
+        serial: &str,
+        orientation: smix_driver::Orientation,
+    ) -> Result<(), DeviceControlError> {
+        let kind = android_kind(serial);
+        if kind != smix_simctl::registry::DeviceKind::Emulator {
+            return Err(refused_here("lay_for_orientation", kind));
+        }
+        self.client
+            .lay_for_turn(serial, orientation.quarter_turns())
+            .await
+            .map_err(|e| adb_to_simctl_err(e, "emu sensor set acceleration"))
+    }
+
     async fn set_stay_awake(&self, serial: &str, on: bool) -> Result<(), DeviceControlError> {
         self.client
             .set_stay_awake(serial, on)
@@ -823,8 +831,9 @@ mod tests {
             // walk over a set cannot notice something leaving the set.
             // The emulator's count did not move with `location_clear`:
             // stopping a walk is something this backend can do, so that
-            // cell says Works. A phone has no console to say it to.
-            let expected = if kind == DeviceKind::Emulator { 5 } else { 8 };
+            // cell says Works. A phone has no console to say it to, nor a
+            // sensor to lay (`lay_for_orientation`, 9 since 26.16).
+            let expected = if kind == DeviceKind::Emulator { 5 } else { 9 };
             assert_eq!(
                 checked, expected,
                 "{kind:?} refuses {expected} of these; this walk saw {checked}. Either a \
@@ -895,35 +904,6 @@ mod tests {
             .expect_err("zero speed would divide by zero and tick forever");
         assert!(err.to_string().contains("positive"), "{err}");
     }
-}
-
-/// `s` as one word for the device's `sh`: single-quoted, with any single
-/// quote inside closed, escaped and reopened.
-fn shell_quoted(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
-
-/// The activity `cmd package resolve-activity --brief` names for
-/// `bundle_id`, in the form `am start -n <pkg>/<this>` takes.
-fn activity_from_brief(text: &str, bundle_id: &str) -> Option<String> {
-    text.lines()
-        .rev()
-        .map(str::trim)
-        .find(|l| l.starts_with(&format!("{bundle_id}/")))
-        .and_then(|l| l.strip_prefix(bundle_id))
-        .map(|rest| rest.trim_start_matches('/').to_string())
-        // `.Main` is relative to the package; `com.x.ui.Main` is a
-        // class named in full, which an app whose namespace differs from
-        // its applicationId prints — a dot in front of that names a
-        // class that does not exist, and the app did not start.
-        .map(|a| {
-            if a.starts_with('.') || a.contains('.') {
-                a
-            } else {
-                format!(".{a}")
-            }
-        })
-        .filter(|a| a.len() > 1)
 }
 
 #[cfg(test)]

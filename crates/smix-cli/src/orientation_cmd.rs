@@ -87,25 +87,8 @@ async fn cmd_orientation(
 /// turn then reads back the same way for every kind of activity.
 async fn lay_emulator(args: &OrientationArgs) -> Result<(), String> {
     let serial = crate::resolve_android_serial(&args.device).map_err(|e| e.to_string())?;
-    let adb = smix_adb::AdbClient::new();
-    let natural_landscape = adb
-        .natural_is_landscape(&serial)
-        .await
-        .map_err(|e| e.to_string())?;
-    // counted from portrait, as the runner counts; a landscape-at-rest
-    // screen starts a quarter turn on
-    let from_portrait: u8 = match args.orientation {
-        Orientation::Portrait => 0,
-        Orientation::LandscapeLeft => 1,
-        Orientation::PortraitUpsideDown => 2,
-        Orientation::LandscapeRight => 3,
-    };
-    let rotation = if natural_landscape {
-        (from_portrait + 3) % 4
-    } else {
-        from_portrait
-    };
-    adb.lay_for_rotation(&serial, rotation)
+    smix_adb::AdbClient::new()
+        .lay_for_turn(&serial, args.orientation.quarter_turns())
         .await
         .map_err(|e| e.to_string())
 }

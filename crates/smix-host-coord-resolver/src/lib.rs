@@ -150,8 +150,12 @@ pub fn resolve_to_norm_point_in_box(
 /// coordinate `(nx, ny)` in `(0, 1)`.
 ///
 /// `tree.bounds` is treated as the app frame (origin top-left, +y down).
-/// The matched node's centroid in app coords is divided by app frame
-/// width/height to produce a value in `(0, 1)`.
+/// The centroid of the part of the matched node that shows (its
+/// `visible_bounds` where the tree has cut it to a scrolling container,
+/// else its frame) is divided by app frame width/height to produce a value
+/// in `(0, 1)`. A chip at the end of a row that runs past the screen's
+/// edge has the middle of its whole frame off the screen and the middle of
+/// what shows on it.
 ///
 /// Returns `Err(HostResolveError)` for any of: no match, matched node
 /// has empty frame, unknown app frame, computed centroid offscreen.
@@ -168,8 +172,9 @@ pub fn resolve_to_norm_coord(
     if node.bounds.w <= 0.0 || node.bounds.h <= 0.0 {
         return Err(HostResolveError::EmptyMatchedFrame);
     }
-    let cx = node.bounds.x + node.bounds.w / 2.0;
-    let cy = node.bounds.y + node.bounds.h / 2.0;
+    let shown = node.visible_bounds.unwrap_or(node.bounds);
+    let cx = shown.x + shown.w / 2.0;
+    let cy = shown.y + shown.h / 2.0;
     let nx = cx / app_frame.w;
     let ny = cy / app_frame.h;
     if nx <= 0.0 || nx >= 1.0 || ny <= 0.0 || ny >= 1.0 {

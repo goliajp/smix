@@ -63,12 +63,16 @@ pub fn touch_point<'a>(
     if b.w <= 0.0 || b.h <= 0.0 {
         return Err(HostResolveError::EmptyMatchedFrame);
     }
-    let (cx, cy) = (b.x + b.w / 2.0, b.y + b.h / 2.0);
+    // the middle of what its scrolling container shows: a chip at the end
+    // of a row that runs past the screen's edge has the middle of its whole
+    // frame off the screen
+    let cut = node.visible_bounds.unwrap_or(b);
+    let (cx, cy) = (cut.x + cut.w / 2.0, cut.y + cut.h / 2.0);
     let (nx, ny) = (cx / frame.w, cy / frame.h);
     if nx <= 0.0 || nx >= 1.0 || ny <= 0.0 || ny >= 1.0 {
         return Err(HostResolveError::CentroidOutOfFrame { nx, ny });
     }
-    let Some(shows) = intersect(node.visible_bounds.unwrap_or(b), frame) else {
+    let Some(shows) = intersect(cut, frame) else {
         return Err(HostResolveError::EmptyMatchedFrame);
     };
     let covers = covers_of(tree, node, shows);

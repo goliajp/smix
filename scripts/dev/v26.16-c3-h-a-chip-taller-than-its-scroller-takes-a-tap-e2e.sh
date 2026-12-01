@@ -10,6 +10,9 @@
 #      high, so the chip is cut by 4 points at the top and the bottom
 #   2. a tap by text on "Offline" goes in and is counted
 #   3. a tap by id on chip-offline goes in and is counted
+#   4. the row runs past the screen's right edge under a fade: a tap by id
+#      on `chip-dwell time`, whose frame's middle is off the screen and of
+#      which only the left part shows, goes in and is counted
 #
 # Exit: 0 judged and passed, 1 judged and failed, 2 could not judge.
 set -euo pipefail
@@ -95,4 +98,8 @@ passes by-id "$HEAD
 - tapOn: { id: chip-offline }
 - assertVisible: \"offline taps: 1\""
 log "3: a tap by id on chip-offline went in and was counted"
+passes cut-by-the-edge "$HEAD
+- tapOn: { id: chip-dwell time }
+- assertVisible: \"dwell taps: 1\""
+log "4: a tap by id on a chip cut by the screen's edge went in and was counted"
 log "C3-H-PASS (a chip taller than its scroll view takes a tap)"
