@@ -35,9 +35,11 @@ use std::path::Path;
 
 mod parse;
 use parse::*;
+mod recording;
 pub use parse::{
     CAPABILITY_PASTEBOARD, ScreenshotResult, parse_screenshot_result, pasteboard_text,
 };
+use recording::*;
 
 use async_trait::async_trait;
 use smix_simctl::{DeviceControlError, SimctlClient};
@@ -109,88 +111,6 @@ pub fn device_offers(json: &str, udid: &str, feature: &str) -> Result<bool, Devi
             .any(|c| c["featureIdentifier"].as_str() == Some(feature))
     });
     Ok(offered)
-}
-
-/// May a recording be started on this device? Asked before the child is
-/// spawned, because a spawned child that dies at once still looks like a
-/// started recording to whoever spawned it.
-fn recording_is_offered(list_devices_json: &str, udid: &str) -> Result<(), DeviceControlError> {
-    if device_offers(list_devices_json, udid, CAPABILITY_SCREEN_RECORDING)? {
-        return Ok(());
-    }
-    Err(DeviceControlError::non_zero_exit(
-        "start_recording",
-        -1,
-        format!(
-            "{udid} does not offer the Screen Recording capability \
-             ({CAPABILITY_SCREEN_RECORDING}), so devicectl would refuse to record it. \
-             Which devices offer it is theirs to say — `xcrun devicectl list devices \
-             --json-output -` lists each device's capabilities."
-        )
-        .as_str(),
-    ))
-}
-
-/// Is this the line `screen-record` prints once it is taking frames?
-///
-/// `start_recording` returns on this and not on the spawn. Measured
-/// 2026-09-19: the line comes 0.6 s after the spawn on a quiet machine and
-/// seconds later on a busy one, and a recording interrupted before it
-/// exits 3 having written nothing and said nothing — a three-second
-/// recording on a loaded machine was simply lost.
-fn says_recording_started(line: &str) -> bool {
-    line.trim() == "Recording started."
-}
-
-/// How long `screen-record` gets to say it has started. It connects to
-/// the device first; on a machine at load 50 that took a few seconds.
-const RECORDING_START_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Is this a path `screen-record` will take? It accepts `.mp4` and
-/// nothing else, and says so with a usage error after the fact — so the
-/// question is asked here, before a child exists to fail.
-fn recording_destination(path: &Path) -> Result<(), DeviceControlError> {
-    let is_mp4 = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
-    if is_mp4 {
-        return Ok(());
-    }
-    Err(DeviceControlError::non_zero_exit(
-        "start_recording",
-        -1,
-        format!(
-            "`devicectl device capture screen-record` writes .mp4 and nothing else; \
-             {} would be refused with a usage error",
-            path.display()
-        )
-        .as_str(),
-    ))
-}
-
-/// May a recording start? One at a time: a second `screen-record` on the
-/// same device would fight the first for the encoder.
-fn may_begin_recording(in_progress: bool) -> Result<(), DeviceControlError> {
-    if in_progress {
-        return Err(DeviceControlError::non_zero_exit(
-            "start_recording",
-            -1,
-            "a recording is already in progress (call stop_recording first)",
-        ));
-    }
-    Ok(())
-}
-
-/// The recording `stop_recording` is about to end, or the reason there is
-/// none.
-fn recording_to_end<T>(slot: Option<T>) -> Result<T, DeviceControlError> {
-    slot.ok_or_else(|| {
-        DeviceControlError::non_zero_exit(
-            "stop_recording",
-            -1,
-            "no recording in progress (call start_recording first)",
-        )
-    })
 }
 
 /// Say no, with the three things a refusal owes the reader.
@@ -908,6 +828,14 @@ impl DeviceControl for DevicectlClient {
         Err(refused("set_stay_awake"))
     }
 
+    async fn lay_for_orientation(
+        &self,
+        _udid: &str,
+        _orientation: smix_driver::Orientation,
+    ) -> Result<(), DeviceControlError> {
+        Err(refused("lay_for_orientation"))
+    }
+
     async fn frontmost_app(&self, _udid: &str) -> Result<Option<Frontmost>, DeviceControlError> {
         Err(refused("frontmost_app"))
     }
@@ -1102,9 +1030,13 @@ mod tests {
         // move the count up without being a gap: no devicectl verb
         // changes a device's power state or names its frontmost app,
         // and its crash reports stay on the device.
+        //
+        // 17 since 26.16 added `lay_for_orientation`: an iPhone's motion
+        // sensor cannot be set from outside, and the runner's turn is the
+        // whole of a turn there, so this is not a gap either.
         assert_eq!(
-            checked, 16,
-            "the phone refuses 16 of these; this says {checked}"
+            checked, 17,
+            "the phone refuses 17 of these; this says {checked}"
         );
     }
 
@@ -1375,6 +1307,10 @@ mod parity_tests {
                 "reverse_port_remove" => err_of(c.reverse_port_remove(&udid, 8080).await),
                 "wake" => err_of(c.wake(&udid).await),
                 "set_stay_awake" => err_of(c.set_stay_awake(&udid, true).await),
+                "lay_for_orientation" => err_of(
+                    c.lay_for_orientation(&udid, smix_driver::Orientation::Portrait)
+                        .await,
+                ),
                 "frontmost_app" => err_of(c.frontmost_app(&udid).await.map(|_| ())),
                 "crash_reports" => err_of(c.crash_reports(&udid).await.map(|_| ())),
                 other => Some(format!("UNCHECKED: no case for {other}")),

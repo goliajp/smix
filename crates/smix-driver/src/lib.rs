@@ -33,32 +33,8 @@ use smix_selector_resolver::{
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
-/// Sim device orientation. Driver-level type; SDK exposes a 1:1
-/// `MaestroOrientation` mirror for maestro yaml literal alignment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Orientation {
-    /// Standard upright portrait.
-    Portrait,
-    /// Upside-down portrait (home indicator at top).
-    PortraitUpsideDown,
-    /// Landscape with home indicator to the right.
-    LandscapeLeft,
-    /// Landscape with home indicator to the left.
-    LandscapeRight,
-}
-
-impl Orientation {
-    /// Wire literal sent to swift handler (`XCUIDevice.shared.orientation`
-    /// switch mapping).
-    pub fn as_wire(self) -> &'static str {
-        match self {
-            Self::Portrait => "portrait",
-            Self::PortraitUpsideDown => "portraitUpsideDown",
-            Self::LandscapeLeft => "landscapeLeft",
-            Self::LandscapeRight => "landscapeRight",
-        }
-    }
-}
+mod orientation;
+pub use orientation::Orientation;
 
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.

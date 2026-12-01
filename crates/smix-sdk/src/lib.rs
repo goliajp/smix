@@ -52,6 +52,9 @@ pub use keyboard_note::keyboard_minimized_note;
 // DeviceControl trait + cross-platform Permission enum + iOS impl.
 // Two-trait architecture pair with smix-driver::Driver.
 pub mod device_control;
+mod failure_of_device;
+mod permission_name;
+pub use failure_of_device::simctl_to_failure;
 pub mod devicectl_device;
 pub mod ios_device;
 pub mod leased;
@@ -67,6 +70,8 @@ pub mod android_notifications;
 mod android_permission;
 pub mod android_push;
 mod android_refusal;
+mod android_words;
+mod great_circle;
 mod ios_permission;
 pub use android_device::{
     ANDROID_ANIMATION_SCALES, AndroidDeviceControl, android_serial_is_emulator,
@@ -2822,6 +2827,17 @@ impl App {
                 Err(e) => return Err(simctl_to_failure(e)),
             }
         }
+        // an emulator is laid as well, so an activity that follows the
+        // sensor rather than the user's rotation turns with the runner's turn
+        if let Some(serial) = self.udid.as_deref()
+            && self.device.platform() == smix_driver::Platform::Android
+            && smix_simctl::registry::is_emulator_serial(serial)
+        {
+            self.device
+                .lay_for_orientation(serial, orientation.to_driver())
+                .await
+                .map_err(simctl_to_failure)?;
+        }
         self.driving()?
             .set_orientation(orientation.to_driver())
             .await
@@ -3100,61 +3116,4 @@ impl App {
     pub async fn assert_text(&self, literal: &str) -> Result<(), ExpectationFailure> {
         self.assert_visible(&text(literal)).await
     }
-}
-
-/// Map a device-control failure into the AI-readable failure shape.
-/// Public because it IS the contract between the simctl layer's typed
-/// errors and what a flow author sees.
-pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
-    let (code, hint) = match &e {
-        DeviceControlError::AppNotInstalled { .. } => (
-            FailureCode::AppNotRunning,
-            Some(
-                "install the app first: `smix sim install <device> \
-                 /path/to/YourApp.app` — or fix the flow's `appId:`"
-                    .into(),
-            ),
-        ),
-        DeviceControlError::DeviceLocked { .. } => (
-            FailureCode::AppNotRunning,
-            Some(
-                "boot it with `smix sim boot <device> --unlock-pin <pin>` (or \
-                 SMIX_UNLOCK_PIN), or enter its PIN, and run again"
-                    .into(),
-            ),
-        ),
-        DeviceControlError::NoLauncher { .. } => (FailureCode::AppNotRunning, None),
-        DeviceControlError::Spawn(_) => (
-            FailureCode::DriverError,
-            Some("xcrun not found — install Xcode command-line tools".into()),
-        ),
-        DeviceControlError::NonZeroExit { .. } => (FailureCode::DriverError, None),
-        DeviceControlError::Malformed { .. } => (FailureCode::DriverError, None),
-        DeviceControlError::Timeout { ms, .. } => (
-            FailureCode::Timeout,
-            Some(format!("subprocess timeout after {ms}ms")),
-        ),
-        DeviceControlError::CaptureBackpressure { retry_after } => (
-            // Its own code, because "not now, try again shortly" and
-            // "something is broken" want opposite responses from a
-            // caller — and only one of them is a defect. The window
-            // stays in the hint for the person reading; nothing should
-            // have to parse it back out.
-            FailureCode::CaptureBackpressure,
-            Some(format!(
-                "screenshot pacer circuit open — SimRenderServer under load; retry after {}ms",
-                retry_after.as_millis()
-            )),
-        ),
-        // DeviceControlError is #[non_exhaustive]; a new variant
-        // arriving from a future patch falls through here as a generic
-        // driver error until we augment this map.
-        _ => (FailureCode::DriverError, None),
-    };
-    ExpectationFailure::new(FailureInit {
-        code: Some(code),
-        message: format!("{e}"),
-        hint,
-        ..Default::default()
-    })
 }

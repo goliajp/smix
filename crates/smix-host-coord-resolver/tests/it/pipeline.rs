@@ -96,6 +96,22 @@ fn centroid_at_edge_returns_centroid_out_of_frame() {
     }
 }
 
+/// A chip at the end of a horizontal row that runs past the screen's right
+/// edge: 80 wide at x 368 on a 402-wide screen, 34 of it showing. The
+/// middle of the whole frame (408) is off the screen; the middle of what
+/// shows (385) is on it, and that is where it is reached.
+#[test]
+fn a_node_cut_by_its_scroller_is_reached_at_the_middle_of_what_shows() {
+    let mut root = mk(None, rect(0.0, 0.0, 402.0, 874.0));
+    root.raw_type = "application".into();
+    let mut chip = mk(Some("Dwell Time"), rect(368.0, 118.0, 80.0, 44.0));
+    chip.visible_bounds = Some(rect(368.0, 122.0, 34.0, 36.0));
+    root.children.push(chip);
+    let (nx, ny) = resolve_to_norm_coord(&root, &text_sel("Dwell Time")).expect("on screen");
+    assert!((nx - 385.0 / 402.0).abs() < 1e-9, "{nx}");
+    assert!((ny - 140.0 / 874.0).abs() < 1e-9, "{ny}");
+}
+
 #[test]
 fn id_selector_resolves_correctly() {
     let mut root = mk(None, rect(0.0, 0.0, 390.0, 844.0));

@@ -3,7 +3,7 @@
 "scripts/dev/build-fixture-app.sh": "eb706d4b73cef1f59544eb6561bf4b03ecdc29771cce72a6bd8df11661b7f67f",
 "test-fixtures/demo-app/Arrive.swift": "4806e5acea14b7633c6ad52b30fb55a6be69f5f539211e3df32ddfd2305fb0a0",
 "test-fixtures/demo-app/Blink.swift": "6bf6acc36bb61ef657848c5c559c1f06a6166193261a0c7bfb0a3a1a7199872d",
-"test-fixtures/demo-app/Chips.swift": "2b508cb651b7cd946eceead182bf1d7a330232588ea2233a1edd0a16454b9a52",
+"test-fixtures/demo-app/Chips.swift": "ae9153701ec0549308c78ad068feb1eade4858bb5008d8dc6cd9ae60088f7e9b",
 "test-fixtures/demo-app/Dock.swift": "9237e5708aed07cd9737a043e54f5b0b4128cf28bc8df13efd8ab207ee092e9c",
 "test-fixtures/demo-app/KeyboardFocus.swift": "3cc54c2fd4c0e57e1b15fc52f520a4043dfa38bd8048686859c3d830969add5f",
 "test-fixtures/demo-app/Live.swift": "cf1f730dd8622f0d300c02c46cfc011e5bc5348228f91b5c52e7bca985ffbd19",
