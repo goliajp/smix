@@ -19,7 +19,8 @@ use smix_selector_resolver::resolve_selector;
 
 use super::describe_hit;
 use crate::{
-    ActOutcome, Aimed, AndroidDriver, HitElement, IosDriver, hit_element, landing_outcome,
+    ActOutcome, Aimed, AndroidDriver, HitElement, IosDriver, RunnerFrame, hit_element,
+    landing_outcome,
 };
 
 /// How far, in points, a frame may differ and still be where it was.
@@ -101,8 +102,8 @@ pub(crate) fn hint(aimed: &HitElement, since: &Since, over: Option<&str>) -> Opt
 }
 
 /// The element `selector` names in `tree`, if it is there.
-fn find(tree: &A11yNode, selector: &Selector) -> Option<HitElement> {
-    resolve_selector(tree, selector).map(hit_element)
+fn find(tree: &A11yNode, selector: &Selector, frame: RunnerFrame) -> Option<HitElement> {
+    resolve_selector(tree, selector).map(|n| hit_element(n, frame))
 }
 
 /// `failure` with its hint from a second reading; any other failure as it is.
@@ -136,7 +137,7 @@ impl IosDriver {
             Err(e) if e.code == FailureCode::TapMissed => {
                 let now = self.tree(None).await.ok();
                 Err(explained(e, target.as_ref(), landed, |aimed| match &now {
-                    Some(tree) => since(aimed, find(tree, selector)),
+                    Some(tree) => since(aimed, find(tree, selector, RunnerFrame::Whole)),
                     None => Since::Unread,
                 }))
             }
@@ -164,7 +165,7 @@ impl AndroidDriver {
                     .ok()
                     .filter(|p| crate::verdict_reader(p.source) == reader);
                 Err(explained(e, target.as_ref(), landed, |aimed| match &now {
-                    Some(p) => since(aimed, find(&p.root, selector)),
+                    Some(p) => since(aimed, find(&p.root, selector, RunnerFrame::Shown)),
                     None => Since::Unread,
                 }))
             }

@@ -105,6 +105,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v26.16-c3-e-a-emulator-conditions-are-set-and-read-back-e2e.sh",
     "v26.16-c3-f-an-app-s-data-goes-with-it-e2e.sh",
     "v26.16-c3-g-a-selector-takes-a-state-e2e.sh",
+    "v26.16-c3-h-a-chip-taller-than-its-scroller-takes-a-tap-e2e.sh",
     "v2.14-c2-android-clear-e2e.sh",
     "smoke-chain-e2e.sh",
     "v11.0-c5-runner-brings-the-app-back-e2e.sh",
