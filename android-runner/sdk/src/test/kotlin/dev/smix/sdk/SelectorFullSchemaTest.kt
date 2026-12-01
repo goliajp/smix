@@ -60,6 +60,16 @@ class SelectorFullSchemaTest {
     }
 
     @Test
+    fun aStateSurvivesEncodeAndDecodeAndFalseIsKept() {
+        val sel = Selector.Id("tab-info").selected().checked(false)
+        val out = json.encodeToString(SelectorSerializer, sel)
+        assertTrue(out, out.contains("\"selected\":true"))
+        assertTrue(out, out.contains("\"checked\":false"))
+        assertFalse(out, out.contains("\"enabled\""))
+        assertEquals(sel, json.decodeFromString(SelectorSerializer, out))
+    }
+
+    @Test
     fun selectorRoleWithNamePattern() {
         val sel = Selector.Role("button", name = Pattern.Literal("Submit"))
         val out = json.encodeToString(SelectorSerializer, sel)

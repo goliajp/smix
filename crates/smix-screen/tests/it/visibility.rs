@@ -24,6 +24,7 @@ fn mk(bounds: Rect) -> A11yNode {
         bounds,
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children: vec![],
@@ -224,4 +225,30 @@ fn a_touch_delegate_area_the_runner_added_to_the_probe_tree_reaches_the_node() {
     let t = find("delegate_check").touch_bounds.expect("touchBounds");
     assert_eq!((t.x, t.y, t.w, t.h), (44.0, 319.0, 198.0, 198.0));
     assert!(find("delegate_plain").touch_bounds.is_none());
+}
+
+/// The probe's selected and checked arrive on the tree, and a probe that
+/// does not say leaves a node unselected and not checkable.
+#[test]
+fn the_probe_s_selected_and_checked_reach_the_tree() {
+    let json = r#"{"screen":[1080,2400],"roots":[{"id":1,"bounds":[0,0,1080,2400],"children":[
+        {"id":2,"testTag":"tab_info","text":"Info","bounds":[0,0,360,120],"selected":true,"children":[]},
+        {"id":3,"testTag":"wifi","text":"Wi-Fi","bounds":[0,200,1080,320],"selected":false,"checked":true,"children":[]},
+        {"id":4,"testTag":"old","text":"Older probe","bounds":[0,400,1080,520],"children":[]}]}]}"#;
+    let root = smix_screen::probe_tree_to_a11y(json).expect("probe tree");
+    let find = |id: &str| {
+        fn walk<'a>(n: &'a A11yNode, id: &str) -> Option<&'a A11yNode> {
+            if n.identifier.as_deref() == Some(id) {
+                return Some(n);
+            }
+            n.children.iter().find_map(|c| walk(c, id))
+        }
+        walk(&root, id).cloned().expect("node")
+    };
+    let info = find("tab_info");
+    assert_eq!((info.selected, info.checked), (true, None));
+    let wifi = find("wifi");
+    assert_eq!((wifi.selected, wifi.checked), (false, Some(true)));
+    let old = find("old");
+    assert_eq!((old.selected, old.checked), (false, None));
 }

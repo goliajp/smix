@@ -93,7 +93,7 @@ extension Selector {
     /// Helper — produce a new selector value with `Modifiers` mutated
     /// via the given closure. Anchor / focused cases throw at runtime
     /// — they don't carry a Modifiers field.
-    private func withModifiers(_ mutate: (inout Modifiers) -> Void) -> Selector {
+    func withModifiers(_ mutate: (inout Modifiers) -> Void) -> Selector {
         switch self {
         case let .text(p, mods):
             var m = mods; mutate(&m); return .text(p, modifiers: m)
@@ -226,6 +226,9 @@ private func encodeModifiers(
     if let v = m.nth { try container.encode(v, forKey: .nth) }
     if let v = m.first { try container.encode(v, forKey: .first) }
     if let v = m.last { try container.encode(v, forKey: .last) }
+    if let v = m.enabled { try container.encode(v, forKey: .enabled) }
+    if let v = m.selected { try container.encode(v, forKey: .selected) }
+    if let v = m.checked { try container.encode(v, forKey: .checked) }
 }
 
 private func decodeModifiers(
@@ -241,26 +244,10 @@ private func decodeModifiers(
         ancestor: try? container.decode(Selector.self, forKey: .ancestor),
         nth: try? container.decode(Int.self, forKey: .nth),
         first: try? container.decode(Bool.self, forKey: .first),
-        last: try? container.decode(Bool.self, forKey: .last)
-    )
-}
-
-private func encodeIndex(
-    _ idx: IndexModifiers,
-    into container: inout KeyedEncodingContainer<AnyKey>
-) throws {
-    if let v = idx.nth { try container.encode(v, forKey: .nth) }
-    if let v = idx.first { try container.encode(v, forKey: .first) }
-    if let v = idx.last { try container.encode(v, forKey: .last) }
-}
-
-private func decodeIndex(
-    from container: KeyedDecodingContainer<AnyKey>
-) throws -> IndexModifiers {
-    IndexModifiers(
-        nth: try? container.decode(Int.self, forKey: .nth),
-        first: try? container.decode(Bool.self, forKey: .first),
-        last: try? container.decode(Bool.self, forKey: .last)
+        last: try? container.decode(Bool.self, forKey: .last),
+        enabled: try? container.decode(Bool.self, forKey: .enabled),
+        selected: try? container.decode(Bool.self, forKey: .selected),
+        checked: try? container.decode(Bool.self, forKey: .checked)
     )
 }
 
@@ -269,7 +256,7 @@ private func decodeIndex(
 /// CodingKey usable as both an enum discriminator (`.id`, `.text` etc.)
 /// and a string fallback. Lets us reuse a single container type for the
 /// flat-untagged + flatten pattern across all 7 Selector variants.
-private struct AnyKey: CodingKey {
+struct AnyKey: CodingKey {
     var stringValue: String
     var intValue: Int?
 

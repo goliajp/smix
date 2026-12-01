@@ -990,12 +990,13 @@ object TreeWire {
         y: Int,
         w: Int,
         h: Int,
-        enabled: Boolean,
-        selected: Boolean,
+        enabled: Boolean = true,
+        selected: Boolean = false,
         hasFocus: Boolean,
-        visible: Boolean,
+        visible: Boolean = true,
         children: JSONArray,
         touch: IntArray? = null,
+        checked: Boolean? = null,
     ): JSONObject {
         val obj = JSONObject()
         obj.put("rawType", rawType)
@@ -1021,6 +1022,7 @@ object TreeWire {
         }
         obj.put("enabled", enabled)
         obj.put("selected", selected)
+        checked?.let { obj.put("checked", it) }
         obj.put("hasFocus", hasFocus)
         obj.put("visible", visible)
         obj.put("children", children)
@@ -1057,38 +1059,6 @@ object TreeWire {
         .put("visible", true)
         .put("unreadableWindows", unreadableWindows)
         .put("children", children)
-
-    /// One line per attached window, for answering "why is the app not
-    /// in the tree" without reading the runner's source.
-    ///
-    /// Everything here comes from `AccessibilityWindowInfo` itself: the
-    /// type, whether it is the active/focused one, and whether a root
-    /// node could be retrieved. A window that is present but unreadable
-    /// and a window that is not attached at all are different problems
-    /// with the same symptom, and nothing else distinguishes them.
-    fun windowsJson(rows: JSONArray): JSONObject = JSONObject()
-        .put("status", "ok")
-        .put("count", rows.length())
-        .put("windows", rows)
-
-    fun windowRowJson(
-        index: Int,
-        type: Int,
-        layer: Int,
-        active: Boolean,
-        focused: Boolean,
-        rootReadable: Boolean,
-        packageName: String?,
-        kind: String,
-    ): JSONObject = JSONObject()
-        .put("index", index)
-        .put("type", type)
-        .put("kind", kind)
-        .put("layer", layer)
-        .put("active", active)
-        .put("focused", focused)
-        .put("rootReadable", rootReadable)
-        .put("package", packageName ?: JSONObject.NULL)
 }
 
 /// Which windows are above the app under test, and which of them a

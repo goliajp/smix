@@ -51,6 +51,7 @@ fn mk(p: NodePartial) -> A11yNode {
         bounds: p.bounds.unwrap_or(rect(0.0, 0.0, 10.0, 10.0)),
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: p.has_focus.unwrap_or(false),
         visible: true,
         children: p.children.unwrap_or_default(),

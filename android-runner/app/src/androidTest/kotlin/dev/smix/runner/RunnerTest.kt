@@ -2759,10 +2759,7 @@ object TreeBuilder {
             y = b.top,
             w = b.width(),
             h = b.height(),
-            enabled = true,
-            selected = false,
             hasFocus = window.isFocused,
-            visible = true,
             children = JSONArray(),
         ).put("window", TreeWire.windowJson(window.type, pkg, window.isFocused, window.layer, touchableOf(window)))
     }
@@ -2810,6 +2807,7 @@ object TreeBuilder {
             visible = node.isVisibleToUser || (rect.width() > 0 && rect.height() > 0),
             children = childArr,
             touch = delegated[node],
+            checked = if (node.isCheckable) node.isChecked else null,
         )
     }
 }

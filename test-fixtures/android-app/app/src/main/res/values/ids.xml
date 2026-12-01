@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <item name="state_vcheck" type="id" />
+    <item name="state_vselected" type="id" />
     <item name="fixture_input" type="id" />
     <item name="edge_count" type="id" />
     <item name="edge_button" type="id" />

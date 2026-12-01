@@ -30,12 +30,14 @@ data class Modifiers(
     val nth: Int? = null,
     val first: Boolean? = null,
     val last: Boolean? = null,
+    /** The candidate's own state, checked only when given. */
+    val enabled: Boolean? = null,
+    val selected: Boolean? = null,
+    val checked: Boolean? = null,
 ) {
     /** True when no modifier field is set. */
     val isEmpty: Boolean
-        get() = near == null && below == null && above == null &&
-            leftOf == null && rightOf == null && inside == null &&
-            ancestor == null && nth == null && first == null && last == null
+        get() = this == EMPTY
 
     companion object {
         val EMPTY = Modifiers()

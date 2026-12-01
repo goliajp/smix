@@ -57,6 +57,10 @@ pub const SELECTOR_KEYS: &[&str] = &[
     "index",
     "first",
     "last",
+    // the element's own state
+    "enabled",
+    "selected",
+    "checked",
     // per-verb options sharing the mapping
     "optional",
     "dispatch",

@@ -66,10 +66,10 @@ pub struct MigrateReport {
     pub subflow_refs: usize,
     /// Keys found inside selector mappings that v2's parser refuses.
     ///
-    /// Migration used to end at verbs, so a flow carrying `enabled:` —
-    /// documented for a filter smix never implemented — migrated
-    /// cleanly, exited 0, and failed at parse time. Reported here so
-    /// the CLI can warn while the user is still holding the file.
+    /// Migration used to end at verbs, so a flow carrying a selector key
+    /// smix does not take (`enabled:` did, before smix took it) migrated
+    /// cleanly, exited 0, and failed at parse time. Reported here so the
+    /// CLI can warn while the user is still holding the file.
     pub unknown_selector_keys: Vec<String>,
 }
 

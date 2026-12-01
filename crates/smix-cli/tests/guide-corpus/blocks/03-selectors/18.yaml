@@ -1,4 +1,11 @@
+- assertVisible:
+    id: "tab-info"
+    selected: true      # the Info tab is the selected one
+
+- assertVisible:
+    text: "Wi-Fi"
+    checked: false      # the Wi-Fi switch is off
+
 - tapOn:
-    text: "Edit"
-    inside: "modal"
-    nth: 1            # 2nd "Edit" within modal subtree
+    text: "Continue"
+    enabled: true       # the button that takes input, not the greyed copy

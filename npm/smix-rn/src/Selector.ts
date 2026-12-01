@@ -23,6 +23,10 @@ export interface Modifiers {
   nth?: number | undefined
   first?: boolean | undefined
   last?: boolean | undefined
+  /** The candidate's own state, checked only when given. */
+  enabled?: boolean | undefined
+  selected?: boolean | undefined
+  checked?: boolean | undefined
 }
 
 /** Spatial-only anchor box (no index, no base). Used by `anchor()`. */
@@ -108,18 +112,17 @@ export class Selector {
   nth(i: number): Selector { return this.withMods(m => ({ ...m, nth: i })) }
   first(): Selector { return this.withMods(m => ({ ...m, first: true })) }
   last(): Selector { return this.withMods(m => ({ ...m, last: true })) }
+  enabled(v = true): Selector { return this.withMods(m => ({ ...m, enabled: v })) }
+  selected(v = true): Selector { return this.withMods(m => ({ ...m, selected: v })) }
+  checked(v = true): Selector { return this.withMods(m => ({ ...m, checked: v })) }
 
   private withMods(mutate: (m: Modifiers) => Modifiers): Selector {
     const d = this.data
     switch (d.kind) {
       case 'id':
-        return new Selector({ ...d, modifiers: mutate(d.modifiers) })
       case 'text':
-        return new Selector({ ...d, modifiers: mutate(d.modifiers) })
       case 'label':
-        return new Selector({ ...d, modifiers: mutate(d.modifiers) })
       case 'role':
-        return new Selector({ ...d, modifiers: mutate(d.modifiers) })
       case 'localizedText':
         return new Selector({ ...d, modifiers: mutate(d.modifiers) })
       case 'focused':
@@ -150,6 +153,7 @@ function addModifiers(out: Record<string, unknown>, m: Modifiers): void {
   if (m.nth !== undefined) out.nth = m.nth
   if (m.first !== undefined) out.first = m.first
   if (m.last !== undefined) out.last = m.last
+  for (const k of ['enabled', 'selected', 'checked'] as const) if (m[k] !== undefined) out[k] = m[k]
 }
 
 function addAnchorBox(out: Record<string, unknown>, b: AnchorBox): void {
@@ -269,6 +273,7 @@ function decodeModifiers(obj: Record<string, unknown>): Modifiers {
   if (typeof obj.nth === 'number') m.nth = obj.nth
   if (typeof obj.first === 'boolean') m.first = obj.first
   if (typeof obj.last === 'boolean') m.last = obj.last
+  for (const k of ['enabled', 'selected', 'checked'] as const) if (typeof obj[k] === 'boolean') m[k] = obj[k]
   return m
 }
 

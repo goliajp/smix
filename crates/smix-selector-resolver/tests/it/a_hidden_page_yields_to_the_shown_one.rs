@@ -31,6 +31,7 @@ fn node(label: &str, text: &str, x: f64, visible: bool, children: Vec<A11yNode>)
         },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible,
         children,

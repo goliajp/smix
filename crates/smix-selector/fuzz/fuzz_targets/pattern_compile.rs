@@ -34,6 +34,7 @@ fn synth_node(label_seed: &str) -> A11yNode {
         },
         enabled: true,
         selected: false,
+        checked: None,
         has_focus: false,
         visible: true,
         children: vec![],

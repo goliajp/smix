@@ -979,6 +979,7 @@ impl AppLike for MockApp {
                 bounds: b,
                 enabled: true,
                 selected: false,
+                checked: None,
                 has_focus: false,
                 visible: true,
                 children,

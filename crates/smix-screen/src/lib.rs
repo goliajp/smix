@@ -513,6 +513,10 @@ pub struct A11yNode {
     pub enabled: bool,
     /// Whether the element is currently selected.
     pub selected: bool,
+    /// Whether it is checked, from a reader that says (Android); `None`
+    /// where it cannot be checked or the reader does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
     /// Whether the element currently has keyboard focus.
     pub has_focus: bool,
     /// Whether Apple's accessibility runtime reports this element as visible.
@@ -763,6 +767,7 @@ mod tests {
             },
             enabled: true,
             selected: false,
+            checked: None,
             has_focus: false,
             visible: true,
             children,
@@ -1031,50 +1036,6 @@ fn strictly_contains(outer: &Rect, inner: &Rect) -> bool {
         && outer.y <= inner.y
         && outer.x + outer.w >= inner.x + inner.w
         && outer.y + outer.h >= inner.y + inner.h
-}
-
-fn blank_node() -> A11yNode {
-    serde_json::from_str(
-        r#"{"rawType":"Other","bounds":{"x":0.0,"y":0.0,"w":0.0,"h":0.0},
-            "enabled":true,"selected":false,"hasFocus":false,"visible":true,
-            "children":[]}"#,
-    )
-    .expect("the blank node is well formed")
-}
-
-/// Whether a converted root names anything at all.
-fn carries_anything(n: &A11yNode) -> bool {
-    n.identifier.is_some()
-        || n.text.is_some()
-        || n.label.is_some()
-        || n.children.iter().any(carries_anything)
-}
-
-fn union_bounds(nodes: &[A11yNode]) -> Rect {
-    let mut x0 = f64::MAX;
-    let mut y0 = f64::MAX;
-    let mut x1 = f64::MIN;
-    let mut y1 = f64::MIN;
-    for n in nodes {
-        x0 = x0.min(n.bounds.x);
-        y0 = y0.min(n.bounds.y);
-        x1 = x1.max(n.bounds.x + n.bounds.w);
-        y1 = y1.max(n.bounds.y + n.bounds.h);
-    }
-    if nodes.is_empty() {
-        return Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 0.0,
-            h: 0.0,
-        };
-    }
-    Rect {
-        x: x0,
-        y: y0,
-        w: x1 - x0,
-        h: y1 - y0,
-    }
 }
 
 #[cfg(test)]

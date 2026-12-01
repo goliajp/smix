@@ -223,7 +223,7 @@ class InteropNodeTest {
     }
 
     @Test
-    fun `the wire has nineteen fields`() {
+    fun `the wire has twenty-one fields`() {
         // A count, not "more than none". Sixteen is a fact about what the
         // host reads off this wire today; a field added or removed here
         // changes what every downstream reader sees, so it should cost one
@@ -239,7 +239,9 @@ class InteropNodeTest {
         // in front. Nineteen since `touch`: whether a touch stops at a node
         // was read from its semantics actions alone, and a handle that drags
         // with no action was passed through to the zone under it.
-        assertEquals(19, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
+        // Twenty-one since `selected` and `checked`: a flow could not ask
+        // which tab is the selected one, and the probe said false for all.
+        assertEquals(21, ProbeNode::class.java.declaredFields.count { !it.isSynthetic })
     }
 }
 
@@ -316,5 +318,32 @@ class VisibleRectTest {
     fun `a View that shows nowhere has an empty clip at its own corner`() {
         val clip = viewClipOnScreen(Bounds(10, 20, 110, 120), null, 27, 980)
         assertEquals(Bounds(10, 20, 10, 20), clip)
+    }
+
+    // A tab that is the selected one and a switch that is on say so; a view
+    // that cannot be checked says nothing about it.
+    @Test
+    fun `selected and checked reach the wire, checked only where it can be`() {
+        fun view(selected: Boolean, checked: Boolean?) = interopNode(
+            resourceId = "tab",
+            contentDescription = null,
+            text = "Info",
+            hint = null,
+            className = "android.widget.TextView",
+            layout = Bounds(0, 0, 360, 120),
+            clip = Bounds(0, 0, 1080, 2340),
+            placed = true,
+            focused = false,
+            enabled = true,
+            children = emptyList(),
+            selected = selected,
+            checked = checked,
+        )!!
+        val tab = listOf(view(selected = true, checked = null)).toWireJson()
+        assertTrue(tab, tab.contains("\"selected\":true"))
+        assertFalse(tab, tab.contains("\"checked\""))
+        val switch = listOf(view(selected = false, checked = true)).toWireJson()
+        assertTrue(switch, switch.contains("\"selected\":false"))
+        assertTrue(switch, switch.contains("\"checked\":true"))
     }
 }
