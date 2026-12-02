@@ -20,6 +20,40 @@ fn switch(k: Key) -> Option<Switch> {
     })
 }
 
+/// Whether a simulator keeps the setting in its global preferences file,
+/// the one place smix can read and write while it is shut down.
+fn in_the_preferences_file(k: Key) -> bool {
+    match k {
+        Key::Language | Key::Region => true,
+        Key::ScreenReader
+        | Key::SwitchControl
+        | Key::ReduceMotion
+        | Key::ReduceTransparency
+        | Key::BoldText
+        | Key::IncreaseContrast
+        | Key::TextSize
+        | Key::WindowAnimationScale
+        | Key::TransitionAnimationScale
+        | Key::AnimatorDurationScale
+        | Key::DisplaySize
+        | Key::Appearance
+        | Key::HourCycle
+        | Key::FirstWeekday
+        | Key::Units
+        | Key::TimeZone
+        | Key::Rtl
+        | Key::NetworkSpeed
+        | Key::NetworkDelay
+        | Key::AirplaneMode
+        | Key::BatteryLevel
+        | Key::Charging
+        | Key::BatterySaver
+        | Key::DontKeepActivities
+        | Key::BackgroundProcessLimit
+        | Key::AutoRotate => false,
+    }
+}
+
 /// Every setting the simulator has, as read. One that is shut down answers
 /// from its preferences file, which holds only the language and region.
 pub(crate) async fn read(
@@ -106,7 +140,7 @@ pub(crate) async fn set(
         let off: Vec<&str> = asked
             .iter()
             .map(|(k, _)| *k)
-            .filter(|k| !matches!(k, Key::Language | Key::Region))
+            .filter(|k| !in_the_preferences_file(*k))
             .map(Key::name)
             .collect();
         if !off.is_empty() {
