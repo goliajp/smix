@@ -184,9 +184,48 @@ pub(crate) async fn set(
         adb.set_locale(serial, &tag).await.map_err(e)?;
     }
     if !accessibility.is_empty() {
-        crate::accessibility_cmd::apply_android_switches(serial, &accessibility).await?;
+        set_switches(serial, &accessibility).await?;
     }
     super::device_keys::saver_after(serial, asked).await
+}
+
+fn switch(k: Key) -> Option<a11y::Switch> {
+    use a11y::Switch as S;
+    Some(match k {
+        Key::ScreenReader => S::ScreenReader,
+        Key::SwitchControl => S::SwitchControl,
+        Key::ReduceMotion => S::ReduceMotion,
+        Key::BoldText => S::BoldText,
+        Key::IncreaseContrast => S::IncreaseContrast,
+        _ => return None,
+    })
+}
+
+/// The accessibility switches in `asked` made so: one whose service the
+/// system image lacks is refused, and TalkBack is waited for until apps
+/// read it.
+async fn set_switches(serial: &str, asked: &[(Key, bool)]) -> Result<(), String> {
+    let adb = smix_adb::AdbClient::new();
+    let e = |e: smix_adb::AdbError| e.to_string();
+    for (k, on) in asked {
+        let sw =
+            switch(*k).ok_or_else(|| format!("{} is not an accessibility switch", k.name()))?;
+        if *on
+            && let Some(service) = sw.service()
+            && !adb.has_service(serial, service).await.map_err(e)?
+        {
+            return Err(format!(
+                "{serial}'s system image has no {} ({service}); an image with Google Play, or \
+                 one that includes it, has",
+                k.name()
+            ));
+        }
+        adb.set_accessibility(serial, sw, *on).await.map_err(e)?;
+        if *k == Key::ScreenReader {
+            adb.await_touch_exploration(serial, *on).await.map_err(e)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

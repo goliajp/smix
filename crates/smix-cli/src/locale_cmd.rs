@@ -1,45 +1,82 @@
-//! `smix sim locale <device> <lang>` — a simulator's language.
+//! `smix sim locale <device> <tag>`: `smix sim settings <device>
+//! language=… [region=…]` from one tag, with a reboot to make apps already
+//! running on a simulator start with it.
 
 use smix_simctl::SimctlClient;
+
+use crate::settings_cmd::key::{Key, Platform, Value};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
 pub struct LocaleArgs {
-    /// Which device, by UDID or registry alias.
+    /// Which device, by UDID, emulator serial or registry alias.
     pub device: String,
-    /// BCP-47 tag (e.g. `en`, `en-US`, `ja`, `zh-Hans`).
+    /// BCP-47 tag (e.g. `en`, `en-US`, `ja`, `zh-Hans`); a region in it
+    /// (`US`) sets the region too.
     pub lang: String,
-    /// Shut the sim down and boot it back up after writing the
-    /// locale, so the change is visible to apps launched next.
+    /// Shut a simulator down and boot it back up after writing the
+    /// locale, so apps that were running start with it.
     #[arg(long)]
     pub reboot: bool,
 }
 
+/// The tag as the settings it stands for.
+fn words(tag: &str) -> Vec<String> {
+    let mut w = vec![format!("{}={tag}", Key::Language.name())];
+    if let Some(r) = crate::settings_cmd::key::region(tag) {
+        w.push(format!("{}={r}", Key::Region.name()));
+    }
+    w
+}
+
 pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::CliError> {
-    let (device, lang, reboot) = (args.device.as_str(), args.lang.as_str(), args.reboot);
-    let udid = crate::resolve_device(device)?;
-    // Read current locale first — no-op if already desired.
-    let current = simctl.current_locale(&udid).await.ok().flatten();
-    if current.as_deref() == Some(lang) {
-        println!("locale already: {lang}");
+    let err = crate::CliError::Other;
+    let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
+    if args.reboot && platform == Platform::Android {
+        return Err(err(
+            "--reboot is for simulators; an emulator's apps see a new locale as soon as it is set"
+                .into(),
+        ));
+    }
+    let asked = crate::settings_cmd::parse(&words(&args.lang), platform).map_err(err)?;
+    let (read, missed) = crate::settings_cmd::apply(simctl, platform, &id, &asked)
+        .await
+        .map_err(err)?;
+    if !missed.is_empty() {
+        return Err(err(format!("{id}: {}", missed.join("; "))));
+    }
+    let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
+    println!(
+        "locale: {id} language {}, region {}",
+        shown(Key::Language),
+        shown(Key::Region)
+    );
+    if platform == Platform::Android {
         return Ok(());
     }
-    if simctl.set_locale(&udid, lang).await? == smix_simctl::LocaleWritten::OnDisk {
-        println!("locale: written {lang}; {udid} is shut down and starts with it");
-        return Ok(());
-    }
-    if reboot {
-        println!("locale: written {lang} — rebooting sim to apply");
-        simctl.shutdown(&udid).await?;
-        simctl.boot(&udid).await?;
-        println!("locale: {lang} enforced (sim rebooted)");
+    // a booted simulator always reports its appearance
+    if !read.contains_key(&Key::Appearance) {
+        println!("  {id} is shut down and starts with it");
+    } else if args.reboot {
+        simctl.shutdown(&id).await?;
+        simctl.boot(&id).await?;
+        println!("  rebooted, so every app starts with it");
     } else {
         println!(
-            "locale: written {lang}\n\
-         note: running apps cache locale at process-start — \
-         restart the target app, or re-run with `--reboot` to \
-         cycle the sim so subsequent launches see the new locale."
+            "  note: an app reads its locale when it starts; restart the app, or pass \
+             --reboot to restart the simulator"
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tag_with_a_region_sets_both() {
+        assert_eq!(words("ja-JP"), ["language=ja-JP", "region=JP"]);
+        assert_eq!(words("zh-Hans"), ["language=zh-Hans"]);
+    }
 }

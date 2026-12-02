@@ -90,7 +90,9 @@ pub(crate) async fn enforce_registered_locale(
                 "locale: enforcing {desired} (current {})",
                 current.as_deref().unwrap_or("<unset>")
             );
-            simctl.set_locale(udid, desired).await?;
+            simctl
+                .set_locale(udid, desired, Some(&desired.replace('-', "_")))
+                .await?;
             // Defaults apply at process start — must reboot.
             simctl.shutdown(udid).await?;
             simctl

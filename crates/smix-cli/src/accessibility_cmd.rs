@@ -1,9 +1,12 @@
 //! `smix sim accessibility <device> [--<switch> on|off …] [--text-size …]`:
-//! read, or change and read back, the accessibility settings apps on a
-//! simulator or emulator see.
+//! the accessibility rows of `smix sim settings`, read and changed the same
+//! way, with what an app on the device reads beside them.
+
+use std::collections::BTreeMap;
 
 use smix_simctl::SimctlClient;
-use smix_simctl::registry::DeviceKind;
+
+use crate::settings_cmd::key::{Key, Platform, Value};
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -48,173 +51,68 @@ fn on_off(s: &str) -> Result<bool, String> {
     }
 }
 
-/// One setting under one name on both platforms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Setting {
-    ScreenReader,
-    SwitchControl,
-    ReduceMotion,
-    ReduceTransparency,
-    BoldText,
-    IncreaseContrast,
+/// The switches this command shows, in its order.
+const SWITCHES: [Key; 6] = [
+    Key::ScreenReader,
+    Key::SwitchControl,
+    Key::ReduceMotion,
+    Key::ReduceTransparency,
+    Key::BoldText,
+    Key::IncreaseContrast,
+];
+
+/// `screen-reader` as the JSON field `screenReader`.
+fn camel(name: &str) -> String {
+    let mut parts = name.split('-');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for p in parts {
+        let mut c = p.chars();
+        if let Some(first) = c.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(c.as_str());
+        }
+    }
+    out
 }
 
-impl Setting {
-    const ALL: [Setting; 6] = [
-        Self::ScreenReader,
-        Self::SwitchControl,
-        Self::ReduceMotion,
-        Self::ReduceTransparency,
-        Self::BoldText,
-        Self::IncreaseContrast,
-    ];
+fn words(k: Key) -> String {
+    k.name().replace('-', " ")
+}
 
-    fn json_key(self) -> &'static str {
-        match self {
-            Self::ScreenReader => "screenReader",
-            Self::SwitchControl => "switchControl",
-            Self::ReduceMotion => "reduceMotion",
-            Self::ReduceTransparency => "reduceTransparency",
-            Self::BoldText => "boldText",
-            Self::IncreaseContrast => "increaseContrast",
-        }
-    }
-
-    fn words(self) -> &'static str {
-        match self {
-            Self::ScreenReader => "screen reader",
-            Self::SwitchControl => "switch control",
-            Self::ReduceMotion => "reduce motion",
-            Self::ReduceTransparency => "reduce transparency",
-            Self::BoldText => "bold text",
-            Self::IncreaseContrast => "increase contrast",
-        }
-    }
-
-    /// Whether apps on a simulator read it as on while nothing on the
-    /// simulator does it: a simulator runs no VoiceOver and no Switch Control.
-    fn read_but_not_run_on_a_simulator(self) -> bool {
-        match self {
-            Self::ScreenReader | Self::SwitchControl => true,
-            Self::ReduceMotion
-            | Self::ReduceTransparency
-            | Self::BoldText
-            | Self::IncreaseContrast => false,
-        }
-    }
-
-    fn ios(self) -> smix_simctl::accessibility::Switch {
-        use smix_simctl::accessibility::Switch as S;
-        match self {
-            Self::ScreenReader => S::ScreenReader,
-            Self::SwitchControl => S::SwitchControl,
-            Self::ReduceMotion => S::ReduceMotion,
-            Self::ReduceTransparency => S::ReduceTransparency,
-            Self::BoldText => S::BoldText,
-            Self::IncreaseContrast => S::IncreaseContrast,
-        }
-    }
-
-    fn android(self) -> Option<smix_adb::accessibility::Switch> {
-        use smix_adb::accessibility::Switch as S;
-        match self {
-            Self::ScreenReader => Some(S::ScreenReader),
-            Self::SwitchControl => Some(S::SwitchControl),
-            Self::ReduceMotion => Some(S::ReduceMotion),
-            Self::ReduceTransparency => None,
-            Self::BoldText => Some(S::BoldText),
-            Self::IncreaseContrast => Some(S::IncreaseContrast),
-        }
-    }
+fn on(b: bool) -> &'static str {
+    if b { "on" } else { "off" }
 }
 
 impl AccessibilityArgs {
-    fn asked(&self) -> Vec<(Setting, bool)> {
-        [
-            (Setting::ScreenReader, self.screen_reader),
-            (Setting::SwitchControl, self.switch_control),
-            (Setting::ReduceMotion, self.reduce_motion),
-            (Setting::ReduceTransparency, self.reduce_transparency),
-            (Setting::BoldText, self.bold_text),
-            (Setting::IncreaseContrast, self.increase_contrast),
-        ]
-        .into_iter()
-        .filter_map(|(s, v)| v.map(|v| (s, v)))
-        .collect()
+    /// The flags as `sim settings` words: `screen-reader=on`.
+    fn settings_words(&self) -> Vec<String> {
+        let flags = [
+            self.screen_reader,
+            self.switch_control,
+            self.reduce_motion,
+            self.reduce_transparency,
+            self.bold_text,
+            self.increase_contrast,
+        ];
+        let mut w: Vec<String> = SWITCHES
+            .iter()
+            .zip(flags)
+            .filter_map(|(k, v)| v.map(|v| format!("{}={}", k.name(), on(v))))
+            .collect();
+        if let Some(t) = &self.text_size {
+            w.push(format!("{}={t}", Key::TextSize.name()));
+        }
+        w
     }
 }
 
-/// The settings as read, one platform's way.
-struct Read {
-    platform: &'static str,
-    values: Vec<(Setting, Option<bool>)>,
-    text_size: serde_json::Value,
-}
-
 pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), crate::CliError> {
-    let err = |m: String| crate::CliError::Other(m);
-    let asked = args.asked();
-    let (id, read) = if crate::device_kind_of(&args.device) == DeviceKind::Emulator {
-        let serial = crate::resolve_android_serial(&args.device)?;
-        if asked.iter().any(|(s, _)| s.android().is_none()) {
-            return Err(err(
-                "reduce transparency is an iOS setting; Android has nothing that \
-                 corresponds to it"
-                    .into(),
-            ));
-        }
-        let scale = args
-            .text_size
-            .as_deref()
-            .map(|t| {
-                t.parse::<f64>()
-                    .ok()
-                    .filter(|s| (0.85..=2.0).contains(s))
-                    .ok_or_else(|| {
-                        err(format!(
-                            "an emulator's text size is a font scale from 0.85 to 2.0, not {t:?}"
-                        ))
-                    })
-            })
-            .transpose()?;
-        apply_android(&serial, &asked, scale).await.map_err(err)?;
-        let read = read_android(&serial).await.map_err(err)?;
-        (serial, read)
-    } else {
-        let udid = crate::resolve_device(&args.device)?;
-        if let Some(t) = &args.text_size
-            && !smix_simctl::accessibility::TEXT_SIZES.contains(&t.as_str())
-        {
-            return Err(err(format!(
-                "a simulator's text size is one of {}, not {t:?}",
-                smix_simctl::accessibility::TEXT_SIZES.join(", ")
-            )));
-        }
-        for (s, on) in &asked {
-            simctl.set_accessibility(&udid, s.ios(), *on).await?;
-        }
-        if let Some(t) = &args.text_size {
-            simctl.set_text_size(&udid, t).await?;
-        }
-        let state = simctl.accessibility(&udid).await?;
-        let values = Setting::ALL
-            .iter()
-            .map(|s| {
-                let on = state
-                    .switches
-                    .iter()
-                    .find(|(w, _)| *w == s.ios())
-                    .map(|(_, on)| *on);
-                (*s, on)
-            })
-            .collect();
-        let read = Read {
-            platform: "ios",
-            values,
-            text_size: state.text_size.into(),
-        };
-        (udid, read)
-    };
+    let err = crate::CliError::Other;
+    let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
+    let asked = crate::settings_cmd::parse(&args.settings_words(), platform).map_err(err)?;
+    let (read, mut missed) = crate::settings_cmd::apply(simctl, platform, &id, &asked)
+        .await
+        .map_err(err)?;
     // what an app on the device reads, when smix has a runner there to ask
     let app = match crate::host::host().recorded_runner_port(&id) {
         Some(port) => smix_runner_client::HttpRunnerClient::new(port)
@@ -223,28 +121,10 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
             .ok(),
         None => None,
     };
-    // read back: every setting asked for reads as asked
-    let mut missed: Vec<String> = asked
-        .iter()
-        .filter(|(s, on)| {
-            read.values
-                .iter()
-                .find(|(r, _)| r == s)
-                .and_then(|(_, v)| *v)
-                != Some(*on)
-        })
-        .map(|(s, on)| {
-            format!(
-                "{} was set {} and reads otherwise",
-                s.words(),
-                if *on { "on" } else { "off" }
-            )
-        })
-        .collect();
     if let Some(app) = &app {
-        missed.extend(app_disagrees(&read, app));
+        missed.extend(app_disagrees(platform, &read, app));
     }
-    print(&id, &read, app.as_ref(), args.json);
+    print(&id, platform, &read, app.as_ref(), args.json);
     if missed.is_empty() {
         Ok(())
     } else {
@@ -252,148 +132,58 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     }
 }
 
-/// The accessibility switches `asked` names, made so on `serial` the way
-/// this command makes them: a service the image lacks is refused, and
-/// TalkBack is waited for until apps read it.
-pub(crate) async fn apply_android_switches(
-    serial: &str,
-    asked: &[(crate::settings_cmd::key::Key, bool)],
-) -> Result<(), String> {
-    use crate::settings_cmd::key::Key;
-    let mapped: Vec<(Setting, bool)> = asked
-        .iter()
-        .filter_map(|(k, on)| {
-            let s = match k {
-                Key::ScreenReader => Setting::ScreenReader,
-                Key::SwitchControl => Setting::SwitchControl,
-                Key::ReduceMotion => Setting::ReduceMotion,
-                Key::BoldText => Setting::BoldText,
-                Key::IncreaseContrast => Setting::IncreaseContrast,
-                _ => return None,
-            };
-            Some((s, *on))
-        })
-        .collect();
-    apply_android(serial, &mapped, None).await
-}
-
-async fn apply_android(
-    serial: &str,
-    asked: &[(Setting, bool)],
-    scale: Option<f64>,
-) -> Result<(), String> {
-    let adb = smix_adb::AdbClient::new();
-    for (s, on) in asked {
-        let sw = s.android().expect("refused above");
-        if *on && let Some(service) = sw.service() {
-            let there = adb
-                .has_service(serial, service)
-                .await
-                .map_err(|e| e.to_string())?;
-            if !there {
-                return Err(format!(
-                    "{serial}'s system image has no {} ({service}); an image with Google \
-                     Play, or one that includes it, has",
-                    s.words()
-                ));
-            }
-        }
-        adb.set_accessibility(serial, sw, *on)
-            .await
-            .map_err(|e| e.to_string())?;
-        if *s == Setting::ScreenReader {
-            adb.await_touch_exploration(serial, *on)
-                .await
-                .map_err(|e| e.to_string())?;
-        }
-    }
-    if let Some(scale) = scale {
-        adb.set_text_scale(serial, scale)
-            .await
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-async fn read_android(serial: &str) -> Result<Read, String> {
-    let state = smix_adb::AdbClient::new()
-        .accessibility(serial)
-        .await
-        .map_err(|e| e.to_string())?;
-    let values = Setting::ALL
-        .iter()
-        .map(|s| {
-            let on = s.android().and_then(|a| {
-                state
-                    .switches
-                    .iter()
-                    .find(|(w, _)| *w == a)
-                    .map(|(_, on)| *on)
-            });
-            (*s, on)
-        })
-        .collect();
-    Ok(Read {
-        platform: "android",
-        values,
-        text_size: state.text_scale.into(),
-    })
-}
-
 /// Where what an app reads differs from the settings: the app's runner
 /// answers in its platform's own names.
-fn app_disagrees(read: &Read, app: &serde_json::Value) -> Vec<String> {
-    let setting = |s: Setting| {
-        read.values
-            .iter()
-            .find(|(r, _)| *r == s)
-            .and_then(|(_, v)| *v)
+fn app_disagrees(
+    platform: Platform,
+    read: &BTreeMap<Key, Value>,
+    app: &serde_json::Value,
+) -> Vec<String> {
+    let asked: Vec<(Key, String)> = match platform {
+        Platform::Ios => SWITCHES.iter().map(|k| (*k, camel(k.name()))).collect(),
+        Platform::Android => vec![(Key::ScreenReader, "touchExploration".into())],
     };
-    let pairs: Vec<(Setting, Option<bool>)> = if read.platform == "ios" {
-        Setting::ALL
-            .iter()
-            .map(|s| {
-                (
-                    *s,
-                    app.get(s.json_key()).and_then(serde_json::Value::as_bool),
-                )
-            })
-            .collect()
-    } else {
-        vec![(
-            Setting::ScreenReader,
-            app.get("touchExploration")
-                .and_then(serde_json::Value::as_bool),
-        )]
-    };
-    pairs
+    asked
         .into_iter()
-        .filter_map(|(s, app_reads)| {
-            let (want, got) = (setting(s)?, app_reads?);
-            (want != got).then(|| {
+        .filter_map(|(k, field)| {
+            let got = app.get(&field)?.as_bool()?;
+            let Value::Bool(want) = read.get(&k)? else {
+                return None;
+            };
+            (*want != got).then(|| {
                 format!(
                     "{} is {} and an app reads it {}",
-                    s.words(),
-                    if want { "on" } else { "off" },
-                    if got { "on" } else { "off" }
+                    words(k),
+                    on(*want),
+                    on(got)
                 )
             })
         })
         .collect()
 }
 
-fn print(id: &str, read: &Read, app: Option<&serde_json::Value>, json: bool) {
+fn print(
+    id: &str,
+    platform: Platform,
+    read: &BTreeMap<Key, Value>,
+    app: Option<&serde_json::Value>,
+    json: bool,
+) {
+    let text_size = read.get(&Key::TextSize);
     if json {
         let mut o = serde_json::Map::new();
         o.insert("device".into(), id.into());
-        o.insert("platform".into(), read.platform.into());
-        for (s, v) in &read.values {
+        o.insert("platform".into(), platform.name().into());
+        for k in SWITCHES {
             o.insert(
-                s.json_key().into(),
-                v.map_or(serde_json::Value::Null, Into::into),
+                camel(k.name()),
+                read.get(&k).map_or(serde_json::Value::Null, Value::json),
             );
         }
-        o.insert("textSize".into(), read.text_size.clone());
+        o.insert(
+            "textSize".into(),
+            text_size.map_or(serde_json::Value::Null, Value::json),
+        );
         o.insert(
             "app".into(),
             app.cloned().unwrap_or(serde_json::Value::Null),
@@ -401,30 +191,24 @@ fn print(id: &str, read: &Read, app: Option<&serde_json::Value>, json: bool) {
         println!("{}", serde_json::Value::Object(o));
         return;
     }
-    println!("accessibility: {id} ({})", read.platform);
-    for (s, v) in &read.values {
-        let word = match v {
-            Some(true) => "on",
-            Some(false) => "off",
-            None => "— (not on this platform)",
-        };
-        println!("  {:<20} {word}", s.words());
+    println!("accessibility: {id} ({})", platform.name());
+    let shown = |k: Key| match (read.get(&k), k.missing_on(platform)) {
+        (Some(v), _) => v.words(),
+        (None, Some(_)) => "— (not on this platform)".into(),
+        (None, None) => "— (could not be read)".into(),
+    };
+    for k in SWITCHES {
+        println!("  {:<20} {}", words(k), shown(k));
     }
-    let size = read
-        .text_size
-        .as_str()
-        .map_or_else(|| read.text_size.to_string(), str::to_owned);
-    println!("  {:<20} {size}", "text size");
+    println!("  {:<20} {}", "text size", shown(Key::TextSize));
     match app {
         Some(app) => println!("  as an app reads it: {app}"),
         None => println!("  (no smix runner on the device to ask what an app reads)"),
     }
-    if read.platform == "ios"
-        && read
-            .values
-            .iter()
-            .any(|(s, v)| s.read_but_not_run_on_a_simulator() && *v == Some(true))
-    {
+    let running = [Key::ScreenReader, Key::SwitchControl]
+        .iter()
+        .any(|k| read.get(k) == Some(&Value::Bool(true)));
+    if platform == Platform::Ios && running {
         println!(
             "  note: apps read the screen reader / switch control as running; a simulator \
              runs neither, so nothing speaks or scans"
@@ -436,23 +220,19 @@ fn print(id: &str, read: &Read, app: Option<&serde_json::Value>, json: bool) {
 mod tests {
     use super::*;
 
-    fn read(platform: &'static str, screen_reader: bool, reduce_motion: bool) -> Read {
-        Read {
-            platform,
-            values: Setting::ALL
-                .iter()
-                .map(|s| {
-                    let v = match s {
-                        Setting::ScreenReader => Some(screen_reader),
-                        Setting::ReduceMotion => Some(reduce_motion),
-                        Setting::ReduceTransparency if platform == "android" => None,
-                        _ => Some(false),
-                    };
-                    (*s, v)
-                })
-                .collect(),
-            text_size: serde_json::Value::Null,
-        }
+    fn read(platform: Platform, screen_reader: bool, reduce_motion: bool) -> BTreeMap<Key, Value> {
+        SWITCHES
+            .iter()
+            .filter(|k| k.missing_on(platform).is_none())
+            .map(|k| {
+                let v = match k {
+                    Key::ScreenReader => screen_reader,
+                    Key::ReduceMotion => reduce_motion,
+                    _ => false,
+                };
+                (*k, Value::Bool(v))
+            })
+            .collect()
     }
 
     #[test]
@@ -463,19 +243,41 @@ mod tests {
     }
 
     #[test]
+    fn the_flags_become_the_settings_words_and_their_json_names() {
+        let args = AccessibilityArgs {
+            device: "d".into(),
+            screen_reader: Some(true),
+            switch_control: None,
+            reduce_motion: Some(false),
+            reduce_transparency: None,
+            bold_text: None,
+            increase_contrast: None,
+            text_size: Some("1.3".into()),
+            json: false,
+        };
+        assert_eq!(
+            args.settings_words(),
+            ["screen-reader=on", "reduce-motion=off", "text-size=1.3"]
+        );
+        assert_eq!(camel("reduce-transparency"), "reduceTransparency");
+        assert_eq!(camel("bold-text"), "boldText");
+    }
+
+    #[test]
     fn an_app_that_reads_a_setting_otherwise_is_said() {
         let app = serde_json::json!({"screenReader": false, "reduceMotion": true});
-        let said = app_disagrees(&read("ios", true, true), &app);
+        let said = app_disagrees(Platform::Ios, &read(Platform::Ios, true, true), &app);
         assert_eq!(said, ["screen reader is on and an app reads it off"]);
-        assert!(app_disagrees(&read("ios", false, true), &app).is_empty());
+        assert!(app_disagrees(Platform::Ios, &read(Platform::Ios, false, true), &app).is_empty());
     }
 
     #[test]
     fn on_android_an_app_is_asked_only_about_touch_exploration() {
-        let app = serde_json::json!({"touchExploration": true});
-        assert!(app_disagrees(&read("android", true, false), &app).is_empty());
+        let app = serde_json::json!({"touchExploration": true, "reduceMotion": false});
+        let a = Platform::Android;
+        assert!(app_disagrees(a, &read(a, true, true), &app).is_empty());
         assert_eq!(
-            app_disagrees(&read("android", false, true), &app),
+            app_disagrees(a, &read(a, false, true), &app),
             ["screen reader is off and an app reads it on"]
         );
     }

@@ -222,28 +222,6 @@ impl SimctlClient {
         }
     }
 
-    /// The preferred language (`en-US`, `ar`).
-    ///
-    /// # Errors
-    ///
-    /// What stopped `defaults`.
-    pub async fn set_language(&self, udid: &str, tag: &str) -> Result<(), DeviceControlError> {
-        self.global(udid, &["AppleLanguages", "-array", tag]).await
-    }
-
-    /// The region format, as a locale identifier (`en_US`).
-    ///
-    /// # Errors
-    ///
-    /// What stopped `defaults`.
-    pub async fn set_region_locale(
-        &self,
-        udid: &str,
-        locale: &str,
-    ) -> Result<(), DeviceControlError> {
-        self.global(udid, &["AppleLocale", "-string", locale]).await
-    }
-
     /// 12- or 24-hour time forced, or the locale's own with `None`.
     ///
     /// # Errors

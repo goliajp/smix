@@ -6,6 +6,7 @@
 //! rather than skipped.
 
 mod android;
+mod app;
 pub(crate) mod defaults;
 mod device_keys;
 mod ios;
@@ -58,6 +59,17 @@ pub(crate) fn platform_of(device: &str) -> Result<Platform, crate::CliError> {
             )))
         }
     }
+}
+
+/// The device's platform and the id its tools take: a UDID, or an
+/// emulator's serial.
+pub(crate) fn resolve(device: &str) -> Result<(Platform, String), crate::CliError> {
+    let platform = platform_of(device)?;
+    let id = match platform {
+        Platform::Android => crate::resolve_android_serial(device)?,
+        Platform::Ios => crate::resolve_device(device)?,
+    };
+    Ok((platform, id))
 }
 
 /// `name=value` words as settings for `platform`, refused by name.
@@ -141,16 +153,12 @@ pub(crate) async fn run(
     let device = args
         .device
         .ok_or_else(|| err("name a device, or pass --default or --list".into()))?;
-    let platform = platform_of(&device)?;
-    let id = match platform {
-        Platform::Android => crate::resolve_android_serial(&device)?,
-        Platform::Ios => crate::resolve_device(&device)?,
-    };
+    let (platform, id) = resolve(&device)?;
     let asked = parse(&args.set, platform).map_err(err)?;
     let (read, mut missed) = apply(simctl, platform, &id, &asked).await.map_err(err)?;
     let app = match &args.app {
         Some(app) => Some(
-            app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
+            app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
                 .await
                 .map_err(err)?,
         ),
@@ -159,7 +167,7 @@ pub(crate) async fn run(
     if args.relaunch
         && let Some(app) = &args.app
     {
-        relaunch(simctl, platform, &device, &id, app).await?;
+        app::relaunch(simctl, platform, &device, &id, app).await?;
     }
     print(&id, platform, &read, app.as_ref(), args.json);
     if missed.is_empty() {
@@ -167,74 +175,6 @@ pub(crate) async fn run(
     } else {
         Err(err(format!("{id}: {}", missed.join("; "))))
     }
-}
-
-/// What `app` sees of the language: its own, when it set one, or the
-/// device's. An app that overrides the language a test asked for is a
-/// mismatch.
-async fn app_view(
-    simctl: &SimctlClient,
-    platform: Platform,
-    id: &str,
-    app: &str,
-    read: &BTreeMap<Key, Value>,
-    asked: &[(Key, Value)],
-    missed: &mut Vec<String>,
-) -> Result<serde_json::Value, String> {
-    let own = match platform {
-        Platform::Ios => simctl
-            .app_languages(id, app)
-            .await
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next(),
-        Platform::Android => {
-            let l = smix_adb::AdbClient::new()
-                .app_locales(id, app)
-                .await
-                .map_err(|e| e.to_string())?;
-            l.split(',')
-                .map(str::trim)
-                .find(|s| !s.is_empty())
-                .map(str::to_owned)
-        }
-    };
-    let device = read.get(&Key::Language).cloned();
-    let sees = own.as_deref().and_then(key::language).or(device);
-    if let (Some(own), Some((_, want))) = (&own, asked.iter().find(|(k, _)| *k == Key::Language))
-        && !sees.as_ref().is_some_and(|s| want.agrees(s))
-    {
-        missed.push(format!(
-            "{app} sets its own language ({own}), so it does not see {}",
-            want.words()
-        ));
-    }
-    Ok(serde_json::json!({
-        "id": app,
-        "ownLanguage": own,
-        "language": sees.map(|v| v.json()),
-    }))
-}
-
-async fn relaunch(
-    simctl: &SimctlClient,
-    platform: Platform,
-    device: &str,
-    id: &str,
-    app: &str,
-) -> Result<(), crate::CliError> {
-    match platform {
-        Platform::Ios => {
-            let _ = simctl.terminate(id, app).await;
-        }
-        Platform::Android => {
-            smix_adb::AdbClient::new()
-                .force_stop(id, app)
-                .await
-                .map_err(|e| crate::CliError::Other(e.to_string()))?;
-        }
-    }
-    crate::sim_launch::run(simctl, device, app, &[], &[]).await
 }
 
 fn print(
@@ -283,7 +223,14 @@ fn print(
             app["id"].as_str().unwrap_or("the app")
         );
     }
-    if platform == Platform::Ios {
+    // a booted simulator always reports its appearance; one shut down has
+    // only its preferences file to read
+    if platform == Platform::Ios && !read.contains_key(&Key::Appearance) {
+        println!(
+            "  note: the simulator is shut down; only its language and region are read and \
+             written until it boots"
+        );
+    } else if platform == Platform::Ios {
         println!(
             "  note: an app reads its language and region when it starts; one already \
              running keeps what it started with (--app <id> --relaunch restarts it)"
