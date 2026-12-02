@@ -291,7 +291,8 @@ smix sim uninstall <ALIAS|UDID> <bundle-id|package>  # every kind; on a physical
 smix sim clear-data <ALIAS|UDID|SERIAL> <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
 smix sim openurl <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
 smix sim appearance <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
-smix sim accessibility <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
+smix sim accessibility <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # the accessibility rows of `sim settings`; simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
+smix sim locale <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings` language (and region, when the tag has one) in one word: `ja-JP`; works on a shut-down simulator, which boots with it; --reboot restarts a running simulator so every app reads it
 smix sim navigation <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed; no runner needed
 smix sim orientation <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`
 smix sim keychain-reset <ALIAS|UDID>   # simulator only
@@ -513,6 +514,11 @@ smix sim settings --default language=en region=US        # what every boot here 
   the same for language and region in one command, and a device registered
   with its own locale keeps that. With none, a boot says the language and
   region the device came up with.
+- **A shut-down simulator** holds only its language and region where smix
+  can reach them, in its preferences file: they are read and written there,
+  and it boots with them. Any other setting is refused until it boots.
+- `sim accessibility` and `sim locale` are this command under other names:
+  the same reads, the same writes, the same read-back.
 - Physical devices are refused: their settings are their owner's.
 
 ### Arranging a device, and asking what it is doing

@@ -108,6 +108,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`sim accessibility` and `sim locale` are `sim settings` under other
+  names.** Each now reads and writes through the settings table, so the
+  three agree on every device. `sim locale` reaches an Android emulator
+  too, sets the region when the tag carries one (`ja-JP`), and refuses
+  `--reboot` there, where apps see a new locale at once.
+
 - **Commands no longer run `ps` or `footprint` to learn about a process.**
   Start time, state, command line, parent and memory are read from the
   kernel in-process (libproc on macOS, `/proc` on Linux). `smix status`
@@ -203,6 +209,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   five to nine times before.
 
 ### Fixed
+
+- **`sim settings` on a shut-down simulator no longer reads as every
+  default.** A simulator that is off answers no `defaults` read, and each
+  silence was taken for "never set". It now reads its language and region
+  from the preferences file, writes them there when asked, and refuses any
+  other setting until it boots, naming it.
 
 - **A control at the end of a row that runs past the screen's edge takes a
   tap.** A tab in a horizontal scroll view, of which only the left part

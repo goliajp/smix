@@ -43,8 +43,8 @@ impl SimctlClient {
             .map(str::to_owned))
     }
 
-    /// Set `AppleLanguages` to the BCP-47 tag and `AppleLocale` to the same
-    /// with `_` (`en_US`).
+    /// Set `AppleLanguages` to `language`, a BCP-47 tag (`en-US`), and
+    /// `AppleLocale`, the region format, to `locale` (`en_US`) when given.
     ///
     /// A simulator that is shut down has no cfprefsd to ask, and `simctl
     /// spawn` refuses it, so its preferences file is written instead; it
@@ -53,24 +53,42 @@ impl SimctlClient {
     pub async fn set_locale(
         &self,
         udid: &str,
-        locale: &str,
+        language: &str,
+        locale: Option<&str>,
     ) -> Result<LocaleWritten, DeviceControlError> {
-        let region = locale.replace('-', "_");
         if self.is_shut_down(udid).await? {
             let file = prefs_file(udid)?;
-            let langs = format!("[\"{locale}\"]");
+            let langs = format!("[\"{language}\"]");
             plutil(&["-replace", "AppleLanguages", "-json", &langs], &file).await?;
-            plutil(&["-replace", "AppleLocale", "-string", &region], &file).await?;
+            if let Some(locale) = locale {
+                plutil(&["-replace", "AppleLocale", "-string", locale], &file).await?;
+            }
             return Ok(LocaleWritten::OnDisk);
         }
-        self.spawn_defaults(udid, &["write", "-g", "AppleLanguages", "-array", locale])
+        self.spawn_defaults(udid, &["write", "-g", "AppleLanguages", "-array", language])
             .await?;
-        self.spawn_defaults(udid, &["write", "-g", "AppleLocale", &region])
-            .await?;
+        if let Some(locale) = locale {
+            self.spawn_defaults(udid, &["write", "-g", "AppleLocale", locale])
+                .await?;
+        }
         Ok(LocaleWritten::Running)
     }
 
-    async fn is_shut_down(&self, udid: &str) -> Result<bool, DeviceControlError> {
+    /// The first of `AppleLanguages` and `AppleLocale` from the preferences
+    /// file of a simulator that is shut down, each `None` when unset.
+    pub async fn locale_on_disk(
+        &self,
+        udid: &str,
+    ) -> Result<(Option<String>, Option<String>), DeviceControlError> {
+        let file = prefs_file(udid)?;
+        Ok((
+            extract(&file, "AppleLanguages.0").await?,
+            extract(&file, "AppleLocale").await?,
+        ))
+    }
+
+    /// Whether simctl lists `udid` as shut down.
+    pub async fn is_shut_down(&self, udid: &str) -> Result<bool, DeviceControlError> {
         let devices = self.list_devices().await?;
         let device = devices
             .iter()
@@ -105,10 +123,13 @@ fn prefs_file(udid: &str) -> Result<PathBuf, DeviceControlError> {
 }
 
 async fn read_on_disk(udid: &str) -> Result<Option<String>, DeviceControlError> {
-    let file = prefs_file(udid)?;
+    extract(&prefs_file(udid)?, "AppleLanguages.0").await
+}
+
+async fn extract(file: &std::path::Path, key: &str) -> Result<Option<String>, DeviceControlError> {
     let path = file.to_string_lossy();
     let out = tokio::process::Command::new("plutil")
-        .args(["-extract", "AppleLanguages.0", "raw", "-o", "-", &path])
+        .args(["-extract", key, "raw", "-o", "-", &path])
         .output()
         .await?;
     // a key that is not there is "unset", which plutil says by failing

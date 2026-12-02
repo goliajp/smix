@@ -2259,8 +2259,8 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             SimAction::Boot { .. } | SimAction::Shutdown { .. } => POWERABLE,
             // both runners turn the display; both kinds have a night mode
             SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
-            // a phone's accessibility is its owner's
-            SimAction::Accessibility(_) | SimAction::Settings(_) => POWERABLE,
+            // a phone's accessibility and language are its owner's
+            SimAction::Accessibility(_) | SimAction::Settings(_) | SimAction::Locale(_) => POWERABLE,
             // a phone's notifications and pushes are its owner's
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
@@ -2272,7 +2272,6 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
 
             SimAction::Erase { .. }
             | SimAction::Repair { .. }
-            | SimAction::Locale(_)
             | SimAction::Keyboard(_)
             | SimAction::Exec { .. }
             // A hinge exists on a foldable simulator, through CoreSimulator.
@@ -6763,7 +6762,7 @@ mod tests {
     /// not, and it was the false half a consumer read.
     #[test]
     fn a_verb_the_table_cannot_answer_for_refuses_without_claiming_simctl() {
-        for verb in ["erase", "locale", "exec"] {
+        for verb in ["erase", "keyboard", "exec"] {
             let action = sim_verb(verb);
             assert!(
                 table_action_of(&action).is_none(),

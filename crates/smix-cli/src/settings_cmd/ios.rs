@@ -20,11 +20,30 @@ fn switch(k: Key) -> Option<Switch> {
     })
 }
 
-/// Every setting the simulator has, as read.
+/// Every setting the simulator has, as read. One that is shut down answers
+/// from its preferences file, which holds only the language and region.
 pub(crate) async fn read(
     simctl: &SimctlClient,
     udid: &str,
 ) -> Result<BTreeMap<Key, Value>, String> {
+    if simctl.is_shut_down(udid).await.map_err(|e| e.to_string())? {
+        let (lang, locale) = simctl
+            .locale_on_disk(udid)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut m = BTreeMap::new();
+        if let Some(lang) = lang.as_deref().and_then(language) {
+            m.insert(Key::Language, lang);
+        }
+        m.insert(
+            Key::Region,
+            locale
+                .as_deref()
+                .and_then(region)
+                .map_or(Value::Default, Value::Text),
+        );
+        return Ok(m);
+    }
     let snap = simctl
         .settings_snapshot(udid)
         .await
@@ -83,6 +102,21 @@ pub(crate) async fn set(
 ) -> Result<(), String> {
     let e = |e: smix_simctl::DeviceControlError| e.to_string();
     let get = |k: Key| asked.iter().find(|(a, _)| *a == k).map(|(_, v)| v);
+    if simctl.is_shut_down(udid).await.map_err(e)? {
+        let off: Vec<&str> = asked
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| !matches!(k, Key::Language | Key::Region))
+            .map(Key::name)
+            .collect();
+        if !off.is_empty() {
+            return Err(format!(
+                "{udid} is shut down, and only its language and region can be written while \
+                 it is off; boot it to set {}",
+                off.join(", ")
+            ));
+        }
+    }
     for (k, v) in asked {
         match (k, v) {
             (k, Value::Bool(on)) if switch(*k).is_some() => {
@@ -141,14 +175,12 @@ pub(crate) async fn set(
         let tag = region
             .as_ref()
             .map_or_else(|| lang.clone(), |r| format!("{lang}-{r}"));
-        simctl.set_language(udid, &tag).await.map_err(e)?;
-        if let Some(r) = region {
-            let base = lang.split('-').next().unwrap_or(&lang);
-            simctl
-                .set_region_locale(udid, &format!("{base}_{r}"))
-                .await
-                .map_err(e)?;
-        }
+        let base = lang.split('-').next().unwrap_or(&lang);
+        let locale = region.map(|r| format!("{base}_{r}"));
+        simctl
+            .set_locale(udid, &tag, locale.as_deref())
+            .await
+            .map_err(e)?;
     }
     Ok(())
 }
