@@ -76,13 +76,17 @@ lock_state() {
 }
 
 bold_text() {
-  local said
-  said="$("$SMIX" sim settings "$UDID" --json 2>&1)" \
-    || cannot_judge "sim settings $UDID --json failed: $said"
-  printf '%s' "$said" | python3 -c '
+  local said err value
+  err="$WORK/settings.err"
+  # stdout only: a refusal or a warning about the ledger goes to stderr, and mixed in it is not JSON
+  said="$("$SMIX" sim settings "$UDID" --json 2>"$err")" \
+    || cannot_judge "sim settings $UDID --json failed: $said $(cat "$err")"
+  value="$(printf '%s' "$said" | python3 -c '
 import json, sys
 v = json.load(sys.stdin)["settings"].get("bold-text")
-print({True: "on", False: "off"}.get(v, "unknown"))'
+print({True: "on", False: "off"}.get(v, "unknown"))')" \
+    || cannot_judge "sim settings $UDID --json did not answer JSON: $said $(cat "$err")"
+  printf '%s\n' "$value"
 }
 
 save_ledger() {
@@ -165,7 +169,10 @@ python3 - "$LEDGER" "$HOLDER_PID" "$STARTED" <<'PYEOF' || cannot_judge "could no
 import json, sys
 path, pid, started = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 lease = json.load(open(path))
-lease["holder"] = {"pid": pid, "startedAt": started, "cmd": "c1b-held-e2e (the live holder)"}
+holder = {"pid": pid, "startedAt": started, "cmd": "c1b-held-e2e (the live holder)"}
+lease["holder"] = holder
+# a live holder with only a boot row is not using the device; one driving it has a runner
+lease["resources"].append({"kind": "runner", "port": 1, "proc": holder})
 json.dump(lease, open(path, "w"))
 PYEOF
 both_refused "held by pid $HOLDER_PID" "$UDID" "pid $HOLDER_PID"
