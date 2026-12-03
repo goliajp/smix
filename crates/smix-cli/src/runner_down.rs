@@ -77,7 +77,7 @@ pub(crate) fn run(
             .unwrap_or(smix_capsule::runner_android::DEFAULT_ANDROID_PORT);
         let serial = crate::resolve_android_serial(&serial)?;
         return smix_capsule::runner_android::down_with(&serial, port, take_over)
-            .map_err(CliError::Other);
+            .map_err(|e| CliError::Other(e.to_string()));
     }
     let port = match device {
         Some(d) => {
@@ -100,7 +100,7 @@ pub(crate) fn run(
     } else {
         smix_capsule::runner::down(port)
     }
-    .map_err(CliError::Other)
+    .map_err(|e| CliError::Other(e.to_string()))
 }
 
 #[cfg(test)]

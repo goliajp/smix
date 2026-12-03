@@ -7,6 +7,7 @@
 //! handle is recorded in the device's lease (see [`crate::runner_state`])
 //! and teardown is a product responsibility, not a script convention.
 
+use crate::holder_gate::DownError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -966,9 +967,12 @@ fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
     }
 }
 
-/// The command line of `pid` — None if the pid is gone.
-pub(crate) fn pid_command(pid: u32) -> Option<String> {
-    smix_lease::procinfo::facts(pid).map(|f| f.cmd)
+/// The command line of `pid` — `Ok(None)` if the pid is gone, `Err` when
+/// the process table could not say.
+pub(crate) fn pid_command(pid: u32) -> Result<Option<String>, String> {
+    smix_lease::procinfo::facts(pid)
+        .map(|f| f.map(|f| f.cmd))
+        .map_err(|e| format!("cannot read pid {pid}: {e}"))
 }
 
 /// The simulator UDID a runner-app process belongs to, read off its
@@ -1921,7 +1925,7 @@ fn device_preflight_block(log: &Path) -> Option<String> {
 /// port that the ledger has no record of is reported, not ended — it may belong to
 /// another session, and [`down_including_unrecorded`] is the sanctioned
 /// way through when it should go.
-pub fn down(port: u16) -> Result<(), String> {
+pub fn down(port: u16) -> Result<(), DownError> {
     down_with(port, false, false)
 }
 
@@ -1929,67 +1933,32 @@ pub fn down(port: u16) -> Result<(), String> {
 /// record of. The consent lives in the name: only a person typing
 /// `--include-unrecorded` is in a position to know the unrecorded
 /// session should go, so only the CLI's flag path calls this.
-pub fn down_including_unrecorded(port: u16) -> Result<(), String> {
+pub fn down_including_unrecorded(port: u16) -> Result<(), DownError> {
     down_with(port, true, false)
 }
 
 /// [`down`], and also end a runner whose device a live process other
 /// than this one is driving. Only the CLI's `--take-over` calls it: the
 /// person who can see whose run it is decides it should end.
-pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), String> {
+pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), DownError> {
     down_with(port, include_unrecorded, true)
 }
 
-/// Who is driving the device whose runner is recorded on `port`, when
-/// that is a live process other than this one or one it descends from.
-///
-/// A simulator's runner is not one per device the way an Android one is,
-/// but the run on it is just as much somebody's: the ledger names the
-/// `smix run`, the MCP session or the SDK process driving it, and ending
-/// the runner under them fails their run. `None` when nothing is recorded
-/// on the port, or its holder has exited or been replaced by another
-/// process under the same pid — the ordinary teardown after a run.
-pub fn live_foreign_holder_on(
-    leases: &smix_lease::store::LeaseDir,
-    port: u16,
-) -> Result<Option<smix_lease::ProcIdentity>, String> {
-    let Some(st) = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))?
-    else {
-        return Ok(None);
-    };
-    Ok(crate::runner_android::live_foreign_holder_in(
-        leases, &st.udid,
-    ))
-}
-
-/// The refusal [`down`] gives for a runner somebody else is driving.
-pub fn foreign_holder_refusal(port: u16, holder: &smix_lease::ProcIdentity) -> String {
-    format!(
-        "the runner on port {port} is on a device another process is driving, so \
-         `runner down` would end a run that is not ours.\n\n  pid {}: {}\n\n\
-         Wait for it to finish, or say `--take-over` to stop it deliberately.",
-        holder.pid, holder.cmd,
-    )
-}
-
-fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
+fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError> {
     let mut acted = false;
-    if !take_over && let Some(holder) = live_foreign_holder_on(&machine_leases()?, port)? {
-        return Err(foreign_holder_refusal(port, &holder));
-    }
     // Only the runner recorded on this port. The record used to be one
     // per platform per checkout, read without looking at the port, so
     // `down --runner-port 22087` stopped whichever runner had been
     // brought up last — on 22091, if that was the other simulator's.
-    let recorded =
-        crate::runner_state::find(&machine_leases()?, crate::runner_state::Lookup::Port(port))?;
-    if let Some(st) = recorded {
+    // Read once: the holder check and the teardown act on the same row.
+    let leases = machine_leases().map_err(DownError::Refused)?;
+    if let Some(st) = crate::holder_gate::ios_gate(&leases, port, take_over)? {
         // Supervisor teardown first. Skip when we are
         // the supervisor calling down() (avoid killing ourselves
         // mid-cycle — the re-entrant case).
         if let Some(sup_pid) = st.supervisor_pid
             && sup_pid != std::process::id()
-            && let Some(cmd) = pid_command(sup_pid)
+            && let Some(cmd) = pid_command(sup_pid)?
             && (cmd.contains("smix") || cmd.contains("supervise"))
         {
             println!("stopping supervisor: pid={sup_pid}");
@@ -1997,17 +1966,17 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
             let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
             loop {
                 let look = deadline.look();
-                if pid_command(sup_pid).is_none() || deadline.passed_by(look) {
+                if pid_command(sup_pid)?.is_none() || deadline.passed_by(look) {
                     break;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
-            if pid_command(sup_pid).is_some() {
+            if pid_command(sup_pid)?.is_some() {
                 eprintln!("supervisor pid {sup_pid} ignored SIGTERM for 5s — SIGKILL");
                 signal(sup_pid, "-9");
             }
         }
-        match pid_command(st.pid) {
+        match pid_command(st.pid)? {
             Some(cmd) if cmd.contains("xcodebuild") => {
                 println!("stopping runner: pid={} udid={}", st.pid, st.udid);
                 crate::runner_stop::stop(st.pid, std::time::Duration::from_secs(30))?;
@@ -2032,8 +2001,7 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
         // teardown check ("ledger empty, /health silent") could not see
         // it precisely because a forwarder with no runner behind it
         // answers nothing.
-        if let Ok(leases) = machine_leases()
-            && let Ok(facts) = smix_lease::store::collect_facts(&leases, &st.udid)
+        if let Ok(facts) = smix_lease::store::collect_facts(&leases, &st.udid)
             && let Some(held) = facts.existing
         {
             for r in held.lease.known_resources() {
@@ -2042,17 +2010,16 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
                 } = r
                 {
                     println!("stopping port forward on {local_port}: pid={}", proc.pid);
-                    match crate::reconcile::stop_port_forward(*local_port, proc) {
-                        crate::reconcile::Outcome::Failed(line) => eprintln!("  {line}"),
-                        outcome => println!("  {}", outcome.line()),
+                    let outcome = crate::reconcile::stop_port_forward(*local_port, proc);
+                    if outcome.is_clean() {
+                        println!("  {}", outcome.line());
+                    } else {
+                        eprintln!("  {}", outcome.line());
                     }
                 }
             }
         }
-        match machine_leases() {
-            Ok(leases) => forget_runner_lease(&leases, &st.udid),
-            Err(e) => eprintln!("runner down: lease ledger not updated: {e}"),
-        }
+        forget_runner_lease(&leases, &st.udid);
     }
 
     // Sessions started outside `smix runner up`, narrowed to whoever
@@ -2066,7 +2033,9 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
                 acted = true;
             }
         }
-        Unrecorded::Reported(pids) => return Err(unrecorded_refusal(port, &pids)),
+        Unrecorded::Reported(pids) => {
+            return Err(DownError::Refused(unrecorded_refusal(port, &pids)));
+        }
     }
 
     if acted {
@@ -2085,10 +2054,10 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), String> {
     // teardown. Nothing is being driven, so there is no session to ask
     // about.
     if health_ok(port) {
-        return Err(format!(
+        return Err(DownError::Failed(format!(
             "port {port} still answers /health after teardown — inspect \
              `pgrep -fl xcodebuild`"
-        ));
+        )));
     }
     println!("runner down: port {port} closed");
     Ok(())

@@ -33,6 +33,7 @@ mod carry;
 pub mod environment;
 mod guards;
 pub mod held;
+pub mod holder;
 pub mod owners;
 pub mod procinfo;
 pub mod query;
@@ -331,21 +332,7 @@ impl Lease {
     }
 }
 
-/// What a probe found at the holder's pid.
-///
-/// Two booleans rather than one `alive`, because the third case is real
-/// and dangerous: the pid exists but belongs to something else now. A
-/// single flag would collapse "holder is running" and "holder is gone,
-/// its pid was reused" into the same answer, and the correct response to
-/// them differs — the first means back off, the second means clean up
-/// while never signalling that pid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HolderProbe {
-    /// A process exists at the holder's pid.
-    pub pid_exists: bool,
-    /// Its start time matches the one recorded in the ledger.
-    pub identity_matches: bool,
-}
+pub use holder::HolderProbe;
 
 /// A ledger found on disk, together with what its holder's pid looks like
 /// right now.

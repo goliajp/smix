@@ -47,6 +47,7 @@ mod boot_cold;
 mod boot_record;
 mod boot_unlock;
 mod capsule;
+mod capsule_down;
 mod crown_cmd;
 mod describe_cmd;
 mod drag_cmd;
@@ -108,6 +109,7 @@ mod sim_migrate;
 mod sim_repair;
 mod sim_shutdown;
 mod sim_split;
+mod teardown_gate;
 use device_for::device_control_for;
 
 mod script;
@@ -1363,14 +1365,12 @@ enum RunnerAction {
         #[arg(long = "force", default_value_t = false)]
         force: bool,
         /// Android: also replace a runner a live process other than this
-        /// one is holding.
+        /// one is holding — one that was read; an unreadable one is refused.
         ///
-        /// `--force` is not this. It means "cycle a runner of ours whose
-        /// session has stopped working", and the case here is a runner
-        /// that is working fine and belongs to somebody else. An Android
-        /// device has one runner, so bringing ours up ends theirs;
-        /// without this flag that is refused and their command line is
-        /// printed instead.
+        /// `--force` is not this. It means "cycle a runner of ours whose session has stopped
+        /// working", and the case here is a runner that is working fine and belongs to somebody
+        /// else. An Android device has one runner, so bringing ours up ends theirs; without this
+        /// flag that is refused and their command line is printed instead.
         #[arg(long = "take-over", default_value_t = false)]
         take_over: bool,
     },
@@ -1402,15 +1402,13 @@ enum RunnerAction {
         #[arg(long = "include-unrecorded", default_value_t = false)]
         include_unrecorded: bool,
         /// Also end a runner on a device a live process other than this
-        /// one is driving.
+        /// one is driving — one that was read; an unreadable one is refused.
         ///
-        /// Without the flag, a device somebody else is driving is refused
-        /// and their command line is printed. On Android this is the
-        /// device's only runner -- one instrumentation package, one
-        /// device-side port -- so there is no version that ends only ours.
-        /// This is not `--include-unrecorded`, which means "one the
-        /// ledger does not know about"; the case here is one the ledger
-        /// knows perfectly well and says is not yours.
+        /// Without the flag, a device somebody else is driving is refused and their command
+        /// line is printed. On Android this is the device's only runner -- one instrumentation
+        /// package, one device-side port -- so there is no version that ends only ours. This
+        /// is not `--include-unrecorded`, which means "one the ledger does not know about";
+        /// the case here is one the ledger knows perfectly well and says is not yours.
         #[arg(long = "take-over", default_value_t = false)]
         take_over: bool,
         /// Which runner's port, when it is not the default.

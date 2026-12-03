@@ -1,0 +1,173 @@
+//! A holder is one of five things, and "the process table could not
+//! answer" is one of them. It used to read as "exited", and a teardown
+//! then ended a run it could not see.
+
+use smix_lease::holder::{
+    self, HolderProbe, HolderState, HolderUnreadable, Refusal, foreign_holder, may_end, state_from,
+    state_of,
+};
+use smix_lease::procinfo::ProcUnreadable;
+use smix_lease::store::LeaseDir;
+use smix_lease::{Lease, ProcIdentity};
+
+const SERIAL: &str = "emulator-5590";
+
+fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
+    let child = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("spawn sleep");
+    // read it once it is `sleep`: between fork and exec the child's
+    // command line is still this test binary's
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let identity = loop {
+        let id = holder::identify_checked(child.id())
+            .expect("the table answers")
+            .expect("the stranger is alive");
+        if id.cmd.contains("sleep") || std::time::Instant::now() > deadline {
+            break id;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    (child, identity)
+}
+
+fn end(mut child: std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn lease_for(dir: &LeaseDir, holder: ProcIdentity) {
+    let now = smix_lease::store::now_rfc3339();
+    smix_lease::store::write(
+        dir,
+        &Lease {
+            device_id: SERIAL.to_string(),
+            holder,
+            acquired_at: now.clone(),
+            heartbeat_at: now,
+            resources: Vec::new(),
+        },
+    )
+    .expect("write lease");
+}
+
+#[test]
+fn a_holder_the_table_could_not_answer_for_is_unverifiable() {
+    let recorded = ProcIdentity {
+        pid: 4242,
+        started_at: "Thu Sep 24 10:00:00 2026".into(),
+        cmd: "smix run".into(),
+    };
+    let state = state_from(
+        Err(ProcUnreadable("sysctl failed: EPERM".into())),
+        &recorded,
+        |_| Ok(false),
+    );
+    assert_eq!(
+        state,
+        HolderState::Unverifiable("sysctl failed: EPERM".into())
+    );
+
+    let alive = HolderProbe {
+        pid_exists: true,
+        identity_matches: true,
+    };
+    let state = state_from(Ok(alive), &recorded, |_| {
+        Err(ProcUnreadable("parent unreadable".into()))
+    });
+    assert!(
+        matches!(&state, HolderState::Unverifiable(why) if why.contains("parent unreadable")),
+        "an ancestry that cannot be walked is not an answer either: {state:?}"
+    );
+}
+
+#[test]
+fn exited_reused_ours_and_foreign_are_told_apart() {
+    let (child, stranger) = a_live_stranger();
+    assert_eq!(state_of(&stranger), HolderState::Foreign(stranger.clone()));
+
+    let mut reused = stranger.clone();
+    reused.started_at = "Thu Jan  1 00:00:00 1970".into();
+    assert_eq!(state_of(&reused), HolderState::PidReused);
+
+    end(child);
+    assert_eq!(state_of(&stranger), HolderState::Exited);
+
+    assert_eq!(
+        state_of(&smix_lease::store::identify_self()),
+        HolderState::Ours
+    );
+}
+
+#[test]
+fn a_ledger_that_is_not_json_is_unreadable_and_names_the_device_and_the_file() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let path = dir.path().join(format!("{SERIAL}.json"));
+    std::fs::write(&path, "{not json").expect("write");
+
+    let read = foreign_holder(&leases, SERIAL);
+    let Err(unreadable) = read else {
+        panic!("expected the holder to be unreadable, got {read:?}");
+    };
+    assert_eq!(unreadable.device, SERIAL);
+    assert_eq!(unreadable.ledger.as_deref(), Some(path.as_path()));
+    let text = unreadable.refusal("runner down");
+    for needle in [
+        SERIAL,
+        "smix lease list",
+        &format!("cat {}", path.display()),
+        "--take-over",
+    ] {
+        assert!(text.contains(needle), "{needle:?} missing from: {text}");
+    }
+}
+
+#[test]
+fn no_ledger_is_nobody_and_a_live_stranger_is_somebody() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    assert_eq!(foreign_holder(&leases, SERIAL), Ok(None));
+
+    let (child, stranger) = a_live_stranger();
+    lease_for(&leases, stranger.clone());
+    let read = foreign_holder(&leases, SERIAL);
+    end(child);
+    assert_eq!(read, Ok(Some(stranger)));
+}
+
+#[test]
+fn take_over_replaces_a_holder_that_was_read_and_never_one_that_was_not() {
+    let unreadable = HolderUnreadable {
+        device: SERIAL.into(),
+        why: "the ledger is not JSON".into(),
+        ledger: None,
+        pid: Some(4242),
+    };
+    for take_over in [false, true] {
+        let verdict = may_end(Err(unreadable.clone()), take_over);
+        assert_eq!(
+            verdict,
+            Err(Refusal::Unreadable(unreadable.clone())),
+            "expected refusal with take_over={take_over}, got {verdict:?}"
+        );
+    }
+    assert!(
+        unreadable
+            .refusal("runner down")
+            .contains("ps -o pid,lstart,command -p 4242")
+    );
+
+    let stranger = ProcIdentity {
+        pid: 4243,
+        started_at: "x".into(),
+        cmd: "smix run".into(),
+    };
+    assert_eq!(
+        may_end(Ok(Some(stranger.clone())), false),
+        Err(Refusal::Foreign(stranger.clone()))
+    );
+    assert_eq!(may_end(Ok(Some(stranger)), true), Ok(()));
+    assert_eq!(may_end(Ok(None), false), Ok(()));
+}

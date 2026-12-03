@@ -8,6 +8,7 @@
 //! this whole mechanism exists to prevent, wearing the mechanism's own
 //! uniform.
 
+use crate::holder_gate::DownError;
 use smix_lease::{CleanupAction, ProcIdentity};
 use std::time::Duration;
 
@@ -26,6 +27,9 @@ pub enum Outcome {
     /// The close was attempted and failed. Reported, never swallowed:
     /// the next holder needs to know the device is not clean.
     Failed(String),
+    /// The close was not attempted: somebody else's run is on the device,
+    /// or whose it is could not be read. Nothing after it in the plan runs.
+    Refused(String),
 }
 
 impl Outcome {
@@ -35,19 +39,29 @@ impl Outcome {
             Outcome::Closed(s)
             | Outcome::AlreadyGone(s)
             | Outcome::Skipped(s)
-            | Outcome::Failed(s) => s,
+            | Outcome::Failed(s)
+            | Outcome::Refused(s) => s,
         }
     }
 
     /// Did this leave the device in a state the next holder can trust?
     pub fn is_clean(&self) -> bool {
-        !matches!(self, Outcome::Failed(_))
+        match self {
+            Outcome::Closed(_) | Outcome::AlreadyGone(_) | Outcome::Skipped(_) => true,
+            Outcome::Failed(_) | Outcome::Refused(_) => false,
+        }
     }
 }
 
 /// Is this pid still the process the ledger recorded?
 fn still_the_same(recorded: &ProcIdentity) -> Result<bool, Outcome> {
-    let probe = smix_lease::store::probe(recorded);
+    // unreadable is a failure, not a skip: a skip counts as clean
+    let probe = smix_lease::holder::probe_checked(recorded).map_err(|e| {
+        Outcome::Failed(format!(
+            "pid {} could not be read, not signalled: {e}",
+            recorded.pid
+        ))
+    })?;
     if !probe.pid_exists {
         return Err(Outcome::AlreadyGone(format!(
             "pid {} already exited",
@@ -70,7 +84,8 @@ fn exited_within(pid: u32, limit: Duration, step: Duration) -> bool {
     let deadline = smix_adb::wait::Deadline::after(limit);
     loop {
         let look = deadline.look();
-        if smix_lease::store::identify(pid).is_none() {
+        // a pid that cannot be read has not been seen to exit
+        if smix_lease::holder::identify_checked(pid).is_ok_and(|p| p.is_none()) {
             return true;
         }
         if deadline.passed_by(look) {
@@ -126,7 +141,12 @@ fn stop_recording(path: &str, proc: &ProcIdentity) -> Outcome {
 /// so a recycled pid is safe to hand it. The probe here only decides how
 /// to describe what happened.
 fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
-    let probe = smix_lease::store::probe(proc);
+    let probe = match smix_lease::holder::probe_checked(proc) {
+        Ok(p) => p,
+        Err(e) => {
+            return Outcome::Failed(format!("runner on port {port}: launcher unreadable: {e}"));
+        }
+    };
     let how = if !probe.pid_exists {
         "launcher already exited; cleared the port and the session it left"
     } else if !probe.identity_matches {
@@ -139,7 +159,10 @@ fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
     // session being settled.
     match crate::runner::down(port) {
         Ok(()) => Outcome::Closed(format!("runner on port {port}: {how}")),
-        Err(e) => Outcome::Failed(format!("runner on port {port} did not stop: {e}")),
+        Err(DownError::Refused(e)) => Outcome::Refused(format!("runner on port {port}: {e}")),
+        Err(DownError::Failed(e)) => {
+            Outcome::Failed(format!("runner on port {port} did not stop: {e}"))
+        }
     }
 }
 
@@ -176,7 +199,14 @@ fn stop_supervisor(proc: &ProcIdentity) -> Outcome {
 /// port still answering. Every call it makes names the serial, which is
 /// why the ledger row carries one.
 fn stop_android_runner(port: u16, serial: &str, proc: &ProcIdentity) -> Outcome {
-    let probe = smix_lease::store::probe(proc);
+    let probe = match smix_lease::holder::probe_checked(proc) {
+        Ok(p) => p,
+        Err(e) => {
+            return Outcome::Failed(format!(
+                "android runner on {serial}:{port}: host-side process unreadable: {e}"
+            ));
+        }
+    };
     let how = if !probe.pid_exists {
         "host-side process already exited; ended the on-device server and freed the port"
     } else if !probe.identity_matches {
@@ -186,7 +216,10 @@ fn stop_android_runner(port: u16, serial: &str, proc: &ProcIdentity) -> Outcome 
     };
     match crate::runner_android::down(serial, port) {
         Ok(()) => Outcome::Closed(format!("android runner on {serial}:{port}: {how}")),
-        Err(e) => Outcome::Failed(format!(
+        Err(DownError::Refused(e)) => {
+            Outcome::Refused(format!("android runner on {serial}:{port}: {e}"))
+        }
+        Err(DownError::Failed(e)) => Outcome::Failed(format!(
             "android runner on {serial}:{port} did not stop: {e}"
         )),
     }
@@ -212,117 +245,9 @@ pub(crate) fn stop_port_forward(local_port: u16, proc: &ProcIdentity) -> Outcome
     ))
 }
 
-/// `adb reverse --remove` the route the device was dialling.
-///
-/// There is no process here to signal: the route is a row in the adb
-/// server, which is why this is the one close in the plan that names
-/// only a device and a port.
-///
-/// A device that has gone — unplugged, or an emulator switched off —
-/// took its routes with it, so adb's "device not found" is the state
-/// this close wanted. Nothing else is read that way: an adb that is
-/// missing, or a route that refuses to go, is reported.
-fn remove_reverse_port(serial: &str, device_port: u16) -> Outcome {
-    let mut adb = match smix_adb::std_command() {
-        Ok(c) => c,
-        Err(why) => return Outcome::Failed(why),
-    };
-    let out = adb
-        .args([
-            "-s",
-            serial,
-            "reverse",
-            "--remove",
-            &format!("tcp:{device_port}"),
-        ])
-        .output();
-    match out {
-        Ok(o) if o.status.success() => {
-            Outcome::Closed(format!("route {serial} tcp:{device_port} removed"))
-        }
-        Ok(o) => {
-            let stderr = String::from_utf8_lossy(&o.stderr);
-            if device_is_gone(&stderr) {
-                Outcome::AlreadyGone(format!(
-                    "route {serial} tcp:{device_port} went with the device"
-                ))
-            } else {
-                Outcome::Failed(format!(
-                    "adb -s {serial} reverse --remove tcp:{device_port} failed: {}",
-                    stderr.trim()
-                ))
-            }
-        }
-        Err(e) => Outcome::Failed(format!(
-            "could not run adb -s {serial} reverse --remove tcp:{device_port}: {e}"
-        )),
-    }
-}
-
-/// Does adb's complaint mean the device itself is no longer there?
-///
-/// Read from stderr because adb exits 1 for both "no such device" and
-/// "that route is not open", and only the first is a close that already
-/// happened.
-fn device_is_gone(stderr: &str) -> bool {
-    let s = stderr.to_ascii_lowercase();
-    // Measured 2026-09-23: `adb -s emulator-9999 reverse --remove
-    // tcp:8080` answers `adb: error: device 'emulator-9999' not found`.
-    // The serial sits between the two words, so a match on "device not
-    // found" never fires — the first draft here had exactly that, and
-    // the test caught it.
-    (s.contains("device ") && s.contains(" not found"))
-        || s.contains("device offline")
-        || s.contains("no devices")
-}
-
-/// An emulator is stopped the one way that lets it quit cleanly, `emu
-/// kill`, and is done when adb no longer lists it. `simctl` has never heard
-/// of one: a lease reconcile, and `cleanup`, failed on every emulator smix
-/// had booted with "Invalid device".
-fn shutdown_emulator(serial: &str) -> Outcome {
-    let adb = || smix_adb::std_command();
-    let listed = || {
-        adb()
-            .ok()
-            .and_then(|mut c| c.arg("devices").output().ok())
-            .is_some_and(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .lines()
-                    .any(|l| l.split_whitespace().next() == Some(serial))
-            })
-    };
-    if !listed() {
-        return Outcome::AlreadyGone(format!("emulator {serial} was already stopped"));
-    }
-    match adb().map(|mut c| c.args(["-s", serial, "emu", "kill"]).output()) {
-        Ok(Ok(o)) if o.status.success() => {}
-        Ok(Ok(o)) => {
-            let said = String::from_utf8_lossy(&o.stderr);
-            return Outcome::Failed(format!("adb -s {serial} emu kill failed: {}", said.trim()));
-        }
-        Ok(Err(e)) => return Outcome::Failed(format!("could not run adb emu kill: {e}")),
-        Err(e) => return Outcome::Failed(e),
-    }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
-        let look = std::time::Instant::now();
-        if !listed() {
-            return Outcome::Closed(format!("emulator {serial} stopped"));
-        }
-        if look >= deadline {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-    Outcome::Failed(format!(
-        "{serial} was still listed by adb 60 s after `emu kill`"
-    ))
-}
-
 fn shutdown_sim(udid: &str) -> Outcome {
     if smix_simctl::registry::is_emulator_serial(udid) {
-        return shutdown_emulator(udid);
+        return crate::reconcile_android::shutdown_emulator(udid);
     }
     let out = std::process::Command::new("xcrun")
         .args(["simctl", "shutdown", udid])
@@ -348,74 +273,82 @@ fn shutdown_sim(udid: &str) -> Outcome {
 /// runner that was driving what it recorded, and the device is shut down
 /// only once nothing is left talking to it.
 pub fn execute(actions: &[CleanupAction]) -> Vec<Outcome> {
-    actions
-        .iter()
-        .map(|a| match a {
-            CleanupAction::StopRecording { path, proc } => stop_recording(path, proc),
-            CleanupAction::StopRunner { port, proc } => stop_runner(*port, proc),
-            CleanupAction::StopSupervisor { proc } => stop_supervisor(proc),
-            CleanupAction::StopPortForward { local_port, proc } => {
-                stop_port_forward(*local_port, proc)
-            }
-            CleanupAction::StopAndroidRunner { port, serial, proc } => {
-                stop_android_runner(*port, serial, proc)
-            }
-            // Failed, not Skipped: `is_ok` is what a caller reads to
-            // decide the teardown finished, and a device still holding
-            // something nothing here can close has not finished. The
-            // sentence names the kind so the answer — run the smix that
-            // wrote it — is in the message rather than in someone's head.
-            CleanupAction::CannotClose { kind } => Outcome::Failed(format!(
-                "a ledger row of kind `{kind}` was written by a newer smix than this \
+    execute_with(actions, close)
+}
+
+/// [`execute`], with the close of each action handed in. A refusal ends
+/// the plan: what comes after it (the shutdown above all) would end the
+/// run the refusal protected. A failed close does not, since the closes
+/// after it are independent of it.
+pub fn execute_with(
+    actions: &[CleanupAction],
+    mut close: impl FnMut(&CleanupAction) -> Outcome,
+) -> Vec<Outcome> {
+    let mut out = Vec::with_capacity(actions.len());
+    for action in actions {
+        let outcome = close(action);
+        let refused = match &outcome {
+            Outcome::Refused(_) => true,
+            Outcome::Closed(_)
+            | Outcome::AlreadyGone(_)
+            | Outcome::Skipped(_)
+            | Outcome::Failed(_) => false,
+        };
+        out.push(outcome);
+        if refused {
+            break;
+        }
+    }
+    out
+}
+
+fn close(action: &CleanupAction) -> Outcome {
+    match action {
+        CleanupAction::StopRecording { path, proc } => stop_recording(path, proc),
+        CleanupAction::StopRunner { port, proc } => stop_runner(*port, proc),
+        CleanupAction::StopSupervisor { proc } => stop_supervisor(proc),
+        CleanupAction::StopPortForward { local_port, proc } => stop_port_forward(*local_port, proc),
+        CleanupAction::StopAndroidRunner { port, serial, proc } => {
+            stop_android_runner(*port, serial, proc)
+        }
+        // Failed, not Skipped: `is_ok` is what a caller reads to
+        // decide the teardown finished, and a device still holding
+        // something nothing here can close has not finished. The
+        // sentence names the kind so the answer — run the smix that
+        // wrote it — is in the message rather than in someone's head.
+        CleanupAction::CannotClose { kind } => Outcome::Failed(format!(
+            "a ledger row of kind `{kind}` was written by a newer smix than this \
                  one; it cannot be closed from here, so this teardown is incomplete"
-            )),
-            CleanupAction::RemoveReversePort {
-                serial,
-                device_port,
-            } => remove_reverse_port(serial, *device_port),
-            CleanupAction::RestoreEnvironment { device_id, changes } => {
-                match smix_lease::environment::restore(device_id, changes, &smix_adb::std_command)
-                    .as_slice()
-                {
-                    [] => match crate::runner::machine_leases().and_then(|leases| {
-                        smix_lease::environment::forget(&leases, device_id)
-                            .map_err(|e| e.to_string())
-                    }) {
-                        Ok(()) => Outcome::Closed(format!(
-                            "{device_id}: {} setting(s) put back",
-                            changes.len()
-                        )),
-                        Err(e) => Outcome::Failed(format!(
-                            "{device_id}: settings put back, but the ledger still lists them: {e}"
-                        )),
-                    },
-                    failed => Outcome::Failed(failed.join("; ")),
-                }
+        )),
+        CleanupAction::RemoveReversePort {
+            serial,
+            device_port,
+        } => crate::reconcile_android::remove_reverse_port(serial, *device_port),
+        CleanupAction::RestoreEnvironment { device_id, changes } => {
+            match smix_lease::environment::restore(device_id, changes, &smix_adb::std_command)
+                .as_slice()
+            {
+                [] => match crate::runner::machine_leases().and_then(|leases| {
+                    smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
+                }) {
+                    Ok(()) => Outcome::Closed(format!(
+                        "{device_id}: {} setting(s) put back",
+                        changes.len()
+                    )),
+                    Err(e) => Outcome::Failed(format!(
+                        "{device_id}: settings put back, but the ledger still lists them: {e}"
+                    )),
+                },
+                failed => Outcome::Failed(failed.join("; ")),
             }
-            CleanupAction::ShutdownSim { udid } => shutdown_sim(udid),
-        })
-        .collect()
+        }
+        CleanupAction::ShutdownSim { udid } => shutdown_sim(udid),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Verbatim from adb, 2026-09-23, `-s emulator-5554` with nothing
-    /// attached and with a route that was never opened.
-    #[test]
-    fn only_a_missing_device_reads_as_a_close_that_already_happened() {
-        assert!(device_is_gone("adb: device 'emulator-5554' not found\n"));
-        assert!(device_is_gone("error: device offline\n"));
-        // A route that is not open is a failure to close, not a device
-        // that went away: something opened it and this could not shut
-        // it. Reading it as gone would report a clean teardown while
-        // the device still holds the route.
-        assert!(!device_is_gone("error: listener 'tcp:8080' not found\n"));
-        // The empty case is the one that matters: a close that produced
-        // no complaint at all must not be read as "the device left".
-        assert!(!device_is_gone(""));
-    }
 
     fn ghost() -> ProcIdentity {
         ProcIdentity {
@@ -473,6 +406,57 @@ mod tests {
         }
     }
 
+    fn plan() -> Vec<CleanupAction> {
+        vec![
+            CleanupAction::StopRecording {
+                path: "a.mov".into(),
+                proc: ghost(),
+            },
+            CleanupAction::StopRunner {
+                port: 1,
+                proc: ghost(),
+            },
+            CleanupAction::ShutdownSim {
+                udid: "0F0F0F0F-1111-2222-3333-444444444444".into(),
+            },
+        ]
+    }
+
+    #[test]
+    fn a_refused_close_stops_the_plan_before_the_shutdown() {
+        let mut asked = Vec::new();
+        let outcomes = execute_with(&plan(), |a| {
+            asked.push(std::mem::discriminant(a));
+            match a {
+                CleanupAction::StopRunner { .. } => Outcome::Refused("held by pid 4242".into()),
+                _ => Outcome::Closed("closed".into()),
+            }
+        });
+        assert_eq!(
+            outcomes.len(),
+            2,
+            "expected the plan to stop at the refusal, got {outcomes:?}"
+        );
+        assert!(
+            !asked.contains(&std::mem::discriminant(&plan()[2])),
+            "the shutdown was asked for after a refusal"
+        );
+        assert!(!outcomes[1].is_clean(), "a refusal is not a clean close");
+        let report = Reconciler.report(outcomes);
+        assert!(report.iter().any(|r| !r.clean), "{report:?}");
+    }
+
+    #[test]
+    fn a_failed_close_does_not_stop_the_closes_after_it() {
+        let outcomes = execute_with(&plan(), |a| match a {
+            CleanupAction::StopRecording { .. } => Outcome::Failed("ignored SIGINT".into()),
+            _ => Outcome::Closed("closed".into()),
+        });
+        assert_eq!(outcomes.len(), 3, "{outcomes:?}");
+        assert!(!outcomes[0].is_clean());
+        assert!(outcomes[2].is_clean());
+    }
+
     #[test]
     fn outcomes_come_back_in_the_order_given() {
         let outcomes = execute(&[
@@ -498,14 +482,20 @@ mod tests {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Reconciler;
 
-impl smix_lease::CleanupExecutor for Reconciler {
-    fn execute(&self, actions: &[CleanupAction]) -> Vec<smix_lease::CleanupReport> {
-        execute(actions)
+impl Reconciler {
+    fn report(self, outcomes: Vec<Outcome>) -> Vec<smix_lease::CleanupReport> {
+        outcomes
             .into_iter()
             .map(|o| smix_lease::CleanupReport {
                 line: o.line().to_string(),
                 clean: o.is_clean(),
             })
             .collect()
+    }
+}
+
+impl smix_lease::CleanupExecutor for Reconciler {
+    fn execute(&self, actions: &[CleanupAction]) -> Vec<smix_lease::CleanupReport> {
+        self.report(execute(actions))
     }
 }

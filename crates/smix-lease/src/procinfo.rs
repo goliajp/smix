@@ -11,44 +11,56 @@
 //! locale (`日 11/29 15:24:33 2026` under ja_JP), so two smix processes
 //! with different locales disagreed about whether a holder was alive;
 //! this spelling does not depend on the locale.
+//!
+//! A question the table could not answer is an error, never "no such
+//! process": a holder whose pid could not be read is not a holder that
+//! exited, and reading it as one let a teardown end a live run.
 
 use std::collections::HashMap;
 
 use crate::store::PsFacts;
 
-/// One row of the process table.
+mod rows;
+pub use rows::ProcRow;
+
+/// The process table could not be asked about a pid, or answered with
+/// something that is not a process record.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProcRow {
-    /// The process id.
-    pub pid: u32,
-    /// Its parent's process id.
-    pub ppid: u32,
-    /// Its command line, arguments joined by spaces, as `ps -o command=`
-    /// shows it.
-    pub cmd: String,
+pub struct ProcUnreadable(pub String);
+
+impl std::fmt::Display for ProcUnreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
 }
 
-/// Start time, state and command line of `pid`, or `None` when there is
+impl std::error::Error for ProcUnreadable {}
+
+/// Start time, state and command line of `pid`; `Ok(None)` when there is
 /// no process with that id.
 ///
 /// Pid 0 is never a process here, as `ps` never lists it: on macOS the
 /// kernel answers for it with its own task, and a ledger uses 0 for "no
 /// process".
-#[must_use]
-pub fn facts(pid: u32) -> Option<PsFacts> {
-    (pid != 0).then(|| sys::facts(pid)).flatten()
+pub fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
+    if pid == 0 {
+        return Ok(None);
+    }
+    sys::facts(pid)
 }
 
-/// The parent of `pid`, or `None` when there is no process with that id.
-#[must_use]
-pub fn parent(pid: u32) -> Option<u32> {
-    (pid != 0).then(|| sys::parent(pid)).flatten()
+/// The parent of `pid`; `Ok(None)` when there is no process with that id.
+pub fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
+    if pid == 0 {
+        return Ok(None);
+    }
+    sys::parent(pid)
 }
 
 /// Every process this user can see, with its parent and command line.
 #[must_use]
 pub fn list() -> Vec<ProcRow> {
-    sys::list()
+    rows::list()
 }
 
 /// Physical footprint in bytes of each of `pids` that could be read —
@@ -57,58 +69,32 @@ pub fn list() -> Vec<ProcRow> {
 #[must_use]
 pub fn footprints(pids: &[u32]) -> HashMap<u32, u64> {
     pids.iter()
-        .filter_map(|&p| sys::footprint(p).map(|b| (p, b)))
+        .filter_map(|&p| rows::footprint(p).map(|b| (p, b)))
         .collect()
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
-/// `epoch` seconds as `ps -o lstart=` prints them in the C locale, in
-/// local time: `Sun Nov 29 15:24:33 2026`, day of month padded with a
-/// space.
-fn lstart(epoch: i64) -> Option<String> {
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let t: libc::time_t = epoch;
-    // SAFETY: `tm` is plain data, fully written by a successful localtime_r.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    // SAFETY: both pointers are valid for the call.
-    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
-        return None;
-    }
-    Some(format!(
-        "{} {} {:>2} {:02}:{:02}:{:02} {}",
-        DAYS.get(usize::try_from(tm.tm_wday).ok()?)?,
-        MONTHS.get(usize::try_from(tm.tm_mon).ok()?)?,
-        tm.tm_mday,
-        tm.tm_hour,
-        tm.tm_min,
-        tm.tm_sec,
-        tm.tm_year + 1900
-    ))
-}
-
+mod text;
+#[cfg(all(
+    test,
+    any(target_os = "macos", target_os = "linux", target_os = "android")
+))]
+use text::lstart;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
-/// Arguments joined by spaces, the way `ps -o command=` joins them.
-fn join_args<'a>(args: impl Iterator<Item = &'a [u8]>) -> String {
-    args.map(String::from_utf8_lossy)
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+use text::{join_args, start_text};
 
 #[cfg(target_os = "macos")]
 mod sys {
-    use super::{ProcRow, join_args, lstart};
+    use super::{ProcUnreadable, join_args, start_text};
     use crate::store::PsFacts;
-    use std::mem::{MaybeUninit, size_of};
+    use std::mem::size_of;
 
     // `struct kinfo_proc` from <sys/sysctl.h>, the record `ps` reads, by
     // offset: the `libc` crate does not define it for Apple targets. The
     // layout is the same on arm64 and x86_64 (checked with offsetof).
     // `proc_pidinfo` would be simpler, and refuses processes of another
     // user, root's included; this does not.
-    const KINFO_SIZE: usize = 648;
+    pub(super) const KINFO_SIZE: usize = 648;
     const START_SEC: usize = 0;
     const STAT: usize = 36;
     const COMM: usize = 243;
@@ -117,7 +103,7 @@ mod sys {
     const PPID: usize = 560;
     const SZOMB: u8 = 5;
 
-    struct Kinfo<'a>(&'a [u8]);
+    pub(super) struct Kinfo<'a>(pub(super) &'a [u8]);
 
     impl Kinfo<'_> {
         fn i32_at(&self, at: usize) -> i32 {
@@ -130,13 +116,13 @@ mod sys {
                     .expect("8 bytes"),
             )
         }
-        fn pid(&self) -> u32 {
+        pub(super) fn pid(&self) -> u32 {
             u32::try_from(self.i32_at(PID)).unwrap_or(0)
         }
-        fn ppid(&self) -> u32 {
+        pub(super) fn ppid(&self) -> u32 {
             u32::try_from(self.i32_at(PPID)).unwrap_or(0)
         }
-        fn zombie(&self) -> bool {
+        pub(super) fn zombie(&self) -> bool {
             self.0[STAT] == SZOMB
         }
         fn comm(&self) -> String {
@@ -146,7 +132,7 @@ mod sys {
         }
     }
 
-    fn sysctl(mib: &mut [libc::c_int], buf: &mut Vec<u8>) -> bool {
+    pub(super) fn sysctl(mib: &mut [libc::c_int], buf: &mut Vec<u8>) -> std::io::Result<()> {
         let mut size = 0usize;
         let n = libc::c_uint::try_from(mib.len()).unwrap_or(0);
         // SAFETY: a null buffer asks only for the size.
@@ -161,7 +147,7 @@ mod sys {
             )
         };
         if rc != 0 {
-            return false;
+            return Err(std::io::Error::last_os_error());
         }
         // room for processes started between the two calls
         size += size / 8 + KINFO_SIZE;
@@ -177,20 +163,40 @@ mod sys {
                 0,
             )
         };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
         buf.truncate(size);
-        rc == 0
+        Ok(())
     }
 
-    fn kinfo(pid: u32) -> Option<Vec<u8>> {
-        let mut mib = [
-            libc::CTL_KERN,
-            libc::KERN_PROC,
-            libc::KERN_PROC_PID,
-            libc::c_int::try_from(pid).ok()?,
-        ];
+    /// What a `KERN_PROC_PID` answer means: no bytes is no process, a
+    /// whole record is one, and anything else is not an answer.
+    pub(super) fn kinfo_answer(
+        pid: u32,
+        asked: std::io::Result<Vec<u8>>,
+    ) -> Result<Option<Vec<u8>>, ProcUnreadable> {
+        match asked {
+            Ok(b) if b.is_empty() => Ok(None),
+            Ok(b) if b.len() >= KINFO_SIZE => Ok(Some(b)),
+            Ok(b) => Err(ProcUnreadable(format!(
+                "the kernel answered for pid {pid} with {} bytes, not a {KINFO_SIZE}-byte process record",
+                b.len()
+            ))),
+            Err(e) => Err(ProcUnreadable(format!(
+                "sysctl KERN_PROC_PID for pid {pid} failed: {e}"
+            ))),
+        }
+    }
+
+    fn kinfo(pid: u32) -> Result<Option<Vec<u8>>, ProcUnreadable> {
+        // no process has a pid past the kernel's range, as on Linux
+        let Ok(id) = libc::c_int::try_from(pid) else {
+            return Ok(None);
+        };
+        let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, id];
         let mut buf = Vec::new();
-        // a pid with no process answers with zero bytes
-        (sysctl(&mut mib, &mut buf) && buf.len() >= KINFO_SIZE).then_some(buf)
+        kinfo_answer(pid, sysctl(&mut mib, &mut buf).map(|()| buf))
     }
 
     /// argv of `pid` from `KERN_PROCARGS2`: argc, the executable path,
@@ -244,76 +250,80 @@ mod sys {
         Some(join_args(rest[start..].split(|&b| b == 0).take(argc)))
     }
 
-    fn cmd_of(pid: u32, k: &Kinfo<'_>) -> String {
+    pub(super) fn cmd_of(pid: u32, k: &Kinfo<'_>) -> String {
         // what `ps` shows for a process whose arguments it may not read
         argv(pid).unwrap_or_else(|| format!("({})", k.comm()))
     }
 
-    pub(super) fn facts(pid: u32) -> Option<PsFacts> {
-        let buf = kinfo(pid)?;
+    pub(super) fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
+        let Some(buf) = kinfo(pid)? else {
+            return Ok(None);
+        };
         let k = Kinfo(&buf);
-        Some(PsFacts {
-            started_at: lstart(k.start())?,
+        Ok(Some(PsFacts {
+            started_at: start_text(pid, k.start())?,
             cmd: cmd_of(pid, &k),
             state: if k.zombie() { "Z" } else { "S" }.to_owned(),
-        })
+        }))
     }
 
-    pub(super) fn parent(pid: u32) -> Option<u32> {
-        kinfo(pid).map(|b| Kinfo(&b).ppid())
-    }
-
-    pub(super) fn list() -> Vec<ProcRow> {
-        let mut mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0];
-        let mut buf = Vec::new();
-        if !sysctl(&mut mib, &mut buf) {
-            return Vec::new();
-        }
-        buf.as_chunks::<KINFO_SIZE>()
-            .0
-            .iter()
-            .map(|c| Kinfo(c))
-            .filter(|k| k.pid() != 0 && !k.zombie())
-            .map(|k| ProcRow {
-                pid: k.pid(),
-                ppid: k.ppid(),
-                cmd: cmd_of(k.pid(), &k),
-            })
-            .collect()
-    }
-
-    pub(super) fn footprint(pid: u32) -> Option<u64> {
-        let mut info = MaybeUninit::<libc::rusage_info_v4>::zeroed();
-        // SAFETY: the buffer is one rusage_info_v4, the flavour asked for.
-        let rc = unsafe {
-            libc::proc_pid_rusage(
-                libc::c_int::try_from(pid).ok()?,
-                libc::RUSAGE_INFO_V4,
-                info.as_mut_ptr().cast(),
-            )
-        };
-        // SAFETY: rc 0 means the kernel filled the struct.
-        (rc == 0).then(|| unsafe { info.assume_init() }.ri_phys_footprint)
+    pub(super) fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
+        Ok(kinfo(pid)?.map(|b| Kinfo(&b).ppid()))
     }
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod sys {
-    use super::{ProcRow, join_args, lstart};
+    use super::{ProcUnreadable, join_args, start_text};
     use crate::store::PsFacts;
     use std::sync::OnceLock;
 
-    /// `/proc/<pid>/stat` after the command name: the fields from `state`
-    /// on. The name is in parentheses and may itself hold spaces and `)`.
-    fn stat_fields(pid: u32) -> Option<Vec<String>> {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-        let after = stat.rsplit_once(')')?.1;
-        Some(after.split_whitespace().map(str::to_owned).collect())
+    /// The fields of `/proc/<pid>/stat` this module reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) struct Stat {
+        pub(super) state: String,
+        pub(super) ppid: u32,
+        /// Clock ticks from boot to the process's start.
+        pub(super) start_ticks: i64,
     }
 
-    fn boot_time() -> Option<i64> {
+    /// `/proc/<pid>/stat` as text. The command name is in parentheses and
+    /// may itself hold spaces and `)`, so the fields are counted from the
+    /// last `)`.
+    pub(super) fn parse_stat(text: &str) -> Result<Stat, ProcUnreadable> {
+        let bad = || ProcUnreadable(format!("/proc stat line is not one: {text:?}"));
+        let fields: Vec<&str> = text
+            .rsplit_once(')')
+            .ok_or_else(bad)?
+            .1
+            .split_whitespace()
+            .collect();
+        Ok(Stat {
+            state: (*fields.first().ok_or_else(bad)?).to_owned(),
+            ppid: fields.get(1).and_then(|s| s.parse().ok()).ok_or_else(bad)?,
+            // field 22 of the whole line, 20 after `state`
+            start_ticks: fields
+                .get(19)
+                .and_then(|s| s.parse().ok())
+                .ok_or_else(bad)?,
+        })
+    }
+
+    /// `Ok(None)` when there is no such process, including one that went
+    /// between opening the file and reading it.
+    pub(super) fn read_stat(pid: u32) -> Result<Option<Stat>, ProcUnreadable> {
+        let path = format!("/proc/{pid}/stat");
+        match std::fs::read_to_string(&path) {
+            Ok(text) => parse_stat(&text).map(Some),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) if e.raw_os_error() == Some(libc::ESRCH) => Ok(None),
+            Err(e) => Err(ProcUnreadable(format!("read {path}: {e}"))),
+        }
+    }
+
+    fn boot_time() -> Result<i64, ProcUnreadable> {
         static BOOT: OnceLock<Option<i64>> = OnceLock::new();
-        *BOOT.get_or_init(|| {
+        BOOT.get_or_init(|| {
             std::fs::read_to_string("/proc/stat")
                 .ok()?
                 .lines()
@@ -322,9 +332,10 @@ mod sys {
                 .parse()
                 .ok()
         })
+        .ok_or_else(|| ProcUnreadable("/proc/stat has no readable btime line".into()))
     }
 
-    fn cmd_of(pid: u32) -> String {
+    pub(super) fn cmd_of(pid: u32) -> String {
         match std::fs::read(format!("/proc/{pid}/cmdline")) {
             Ok(raw) if !raw.is_empty() => {
                 join_args(raw.strip_suffix(&[0]).unwrap_or(&raw).split(|&b| b == 0))
@@ -337,78 +348,44 @@ mod sys {
         }
     }
 
-    pub(super) fn facts(pid: u32) -> Option<PsFacts> {
-        let fields = stat_fields(pid)?;
-        let state = fields.first()?.clone();
-        // field 22 of the whole line, 20 after `state`: clock ticks since boot
-        let ticks: i64 = fields.get(19)?.parse().ok()?;
+    pub(super) fn facts(pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
+        let Some(stat) = read_stat(pid)? else {
+            return Ok(None);
+        };
         // SAFETY: sysconf has no preconditions.
         let hz = i64::from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as i32).max(1);
-        let started_at = lstart(boot_time()? + ticks / hz)?;
-        Some(PsFacts {
+        let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz)?;
+        Ok(Some(PsFacts {
             started_at,
             cmd: cmd_of(pid),
-            state,
-        })
+            state: stat.state,
+        }))
     }
 
-    pub(super) fn parent(pid: u32) -> Option<u32> {
-        stat_fields(pid)?.get(1)?.parse().ok()
-    }
-
-    pub(super) fn list() -> Vec<ProcRow> {
-        let Ok(dir) = std::fs::read_dir("/proc") else {
-            return Vec::new();
-        };
-        dir.filter_map(Result::ok)
-            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
-            .filter_map(|pid| {
-                let ppid = stat_fields(pid)?.get(1)?.parse().ok()?;
-                Some(ProcRow {
-                    pid,
-                    ppid,
-                    cmd: cmd_of(pid),
-                })
-            })
-            .collect()
-    }
-
-    pub(super) fn footprint(pid: u32) -> Option<u64> {
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-        let kb: u64 = status
-            .lines()
-            .find_map(|l| l.strip_prefix("VmRSS:"))?
-            .trim()
-            .strip_suffix("kB")?
-            .trim()
-            .parse()
-            .ok()?;
-        Some(kb * 1024)
+    pub(super) fn parent(pid: u32) -> Result<Option<u32>, ProcUnreadable> {
+        Ok(read_stat(pid)?.map(|s| s.ppid))
     }
 }
 
 /// A platform with no process table this process may read — iOS, where
 /// these crates are built into the SDK's library. `ps` did not run there
-/// either.
+/// either, so nothing about a holder can be checked and every ownership
+/// decision there stops.
 #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "android")))]
 mod sys {
-    use super::ProcRow;
+    use super::ProcUnreadable;
     use crate::store::PsFacts;
 
-    pub(super) fn facts(_pid: u32) -> Option<PsFacts> {
-        None
+    fn none() -> ProcUnreadable {
+        ProcUnreadable("no process table on this platform".into())
     }
 
-    pub(super) fn parent(_pid: u32) -> Option<u32> {
-        None
+    pub(super) fn facts(_pid: u32) -> Result<Option<PsFacts>, ProcUnreadable> {
+        Err(none())
     }
 
-    pub(super) fn list() -> Vec<ProcRow> {
-        Vec::new()
-    }
-
-    pub(super) fn footprint(_pid: u32) -> Option<u64> {
-        None
+    pub(super) fn parent(_pid: u32) -> Result<Option<u32>, ProcUnreadable> {
+        Err(none())
     }
 }
 
@@ -438,7 +415,9 @@ mod tests {
             ps(pid, "command=") == "sleep 30"
         });
         assert!(settled, "the child never showed its arguments");
-        let mine = facts(pid).expect("a live child is found");
+        let mine = facts(pid)
+            .expect("the table answers")
+            .expect("a live child is found");
         let (lstart, command) = (ps(pid, "lstart="), ps(pid, "command="));
         child.kill().unwrap();
         child.wait().unwrap();
@@ -450,9 +429,11 @@ mod tests {
     #[test]
     fn a_process_of_another_user_reads_as_ps_reads_it() {
         // pid 1 is root's on every host these run on
-        let mine = facts(1).expect("pid 1 is readable");
+        let mine = facts(1)
+            .expect("the table answers")
+            .expect("pid 1 is readable");
         assert_eq!(mine.started_at, ps(1, "lstart="));
-        assert_eq!(parent(1), Some(0));
+        assert_eq!(parent(1), Ok(Some(0)));
         assert!(list().iter().any(|r| r.pid == 1), "pid 1 is in the table");
     }
 
@@ -462,7 +443,7 @@ mod tests {
         let pid = child.id();
         // left uncollected it stays in the table as a zombie
         std::thread::sleep(std::time::Duration::from_millis(300));
-        let seen = facts(pid);
+        let seen = facts(pid).expect("the table answers");
         let state = ps(pid, "state=");
         child.wait().unwrap();
         assert!(
@@ -478,8 +459,8 @@ mod tests {
 
     #[test]
     fn pid_zero_is_no_process_as_ps_says() {
-        assert!(facts(0).is_none());
-        assert!(parent(0).is_none());
+        assert_eq!(facts(0).map(|f| f.is_none()), Ok(true));
+        assert_eq!(parent(0), Ok(None));
         assert!(crate::store::identify(0).is_none());
     }
 
@@ -488,7 +469,8 @@ mod tests {
         let mut child = Command::new("true").spawn().unwrap();
         let pid = child.id();
         child.wait().unwrap();
-        assert!(facts(pid).is_none());
+        assert_eq!(facts(pid).map(|f| f.is_none()), Ok(true));
+        assert_eq!(parent(pid), Ok(None));
     }
 
     #[test]
@@ -500,7 +482,7 @@ mod tests {
             .find(|r| r.pid == me)
             .expect("this process is listed");
         assert_eq!(row.ppid, std::os::unix::process::parent_id());
-        assert_eq!(parent(me), Some(row.ppid));
+        assert_eq!(parent(me), Ok(Some(row.ppid)));
         assert_eq!(row.cmd, ps(me, "command="));
         assert!(rows.len() > 10, "{} rows", rows.len());
     }
@@ -522,5 +504,41 @@ mod tests {
         let s = lstart(1_790_856_000).unwrap();
         assert!(s.starts_with("Thu Oct  1 "), "{s}");
         assert!(s.ends_with(" 2026"), "{s}");
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn a_truncated_stat_is_unreadable_not_a_process_that_is_gone() {
+        let whole = "4242 (sle ep) S 1 4242 4242 0 -1 4194304 99 0 0 0 0 0 0 0 20 0 1 0 \
+                     1234567 5799936 200 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 3 0 0";
+        let read = sys::parse_stat(whole).expect("a whole line parses");
+        assert_eq!(
+            (read.state.as_str(), read.ppid, read.start_ticks),
+            ("S", 1, 1_234_567)
+        );
+        for cut in ["4242 (sleep) S 1 4242", "4242 (sleep", ""] {
+            assert!(
+                sys::parse_stat(cut).is_err(),
+                "expected a truncated stat to be unreadable, got {:?}",
+                sys::parse_stat(cut)
+            );
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_failed_or_short_kinfo_answer_is_unreadable_not_a_process_that_is_gone() {
+        assert_eq!(sys::kinfo_answer(4242, Ok(Vec::new())), Ok(None));
+        let whole = vec![0u8; sys::KINFO_SIZE];
+        assert_eq!(sys::kinfo_answer(4242, Ok(whole.clone())), Ok(Some(whole)));
+        let failed = sys::kinfo_answer(4242, Err(std::io::Error::from_raw_os_error(libc::EPERM)));
+        assert!(
+            failed.is_err(),
+            "expected a failed sysctl to be unreadable, got {failed:?}"
+        );
+        let short = sys::kinfo_answer(4242, Ok(vec![0u8; 10]));
+        assert!(
+            short.is_err(),
+            "expected a short record to be unreadable, got {short:?}"
+        );
     }
 }

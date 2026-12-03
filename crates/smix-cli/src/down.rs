@@ -5,9 +5,15 @@
 //! the registered devices, one UDID at a time — never a global verb that
 //! would hit sims other projects are using.
 
+use crate::teardown_gate::{
+    Teardown, held_by_others, read_books, sweep_targets, teardown_verdict, unreadable_refusal,
+};
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::SimRegistry;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+
+type Books = BTreeMap<String, Result<smix_lease::Facts, smix_lease::store::LeaseError>>;
 
 fn pkill(sig: &str, pattern: &str, label: &str) -> bool {
     let hit = std::process::Command::new("pkill")
@@ -19,42 +25,6 @@ fn pkill(sig: &str, pattern: &str, label: &str) -> bool {
         println!("  {sig} {label}");
     }
     hit
-}
-
-/// May this teardown turn a device off?
-///
-/// Two conditions and both must hold. The boot row (`may_shut_down`)
-/// says smix started it once; a live holder that is not this process
-/// says somebody is on it now. The first alone shut down a consumer's
-/// simulator: its ledger carried an old boot row from a session that
-/// smix had opened, and their runner was alive on it. The rule was
-/// applied to the record and not to the device.
-///
-/// Pure so both sides can be pinned without a device — the state that
-/// bites (our row + their live session) is hard to hold still on a
-/// shared machine long enough to observe, and was not observed: two
-/// attempts had `down`'s own earlier passes clear the session before
-/// this pass could read it.
-#[derive(Debug, PartialEq)]
-pub enum Teardown {
-    Proceed,
-    NotOurs,
-    OursButHeld { pid: u32 },
-}
-
-pub fn teardown_verdict(
-    ledger: Option<&smix_lease::Lease>,
-    admission: Option<&smix_lease::Admission>,
-) -> Teardown {
-    if !smix_lease::may_shut_down(ledger) {
-        return Teardown::NotOurs;
-    }
-    if let Some(smix_lease::Admission::Denied(c)) = admission
-        && c.holder_alive
-    {
-        return Teardown::OursButHeld { pid: c.holder.pid };
-    }
-    Teardown::Proceed
 }
 
 /// One process the residue pass matched, and whose it is.
@@ -141,29 +111,6 @@ fn leading_device_id(rest: &str) -> Option<&str> {
     (end > 0).then(|| &rest[..end])
 }
 
-/// Devices with a live holder that is not this process.
-fn held_by_others(leases: &smix_lease::store::LeaseDir) -> std::collections::HashMap<String, u32> {
-    let mine = std::process::id();
-    let Ok(entries) = std::fs::read_dir(leases.path()) else {
-        return std::collections::HashMap::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|e| {
-            let id = e
-                .file_name()
-                .to_string_lossy()
-                .strip_suffix(".json")?
-                .to_string();
-            let held = smix_lease::store::collect_facts(leases, &id)
-                .ok()?
-                .existing?;
-            let alive = held.holder.pid_exists && held.holder.identity_matches;
-            (alive && held.lease.holder.pid != mine).then_some((id, held.lease.holder.pid))
-        })
-        .collect()
-}
-
 /// Close what the ledgers say is open, on every device that has one.
 ///
 /// This is the pass that knows what it is doing. Everything after it
@@ -176,37 +123,22 @@ fn held_by_others(leases: &smix_lease::store::LeaseDir) -> std::collections::Has
 /// A device whose session is still alive is left alone and said so:
 /// `smix down` is a sweep of *this* operator's leftovers, not a claim
 /// on every device on the machine.
-fn settle_ledgers(leases: &smix_lease::store::LeaseDir) {
-    let Ok(entries) = std::fs::read_dir(leases.path()) else {
-        println!("  no device ledgers");
-        return;
-    };
-    let mut ids: Vec<String> = entries
-        .flatten()
-        .filter_map(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .strip_suffix(".json")
-                .map(str::to_string)
-        })
-        .collect();
-    ids.sort();
-    if ids.is_empty() {
-        println!("  no device ledgers");
-        return;
-    }
-    for id in ids {
-        let facts = match smix_lease::store::collect_facts(leases, &id) {
+fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems: &mut Vec<String>) {
+    let mut any = false;
+    for (id, facts) in books {
+        let facts = match facts {
             Ok(f) => f,
             Err(e) => {
+                any = true;
                 eprintln!("  {id}: ledger unreadable: {e}");
+                problems.push(unreadable_refusal(leases, id, e));
                 continue;
             }
         };
-        let Some(held) = facts.existing else {
-            println!("  {id}: nothing owed");
+        let Some(held) = &facts.existing else {
             continue;
         };
+        any = true;
         // A live holder that is not this process is left alone.
         //
         // This used to close every ledger it found, and the reasoning
@@ -235,6 +167,9 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir) {
         for outcome in smix_capsule::reconcile::execute(&cleanup) {
             println!("  {id}: {}", outcome.line());
             all_clean &= outcome.is_clean();
+            if let smix_capsule::reconcile::Outcome::Refused(line) = &outcome {
+                problems.push(format!("{id}: {line}"));
+            }
         }
         // The whole ledger, not just the process rows — but only when the
         // closes actually closed. `plan_cleanup` includes the shutdown for
@@ -251,12 +186,50 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir) {
         // meant the same situation was judged two different ways
         // depending on which verb you reached for.
         if all_clean {
-            if let Err(e) = smix_lease::store::remove(leases, &id) {
+            if let Err(e) = smix_lease::store::remove(leases, id) {
                 eprintln!("  {id}: ledger not updated: {e}");
             }
         } else {
             println!("  {id}: some closes failed — ledger kept so they stay visible");
         }
+    }
+    if !any {
+        println!("  no device ledgers");
+    }
+}
+
+/// Step 2: the runner on `port`, unless somebody else's run is on its
+/// device or whose it is could not be read.
+fn runner_step(leases: &smix_lease::store::LeaseDir, port: u16, problems: &mut Vec<String>) {
+    let lookup = smix_capsule::runner_state::Lookup::Port(port);
+    let recorded = match smix_capsule::runner_state::find(leases, lookup) {
+        Ok(r) => r,
+        Err(e) => {
+            problems.push(format!("runner on port {port} left alone: {e}"));
+            return;
+        }
+    };
+    if let Some(st) = recorded {
+        // Named and left, like a residue on a device somebody else holds
+        // alive: the sweep is not a reason to end another session's run.
+        match smix_lease::holder::foreign_holder(leases, &st.udid) {
+            Ok(None) => {}
+            Ok(Some(holder)) => {
+                println!(
+                    "  runner on port {port} left running: pid {} is driving it ({})",
+                    holder.pid,
+                    smix_lease::store::redacted(&holder.cmd)
+                );
+                return;
+            }
+            Err(u) => {
+                problems.push(u.refusal("`smix down`"));
+                return;
+            }
+        }
+    }
+    if let Err(e) = smix_capsule::runner::down(port) {
+        problems.push(format!("runner on port {port}: {e}"));
     }
 }
 
@@ -265,46 +238,63 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir) {
 /// else holds alive is named and not counted (`classify_residue`).
 pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
     let leases = smix_capsule::runner::machine_leases()?;
-    println!("=== 1. device ledgers (close what we opened) ===");
-    settle_ledgers(&leases);
-
-    println!("=== 2. XCUITest runner ===");
-    // Named and left, like a residue on a device somebody else holds
-    // alive: the sweep is not a reason to end another session's run.
-    match smix_capsule::runner::live_foreign_holder_on(&leases, runner_port)? {
-        Some(holder) => println!(
-            "  runner on port {runner_port} left running: pid {} is driving it ({})",
-            holder.pid,
-            smix_lease::store::redacted(&holder.cmd)
-        ),
-        None => smix_capsule::runner::down(runner_port)?,
-    }
-
-    println!("=== 3. web demo stack ===");
-    pkill("-TERM", "smix/web/node_modules/.bin/vite", "vite");
-    pkill("-TERM", "smix-demo-target/debug/smix-server", "smix-server");
-
-    // Gated on the store, not on a legacy file. Checking for
-    // `.smix/sims.json` meant a machine that had only ever run the
-    // store looked like it had no registered devices, and the
-    // orphan-cleanup pass below silently did nothing.
     // Every device this machine has registered, not this tree's copy of
     // the list. Which devices to *consider* and which this workspace may
     // turn off are separate questions, and the second one is answered
-    // below by the boot ledger — so widening the first only widens what
-    // gets looked at. Narrowing it is what let a device booted from here
+    // by the boot ledger — so widening the first only widens what gets
+    // looked at. Narrowing it is what let a device booted from here
     // survive a teardown run from a sibling checkout.
     let smix_dir = root.join(".smix");
     let reg = {
         let merged = SimRegistry::open_all(root);
         (!merged.registry.sims().is_empty()).then_some(merged.registry)
     };
+    let registered = reg
+        .iter()
+        .flat_map(|r| r.sims().values().map(|s| s.udid.clone()));
+    // One read per device, shared by every step below: a boot row from
+    // one read and a holder from another once let a device be shut down
+    // under a live run.
+    let books = read_books(&leases, registered.collect::<Vec<_>>())?;
+    let verdicts: HashMap<&str, Teardown> = books
+        .iter()
+        .map(|(id, f)| (id.as_str(), teardown_verdict(f.as_ref())))
+        .collect();
+    let mut problems: Vec<String> = Vec::new();
+
+    println!("=== 1. device ledgers (close what we opened) ===");
+    settle_ledgers(&leases, &books, &mut problems);
+
+    println!("=== 2. XCUITest runner ===");
+    runner_step(&leases, runner_port, &mut problems);
+
+    println!("=== 3. web demo stack ===");
+    pkill("-TERM", "smix/web/node_modules/.bin/vite", "vite");
+    pkill("-TERM", "smix-demo-target/debug/smix-server", "smix-server");
 
     println!("=== 4. orphan recorders / motion loops (registered UDIDs only) ===");
     // Other projects run recordVideo / app-cycling loops on their own sims
     // too — a bare pattern would kill theirs. Scope by registered UDID.
     if let Some(reg) = &reg {
-        for sim in reg.sims().values() {
+        let sweep = sweep_targets(reg.sims().iter().map(|(alias, sim)| {
+            (
+                alias.as_str(),
+                sim.udid.as_str(),
+                &verdicts[sim.udid.as_str()],
+            )
+        }));
+        for line in &sweep.left_alone {
+            println!("  {line}");
+        }
+        // already on the failure list from step 1, with how to check it
+        for line in &sweep.unreadable {
+            eprintln!("  {line}");
+        }
+        for sim in reg
+            .sims()
+            .values()
+            .filter(|s| sweep.targets.contains(&s.udid))
+        {
             pkill(
                 "-INT",
                 &format!("simctl io.*{}.*recordVideo", sim.udid),
@@ -352,20 +342,13 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
             if !booted {
                 continue;
             }
-            // Only devices this workspace booted.
+            // Only devices this workspace booted, and nobody is on now.
             //
             // Being in the registry means "smix knows how to address
-            // it", not "smix may turn it off". Shutting down every
-            // registered device took away sessions nobody here started —
-            // a developer running `expo start` against a registered
-            // simulator lost it to a teardown of somebody else's work.
-            // The boot row is the record of who is entitled, and it is
-            // the same rule reconcile follows.
-            let ledger = smix_lease::store::read(&leases, &sim.udid).ok().flatten();
-            let admission = smix_lease::store::collect_facts(&leases, &sim.udid)
-                .ok()
-                .map(|f| smix_lease::assess(&f));
-            match teardown_verdict(ledger.as_ref(), admission.as_ref()) {
+            // it", not "smix may turn it off": a developer running `expo
+            // start` against a registered simulator lost it to a
+            // teardown of somebody else's work.
+            match &verdicts[sim.udid.as_str()] {
                 Teardown::NotOurs => {
                     println!("  {alias} ({}) is up but not ours — left alone", sim.udid);
                     continue;
@@ -375,6 +358,10 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
                         "  {alias} ({}) is ours by boot row but pid {pid} is alive on it — left alone",
                         sim.udid
                     );
+                    continue;
+                }
+                Teardown::Unreadable(why) => {
+                    println!("  {alias} ({}) left alone: {why}", sim.udid);
                     continue;
                 }
                 Teardown::Proceed => {}
@@ -431,97 +418,44 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
         );
     }
     let mut residue = String::new();
-    let mut known: std::collections::HashSet<String> = std::fs::read_dir(leases.path())
-        .map(|it| {
-            it.flatten()
-                .filter_map(|e| {
-                    e.file_name()
-                        .to_string_lossy()
-                        .strip_suffix(".json")
-                        .map(str::to_string)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if let Some(reg) = &reg {
-        known.extend(reg.sims().values().map(|s| s.udid.clone()));
-    }
-    for r in classify_residue(&lines, &held_by_others(&leases), &known) {
-        match r {
-            Residue::Ours(line) => {
-                residue.push_str(&line);
-                residue.push('\n');
+    let known: std::collections::HashSet<String> = books.keys().cloned().collect();
+    match held_by_others(&books) {
+        Ok(held) => {
+            for r in classify_residue(&lines, &held, &known) {
+                match r {
+                    Residue::Ours(line) => {
+                        residue.push_str(&line);
+                        residue.push('\n');
+                    }
+                    Residue::Held { line, device, pid } => {
+                        println!("  not this sweep's: {device} is held by live pid {pid} — {line}");
+                    }
+                    Residue::Elsewhere { line, device } => {
+                        println!("  not this sweep's: {device} is in none of its books — {line}");
+                    }
+                }
             }
-            Residue::Held { line, device, pid } => {
-                println!("  not this sweep's: {device} is held by live pid {pid} — {line}");
-            }
-            Residue::Elsewhere { line, device } => {
-                println!("  not this sweep's: {device} is in none of its books — {line}");
+        }
+        // whose these are cannot be told while some holder is unreadable;
+        // the unreadable ledgers are already on the failure list
+        Err(_) => {
+            for line in &lines {
+                println!("  not classified: {line}");
             }
         }
     }
     if !residue.is_empty() {
-        return Err(format!("STILL RUNNING (inspect manually):\n{residue}"));
+        problems.push(format!("STILL RUNNING (inspect manually):\n{residue}"));
+    }
+    if !problems.is_empty() {
+        return Err(format!(
+            "smix down left {} thing(s) alone or unfinished:\n  {}",
+            problems.len(),
+            problems.join("\n  ")
+        ));
     }
     println!("clean — no smix residual processes.");
     Ok(())
-}
-
-#[cfg(test)]
-mod teardown_verdict_tests {
-    use super::*;
-    use smix_lease::{Admission, Contention, Lease, ProcIdentity, Resource, Row};
-
-    fn proc(pid: u32) -> ProcIdentity {
-        ProcIdentity {
-            pid,
-            started_at: String::new(),
-            cmd: String::new(),
-        }
-    }
-
-    fn ours() -> Lease {
-        Lease {
-            device_id: "emulator-5560".into(),
-            holder: proc(1),
-            acquired_at: String::new(),
-            heartbeat_at: String::new(),
-            resources: vec![Row::Known(Resource::Booted { by_us: true })],
-        }
-    }
-
-    fn held_by(pid: u32) -> Admission {
-        Admission::Denied(Contention {
-            holder: proc(pid),
-            acquired_at: String::new(),
-            holder_alive: true,
-        })
-    }
-
-    #[test]
-    fn a_device_without_our_boot_row_is_not_ours() {
-        assert_eq!(teardown_verdict(None, None), Teardown::NotOurs);
-    }
-
-    /// The case that bit. Our boot row, and somebody's session alive on
-    /// top of it: the row is history and the session is now.
-    #[test]
-    fn our_boot_row_does_not_outrank_a_live_session() {
-        let l = ours();
-        assert_eq!(
-            teardown_verdict(Some(&l), Some(&held_by(42098))),
-            Teardown::OursButHeld { pid: 42098 }
-        );
-    }
-
-    #[test]
-    fn our_boot_row_and_nobody_on_it_proceeds() {
-        let l = ours();
-        assert_eq!(
-            teardown_verdict(Some(&l), Some(&Admission::Granted)),
-            Teardown::Proceed
-        );
-    }
 }
 
 #[cfg(test)]

@@ -40,6 +40,15 @@ pub enum LeaseError {
         /// The rejected input.
         device_id: String,
     },
+    /// A process the ledger names could not be looked up, so whether it
+    /// is alive is unknown.
+    #[error("cannot tell whether pid {pid} is alive: {why}")]
+    Unverifiable {
+        /// The pid the ledger names.
+        pid: u32,
+        /// Why the process table could not answer.
+        why: String,
+    },
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> LeaseError + '_ {
@@ -530,130 +539,27 @@ pub fn remove(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
     }
 }
 
-/// What `ps` said about a pid.
-///
-/// Separated from the judgement so the judgement can be tested. The
-/// judgement used to be "`ps` answered, so it is alive", and a
-/// `<defunct>` process answers.
-#[derive(Debug, Clone)]
-pub struct PsFacts {
-    /// `lstart=` — the start time, which is what makes a pid an identity.
-    pub started_at: String,
-    /// `command=`.
-    pub cmd: String,
-    /// `state=` — `S`, `R`, `Z`, sometimes with flags after it.
-    pub state: String,
-}
+pub use crate::holder::{PsFacts, identify_self, is_running, redacted};
 
-/// Is there still a process there?
+/// The live process at `pid`, with "could not read the process table"
+/// answered as "no process".
 ///
-/// A zombie is not. It has exited; what is left is a row in the process
-/// table waiting for its parent to collect the exit status, and it
-/// answers `ps -o lstart=` with the time the process it used to be
-/// started. On 2026-08-11 that was enough to make a ledger report a live
-/// runner on a device that had had none since 8 August: the recorded
-/// start time and the zombie's matched to the character.
-///
-/// Anything unrecognised reads as running. Reading an unfamiliar state
-/// as dead would let the next command settle a live session; the cost of
-/// the other direction is a wait.
-#[must_use]
-pub fn is_running(facts: &PsFacts) -> bool {
-    !facts.state.starts_with('Z')
-}
-
-/// Look up a live process by pid.
-///
-/// `None` for a pid with no process behind it — including a zombie,
-/// which has one only in the sense that the table still lists it.
+/// Lossy on purpose and only for display and port picking; an ownership
+/// decision uses [`crate::holder::identify_checked`].
 pub fn identify(pid: u32) -> Option<ProcIdentity> {
-    let facts = crate::procinfo::facts(pid)?;
-    if !is_running(&facts) {
-        return None;
-    }
-    Some(ProcIdentity {
-        pid,
-        started_at: facts.started_at,
-        cmd: redacted(&facts.cmd),
-    })
+    crate::holder::identify_checked(pid).ok().flatten()
 }
 
-/// A command line as a ledger keeps and shows it: the values of `--env`
-/// (an app's environment, often an account and its password) and of
-/// `--unlock-pin` left out. Ledgers are files any session on the machine
-/// reads, and `smix status` prints them.
-#[must_use]
-pub fn redacted(cmd: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let mut next_is = None::<&str>;
-    for w in cmd.split(' ') {
-        match next_is.take() {
-            Some("--env") => {
-                out.push(
-                    w.split_once('=')
-                        .map_or_else(|| "…".into(), |(k, _)| format!("{k}=…")),
-                );
-                continue;
-            }
-            Some(_) => {
-                out.push("…".into());
-                continue;
-            }
-            None => {}
-        }
-        if w == "--env" || w == "--unlock-pin" {
-            next_is = Some(if w == "--env" {
-                "--env"
-            } else {
-                "--unlock-pin"
-            });
-            out.push(w.into());
-        } else if let Some(v) = w.strip_prefix("--env=") {
-            out.push(
-                v.split_once('=')
-                    .map_or_else(|| "--env=…".into(), |(k, _)| format!("--env={k}=…")),
-            );
-        } else if w.starts_with("--unlock-pin=") {
-            out.push("--unlock-pin=…".into());
-        } else {
-            out.push(w.into());
-        }
-    }
-    out.join(" ")
-}
-
-/// This process, as the ledger will record it.
+/// Is the recorded process still the one at that pid? A pid the process
+/// table could not answer for reads as gone.
 ///
-/// The start time comes from `ps` rather than from a clock read at
-/// startup, so that what is written is the same string a later probe will
-/// read back. Two different ways of spelling the same instant would never
-/// compare equal, and the comparison is the entire point.
-pub fn identify_self() -> ProcIdentity {
-    let pid = std::process::id();
-    identify(pid).unwrap_or_else(|| ProcIdentity {
-        pid,
-        // `ps` failing on our own pid is not a state we can be in while
-        // running, but the type says it can be. An empty start time
-        // compares equal to nothing, so a ledger written this way is
-        // reclaimable rather than permanently held — the safe direction.
-        started_at: String::new(),
-        cmd: redacted(&std::env::args().collect::<Vec<_>>().join(" ")),
-    })
-}
-
-/// Is the recorded process still the one at that pid?
+/// Lossy on purpose and only for display and port picking; an ownership
+/// decision uses [`crate::holder::probe_checked`].
 pub fn probe(recorded: &ProcIdentity) -> HolderProbe {
-    match identify(recorded.pid) {
-        None => HolderProbe {
-            pid_exists: false,
-            identity_matches: false,
-        },
-        Some(live) => HolderProbe {
-            pid_exists: true,
-            identity_matches: !recorded.started_at.is_empty()
-                && live.started_at == recorded.started_at,
-        },
-    }
+    crate::holder::probe_checked(recorded).unwrap_or(HolderProbe {
+        pid_exists: false,
+        identity_matches: false,
+    })
 }
 
 /// Now, RFC3339.
@@ -716,7 +622,7 @@ pub fn add_resource(dir: &LeaseDir, device_id: &str, resource: Resource) -> Resu
 pub fn record_boot(dir: &LeaseDir, device_id: &str, by_us: bool) -> Result<(), LeaseError> {
     // A live holder — this process among them — keeps its ledger.
     if by_us && let Some(previous) = read(dir, device_id)? {
-        let held = probe(&previous.holder);
+        let held = checked_probe(&previous.holder)?;
         if !(held.pid_exists && held.identity_matches) {
             remove(dir, device_id)?;
         }
@@ -931,8 +837,29 @@ pub fn set_holder(dir: &LeaseDir, device_id: &str, holder: ProcIdentity) -> Resu
 
 /// Gather everything `assess` needs.
 pub fn collect_facts(dir: &LeaseDir, device_id: &str) -> Result<Facts, LeaseError> {
-    let existing = read(dir, device_id)?.map(|lease| {
-        let holder = probe(&lease.holder);
+    let existing = match read(dir, device_id)? {
+        Some(lease) => Some(held(lease)?),
+        None => None,
+    };
+    Ok(Facts {
+        existing,
+        now: now_rfc3339(),
+        self_pid: std::process::id(),
+    })
+}
+
+/// [`crate::holder::probe_checked`], as a ledger error.
+fn checked_probe(proc: &ProcIdentity) -> Result<HolderProbe, LeaseError> {
+    crate::holder::probe_checked(proc).map_err(|e| LeaseError::Unverifiable {
+        pid: proc.pid,
+        why: e.0,
+    })
+}
+
+fn held(lease: Lease) -> Result<Held, LeaseError> {
+    let holder = checked_probe(&lease.holder)?;
+    let mut any_resource_alive = false;
+    for row in &lease.resources {
         // Only a runner speaks for "somebody is using this device".
         //
         // A recording is a session's *output*, not the session. Counting
@@ -945,7 +872,7 @@ pub fn collect_facts(dir: &LeaseDir, device_id: &str) -> Result<Facts, LeaseErro
         //
         // A recording nobody is left to stop is exactly an orphan, and
         // orphans are what reconcile is for.
-        let any_resource_alive = lease.resources.iter().any(|row| match row {
+        any_resource_alive |= match row {
             // "I cannot read this row" is not "this row is dead". Answering
             // dead would let a reconcile reclaim a device on the strength
             // of something it could not examine — the shape of an empty
@@ -955,7 +882,7 @@ pub fn collect_facts(dir: &LeaseDir, device_id: &str) -> Result<Facts, LeaseErro
             Row::Known(r) => match r {
             // A runner — either platform's — is the session itself.
             Resource::Runner { proc, .. } | Resource::AndroidRunner { proc, .. } => {
-                let p = probe(proc);
+                let p = checked_probe(proc)?;
                 p.pid_exists && p.identity_matches
             }
             // A supervisor is not a session either: it is the thing that
@@ -981,17 +908,12 @@ pub fn collect_facts(dir: &LeaseDir, device_id: &str) -> Result<Facts, LeaseErro
             // same answer `PortForward` gets, for a nearer reason.
             | Resource::ReversePort { .. } => false,
             },
-        });
-        Held {
-            lease,
-            holder,
-            any_resource_alive,
-        }
-    });
-    Ok(Facts {
-        existing,
-        now: now_rfc3339(),
-        self_pid: std::process::id(),
+        };
+    }
+    Ok(Held {
+        lease,
+        holder,
+        any_resource_alive,
     })
 }
 

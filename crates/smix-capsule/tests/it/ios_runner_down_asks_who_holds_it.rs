@@ -7,7 +7,7 @@
 //! same port ended the first one's run. Driven against a fabricated
 //! ledger: the only other way to watch it fail is to let it through.
 
-use smix_capsule::runner::live_foreign_holder_on;
+use smix_capsule::holder_gate::{DownError, ios_gate};
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 
@@ -44,7 +44,9 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
     let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
     let identity = loop {
         let look = deadline.look();
-        let id = smix_lease::store::identify(child.id()).expect("identify the stranger");
+        let id = smix_lease::holder::identify_checked(child.id())
+            .expect("the table answers")
+            .expect("identify the stranger");
         if id.cmd.contains("sleep") || deadline.passed_by(look) {
             break id;
         }
@@ -60,17 +62,23 @@ fn a_live_driver_that_is_not_us_is_named() {
     let (mut child, stranger) = a_live_stranger();
     runner_on(&leases, PORT, stranger.clone());
 
-    let holder = live_foreign_holder_on(&leases, PORT)
-        .expect("read")
-        .expect("a live process driving the device behind this port must stop the verb");
-    assert_eq!(holder.pid, stranger.pid);
-    assert!(
-        holder.cmd.contains("sleep"),
-        "the refusal names whose run it is: {holder:?}"
-    );
-
+    let refused = ios_gate(&leases, PORT, false);
+    let taken = ios_gate(&leases, PORT, true);
     let _ = child.kill();
     let _ = child.wait();
+    let Err(DownError::Refused(text)) = refused else {
+        panic!("expected a refusal for a live driver that is not us, got {refused:?}");
+    };
+    assert!(text.contains(&format!("pid {}", stranger.pid)), "{text}");
+    assert!(
+        text.contains("sleep"),
+        "the refusal names whose run it is: {text}"
+    );
+    assert_eq!(
+        taken.map(|st| st.map(|st| st.udid)),
+        Ok(Some(UDID.to_string())),
+        "--take-over replaces a holder that was read"
+    );
 }
 
 #[test]
@@ -85,9 +93,9 @@ fn a_driver_that_has_exited_is_not() {
     // `runner up` and `smix run` both exit before the teardown that
     // follows them; refusing here would refuse every ordinary run.
     assert!(
-        live_foreign_holder_on(&leases, PORT)
-            .expect("read")
-            .is_none()
+        ios_gate(&leases, PORT, false)
+            .expect("nothing to refuse")
+            .is_some_and(|st| st.udid == UDID)
     );
 }
 
@@ -97,9 +105,9 @@ fn we_are_not_a_stranger_to_ourselves() {
     let leases = LeaseDir::at(dir.path());
     runner_on(&leases, PORT, smix_lease::store::identify_self());
     assert!(
-        live_foreign_holder_on(&leases, PORT)
-            .expect("read")
-            .is_none()
+        ios_gate(&leases, PORT, false)
+            .expect("nothing to refuse")
+            .is_some_and(|st| st.udid == UDID)
     );
 }
 
@@ -113,11 +121,35 @@ fn only_the_device_behind_the_asked_port_counts() {
     // Somebody is driving the simulator on 22187; the runner on 22087 is
     // another device's, and theirs is no reason to keep it.
     assert!(
-        live_foreign_holder_on(&leases, 22087)
-            .expect("read")
+        ios_gate(&leases, 22087, false)
+            .expect("nothing to refuse")
             .is_none()
     );
 
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[test]
+fn a_ledger_that_cannot_be_read_stops_down_even_with_take_over() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let ledger = dir.path().join(format!("{UDID}.json"));
+    std::fs::write(&ledger, "{not json").expect("write");
+
+    for take_over in [false, true] {
+        let gate = ios_gate(&leases, PORT, take_over);
+        let Err(DownError::Refused(text)) = gate else {
+            panic!("expected refusal with take_over={take_over}, got {gate:?}");
+        };
+        for needle in [
+            &format!("port {PORT}"),
+            UDID,
+            "smix lease list",
+            &format!("cat {}", ledger.display()),
+            "--take-over",
+        ] {
+            assert!(text.contains(needle), "{needle:?} missing from: {text}");
+        }
+    }
 }

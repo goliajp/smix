@@ -76,7 +76,7 @@ fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, String> {
     use smix_capsule::reconcile::Outcome;
     match o {
         Outcome::Closed(s) | Outcome::AlreadyGone(s) => Ok(s.clone()),
-        Outcome::Skipped(s) | Outcome::Failed(s) => Err(s.clone()),
+        Outcome::Skipped(s) | Outcome::Failed(s) | Outcome::Refused(s) => Err(s.clone()),
     }
 }
 

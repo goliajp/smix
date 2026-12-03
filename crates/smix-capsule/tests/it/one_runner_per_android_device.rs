@@ -17,7 +17,7 @@
 //! This drives the decision against a fabricated ledger, because the
 //! only other way to watch it fail is to let a real one through.
 
-use smix_capsule::runner_android::live_foreign_holder_in;
+use smix_capsule::holder_gate::{DownError, android_gate};
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, ProcIdentity};
 
@@ -52,7 +52,9 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
     let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
     let identity = loop {
         let look = deadline.look();
-        let id = smix_lease::store::identify(child.id()).expect("identify the stranger");
+        let id = smix_lease::holder::identify_checked(child.id())
+            .expect("the table answers")
+            .expect("identify the stranger");
         if id.cmd.contains("sleep") || deadline.passed_by(look) {
             break id;
         }
@@ -68,17 +70,20 @@ fn a_live_holder_that_is_not_us_stops_the_verb() {
     let (mut child, stranger) = a_live_stranger();
     lease_for(&leases, "emulator-5554", stranger.clone());
 
-    let refused = live_foreign_holder_in(&leases, "emulator-5554")
-        .expect("a live holder that is not this process must stop the verb");
-    assert_eq!(refused.pid, stranger.pid);
-    assert!(
-        refused.cmd.contains("sleep"),
-        "the refusal has to carry the holder's command line, or the person \
-         reading it cannot tell whose run they were about to end: {refused:?}"
-    );
-
+    let refused = android_gate(&leases, "emulator-5554", false, "down");
+    let taken = android_gate(&leases, "emulator-5554", true, "down");
     let _ = child.kill();
     let _ = child.wait();
+    let Err(DownError::Refused(text)) = refused else {
+        panic!("expected a refusal for a live holder that is not us, got {refused:?}");
+    };
+    assert!(text.contains(&format!("pid {}", stranger.pid)), "{text}");
+    assert!(
+        text.contains("sleep"),
+        "the refusal has to carry the holder's command line, or the person \
+         reading it cannot tell whose run they were about to end: {text}"
+    );
+    assert_eq!(taken, Ok(()), "--take-over replaces a holder that was read");
 }
 
 #[test]
@@ -95,7 +100,7 @@ fn a_holder_that_has_exited_does_not() {
     // refuse the caller its own device, which is worse than the accident
     // it prevents -- it would be hit every run instead of rarely.
     assert!(
-        live_foreign_holder_in(&leases, "emulator-5554").is_none(),
+        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
         "a holder whose process has ended is not a holder"
     );
 }
@@ -107,7 +112,7 @@ fn our_own_pid_is_not_a_stranger() {
     lease_for(&leases, "emulator-5554", smix_lease::store::identify_self());
 
     assert!(
-        live_foreign_holder_in(&leases, "emulator-5554").is_none(),
+        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
         "this process holding the device is not a reason to refuse this process"
     );
 }
@@ -117,7 +122,7 @@ fn a_device_with_no_lease_is_free() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path());
     assert!(
-        live_foreign_holder_in(&leases, "emulator-9999").is_none(),
+        android_gate(&leases, "emulator-9999", false, "up").is_ok(),
         "nothing recorded means nothing to protect"
     );
 }
@@ -136,10 +141,33 @@ fn a_reused_pid_is_not_the_holder() {
     lease_for(&leases, "emulator-5554", stranger);
 
     assert!(
-        live_foreign_holder_in(&leases, "emulator-5554").is_none(),
+        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
         "a pid that now belongs to something else is not the recorded holder"
     );
 
     let _ = child.kill();
     let _ = child.wait();
+}
+
+#[test]
+fn a_ledger_that_cannot_be_read_stops_the_verb_even_with_take_over() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let ledger = dir.path().join("emulator-5554.json");
+    std::fs::write(&ledger, "{not json").expect("write");
+
+    for (verb, take_over) in [("up", false), ("up", true), ("down", false), ("down", true)] {
+        let gate = android_gate(&leases, "emulator-5554", take_over, verb);
+        let Err(DownError::Refused(text)) = gate else {
+            panic!("expected refusal for `runner {verb}` take_over={take_over}, got {gate:?}");
+        };
+        for needle in [
+            "emulator-5554",
+            "smix lease list",
+            &format!("cat {}", ledger.display()),
+            "--take-over",
+        ] {
+            assert!(text.contains(needle), "{needle:?} missing from: {text}");
+        }
+    }
 }
