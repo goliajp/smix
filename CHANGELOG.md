@@ -2,6 +2,16 @@
 
 All notable changes to the `smix` workspace are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) at the wire, ABI, and CLI surface.
 
+## [27.0.0] — unreleased
+
+### Changed
+
+- **`smix --version` and `smix-mcp --version` name the commit they were
+  built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io
+  source package uses the commit recorded in it; a build with neither
+  says `commit unknown`. Scripts that read the version should take the
+  second word of the line rather than compare the whole line.
+
 ## [26.16.0] — 2026-11-29
 
 ### Added

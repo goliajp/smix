@@ -122,7 +122,7 @@ use std::process::ExitCode;
 #[command(
     name = "smix",
     about = "AI-native iOS Simulator + Android emulator automation",
-    version,
+    version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("SMIX_COMMIT"), ")"),
     long_about = "\
 smix — AI-native automation for iOS Simulator + Android emulator.
 
