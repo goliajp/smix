@@ -295,10 +295,13 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
                 continue;
             }
         };
-        let whose = owners::read(&leases, &id)
-            .ok()
-            .and_then(|o| o.names().first().map(|n| (*n).to_string()))
-            .unwrap_or_else(|| "no owner".into());
+        let whose = match owners::read(&leases, &id) {
+            Ok(o) => o
+                .names()
+                .first()
+                .map_or("no owner".into(), |n| (*n).to_string()),
+            Err(e) => format!("owner unreadable ({e})"),
+        };
         let idle = if idle < 120 {
             format!("{idle} s")
         } else {

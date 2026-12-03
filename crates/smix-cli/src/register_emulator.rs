@@ -72,13 +72,15 @@ pub(crate) async fn register(
     kind: smix_simctl::registry::DeviceKind,
 ) -> Result<(), CliError> {
     let seen = if crate::adb_knows(serial) {
-        Seen::Running(
-            smix_adb::AdbClient::new()
-                .avd_name(serial)
-                .await
-                .ok()
-                .filter(|a| !a.is_empty()),
-        )
+        let avd = smix_adb::AdbClient::new()
+            .avd_name(serial)
+            .await
+            .map_err(|e| {
+                CliError::Other(format!(
+                    "{serial} is running and would not say which AVD it is: {e}"
+                ))
+            })?;
+        Seen::Running(Some(avd).filter(|a| !a.is_empty()))
     } else {
         Seen::Off
     };

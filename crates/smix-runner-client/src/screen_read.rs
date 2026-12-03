@@ -4,11 +4,16 @@
 use smix_screen::{A11yNode, derive_roles_recursive};
 
 mod one_look;
+mod probe_answer;
 mod probe_source;
 
+use probe_answer::{NO_SEMANTICS, absent, said};
 use probe_source::probe_version_note;
 
 use crate::{HttpRunnerClient, IncludeScope, PerceivedTree, RunnerTransportError, TreeSource};
+
+/// A semantics tree and the package it is the tree of.
+type Named = (A11yNode, Option<String>);
 
 impl HttpRunnerClient {
     /// `GET /tree?include=` — full a11y tree dump.
@@ -79,7 +84,7 @@ impl HttpRunnerClient {
             let endpoint = format!("/tree?hollow={app}");
             let hollow = self.json_get::<A11yNode>(&endpoint, include);
             let (app_tree, screen) = tokio::join!(self.probe_tree(named), hollow);
-            if let Some(app_tree) = app_tree {
+            if let Ok(Some(app_tree)) = app_tree {
                 let mut screen = screen?;
                 derive_roles_recursive(&mut screen);
                 let mut root = smix_screen::beside_other_windows(screen, app_tree, Some(app));
@@ -94,7 +99,7 @@ impl HttpRunnerClient {
         if let Some(read) = self.one_look(include).await? {
             return Ok(read);
         }
-        if let Some(answered_for) = self.probe_present(named).await {
+        if let Ok(answered_for) = self.probe_present(named).await {
             if let Some(app) = named {
                 self.remember_probe(app);
             }
@@ -110,7 +115,7 @@ impl HttpRunnerClient {
                 }
                 None => (self.probe_tree(named).await, None),
             };
-            let Some(app_tree) = app_tree else {
+            let Ok(Some(app_tree)) = app_tree else {
                 return self.accessibility_tree_only(include).await;
             };
             let screen = match screen {
@@ -165,17 +170,14 @@ impl HttpRunnerClient {
     /// refuses instead — a reader named is a reader asked.
     pub async fn semantics_tree_only(&self) -> Result<PerceivedTree, RunnerTransportError> {
         match self.semantics_tree(self.target_bundle_id.as_deref()).await {
-            Some((root, _)) => Ok(PerceivedTree {
+            Ok((root, _)) => Ok(PerceivedTree {
                 source: TreeSource::Semantics,
                 root,
             }),
-            None => Err(RunnerTransportError::NonSuccessStatus {
+            Err(body) => Err(RunnerTransportError::NonSuccessStatus {
                 endpoint: "/probe/tree".into(),
                 status: 404,
-                body: "no semantics tree here: the app in front carries no smix probe, \
-                       or no application window holds the focus. `smix tree` without \
-                       --reader takes the accessibility tree in that case."
-                    .into(),
+                body,
             }),
         }
     }
@@ -196,34 +198,24 @@ impl HttpRunnerClient {
         })
     }
 
-    /// The app's own semantics tree and the package it is the tree of, or
-    /// `None` when there is no probe. The package is the runner's answer
-    /// when the caller named none — it picks the app holding the focus.
-    ///
-    /// Deliberately swallowing here, and only here: every reason this can
-    /// fail — no probe, an older probe, a runner without the route — means
-    /// the same thing to a caller, which is "carry on with the tree you
-    /// have always had". What must NOT be swallowed is which tree was used,
-    /// and that is the return value of the function above.
-    async fn semantics_tree(&self, app: Option<&str>) -> Option<(A11yNode, Option<String>)> {
-        // The parameter is carried only when there is one to carry. An
-        // `app=` with nothing after it is not the same request: it names
-        // the empty package, and the runner would have to decide what
-        // that meant rather than being free to answer about the window
-        // in front.
+    /// The app's own semantics tree and the package it is the tree of —
+    /// the runner's answer when the caller named none — or why there is
+    /// none, for a caller that asked for this reader by name.
+    async fn semantics_tree(&self, app: Option<&str>) -> Result<Named, String> {
+        // no `app=` at all when there is none: an empty one names the
+        // empty package instead of the window in front
         let answered_for = self.probe_present(app).await?;
-        let root = self.probe_tree(app).await?;
-        Some((root, answered_for))
+        let root = self.probe_tree(app).await?.ok_or(NO_SEMANTICS)?;
+        Ok((root, answered_for))
     }
 
-    /// Whether the probe is there: `Some` with the package the runner
-    /// answered for, `None` when there is no probe to ask. Swallowing for
-    /// the reason [`Self::semantics_tree`] gives.
-    async fn probe_present(&self, app: Option<&str>) -> Option<Option<String>> {
+    /// Whether the probe is there: `Ok` with the package the runner
+    /// answered for, `Err` with the runner's reason when there is none.
+    async fn probe_present(&self, app: Option<&str>) -> Result<Option<String>, String> {
         let named = app.map(|a| format!("?app={a}")).unwrap_or_default();
-        let raw: serde_json::Value = self.json_get(&format!("/probe{named}"), None).await.ok()?;
-        if raw.get("present")?.as_bool() != Some(true) {
-            return None;
+        let raw: serde_json::Value = said(self.json_get(&format!("/probe{named}"), None).await)?;
+        if let Some(why) = absent(&raw) {
+            return Err(why);
         }
         if let Some(note) = probe_version_note(
             raw.get("library").and_then(|v| v.as_str()),
@@ -232,7 +224,7 @@ impl HttpRunnerClient {
             static SAID: std::sync::Once = std::sync::Once::new();
             SAID.call_once(|| eprintln!("{note}"));
         }
-        Some(raw.get("app").and_then(|a| a.as_str()).map(str::to_owned))
+        Ok(raw.get("app").and_then(|a| a.as_str()).map(str::to_owned))
     }
 
     fn probe_seen_for(&self, app: &str) -> bool {
@@ -247,8 +239,10 @@ impl HttpRunnerClient {
         *self.probe_seen.lock().expect("never poisoned") = None;
     }
 
-    /// The probe's tree, or `None` when it could not be had.
-    async fn probe_tree(&self, app: Option<&str>) -> Option<A11yNode> {
+    /// The probe's tree; `Ok(None)` when it answered without one, `Err`
+    /// with the runner's reason. [`Self::get_tree`] takes both to mean "read
+    /// the accessibility tree", on purpose: there they mean the same thing.
+    async fn probe_tree(&self, app: Option<&str>) -> Result<Option<A11yNode>, String> {
         let mut query: Vec<String> = app.map(|a| format!("app={a}")).into_iter().collect();
         if self.probe_touch_areas {
             query.push("touch=1".into());
@@ -258,12 +252,12 @@ impl HttpRunnerClient {
         } else {
             format!("?{}", query.join("&"))
         };
-        let payload = self
-            .json_get::<serde_json::Value>(&format!("/probe/tree{named}"), None)
-            .await
-            .ok()?;
-        let mut root = smix_screen::probe_tree_to_a11y(&payload.to_string())?;
+        let endpoint = format!("/probe/tree{named}");
+        let payload: serde_json::Value = said(self.json_get(&endpoint, None).await)?;
+        let Some(mut root) = smix_screen::probe_tree_to_a11y(&payload.to_string()) else {
+            return Ok(None);
+        };
         derive_roles_recursive(&mut root);
-        Some(root)
+        Ok(Some(root))
     }
 }

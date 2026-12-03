@@ -20,12 +20,13 @@ use crate::ProcIdentity;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+mod check;
 mod dir;
 mod text;
 mod until;
+pub use check::{Check, check, refusal};
 pub use dir::ScopeDir;
 pub use text::shown;
-use text::{refusal_text, unheld_text};
 pub use until::until_label;
 
 /// How long a hold lasts without a command from its holder, unless the
@@ -155,7 +156,12 @@ impl Scope {
     ///
     /// A process that could not be looked up is not taken for exited: its
     /// hold ends only by the idle limit, and its waiter keeps its place.
-    pub fn settle(&mut self, now: DateTime<Utc>, alive: &Alive<'_>) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// The next waiter's `until` cannot be counted from `now`, which the
+    /// command that queued it checked: the file was changed by hand.
+    pub fn settle(&mut self, now: DateTime<Utc>, alive: &Alive<'_>) -> Result<bool, String> {
         let gone = |p: &ProcIdentity| alive(p) == Ok(false);
         let mut changed = false;
         if let Some(h) = &self.holder {
@@ -187,6 +193,8 @@ impl Scope {
         self.queue.retain(|w| !gone(&w.waiting));
         changed |= self.queue.len() != before;
         if self.holder.is_none() && !self.queue.is_empty() {
+            let until = self.queue[0].until.as_deref();
+            let until = until.map(|u| until_label(u, now)).transpose()?;
             let w = self.queue.remove(0);
             let t = now.to_rfc3339();
             self.holder = Some(Hold {
@@ -194,21 +202,30 @@ impl Scope {
                 since: t.clone(),
                 last_seen: t,
                 idle_secs: w.idle_secs,
-                until: w.until.map(|u| until_label(&u, now)),
+                until,
                 pid: w.pid,
             });
             changed = true;
         }
-        changed
+        Ok(changed)
     }
 
     /// Ask for the scope. Call [`Self::settle`] first.
-    pub fn acquire(&mut self, req: &Request, now: DateTime<Utc>) -> Granted {
+    ///
+    /// # Errors
+    ///
+    /// `req.until` cannot be counted from `now`.
+    pub fn acquire(&mut self, req: &Request, now: DateTime<Utc>) -> Result<Granted, String> {
+        let until = req
+            .until
+            .as_deref()
+            .map(|u| until_label(u, now))
+            .transpose()?;
         let t = now.to_rfc3339();
         if let Some(h) = &mut self.holder {
             if h.holder == req.holder {
                 h.last_seen = t;
-                return Granted::Held;
+                return Ok(Granted::Held);
             }
         } else if self.queue.is_empty() {
             self.holder = Some(Hold {
@@ -216,10 +233,10 @@ impl Scope {
                 since: t.clone(),
                 last_seen: t,
                 idle_secs: req.idle_secs,
-                until: req.until.as_deref().map(|u| until_label(u, now)),
+                until,
                 pid: req.pid.clone(),
             });
-            return Granted::Held;
+            return Ok(Granted::Held);
         }
         if let Some(i) = self.queue.iter().position(|w| w.holder == req.holder) {
             // the same holder asking again keeps its place; when it asks
@@ -232,10 +249,10 @@ impl Scope {
                 w.until.clone_from(&req.until);
                 w.pid.clone_from(&req.pid);
             }
-            return Granted::Queued(i + 1);
+            return Ok(Granted::Queued(i + 1));
         }
         if !req.wait {
-            return Granted::Busy;
+            return Ok(Granted::Busy);
         }
         self.queue.push(Waiter {
             holder: req.holder.clone(),
@@ -245,7 +262,7 @@ impl Scope {
             until: req.until.clone(),
             pid: req.pid.clone(),
         });
-        Granted::Queued(self.queue.len())
+        Ok(Granted::Queued(self.queue.len()))
     }
 
     /// Give the scope up, or leave the queue. Returns whether `holder` was
@@ -273,126 +290,33 @@ impl Scope {
     /// Record a command or renewal from `holder`. Returns whether it holds
     /// the scope.
     pub fn touch(&mut self, holder: &str, now: DateTime<Utc>) -> bool {
-        self.renew(holder, None, now)
+        self.holder.as_mut().is_some_and(|h| {
+            let mine = h.holder == holder;
+            if mine {
+                h.last_seen = now.to_rfc3339();
+            }
+            mine
+        })
     }
 
     /// [`Self::touch`], and when `until` is given, replace what the holder
     /// said about when it will be done, a relative one counted from `now`.
-    pub fn renew(&mut self, holder: &str, until: Option<&str>, now: DateTime<Utc>) -> bool {
-        match &mut self.holder {
-            Some(h) if h.holder == holder => {
-                h.last_seen = now.to_rfc3339();
-                if let Some(u) = until {
-                    h.until = Some(until_label(u, now));
-                }
-                true
-            }
-            _ => false,
+    ///
+    /// # Errors
+    ///
+    /// `until` cannot be counted from `now`.
+    pub fn renew(
+        &mut self,
+        holder: &str,
+        until: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, String> {
+        let until = until.map(|u| until_label(u, now)).transpose()?;
+        let mine = self.touch(holder, now);
+        if let (true, Some(u), Some(h)) = (mine, until, self.holder.as_mut()) {
+            h.until = Some(u);
         }
-    }
-}
-
-/// The scope that keeps a command from `me` off `targets`, or `None`.
-///
-/// `targets` are every name the command's devices are known by; `ids`
-/// gives the same for a scope's declared device. A scope covering one of
-/// the targets refuses when somebody other than `me` holds it, and is
-/// renewed when `me` does; one that requires a holder refuses while nobody
-/// holds it. A scope that cannot be read refuses: answering
-/// yes there would make the check absent on any machine whose scopes are
-/// broken.
-pub fn refusal(
-    dir: &ScopeDir,
-    targets: &std::collections::BTreeSet<String>,
-    ids: &dyn Fn(&str) -> std::collections::BTreeSet<String>,
-    me: Option<&str>,
-    alive: &Alive<'_>,
-) -> Option<String> {
-    match check(dir, targets, ids, me, alive) {
-        Check::Refused(why) => Some(why),
-        Check::Covered | Check::Uncovered => None,
-    }
-}
-
-/// What [`check`] found for a command's devices.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Check {
-    /// A scope keeps the command off them; the text says whose.
-    Refused(String),
-    /// A scope covers one of them and lets the command run.
-    Covered,
-    /// No scope covers any of them, or the command names no device.
-    Uncovered,
-}
-
-/// [`refusal`], also telling apart a device no scope covers. A holder
-/// driving such a device has nothing that renews its own scope or keeps
-/// the next holder off that device.
-pub fn check(
-    dir: &ScopeDir,
-    targets: &std::collections::BTreeSet<String>,
-    ids: &dyn Fn(&str) -> std::collections::BTreeSet<String>,
-    me: Option<&str>,
-    alive: &Alive<'_>,
-) -> Check {
-    if targets.is_empty() {
-        return Check::Uncovered;
-    }
-    let mut covered = false;
-    let names = match dir.names() {
-        Ok(names) => names,
-        Err(why) => return Check::Refused(text::unlisted(dir.path(), &why)),
-    };
-    for name in names {
-        // Membership changes only when a scope is declared, so a read
-        // without the lock settles a device the scope does not cover.
-        // Taking the lock for it made every device command on the machine
-        // wait behind the scope's holders.
-        if let Ok(s) = dir.peek(&name)
-            && s.devices.iter().all(|m| ids(m).is_disjoint(targets))
-        {
-            continue;
-        }
-        let read = dir.update(&name, |s| {
-            let now = Utc::now();
-            // why the holder's process could not be read, for the refusal
-            let unverified = std::cell::RefCell::new(None);
-            let held_by = s.holder.as_ref().and_then(|h| h.pid.clone());
-            s.settle(now, &|p: &ProcIdentity| {
-                let r = alive(p);
-                if let Err(why) = &r
-                    && held_by.as_ref() == Some(p)
-                {
-                    unverified.replace(Some(why.clone()));
-                }
-                r
-            });
-            if !s.devices.iter().any(|m| !ids(m).is_disjoint(targets)) {
-                return Check::Uncovered;
-            }
-            match (&s.holder, me) {
-                (None, _) if s.require_holder => Check::Refused(unheld_text(&name, me)),
-                (None, _) => Check::Covered,
-                (Some(h), Some(me)) if h.holder == me => {
-                    s.touch(me, now);
-                    Check::Covered
-                }
-                (Some(h), _) => {
-                    Check::Refused(refusal_text(&name, h, me, unverified.borrow().as_deref()))
-                }
-            }
-        });
-        match read {
-            Ok(Check::Uncovered) => {}
-            Ok(Check::Covered) => covered = true,
-            Ok(refused @ Check::Refused(_)) => return refused,
-            Err(e) => return Check::Refused(format!("scope {name} could not be read: {e}")),
-        }
-    }
-    if covered {
-        Check::Covered
-    } else {
-        Check::Uncovered
+        Ok(mine)
     }
 }
 
@@ -461,17 +385,29 @@ mod tests {
     #[test]
     fn the_scope_goes_in_the_order_it_was_asked_for() {
         let mut s = Scope::default();
-        assert_eq!(s.acquire(&ask("a", 1, true), at(0)), Granted::Held);
-        assert_eq!(s.acquire(&ask("b", 2, true), at(1)), Granted::Queued(1));
-        assert_eq!(s.acquire(&ask("c", 3, true), at(2)), Granted::Queued(2));
+        assert_eq!(s.acquire(&ask("a", 1, true), at(0)).unwrap(), Granted::Held);
+        assert_eq!(
+            s.acquire(&ask("b", 2, true), at(1)).unwrap(),
+            Granted::Queued(1)
+        );
+        assert_eq!(
+            s.acquire(&ask("c", 3, true), at(2)).unwrap(),
+            Granted::Queued(2)
+        );
         // c asks again first: asking more often does not move it ahead
-        assert_eq!(s.acquire(&ask("c", 3, true), at(3)), Granted::Queued(2));
+        assert_eq!(
+            s.acquire(&ask("c", 3, true), at(3)).unwrap(),
+            Granted::Queued(2)
+        );
         assert!(s.release("a"));
-        s.settle(at(4), &all_alive);
+        s.settle(at(4), &all_alive).unwrap();
         assert_eq!(s.holder.as_ref().unwrap().holder, "b");
-        assert_eq!(s.acquire(&ask("c", 3, true), at(5)), Granted::Queued(1));
+        assert_eq!(
+            s.acquire(&ask("c", 3, true), at(5)).unwrap(),
+            Granted::Queued(1)
+        );
         assert!(s.release("b"));
-        s.settle(at(6), &all_alive);
+        s.settle(at(6), &all_alive).unwrap();
         assert_eq!(s.holder.as_ref().unwrap().holder, "c");
         assert!(s.queue.is_empty());
     }
@@ -479,16 +415,22 @@ mod tests {
     #[test]
     fn one_holder_has_one_place_however_many_times_it_asks() {
         let mut s = Scope::default();
-        s.acquire(&ask("a", 1, true), at(0));
+        s.acquire(&ask("a", 1, true), at(0)).unwrap();
         for pid in [2, 3, 4] {
-            assert_eq!(s.acquire(&ask("b", pid, true), at(1)), Granted::Queued(1));
+            assert_eq!(
+                s.acquire(&ask("b", pid, true), at(1)).unwrap(),
+                Granted::Queued(1)
+            );
         }
         assert_eq!(s.queue.len(), 1);
         assert_eq!(
             s.queue[0].waiting.pid, 4,
             "the newest asker is the one waiting"
         );
-        assert_eq!(s.acquire(&ask("b", 5, false), at(1)), Granted::Queued(1));
+        assert_eq!(
+            s.acquire(&ask("b", 5, false), at(1)).unwrap(),
+            Granted::Queued(1)
+        );
         assert_eq!(
             s.queue[0].waiting.pid, 4,
             "asking without waiting takes nothing over"
@@ -499,32 +441,39 @@ mod tests {
         );
         assert!(s.give_up("b", &proc(4)));
         assert!(s.queue.is_empty());
-        assert_eq!(s.acquire(&ask("a", 9, true), at(2)), Granted::Held);
+        assert_eq!(s.acquire(&ask("a", 9, true), at(2)).unwrap(), Granted::Held);
     }
 
     #[test]
     fn without_wait_a_held_scope_answers_busy_and_queues_nobody() {
         let mut s = Scope::default();
-        s.acquire(&ask("a", 1, false), at(0));
-        assert_eq!(s.acquire(&ask("b", 2, false), at(1)), Granted::Busy);
+        s.acquire(&ask("a", 1, false), at(0)).unwrap();
+        assert_eq!(
+            s.acquire(&ask("b", 2, false), at(1)).unwrap(),
+            Granted::Busy
+        );
         assert!(s.queue.is_empty());
     }
 
     #[test]
     fn a_quiet_holder_is_released_and_the_next_in_line_gets_it() {
         let mut s = Scope::default();
-        s.acquire(&ask("a", 1, true), at(0));
-        s.acquire(&ask("b", 2, true), at(1));
+        s.acquire(&ask("a", 1, true), at(0)).unwrap();
+        s.acquire(&ask("b", 2, true), at(1)).unwrap();
         assert!(
-            !s.settle(at(DEFAULT_IDLE_SECS as i64), &all_alive),
+            !s.settle(at(DEFAULT_IDLE_SECS as i64), &all_alive).unwrap(),
             "at the limit it still holds"
         );
         assert!(s.touch("a", at(DEFAULT_IDLE_SECS as i64)));
         assert!(
-            !s.settle(at(DEFAULT_IDLE_SECS as i64 * 2 - 1), &all_alive),
+            !s.settle(at(DEFAULT_IDLE_SECS as i64 * 2 - 1), &all_alive)
+                .unwrap(),
             "a command renews it"
         );
-        assert!(s.settle(at(DEFAULT_IDLE_SECS as i64 * 2 + 1), &all_alive));
+        assert!(
+            s.settle(at(DEFAULT_IDLE_SECS as i64 * 2 + 1), &all_alive)
+                .unwrap()
+        );
         assert_eq!(s.holder.as_ref().unwrap().holder, "b");
         let r = s.released.last().unwrap();
         assert_eq!(r.holder, "a");
@@ -540,9 +489,12 @@ mod tests {
         let mut s = Scope::default();
         let mut req = ask("a", 1, true);
         req.pid = Some(proc(77));
-        s.acquire(&req, at(0));
-        assert!(!s.settle(at(5), &all_alive));
-        assert!(s.settle(at(6), &|p: &ProcIdentity| Ok(p.pid != 77)));
+        s.acquire(&req, at(0)).unwrap();
+        assert!(!s.settle(at(5), &all_alive).unwrap());
+        assert!(
+            s.settle(at(6), &|p: &ProcIdentity| Ok(p.pid != 77))
+                .unwrap()
+        );
         assert!(s.holder.is_none());
         assert!(
             s.released[0].reason.contains("process 77"),
@@ -554,10 +506,10 @@ mod tests {
     #[test]
     fn a_waiter_whose_process_is_gone_leaves_the_queue() {
         let mut s = Scope::default();
-        s.acquire(&ask("a", 1, true), at(0));
-        s.acquire(&ask("b", 2, true), at(1));
-        s.acquire(&ask("c", 3, true), at(2));
-        assert!(s.settle(at(3), &|p: &ProcIdentity| Ok(p.pid != 2)));
+        s.acquire(&ask("a", 1, true), at(0)).unwrap();
+        s.acquire(&ask("b", 2, true), at(1)).unwrap();
+        s.acquire(&ask("c", 3, true), at(2)).unwrap();
+        assert!(s.settle(at(3), &|p: &ProcIdentity| Ok(p.pid != 2)).unwrap());
         assert_eq!(s.queue.len(), 1);
         assert_eq!(s.queue[0].holder, "c");
         assert_eq!(
@@ -571,26 +523,32 @@ mod tests {
     fn a_relative_until_counts_from_the_grant_and_renew_replaces_it() {
         let alive_all = |_: &ProcIdentity| Ok(true);
         let mut s = Scope::default();
-        assert_eq!(s.acquire(&ask("a", 1, false), at(0)), Granted::Held);
+        assert_eq!(
+            s.acquire(&ask("a", 1, false), at(0)).unwrap(),
+            Granted::Held
+        );
         let mut b = ask("b", 2, true);
         b.until = Some("+60m build".into());
-        assert_eq!(s.acquire(&b, at(0)), Granted::Queued(1));
+        assert_eq!(s.acquire(&b, at(0)).unwrap(), Granted::Queued(1));
         assert_eq!(s.queue[0].until.as_deref(), Some("+60m build"));
         assert!(s.release("a"));
-        s.settle(at(3600), &alive_all);
+        s.settle(at(3600), &alive_all).unwrap();
         let h = s.holder.as_ref().expect("b holds it");
         assert_eq!(h.holder, "b");
-        assert_eq!(h.until, Some(until_label("+60m build", at(3600))));
-        assert_ne!(h.until, Some(until_label("+60m build", at(0))));
+        assert_eq!(h.until, Some(until_label("+60m build", at(3600)).unwrap()));
+        assert_ne!(h.until, Some(until_label("+60m build", at(0)).unwrap()));
 
-        assert!(!s.renew("a", Some("+30m"), at(4000)), "a does not hold it");
-        assert!(s.renew("b", Some("+30m tests"), at(4000)));
+        assert!(
+            !s.renew("a", Some("+30m"), at(4000)).unwrap(),
+            "a does not hold it"
+        );
+        assert!(s.renew("b", Some("+30m tests"), at(4000)).unwrap());
         let h = s.holder.as_ref().expect("b holds it");
-        assert_eq!(h.until, Some(until_label("+30m tests", at(4000))));
-        assert!(s.renew("b", None, at(4100)));
+        assert_eq!(h.until, Some(until_label("+30m tests", at(4000)).unwrap()));
+        assert!(s.renew("b", None, at(4100)).unwrap());
         assert_eq!(
             s.holder.as_ref().and_then(|h| h.until.clone()),
-            Some(until_label("+30m tests", at(4000))),
+            Some(until_label("+30m tests", at(4000)).unwrap()),
             "a renewal without --until keeps what was said"
         );
     }
@@ -598,7 +556,7 @@ mod tests {
     #[test]
     fn touch_and_release_answer_only_for_the_holder() {
         let mut s = Scope::default();
-        s.acquire(&ask("a", 1, true), at(0));
+        s.acquire(&ask("a", 1, true), at(0)).unwrap();
         assert!(!s.touch("b", at(1)));
         assert!(!s.release("b"));
         assert_eq!(s.holder.as_ref().unwrap().holder, "a");
@@ -608,8 +566,9 @@ mod tests {
     fn only_the_latest_releases_are_kept() {
         let mut s = Scope::default();
         for i in 0..15 {
-            s.acquire(&ask(&format!("h{i}"), 1, true), at(i * 10_000));
-            s.settle(at(i * 10_000 + 5_000), &all_alive);
+            s.acquire(&ask(&format!("h{i}"), 1, true), at(i * 10_000))
+                .unwrap();
+            s.settle(at(i * 10_000 + 5_000), &all_alive).unwrap();
         }
         assert_eq!(s.released.len(), RELEASES_KEPT);
         assert_eq!(s.released.last().unwrap().holder, "h14");
@@ -622,7 +581,7 @@ mod tests {
         assert_eq!(dir.names(), Ok(vec![]));
         dir.update("insight", |s| {
             s.devices = vec!["sim-insight".into()];
-            s.acquire(&ask("a", 1, true), at(0))
+            s.acquire(&ask("a", 1, true), at(0)).unwrap()
         })
         .expect("write");
         let held = dir.update("insight", |s| s.holder.clone()).expect("read");
@@ -643,7 +602,7 @@ mod tests {
             refusal(&dir, &target, &ids, None, &all_alive).is_none(),
             "free"
         );
-        dir.update("s", |s| s.acquire(&ask("a", 1, true), Utc::now()))
+        dir.update("s", |s| s.acquire(&ask("a", 1, true), Utc::now()).unwrap())
             .unwrap();
         let why = refusal(&dir, &target, &ids, Some("b"), &all_alive).expect("refused");
         assert!(
@@ -684,7 +643,7 @@ mod tests {
             check(&dir, &outside, &ids, Some("a"), &all_alive),
             Check::Uncovered
         );
-        dir.update("s", |s| s.acquire(&ask("a", 1, true), Utc::now()))
+        dir.update("s", |s| s.acquire(&ask("a", 1, true), Utc::now()).unwrap())
             .unwrap();
         assert_eq!(
             check(&dir, &inside, &ids, Some("a"), &all_alive),
@@ -777,7 +736,7 @@ mod tests {
         let held = ScopeDir::at(t.path().join("held"));
         held.update("s", |s| {
             s.devices = vec!["dev-1".into()];
-            s.acquire(&ask("a", 1, true), Utc::now())
+            s.acquire(&ask("a", 1, true), Utc::now()).unwrap()
         })
         .unwrap();
         assert!(matches!(
@@ -794,7 +753,7 @@ mod tests {
         req.pid = Some(proc(77));
         dir.update("s", |s| {
             s.devices = vec!["dev-1".into()];
-            s.acquire(&req, Utc::now())
+            s.acquire(&req, Utc::now()).unwrap()
         })
         .unwrap();
         let unreadable = |_: &ProcIdentity| Err("sysctl failed: EPERM".to_string());

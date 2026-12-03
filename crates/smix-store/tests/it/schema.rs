@@ -6,19 +6,14 @@
 //! key shapes are asserted here: changing one has to come through this
 //! file, deliberately.
 
+use crate::temp_root::temp_root;
 use smix_store::{Store, StoreError};
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("smix-store-schema-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp root");
-    dir
-}
 
 #[test]
 fn each_namespace_writes_its_documented_prefix() {
-    let root = temp_root("prefixes");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-prefixes");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("UDID-1", b"{}").expect("put");
     store.runners().put("UDID-1", b"{}").expect("put");
     store.attempts().put("flow-abc", b"{}").expect("put");
@@ -46,8 +41,9 @@ fn each_namespace_writes_its_documented_prefix() {
 fn namespaces_do_not_see_each_other() {
     // sim:UDID-1 and runner:UDID-1 share an id. Reading one must never
     // return the other.
-    let root = temp_root("isolation");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-isolation");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("shared", b"i-am-a-sim").expect("put");
     store
         .runners()
@@ -64,8 +60,9 @@ fn namespaces_do_not_see_each_other() {
 
 #[test]
 fn list_returns_ids_without_the_prefix() {
-    let root = temp_root("list");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-list");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     for id in ["a", "b", "c"] {
         store.sims().put(id, b"{}").expect("put");
     }
@@ -76,8 +73,9 @@ fn list_returns_ids_without_the_prefix() {
 
 #[test]
 fn delete_removes_only_its_own_record() {
-    let root = temp_root("delete");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-delete");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("keep", b"1").expect("put");
     store.sims().put("drop", b"2").expect("put");
     store.sims().delete("drop").expect("delete");
@@ -91,8 +89,9 @@ fn a_typed_read_of_a_corrupt_value_says_corrupt_not_missing() {
     // None, and a key holding bytes that are not the expected shape is
     // an error naming the key. Collapsing the second into the first is
     // how corruption reads as "nothing here" and gets overwritten.
-    let root = temp_root("corrupt");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-corrupt");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("bad", b"{not json").expect("put");
 
     let missing: Option<serde_json::Value> = store
@@ -113,8 +112,9 @@ fn a_typed_read_of_a_corrupt_value_says_corrupt_not_missing() {
 
 #[test]
 fn a_typed_round_trip_keeps_the_value() {
-    let root = temp_root("typed");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("schema-typed");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     let value = serde_json::json!({ "alias": "dev", "udid": "5D08" });
     store.sims().put_json("5D08", &value).expect("put");
     let back: serde_json::Value = store

@@ -114,10 +114,18 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
     let app = match crate::runner_target::recorded_runner_port(&id)? {
-        Some(port) => smix_runner_client::HttpRunnerClient::new(port)
+        Some(port) => match smix_runner_client::HttpRunnerClient::new(port)
             .accessibility()
             .await
-            .ok(),
+        {
+            Ok(app) => Some(app),
+            Err(e) => {
+                missed.push(format!(
+                    "the runner on port {port} did not answer ({e}), so what an app reads was not checked"
+                ));
+                None
+            }
+        },
         None => None,
     };
     if let Some(app) = &app {

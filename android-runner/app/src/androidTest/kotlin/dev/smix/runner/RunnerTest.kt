@@ -525,44 +525,28 @@ class SmixHttpServer(
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
 
-    /** The probe's semantics tree, verbatim. */
+    /** The probe's semantics tree with the screen's size, or why there is none. */
     private fun serveProbeTree(session: NanoHTTPD.IHTTPSession): Response {
-        val app = probeTarget(session).orEmpty()
-        if (app.isEmpty()) {
-            return newFixedLengthResponse(
-                Response.Status.OK, "application/json", "[]",
-            )
+        val app = probeTarget(session)
+        val ctx = InstrumentationRegistry.getInstrumentation().context
+        val (status, roots) = ProbeTreeAnswer.answer(app) {
+            ProbeCall.call(ctx, app.orEmpty(), "tree")?.getString("tree")
         }
-        val body = try {
-            val ctx = InstrumentationRegistry.getInstrumentation().context
-            val b = ProbeCall.call(ctx, app, "tree")
-            if (b == null) "[]" else {
-                // The screen's size travels with the tree because the
-                // consumer normalises against the root's rectangle, and the
-                // probe's roots cover only what Compose occupies.
-                //
-                // Roles are named on the way past: the probe reports the
-                // class and Compose's own role, and the table that turns
-                // either into smix's word for it lives here, next to the
-                // accessibility path that needs the same table.
-                //
-                // The screen is this runner's, not the probe's. The probe
-                // measures from inside the app, and a tap is turned back
-                // into pixels here; one number for both ends is the only
-                // way a normalised coordinate means the same thing at each.
-                val (w, h) = displaySize()
-                val tree = ProbeRoles.fill("""{"screen":[$w,$h],"roots":${b.getString("tree") ?: "[]"}}""")
-                // asked for by `smix tree` only: it costs a second walk of the windows
-                if (session.parameters["touch"]?.firstOrNull() != "1") tree
-                else ProbeTouch.fill(tree, TouchDelegates.areas(instrumentation.automation))
-            }
-        } catch (_: Exception) {
-            // Separate from /probe on purpose: that route reports WHETHER
-            // there is a probe and why not, and this one only carries the
-            // tree. Folding them would make asking "is it there" cost a
-            // whole screen's worth of JSON.
-            "[]"
+        if (status != 200) {
+            val refused = Response.Status.lookup(status) ?: Response.Status.INTERNAL_ERROR
+            return newFixedLengthResponse(refused, "application/json", roots)
         }
+        // The screen's size travels with the tree because the consumer
+        // normalises against the root's rectangle, and the probe's roots
+        // cover only what Compose occupies. It is this runner's screen: a
+        // tap is turned back into pixels here, so one number serves both
+        // ends. Roles are named on the way past, with the table the
+        // accessibility path uses.
+        val (w, h) = displaySize()
+        val tree = ProbeRoles.fill("""{"screen":[$w,$h],"roots":$roots}""")
+        // asked for by `smix tree` only: it costs a second walk of the windows
+        val body = if (session.parameters["touch"]?.firstOrNull() != "1") tree
+        else ProbeTouch.fill(tree, TouchDelegates.areas(instrumentation.automation))
         return newFixedLengthResponse(Response.Status.OK, "application/json", body)
     }
 

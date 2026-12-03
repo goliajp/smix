@@ -12,6 +12,9 @@ use crate::ProcIdentity;
 use crate::procinfo::{self, ProcUnreadable};
 use crate::store::{self, LeaseDir};
 
+mod me;
+pub use me::identify_self;
+
 /// What the process table said about a pid, apart from the judgement
 /// ("`ps` answered, so it is alive" was wrong: a `<defunct>` one answers).
 #[derive(Debug, Clone)]
@@ -123,24 +126,6 @@ pub fn redacted(cmd: &str) -> String {
         }
     }
     out.join(" ")
-}
-
-/// This process, as the ledger will record it.
-///
-/// The start time comes from the process table, so that what is written
-/// is the string a later probe reads back.
-pub fn identify_self() -> ProcIdentity {
-    let pid = std::process::id();
-    identify_checked(pid)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| ProcIdentity {
-            pid,
-            // An empty start time compares equal to nothing, so a ledger
-            // written this way is reclaimable rather than permanently held.
-            started_at: String::new(),
-            cmd: redacted(&std::env::args().collect::<Vec<_>>().join(" ")),
-        })
 }
 
 /// Who a recorded holder is now.

@@ -57,6 +57,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix_sdk::runner_port_for` returns `Result<u16, smix_target::TargetError>`.**
 - **smix-node: `new SmixNodeDriver(port)` throws for a port past 65535**
   instead of wrapping it to another port.
+- **`smix_lease::scope::until_label` returns `Result<String, String>`**, an
+  error for a `+N` span too large to count from now. `Scope::settle`,
+  `Scope::acquire` and `Scope::renew` return `Result` for the same reason;
+  `Scope::touch` still returns `bool`.
 
 ### Changed
 
@@ -181,6 +185,38 @@ All notable changes to the `smix` workspace are documented here. The format foll
   or none at all.
 - **The Android animation settings are not put back, and a new run does not
   take them over, while a holder's process cannot be looked up.**
+- **A `notVisible` wait for an element that is not there says it waited
+  for nothing.** `extendedWaitUntil: { notVisible: ... }` passes at once
+  when the element is absent as the wait begins, which is right, and is
+  also how a wait for an id no screen carries ends up written as a pause
+  that never pauses. The step still passes; the run now warns, names the
+  element, and points at what to wait for instead.
+- **A step's warnings are printed when the step ends.** They were printed
+  once the whole run had passed, so a run that failed at a later step
+  never showed them — the case where a warning about an earlier step,
+  such as a wait that did not wait, is most needed — and a subflow's
+  warnings were never printed at all. `--format json` still carries them.
+- **Android `/probe/tree` answers with a non-200 status and the reason when
+  it has no tree**: 404 when no app was named or the app carries no smix
+  probe, 503 when the probe answered without a tree, 500 when asking it
+  failed. It used to answer 200 with an empty list. `smix tree --reader
+  semantics` carries the runner's reason in its error.
+- **`lease acquire` and `lease renew` refuse a `--until +N` too large to
+  count from now** with exit 2, before the scope is touched. smix used to
+  crash on it.
+- **Reads that used to fail quietly now say so.** `sim accessibility`
+  exits non-zero when the runner the ledger records for the device does
+  not answer, instead of skipping the check of what an app reads; booting
+  a registered simulator stops when its current locale cannot be read,
+  instead of rebooting it to set one; the device budget (`sim boot`,
+  `smix budget`) is an error when the simulators cannot be listed on a
+  Mac, instead of counting the machine as empty; `budget` and `cleanup`
+  say "owner unreadable" when the owners ledger cannot be read, not "no
+  owner"; Device Hub is "cannot tell" when `pgrep` cannot run, so a hard
+  capsule is refused rather than granted; registering a running emulator
+  stops when it will not say which AVD it is; and a machine registry that
+  cannot be read, or a process whose start time cannot be read for its
+  ledger row, is said on stderr.
 
 ## [26.16.0] — 2026-11-29
 

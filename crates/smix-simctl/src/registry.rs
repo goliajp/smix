@@ -10,6 +10,7 @@
 //! given input always resolves to the same device regardless of what
 //! happens to be booted on the machine.
 
+mod load_or_say;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -916,10 +917,9 @@ impl SimRegistry {
     /// refused at resolution; the checkout's row does not enter the view
     /// under any name, because a suffixed alias is a name nobody gave.
     ///
-    /// A book that will not open is skipped: one corrupt file must not
-    /// strand the devices recorded in the others.
+    /// A book that will not open is skipped and said; one corrupt file strands no other.
     pub fn open_books(machine: Option<&Path>, checkouts: &[PathBuf]) -> MergedRegistry {
-        let machine = machine.and_then(|m| Self::load(m).ok().map(|r| (m.to_path_buf(), r)));
+        let machine = machine.and_then(|m| Self::load_or_say(m).map(|r| (m.to_path_buf(), r)));
         let mut books: Vec<(PathBuf, Self)> = checkouts
             .iter()
             .flat_map(|c| Self::checkout_books(c))
