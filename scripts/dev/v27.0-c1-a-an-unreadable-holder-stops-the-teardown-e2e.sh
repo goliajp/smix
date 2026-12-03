@@ -39,7 +39,7 @@ cannot_judge() { printf '[c1a-unreadable] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; 
 
 WORK="$(mktemp -d)"
 REAL_MACHINE="${SMIX_MACHINE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/smix}"
-IOS_BOOTED=0 AND_BOOTED=0 AND_UPPED=0 SERIAL="" LEDGER="" SAVED=""
+WE_BOOTED_IOS=0 WE_BOOTED_AND=0 AND_UPPED=0 SERIAL="" LEDGER="" SAVED=""
 cleanup() {
   # a ledger this run broke is put back before anything reads it again
   if [ -n "$SAVED" ] && [ -f "$SAVED" ]; then cp "$SAVED" "$LEDGER"; fi
@@ -49,12 +49,12 @@ cleanup() {
       printf 'warning: the Android runner was not stopped:\n%s\n' "$said" >&2
     fi
   fi
-  if [ "$AND_BOOTED" = 1 ]; then
+  if [ "$WE_BOOTED_AND" = 1 ]; then
     if ! said="$(SMIX_MACHINE_DIR="$WORK/android/machine" "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$AND_ALIAS" "$said" >&2
     fi
   fi
-  if [ "$IOS_BOOTED" = 1 ] && [ "$(simulator_state "$IOS_UDID")" = Booted ]; then
+  if [ "$WE_BOOTED_IOS" = 1 ] && [ "$(simulator_state "$IOS_UDID")" = Booted ]; then
     if ! said="$(SMIX_MACHINE_DIR="$WORK/ios/machine" "$SMIX" sim shutdown "$IOS_UDID" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$IOS_UDID" "$said" >&2
     fi
@@ -108,11 +108,13 @@ mkdir -p "$SMIX_MACHINE_DIR"
 cd "$WORK/ios/ws" || cannot_judge "no workspace at $WORK/ios/ws"
 out="$("$SMIX" sim register c1a-ios --udid "$IOS_UDID" 2>&1)" || fail "sim register failed:
 $out"
-out="$(with_deadline 300 "$SMIX" sim boot "$IOS_UDID" 2>&1)"
+# it was Shutdown on arrival, so whatever this boot starts is ours to stop
+WE_BOOTED_IOS=1
+out="$(with_deadline 900 "$SMIX" sim boot "$IOS_UDID" --wait 600 2>&1)"
 rc=$?
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $IOS_UDID did not return in 900 s"
 [ "$rc" = 0 ] || fail "sim boot $IOS_UDID failed (exit $rc):
 $out"
-IOS_BOOTED=1
 [ "$(simulator_state "$IOS_UDID")" = Booted ] || fail "sim boot returned 0 and $IOS_UDID is not Booted"
 break_ledger "$(e2e_ledger_path "$IOS_UDID")"
 
@@ -137,7 +139,7 @@ $out"
 [ "$(simulator_state "$IOS_UDID")" = Shutdown ] \
   || fail "smix down exited 0 and $IOS_UDID is $(simulator_state "$IOS_UDID"):
 $out"
-IOS_BOOTED=0
+WE_BOOTED_IOS=0
 log "ledger back: smix down exited 0 and $IOS_UDID is Shutdown"
 cd "$ROOT" || exit 2
 
@@ -154,12 +156,13 @@ export SMIX_MACHINE_DIR="$WORK/android/machine"
 mkdir -p "$SMIX_MACHINE_DIR"
 cp -R "$REAL_MACHINE/devices" "$SMIX_MACHINE_DIR/devices" \
   || cannot_judge "could not copy the registrations from $REAL_MACHINE/devices"
+# it was not running on arrival, so whatever this boot starts is ours to stop
+WE_BOOTED_AND=1
 out="$(with_deadline 900 "$SMIX" sim boot "$AND_ALIAS" --wait 600 2>&1)"
 rc=$?
 [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $AND_ALIAS did not return in 900 s"
 [ "$rc" = 0 ] || fail "sim boot $AND_ALIAS failed (exit $rc):
 $out"
-AND_BOOTED=1
 SERIAL="$(printf '%s\n' "$out" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
 case "$SERIAL" in
   emulator-*) ;;
@@ -201,7 +204,7 @@ out="$(with_deadline 120 "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "sim shutdown $AND_ALIAS exited $rc:
 $out"
-AND_BOOTED=0
+WE_BOOTED_AND=0
 log "ledger back: runner down exited 0, /health silent, $AND_ALIAS shut down"
 
 log "C1A-UNREADABLE-HOLDER-E2E-PASS (smix down and Android runner down, with and without --take-over, stopped on an unreadable ledger and went through once it was put back)"

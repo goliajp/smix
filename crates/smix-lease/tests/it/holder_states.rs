@@ -21,10 +21,12 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
     // command line is still this test binary's
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let identity = loop {
+        // a look that began before the deadline still counts
+        let looked = std::time::Instant::now();
         let id = holder::identify_checked(child.id())
             .expect("the table answers")
             .expect("the stranger is alive");
-        if id.cmd.contains("sleep") || std::time::Instant::now() > deadline {
+        if id.cmd.contains("sleep") || looked > deadline {
             break id;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
