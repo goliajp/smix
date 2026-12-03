@@ -7,17 +7,16 @@
 //! `capsule up` kept its own copy of the rule, read it from how the boot
 //! answered (the same either way), and claimed every device it touched.
 
-use crate::{BootClaim, EmulatorState, boot_claim, booted_udids};
+use crate::BootClaim;
 
 /// What a boot about to be issued would make of `udid`. Read before the
 /// boot: afterwards the device is running either way.
-pub(crate) async fn claim_before_boot(simctl: &smix_simctl::SimctlClient, udid: &str) -> BootClaim {
-    let was_up = booted_udids(simctl).await.contains(&udid.to_uppercase());
-    boot_claim(if was_up {
-        EmulatorState::AlreadyRunning
-    } else {
-        EmulatorState::WasOff
-    })
+pub(crate) async fn claim_before_boot(
+    simctl: &smix_simctl::SimctlClient,
+    udid: &str,
+) -> Result<BootClaim, String> {
+    let listed = simctl.booted_now(udid).await.map_err(|e| e.to_string());
+    crate::device_ownership::claim_from(udid, listed)
 }
 
 /// Write the claim to the machine's ledger. A write that fails is said,
@@ -44,29 +43,36 @@ pub(crate) async fn boot_and_record(
     udid: &str,
     wait: std::time::Duration,
 ) -> Result<BootClaim, String> {
-    let claim = claim_before_boot(simctl, udid).await;
-    match simctl.boot_and_wait(udid, wait).await {
+    let claim = claim_before_boot(simctl, udid).await?;
+    let e = match simctl.boot_and_wait(udid, wait).await {
         Ok(()) => {
             record_simulator_boot(udid, claim);
-            Ok(claim)
+            return Ok(claim);
         }
-        Err(e) if coming_up(simctl, udid).await => {
+        Err(e) => e,
+    };
+    match coming_up(simctl, udid).await {
+        Ok(true) => {
             record_simulator_boot(udid, claim);
             Err(format!(
                 "{e}: {udid} is still starting, recorded as booted by this command; \
                  `smix sim boot {udid}` again waits for it, `smix sim shutdown {udid}` stops it"
             ))
         }
-        Err(e) => Err(e.to_string()),
+        Ok(false) => Err(e.to_string()),
+        Err(why) => Err(format!(
+            "{e}; whether {udid} is still starting could not be read ({why}), so the boot \
+             was not recorded — `xcrun simctl list devices` shows its state, and \
+             `smix sim boot {udid}` again records it once it can be read"
+        )),
     }
 }
 
-async fn coming_up(simctl: &smix_simctl::SimctlClient, udid: &str) -> bool {
-    simctl.list_devices().await.is_ok_and(|ds| {
-        ds.iter().any(|d| {
-            d.udid.eq_ignore_ascii_case(udid) && matches!(d.state.as_str(), "Booting" | "Booted")
-        })
-    })
+async fn coming_up(simctl: &smix_simctl::SimctlClient, udid: &str) -> Result<bool, String> {
+    let ds = simctl.list_devices().await.map_err(|e| e.to_string())?;
+    Ok(ds.iter().any(|d| {
+        d.udid.eq_ignore_ascii_case(udid) && matches!(d.state.as_str(), "Booting" | "Booted")
+    }))
 }
 
 /// Registry-driven locale enforcement. When the device's registry entry

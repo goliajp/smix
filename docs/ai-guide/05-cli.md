@@ -787,11 +787,34 @@ Wait for it to finish, or say `--take-over` to stop it deliberately.
 ```
 
 `smix down` names such a runner and leaves it, and goes on with the rest of
-the sweep. `smix runner cycle` does not ask: it brings the same runner back
-on the same simulator and port, for whoever is driving it.
+the sweep. `smix runner cycle` does not ask whose run it is: it brings the
+same runner back on the same simulator and port, for whoever is driving it.
 
 A holder whose process has exited is not a holder, so the ordinary teardown
 after a flow is unaffected.
+
+When the holder cannot be read at all — the device's ledger is not valid
+JSON or cannot be opened, or the process table does not answer for the pid
+it names — `runner up`, `runner down`, `runner cycle`, `smix down` and
+`capsule down` stop without ending anything, and say which device, why, and
+how to look for yourself. `--take-over` does not get past this: it replaces
+a holder smix has read and can name, and an unreadable one is neither
+somebody nor nobody. Check by hand, then fix or remove the ledger:
+
+```
+$ smix runner down emulator-5554 --platform android --take-over
+error: `runner down` stopped: cannot tell who holds emulator-5554 — lease
+ledger ~/.local/share/smix/leases/emulator-5554.json is malformed: … Not being
+able to read the holder is not the same as nobody holding the device, so
+nothing was ended, and `--take-over` does not cover this case: it replaces a
+holder that could be read. Check by hand: `smix lease list`,
+`cat ~/.local/share/smix/leases/emulator-5554.json`.
+```
+
+When the ledger names a pid that could not be read, the last command is
+`ps -o pid,lstart,command -p <pid>`. `smix down` does the same per device:
+the devices it could not read are left as they are, the rest of the sweep
+goes on, and it exits non-zero with each of them listed.
 
 `runner up` also checks that the runner already answering is one this smix
 built. Another install's runner answers `/health` perfectly, and `up` used
@@ -1695,7 +1718,7 @@ An app can hand smix the semantics tree instead. One line, debug only:
 
 ```kotlin
 dependencies {
-    debugImplementation("jp.golia.smix:smix-probe:26.16.0")
+    debugImplementation("jp.golia.smix:smix-probe:27.0.0")
 }
 ```
 

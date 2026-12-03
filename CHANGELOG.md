@@ -2,6 +2,90 @@
 
 All notable changes to the `smix` workspace are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) at the wire, ABI, and CLI surface.
 
+## [27.0.0] — unreleased
+
+### Breaking
+
+- **Reading a device's holder has three answers.** In smix-lease,
+  `procinfo::facts` and `procinfo::parent` return
+  `Result<Option<_>, ProcUnreadable>`: `Ok(None)` is no such process, `Err`
+  is a process table that could not answer. The new `smix_lease::holder`
+  module has `identify_checked`, `probe_checked`, `HolderState` (`Ours`,
+  `Exited`, `PidReused`, `Foreign`, `Unverifiable`), `foreign_holder`,
+  `HolderUnreadable` and `may_end`; `HolderProbe`, `PsFacts`, `is_running`,
+  `redacted` and `identify_self` live there and are re-exported where they
+  were. `store::identify` and `store::probe` keep their signatures and still
+  read an unreadable pid as gone; they are for display only.
+- **`LeaseError::Unverifiable { pid, why }`.** `store::collect_facts` and
+  `store::record_boot` return it when a process the ledger names cannot be
+  looked up, instead of reading it as exited.
+- **`runner::down`, `down_including_unrecorded`, `down_taking_over`,
+  `runner_android::down` and `down_with` return
+  `Result<(), holder_gate::DownError>`**, which is `Refused` (nothing was
+  ended) or `Failed` (something was attempted and did not finish).
+  `runner::live_foreign_holder_on`, `runner::foreign_holder_refusal`,
+  `runner_android::live_foreign_holder`, `live_foreign_holder_in` and
+  `foreign_holder_refusal` are gone; `holder_gate::android_gate` and
+  `ios_gate` take their place.
+- **`reconcile::Outcome::Refused`.** A close refused because somebody
+  else's run is on the device, or because whose it is could not be read.
+  `reconcile::execute` stops at the first one; `execute_with` takes the
+  close as a function.
+
+### Changed
+
+- **`runner up`, `runner down`, `runner cycle`, `smix down` and `capsule
+  down` stop when the holder of a device cannot be read**: a ledger that is
+  not JSON or cannot be opened, or a pid the process table does not answer
+  for. These used to read as "nobody holds it" and went ahead. The refusal
+  names the device and the reason and gives the commands to check by hand
+  (`smix lease list`, `cat <ledger>`, `ps -o pid,lstart,command -p <pid>`).
+- **`--take-over` replaces only a holder that was read.** On Android it
+  used to skip the read altogether; a holder that cannot be read is now
+  refused with or without it.
+- **`smix down` reads each device's ledger once** and judges the boot row
+  and the holder from that one read. A device it cannot read is left as it
+  is, the rest of the sweep goes on, and `smix down` exits non-zero listing
+  each one. A runner it cannot stop no longer ends the sweep early.
+- **`smix down` no longer stops recordings or motion loops on a device it
+  will not shut down**: one somebody else holds, one smix did not boot, or
+  one whose ledger cannot be read. It used to signal every registered
+  device.
+- **`capsule down` stops when the runner is refused**, before the capture,
+  the shutdown and the record. It shuts the simulator down only when the
+  device's ledger says smix booted it and nobody is on it, and keeps the
+  capsule record when any step failed.
+- **On iOS, `runner down` no longer drops a runner's ledger row or sends
+  SIGKILL when the process table cannot say whether the runner exited.**
+- **A scope directory that cannot be read refuses device commands.** It
+  used to list as empty, so every command ran as if no scope covered its
+  device. The refusal names the directory and says to check it with
+  `ls -l`. The same goes for a command given only a port, when the ledger
+  that says which device answers on it cannot be read, and for
+  `smix_use` in smix-mcp. A scope holder whose process cannot be looked up
+  keeps the scope until its idle limit, and the refusal says so.
+- **`sim boot`, `runner up` on iOS, `sim register --app`, `capsule up` and
+  `smix_use` do not boot a simulator whose state cannot be read.** Whether it was already on
+  decides whether smix records the boot as its own; a failed listing used
+  to read as "it was off", and a later `smix down` then shut down a device
+  somebody else had turned on. A boot whose wait ran out and whose state
+  then cannot be read is not recorded.
+- **`sim lock`, `sim settings`, `sim accessibility`, `sim locale`, `sim
+  appearance` on a simulator, `sim orientation` and `sim split` take the
+  device's lease when they change something.** A device somebody else is
+  running on, or whose holder cannot be read, is refused with the holder
+  named; reading settings takes no lease. `sim permission` and `sim push`
+  act on one app and take none.
+- **`cleanup --owner` and `cleanup --orphans` leave a device alone when
+  whether its holder still runs cannot be read**, say why, and count it as
+  a failure. They used to read it as gone and close what it had open.
+
+- **`smix --version` and `smix-mcp --version` name the commit they were
+  built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io
+  source package uses the commit recorded in it; a build with neither
+  says `commit unknown`. Scripts that read the version should take the
+  second word of the line rather than compare the whole line.
+
 ## [26.16.0] — 2026-11-29
 
 ### Added

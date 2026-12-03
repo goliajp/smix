@@ -18,8 +18,8 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-smix-screen = { path = "../smix-screen", version = "26.16.0" }
-smix-selector = { path = "../smix-selector", version = "26.16.0" }
+smix-screen = { path = "../smix-screen", version = "27.0.0" }
+smix-selector = { path = "../smix-selector", version = "27.0.0" }
 
 [dev-dependencies]
 serde_json.workspace = true

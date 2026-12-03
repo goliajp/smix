@@ -25,9 +25,13 @@ pub fn parse_appearance(s: &str) -> Result<Appearance, String> {
 
 pub async fn run(simctl: &SimctlClient, args: AppearanceArgs) -> Result<(), crate::CliError> {
     let (device, mode) = (args.device.as_str(), args.mode);
-    if crate::device_kind_of(device) != DeviceKind::Emulator {
+    let kind = crate::device_kind_of(device);
+    if kind != DeviceKind::Emulator {
         let udid = crate::resolve_device(device)?;
-        simctl.set_appearance(&udid, mode).await?;
+        crate::device_for::holding(kind, &udid, async {
+            Ok(simctl.set_appearance(&udid, mode).await?)
+        })
+        .await?;
         println!("appearance: {udid} → {}", mode.as_str());
         return Ok(());
     }

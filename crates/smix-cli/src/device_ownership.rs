@@ -38,6 +38,25 @@ pub(crate) fn boot_claim(state: EmulatorState) -> BootClaim {
     }
 }
 
+/// What a boot about to be issued would make of `udid`, from whether it
+/// was listed as booted. A listing that could not be read stops the boot:
+/// claimed as ours, a device somebody else had on is later shut down by
+/// our teardown.
+pub(crate) fn claim_from(udid: &str, listed: Result<bool, String>) -> Result<BootClaim, String> {
+    match listed {
+        Ok(was_up) => Ok(boot_claim(if was_up {
+            EmulatorState::AlreadyRunning
+        } else {
+            EmulatorState::WasOff
+        })),
+        Err(why) => Err(format!(
+            "whether {udid} was already on could not be read ({why}), so it was not booted: \
+             booted now it would be recorded as smix's, and a later teardown would shut down \
+             a device somebody else turned on. `xcrun simctl list devices` shows its state"
+        )),
+    }
+}
+
 /// What this machine's ledger says about a device, in the shape the
 /// verdict below takes.
 ///
@@ -125,6 +144,24 @@ mod tests {
             "smix did not turn this one on, and saying otherwise is how a \
              teardown later stops somebody else's work"
         );
+    }
+
+    #[test]
+    fn a_device_whose_state_cannot_be_read_is_not_booted() {
+        let udid = "5A1B2C3D-0000-4000-8000-00000000C1B0";
+        match claim_from(udid, Err("simctl list devices exited 1".into())) {
+            Err(why) => assert!(
+                why.contains(udid)
+                    && why.contains("simctl list devices exited 1")
+                    && why.contains("xcrun simctl list devices"),
+                "{why}"
+            ),
+            Ok(claim) => panic!(
+                "a device whose state could not be read was booted and recorded as {claim:?}"
+            ),
+        }
+        assert_eq!(claim_from(udid, Ok(false)), Ok(BootClaim::ClaimAsOurs));
+        assert_eq!(claim_from(udid, Ok(true)), Ok(BootClaim::LeaveUnclaimed));
     }
 
     #[test]

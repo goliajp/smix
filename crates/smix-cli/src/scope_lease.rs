@@ -6,7 +6,8 @@
 
 mod status;
 
-use smix_lease::scope::{Check, DEFAULT_IDLE_SECS, Granted, Request, Scope, ScopeDir};
+use crate::scope_text::{describe_holder, describe_queue};
+use smix_lease::scope::{Check, DEFAULT_IDLE_SECS, Granted, Request, ScopeDir};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -56,9 +57,7 @@ fn scopes() -> Result<ScopeDir, String> {
         .ok_or_else(|| "no home for this machine's scopes: set XDG_DATA_HOME or HOME".to_string())
 }
 
-fn alive(p: &smix_lease::ProcIdentity) -> bool {
-    smix_lease::store::probe(p).identity_matches
-}
+use smix_lease::scope::holder_alive as alive;
 
 fn now() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now()
@@ -66,35 +65,6 @@ fn now() -> chrono::DateTime<chrono::Utc> {
 
 fn fail(e: String) -> crate::CliError {
     crate::CliError::Other(e)
-}
-
-use smix_lease::scope::shown;
-
-fn describe_holder(scope: &Scope) -> String {
-    match &scope.holder {
-        None => "nobody".into(),
-        Some(h) => {
-            let until = h
-                .until
-                .as_deref()
-                .map(|u| format!(", until {u}"))
-                .unwrap_or_default();
-            format!("{} (since {}{until})", h.holder, shown(&h.since))
-        }
-    }
-}
-
-fn describe_queue(scope: &Scope) -> String {
-    if scope.queue.is_empty() {
-        return "nobody waiting".into();
-    }
-    let names: Vec<String> = scope
-        .queue
-        .iter()
-        .enumerate()
-        .map(|(i, w)| format!("{}. {} (since {})", i + 1, w.holder, shown(&w.since)))
-        .collect();
-    format!("waiting: {}", names.join(", "))
 }
 
 /// Answer the scope verbs of `smix lease`; anything else comes back for
@@ -137,7 +107,8 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     let dir = scopes().map_err(fail)?;
     let pid = match args.pid {
         Some(p) => Some(
-            smix_lease::store::identify(p)
+            smix_lease::holder::identify_checked(p)
+                .map_err(|e| fail(format!("--pid {p}: cannot tell whether it is running: {e}")))?
                 .ok_or_else(|| fail(format!("--pid {p}: no such process")))?,
         ),
         None => None,
@@ -283,12 +254,21 @@ fn remove(name: &str) -> Result<u8, crate::CliError> {
 /// Refuse `cmd` when it acts on a device in a scope somebody else holds.
 /// `Some(code)` is the exit code to stop with; `None` lets it run.
 pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
-    // nothing to read on a machine with no scopes, which is most of them
-    if ScopeDir::machine()?.names().is_empty() {
+    // nothing to read on a machine with no scopes, which is most of them;
+    // a directory that cannot be listed is refused by the check below
+    if ScopeDir::machine()?.names().is_ok_and(|n| n.is_empty()) {
         return None;
     }
     let _span = smix_timing::span("scope lease gate");
-    let devices = crate::command_devices::devices(cmd);
+    let devices = match crate::command_devices::devices(cmd) {
+        Ok(d) => d,
+        Err(why) => {
+            eprintln!(
+                "error: which device this command acts on could not be read ({why}), so whether                  a scope covers it cannot be told; nothing was run"
+            );
+            return Some(ExitCode::from(REFUSED));
+        }
+    };
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
     match check(&devices, me.as_deref())? {
         Check::Refused(why) => {
@@ -317,7 +297,7 @@ pub(crate) fn refusal(devices: &[String]) -> Option<String> {
 
 fn check(devices: &[String], me: Option<&str>) -> Option<Check> {
     let dir = ScopeDir::machine()?;
-    if dir.names().is_empty() {
+    if dir.names().is_ok_and(|n| n.is_empty()) {
         return None;
     }
     let names = crate::host::host().scope_names(devices.iter().map(String::as_str));

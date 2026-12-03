@@ -260,12 +260,12 @@ pub fn listeners() -> Vec<Listener> {
 
     let sessions: Vec<(u32, String)> = pgrep_f("xcodebuild.*SmixRunner")
         .into_iter()
-        .filter_map(|p| crate::runner::pid_command(p).map(|c| (p, c)))
+        .filter_map(|p| crate::runner::pid_command(p).ok().flatten().map(|c| (p, c)))
         .collect();
 
     let mut out_rows: Vec<Listener> = Vec::new();
     for (app_pid, port) in found {
-        let Some(cmd) = crate::runner::pid_command(app_pid) else {
+        let Ok(Some(cmd)) = crate::runner::pid_command(app_pid) else {
             continue;
         };
         let Some(device_id) = crate::runner::udid_from_device_path(&cmd) else {

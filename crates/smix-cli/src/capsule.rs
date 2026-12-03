@@ -16,6 +16,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub use crate::capsule_down::down;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CapsuleMode {
@@ -326,7 +328,7 @@ fn open_store(root: &Path) -> Result<smix_store::Store, String> {
 /// `Ok(None)` is "no capsule here"; a record that exists but cannot be
 /// read is an error naming the device, so a damaged record is never
 /// mistaken for an absent one and torn down as if nothing were running.
-fn read_state(root: &Path, udid: &str) -> Result<Option<CapsuleState>, String> {
+pub(crate) fn read_state(root: &Path, udid: &str) -> Result<Option<CapsuleState>, String> {
     let store = open_store(root)?;
     if let Some(state) = store
         .capsules()
@@ -366,7 +368,7 @@ fn write_state(root: &Path, udid: &str, state: &CapsuleState) -> Result<(), Stri
 }
 
 /// Forget one device's capsule record.
-fn clear_state(root: &Path, udid: &str) -> Result<(), String> {
+pub(crate) fn clear_state(root: &Path, udid: &str) -> Result<(), String> {
     let store = open_store(root)?;
     store
         .capsules()
@@ -377,66 +379,11 @@ fn clear_state(root: &Path, udid: &str) -> Result<(), String> {
         .map_err(|e| format!("persist capsule {udid}: {e}"))
 }
 
-/// Reverse `capsule up`: read state.json → runner down → capture stop
-/// → simctl shutdown → delete state.json. A single step failure is
-/// logged to stderr and the rest of the teardown continues (best
-/// effort); state.json is not removed unless the earlier steps completed.
-///
-/// Async fn for the same reason as [`up`].
-pub async fn down(root: &Path, udid: &str) -> Result<(), String> {
-    // Idempotent: nothing recorded => noop. A record that exists but
-    // cannot be read is an error rather than a noop — tearing down as
-    // if nothing were running would leave the runner and the capture
-    // behind.
-    let Some(state) = read_state(root, udid)? else {
-        eprintln!("capsule down: {udid} not active");
-        return Ok(());
-    };
-
-    let mut errors: Vec<String> = Vec::new();
-    if let Err(e) = smix_capsule::runner::down(state.runner_port) {
-        eprintln!("capsule down: runner down failed: {e}");
-        errors.push(format!("runner: {e}"));
-    }
-
-    if !state.no_capture {
-        let capture_stop_url = format!("{}/api/capture/stop", state.capture_endpoint);
-        let body = format!("{{\"udid\":\"{}\"}}", state.udid);
-        if let Err(e) = post_json(&capture_stop_url, &body) {
-            // 404 / 410 treated as normal (capture is already gone).
-            if !e.contains("status=404") && !e.contains("status=410") {
-                eprintln!("capsule down: capture stop failed: {e}");
-                errors.push(format!("capture: {e}"));
-            }
-        }
-    }
-
-    let simctl = smix_simctl::SimctlClient::new();
-    if let Err(e) = simctl.shutdown(&state.udid).await {
-        eprintln!("capsule down: simctl shutdown failed: {e}");
-        errors.push(format!("shutdown: {e}"));
-    }
-
-    if let Err(e) = clear_state(root, udid) {
-        eprintln!("capsule down: {e}");
-        errors.push(format!("rm state: {e}"));
-    }
-
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "capsule down completed with errors: {}",
-            errors.join("; ")
-        ))
-    }
-}
-
 /// Bare HTTP POST helper (same hand-written TCP style as
 /// [`smix_capsule::runner::health_ok`] — avoids pulling in `reqwest` / `ureq`).
 /// The returned `Err` string embeds `status=<code>` so callers can
 /// branch on the HTTP status.
-fn post_json(url: &str, body: &str) -> Result<(), String> {
+pub(crate) fn post_json(url: &str, body: &str) -> Result<(), String> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;

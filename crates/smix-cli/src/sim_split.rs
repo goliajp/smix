@@ -50,14 +50,20 @@ fn fail(s: impl Into<String>) -> CliError {
     CliError::Other(s.into())
 }
 
+/// Arranging the screen moves every app on it, so it holds the lease.
 pub async fn run(args: SplitArgs) -> Result<(), CliError> {
     let serial = crate::resolve_android_serial(&args.device)?;
+    let kind = crate::device_kind_of(&args.device);
+    crate::device_for::holding(kind, &serial, split(&args, &serial)).await
+}
+
+async fn split(args: &SplitArgs, serial: &str) -> Result<(), CliError> {
     let adb = AdbClient::new();
     if args.exit {
-        return leave(&adb, &serial, args.keep.as_deref()).await;
+        return leave(&adb, serial, args.keep.as_deref()).await;
     }
     let primary = args.primary.as_deref().unwrap_or_default();
-    let before = stacks(&adb, &serial).await?;
+    let before = stacks(&adb, serial).await?;
     if let Some((a, b)) = split_pair(&before) {
         return Err(fail(format!(
             "{serial} is already split ({} | {}); `smix sim split {} --exit` first",
@@ -66,7 +72,7 @@ pub async fn run(args: SplitArgs) -> Result<(), CliError> {
     }
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
     let launch = |pkg: String| {
-        let (control, serial) = (&control, &serial);
+        let (control, serial) = (&control, serial);
         async move {
             control
                 .launch(serial, &pkg)
@@ -87,22 +93,18 @@ pub async fn run(args: SplitArgs) -> Result<(), CliError> {
         })?,
     };
     launch(primary.to_string()).await?;
-    let task = stacks(&adb, &serial)
+    let task = stacks(&adb, serial)
         .await?
         .tasks
         .into_iter()
         .find(|t| t.package == primary && !t.home)
-        .ok_or_else(|| {
-            fail(format!(
-                "{primary} was launched but has no task on {serial}"
-            ))
-        })?;
-    adb.move_to_side_stage(&serial, task.task_id, true)
+        .ok_or_else(|| fail(format!("{primary} has no task on {serial}")))?;
+    adb.move_to_side_stage(serial, task.task_id, true)
         .await
         .map_err(|e| fail(e.to_string()))?;
     let wanted =
         |s: &Stacks| split_pair(s).filter(|(a, b)| a.package == primary && b.package == other);
-    let mut now = settle(&adb, &serial, |s| wanted(s).is_some())
+    let mut now = settle(&adb, serial, |s| wanted(s).is_some())
         .await?
         .ok_or_else(|| {
             fail(format!(
@@ -111,11 +113,11 @@ pub async fn run(args: SplitArgs) -> Result<(), CliError> {
             ))
         })?;
     if let Some(ratio) = args.ratio {
-        now = drag_divider(&adb, &serial, &now, ratio).await?;
+        now = drag_divider(&adb, serial, &now, ratio).await?;
     }
     let (a, b) = wanted(&now).ok_or_else(|| fail(format!("{serial} is no longer split")))?;
     let screen = now.screen.unwrap_or(a.bounds);
-    let dp = Dp::of(&adb, &serial).await?;
+    let dp = Dp::of(&adb, serial).await?;
     let (first, second) = sides(&screen);
     println!(
         "split on {serial}: {} {first} {} | {} {second} {}",
@@ -296,13 +298,10 @@ async fn leave(adb: &AdbClient, serial: &str, keep: Option<&str>) -> Result<(), 
                 .iter()
                 .any(|t| t.task_id == kept.task_id && t.visible && Some(t.bounds) == s.screen)
     };
-    settle(adb, serial, filled).await?.ok_or_else(|| {
-        fail(format!(
-            "{serial} did not leave split screen with {} filling it",
-            kept.package
-        ))
-    })?;
-    println!("split ended on {serial}: {} fills the screen", kept.package);
+    let pkg = &kept.package;
+    let not_left = || fail(format!("{serial} is still split, {pkg} not filling it"));
+    settle(adb, serial, filled).await?.ok_or_else(not_left)?;
+    println!("split ended on {serial}: {pkg} fills the screen");
     Ok(())
 }
 

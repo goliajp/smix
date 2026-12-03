@@ -36,6 +36,8 @@ ssh -o BatchMode=yes "$HOST" \
 
 got="$(ssh -o BatchMode=yes "$HOST" "zsh -lc 'smix --version; smix-mcp --version'")" \
   || fail "smix on $HOST does not run"
+# each line is "<name> <version> (<commit>)"; the commit varies by build, the name and version must not
+got="$(printf '%s\n' "$got" | awk '{print $1, $2}')"
 want="smix $VERSION
 smix-mcp $VERSION"
 [ "$got" = "$want" ] || fail "$HOST answers \"$(printf '%s' "$got" | tr '\n' ' ')\", not $VERSION for both"

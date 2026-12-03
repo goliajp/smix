@@ -136,6 +136,27 @@ pub(crate) async fn apply(
     Ok((after, missed))
 }
 
+/// [`apply`], holding the device's lease when anything is changed: a
+/// setting is the whole device's, under every app on it. Only reading
+/// takes no lease.
+pub(crate) async fn applied(
+    simctl: &SimctlClient,
+    device: &str,
+    platform: Platform,
+    id: &str,
+    asked: &[(Key, Value)],
+) -> Result<(BTreeMap<Key, Value>, Vec<String>), crate::CliError> {
+    let work = async {
+        apply(simctl, platform, id, asked)
+            .await
+            .map_err(crate::CliError::Other)
+    };
+    if asked.is_empty() {
+        return work.await;
+    }
+    crate::device_for::holding(crate::device_kind_of(device), id, work).await
+}
+
 pub(crate) async fn run(
     simctl: &SimctlClient,
     mut args: SettingsArgs,
@@ -155,7 +176,7 @@ pub(crate) async fn run(
         .ok_or_else(|| err("name a device, or pass --default or --list".into()))?;
     let (platform, id) = resolve(&device)?;
     let asked = parse(&args.set, platform).map_err(err)?;
-    let (read, mut missed) = apply(simctl, platform, &id, &asked).await.map_err(err)?;
+    let (read, mut missed) = applied(simctl, &device, platform, &id, &asked).await?;
     let app = match &args.app {
         Some(app) => Some(
             app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)

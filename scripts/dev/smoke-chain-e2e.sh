@@ -79,6 +79,11 @@ out="$(SMIX_RUNNER_PORT="$AND_PORT" with_deadline 180 "$SMIX_RUN" --device "$SER
 out="$("$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT" 2>&1)" \
   || link_failed android "runner down" "$out"
 AND_UPPED=0
+# the emulator goes before the simulator boots: a 24 GB host's device budget holds one of them, not both
+if [ "$WE_BOOTED" = 1 ]; then
+  out="$("$SMIX" sim shutdown "$AND_ALIAS" 2>&1)" || link_failed android "sim shutdown $AND_ALIAS" "$out"
+  WE_BOOTED=0
+fi
 log "android: sim boot → runner up → run → runner down, each answered"
 
 # ---- iOS --------------------------------------------------------------

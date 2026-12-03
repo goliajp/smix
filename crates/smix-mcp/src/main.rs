@@ -274,10 +274,10 @@ impl SmixMcpService {
         // it was off — so `smix down` turns off what this turned on and
         // nothing else.
         let simctl = smix_simctl::SimctlClient::new();
-        let was_up = simctl.list_devices().await.is_ok_and(|ds| {
-            ds.iter()
-                .any(|d| d.udid.eq_ignore_ascii_case(&udid) && d.state == "Booted")
-        });
+        let was_up = simctl.booted_now(&udid).await.map_err(|e| {
+            let why = format!("whether {udid} was on could not be read ({e}); not booted");
+            McpError::internal_error(format!("{why} — see `xcrun simctl list devices`"), None)
+        })?;
         simctl
             .boot_and_wait(&udid, std::time::Duration::from_secs(120))
             .await

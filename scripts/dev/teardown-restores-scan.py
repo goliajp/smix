@@ -55,6 +55,8 @@ KNOWS_PRIOR_STATE = re.compile(
 # regex does not read — would leave the count quietly one lower and the
 # verdict still clean. The set found must equal this one, both ways.
 SHUTS_DOWN_SCRIPTS = {
+    "v27.0-c1-a-an-unreadable-holder-stops-the-teardown-e2e.sh",
+    "v27.0-c1-b-a-held-device-is-not-locked-e2e.sh",
     "v10.2-c1-devicectl-capture-e2e.sh",
     "v16.0-c11-pinch-e2e.sh",
     "v17.0-c2-a-view-beside-compose-e2e.sh",

@@ -1,0 +1,123 @@
+//! The one question asked before a runner is ended: whose run is on this
+//! device, and could that be read at all.
+//!
+//! Android `runner up` / `runner down` and iOS `runner down` each used to
+//! carry their own copy of it, and each copy read "could not read the
+//! ledger" as "nobody holds it". `--take-over` was checked before the
+//! read, so with it nothing was read at all.
+
+use smix_lease::ProcIdentity;
+use smix_lease::holder::{self, Refusal};
+use smix_lease::store::LeaseDir;
+
+use crate::runner::RunnerState;
+use crate::runner_state::{self, Lookup};
+
+/// Why a teardown did not happen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownError {
+    /// Stopped before acting: somebody else's run is on the device, or
+    /// whose it is could not be read. Nothing was ended.
+    Refused(String),
+    /// Something was attempted and did not finish.
+    Failed(String),
+}
+
+impl std::fmt::Display for DownError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DownError::Refused(s) | DownError::Failed(s) => f.write_str(s),
+        }
+    }
+}
+
+impl std::error::Error for DownError {}
+
+impl From<DownError> for String {
+    fn from(e: DownError) -> Self {
+        e.to_string()
+    }
+}
+
+impl From<String> for DownError {
+    fn from(s: String) -> Self {
+        DownError::Failed(s)
+    }
+}
+
+/// May `runner {verb}` end the runner on Android device `serial`?
+pub fn android_gate(
+    leases: &LeaseDir,
+    serial: &str,
+    take_over: bool,
+    verb: &str,
+) -> Result<(), DownError> {
+    holder::may_end(holder::foreign_holder(leases, serial), take_over).map_err(|r| match r {
+        Refusal::Foreign(h) => DownError::Refused(android_refusal(serial, &h, verb)),
+        Refusal::Unreadable(u) => DownError::Refused(u.refusal(&format!("`runner {verb}`"))),
+    })
+}
+
+/// May `runner down` end the runner recorded on `port`? The runner it
+/// found, read once, for the teardown that follows.
+pub fn ios_gate(
+    leases: &LeaseDir,
+    port: u16,
+    take_over: bool,
+) -> Result<Option<RunnerState>, DownError> {
+    let found = runner_state::find(leases, Lookup::Port(port)).map_err(|why| {
+        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+    })?;
+    let Some(st) = found else {
+        return Ok(None);
+    };
+    holder::may_end(holder::foreign_holder(leases, &st.udid), take_over).map_err(|r| match r {
+        Refusal::Foreign(h) => DownError::Refused(ios_refusal(port, &h)),
+        Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
+    })?;
+    Ok(Some(st))
+}
+
+/// Which device is behind `port` could not be read. The ledger that
+/// failed is named when one does, so the refusal can say which file to
+/// look at.
+fn unreadable_port(leases: &LeaseDir, port: u16, why: String) -> holder::HolderUnreadable {
+    let broken = leases
+        .device_ids()
+        .into_iter()
+        .find(|id| smix_lease::store::read(leases, id).is_err());
+    holder::HolderUnreadable {
+        device: format!(
+            "the device behind port {port}{}",
+            broken
+                .as_ref()
+                .map(|id| format!(" (ledger {id})"))
+                .unwrap_or_default()
+        ),
+        why,
+        ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),
+        pid: None,
+    }
+}
+
+/// The refusal text, in one place so `up` and `down` say the same thing.
+pub fn android_refusal(serial: &str, holder: &ProcIdentity, verb: &str) -> String {
+    format!(
+        "{serial} is being driven by another process, so `runner {verb}` would \
+         end a run that is not ours.\n\n  pid {}: {}\n\n\
+         An Android device has one runner -- one instrumentation package, one \
+         device-side port -- so there is no version of this that touches only \
+         ours. Wait for it, or say `--take-over` to replace it deliberately.",
+        holder.pid, holder.cmd,
+    )
+}
+
+/// The refusal `runner down` gives for a runner somebody else is driving.
+pub fn ios_refusal(port: u16, holder: &ProcIdentity) -> String {
+    format!(
+        "the runner on port {port} is on a device another process is driving, so \
+         `runner down` would end a run that is not ours.\n\n  pid {}: {}\n\n\
+         Wait for it to finish, or say `--take-over` to stop it deliberately.",
+        holder.pid, holder.cmd,
+    )
+}

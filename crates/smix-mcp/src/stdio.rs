@@ -27,7 +27,11 @@ pub fn answered_version() -> bool {
         .nth(1)
         .is_some_and(|flag| flag == "--version" || flag == "-V");
     if asked {
-        println!("smix-mcp {}", env!("CARGO_PKG_VERSION"));
+        println!(
+            "smix-mcp {} ({})",
+            env!("CARGO_PKG_VERSION"),
+            env!("SMIX_COMMIT")
+        );
     }
     asked
 }

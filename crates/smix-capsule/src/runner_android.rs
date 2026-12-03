@@ -20,6 +20,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::holder_gate::DownError;
 use crate::runner::health_ok;
 
 /// The Kotlin runner's HTTP port, by convention.
@@ -478,7 +479,8 @@ pub struct UpOptions {
     pub force: bool,
     /// Also replace a runner a live process other than this one holds.
     /// An Android device has one runner, so bringing ours up ends theirs;
-    /// this is where somebody says that is what they meant.
+    /// this is where somebody says that is what they meant. It covers a
+    /// holder that was read: one that could not be read is still refused.
     pub take_over: bool,
     /// The app to leave in front (`--bundle`). `None` leaves whatever is
     /// in front where it is — nothing nobody named is ever brought
@@ -518,11 +520,11 @@ pub fn up_with_options(
     }
 
     // Before anything is installed: is this device somebody else's right
-    // now (`live_foreign_holder`)? `--force` cycles a runner of ours whose
-    // session stopped working; it is not consent to take theirs.
-    if !take_over && let Some(holder) = live_foreign_holder(serial) {
-        return Err(foreign_holder_refusal(serial, &holder, "up"));
-    }
+    // now? `--force` cycles a runner of ours whose session stopped
+    // working; it is not consent to take theirs.
+    let leases = crate::runner::machine_leases()?;
+    crate::holder_gate::android_gate(&leases, serial, take_over, "up")
+        .map_err(|e| e.to_string())?;
 
     // Which APK we would serve has to be settled before "is something
     // already answering" can be read as "we are up".
@@ -1007,18 +1009,23 @@ fn remove_our_forwards(serial: &str) -> Vec<u16> {
 }
 
 /// Stop the instrumentation, drop the port forward, and clear the rows.
-pub fn down(serial: &str, port: u16) -> Result<(), String> {
+pub fn down(serial: &str, port: u16) -> Result<(), DownError> {
     down_with(serial, port, false)
 }
 
 /// [`down`], and with `take_over` also end a runner a live process other
 /// than this one is holding. The consent lives in the flag: only a
 /// person who can see whose run it is can decide it should end.
-pub fn down_with(serial: &str, port: u16, take_over: bool) -> Result<(), String> {
+///
+/// An Android device has exactly one runner (one instrumentation
+/// package, one fixed device-side port), so `down` is not scoped by port:
+/// on 2026-08-29 `runner down --device emulator-5554` closed a consumer's
+/// port 28080 along with ours. The holder is read before anything is
+/// stopped, and a holder that cannot be read stops it too.
+pub fn down_with(serial: &str, port: u16, take_over: bool) -> Result<(), DownError> {
     smix_adb::adb_usable()?;
-    if !take_over && let Some(holder) = live_foreign_holder(serial) {
-        return Err(foreign_holder_refusal(serial, &holder, "down"));
-    }
+    let leases = crate::runner::machine_leases().map_err(DownError::Refused)?;
+    crate::holder_gate::android_gate(&leases, serial, take_over, "down")?;
     // `am force-stop` on the instrumentation package is what actually
     // ends the server; killing the host-side adb client would leave the
     // on-device process running and the port still answering.
@@ -1026,13 +1033,6 @@ pub fn down_with(serial: &str, port: u16, take_over: bool) -> Result<(), String>
         .args(["shell", "am", "force-stop", TEST_PACKAGE])
         .output();
     let closed = remove_our_forwards(serial);
-    let leases = match crate::runner::machine_leases() {
-        Ok(l) => l,
-        Err(e) => {
-            eprintln!("runner down: lease ledger not updated: {e}");
-            return Ok(());
-        }
-    };
     if let Err(e) = smix_lease::store::drop_resource_kind(
         &leases,
         serial,
@@ -1059,93 +1059,6 @@ pub fn down_with(serial: &str, port: u16, take_over: bool) -> Result<(), String>
     }
     let _ = port;
     Ok(())
-}
-
-/// Whether this device is being driven by a live process that is not us.
-///
-/// An Android device has exactly one runner: the instrumentation is one
-/// package, the device-side port is fixed, and every host port forwards
-/// onto the same in-process server. So `up` and `down` are not scoped by
-/// port however they are called -- `down` ignores its `port` argument
-/// entirely and force-stops the package. Two sessions on one emulator
-/// share one runner whether they meant to or not.
-///
-/// Measured 2026-08-29: `runner down --device emulator-5554` printed
-/// `host ports 60752, 28080 closed`. 60752 was ours. 28080 belonged to a
-/// consumer's suite, mid-batch, and its two `smix run` processes went
-/// with it.
-///
-/// The ledger already recorded who that was -- `holder.cmd` is the
-/// driving process's whole command line -- and nothing on this path ever
-/// read it. §9 #9 gives the ledger two powers, to stop a decision and to
-/// be evidence; neither was being used here.
-///
-/// Returns the holder to refuse for, or `None` when the device is ours
-/// to act on. A holder whose pid is gone, or whose pid was reused by
-/// something else, is not a holder: a flow exits when it is done, so
-/// tearing down after one is the ordinary case and must stay quiet.
-pub fn live_foreign_holder(serial: &str) -> Option<smix_lease::ProcIdentity> {
-    let leases = crate::runner::machine_leases().ok()?;
-    live_foreign_holder_in(&leases, serial)
-}
-
-/// [`live_foreign_holder`], against a named ledger.
-///
-/// Split out so the decision can be put in front of a fabricated lease.
-/// The only other way to test it is to have another process really
-/// holding a real device, and then the way to see it fail is to let it
-/// through -- which is the accident.
-pub fn live_foreign_holder_in(
-    leases: &smix_lease::store::LeaseDir,
-    serial: &str,
-) -> Option<smix_lease::ProcIdentity> {
-    let lease = smix_lease::store::read(leases, serial).ok()??;
-    let probe = smix_lease::store::probe(&lease.holder);
-    if !(probe.pid_exists && probe.identity_matches) {
-        return None;
-    }
-    if is_self_or_ancestor(lease.holder.pid) {
-        return None;
-    }
-    Some(lease.holder)
-}
-
-/// Is `pid` this process or one it descends from?
-///
-/// `ship.sh` runs `smix runner down` from a shell that may itself be the
-/// recorded holder. Refusing there would refuse the caller its own
-/// device.
-fn is_self_or_ancestor(pid: u32) -> bool {
-    let mut cur = std::process::id();
-    for _ in 0..32 {
-        if cur == pid {
-            return true;
-        }
-        let Some(parent) = smix_lease::procinfo::parent(cur) else {
-            return false;
-        };
-        if parent <= 1 {
-            return false;
-        }
-        cur = parent;
-    }
-    false
-}
-
-/// The refusal text, in one place so `up` and `down` say the same thing.
-pub fn foreign_holder_refusal(
-    serial: &str,
-    holder: &smix_lease::ProcIdentity,
-    verb: &str,
-) -> String {
-    format!(
-        "{serial} is being driven by another process, so `runner {verb}` would \
-         end a run that is not ours.\n\n  pid {}: {}\n\n\
-         An Android device has one runner -- one instrumentation package, one \
-         device-side port -- so there is no version of this that touches only \
-         ours. Wait for it, or say `--take-over` to replace it deliberately.",
-        holder.pid, holder.cmd,
-    )
 }
 
 /// Is the runner answering on this port built from a different smix?

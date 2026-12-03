@@ -6,11 +6,10 @@
 //! phone on the desk — and every guard in §9 #1 still passes, because
 //! they all read the `--device` string rather than asking who answers.
 //!
-//! It cost an hour to find out the hard way: a whole investigation was
-//! run against `localhost:28080` believing it was `emulator-5554`, and
-//! it was forwarded to `emulator-5556`. Two second-hand facts
-//! disagreed for that hour — `dumpsys activity` naming one app and
-//! `/windows` naming another — and they were both telling the truth
+//! It cost an hour to find out the hard way: a whole investigation was run against
+//! `localhost:28080` believing it was `emulator-5554`, and it was forwarded to
+//! `emulator-5556`. Two second-hand facts disagreed for that hour — `dumpsys activity`
+//! naming one app and `/windows` naming another — and they were both telling the truth
 //! about two different machines.
 //!
 //! The runner cannot answer this. Both runners' `/health` are byte
@@ -21,10 +20,9 @@
 //!   * iOS — the process listening on the port, whose path carries
 //!     `CoreSimulator/Devices/<UDID>/`
 //!
-//! Deliberately NOT the runner registry. Its rows say who *started* a
-//! runner, not who the port reaches now: at the time of writing it
-//! carried two rows for port 28080 naming devices whose processes were
-//! long gone, while the port itself reached a third.
+//! Deliberately NOT the runner registry. Its rows say who *started* a runner, not who the
+//! port reaches now: at the time of writing it carried two rows for port 28080 naming
+//! devices whose processes were long gone, while the port itself reached a third.
 
 /// What the host-side authority had to say about a port.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -318,10 +316,12 @@ pub fn ask_ios(port: u16) -> Authority {
     }
     let mut found = Vec::new();
     for pid in &pids {
-        if let Some(facts) = smix_lease::procinfo::facts(*pid)
-            && let Some(u) = udid_from_command(&facts.cmd)
-        {
-            found.push(u);
+        match smix_lease::procinfo::facts(*pid) {
+            Ok(facts) => found.extend(facts.and_then(|f| udid_from_command(&f.cmd))),
+            Err(e) => {
+                let why = format!("pid {pid} serves the port and could not be read: {e}");
+                return Authority::Unavailable { why };
+            }
         }
     }
     if found.is_empty() {
