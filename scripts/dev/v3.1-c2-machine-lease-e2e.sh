@@ -43,12 +43,17 @@ LEASES="$("$SMIX" lease list --help >/dev/null 2>&1 && echo ok)"
 [ -n "$LEASES" ] || { echo "this smix has no \`lease list\` — wrong binary"; exit 2; }
 
 step "1. every ledger this machine has"
-"$SMIX" lease list 2>/dev/null || true
-
 # Devices with a ledger are off limits: they belong to whoever is holding
-# them, and this script is not it.
-LEDGERED="$("$SMIX" lease list 2>/dev/null | awk '{print $1}' | tr -d ':' || true)"
-has_ledger() { printf '%s\n' "$LEDGERED" | grep -qx "$1"; }
+# them, and this script is not it. A listing that failed says nothing about
+# which those are, so nothing is picked from it.
+if ! ALL_LEDGERS="$("$SMIX" lease list 2>&1)"; then
+    echo "lease list failed — which devices are somebody's cannot be told:"
+    echo "$ALL_LEDGERS"
+    exit 2
+fi
+echo "$ALL_LEDGERS"
+LEDGERED="$(printf '%s\n' "$ALL_LEDGERS" | awk '{print $1}' | tr -d ':')"
+has_ledger() { grep -qx "$1" <<< "$LEDGERED"; }
 
 step "2. pick two devices, neither of them anybody's"
 # The one this script boots and shuts down is one of the suite's own
@@ -83,14 +88,24 @@ echo "  IDLE (this script will boot and shut down): $IDLE"
 echo "  BUSY (booted, nobody's, never touched):     ${BUSY:-none available}"
 
 # Teardown restores what this script changed and nothing else. The device
-# was down when we arrived; that is the state it goes back to.
+# was down when we arrived; that is the state it goes back to, through
+# smix, which shuts down only a device its ledger says smix booted. A
+# teardown that did not finish makes the script fail, whatever it judged.
 WE_BOOTED=no
 cleanup() {
+    local rc=$? said
     if [ "$WE_BOOTED" = yes ]; then
         echo "  restoring $IDLE to shut down"
-        xcrun simctl shutdown "$IDLE" >/dev/null 2>&1 || true
-        "$SMIX" lease prune >/dev/null 2>&1 || true
+        if ! said="$("$SMIX" sim shutdown "$IDLE" 2>&1)"; then
+            echo "  FAIL: sim shutdown $IDLE did not finish: $said"
+            [ "$rc" = 0 ] && rc=1
+        fi
+        if ! said="$("$SMIX" lease prune 2>&1)"; then
+            echo "  FAIL: lease prune did not finish: $said"
+            [ "$rc" = 0 ] && rc=1
+        fi
     fi
+    exit "$rc"
 }
 trap cleanup EXIT
 
