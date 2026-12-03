@@ -102,7 +102,7 @@ mod tests {
     fn a_beat_with_no_lease_writes_nothing() {
         let (_t, d) = dir();
         assert!(!beat(&d, "AAAAAAAA-0000-4000-8000-000000000002").expect("beat"));
-        assert!(d.device_ids().is_empty());
+        assert!(d.device_ids().expect("listed").is_empty());
     }
 
     #[test]

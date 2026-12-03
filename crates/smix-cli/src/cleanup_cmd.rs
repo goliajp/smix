@@ -137,12 +137,31 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> Ex
         }
     };
     let (mut taken, mut kept, mut failed) = (0, 0, 0);
-    for id in leases.device_ids() {
-        let (Ok(Some(lease)), Ok(rows)) = (
-            smix_lease::store::read(&leases, &id),
-            owners::read(&leases, &id),
-        ) else {
-            continue;
+    let ids = match crate::ledger_walk::device_ids(&leases) {
+        Ok(ids) => ids,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    for id in ids {
+        let read = smix_lease::store::read(&leases, &id);
+        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
+            crate::ledger_walk::Entry::Lease(lease) => lease,
+            crate::ledger_walk::Entry::Absent => continue,
+            crate::ledger_walk::Entry::Unreadable(said) => {
+                failed += 1;
+                eprintln!("{said}");
+                continue;
+            }
+        };
+        let rows = match owners::read(&leases, &id) {
+            Ok(rows) => rows,
+            Err(e) => {
+                failed += 1;
+                eprintln!("{id}: whose rows these are could not be read: {e}");
+                continue;
+            }
         };
         if !rows.names().contains(&owner) {
             continue;
@@ -152,7 +171,7 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> Ex
         failed += usize::from(sel.unverified);
         let mine = Lease {
             resources: sel.take.iter().cloned().map(Row::Known).collect(),
-            ..lease.clone()
+            ..(*lease).clone()
         };
         for action in smix_lease::plan_cleanup(&mine) {
             let kind = action_kind(&action);
@@ -255,9 +274,16 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
     let running = crate::status_cmd::running_ids().await;
     let now = smix_lease::store::now_rfc3339();
     let mut failed = 0;
-    for id in leases.device_ids() {
-        let Ok(Some(lease)) = smix_lease::store::read(&leases, &id) else {
-            continue;
+    for id in crate::ledger_walk::device_ids(&leases)? {
+        let read = smix_lease::store::read(&leases, &id);
+        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
+            crate::ledger_walk::Entry::Lease(lease) => lease,
+            crate::ledger_walk::Entry::Absent => continue,
+            crate::ledger_walk::Entry::Unreadable(said) => {
+                failed += 1;
+                eprintln!("could not reclaim {id}: {said}");
+                continue;
+            }
         };
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let idle = match left_behind(&lease, running.contains(&id), held, &now, limit) {

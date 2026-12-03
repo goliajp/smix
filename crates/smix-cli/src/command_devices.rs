@@ -142,7 +142,7 @@ fn devices_on_port(leases: &smix_lease::store::LeaseDir, port: u16) -> Result<Ve
     use smix_lease::Resource;
     let mut found = Vec::new();
     // a ledger that cannot be read may be the device on this port
-    for id in leases.device_ids() {
+    for id in crate::ledger_walk::device_ids(leases)? {
         let Some(lease) = smix_lease::store::read(leases, &id).map_err(|e| format!("{id}: {e}"))?
         else {
             continue;
@@ -175,9 +175,10 @@ pub(crate) fn devices(cmd: &Cmd) -> Result<Vec<String>, String> {
             device: Some(d), ..
         } => Ok(vec![d.to_string()]),
         Touches::Runner { device: None, port } => match smix_capsule::runner::machine_leases() {
-            Ok(leases) => {
-                devices_on_port(&leases, crate::runner_target::runner_dial_port(port, None))
-            }
+            Ok(leases) => devices_on_port(
+                &leases,
+                crate::runner_target::runner_dial_port(port, None).map_err(|e| e.to_string())?,
+            ),
             Err(e) => Err(e),
         },
     }

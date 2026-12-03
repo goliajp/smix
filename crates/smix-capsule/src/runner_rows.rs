@@ -2,26 +2,27 @@
 //! supervisor and its port forwarder, written as each starts and dropped
 //! as each is confirmed stopped.
 
-use smix_lease::store::{self, LeaseDir};
-use smix_lease::{ProcIdentity, Resource};
+use smix_lease::Resource;
+use smix_lease::holder::identify_checked;
+use smix_lease::store::{self, LeaseDir, proc_row};
 
-pub(crate) fn record_forward_lease(leases: &LeaseDir, udid: &str, port: u16, pid: u32) {
-    let proc = store::identify(pid).unwrap_or(ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: format!("smix runner forward {udid}"),
-    });
-    if let Err(e) = store::add_resource(
-        leases,
-        udid,
-        Resource::PortForward {
-            local_port: port,
-            device_port: port,
-            proc,
-        },
-    ) {
-        eprintln!("warning: port forward not recorded in the device ledger: {e}");
-    }
+/// Record the port forwarder this process just started.
+///
+/// An `Err` means the caller stops it: a forwarder nobody recorded is
+/// one no `runner down` will find.
+pub(crate) fn record_forward_lease(
+    leases: &LeaseDir,
+    udid: &str,
+    port: u16,
+    pid: u32,
+) -> Result<(), String> {
+    let proc = proc_row(pid, identify_checked(pid))?;
+    let row = Resource::PortForward {
+        local_port: port,
+        device_port: port,
+        proc,
+    };
+    store::add_resource(leases, udid, row).map_err(|e| e.to_string())
 }
 
 /// Record the supervisor sidecar in the device's ledger.
@@ -29,19 +30,35 @@ pub(crate) fn record_forward_lease(leases: &LeaseDir, udid: &str, port: u16, pid
 /// The sidecar outlives the command that spawned it and will restart a
 /// runner it finds dead. A teardown that does not know about it stops
 /// the runner and watches it come back — so the row exists to make the
-/// sidecar something a later process can find and stop first.
-///
-/// Reported rather than propagated: the runner is already up and healthy
-/// by this point, and failing the whole bring-up over bookkeeping would
-/// throw away a working session.
-pub(crate) fn record_supervisor_lease(leases: &LeaseDir, udid: &str, pid: u32) {
-    let proc = store::identify(pid).unwrap_or(ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: "smix runner supervise".to_string(),
+/// sidecar something a later process can find and stop first. One that
+/// cannot be recorded is stopped, and the `Err` says whether it was.
+pub(crate) fn record_supervisor_lease(
+    leases: &LeaseDir,
+    udid: &str,
+    pid: u32,
+) -> Result<(), String> {
+    let recorded = proc_row(pid, identify_checked(pid)).and_then(|proc| {
+        store::add_resource(leases, udid, Resource::Supervisor { proc }).map_err(|e| e.to_string())
     });
-    if let Err(e) = store::add_resource(leases, udid, Resource::Supervisor { proc }) {
-        eprintln!("warning: supervisor not recorded in the device ledger: {e}");
+    let Err(e) = recorded else {
+        return Ok(());
+    };
+    let stopped = match crate::runner::signal(pid, "-TERM") {
+        Ok(()) => "it was stopped".to_string(),
+        Err(why) => format!("it could not be stopped: {why}"),
+    };
+    Err(format!(
+        "runner supervise: pid {pid} could not be recorded in the device ledger ({e}); {stopped}"
+    ))
+}
+
+/// Stop a child this process just started and could not record, and say
+/// why in one sentence.
+pub(crate) fn abandon(child: &mut std::process::Child, why: &str) -> String {
+    let pid = child.id();
+    match child.kill().and_then(|()| child.wait()) {
+        Ok(_) => format!("{why}; pid {pid} was stopped rather than left unrecorded"),
+        Err(e) => format!("{why}; and pid {pid} could not be stopped: {e}"),
     }
 }
 
@@ -65,14 +82,7 @@ pub(crate) fn record_runner_lease(
     bundle: Option<&str>,
     log: &std::path::Path,
 ) -> Result<(), String> {
-    let proc = store::identify(pid).unwrap_or(ProcIdentity {
-        pid,
-        // An empty start time matches nothing, so a runner that died
-        // between spawn and probe reads as gone rather than as a live
-        // holder nobody can displace.
-        started_at: String::new(),
-        cmd: format!("xcodebuild test … id={udid}"),
-    });
+    let proc = proc_row(pid, identify_checked(pid))?;
     store::add_resource(
         leases,
         udid,

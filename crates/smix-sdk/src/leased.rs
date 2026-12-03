@@ -297,20 +297,16 @@ impl<'a> Leased<'a> {
             .start_recording(&self.device_id, output_path)
             .await?;
         let pid = self.inner.recording_pid().await;
-        let proc = pid
-            .and_then(smix_lease::store::identify)
-            .unwrap_or_else(|| smix_lease::ProcIdentity {
-                pid: pid.unwrap_or(0),
-                // No start time matches nothing, so a recording we could
-                // not identify reads as already gone rather than as
-                // something to signal blindly.
-                started_at: String::new(),
-                cmd: format!("simctl io {} recordVideo", self.device_id),
-            });
-        if let Err(e) = self.record(smix_lease::Resource::Recording {
-            path: output_path.to_string_lossy().into_owned(),
-            proc,
-        }) {
+        let path = output_path.to_string_lossy().into_owned();
+        let recorded = match pid {
+            None => Err("its pid is not known".to_string()),
+            Some(p) => smix_lease::store::proc_row(p, smix_lease::holder::identify_checked(p)),
+        }
+        .and_then(|proc| {
+            let row = smix_lease::Resource::Recording { path, proc };
+            self.record(row).map_err(|e| e.to_string())
+        });
+        if let Err(e) = recorded {
             let lost = format!("recording started but could not be written to the ledger ({e})");
             let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
             let said = match self.inner.stop_recording().await {
@@ -795,11 +791,9 @@ mod tests {
         let mut lease = live_lease("UDID-BUSY");
         // A different pid than ours, alive: this process's parent shell
         // would do, but pid 1 is guaranteed present and is not us.
-        lease.holder = store::identify(1).unwrap_or(ProcIdentity {
-            pid: 1,
-            started_at: "Thu Aug  6 10:00:00 2026".into(),
-            cmd: "launchd".into(),
-        });
+        lease.holder = smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there");
         store::write(&LeaseDir::at(tmp.path()), &lease).expect("write");
         let ex = executor(true);
         match Leased::acquire(&NeverCalled, &LeaseDir::at(tmp.path()), "UDID-BUSY", &ex) {
@@ -816,7 +810,9 @@ mod tests {
     fn a_refusal_says_how_long_the_holder_has_been_quiet() {
         let tmp = tempfile::tempdir().expect("tmpdir");
         let mut lease = live_lease("UDID-QUIET");
-        lease.holder = store::identify(1).expect("pid 1 is always there");
+        lease.holder = smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there");
         lease.heartbeat_at =
             (chrono::Utc::now() - chrono::Duration::minutes(14 * 60 + 3)).to_rfc3339();
         store::write(&LeaseDir::at(tmp.path()), &lease).expect("write");

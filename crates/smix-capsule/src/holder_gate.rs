@@ -81,11 +81,17 @@ pub fn ios_gate(
 /// Which device is behind `port` could not be read. The ledger that
 /// failed is named when one does, so the refusal can say which file to
 /// look at.
-fn unreadable_port(leases: &LeaseDir, port: u16, why: String) -> holder::HolderUnreadable {
-    let broken = leases
-        .device_ids()
-        .into_iter()
-        .find(|id| smix_lease::store::read(leases, id).is_err());
+fn unreadable_port(leases: &LeaseDir, port: u16, mut why: String) -> holder::HolderUnreadable {
+    let broken = match leases.device_ids() {
+        Ok(ids) => ids
+            .into_iter()
+            .find(|id| smix_lease::store::read(leases, id).is_err()),
+        Err(e) if why.contains(&e.to_string()) => None,
+        Err(e) => {
+            why = format!("{why}; {e}");
+            None
+        }
+    };
     holder::HolderUnreadable {
         device: format!(
             "the device behind port {port}{}",

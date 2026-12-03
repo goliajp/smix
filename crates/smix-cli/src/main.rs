@@ -95,11 +95,13 @@ mod init;
 mod lease_action;
 mod lease_cmd;
 mod lease_words;
+mod ledger_walk;
 mod migrate_cmd;
 mod parallel;
 mod readiness;
 mod record_cmd;
 mod register_emulator;
+mod run_device;
 mod runner_down;
 mod runner_list;
 mod sim_create;
@@ -2651,7 +2653,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::Doctor {
             json,
             runner_port: port,
-        } => doctor_cmd::cmd_doctor(&simctl, json, port.unwrap_or_else(runner_port)).await?,
+        } => doctor_cmd::cmd_doctor(&simctl, json, act::runner_port(port)?).await?,
         Cmd::Bench {
             update_baseline,
             current_file,
@@ -3083,10 +3085,10 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                     .screenshot(&udid)
                                     .await
                                     .map_err(|e| CliError::Other(e.to_string()))?,
-                                PhoneScreenshotRoute::Runner => smix_capsule::runner::screenshot(
-                                    port_flag.unwrap_or_else(runner_port),
-                                )
-                                .map_err(|e| CliError::Other(e.to_string()))?,
+                                PhoneScreenshotRoute::Runner => {
+                                    smix_capsule::runner::screenshot(act::runner_port(port_flag)?)
+                                        .map_err(|e| CliError::Other(e.to_string()))?
+                                }
                             }
                         }
                     };
@@ -3491,7 +3493,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 .to_string(),
                         ));
                     }
-                    let port = port_flag.unwrap_or_else(runner_port);
+                    let port = act::runner_port(port_flag)?;
                     smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
                         .map_err(CliError::Other)?;
                 }
@@ -3499,7 +3501,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     runner_project,
                     runner_port: port,
                 } => {
-                    let port = port.unwrap_or_else(runner_port);
+                    let port = act::runner_port(port)?;
                     smix_capsule::runner::supervise(&root, port, runner_project.as_deref())
                         .map_err(CliError::Other)?;
                 }
@@ -3510,7 +3512,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                     )?));
                 }
                 RunnerAction::ListSessions { runner_port: port } => {
-                    let port = port.unwrap_or_else(runner_port);
+                    let port = act::runner_port(port)?;
                     let client = smix_runner_client::HttpRunnerClient::new(port);
                     // `run` is already inside `#[tokio::main]`; a second
                     // runtime here panics with "Cannot start a runtime
@@ -3545,7 +3547,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         }
         Cmd::Down { runner_port: port } => {
             let root = smix_workspace_root()?;
-            down::run(&root, port.unwrap_or_else(runner_port))
+            down::run(&root, act::runner_port(port)?)
                 .await
                 .map_err(CliError::Other)?;
         }
@@ -3569,7 +3571,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             let root = smix_workspace_root()?;
             let port = match &action {
                 CapsuleAction::Up { runner_port: p, .. }
-                | CapsuleAction::Down { runner_port: p, .. } => p.unwrap_or_else(runner_port),
+                | CapsuleAction::Down { runner_port: p, .. } => act::runner_port(*p)?,
             };
             let capture_endpoint = std::env::var("SMIX_CAPTURE_ENDPOINT")
                 .unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
@@ -3746,7 +3748,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             keyboard,
             reader,
         } => {
-            let p = runner_dial_port(port, device.as_deref());
+            let p = runner_dial_port(port, device.as_deref())?;
             // Only for the caveat, which is about Android: shown only when the
             // device is known to be one, never for a platform not told.
             let ios = !runner_dial_target(port, device.as_deref(), platform)
@@ -3756,13 +3758,13 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 .map_err(|e| CliError::Other(e.to_string()))?;
         }
         Cmd::Describe(args) => {
-            let p = runner_dial_port(args.port, args.device.as_deref());
+            let p = runner_dial_port(args.port, args.device.as_deref())?;
             describe_cmd::cmd_describe(args.json, args.compact, p)
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
         }
         Cmd::SystemPopups { json, port, device } => {
-            let p = runner_dial_port(port, device.as_deref());
+            let p = runner_dial_port(port, device.as_deref())?;
             act::cmd_system_popups(json, p)
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
@@ -3773,7 +3775,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             port,
             device,
         } => {
-            let p = runner_dial_port(port, device.as_deref());
+            let p = runner_dial_port(port, device.as_deref())?;
             act::cmd_system_popup_action(&popup_id, &button_id, p)
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
@@ -4117,18 +4119,15 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             // in the machine store. Explicit --device wins; with no pointer
             // the old behaviour stands. Never "whatever is attached" — only
             // a device the project deliberately registered.
-            let device = run_device_ref(
-                device.as_deref(),
-                registry_path().ok().and_then(|p| {
-                    SimRegistry::project_alias(&p, &project_key())
-                        .ok()
-                        .flatten()
-                }),
-            );
-            // the registry's id when it has the alias, else as given
-            let udid = device
-                .as_deref()
-                .map(|d| resolve_device(d).unwrap_or_else(|_| d.to_string()));
+            let device = run_device::run_device_ref(device.as_deref(), || {
+                let path = registry_path().map_err(|e| e.to_string());
+                run_device::project_pointer(path, &project_key())
+            })
+            .map_err(CliError::Other)?;
+            let udid = run_device::run_udid(device.as_deref(), |d| {
+                resolve_device(d).map_err(|e| e.to_string())
+            })
+            .map_err(CliError::Other)?;
             fence::refuse_if_outside(udid.as_deref()).await?;
             // Announce the run before it starts, and hold the device for
             // as long as this command lasts — every flow, every retry.
@@ -4142,9 +4141,12 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             let bundle = bundle_id.clone();
             // flag/env → the device's live runner → its registered
             // runnerPort → its platform's default
-            let port = run_port(runner_port, || {
-                device.as_deref().and_then(runner_target::device_port)
-            });
+            let port = run_device::run_port(runner_port, || {
+                device
+                    .as_deref()
+                    .map_or(Ok(None), runner_target::device_port)
+            })
+            .map_err(CliError::Other)?;
             // Read the platform from the device rather than an argument
             // that defaulted to iOS. A run with no --device has no kind
             // to read and keeps the old default; a --device the registry
@@ -4366,7 +4368,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 port,
                 device,
             } => {
-                return authoring::cmd_suggest(runner_dial_port(port, device.as_deref()), partial)
+                return authoring::cmd_suggest(runner_dial_port(port, device.as_deref())?, partial)
                     .await;
             }
             AuthoringAction::Generate {
@@ -4413,7 +4415,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 device,
             } => {
                 return authoring::cmd_capture_tree(
-                    runner_dial_port(port, device.as_deref()),
+                    runner_dial_port(port, device.as_deref())?,
                     output,
                 )
                 .await;
@@ -4424,7 +4426,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 device,
             } => {
                 return authoring::cmd_diff_tree(
-                    runner_dial_port(port, device.as_deref()),
+                    runner_dial_port(port, device.as_deref())?,
                     baseline,
                 )
                 .await;
@@ -4445,7 +4447,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 app_id,
             } => {
                 return authoring::cmd_record_session(
-                    runner_dial_port(port, device.as_deref()),
+                    runner_dial_port(port, device.as_deref())?,
                     duration_secs,
                     interval_ms,
                     output,
@@ -4785,13 +4787,6 @@ fn phone_screenshot_route(offers_capture: Option<bool>) -> PhoneScreenshotRoute 
     }
 }
 
-fn runner_port() -> u16 {
-    std::env::var("SMIX_RUNNER_PORT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)
-}
-
 /// smix workspace root = nearest ancestor with a `.smix/` dir (env
 /// SMIX_WORKSPACE overrides discovery).
 fn smix_workspace_root() -> Result<PathBuf, CliError> {
@@ -5126,7 +5121,7 @@ fn tail_lines(path: &Path, n: usize) -> std::io::Result<Vec<String>> {
 async fn cmd_session(action: SessionAction) -> Result<(), CliError> {
     match action {
         SessionAction::State { port, device } => {
-            let p = runner_dial_port(port, device.as_deref());
+            let p = runner_dial_port(port, device.as_deref())?;
             let client = runner_target::runner_client(p);
             let sessions = match client.list_sessions().await {
                 Ok(resp) => serde_json::to_value(&resp.sessions).unwrap_or(serde_json::Value::Null),
@@ -5164,7 +5159,7 @@ async fn cmd_diagnostic(action: DiagnosticAction) -> Result<(), CliError> {
             metro_log_tail_lines,
             runner_port: port,
         } => {
-            let port = port.unwrap_or_else(runner_port);
+            let port = act::runner_port(port)?;
             let client = smix_runner_client::HttpRunnerClient::new(port);
             let mut resp = match client.diagnostic_dump().await {
                 Ok(r) => r,
@@ -5793,35 +5788,6 @@ impl std::fmt::Display for CliError {
 
 impl std::error::Error for CliError {}
 
-/// The port `smix run` dials: explicit flag (or SMIX_RUNNER_PORT via
-/// clap's env binding), else the registry's per-sim `runnerPort`, else
-/// the convention.
-///
-/// A function rather than an inline chain so the priority can be
-/// asserted. `smix run` used to skip the registry entirely, so a sim
-/// registered on a dedicated port had its runner bound there and then
-/// dialled on 22087; the chain has been right since that was fixed and
-/// unwatched ever since.
-///
-/// The registry lookup is a closure because reading it is a disk touch
-/// worth skipping when the caller already said which port to use.
-fn run_port(flag: Option<u16>, registered: impl FnOnce() -> Option<u16>) -> u16 {
-    flag.or_else(registered).unwrap_or(act::DEFAULT_RUNNER_PORT)
-}
-
-/// The device a `run` should drive, given what the caller named and
-/// what the project defaults to. Explicit `--device` always wins; with
-/// none, the project's recorded pointer stands in; with neither, `None`
-/// keeps the old behaviour (the iOS default). It never reaches for a
-/// device the project did not name — the pointer is a deliberate
-/// `smix init` / `smix sim register`, not "whatever is attached".
-fn run_device_ref(explicit: Option<&str>, pointer: Option<String>) -> Option<String> {
-    match explicit {
-        Some(d) => Some(d.to_string()),
-        None => pointer,
-    }
-}
-
 /// Refuse `runner up` flags that only the iOS path implements.
 ///
 /// The Android branch reads `--runner-port` and nothing else. It used to
@@ -5961,25 +5927,6 @@ mod phone_screenshot_routing {
 #[cfg(test)]
 mod dial_entrance {
     use super::*;
-
-    #[test]
-    fn run_device_ref_prefers_explicit_then_pointer_then_none() {
-        assert_eq!(
-            run_device_ref(Some("emulator-5560"), Some("proj-alias".into())),
-            Some("emulator-5560".to_string()),
-            "explicit --device wins over the project pointer"
-        );
-        assert_eq!(
-            run_device_ref(None, Some("proj-alias".into())),
-            Some("proj-alias".to_string()),
-            "no --device falls back to the project pointer"
-        );
-        assert_eq!(
-            run_device_ref(None, None),
-            None,
-            "neither → None, the old iOS-default behaviour"
-        );
-    }
 
     /// A device this machine has not registered is driven as the caller
     /// says, the way `smix run --platform` drives it — a consumer's fresh
@@ -7362,43 +7309,6 @@ mod tests {
             ["false"],
             "the flag stopped defaulting to false, so a run no longer \
              quietens the device unless asked"
-        );
-    }
-
-    /// The port `smix run` dials, in priority order.
-    ///
-    /// Extracted so the chain can be asserted rather than only read.
-    /// It was already correct — and recorded as broken for three days,
-    /// because nothing anywhere would have gone red either way.
-    #[test]
-    fn run_port_flag_wins() {
-        assert_eq!(run_port(Some(22099), || Some(23000)), 22099);
-    }
-
-    #[test]
-    fn run_port_falls_back_to_registry() {
-        assert_eq!(run_port(None, || Some(22099)), 22099);
-    }
-
-    #[test]
-    fn run_port_defaults_to_22087() {
-        assert_eq!(run_port(None, || None), 22087);
-    }
-
-    /// Laziness is behaviour, not an implementation detail: with an
-    /// explicit port there is no reason to read the registry off disk.
-    /// A refactor to something eager would be invisible without this.
-    #[test]
-    fn run_port_skips_registry_lookup_when_flag_present() {
-        let consulted = std::cell::Cell::new(false);
-        let port = run_port(Some(22099), || {
-            consulted.set(true);
-            Some(23000)
-        });
-        assert_eq!(port, 22099);
-        assert!(
-            !consulted.get(),
-            "registry was read despite an explicit port"
         );
     }
 }

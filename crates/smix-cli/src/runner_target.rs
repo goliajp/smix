@@ -22,35 +22,52 @@ pub struct RunnerTarget {
     pub platform: Option<RunPlatform>,
 }
 
-/// Whether a named device is an Android one: its registered kind, or an
-/// emulator serial when it is not registered. It picks which book says
-/// what a port reaches (adb's forwards, or the process on the port).
-fn is_android(device: &str) -> bool {
-    match known_device_kind(device) {
-        Some(kind) => smix_target::Platform::of(kind) == smix_target::Platform::Android,
-        None => device.starts_with("emulator-"),
+/// Whether a named device is an Android one, from its known kind. It
+/// picks which book says what a port reaches (adb's forwards, or the
+/// process on the port).
+fn is_android(device: &str) -> Result<bool, crate::CliError> {
+    android_from(device, known_device_kind(device))
+        .map_err(|e| crate::CliError::Other(e.to_string()))
+}
+
+/// A device nothing classifies is not guessed from its name: a serial
+/// shaped `emulator-<port>` may be one adb no longer lists.
+fn android_from(
+    device: &str,
+    kind: Option<smix_simctl::registry::DeviceKind>,
+) -> Result<bool, smix_target::NoPlatform> {
+    match kind {
+        Some(kind) => Ok(smix_target::Platform::of(kind) == smix_target::Platform::Android),
+        None => Err(smix_target::NoPlatform::Device(device.to_string())),
     }
 }
 
-pub(crate) fn runner_dial_port(flag: Option<u16>, device: Option<&str>) -> u16 {
-    name_the_device(device, device.is_some_and(is_android));
-    crate::host::host().port(&ask(flag, device, None)).0
+pub(crate) fn runner_dial_port(
+    flag: Option<u16>,
+    device: Option<&str>,
+) -> Result<u16, crate::CliError> {
+    let ask = ask(flag, device, None)?;
+    name_the_device(device, device.map(is_android).transpose()?.unwrap_or(false));
+    let (port, _) = crate::host::host()
+        .port(&ask)
+        .map_err(|e| crate::CliError::Other(e.to_string()))?;
+    Ok(port)
 }
 
 fn ask(
     flag: Option<u16>,
     device: Option<&str>,
     platform: Option<RunPlatform>,
-) -> smix_target::Ask<'_> {
-    smix_target::Ask {
+) -> Result<smix_target::Ask<'_>, crate::CliError> {
+    Ok(smix_target::Ask {
         device,
         port: flag,
-        env_port: crate::act::runner_port_from_env_opt(),
+        env_port: crate::act::runner_port_from_env_opt()?,
         platform: platform.map(|p| match p {
             RunPlatform::Ios => smix_target::Platform::Ios,
             RunPlatform::Android => smix_target::Platform::Android,
         }),
-    }
+    })
 }
 
 /// Dial both the port and the platform a CLI verb should drive, so
@@ -67,13 +84,15 @@ pub(crate) fn runner_dial_target(
     device: Option<&str>,
     platform: Option<RunPlatform>,
 ) -> Result<(u16, smix_driver::Platform), crate::CliError> {
-    name_the_device(device, device.is_some_and(is_android));
     let target = crate::host::host()
-        .target(&ask(flag, device, platform))
+        .target(&ask(flag, device, platform)?)
         .map_err(|e| crate::CliError::Other(e.to_string()))?;
-    let plat = match target.platform {
-        smix_target::Platform::Ios => smix_driver::Platform::Ios,
-        smix_target::Platform::Android => smix_driver::Platform::Android,
+    let android = target.platform == smix_target::Platform::Android;
+    name_the_device(device, android);
+    let plat = if android {
+        smix_driver::Platform::Android
+    } else {
+        smix_driver::Platform::Ios
     };
     Ok((target.port, plat))
 }
@@ -107,13 +126,15 @@ pub(crate) fn known_device_kind(device: &str) -> Option<smix_simctl::registry::D
 /// for the device is meant to be bound, this is where one is. Without it
 /// a runner brought up on its platform's default was dialled on the
 /// registered port, or on the other platform's default.
-pub(crate) fn recorded_runner_port(device: &str) -> Option<u16> {
-    crate::host::host().recorded_runner_port(device)
+pub(crate) fn recorded_runner_port(device: &str) -> Result<Option<u16>, crate::CliError> {
+    crate::host::host()
+        .recorded_runner_port(device)
+        .map_err(|e| crate::CliError::Other(e.to_string()))
 }
 
 /// Refuse what a runner on this simulator would spoil or be ended by.
 pub(crate) fn refuse_beside_a_runner(udid: &str, what: &str) -> Result<(), crate::CliError> {
-    match crate::runner_target::recorded_runner_port(udid) {
+    match crate::runner_target::recorded_runner_port(udid)? {
         None => Ok(()),
         Some(port) => Err(crate::CliError::Other(format!(
             "{udid} has a runner up on port {port}, and {what}. Stop it first:\n  \
@@ -127,11 +148,19 @@ pub(crate) fn refuse_beside_a_runner(udid: &str, what: &str) -> Result<(), crate
 /// its live runner's, else its registered `runnerPort`, else its
 /// platform's default — 28080 for an Android runner, `None` (the iOS
 /// default) otherwise.
-pub(crate) fn device_port(device: &str) -> Option<u16> {
+pub(crate) fn device_port(device: &str) -> Result<Option<u16>, String> {
     let host = crate::host::host();
-    host.recorded_runner_port(device)
-        .or_else(|| host.registered(device).and_then(|s| s.runner_port))
-        .or_else(|| is_android(device).then_some(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT))
+    if let Some(p) = host
+        .recorded_runner_port(device)
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(Some(p));
+    }
+    if let Some(p) = host.registered(device).and_then(|s| s.runner_port) {
+        return Ok(Some(p));
+    }
+    let android = is_android(device).map_err(|e| e.to_string())?;
+    Ok(android.then_some(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT))
 }
 
 #[cfg(test)]
@@ -210,6 +239,19 @@ fn command_to_bring_up(device: &str, android: bool, bundle: Option<&str>) -> Str
 #[cfg(test)]
 mod bring_up_tests {
     use super::command_to_bring_up;
+
+    #[test]
+    fn an_emulator_serial_nothing_knows_is_not_guessed_android() {
+        let got = super::android_from("emulator-9999", None);
+        assert!(
+            matches!(&got, Err(smix_target::NoPlatform::Device(d)) if d == "emulator-9999"),
+            "expected NoPlatform::Device, got {got:?}"
+        );
+        assert_eq!(
+            super::android_from("x", Some(smix_simctl::registry::DeviceKind::Emulator)),
+            Ok(true)
+        );
+    }
 
     #[test]
     fn the_command_names_the_device_the_platform_and_the_app() {

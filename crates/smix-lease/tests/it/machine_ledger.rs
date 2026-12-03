@@ -193,7 +193,8 @@ fn starting_a_runner_under_an_empty_handed_live_holder_takes_the_holder_role() {
     use smix_lease::{Lease, Resource, Row};
     let tmp = tempfile::tempdir().expect("tmpdir");
     let dir = LeaseDir::at(tmp.path());
-    let parent = store::identify(std::os::unix::process::parent_id())
+    let parent = smix_lease::holder::identify_checked(std::os::unix::process::parent_id())
+        .expect("the process table answers")
         .expect("the test's parent process can be identified");
     let given_back = |resources: Vec<Resource>| Lease {
         device_id: "UDID-HANDOVER".into(),

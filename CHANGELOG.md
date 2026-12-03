@@ -14,8 +14,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Exited`, `PidReused`, `Foreign`, `Unverifiable`), `foreign_holder`,
   `HolderUnreadable` and `may_end`; `HolderProbe`, `PsFacts`, `is_running`,
   `redacted` and `identify_self` live there and are re-exported where they
-  were. `store::identify` and `store::probe` keep their signatures and still
-  read an unreadable pid as gone; they are for display only.
+  were.
 - **`LeaseError::Unverifiable { pid, why }`.** `store::collect_facts` and
   `store::record_boot` return it when a process the ledger names cannot be
   looked up, instead of reading it as exited.
@@ -38,6 +37,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `runner_android::ForwardReceipt`, `forward_receipt`, `down_verdict` and
   `settle_android_rows` are new, and `runner_rows::stop_forwards` stops an
   iOS runner's port forwarder and drops its row only once it stopped.
+- **`smix_lease::store::identify` and `store::probe` are gone.** They read
+  a process the table could not answer for as gone; use
+  `holder::identify_checked` and `holder::probe_checked`. The new
+  `store::proc_row` turns one `identify_checked` of a process just started
+  into its ledger row, or an error.
+- **`LeaseDir::device_ids`, `CheckoutLedgers::device_ids` and
+  `store::survey` return `Result`.** A directory that does not exist is
+  `Ok(vec![])`; one that cannot be read, or holds an entry whose name is not
+  UTF-8, is an error.
+- **`held::join` and `held::leave` take `alive` as
+  `Fn(&ProcIdentity) -> Result<bool, String>`**, and return
+  `LeaseError::Unverifiable` when it is an `Err`, writing nothing.
+- **`smix_target::Host::port`, `target` and `recorded_runner_port` return
+  `Result<_, TargetError>`.** `TargetError` gains `PortUnreadable { device,
+  ledger, why }`, `NoPlatform` and `BadEnvPort`. `Sources` has a `probe`
+  method (defaulting to `holder::probe_checked`). `smix_target::env_port`,
+  `env_port_here`, `BadEnvPort` and `RUNNER_PORT_ENV` are new.
+- **`smix_sdk::runner_port_for` returns `Result<u16, smix_target::TargetError>`.**
+- **smix-node: `new SmixNodeDriver(port)` throws for a port past 65535**
+  instead of wrapping it to another port.
 
 ### Changed
 
@@ -130,6 +149,38 @@ All notable changes to the `smix` workspace are documented here. The format foll
   cut short, and when an output could not be brought back because its
   local directory could not be created. The exit code is still the remote
   command's.
+- **`SMIX_RUNNER_PORT` set to something that is not a port is an error** in
+  every command, in smix-mcp (which exits at start) and in the SDK. It used
+  to read as unset, so the command dialled the default or the registered
+  port.
+- **A device nothing classifies is no longer taken for Android because its
+  name starts with `emulator-`.** A serial adb does not list and the
+  registry does not hold needs `--platform`, as any other name does.
+- **`smix run` stops before it starts when the project's device pointer or
+  the registry cannot be read, or the device's alias does not resolve.** It
+  used to run on the iOS default, or pass the alias on as if it were a
+  UDID.
+- **A device ledger, or the directory of them, that cannot be read is said
+  and counted.** `runner list` lists it as `unreadable` and exits 1;
+  `status` shows it on the device's row and exits 1; `cleanup` and the
+  settings restore count it as a failure and name the ledger to `cat`;
+  `lease list`, `lease prune` and `lease migrate` stop with the reason;
+  `runner down` by port refuses. These used to skip the device without a
+  word.
+- **A runner port picked from the ledger stops when the ledger, or whether
+  the runner in it still runs, cannot be read**, instead of falling through
+  to the registered or default port.
+- **`status` and `runner list` show a process the table could not answer
+  for as `unverifiable` with the reason**, not as gone; `runner list
+  --prune` leaves its row. In `status --json`, `holder.alive` is `null`
+  then.
+- **`runner up`, `record start` and the SDK's `start_recording` stop the
+  process they just started when it cannot be recorded in the ledger**
+  (runner, supervisor, port forwarder, Android instrumentation, recording)
+  and exit non-zero. They used to write a row no later command could match,
+  or none at all.
+- **The Android animation settings are not put back, and a new run does not
+  take them over, while a holder's process cannot be looked up.**
 
 ## [26.16.0] — 2026-11-29
 

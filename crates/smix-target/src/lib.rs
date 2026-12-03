@@ -8,10 +8,12 @@
 //! and [`Host::names`] every name the device goes by.
 
 mod address;
+mod env_port;
 mod host;
 mod port;
 
 pub use address::{Addressed, TargetError};
+pub use env_port::{BadEnvPort, RUNNER_PORT_ENV, env_port, env_port_here};
 pub use host::{Host, ScopeNames, Sources, SystemSources};
 pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};
 

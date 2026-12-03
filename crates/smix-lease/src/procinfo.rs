@@ -454,14 +454,14 @@ mod tests {
             seen.as_ref().is_none_or(|f| f.state.starts_with('Z')),
             "{seen:?}"
         );
-        assert!(crate::store::identify(pid).is_none());
+        assert!(matches!(crate::holder::identify_checked(pid), Ok(None)));
     }
 
     #[test]
     fn pid_zero_is_no_process_as_ps_says() {
         assert_eq!(facts(0).map(|f| f.is_none()), Ok(true));
         assert_eq!(parent(0), Ok(None));
-        assert!(crate::store::identify(0).is_none());
+        assert!(matches!(crate::holder::identify_checked(0), Ok(None)));
     }
 
     #[test]

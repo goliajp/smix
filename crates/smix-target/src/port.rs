@@ -4,6 +4,7 @@ use smix_lease::Resource;
 use smix_runner_wire::{DEFAULT_ANDROID_RUNNER_PORT, DEFAULT_IOS_RUNNER_PORT};
 use smix_simctl::registry::DeviceKind;
 
+use crate::TargetError;
 use crate::host::{Host, Sources};
 
 /// The platform whose runner drives a device.
@@ -101,19 +102,48 @@ impl<S: Sources> Host<S> {
     ///
     /// It comes ahead of the registry's `runnerPort`: that is where a
     /// runner for the device is meant to be bound, this is where one is.
-    pub fn recorded_runner_port(&self, device: &str) -> Option<u16> {
+    /// `Ok(None)` when the machine has no ledger directory, the device no
+    /// ledger, or the ledger no live runner.
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::PortUnreadable`] when the ledger, or whether its
+    /// runner still runs, could not be read: falling through to the
+    /// registry or the default would dial a runner nobody chose.
+    pub fn recorded_runner_port(&self, device: &str) -> Result<Option<u16>, TargetError> {
         let id = self
             .registered(device)
             .map_or_else(|| device.to_string(), |s| s.udid.clone());
-        let lease = smix_lease::store::read(self.leases()?, &id).ok()??;
-        lease.known_resources().find_map(|r| match r {
-            Resource::Runner { port, proc, .. } | Resource::AndroidRunner { port, proc, .. } => {
-                smix_lease::store::probe(proc)
-                    .identity_matches
-                    .then_some(*port)
+        let Some(leases) = self.leases() else {
+            return Ok(None);
+        };
+        let unreadable = |why: String| TargetError::PortUnreadable {
+            device: device.to_string(),
+            ledger: smix_lease::store::lease_path(leases, &id)
+                .map_or_else(|_| id.clone(), |p| p.display().to_string()),
+            why,
+        };
+        let Some(lease) =
+            smix_lease::store::read(leases, &id).map_err(|e| unreadable(e.to_string()))?
+        else {
+            return Ok(None);
+        };
+        for r in lease.known_resources() {
+            if let Resource::Runner { port, proc, .. }
+            | Resource::AndroidRunner { port, proc, .. } = r
+            {
+                let probe = self.probe(proc).map_err(|e| {
+                    unreadable(format!(
+                        "whether the runner pid {} still runs: {e}",
+                        proc.pid
+                    ))
+                })?;
+                if probe.identity_matches {
+                    return Ok(Some(*port));
+                }
             }
-            _ => None,
-        })
+        }
+        Ok(None)
     }
 
     /// Which platform `ask` is about: said outright, the device's own
@@ -149,31 +179,33 @@ impl<S: Sources> Host<S> {
     /// The port `ask` should dial, and where it came from: `--port`, then
     /// `SMIX_RUNNER_PORT`, then the device's live runner, then its
     /// registered `runnerPort`, then its platform's default.
-    pub fn port(&self, ask: &Ask<'_>) -> (u16, PortFrom) {
+    ///
+    /// # Errors
+    ///
+    /// [`TargetError::PortUnreadable`] when the device's ledger cannot be
+    /// read, [`TargetError::NoPlatform`] when the default depends on a
+    /// platform nothing tells.
+    pub fn port(&self, ask: &Ask<'_>) -> Result<(u16, PortFrom), TargetError> {
         if let Some(p) = ask.port {
-            return (p, PortFrom::Flag);
+            return Ok((p, PortFrom::Flag));
         }
         if let Some(p) = ask.env_port {
-            return (p, PortFrom::Env);
+            return Ok((p, PortFrom::Env));
         }
         let Some(device) = ask.device else {
-            return (DEFAULT_IOS_RUNNER_PORT, PortFrom::Default);
+            return Ok((DEFAULT_IOS_RUNNER_PORT, PortFrom::Default));
         };
-        if let Some(p) = self.recorded_runner_port(device) {
-            return (p, PortFrom::Ledger);
+        if let Some(p) = self.recorded_runner_port(device)? {
+            return Ok((p, PortFrom::Ledger));
         }
         if let Some(p) = self.registered(device).and_then(|s| s.runner_port) {
-            return (p, PortFrom::Registry);
+            return Ok((p, PortFrom::Registry));
         }
         let platform = ask
             .platform
             .or_else(|| self.kind_of(device).map(Platform::of))
-            .unwrap_or(if device.starts_with("emulator-") {
-                Platform::Android
-            } else {
-                Platform::Ios
-            });
-        (platform.default_port(), PortFrom::Default)
+            .ok_or_else(|| NoPlatform::Device(device.to_string()))?;
+        Ok((platform.default_port(), PortFrom::Default))
     }
 
     /// The runner `ask` should reach: the port by [`Self::port`], the
@@ -181,9 +213,10 @@ impl<S: Sources> Host<S> {
     ///
     /// # Errors
     ///
-    /// [`NoPlatform`] when the platform cannot be told.
-    pub fn target(&self, ask: &Ask<'_>) -> Result<Target, NoPlatform> {
-        let (port, port_from) = self.port(ask);
+    /// As [`Self::port`], and [`TargetError::NoPlatform`] when the
+    /// platform cannot be told.
+    pub fn target(&self, ask: &Ask<'_>) -> Result<Target, TargetError> {
+        let (port, port_from) = self.port(ask)?;
         let platform = self.platform(ask, port)?;
         Ok(Target {
             port,

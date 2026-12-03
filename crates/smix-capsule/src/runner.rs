@@ -1699,7 +1699,9 @@ fn one_bring_up(
     let mut child = cmd.spawn().map_err(|e| format!("spawn xcodebuild: {e}"))?;
     let pid = child.id();
 
-    record_runner_lease(ledger, udid, port, pid, bundle, &log)?;
+    if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log) {
+        return Err(crate::runner_rows::abandon(&mut child, &e));
+    }
 
     // Detect cold vs warm rebuild by inspecting whether the per-udid
     // derived-data dir is already populated. Cold rebuilds after a
@@ -1885,7 +1887,7 @@ fn one_bring_up(
                         // The supervisor row sits beside the runner row in
                         // this device's lease; `runner down` reads it from
                         // there and stops the sidecar first.
-                        record_supervisor_lease(ledger, udid, sup_pid);
+                        record_supervisor_lease(ledger, udid, sup_pid)?;
                         println!(
                             "runner supervise: spawned pid={sup_pid} \
                              (log: .smix/runner/supervise-{udid}.log)"
@@ -2278,9 +2280,11 @@ fn spawn_forwarder(root: &Path, udid: &str, port: u16) -> Result<u32, String> {
         ));
     }
 
-    match machine_leases() {
-        Ok(leases) => record_forward_lease(&leases, udid, port, pid),
-        Err(e) => eprintln!("warning: port forward not recorded: {e}"),
+    let recorded =
+        machine_leases().and_then(|leases| record_forward_lease(&leases, udid, port, pid));
+    if let Err(e) = recorded {
+        let why = format!("the port forwarder could not be recorded in the device ledger: {e}");
+        return Err(crate::runner_rows::abandon(&mut child, &why));
     }
     Ok(pid)
 }

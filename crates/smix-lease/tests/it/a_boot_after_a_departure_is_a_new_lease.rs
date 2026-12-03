@@ -109,7 +109,8 @@ fn a_boot_after_this_process_claimed_the_device_keeps_the_claim() {
 #[test]
 fn a_boot_over_a_ledger_a_live_process_holds_is_written_into() {
     let (_t, d) = dir();
-    let parent = store::identify(std::os::unix::process::parent_id())
+    let parent = smix_lease::holder::identify_checked(std::os::unix::process::parent_id())
+        .expect("the process table answers")
         .expect("the test's parent process can be identified");
     store::write(&d, &earlier_life(parent.clone())).expect("their ledger");
     store::record_boot(&d, "emulator-5558", true).expect("boot");

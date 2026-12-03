@@ -122,31 +122,43 @@ impl LeaseDir {
         &self.0
     }
 
-    /// Every device this directory holds a ledger for.
+    /// Every device this directory holds a ledger for; none when the
+    /// directory does not exist yet.
     ///
     /// One ledger is one `<device>.json`, and this is the one definition
     /// of it, so `vanished.jsonl` beside them is never read as a device.
-    #[must_use]
-    pub fn device_ids(&self) -> Vec<String> {
+    ///
+    /// # Errors
+    ///
+    /// [`LeaseError::Io`] when the directory or one of its entries cannot
+    /// be read, or an entry's name is not UTF-8: a device left out of the
+    /// list is a device every caller would read as free.
+    pub fn device_ids(&self) -> Result<Vec<String>, LeaseError> {
         ledger_ids_in(&self.0)
     }
 }
 
-fn ledger_ids_in(dir: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+fn ledger_ids_in(dir: &Path) -> Result<Vec<String>, LeaseError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io_err(dir)(e)),
     };
-    let mut ids: Vec<String> = entries
-        .flatten()
-        .filter_map(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .strip_suffix(".json")
-                .map(str::to_string)
-        })
-        .collect();
+    let mut ids = Vec::new();
+    for entry in entries {
+        let name = entry.map_err(io_err(dir))?.file_name();
+        let Some(name) = name.to_str() else {
+            return Err(io_err(dir)(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("an entry's name is not UTF-8: {}", name.to_string_lossy()),
+            )));
+        };
+        if let Some(id) = name.strip_suffix(".json") {
+            ids.push(id.to_string());
+        }
+    }
     ids.sort();
-    ids
+    Ok(ids)
 }
 
 /// Two books saying different things about one device.
@@ -290,19 +302,25 @@ pub fn compare(
 /// Over the union rather than over the machine's list, because a device
 /// only the tree knows about is the thing a person most needs told: it
 /// is invisible from every other checkout.
-#[must_use]
-pub fn survey(machine: &LeaseDir, checkout: &CheckoutLedgers) -> Vec<LedgerDivergence> {
-    let mut ids: Vec<String> = checkout.device_ids();
-    ids.extend(machine.device_ids());
+///
+/// # Errors
+///
+/// Either book's directory, or one of its ledgers, could not be read.
+pub fn survey(
+    machine: &LeaseDir,
+    checkout: &CheckoutLedgers,
+) -> Result<Vec<LedgerDivergence>, LeaseError> {
+    let mut ids: Vec<String> = checkout.device_ids()?;
+    ids.extend(machine.device_ids()?);
     ids.sort();
     ids.dedup();
-    ids.iter()
-        .filter_map(|id| {
-            let m = read(machine, id).ok().flatten();
-            let c = checkout.read(id).ok().flatten();
-            compare(id, m.as_ref(), c.as_ref())
-        })
-        .collect()
+    let mut found = Vec::new();
+    for id in &ids {
+        let m = read(machine, id)?;
+        let c = checkout.read(id)?;
+        found.extend(compare(id, m.as_ref(), c.as_ref()));
+    }
+    Ok(found)
 }
 
 /// A tree's old ledger book.
@@ -343,13 +361,13 @@ impl CheckoutLedgers {
         &self.0
     }
 
-    /// Every device this book has a ledger for.
+    /// Every device this book has a ledger for; none when there is no
+    /// book.
     ///
-    /// An unreadable directory is an empty one here: a book nobody can
-    /// open cannot disagree with anything, and refusing to answer would
-    /// stop the commands that merely wanted to know whether it did.
-    #[must_use]
-    pub fn device_ids(&self) -> Vec<String> {
+    /// # Errors
+    ///
+    /// As [`LeaseDir::device_ids`].
+    pub fn device_ids(&self) -> Result<Vec<String>, LeaseError> {
         ledger_ids_in(&self.0)
     }
 
@@ -540,27 +558,8 @@ pub fn remove(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
 }
 
 pub use crate::holder::{PsFacts, identify_self, is_running, redacted};
-
-/// The live process at `pid`, with "could not read the process table"
-/// answered as "no process".
-///
-/// Lossy on purpose and only for display and port picking; an ownership
-/// decision uses [`crate::holder::identify_checked`].
-pub fn identify(pid: u32) -> Option<ProcIdentity> {
-    crate::holder::identify_checked(pid).ok().flatten()
-}
-
-/// Is the recorded process still the one at that pid? A pid the process
-/// table could not answer for reads as gone.
-///
-/// Lossy on purpose and only for display and port picking; an ownership
-/// decision uses [`crate::holder::probe_checked`].
-pub fn probe(recorded: &ProcIdentity) -> HolderProbe {
-    crate::holder::probe_checked(recorded).unwrap_or(HolderProbe {
-        pid_exists: false,
-        identity_matches: false,
-    })
-}
+mod proc_row;
+pub use proc_row::proc_row;
 
 /// Now, RFC3339.
 pub fn now_rfc3339() -> String {
@@ -957,5 +956,75 @@ mod redaction_tests {
         assert_eq!(lease.resources.len(), 1);
         assert!(!on_disk.contains("hunter2"), "{on_disk}");
         assert_eq!(on_disk.matches("QA_PASSWORD=…").count(), 2, "{on_disk}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LeaseDir, ProcIdentity, proc_row};
+
+    #[test]
+    fn a_process_that_could_not_be_identified_has_no_row() {
+        let unread = proc_row(4242, Err(crate::procinfo::ProcUnreadable("ps: EIO".into())));
+        assert!(
+            unread
+                .as_ref()
+                .is_err_and(|e| e.contains("4242") && e.contains("ps: EIO")),
+            "expected Err naming the pid and the reason, got {unread:?}"
+        );
+        let gone = proc_row(4242, Ok(None));
+        assert!(
+            gone.as_ref()
+                .is_err_and(|e| e.contains("exited before it could be recorded")),
+            "expected Err for a process already gone, got {gone:?}"
+        );
+        let me = ProcIdentity {
+            pid: 1,
+            started_at: "x".into(),
+            cmd: "c".into(),
+        };
+        assert_eq!(proc_row(1, Ok(Some(me.clone()))), Ok(me));
+    }
+
+    #[test]
+    fn a_ledger_directory_that_is_a_file_is_an_error() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("leases");
+        std::fs::write(&file, b"not a directory").expect("write");
+        let ids = LeaseDir::at(&file).device_ids();
+        assert!(
+            ids.as_ref()
+                .is_err_and(|e| e.to_string().contains(&file.display().to_string())),
+            "expected Err naming {}, got {ids:?}",
+            file.display()
+        );
+    }
+
+    #[test]
+    fn a_ledger_directory_not_made_yet_holds_nothing() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let ids = LeaseDir::at(tmp.path().join("not-yet")).device_ids();
+        assert!(matches!(&ids, Ok(v) if v.is_empty()), "{ids:?}");
+        std::fs::write(tmp.path().join("UDID-A.json"), b"{}").expect("write");
+        std::fs::write(tmp.path().join("vanished.jsonl"), b"").expect("write");
+        assert_eq!(
+            LeaseDir::at(tmp.path()).device_ids().expect("listed"),
+            vec!["UDID-A".to_string()]
+        );
+    }
+
+    // a name that is not UTF-8 can be made on Linux; APFS refuses to create one
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_entry_whose_name_cannot_be_read_is_an_error() {
+        use std::os::unix::ffi::OsStrExt;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let name = std::ffi::OsStr::from_bytes(b"emulator-\xff.json");
+        std::fs::write(tmp.path().join(name), b"{}").expect("write");
+        let ids = LeaseDir::at(tmp.path()).device_ids();
+        assert!(
+            ids.is_err(),
+            "expected Err for a name that is not UTF-8, got {ids:?}"
+        );
     }
 }

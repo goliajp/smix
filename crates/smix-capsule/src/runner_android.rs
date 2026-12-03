@@ -745,10 +745,7 @@ pub fn up_with_options(
         .spawn()
         .map_err(|e| format!("adb shell am instrument: {e}"))?;
     let pid = child.id();
-    match crate::runner::machine_leases() {
-        Ok(leases) => record_android_lease(&leases, serial, port, pid, opts.app.clone()),
-        Err(e) => eprintln!("warning: android runner not recorded: {e}"),
-    }
+    record_or_abandon(serial, port, &mut child, opts.app.clone())?;
 
     println!(
         "runner starting: device={serial} port={port} pid={pid} — log: {}",
@@ -873,6 +870,28 @@ const ENDED_BECAUSE: &[(&[&str], &str)] = &[
     ),
 ];
 
+/// Record the runner just started, or stop it on the host and on the
+/// device and say why: a runner no ledger names is one no `down` finds.
+fn record_or_abandon(
+    serial: &str,
+    port: u16,
+    child: &mut std::process::Child,
+    bundle: Option<String>,
+) -> Result<(), String> {
+    let pid = child.id();
+    let recorded = crate::runner::machine_leases()
+        .and_then(|leases| record_android_lease(&leases, serial, port, pid, bundle));
+    let Err(e) = recorded else {
+        return Ok(());
+    };
+    let why = format!("the runner could not be recorded in the device ledger: {e}");
+    let said = crate::runner_rows::abandon(child, &why);
+    Err(match forwards::force_stop(serial) {
+        Ok(()) => said,
+        Err(stop) => format!("{said}; and on the device: {stop}"),
+    })
+}
+
 /// Record this runner in the device's ledger.
 ///
 /// The host-side process outlives `runner up`, and what it leaves on the
@@ -884,25 +903,16 @@ fn record_android_lease(
     port: u16,
     pid: u32,
     bundle: Option<String>,
-) {
+) -> Result<(), String> {
     use smix_lease::store;
-    let proc = store::identify(pid).unwrap_or(smix_lease::ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: format!("instrumentation runner on {serial}"),
-    });
-    if let Err(e) = store::add_resource(
-        leases,
-        serial,
-        smix_lease::Resource::AndroidRunner {
-            port,
-            serial: serial.to_string(),
-            proc,
-            bundle,
-        },
-    ) {
-        eprintln!("warning: android runner not recorded in the device ledger: {e}");
-    }
+    let proc = store::proc_row(pid, smix_lease::holder::identify_checked(pid))?;
+    let row = smix_lease::Resource::AndroidRunner {
+        port,
+        serial: serial.to_string(),
+        proc,
+        bundle,
+    };
+    store::add_resource(leases, serial, row).map_err(|e| e.to_string())
 }
 
 /// Is this package present on the device?

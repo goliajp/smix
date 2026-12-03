@@ -913,18 +913,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // SMIX_UDID names the simulator the way smix_use does: a UDID, or an
     // alias or device name in this machine's registry. A name that leads
     // nowhere leaves the session unbound, and the reason goes to stderr.
+    // a port variable that is not a port stops the server here, before a
+    // client is told it can drive anything
+    let env_port = smix_target::env_port_here()?;
     let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {
         smix_mcp::resolve_use(&name, None)
             .inspect_err(|why| eprintln!("smix-mcp: SMIX_UDID={name} binds nothing: {why}"))
             .ok()
     });
-    let port = bound.as_ref().map_or_else(
-        || {
-            std::env::var("SMIX_RUNNER_PORT")
-                .ok()
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)
-        },
+    let port = bound.as_ref().map_or(
+        env_port.unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT),
         |(_, port)| *port,
     );
     let udid = bound.map(|(udid, _)| udid);

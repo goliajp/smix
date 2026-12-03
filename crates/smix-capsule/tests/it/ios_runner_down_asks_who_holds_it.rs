@@ -154,6 +154,28 @@ fn a_ledger_that_cannot_be_read_stops_down_even_with_take_over() {
     }
 }
 
+#[test]
+fn a_ledger_directory_that_cannot_be_listed_stops_down() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let not_a_dir = dir.path().join("leases");
+    std::fs::write(&not_a_dir, "a file where the ledgers should be").expect("write");
+    let leases = LeaseDir::at(&not_a_dir);
+    let found =
+        smix_capsule::runner_state::find(&leases, smix_capsule::runner_state::Lookup::Port(PORT));
+    assert!(
+        found
+            .as_ref()
+            .is_err_and(|e| e.contains(&not_a_dir.display().to_string())),
+        "expected Err naming {}, got {found:?}",
+        not_a_dir.display()
+    );
+    let gate = ios_gate(&leases, PORT, false);
+    let Err(DownError::Refused(text)) = gate else {
+        panic!("expected a refusal, got {gate:?}");
+    };
+    assert!(text.contains("smix lease list"), "{text}");
+}
+
 fn forward_on(dir: &LeaseDir, proc: ProcIdentity) {
     smix_lease::store::add_resource(
         dir,

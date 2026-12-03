@@ -123,7 +123,7 @@ fn the_survey_covers_devices_from_either_side() {
     smix_lease::store::write(&LeaseDir::at(&c_path), &lease("TREE-ONLY", 3)).unwrap();
     smix_lease::store::write(&m, &lease("MACHINE-ONLY", 4)).unwrap();
 
-    let found = survey(&m, &CheckoutLedgers::at(&c_path));
+    let found = survey(&m, &CheckoutLedgers::at(&c_path)).expect("both books read");
     let mut ids: Vec<&str> = found
         .iter()
         .map(|d| match d {

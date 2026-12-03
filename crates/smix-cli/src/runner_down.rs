@@ -85,7 +85,7 @@ pub(crate) fn run(
             .map(|st| st.port);
             ios_down_port(&d, recorded, port_flag, include_unrecorded).map_err(CliError::Other)?
         }
-        None => port_flag.unwrap_or_else(crate::runner_port),
+        None => crate::act::runner_port(port_flag)?,
     };
     if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)

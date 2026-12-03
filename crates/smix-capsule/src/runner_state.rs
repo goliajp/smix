@@ -64,7 +64,9 @@ pub fn find(
 ) -> Result<Option<RunnerState>, String> {
     let devices = match by {
         Lookup::Device(id) => vec![id.to_string()],
-        Lookup::Port(_) => leases.device_ids(),
+        Lookup::Port(_) => leases
+            .device_ids()
+            .map_err(|e| format!("list the device ledgers: {e}"))?,
     };
     let mut found: Vec<(RunnerState, smix_lease::ProcIdentity)> = Vec::new();
     for device in &devices {
@@ -309,7 +311,8 @@ mod tests {
     }
 
     fn parent_identity() -> smix_lease::ProcIdentity {
-        smix_lease::store::identify(std::os::unix::process::parent_id())
+        smix_lease::holder::identify_checked(std::os::unix::process::parent_id())
+            .expect("the process table answers")
             .expect("the test's parent process is running")
     }
 

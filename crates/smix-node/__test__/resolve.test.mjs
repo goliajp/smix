@@ -27,3 +27,7 @@ test('resolveSelectorCount + labels', () => {
 test('invalid JSON throws a clear error', () => {
   assert.throws(() => resolveSelector('not json', '{}'), /invalid tree JSON/)
 })
+
+test('an invalid selector throws a clear error', () => {
+  assert.throws(() => resolveSelector(TREE, '{bad'), /invalid selector JSON/)
+})
