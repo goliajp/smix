@@ -3441,10 +3441,8 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 .to_string(),
                         ));
                     }
-                    let port = smix_capsule::runner_android::DEFAULT_ANDROID_PORT;
                     let serial = resolve_android_serial(&device)?;
-                    smix_capsule::runner_android::uninstall(&serial, port)
-                        .map_err(CliError::Other)?;
+                    smix_capsule::runner_android::uninstall(&serial).map_err(CliError::Other)?;
                 }
                 RunnerAction::Down {
                     platform,

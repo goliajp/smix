@@ -69,14 +69,8 @@ pub(crate) fn run(
                     .to_string(),
             )
         })?;
-        // flag → SMIX_RUNNER_PORT → the device's live runner → its
-        // registered runnerPort → the Android default
-        let port = port_flag
-            .or_else(crate::act::runner_port_from_env_opt)
-            .or_else(|| crate::runner_target::device_port(&serial))
-            .unwrap_or(smix_capsule::runner_android::DEFAULT_ANDROID_PORT);
         let serial = crate::resolve_android_serial(&serial)?;
-        return smix_capsule::runner_android::down_with(&serial, port, take_over)
+        return smix_capsule::runner_android::down_with(&serial, take_over)
             .map_err(|e| CliError::Other(e.to_string()));
     }
     let port = match device {

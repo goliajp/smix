@@ -8,6 +8,10 @@
 //! and teardown is a product responsibility, not a script convention.
 
 use crate::holder_gate::DownError;
+use crate::runner_rows::{
+    forget_runner_lease, record_forward_lease, record_runner_lease, record_supervisor_lease,
+    stop_forwards,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -955,6 +959,27 @@ fn wait_health_back(port: u16, timeout: std::time::Duration) -> bool {
 /// Drop this device's runner row after a bring-up that did not finish.
 /// Reported rather than discarded: a stale row makes the next `up`
 /// believe a runner is already there.
+/// Stop a runner that never became healthy, then drop its row. Gone
+/// before the row goes: the caller retries with a second xcodebuild on
+/// the same device, and this one would outlive it unrecorded.
+fn stop_unhealthy(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    child: &mut std::process::Child,
+    timeout_secs: u64,
+) -> Result<(), String> {
+    let pid = child.id();
+    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+    let reaped = child.try_wait();
+    forget_runner_row(ledger, udid);
+    reaped.map(drop).map_err(|e| {
+        format!(
+            "the runner (pid {pid}) never became healthy within {timeout_secs}s and \
+             was stopped, but reaping it failed: {e}"
+        )
+    })
+}
+
 fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
     let sample = smix_lease::Resource::Runner {
         port: 0,
@@ -1091,10 +1116,21 @@ pub fn unrecorded_refusal(port: u16, pids: &[u32]) -> String {
     )
 }
 
-pub(crate) fn signal(pid: u32, sig: &str) {
-    let _ = std::process::Command::new("kill")
+/// `kill <sig> <pid>`, read back: `Err` names the pid when `kill` could
+/// not be run or refused (no such process, not permitted).
+pub(crate) fn signal(pid: u32, sig: &str) -> Result<(), String> {
+    let out = std::process::Command::new("kill")
         .args([sig, &pid.to_string()])
-        .status();
+        .output()
+        .map_err(|e| format!("could not run `kill {sig} {pid}` for pid {pid}: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "`kill {sig} {pid}` for pid {pid} exited {}: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
 }
 
 /// Resolve the SmixRunner.xcodeproj path via a 4-step cascade. First
@@ -1870,11 +1906,7 @@ fn one_bring_up(
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    // Gone before the row goes: the caller retries with a second xcodebuild
-    // on the same device, and this one would outlive it unrecorded.
-    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
-    let _ = child.try_wait();
-    forget_runner_row(ledger, udid);
+    stop_unhealthy(ledger, udid, &mut child, timeout_secs)?;
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
@@ -1946,6 +1978,7 @@ pub fn down_taking_over(port: u16, include_unrecorded: bool) -> Result<(), DownE
 
 fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError> {
     let mut acted = false;
+    let mut problems: Vec<String> = Vec::new();
     // Only the runner recorded on this port. The record used to be one
     // per platform per checkout, read without looking at the port, so
     // `down --runner-port 22087` stopped whichever runner had been
@@ -1962,7 +1995,9 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
             && (cmd.contains("smix") || cmd.contains("supervise"))
         {
             println!("stopping supervisor: pid={sup_pid}");
-            signal(sup_pid, "-TERM");
+            if let Err(e) = signal(sup_pid, "-TERM") {
+                eprintln!("supervisor pid {sup_pid}: {e}");
+            }
             let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(5));
             loop {
                 let look = deadline.look();
@@ -1973,7 +2008,9 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
             }
             if pid_command(sup_pid)?.is_some() {
                 eprintln!("supervisor pid {sup_pid} ignored SIGTERM for 5s — SIGKILL");
-                signal(sup_pid, "-9");
+                if let Err(e) = signal(sup_pid, "-9") {
+                    problems.push(format!("supervisor pid {sup_pid} could not be killed: {e}"));
+                }
             }
         }
         match pid_command(st.pid)? {
@@ -1993,31 +2030,10 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
                 println!("runner pid {} already gone — dropping stale handle", st.pid);
             }
         }
-        // The forwarder, before the ledger row that knows about it is
-        // dropped. It is its own process on purpose — `up` exits and the
-        // pipe must not — which means nothing dies with the runner: the
-        // one that outlived a passing e2e by five hours was found still
-        // forwarding to a phone whose runner was long gone, and the
-        // teardown check ("ledger empty, /health silent") could not see
-        // it precisely because a forwarder with no runner behind it
-        // answers nothing.
-        if let Ok(facts) = smix_lease::store::collect_facts(&leases, &st.udid)
-            && let Some(held) = facts.existing
-        {
-            for r in held.lease.known_resources() {
-                if let smix_lease::Resource::PortForward {
-                    local_port, proc, ..
-                } = r
-                {
-                    println!("stopping port forward on {local_port}: pid={}", proc.pid);
-                    let outcome = crate::reconcile::stop_port_forward(*local_port, proc);
-                    if outcome.is_clean() {
-                        println!("  {}", outcome.line());
-                    } else {
-                        eprintln!("  {}", outcome.line());
-                    }
-                }
-            }
+        // the forwarder, before the ledger row that knows about it is dropped
+        match stop_forwards(&leases, &st.udid) {
+            Ok(said) => said.iter().for_each(|l| println!("{l}")),
+            Err(e) => problems.push(e),
         }
         forget_runner_lease(&leases, &st.udid);
     }
@@ -2029,8 +2045,12 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
         Unrecorded::Taken(pids) => {
             for pid in pids {
                 println!("stopping unrecorded runner session on port {port}: pid={pid}");
-                signal(pid, "-INT");
-                acted = true;
+                match signal(pid, "-INT") {
+                    Ok(()) => acted = true,
+                    Err(e) => problems.push(format!(
+                        "unrecorded runner session on port {port} was not stopped: {e}"
+                    )),
+                }
             }
         }
         Unrecorded::Reported(pids) => {
@@ -2054,10 +2074,13 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
     // teardown. Nothing is being driven, so there is no session to ask
     // about.
     if health_ok(port) {
-        return Err(DownError::Failed(format!(
+        problems.push(format!(
             "port {port} still answers /health after teardown — inspect \
              `pgrep -fl xcodebuild`"
-        )));
+        ));
+    }
+    if !problems.is_empty() {
+        return Err(DownError::Failed(problems.join("\n")));
     }
     println!("runner down: port {port} closed");
     Ok(())
@@ -2244,10 +2267,12 @@ fn spawn_forwarder(root: &Path, udid: &str, port: u16) -> Result<u32, String> {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     if !ready {
-        let _ = child.kill();
+        let killed = child.kill().err().map_or_else(String::new, |e| {
+            format!("\nand the forwarder pid {pid} could not be killed: {e}")
+        });
         return Err(format!(
             "the port forwarder never accepted a connection on {port} within 10s. \
-             Its output is in {}:\n{}",
+             Its output is in {}:\n{}{killed}",
             log.display(),
             tail_for_error(&log)
         ));
@@ -2281,7 +2306,6 @@ fn tail_for_error(path: &Path) -> String {
         .join("\n")
 }
 
-/// Record the forwarder in the device's ledger.
 /// This machine's ledger directory, or the reason there is none.
 ///
 /// Resolved at each recording site rather than threaded down from the
@@ -2295,26 +2319,6 @@ pub fn machine_leases() -> Result<smix_lease::store::LeaseDir, String> {
          this device"
             .to_string()
     })
-}
-
-fn record_forward_lease(leases: &smix_lease::store::LeaseDir, udid: &str, port: u16, pid: u32) {
-    use smix_lease::store;
-    let proc = store::identify(pid).unwrap_or(smix_lease::ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: format!("smix runner forward {udid}"),
-    });
-    if let Err(e) = store::add_resource(
-        leases,
-        udid,
-        smix_lease::Resource::PortForward {
-            local_port: port,
-            device_port: port,
-            proc,
-        },
-    ) {
-        eprintln!("warning: port forward not recorded in the device ledger: {e}");
-    }
 }
 
 fn spawn_supervisor(
@@ -2620,107 +2624,25 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
     }
 }
 
-/// Record the runner in the device's lease ledger.
-///
-/// `smix runner up` returns as soon as the runner is healthy, so the
-/// process that wrote this row is gone within seconds while the
-/// `xcodebuild` it started keeps the device for hours. The row is what
-/// lets the next command tell "someone is working here" from "someone
-/// was killed here", and it is what gives that xcodebuild a graceful
-/// teardown if nobody ever comes back for it.
-///
-/// A ledger that cannot be written is not shrugged off: the whole
-/// mechanism is the ledger, and a session running without one is exactly
-/// the state that leaves crash dialogs behind.
-/// Record the supervisor sidecar in the device's ledger.
-///
-/// The sidecar outlives the command that spawned it and will restart a
-/// runner it finds dead. A teardown that does not know about it stops
-/// the runner and watches it come back — so the row exists to make the
-/// sidecar something a later process can find and stop first.
-///
-/// Reported rather than propagated: the runner is already up and healthy
-/// by this point, and failing the whole bring-up over bookkeeping would
-/// throw away a working session.
-fn record_supervisor_lease(leases: &smix_lease::store::LeaseDir, udid: &str, pid: u32) {
-    use smix_lease::store;
-    let proc = store::identify(pid).unwrap_or(smix_lease::ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: "smix runner supervise".to_string(),
-    });
-    if let Err(e) = store::add_resource(leases, udid, smix_lease::Resource::Supervisor { proc }) {
-        eprintln!("warning: supervisor not recorded in the device ledger: {e}");
-    }
-}
-
-fn record_runner_lease(
-    leases: &smix_lease::store::LeaseDir,
-    udid: &str,
-    port: u16,
-    pid: u32,
-    bundle: Option<&str>,
-    log: &Path,
-) -> Result<(), String> {
-    use smix_lease::store;
-    let proc = store::identify(pid).unwrap_or(smix_lease::ProcIdentity {
-        pid,
-        // An empty start time matches nothing, so a runner that died
-        // between spawn and probe reads as gone rather than as a live
-        // holder nobody can displace.
-        started_at: String::new(),
-        cmd: format!("xcodebuild test … id={udid}"),
-    });
-    store::add_resource(
-        leases,
-        udid,
-        smix_lease::Resource::Runner {
-            port,
-            proc,
-            bundle: bundle.map(str::to_string),
-            log: Some(log.display().to_string()),
-        },
-    )
-    .map_err(|e| e.to_string())
-}
-
-/// Drop the runner row after a clean teardown, and the whole ledger with
-/// it when nothing else is open.
-///
-/// Failures here are reported, not propagated: teardown already
-/// succeeded, and refusing to admit that because the bookkeeping failed
-/// would leave callers retrying a stop that already happened.
-fn forget_runner_lease(leases: &smix_lease::store::LeaseDir, udid: &str) {
-    use smix_lease::store;
-    // Both rows, because `down` stops both: the supervisor first, then
-    // the runner. Leaving the supervisor row behind would have the next
-    // reconcile try to stop a sidecar that is already gone.
-    for sample in [
-        smix_lease::Resource::Runner {
-            port: 0,
-            bundle: None,
-            log: None,
-            proc: store::identify_self(),
-        },
-        smix_lease::Resource::Supervisor {
-            proc: store::identify_self(),
-        },
-        smix_lease::Resource::PortForward {
-            local_port: 0,
-            device_port: 0,
-            proc: store::identify_self(),
-        },
-    ] {
-        if let Err(e) = store::drop_resource_kind(leases, udid, &sample) {
-            eprintln!("runner down: lease ledger not updated: {e}");
-        }
-    }
-}
-
 #[cfg(test)]
 #[allow(unsafe_code)] // env mutation: the thing under test
 mod tests {
     use super::{ScreenshotError, Unrecorded, decide_unrecorded, http_body, unrecorded_refusal};
+
+    #[test]
+    fn a_signal_that_reached_nobody_says_so() {
+        let mut child = std::process::Command::new("true")
+            .spawn()
+            .expect("spawn true");
+        child.wait().expect("reap true");
+        let pid = child.id();
+        let sent = super::signal(pid, "-INT");
+        assert!(
+            sent.as_ref()
+                .is_err_and(|e| e.contains(&format!("pid {pid}"))),
+            "expected Err naming pid {pid}, got {sent:?}"
+        );
+    }
 
     #[test]
     fn an_http_body_starts_after_the_blank_line() {

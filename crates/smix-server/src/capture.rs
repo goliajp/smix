@@ -23,10 +23,11 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
+
+mod pad;
 
 pub const CAPTURING_SET: &str = "smix:capturing";
 
@@ -384,7 +385,10 @@ async fn rolling_loop(
 
     match decode_into(&first_mov, &mut writer, frame_bytes, &mut last_frame).await {
         Ok(n) => frames_written += n,
-        Err(e) => tracing::warn!(error = %e, "decode first segment failed"),
+        Err(e) => {
+            frames_written += e.frames;
+            tracing::warn!(error = %e, "decode first segment failed");
+        }
     }
     let _ = tokio::fs::remove_file(&first_mov).await;
 
@@ -401,7 +405,10 @@ async fn rolling_loop(
         match rec {
             Ok(()) => match decode_into(&mov, &mut writer, frame_bytes, &mut last_frame).await {
                 Ok(n) => frames_written += n,
-                Err(e) => tracing::warn!(error = %e, "decode segment failed"),
+                Err(e) => {
+                    frames_written += e.frames;
+                    tracing::warn!(error = %e, "decode segment failed");
+                }
             },
             Err(e) => {
                 // Empty segment (static screen → VFR 0 frames) or transient
@@ -414,13 +421,14 @@ async fn rolling_loop(
         let target = wall_locked_frame_target(t0.elapsed(), FPS);
         let deficit = target.saturating_sub(frames_written);
         if deficit > 0 && !last_frame.is_empty() {
-            for _ in 0..deficit {
-                if writer.write_all(&last_frame).await.is_err() {
+            match pad::pad(&mut writer, &last_frame, deficit).await {
+                Ok(n) => frames_written += n,
+                Err((n, e)) => {
+                    // the fifo refused a write; every later round would too
+                    tracing::error!(error = %e, frames_written = frames_written + n, "padding the fifo failed");
                     break;
                 }
             }
-            let _ = writer.flush().await;
-            frames_written += deficit;
         }
 
         if stopped {
@@ -444,9 +452,8 @@ async fn decode_into(
     writer: &mut tokio::fs::File,
     frame_bytes: usize,
     last_frame: &mut Vec<u8>,
-) -> Result<u64> {
-    use tokio::io::AsyncReadExt;
-
+) -> std::result::Result<u64, pad::DecodeError> {
+    let none_yet = |why: String| pad::DecodeError { frames: 0, why };
     let mut child = Command::new("ffmpeg")
         .args(["-v", "error", "-i"])
         .arg(mov)
@@ -462,47 +469,27 @@ async fn decode_into(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| Error::Internal(anyhow::Error::new(e).context("spawn decoder ffmpeg")))?;
-
+        .map_err(|e| none_yet(format!("spawn decoder ffmpeg: {e}")))?;
     let mut stdout = child
         .stdout
         .take()
-        .ok_or_else(|| Error::Internal(anyhow::anyhow!("decoder has no stdout")))?;
-
-    let mut frame = vec![0u8; frame_bytes];
-    let mut frames: u64 = 0;
-    loop {
-        let mut filled = 0;
-        while filled < frame_bytes {
-            match stdout.read(&mut frame[filled..]).await {
-                Ok(0) => break,
-                Ok(n) => filled += n,
-                Err(e) => {
-                    let _ = child.wait().await;
-                    return Err(Error::Internal(
-                        anyhow::Error::new(e).context("read rawvideo from decoder"),
-                    ));
-                }
-            }
-        }
-        if filled < frame_bytes {
-            break;
-        }
-        writer
-            .write_all(&frame)
-            .await
-            .map_err(|e| Error::Internal(anyhow::Error::new(e).context("pipe rawvideo to fifo")))?;
-        last_frame.clear();
-        last_frame.extend_from_slice(&frame);
-        frames += 1;
+        .ok_or_else(|| none_yet("decoder has no stdout".into()))?;
+    let forwarded = pad::forward_frames(&mut stdout, writer, frame_bytes, last_frame).await;
+    // dropping the pipe lets a decoder still writing see EPIPE and end
+    drop(stdout);
+    let status = child.wait().await;
+    let frames = forwarded?;
+    match status {
+        Ok(s) if s.success() => Ok(frames),
+        Ok(s) => Err(pad::DecodeError {
+            frames,
+            why: format!("decoder ffmpeg exited {s}"),
+        }),
+        Err(e) => Err(pad::DecodeError {
+            frames,
+            why: format!("wait for decoder ffmpeg: {e}"),
+        }),
     }
-    writer
-        .flush()
-        .await
-        .map_err(|e| Error::Internal(anyhow::Error::new(e).context("flush fifo")))?;
-
-    let _ = child.wait().await;
-    Ok(frames)
 }
 
 /// Spawn the single persistent encoder: read CFR rawvideo from `fifo`, emit a

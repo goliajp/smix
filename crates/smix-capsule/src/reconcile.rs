@@ -107,13 +107,19 @@ fn stop_recording(path: &str, proc: &ProcIdentity) -> Outcome {
     // This crate denies unsafe; signalling goes through the same
     // `kill` shell-out `runner.rs` uses, so there is one spelling of
     // "send a signal" in here rather than two.
-    crate::runner::signal(proc.pid, "-INT");
+    let sent = crate::runner::signal(proc.pid, "-INT");
     if exited_within(
         proc.pid,
         Duration::from_secs(10),
         Duration::from_millis(100),
     ) {
         return Outcome::Closed(format!("recording stopped, {path} kept its trailer"));
+    }
+    if let Err(e) = sent {
+        return Outcome::Failed(format!(
+            "recording pid {} could not be interrupted: {e} — {path} is still being written",
+            proc.pid
+        ));
     }
     Outcome::Failed(format!(
         "recording pid {} ignored SIGINT for 10s — {path} may be truncated; \
@@ -180,49 +186,21 @@ fn stop_supervisor(proc: &ProcIdentity) -> Outcome {
     if let Err(o) = still_the_same(proc) {
         return o;
     }
-    crate::runner::signal(proc.pid, "-TERM");
+    let term = crate::runner::signal(proc.pid, "-TERM");
     if exited_within(proc.pid, Duration::from_secs(5), Duration::from_millis(250)) {
         return Outcome::Closed(format!("supervisor pid {} stopped", proc.pid));
     }
-    crate::runner::signal(proc.pid, "-9");
+    if let Err(e) = crate::runner::signal(proc.pid, "-9") {
+        let term = term.err().map_or_else(String::new, |t| format!(" ({t})"));
+        return Outcome::Failed(format!(
+            "supervisor pid {} outlived SIGTERM{term} and SIGKILL could not be sent: {e}",
+            proc.pid
+        ));
+    }
     Outcome::Closed(format!(
         "supervisor pid {} ignored SIGTERM for 5s — escalated to SIGKILL",
         proc.pid
     ))
-}
-
-/// Stop an Android instrumentation runner.
-///
-/// Hands off to the same teardown `smix runner down --platform android`
-/// performs, which ends the on-device server rather than the host-side
-/// client — killing the client would leave the server running and the
-/// port still answering. Every call it makes names the serial, which is
-/// why the ledger row carries one.
-fn stop_android_runner(port: u16, serial: &str, proc: &ProcIdentity) -> Outcome {
-    let probe = match smix_lease::holder::probe_checked(proc) {
-        Ok(p) => p,
-        Err(e) => {
-            return Outcome::Failed(format!(
-                "android runner on {serial}:{port}: host-side process unreadable: {e}"
-            ));
-        }
-    };
-    let how = if !probe.pid_exists {
-        "host-side process already exited; ended the on-device server and freed the port"
-    } else if !probe.identity_matches {
-        "host-side pid was reused — not signalled; ended the on-device server instead"
-    } else {
-        "stopped"
-    };
-    match crate::runner_android::down(serial, port) {
-        Ok(()) => Outcome::Closed(format!("android runner on {serial}:{port}: {how}")),
-        Err(DownError::Refused(e)) => {
-            Outcome::Refused(format!("android runner on {serial}:{port}: {e}"))
-        }
-        Err(DownError::Failed(e)) => Outcome::Failed(format!(
-            "android runner on {serial}:{port} did not stop: {e}"
-        )),
-    }
 }
 
 /// Stop a port forwarder.
@@ -235,9 +213,14 @@ pub(crate) fn stop_port_forward(local_port: u16, proc: &ProcIdentity) -> Outcome
     if let Err(o) = still_the_same(proc) {
         return o;
     }
-    crate::runner::signal(proc.pid, "-TERM");
+    let sent = crate::runner::signal(proc.pid, "-TERM");
     if exited_within(proc.pid, Duration::from_secs(5), Duration::from_millis(250)) {
         return Outcome::Closed(format!("port forward on {local_port} stopped"));
+    }
+    if let Err(e) = sent {
+        return Outcome::Failed(format!(
+            "port forward on {local_port} could not be stopped: {e}"
+        ));
     }
     Outcome::Failed(format!(
         "port forward on {local_port} (pid {}) ignored SIGTERM for 5s",
@@ -309,7 +292,7 @@ fn close(action: &CleanupAction) -> Outcome {
         CleanupAction::StopSupervisor { proc } => stop_supervisor(proc),
         CleanupAction::StopPortForward { local_port, proc } => stop_port_forward(*local_port, proc),
         CleanupAction::StopAndroidRunner { port, serial, proc } => {
-            stop_android_runner(*port, serial, proc)
+            crate::reconcile_android::stop_android_runner(*port, serial, proc)
         }
         // Failed, not Skipped: `is_ok` is what a caller reads to
         // decide the teardown finished, and a device still holding

@@ -31,6 +31,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   else's run is on the device, or because whose it is could not be read.
   `reconcile::execute` stops at the first one; `execute_with` takes the
   close as a function.
+- **`runner_android::down`, `down_with` and `uninstall` take no port.**
+  An Android device has one runner, and `down` already acted on every
+  forward onto it whatever port it was given; `uninstall` now removes those
+  same forwards instead of the one port it was handed.
+  `runner_android::ForwardReceipt`, `forward_receipt`, `down_verdict` and
+  `settle_android_rows` are new, and `runner_rows::stop_forwards` stops an
+  iOS runner's port forwarder and drops its row only once it stopped.
 
 ### Changed
 
@@ -85,6 +92,44 @@ All notable changes to the `smix` workspace are documented here. The format foll
   source package uses the commit recorded in it; a build with neither
   says `commit unknown`. Scripts that read the version should take the
   second word of the line rather than compare the whole line.
+- **Android `runner down` exits non-zero when the force-stop or the removal
+  of a forward fails**, lists the host ports still forwarded and the reason
+  for each, and keeps the device's ledger row so the next `runner down`
+  sees it. It used to drop both results, print only the ports it removed,
+  clear the row and exit 0. A forward list adb could not give is a failure
+  too, not "no forward to close".
+- **`runner up` on Android stops when the runner it is replacing cannot be
+  force-stopped**, instead of installing over one that is still serving.
+- **`runner uninstall` reports an error when the device's package list
+  cannot be read**, instead of saying the package is not installed, and
+  when the runner cannot be stopped or its forwards removed.
+- **iOS `runner down` keeps the port forwarder's ledger row when the ledger
+  cannot be read or the forwarder did not stop**, and exits non-zero naming
+  it. It used to skip the forwarder when the ledger could not be read and
+  drop its row either way. A signal `kill` could not deliver to the
+  runner's supervisor or to an unrecorded session is reported too.
+- **`smix down` leaves registered emulators alone when adb cannot list the
+  running devices**, names each of them, and exits non-zero. It used to
+  read the failed listing as "none running" and say nothing.
+- **`lease reconcile` and `cleanup` report a failure when adb cannot say
+  whether an emulator is still running**, instead of "already stopped".
+  A supervisor that outlived SIGTERM and could not be sent SIGKILL is a
+  failure, not "escalated".
+- **A recording whose ledger row could not be written says whether stopping
+  it worked.** When the stop failed too, the error carries both reasons and
+  the recorder pid that is still writing; it used to say "stopped it again"
+  either way.
+- **The HLS live view counts the frames it actually wrote into the
+  encoder.** Padding that failed partway used to count every frame it
+  meant to write, and a segment whose decode failed partway counted none
+  of those it had written; the padding loop now ends with an error when
+  the encoder stops accepting frames.
+- **`smix --host` says when it could not remove its staging directory on
+  the other machine** (with the command to remove it by hand), when the
+  command over there could not be stopped, when a remote output stream was
+  cut short, and when an output could not be brought back because its
+  local directory could not be created. The exit code is still the remote
+  command's.
 
 ## [26.16.0] — 2026-11-29
 
