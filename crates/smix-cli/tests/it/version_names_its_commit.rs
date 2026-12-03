@@ -17,14 +17,26 @@ fn version_names_its_commit() {
         .and_then(|rest| rest.strip_suffix(')'))
         .unwrap_or_else(|| panic!("{line:?} is not \"{prefix}<commit>)\""));
     let hex = commit.len() == 12 && commit.chars().all(|c| c.is_ascii_hexdigit());
-    assert!(hex || commit == "commit unknown", "{commit:?} is neither a 12-digit commit nor \"commit unknown\"");
+    assert!(
+        hex || commit == "commit unknown",
+        "{commit:?} is neither a 12-digit commit nor \"commit unknown\""
+    );
 
     // where this tree is a checkout, the commit must be the one checked out
     let head = Command::new("git")
-        .args(["-C", env!("CARGO_MANIFEST_DIR"), "rev-parse", "--short=12", "HEAD"])
+        .args([
+            "-C",
+            env!("CARGO_MANIFEST_DIR"),
+            "rev-parse",
+            "--short=12",
+            "HEAD",
+        ])
         .output();
     if let Some(head) = head.ok().filter(|h| h.status.success()) {
         let head = String::from_utf8_lossy(&head.stdout).trim().to_string();
-        assert_eq!(commit, head, "built from {commit}, but the checkout is at {head}");
+        assert_eq!(
+            commit, head,
+            "built from {commit}, but the checkout is at {head}"
+        );
     }
 }

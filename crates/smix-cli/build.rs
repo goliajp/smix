@@ -6,7 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -26,7 +31,10 @@ fn from_git(dir: &Path) -> Option<String> {
     let git_dir = absolute(dir, git(dir, &["rev-parse", "--git-dir"])?);
     let common = absolute(dir, git(dir, &["rev-parse", "--git-common-dir"])?);
     println!("cargo:rerun-if-changed={}", git_dir.join("HEAD").display());
-    println!("cargo:rerun-if-changed={}", common.join("packed-refs").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        common.join("packed-refs").display()
+    );
     if let Some(branch) = git(dir, &["symbolic-ref", "-q", "HEAD"]) {
         println!("cargo:rerun-if-changed={}", common.join(branch).display());
     }
@@ -36,12 +44,16 @@ fn from_git(dir: &Path) -> Option<String> {
 fn from_package(dir: &Path) -> Option<String> {
     let info = std::fs::read_to_string(dir.join(".cargo_vcs_info.json")).ok()?;
     let start = info.find("\"sha1\": \"")? + "\"sha1\": \"".len();
-    let sha: String = info[start..].chars().take_while(char::is_ascii_hexdigit).collect();
+    let sha: String = info[start..]
+        .chars()
+        .take_while(char::is_ascii_hexdigit)
+        .collect();
     (sha.len() >= 12).then(|| sha[..12].to_string())
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
+    let dir =
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     println!("cargo:rerun-if-changed=build.rs");
     let commit = from_git(&dir)
         .or_else(|| from_package(&dir))
