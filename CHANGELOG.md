@@ -57,6 +57,28 @@ All notable changes to the `smix` workspace are documented here. The format foll
   capsule record when any step failed.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
+- **A scope directory that cannot be read refuses device commands.** It
+  used to list as empty, so every command ran as if no scope covered its
+  device. The refusal names the directory and says to check it with
+  `ls -l`. The same goes for a command given only a port, when the ledger
+  that says which device answers on it cannot be read, and for
+  `smix_use` in smix-mcp. A scope holder whose process cannot be looked up
+  keeps the scope until its idle limit, and the refusal says so.
+- **`sim boot`, `runner up` on iOS, `sim register --app`, `capsule up` and
+  `smix_use` do not boot a simulator whose state cannot be read.** Whether it was already on
+  decides whether smix records the boot as its own; a failed listing used
+  to read as "it was off", and a later `smix down` then shut down a device
+  somebody else had turned on. A boot whose wait ran out and whose state
+  then cannot be read is not recorded.
+- **`sim lock`, `sim settings`, `sim accessibility`, `sim locale`, `sim
+  appearance` on a simulator, `sim orientation` and `sim split` take the
+  device's lease when they change something.** A device somebody else is
+  running on, or whose holder cannot be read, is refused with the holder
+  named; reading settings takes no lease. `sim permission` and `sim push`
+  act on one app and take none.
+- **`cleanup --owner` and `cleanup --orphans` leave a device alone when
+  whether its holder still runs cannot be read**, say why, and count it as
+  a failure. They used to read it as gone and close what it had open.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io

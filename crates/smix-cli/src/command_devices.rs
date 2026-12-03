@@ -138,41 +138,47 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
 }
 
 /// The devices whose live runner answers on `port`, from the ledger.
-fn devices_on_port(leases: &smix_lease::store::LeaseDir, port: u16) -> Vec<String> {
+fn devices_on_port(leases: &smix_lease::store::LeaseDir, port: u16) -> Result<Vec<String>, String> {
     use smix_lease::Resource;
-    leases
-        .device_ids()
-        .into_iter()
-        .filter_map(|id| smix_lease::store::read(leases, &id).ok().flatten())
-        .filter(|lease| {
-            lease.known_resources().any(|r| match r {
-                Resource::Runner { port: p, proc, .. }
-                | Resource::AndroidRunner { port: p, proc, .. } => {
-                    *p == port && smix_lease::store::probe(proc).identity_matches
-                }
-                _ => false,
-            })
-        })
-        .map(|lease| lease.device_id)
-        .collect()
+    let mut found = Vec::new();
+    // a ledger that cannot be read may be the device on this port
+    for id in leases.device_ids() {
+        let Some(lease) = smix_lease::store::read(leases, &id).map_err(|e| format!("{id}: {e}"))?
+        else {
+            continue;
+        };
+        for r in lease.known_resources() {
+            if let Resource::Runner { port: p, proc, .. }
+            | Resource::AndroidRunner { port: p, proc, .. } = r
+                && *p == port
+                && smix_lease::holder::probe_checked(proc)
+                    .map_err(|e| format!("{id}: the runner on port {port}, pid {}: {e}", proc.pid))?
+                    .identity_matches
+            {
+                found.push(lease.device_id.clone());
+                break;
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// The devices `cmd` acts on, as names the scope check can compare.
 ///
 /// A runner dialled by port alone is found through the ledger; a port no
 /// runner smix started answers on names nothing, so nothing is checked.
-pub(crate) fn devices(cmd: &Cmd) -> Vec<String> {
+pub(crate) fn devices(cmd: &Cmd) -> Result<Vec<String>, String> {
     match of(cmd) {
-        Touches::Nothing => Vec::new(),
-        Touches::Devices(d) => d.into_iter().map(str::to_string).collect(),
+        Touches::Nothing => Ok(Vec::new()),
+        Touches::Devices(d) => Ok(d.into_iter().map(str::to_string).collect()),
         Touches::Runner {
             device: Some(d), ..
-        } => vec![d.to_string()],
+        } => Ok(vec![d.to_string()]),
         Touches::Runner { device: None, port } => match smix_capsule::runner::machine_leases() {
             Ok(leases) => {
                 devices_on_port(&leases, crate::runner_target::runner_dial_port(port, None))
             }
-            Err(_) => Vec::new(),
+            Err(e) => Err(e),
         },
     }
 }
@@ -247,15 +253,44 @@ mod tests {
             .expect("write");
         assert_eq!(
             devices_on_port(&leases, 22998),
-            vec!["emulator-5998".to_string()]
+            Ok(vec!["emulator-5998".to_string()])
         );
-        assert!(
-            devices_on_port(&leases, 22996).is_empty(),
+        assert_eq!(
+            devices_on_port(&leases, 22996),
+            Ok(vec![]),
             "its runner is not the one recorded"
         );
-        assert!(
-            devices_on_port(&leases, 22997).is_empty(),
+        assert_eq!(
+            devices_on_port(&leases, 22997),
+            Ok(vec![]),
             "nobody on this port"
         );
+    }
+
+    #[test]
+    fn a_ledger_that_cannot_be_read_stops_the_port_lookup() {
+        let t = tempfile::tempdir().expect("tempdir");
+        let leases = smix_lease::store::LeaseDir::at(t.path().to_path_buf());
+        let me = smix_lease::store::identify_self();
+        smix_lease::store::add_resource(
+            &leases,
+            "emulator-5994",
+            smix_lease::Resource::AndroidRunner {
+                port: 22994,
+                serial: "emulator-5994".into(),
+                proc: me,
+                bundle: None,
+            },
+        )
+        .expect("write");
+        let bad = smix_lease::store::lease_path(&leases, "emulator-5992").expect("path");
+        std::fs::write(&bad, b"{not json").expect("write");
+        match devices_on_port(&leases, 22994) {
+            Err(why) => assert!(why.contains("emulator-5992"), "{why}"),
+            Ok(found) => panic!(
+                "a ledger that is not JSON was left out and the port named {found:?}; \
+                 the device on it could be the unreadable one"
+            ),
+        }
     }
 }

@@ -84,7 +84,22 @@ pub fn find(
         found.push((state, proc));
     }
     if found.len() > 1 {
-        found.retain(|(_, proc)| smix_lease::store::probe(proc).identity_matches);
+        let mut live = Vec::new();
+        for (state, proc) in found {
+            match smix_lease::holder::probe_checked(&proc) {
+                Ok(p) if p.identity_matches => live.push((state, proc)),
+                Ok(_) => {}
+                Err(e) => {
+                    return Err(format!(
+                        "the ledger has more than one runner on one port, and whether the one \
+                         on {} (pid {}) is still running could not be read: {e}; \
+                         `ps -o pid,lstart,command -p {}` checks it by hand",
+                        state.udid, proc.pid, proc.pid
+                    ));
+                }
+            }
+        }
+        found = live;
     }
     let mut found: Vec<RunnerState> = found.into_iter().map(|(state, _)| state).collect();
     match found.len() {

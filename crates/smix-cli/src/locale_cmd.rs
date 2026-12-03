@@ -39,7 +39,20 @@ pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::C
         ));
     }
     let asked = crate::settings_cmd::parse(&words(&args.lang), platform).map_err(err)?;
-    let (read, missed) = crate::settings_cmd::apply(simctl, platform, &id, &asked)
+    // the locale and the reboot change the whole device, so both hold its lease
+    let kind = crate::device_kind_of(&args.device);
+    crate::device_for::holding(kind, &id, set(simctl, &args, platform, &id, &asked)).await
+}
+
+async fn set(
+    simctl: &SimctlClient,
+    args: &LocaleArgs,
+    platform: Platform,
+    id: &str,
+    asked: &[(Key, Value)],
+) -> Result<(), crate::CliError> {
+    let err = crate::CliError::Other;
+    let (read, missed) = crate::settings_cmd::apply(simctl, platform, id, asked)
         .await
         .map_err(err)?;
     if !missed.is_empty() {
@@ -58,8 +71,8 @@ pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::C
     if !read.contains_key(&Key::Appearance) {
         println!("  {id} is shut down and starts with it");
     } else if args.reboot {
-        simctl.shutdown(&id).await?;
-        simctl.boot(&id).await?;
+        simctl.shutdown(id).await?;
+        simctl.boot(id).await?;
         println!("  rebooted, so every app starts with it");
     } else {
         println!(

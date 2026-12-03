@@ -1,7 +1,6 @@
 //! Where scopes are stored, and changing one under its lock.
 
 use super::{Scope, valid_name};
-use crate::ProcIdentity;
 use crate::store::machine_root;
 use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
@@ -37,16 +36,20 @@ impl ScopeDir {
     ) -> Result<T, String> {
         valid_name(name)?;
         let undeclared = || {
-            let names = self.names();
-            let others: Vec<&str> = names
-                .iter()
-                .map(String::as_str)
-                .filter(|n| *n != name)
-                .collect();
-            let others = if others.is_empty() {
-                "this machine has no other".to_string()
-            } else {
-                format!("this machine has {}", others.join(", "))
+            let others = match self.names() {
+                Ok(names) => {
+                    let others: Vec<&str> = names
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|n| *n != name)
+                        .collect();
+                    if others.is_empty() {
+                        "this machine has no other".to_string()
+                    } else {
+                        format!("this machine has {}", others.join(", "))
+                    }
+                }
+                Err(e) => format!("the others could not be listed: {e}"),
             };
             format!(
                 "no scope {name} is declared ({others}); \
@@ -66,7 +69,7 @@ impl ScopeDir {
         &self,
         name: &str,
         now: DateTime<Utc>,
-        alive: &dyn Fn(&ProcIdentity) -> bool,
+        alive: &super::Alive<'_>,
     ) -> Result<Result<(), Scope>, String> {
         valid_name(name)?;
         let path = self.file(name);
@@ -91,19 +94,25 @@ impl ScopeDir {
         self.0.join(format!("{name}.json"))
     }
 
-    /// Every scope's name, sorted.
-    pub fn names(&self) -> Vec<String> {
-        let Ok(entries) = std::fs::read_dir(&self.0) else {
-            return Vec::new();
+    /// Every scope's name, sorted; none when the directory does not exist.
+    pub fn names(&self) -> Result<Vec<String>, String> {
+        let unread = |e: std::io::Error| format!("{}: {e}", self.0.display());
+        let entries = match std::fs::read_dir(&self.0) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(unread(e)),
         };
-        let mut names: Vec<String> = entries
-            .filter_map(|e| {
-                let p = e.ok()?.path();
-                (p.extension()? == "json").then(|| p.file_stem()?.to_str().map(str::to_string))?
-            })
-            .collect();
+        let mut names = Vec::new();
+        for e in entries {
+            let p = e.map_err(unread)?.path();
+            if p.extension().is_some_and(|x| x == "json")
+                && let Some(stem) = p.file_stem().and_then(|s| s.to_str())
+            {
+                names.push(stem.to_string());
+            }
+        }
         names.sort();
-        names
+        Ok(names)
     }
 
     /// Read `name`, let `f` change it, and write it back, all under the

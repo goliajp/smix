@@ -36,17 +36,25 @@ pub fn parse_orientation(s: &str) -> Result<Orientation, String> {
 }
 
 pub async fn run(simctl: &SimctlClient, args: OrientationArgs) -> Result<(), crate::CliError> {
-    let ios = crate::device_kind_of(&args.device) == smix_simctl::registry::DeviceKind::Simulator;
-    let udid = if ios {
+    let kind = crate::device_kind_of(&args.device);
+    let udid = if kind == smix_simctl::registry::DeviceKind::Simulator {
         Some(crate::resolve_device(&args.device)?)
     } else {
         None
     };
     let (port, platform) =
         crate::runner_target::runner_dial_target(args.port, Some(&args.device), None)?;
-    cmd_orientation(simctl, args, udid, port, platform)
-        .await
-        .map_err(crate::CliError::Other)
+    // turning the device turns every app on it, so it holds the lease
+    let id = match &udid {
+        Some(u) => u.clone(),
+        None => crate::resolve_android_serial(&args.device)?,
+    };
+    let turn = async {
+        cmd_orientation(simctl, args, udid, port, platform)
+            .await
+            .map_err(crate::CliError::Other)
+    };
+    crate::device_for::holding(kind, &id, turn).await
 }
 
 async fn cmd_orientation(

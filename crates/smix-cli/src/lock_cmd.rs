@@ -12,18 +12,25 @@ pub struct LockArgs {
     pub device: String,
 }
 
+/// Turning the screen off ends what anyone is doing on the device, so it
+/// goes through the device's lease, as `wake` and `stay-awake` do.
 pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::CliError> {
-    if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
+    let kind = crate::device_kind_of(&args.device);
+    if kind == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
-        let word = if simctl.lock(&udid).await? {
-            "locked"
-        } else {
-            "already locked"
-        };
+        let locked =
+            crate::device_for::holding(kind, &udid, async { Ok(simctl.lock(&udid).await?) })
+                .await?;
+        let word = if locked { "locked" } else { "already locked" };
         println!("lock: {udid} {word}");
         return Ok(());
     }
     let serial = crate::resolve_android_serial(&args.device)?;
+    crate::device_for::holding(kind, &serial, sleep(&serial)).await
+}
+
+async fn sleep(serial: &str) -> Result<(), crate::CliError> {
+    let serial = serial.to_string();
     let adb = smix_adb::AdbClient::new();
     let failed = |e: smix_adb::AdbError| crate::CliError::Other(e.to_string());
     adb.shell(&serial, &["input", "keyevent", "KEYCODE_SLEEP"])

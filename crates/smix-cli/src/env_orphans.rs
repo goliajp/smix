@@ -3,7 +3,30 @@
 //! before in the device's ledger. With nobody holding the device any
 //! more, they are put back from there — the device itself left as it is.
 
-use smix_lease::Resource;
+use smix_lease::procinfo::ProcUnreadable;
+use smix_lease::{HolderProbe, Resource};
+
+/// What to do with the settings left changed on a device.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Restore {
+    PutBack,
+    /// Off, or its holder still runs and its settings are its own.
+    Leave,
+    /// Whether its holder still runs could not be read: left, and a failure.
+    Unverifiable(String),
+}
+
+/// [`Restore`] for a device, from what the process table said of its holder.
+pub(crate) fn restore_verdict(held: Result<HolderProbe, ProcUnreadable>, running: bool) -> Restore {
+    if !running {
+        return Restore::Leave;
+    }
+    match held {
+        Err(e) => Restore::Unverifiable(e.0),
+        Ok(p) if p.pid_exists && p.identity_matches => Restore::Leave,
+        Ok(_) => Restore::PutBack,
+    }
+}
 
 /// Put back the settings left changed on running devices nobody holds.
 /// Says each one; returns how many could not be put back.
@@ -21,9 +44,19 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
         }) else {
             continue;
         };
-        let held = smix_lease::store::probe(&lease.holder);
-        if (held.pid_exists && held.identity_matches) || !running.contains(&id) {
-            continue;
+        let held = smix_lease::holder::probe_checked(&lease.holder);
+        match restore_verdict(held, running.contains(&id)) {
+            Restore::PutBack => {}
+            Restore::Leave => continue,
+            Restore::Unverifiable(why) => {
+                failed += 1;
+                let pid = lease.holder.pid;
+                eprintln!(
+                    "could not put back {id}'s settings: whether its holder pid {pid} still runs \
+                     could not be read ({why}); `ps -o pid,lstart,command -p {pid}` checks it"
+                );
+                continue;
+            }
         }
         let names: Vec<&str> = changes.iter().map(|c| c.setting.as_str()).collect();
         let what = format!(
@@ -47,4 +80,30 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
         }
     }
     Ok(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_are_put_back_only_when_the_holder_is_known_to_be_gone() {
+        let probe = |alive| {
+            Ok(HolderProbe {
+                pid_exists: alive,
+                identity_matches: alive,
+            })
+        };
+        match restore_verdict(Err(ProcUnreadable("read /proc/7/stat: EIO".into())), true) {
+            Restore::Unverifiable(why) => assert!(why.contains("EIO"), "{why}"),
+            other => panic!("a holder that could not be read was judged {other:?}"),
+        }
+        assert_eq!(restore_verdict(probe(false), true), Restore::PutBack);
+        assert_eq!(restore_verdict(probe(true), true), Restore::Leave);
+        assert_eq!(
+            restore_verdict(probe(false), false),
+            Restore::Leave,
+            "it is off"
+        );
+    }
 }

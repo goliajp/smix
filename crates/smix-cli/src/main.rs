@@ -66,6 +66,7 @@ mod platform;
 mod push_cmd;
 mod runner_target;
 mod scope_lease;
+mod scope_text;
 use runner_target::{project_key, runner_dial_port, runner_dial_target};
 mod app_data_cmd;
 mod sim_crashes;
@@ -4502,23 +4503,6 @@ async fn cmd_annotate(
     Ok(ExitCode::SUCCESS)
 }
 
-/// UDIDs currently reporting `Booted`.
-///
-/// Asked before a boot so the ledger can record whether this process is
-/// the one that brought the device up.
-async fn booted_udids(simctl: &smix_simctl::SimctlClient) -> Vec<String> {
-    simctl
-        .list_devices()
-        .await
-        .map(|ds| {
-            ds.into_iter()
-                .filter(|d| d.state == "Booted")
-                .map(|d| d.udid.to_uppercase())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// Take the device's lease for one destructive command, run it, give it back.
 ///
 /// The two commands that reach this — `sim uninstall` and
@@ -5547,7 +5531,9 @@ async fn cmd_init(
             budget::check_boot(&plan.udid, 0)
                 .await
                 .map_err(CliError::Other)?;
-            let claim = boot_record::claim_before_boot(simctl, &plan.udid).await;
+            let claim = boot_record::claim_before_boot(simctl, &plan.udid)
+                .await
+                .map_err(CliError::Other)?;
             if let Err(e) = simctl.boot(&plan.udid).await
                 && !e.to_string().contains("current state: Booted")
             {

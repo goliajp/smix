@@ -17,6 +17,19 @@ impl SimctlClient {
         Ok(())
     }
 
+    /// Whether `udid` is listed as `Booted` now: asked before a boot, so
+    /// the ledger can say whether this process is the one that turned it
+    /// on. A listing that fails is an error, never "it was off" — that
+    /// answer is what lets a teardown later shut down somebody else's
+    /// device. A UDID the listing does not have is not booted.
+    pub async fn booted_now(&self, udid: &str) -> Result<bool, DeviceControlError> {
+        Ok(self
+            .list_devices()
+            .await?
+            .iter()
+            .any(|d| d.udid.eq_ignore_ascii_case(udid) && d.state == "Booted"))
+    }
+
     /// Boot the device and return once it has finished booting, within
     /// `timeout`. A device that is already booted and ready returns at
     /// once (about 0.1 s).

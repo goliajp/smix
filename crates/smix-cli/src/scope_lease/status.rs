@@ -7,7 +7,7 @@ use smix_lease::scope::{Scope, shown};
 pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     let dir = scopes().map_err(fail)?;
     let names = if name.is_empty() {
-        dir.names()
+        dir.names().map_err(fail)?
     } else {
         vec![name.to_string()]
     };

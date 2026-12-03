@@ -37,6 +37,21 @@ pub(crate) fn device_control_for(
     }
 }
 
+/// Run `work` holding the device's lease: what every command that changes
+/// a whole device's state goes through, so it stops on a device somebody
+/// else is driving, or whose holder cannot be read, before changing it.
+pub(crate) async fn holding<T>(
+    kind: smix_simctl::registry::DeviceKind,
+    id: &str,
+    work: impl std::future::Future<Output = Result<T, crate::CliError>>,
+) -> Result<T, crate::CliError> {
+    let control = device_control_for(kind, id);
+    crate::with_device_lease(control.as_ref(), id, |leased| async move {
+        Ok((work.await?, leased))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

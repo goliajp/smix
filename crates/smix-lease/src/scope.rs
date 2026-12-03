@@ -21,8 +21,11 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 mod dir;
+mod text;
 mod until;
 pub use dir::ScopeDir;
+pub use text::shown;
+use text::{refusal_text, unheld_text};
 pub use until::until_label;
 
 /// How long a hold lasts without a command from its holder, unless the
@@ -147,13 +150,17 @@ impl Scope {
     /// exited, drop waiters whose waiting process is gone, and give the
     /// scope to the first in line when nobody holds it.
     ///
-    /// `alive` says whether a recorded process is still the one running.
-    /// Returns whether anything changed.
-    pub fn settle(&mut self, now: DateTime<Utc>, alive: &dyn Fn(&ProcIdentity) -> bool) -> bool {
+    /// `alive` says whether a recorded process is still the one running,
+    /// or why that could not be read. Returns whether anything changed.
+    ///
+    /// A process that could not be looked up is not taken for exited: its
+    /// hold ends only by the idle limit, and its waiter keeps its place.
+    pub fn settle(&mut self, now: DateTime<Utc>, alive: &Alive<'_>) -> bool {
+        let gone = |p: &ProcIdentity| alive(p) == Ok(false);
         let mut changed = false;
         if let Some(h) = &self.holder {
             let reason = match (&h.pid, age(&h.last_seen, now)) {
-                (Some(p), _) if !alive(p) => {
+                (Some(p), _) if gone(p) => {
                     Some(format!("its process {} ({}) exited", p.pid, p.cmd))
                 }
                 (_, Some(quiet)) if quiet > h.idle_secs => Some(format!(
@@ -177,7 +184,7 @@ impl Scope {
             }
         }
         let before = self.queue.len();
-        self.queue.retain(|w| alive(&w.waiting));
+        self.queue.retain(|w| !gone(&w.waiting));
         changed |= self.queue.len() != before;
         if self.holder.is_none() && !self.queue.is_empty() {
             let w = self.queue.remove(0);
@@ -299,7 +306,7 @@ pub fn refusal(
     targets: &std::collections::BTreeSet<String>,
     ids: &dyn Fn(&str) -> std::collections::BTreeSet<String>,
     me: Option<&str>,
-    alive: &dyn Fn(&ProcIdentity) -> bool,
+    alive: &Alive<'_>,
 ) -> Option<String> {
     match check(dir, targets, ids, me, alive) {
         Check::Refused(why) => Some(why),
@@ -326,13 +333,17 @@ pub fn check(
     targets: &std::collections::BTreeSet<String>,
     ids: &dyn Fn(&str) -> std::collections::BTreeSet<String>,
     me: Option<&str>,
-    alive: &dyn Fn(&ProcIdentity) -> bool,
+    alive: &Alive<'_>,
 ) -> Check {
     if targets.is_empty() {
         return Check::Uncovered;
     }
     let mut covered = false;
-    for name in dir.names() {
+    let names = match dir.names() {
+        Ok(names) => names,
+        Err(why) => return Check::Refused(text::unlisted(dir.path(), &why)),
+    };
+    for name in names {
         // Membership changes only when a scope is declared, so a read
         // without the lock settles a device the scope does not cover.
         // Taking the lock for it made every device command on the machine
@@ -344,7 +355,18 @@ pub fn check(
         }
         let read = dir.update(&name, |s| {
             let now = Utc::now();
-            s.settle(now, alive);
+            // why the holder's process could not be read, for the refusal
+            let unverified = std::cell::RefCell::new(None);
+            let held_by = s.holder.as_ref().and_then(|h| h.pid.clone());
+            s.settle(now, &|p: &ProcIdentity| {
+                let r = alive(p);
+                if let Err(why) = &r
+                    && held_by.as_ref() == Some(p)
+                {
+                    unverified.replace(Some(why.clone()));
+                }
+                r
+            });
             if !s.devices.iter().any(|m| !ids(m).is_disjoint(targets)) {
                 return Check::Uncovered;
             }
@@ -355,7 +377,9 @@ pub fn check(
                     s.touch(me, now);
                     Check::Covered
                 }
-                (Some(h), _) => Check::Refused(refusal_text(&name, h, me)),
+                (Some(h), _) => {
+                    Check::Refused(refusal_text(&name, h, me, unverified.borrow().as_deref()))
+                }
             }
         });
         match read {
@@ -372,50 +396,19 @@ pub fn check(
     }
 }
 
+/// Whether a recorded process is still the one running: `Err` when the
+/// process table could not say.
+pub type Alive<'a> = dyn Fn(&ProcIdentity) -> Result<bool, String> + 'a;
+
+/// [`Alive`] from this machine's process table.
+pub fn holder_alive(p: &ProcIdentity) -> Result<bool, String> {
+    crate::holder::probe_checked(p)
+        .map(|probe| probe.identity_matches)
+        .map_err(|e| e.0)
+}
+
 /// The environment variable a device command names its holder in.
 pub const HOLDER_ENV: &str = "SMIX_LEASE_HOLDER";
-
-/// A stored RFC 3339 time as this machine's clock reads it, to the second.
-#[must_use]
-pub fn shown(t: &str) -> String {
-    DateTime::parse_from_rfc3339(t).map_or_else(
-        |_| t.to_string(),
-        |d| {
-            d.with_timezone(&chrono::Local)
-                .format("%Y-%m-%d %H:%M:%S")
-                .to_string()
-        },
-    )
-}
-
-fn unheld_text(name: &str, me: Option<&str>) -> String {
-    let who = me.unwrap_or("<you>");
-    format!(
-        "this device is in scope {name}, which is driven only by whoever holds it, \
-         and nobody does. Take it:\n  smix lease acquire --scope {name} --holder {who} --wait\n\
-         then run device commands with {HOLDER_ENV}={who}."
-    )
-}
-
-fn refusal_text(name: &str, h: &Hold, me: Option<&str>) -> String {
-    let who = match me {
-        Some(me) => format!("you run as {me}"),
-        None => format!("{HOLDER_ENV} is not set"),
-    };
-    let until = h
-        .until
-        .as_deref()
-        .map(|u| format!(", until {u}"))
-        .unwrap_or_default();
-    format!(
-        "this device is in scope {name}, which {} holds (since {}{until}) — {who}. \
-         Wait for it:\n  smix lease acquire --scope {name} --holder <you> --wait\n\
-         then run device commands with {HOLDER_ENV}=<you>. \
-         `smix lease status --scope {name}` shows the queue.",
-        h.holder,
-        shown(&h.since)
-    )
-}
 
 /// A scope name is a file name here, so it is kept to what is safe in one.
 pub fn valid_name(name: &str) -> Result<(), String> {
@@ -461,8 +454,8 @@ mod tests {
         }
     }
 
-    fn all_alive(_: &ProcIdentity) -> bool {
-        true
+    fn all_alive(_: &ProcIdentity) -> Result<bool, String> {
+        Ok(true)
     }
 
     #[test]
@@ -549,7 +542,7 @@ mod tests {
         req.pid = Some(proc(77));
         s.acquire(&req, at(0));
         assert!(!s.settle(at(5), &all_alive));
-        assert!(s.settle(at(6), &|p: &ProcIdentity| p.pid != 77));
+        assert!(s.settle(at(6), &|p: &ProcIdentity| Ok(p.pid != 77)));
         assert!(s.holder.is_none());
         assert!(
             s.released[0].reason.contains("process 77"),
@@ -564,7 +557,7 @@ mod tests {
         s.acquire(&ask("a", 1, true), at(0));
         s.acquire(&ask("b", 2, true), at(1));
         s.acquire(&ask("c", 3, true), at(2));
-        assert!(s.settle(at(3), &|p: &ProcIdentity| p.pid != 2));
+        assert!(s.settle(at(3), &|p: &ProcIdentity| Ok(p.pid != 2)));
         assert_eq!(s.queue.len(), 1);
         assert_eq!(s.queue[0].holder, "c");
         assert_eq!(
@@ -576,7 +569,7 @@ mod tests {
 
     #[test]
     fn a_relative_until_counts_from_the_grant_and_renew_replaces_it() {
-        let alive_all = |_: &ProcIdentity| true;
+        let alive_all = |_: &ProcIdentity| Ok(true);
         let mut s = Scope::default();
         assert_eq!(s.acquire(&ask("a", 1, false), at(0)), Granted::Held);
         let mut b = ask("b", 2, true);
@@ -626,7 +619,7 @@ mod tests {
     fn the_store_round_trips_under_its_lock() {
         let t = tempfile::tempdir().expect("tempdir");
         let dir = ScopeDir::at(t.path().join("scopes"));
-        assert!(dir.names().is_empty());
+        assert_eq!(dir.names(), Ok(vec![]));
         dir.update("insight", |s| {
             s.devices = vec!["sim-insight".into()];
             s.acquire(&ask("a", 1, true), at(0))
@@ -634,7 +627,7 @@ mod tests {
         .expect("write");
         let held = dir.update("insight", |s| s.holder.clone()).expect("read");
         assert_eq!(held.unwrap().holder, "a");
-        assert_eq!(dir.names(), vec!["insight".to_string()]);
+        assert_eq!(dir.names(), Ok(vec!["insight".to_string()]));
     }
 
     #[test]
@@ -747,6 +740,92 @@ mod tests {
         let got = rx.recv_timeout(std::time::Duration::from_secs(2));
         drop(lock);
         assert_eq!(got.expect("the check waited on the lock"), Check::Uncovered);
+    }
+
+    fn one(n: &str) -> std::collections::BTreeSet<String> {
+        std::collections::BTreeSet::from([n.to_string()])
+    }
+
+    #[test]
+    fn a_scope_directory_that_cannot_be_listed_refuses_and_says_where() {
+        let t = tempfile::tempdir().expect("tempdir");
+        // a file where the directory should be: `read_dir` answers ENOTDIR
+        let file = t.path().join("scopes");
+        std::fs::write(&file, b"").expect("write");
+        let dir = ScopeDir::at(&file);
+        let listed = dir.names();
+        assert!(
+            listed.is_err(),
+            "a directory that cannot be read listed as {listed:?}"
+        );
+        match check(&dir, &one("dev-1"), &one, Some("a"), &all_alive) {
+            Check::Refused(why) => assert!(
+                why.contains(&file.display().to_string())
+                    && why.contains(&format!("ls -l {}", file.display())),
+                "{why}"
+            ),
+            other => panic!("expected a refusal naming the directory, got {other:?}"),
+        }
+        // nobody: a directory that does not exist has no scopes
+        let absent = ScopeDir::at(t.path().join("none"));
+        assert_eq!(absent.names(), Ok(vec![]));
+        assert_eq!(
+            check(&absent, &one("dev-1"), &one, Some("a"), &all_alive),
+            Check::Uncovered
+        );
+        // somebody else: a held scope covering the device refuses
+        let held = ScopeDir::at(t.path().join("held"));
+        held.update("s", |s| {
+            s.devices = vec!["dev-1".into()];
+            s.acquire(&ask("a", 1, true), Utc::now())
+        })
+        .unwrap();
+        assert!(matches!(
+            check(&held, &one("dev-1"), &one, Some("b"), &all_alive),
+            Check::Refused(_)
+        ));
+    }
+
+    #[test]
+    fn a_holder_whose_process_cannot_be_read_keeps_the_scope() {
+        let t = tempfile::tempdir().expect("tempdir");
+        let dir = ScopeDir::at(t.path());
+        let mut req = ask("a", 1, true);
+        req.pid = Some(proc(77));
+        dir.update("s", |s| {
+            s.devices = vec!["dev-1".into()];
+            s.acquire(&req, Utc::now())
+        })
+        .unwrap();
+        let unreadable = |_: &ProcIdentity| Err("sysctl failed: EPERM".to_string());
+        match check(&dir, &one("dev-1"), &one, Some("b"), &unreadable) {
+            Check::Refused(why) => assert!(
+                why.contains("could not be verified") && why.contains("sysctl failed: EPERM"),
+                "{why}"
+            ),
+            other => {
+                panic!("expected a refusal saying the holder could not be verified, got {other:?}")
+            }
+        }
+        let kept = dir.peek("s").unwrap();
+        assert_eq!(
+            kept.holder.as_ref().map(|h| h.holder.as_str()),
+            Some("a"),
+            "a holder that could not be read was released: {kept:?}"
+        );
+        // alive and somebody else's: refused
+        let alive = |_: &ProcIdentity| Ok(true);
+        assert!(matches!(
+            check(&dir, &one("dev-1"), &one, Some("b"), &alive),
+            Check::Refused(_)
+        ));
+        // exited: released, and the device is free
+        let gone = |_: &ProcIdentity| Ok(false);
+        assert_eq!(
+            check(&dir, &one("dev-1"), &one, Some("b"), &gone),
+            Check::Covered
+        );
+        assert!(dir.peek("s").unwrap().holder.is_none());
     }
 
     #[test]
