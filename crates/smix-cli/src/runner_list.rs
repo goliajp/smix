@@ -279,7 +279,7 @@ mod tests {
     fn a_listing_that_failed_is_unreadable_not_empty() {
         let (read, bad) = ledgers_in(
             Err(store::LeaseError::Io {
-                path: "/machine/leases".into(),
+                path: "/tmp/machine/leases".into(),
                 source: std::io::Error::other("EIO"),
             }),
             |_| Ok(None),

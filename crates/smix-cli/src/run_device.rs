@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn a_registry_nobody_can_find_is_said() {
-        let got = project_pointer(Err("neither HOME nor XDG_DATA_HOME is set".into()), "/p");
+        let got = project_pointer(Err("neither HOME nor XDG_DATA_HOME is set".into()), "/tmp/p");
         assert!(got.as_ref().is_err_and(|e| e.contains("HOME")), "{got:?}");
     }
 

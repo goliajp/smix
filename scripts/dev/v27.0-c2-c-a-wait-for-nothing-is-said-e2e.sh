@@ -56,7 +56,7 @@ trap cleanup EXIT
 
 # run flow $1, stderr in $WORK/$1.err; the exit code is the function's
 run_flow() {
-  with_deadline 300 "$SMIX" run --device "$UDID" --port "$PORT" "$WORK/$1.yaml" \
+  with_deadline 300 "$SMIX_RUN" --device "$UDID" --port "$PORT" "$WORK/$1.yaml" \
     >"$WORK/$1.out" 2>"$WORK/$1.err"
 }
 

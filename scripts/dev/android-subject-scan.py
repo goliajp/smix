@@ -39,6 +39,11 @@ SYSTEM_SUBJECT = re.compile(
 # whose subject IS the platform belongs here; one that merely needed a
 # text field does not.
 EXEMPT = {
+    "v27.0-c2-b-a-probe-tree-that-could-not-be-read-says-so-e2e.sh":
+        "it needs an app in front that carries no smix probe, which the fixture "
+        "(it carries the probe) cannot be; Settings is only launched and its tree "
+        "asked for, no Settings id is named, and the judge reads the error text "
+        "and the package it names",
     "v23.0-c2-a-an-app-not-in-front-e2e.sh":
         "it needs some other app in front of the fixture, and Settings is only "
         "launched, never touched: no Settings id is named, and the judge reads "
