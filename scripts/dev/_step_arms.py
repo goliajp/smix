@@ -11,7 +11,8 @@ the answer untrustworthy. A gate that gets problems back says so instead
 of judging arms it could not find.
 
 An arm is the run of lines from a 12-space `Step::X` (inside a method that
-takes `&mut self, step: &Step, warnings: &mut Vec<String>`) up to the next
+takes `&mut self, step: &Step, warnings: &mut Vec<String>`, or the first two
+of those for a family none of whose arms writes a warning) up to the next
 arm, the `_ =>` arm, or the end of the `match step {`.
 """
 
@@ -25,7 +26,7 @@ SIGNATURE = ["&mut self", "step: &Step", "warnings: &mut Vec<String>"]
 FN = re.compile(r"^    (?:pub(?:\([a-z]+\))? )?async fn ([a-z_]\w*)\(", re.M)
 ARM_START = re.compile(r"^            (\| )?(Step::[A-Za-z]+|_ =>)")
 ALT = re.compile(r"^\|?\s*Step::([A-Za-z]+)(?: \{ \.\. \}| ?\(\.\.\))?$")
-ROUTE_RHS = re.compile(r"^self\.([a-z_]\w*)\(step, warnings\)\.await$")
+ROUTE_RHS = re.compile(r"^self\.([a-z_]\w*)\(step(?:, warnings)?\)\.await$")
 TEST_BLOCK = re.compile(r"^#\[cfg\(test\)\]\n(#\[allow\([^)]*\)\][^\n]*\n)?mod tests \{\n.*?^\}\n", re.M | re.S)
 
 
@@ -50,7 +51,7 @@ def methods(text: str):
     for m in FN.finditer(text):
         close = text.find(") ->", m.end())
         params = [p.strip() for p in text[m.end():close].replace("\n", " ").split(",") if p.strip()]
-        if params != SIGNATURE:
+        if params not in (SIGNATURE, SIGNATURE[:2]) or params != SIGNATURE and m.group(1) == "run_step":
             continue
         lines = text[m.start():].split("\n")
         end = next(i for i in range(1, len(lines)) if lines[i] == "    }")

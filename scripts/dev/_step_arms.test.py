@@ -78,6 +78,15 @@ def main():
           (split_arms, p))
     check("the split shape knows which method holds each arm",
           held == {"TapOn": "run_tap_step", "HoverAway": "run_gesture_step", "Swipe": "run_gesture_step"}, held)
+    no_sink = split_shape()
+    no_sink[f"{SRC}/runtime/steps/mod.rs"] = no_sink[f"{SRC}/runtime/steps/mod.rs"].replace(
+        "self.run_gesture_step(step, warnings)", "self.run_gesture_step(step)")
+    no_sink[f"{SRC}/runtime/steps/touch.rs"] = no_sink[f"{SRC}/runtime/steps/touch.rs"].replace(
+        "async fn run_gesture_step(\n        &mut self,\n        step: &Step,\n        warnings: &mut Vec<String>,\n",
+        "async fn run_gesture_step(\n        &mut self,\n        step: &Step,\n")
+    assert "run_gesture_step(step)" in no_sink[f"{SRC}/runtime/steps/mod.rs"], "the fixture edit did not take"
+    sink_arms, _, p = m.arms(tree(no_sink))
+    check("a family without the warnings sink reads alike", not p and sink_arms == base_arms, (sink_arms, p))
     _, _, p = m.arms(tree(split_shape(tap_arms=TAP + SWIPE, gesture_arms=HOVER)))
     check("an arm in another method than its route is named",
           any("Step::Swipe is routed to run_gesture_step and its arm is in run_tap_step" in x for x in p), p)
