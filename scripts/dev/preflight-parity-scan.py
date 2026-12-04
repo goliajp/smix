@@ -82,8 +82,11 @@ LOCAL = {
     "the platform-verb gate can still go red": "a-verb-does-not-assume-a-platform.test",
     "a hand-copied table says a number": "a-hand-copied-table-says-a-number",
     "route conformance": "route-conformance",
+    "the step-arm reader can still go red": "_step_arms.test",
     "every verb reads a locale map": "every-verb-reads-a-locale-map",
+    "the platform locale-map gate can still go red": "every-verb-reads-a-locale-map.test",
     "every cell is declared": "every-cell-is-declared",
+    "the cell-dispatch gate can still go red": "every-cell-is-declared.test",
     "selector matrix in the guide": "gen-selector-matrix",
     "fact scan": "fact-scan",
     "the published swift package builds what the repo builds": "two-swift-manifests-agree",
@@ -133,6 +136,7 @@ LOCAL = {
     "the dev-sim picker asks the ledger": "pick-dev-sim.test",
     "the emulator picker says when there is nothing to drive": "pick-dev-emulator.test",
     "no second ledger path": "no-second-ledger-path",
+    "the ledger-path gate can still go red": "no-second-ledger-path.test",
     "a retired sentence is off the surfaces": "retired-claims-scan",
     "the retired-wording scan can still go red": "retired-claims-scan.test",
     "the all-gates runner can still go red": "all-gates.test",
@@ -203,16 +207,10 @@ LOCAL = {
 # CI step -> why preflight does not run it. Each of these is a real
 # downgrade; naming it is the point.
 NOT_LOCAL = {
-    "SmixRunner UITest build": (
-        "xcodebuild build-for-testing is minutes, not seconds, and preflight "
-        "runs dozens of times a day"
-    ),
+    "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",
     "build napi addon": "prerequisite of the vitest step below, not a check itself",
-    "upload the napi loader": (
-        "hands the release the loader this commit generates; locally there is no "
-        "release to hand it to"
-    ),
+    "upload the napi loader": "hands the release the loader this commit generates; locally there is no release to hand it to",
     "install cargo-fuzz": "CI setup for the fuzz job below, not a check",
     "fuzz smoke": (
         "nightly toolchain and cargo-fuzz, fifteen targets at twenty seconds each "
