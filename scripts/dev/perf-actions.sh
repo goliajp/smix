@@ -108,17 +108,20 @@ PY
   done
 }
 
+# said <name>: the last lines a setup command wrote, for the failure message
+said() { tail -8 "$WORK/$1.log" | tr '\n' ' '; }
+
 up_android() {
   # resolving an emulator alias fails while the AVD is not running
   if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
     AND_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
+    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >"$WORK/and-boot.log" 2>&1 || cannot_judge "sim boot $AND_ALIAS: $(said and-boot)"
     SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
   fi
   case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
-  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >/dev/null 2>&1 || fail "android sim install"
-  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >/dev/null 2>&1 \
-    || fail "android runner up"
+  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >"$WORK/and-install.log" 2>&1 || fail "android sim install: $(said and-install)"
+  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+    || fail "android runner up: $(said and-up)"
   AND_UPPED=1
 }
 
@@ -126,11 +129,11 @@ up_ios() {
   UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
   if [ "$(simulator_state "$UDID")" != Booted ]; then
     IOS_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
+    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "sim boot $IOS_ALIAS: $(said ios-boot)"
   fi
-  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
-  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
-    || fail "ios runner up"
+  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >"$WORK/ios-install.log" 2>&1 || fail "ios sim install: $(said ios-install)"
+  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 \
+    || fail "ios runner up: $(said ios-up)"
   IOS_UPPED=1
 }
 
