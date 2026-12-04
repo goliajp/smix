@@ -81,12 +81,46 @@ CASES = [
 ]
 
 
+def holder(path: pathlib.Path, text: str) -> pathlib.Path:
+    """The file of `path`'s module tree that holds `text`: act.rs, or a file under act/."""
+    tree = [path, *sorted(path.with_suffix("").rglob("*.rs"))] if path.suffix == ".rs" else [path]
+    return next((p for p in tree if text in p.read_text(encoding="utf-8")), path)
+
+
+def moved_into_the_tree() -> str | None:
+    """The aim sentence only in a file under act/: still found. None when it passes."""
+    src = holder(CLI, "aimed inside")
+    original = src.read_text(encoding="utf-8")
+    line = next((l for l in original.splitlines(keepends=True) if "aimed inside" in l), None)
+    if line is None:
+        return "the aim sentence is in no file of act.rs's tree — this case tested nothing"
+    probe = CLI.with_suffix("") / "zz_moved_probe.rs"
+    made_dir = not probe.parent.exists()
+    probe.parent.mkdir(exist_ok=True)
+    try:
+        src.write_text(original.replace(line, "", 1), encoding="utf-8")
+        probe.write_text(line, encoding="utf-8")
+        result = subprocess.run(GATE, capture_output=True, text=True)
+    finally:
+        src.write_text(original, encoding="utf-8")
+        probe.unlink()
+        if made_dir:
+            probe.parent.rmdir()
+    if result.returncode != 0:
+        return f"the sentence moved to {probe} was not found:\n{result.stdout}"
+    print("  the aim sentence moved under act/ → allowed")
+    return None
+
+
 def main() -> int:
-    originals = {p: p.read_text(encoding="utf-8") for p in {CLI, DRIVER, ACTIONS, AUTHORING}}
     failures = []
+    moved = moved_into_the_tree()
+    if moved:
+        failures.append(f"the aim sentence in a file under act/: {moved}")
 
     for name, path, before, after, must_refuse in CASES:
-        original = originals[path]
+        path = holder(path, before)
+        original = path.read_text(encoding="utf-8")
         if before not in original:
             failures.append(f"{name}: the search string is not in {path} — this case tested nothing")
             continue
@@ -111,7 +145,7 @@ def main() -> int:
             print(f"  - {f}")
         return 1
 
-    print(f"a-tap-proves-aim-not-arrival.test: {len(CASES)} cases pass")
+    print(f"a-tap-proves-aim-not-arrival.test: {len(CASES) + 1} cases pass")
     return 0
 
 
