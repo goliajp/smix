@@ -200,7 +200,7 @@ PINS = [
     (
         "default",
         "ms",
-        "crates/smix-adapter-maestro/src/runtime.rs",
+        "crates/smix-adapter-maestro/src/runtime/steps/tap.rs",
         r"(?s)SMIX_TAP_OCR_POLL_MS.{0,200}?unwrap_or\((\d+)\)",
     ),
     # `runner up`'s wait, which the errors guide names when it tells a
