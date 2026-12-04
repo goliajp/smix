@@ -5,7 +5,6 @@ file	android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt	2922
 file	crates/smix-adapter-maestro/src/entry.rs	900
 file	crates/smix-adapter-maestro/src/expr.rs	791
 file	crates/smix-adapter-maestro/src/lib.rs	1583
-file	crates/smix-adapter-maestro/src/parser.rs	3895
 file	crates/smix-adapter-maestro/src/runtime.rs	4715
 file	crates/smix-adapter-maestro/src/selector_support.rs	614
 file	crates/smix-adb/src/lib.rs	1129
@@ -57,7 +56,6 @@ file	test-fixtures/demo-app/main.swift	729
 fn	crates/smix-adapter-maestro/src/emitter.rs::emit_step	251
 fn	crates/smix-adapter-maestro/src/entry.rs::run_flow_inner	506
 fn	crates/smix-adapter-maestro/src/entry/step_summary.rs::summarize_step	318
-fn	crates/smix-adapter-maestro/src/parser.rs::parse_tap_on	228
 fn	crates/smix-adapter-maestro/src/runtime.rs::run_step	1323
 fn	crates/smix-adapter-maestro/src/runtime.rs::run_tap	270
 fn	crates/smix-annotate/src/lib.rs::render	202

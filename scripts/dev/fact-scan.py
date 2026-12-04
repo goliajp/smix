@@ -194,7 +194,7 @@ PINS = [
     (
         "bare form:",
         "ms",
-        "crates/smix-adapter-maestro/src/parser.rs",
+        "crates/smix-adapter-maestro/src/parser/steps/assert.rs",
         r"ceiling_ms: (\d+)",
     ),
     (
@@ -240,7 +240,7 @@ PINS = [
     (
         "by default",
         "ms",
-        "crates/smix-adapter-maestro/src/parser.rs",
+        "crates/smix-adapter-maestro/src/parser/steps/touch.rs",
         r"LONG_PRESS_DEFAULT_MS: u64 = (\d+)",
     ),
     (
