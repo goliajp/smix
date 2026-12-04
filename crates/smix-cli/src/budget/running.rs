@@ -71,10 +71,10 @@ fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
                 Ok(o) => o.names().first().map(|n| (*n).to_string()),
                 Err(e) => Some(format!("unreadable ({e})")),
             };
-            r.since = smix_lease::store::read(&leases, &r.id)
-                .ok()
-                .flatten()
-                .map(|l| l.acquired_at);
+            r.since = match smix_lease::store::read(&leases, &r.id) {
+                Ok(held) => held.map(|l| l.acquired_at),
+                Err(e) => Some(format!("unreadable ({e})")),
+            };
         }
     }
     out

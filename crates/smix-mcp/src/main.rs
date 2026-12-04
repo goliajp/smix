@@ -625,21 +625,14 @@ impl SmixMcpService {
         if app.udid().is_none() {
             return Err(missing_udid_error());
         }
-        // `simctl terminate` exits non-zero when the app is not running,
-        // which would break the already-stopped-is-a-no-op promise above.
-        // Tolerate the failure the way the SDK's own launch paths do
-        // (`launch_app_with_options`: "terminate failure is tolerated —
-        // the app may already be dead").
-        match app.terminate(&params.bundle_id).await {
-            Ok(()) => Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                "stopped: {}",
-                params.bundle_id
-            ))])),
-            Err(_) => Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                "stopped: {} (was not running — no-op)",
-                params.bundle_id
-            ))])),
-        }
+        // an app that was not running comes back Ok; an error is a stop that did not happen
+        app.terminate(&params.bundle_id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "stopped: {}",
+            params.bundle_id
+        ))]))
     }
 
     #[tool(

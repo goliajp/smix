@@ -27,6 +27,7 @@
 mod device_parts;
 mod drag;
 mod launch_env;
+mod stop_before_launch;
 pub use launch_env::LaunchAppOptions;
 pub(crate) mod png_gray;
 mod point_touch;
@@ -1762,12 +1763,14 @@ impl App {
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false)
         });
-        let (ops, warnings) =
+        let (ops, mut warnings) =
             plan_launch_fresh_calls_v2(clear_state, clear_keychain, app_path, force_reinstall);
         for op in &ops {
             match op {
                 LaunchFreshOp::Terminate => {
-                    let _ = self.device.terminate(udid, bundle_id).await;
+                    let note =
+                        stop_before_launch::stop_before_launch(&*self.device, udid, bundle_id);
+                    warnings.extend(note.await.map_err(simctl_to_failure)?);
                 }
                 LaunchFreshOp::Uninstall => {
                     self.device
@@ -1860,11 +1863,9 @@ impl App {
             )
             .await?
         } else {
-            // stop+launch path: maestro `launchApp` defaults to
-            // stopApp=true — terminate first, then launch_with_args.
-            // terminate failure is tolerated (the app may already be
-            // dead); launch must succeed.
-            let _ = self.device.terminate(udid, &opts.bundle_id).await;
+            // maestro's `launchApp` stops the app first unless told not to
+            let note = stop_before_launch::stop_before_launch(&*self.device, udid, &opts.bundle_id);
+            let warnings = Vec::from_iter(note.await.map_err(simctl_to_failure)?);
             self.device
                 .launch_with_args(
                     udid,
@@ -1875,7 +1876,7 @@ impl App {
                 .await
                 .map(|_| ())
                 .map_err(simctl_to_failure)?;
-            Vec::new()
+            warnings
         };
         if !opts.environment.is_empty() {
             self.relaunch_with_environment(udid, opts).await?;

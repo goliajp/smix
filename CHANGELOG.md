@@ -201,6 +201,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   probe, 503 when the probe answered without a tree, 500 when asking it
   failed. It used to answer 200 with an empty list. `smix tree --reader
   semantics` carries the runner's reason in its error.
+- **Stopping an app reports a stop that did not happen.** `stopApp`,
+  the stop `launchApp` does first, `sim settings` restarting the app and
+  the MCP `smix_stop_app` treated every failure of `simctl terminate` as
+  "the app was not running", so a device that had shut down or a serial
+  adb no longer knew went unreported and the launch carried on. Only
+  simctl's own answer for an app that is not running ("found nothing to
+  terminate", exit 3) counts as stopped; `adb shell am force-stop` already
+  exits 0 for one. On a physical iPhone, which cannot end an app by its
+  bundle id, `launchApp` launches and adds a warning that the app was not
+  stopped, and an explicit `stopApp` fails with the same refusal.
+- **`smix sim budget` says why a device's start time is unknown** when its
+  ledger cannot be read, as the owner column already did.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.

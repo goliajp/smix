@@ -3244,8 +3244,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::StopApp => {
                 match self.last_bundle.clone() {
                     Some(b) => {
-                        // graceful: terminate failure is non-fatal (app may already be dead).
-                        let _ = self.app.terminate(&b).await;
+                        // an app that was not running is ended already; what fails here did not stop it
+                        self.app.terminate(&b).await?;
                         Ok(RunStepReport::Ok)
                     }
                     None => {
