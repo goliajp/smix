@@ -30,9 +30,7 @@ PREFLIGHT = os.path.join(ROOT, "scripts", "dev", "preflight.sh")
 # CI step name -> a fragment that must appear in preflight.sh.
 LOCAL = {
     "rustfmt": "cargo fmt --all --check",
-    # What an e2e's exit code says it did, and what the tier makes of
-    # those codes. Device-free on both sides: they judge the reading,
-    # not a device.
+    # device-free: what an e2e's exit code says, and the tier's reading of it
     "an e2e says whether it judged": "an-e2e-says-whether-it-judged.py",
     "the judged-or-not scan can still go red": "an-e2e-says-whether-it-judged.test.py",
     "the fixture stamp can still go red": "fixture-apk-stamp.test.py",
