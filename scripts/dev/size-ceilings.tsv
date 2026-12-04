@@ -2,10 +2,7 @@
 file	android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt	2912
 file	android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt	1153
 file	android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt	2922
-file	crates/smix-adapter-maestro/src/entry.rs	900
-file	crates/smix-adapter-maestro/src/expr.rs	791
-file	crates/smix-adapter-maestro/src/lib.rs	1583
-file	crates/smix-adapter-maestro/src/selector_support.rs	614
+file	crates/smix-adapter-maestro/src/lib.rs	1014
 file	crates/smix-adb/src/lib.rs	1129
 file	crates/smix-annotate/src/lib.rs	624
 file	crates/smix-capsule/src/runner.rs	2741
@@ -45,9 +42,6 @@ file	swift-bridge/Sources/SmixCoreFFIBindings/Generated/smix.swift	1800
 file	swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift	2381
 file	swift-bridge/Tests/SmixRunnerCoreTests/SystemPopupsRouteTests.swift	641
 file	test-fixtures/demo-app/main.swift	729
-fn	crates/smix-adapter-maestro/src/emitter.rs::emit_step	251
-fn	crates/smix-adapter-maestro/src/entry.rs::run_flow_inner	506
-fn	crates/smix-adapter-maestro/src/entry/step_summary.rs::summarize_step	318
 fn	crates/smix-annotate/src/lib.rs::render	202
 fn	crates/smix-capsule/src/runner.rs::one_bring_up	277
 fn	crates/smix-capsule/src/runner.rs::supervise	248
