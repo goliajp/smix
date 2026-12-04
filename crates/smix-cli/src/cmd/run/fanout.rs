@@ -1,0 +1,216 @@
+//! Running flows on more than one device: across the nodes of a roster, or across local devices in parallel.
+
+use crate::CliError;
+use crate::federation;
+use crate::parallel;
+use crate::platform::RunPlatform;
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each flag of `smix run` the segment reads"
+)]
+pub(crate) async fn run_nodes(
+    flows: Vec<PathBuf>,
+    bundle_id: Option<String>,
+    no_launch: bool,
+    animations: bool,
+    platform: Option<RunPlatform>,
+    apps_config: Option<PathBuf>,
+    env: Vec<(String, String)>,
+    debug_output: Option<PathBuf>,
+    verbose: bool,
+    activate: bool,
+    fail_fast: bool,
+    retry: u32,
+    nodes_path: &Path,
+) -> Result<ExitCode, CliError> {
+    let yaml = std::fs::read_to_string(nodes_path)
+        .map_err(|e| CliError::Other(format!("read {}: {e}", nodes_path.display())))?;
+    let node_specs = federation::parse_nodes(&yaml).map_err(|e| CliError::Other(e.to_string()))?;
+    // Flow paths are repo-relative and must exist on every
+    // node at the same path; the scheduler repo is the
+    // authority, so a flow missing here fails fast before
+    // any ssh is dialed.
+    for flow in &flows {
+        if !flow.is_file() {
+            return Err(CliError::Other(format!(
+                "flow not found locally: {} — flow paths are repo-relative \
+                 and must exist on every node (scheduler repo is the authority)",
+                flow.display()
+            )));
+        }
+    }
+    // Same CLI-sourced passthrough set as the parallel lane,
+    // except `--debug-output`: the remote leaves stage their
+    // artifacts under the fixed per-repo dir and the user's
+    // directory is the local rsync-pull target instead.
+    // Every token is shell-quoted — passthrough rides the
+    // remote command string verbatim.
+    let mut passthrough: Vec<String> = Vec::new();
+    if let Some(b) = &bundle_id {
+        passthrough.push("--bundle-id".into());
+        passthrough.push(b.clone());
+    }
+    if no_launch {
+        passthrough.push("--no-launch".into());
+    }
+    if animations {
+        passthrough.push("--animations".into());
+    }
+    if activate {
+        passthrough.push("--activate".into());
+    }
+    if verbose {
+        passthrough.push("--verbose".into());
+    }
+    if fail_fast {
+        passthrough.push("--fail-fast".into());
+    }
+    if retry != 1 {
+        passthrough.push("--retry".into());
+        passthrough.push(retry.to_string());
+    }
+    // Forward --platform only when it was given. Left out,
+    // each node reads it from its own --device, the same way
+    // the single-machine path does — forwarding a guessed
+    // default would override that inference downstream.
+    if let Some(p) = platform {
+        passthrough.push("--platform".into());
+        passthrough.push(
+            match p {
+                RunPlatform::Ios => "ios",
+                RunPlatform::Android => "android",
+            }
+            .into(),
+        );
+    }
+    if let Some(a) = &apps_config {
+        passthrough.push("--apps-config".into());
+        passthrough.push(a.display().to_string());
+    }
+    if debug_output.is_some() {
+        passthrough.push("--debug-output".into());
+        passthrough.push(federation::FED_ARTIFACT_DIR.into());
+    }
+    for (k, v) in &env {
+        passthrough.push("--env".into());
+        passthrough.push(format!("{k}={v}"));
+    }
+    let passthrough: Vec<String> = passthrough
+        .iter()
+        .map(|t| federation::shell_quote(t))
+        .collect();
+    let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();
+    let slots = federation::expand_slots(&node_specs);
+    let assignments = federation::assign_flows(flow_strs.len(), &slots);
+    let merged = federation::run_federation(
+        &node_specs,
+        &assignments,
+        &flow_strs,
+        &passthrough,
+        debug_output.as_deref(),
+    )
+    .map_err(|e| CliError::Other(e.to_string()))?;
+    let doc = serde_json::to_string(&merged)
+        .map_err(|e| CliError::Other(format!("serialize merged report: {e}")))?;
+    println!("{doc}");
+    Ok(std::process::ExitCode::from(merged.aggregate_exit))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "each flag of `smix run` the segment reads"
+)]
+pub(crate) async fn run_parallel(
+    flows: Vec<PathBuf>,
+    bundle_id: Option<String>,
+    no_launch: bool,
+    animations: bool,
+    platform: Option<RunPlatform>,
+    apps_config: Option<PathBuf>,
+    env: Vec<(String, String)>,
+    debug_output: Option<PathBuf>,
+    verbose: bool,
+    activate: bool,
+    fail_fast: bool,
+    retry: u32,
+    all_devices: Vec<String>,
+    sim_count: usize,
+) -> Result<ExitCode, CliError> {
+    let devices = &all_devices[..sim_count];
+    let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();
+    let buckets = parallel::shard_flows(flow_strs.len(), sim_count);
+    let shards: Vec<(String, Vec<String>)> = buckets
+        .iter()
+        .enumerate()
+        .map(|(i, idxs)| {
+            (
+                devices[i].clone(),
+                idxs.iter().map(|&j| flow_strs[j].clone()).collect(),
+            )
+        })
+        .collect();
+    // CLI-sourced flags a child needs; behaviour switches and
+    // the flow's own appId are inherited via config/env and
+    // yaml. runner_port is per-sim (skipped → each child
+    // resolves its own); await/gate signals are batch
+    // coordination, not per-shard; --parallel/--also-device
+    // never recurse.
+    let mut passthrough: Vec<String> = Vec::new();
+    if let Some(b) = &bundle_id {
+        passthrough.push("--bundle-id".into());
+        passthrough.push(b.clone());
+    }
+    if no_launch {
+        passthrough.push("--no-launch".into());
+    }
+    if animations {
+        passthrough.push("--animations".into());
+    }
+    if activate {
+        passthrough.push("--activate".into());
+    }
+    if verbose {
+        passthrough.push("--verbose".into());
+    }
+    if fail_fast {
+        passthrough.push("--fail-fast".into());
+    }
+    if retry != 1 {
+        passthrough.push("--retry".into());
+        passthrough.push(retry.to_string());
+    }
+    // Forward --platform only when it was given. Left out,
+    // each node reads it from its own --device, the same way
+    // the single-machine path does — forwarding a guessed
+    // default would override that inference downstream.
+    if let Some(p) = platform {
+        passthrough.push("--platform".into());
+        passthrough.push(
+            match p {
+                RunPlatform::Ios => "ios",
+                RunPlatform::Android => "android",
+            }
+            .into(),
+        );
+    }
+    if let Some(a) = &apps_config {
+        passthrough.push("--apps-config".into());
+        passthrough.push(a.display().to_string());
+    }
+    if let Some(d) = &debug_output {
+        passthrough.push("--debug-output".into());
+        passthrough.push(d.display().to_string());
+    }
+    for (k, v) in &env {
+        passthrough.push("--env".into());
+        passthrough.push(format!("{k}={v}"));
+    }
+    let exe = std::env::current_exe()
+        .map_err(|e| CliError::Other(format!("cannot find smix binary: {e}")))?;
+    let code = parallel::run_parallel(&exe, &shards, &passthrough);
+    Ok(std::process::ExitCode::from(code))
+}

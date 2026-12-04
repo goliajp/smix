@@ -1,0 +1,189 @@
+//! The act family: touch, type and gesture on the device through its runner.
+
+use crate::CliError;
+use crate::FillArgs;
+use crate::FindArgs;
+use crate::PressKeyArgs;
+use crate::ScrollArgs;
+use crate::TapArgs;
+use crate::WaitForArgs;
+use crate::act;
+use crate::crown_cmd;
+use crate::drag_cmd;
+use crate::fill_secret;
+use crate::hover_cmd;
+use crate::pinch_cmd;
+use crate::runner_target;
+use crate::runner_target::runner_dial_target;
+use crate::swipe_cmd;
+use crate::window_cmd;
+use std::process::ExitCode;
+pub(crate) async fn tap(
+    TapArgs {
+        selector,
+        ocr_locale,
+        port,
+        device,
+        platform,
+        then_screenshot,
+    }: TapArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    match then_screenshot {
+        Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out)
+            .await
+            .map_err(|e| CliError::Other(e.to_string()))?,
+        None => act::cmd_tap(selector, p, plat, ocr_locale)
+            .await
+            .map_err(|e| CliError::Other(e.to_string()))?,
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn find(
+    FindArgs {
+        selector,
+        ocr_locale,
+        port,
+        device,
+        platform,
+    }: FindArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    act::cmd_find(selector, p, plat, ocr_locale)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn wait_for(
+    WaitForArgs {
+        selector,
+        ocr_locale,
+        timeout,
+        port,
+        device,
+        platform,
+        absent,
+    }: WaitForArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    act::cmd_wait_for(selector, timeout, p, plat, absent, ocr_locale)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn fill(
+    FillArgs {
+        selector,
+        text,
+        text_env,
+        set_text,
+        port,
+        device,
+        platform,
+    }: FillArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    let text = fill_secret::text_to_type(text, text_env).map_err(CliError::Other)?;
+    act::cmd_fill(selector, text, p, plat, set_text)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn press_key(
+    PressKeyArgs {
+        key,
+        port,
+        device,
+        platform,
+    }: PressKeyArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    act::cmd_press_key(key, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn scroll(
+    ScrollArgs {
+        selector,
+        direction,
+        port,
+        device,
+        platform,
+    }: ScrollArgs,
+) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
+    act::cmd_scroll(selector, direction, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn pinch(args: pinch_cmd::PinchArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    pinch_cmd::cmd_pinch(args, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn rotate_crown(args: crown_cmd::CrownArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    crown_cmd::cmd_rotate_crown(args, p, plat)
+        .await
+        .map_err(CliError::Other)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn long_press(args: drag_cmd::LongPressArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    drag_cmd::cmd_long_press(args, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn drag(args: drag_cmd::DragArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    drag_cmd::cmd_drag(args, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn hover(args: hover_cmd::HoverArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    hover_cmd::cmd_hover(args, p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn window_size(args: window_cmd::WindowSizeArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    window_cmd::cmd_window_size(args, p, plat)
+        .await
+        .map_err(CliError::Other)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn swipe(args: swipe_cmd::SwipeArgs) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
+    swipe_cmd::cmd_swipe(args, p, plat)
+        .await
+        .map_err(CliError::Other)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn hide_keyboard(t: runner_target::RunnerTarget) -> Result<ExitCode, CliError> {
+    let (p, plat) = runner_dial_target(t.port, t.device.as_deref(), t.platform)?;
+    act::cmd_hide_keyboard(p, plat)
+        .await
+        .map_err(|e| CliError::Other(e.to_string()))?;
+    Ok(ExitCode::SUCCESS)
+}

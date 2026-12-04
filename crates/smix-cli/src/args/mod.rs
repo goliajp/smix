@@ -1,5 +1,4 @@
-//! The command line as clap reads it: the top-level command and its
-//! value parsers; each group of subcommands has its own file.
+//! The command line as clap reads it; each group of subcommands has its own file.
 
 mod act;
 mod authoring;
@@ -497,4 +496,350 @@ pub(crate) fn parse_kv_pair(s: &str) -> Result<(String, String), String> {
         return Err(format!("empty KEY in `{s}`"));
     }
     Ok((k.to_string(), v.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `on` and `off`, and nothing else. A value nobody recognises must
+    /// not fall through to a default — `stay-awake maybe` turning it off
+    /// is the shape this rejects.
+    #[test]
+    fn stay_awake_takes_on_or_off_and_says_so() {
+        assert_eq!(parse_on_off("on"), Ok(true));
+        assert_eq!(parse_on_off("OFF"), Ok(false));
+        let err = parse_on_off("maybe").expect_err("maybe is not a state");
+        assert!(err.contains("on"), "{err}");
+        assert!(err.contains("off"), "{err}");
+        assert!(err.contains("maybe"), "says what it could not read: {err}");
+    }
+
+    #[test]
+    fn authoring_propose_parses_flow_bundle_out() {
+        let cli = Cli::try_parse_from([
+            "smix",
+            "authoring",
+            "propose",
+            "corrupt.yaml",
+            "--bundle",
+            "bundle-dir",
+            "-o",
+            "amended.yaml",
+        ])
+        .unwrap();
+        let Cmd::Authoring {
+            action:
+                AuthoringAction::Propose {
+                    flow,
+                    bundle,
+                    output,
+                },
+        } = cli.cmd
+        else {
+            panic!("expected authoring propose")
+        };
+        assert_eq!(flow, std::path::PathBuf::from("corrupt.yaml"));
+        assert_eq!(bundle, std::path::PathBuf::from("bundle-dir"));
+        assert_eq!(output, std::path::PathBuf::from("amended.yaml"));
+    }
+
+    #[test]
+    fn exec_parses_hyphen_args_verbatim() {
+        let cli = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "exec",
+            "02",
+            "status_bar",
+            "override",
+            "--time",
+            "9:41",
+        ])
+        .unwrap();
+        let Cmd::Sim {
+            action: SimAction::Exec { device, verb, args },
+        } = cli.cmd
+        else {
+            panic!("expected sim exec");
+        };
+        assert_eq!(device, "02");
+        assert_eq!(verb, "status_bar");
+        assert_eq!(args, ["override", "--time", "9:41"]);
+    }
+
+    // `--child-env KEY=VAL` repeatable flag on `sim launch` composes
+    // `SIMCTL_CHILD_*` envp at dispatch time.
+    #[test]
+    fn sim_launch_parses_repeated_child_env_flags() {
+        let cli = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "launch",
+            "02",
+            "com.example.app",
+            "--child-env",
+            "SMIX_PERF_RECEIVER_URL=http://127.0.0.1:9999",
+            "--child-env",
+            "LAUNCH_FORCE_PUSH=true",
+        ])
+        .expect("parse sim launch with --child-env x2");
+        let Cmd::Sim {
+            action:
+                SimAction::Launch {
+                    device,
+                    bundle_id,
+                    child_env,
+                    launch_args,
+                },
+        } = cli.cmd
+        else {
+            panic!("expected sim launch");
+        };
+        assert_eq!(device, "02");
+        assert_eq!(bundle_id, "com.example.app");
+        assert_eq!(
+            child_env,
+            vec![
+                (
+                    "SMIX_PERF_RECEIVER_URL".to_string(),
+                    "http://127.0.0.1:9999".to_string(),
+                ),
+                ("LAUNCH_FORCE_PUSH".to_string(), "true".to_string()),
+            ]
+        );
+        assert!(launch_args.is_empty());
+    }
+
+    // Trailing launch arguments after `--` go to simctl as
+    // `xcrun simctl launch ... -- <args>`; ProcessInfo.arguments reads
+    // them. Mirrors maestro yaml launchApp.arguments.
+    #[test]
+    fn sim_launch_parses_trailing_launch_args_after_double_dash() {
+        let cli = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "launch",
+            "02",
+            "com.example.app",
+            "--child-env",
+            "K=V",
+            "--",
+            "-uitestV2Root",
+            "YES",
+        ])
+        .expect("parse trailing args");
+        let Cmd::Sim {
+            action:
+                SimAction::Launch {
+                    launch_args,
+                    child_env,
+                    ..
+                },
+        } = cli.cmd
+        else {
+            panic!("expected sim launch");
+        };
+        assert_eq!(launch_args, vec!["-uitestV2Root", "YES"]);
+        assert_eq!(child_env.len(), 1);
+    }
+
+    #[test]
+    fn sim_launch_without_child_env_yields_empty_vec() {
+        let cli = Cli::try_parse_from(["smix", "sim", "launch", "02", "com.example.app"])
+            .expect("parse bare launch");
+        let Cmd::Sim {
+            action: SimAction::Launch { child_env, .. },
+        } = cli.cmd
+        else {
+            panic!("expected sim launch");
+        };
+        assert!(child_env.is_empty());
+    }
+
+    #[test]
+    fn a_bare_key_naming_an_unset_variable_is_refused() {
+        let err = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "launch",
+            "02",
+            "com.example.app",
+            "--child-env",
+            "SMIX_TEST_NEVER_SET_ANYWHERE",
+        ])
+        .expect_err("an unset variable has no value to take");
+        let msg = format!("{err}");
+        assert!(msg.contains("is not set"), "got: {msg}");
+    }
+
+    #[test]
+    fn a_bare_key_takes_the_value_from_the_environment() {
+        // PATH is set in every process that runs these tests
+        let (k, v) = super::parse_kv_pair("PATH").expect("parse");
+        assert_eq!(k, "PATH");
+        assert_eq!(v, std::env::var("PATH").unwrap());
+    }
+
+    #[test]
+    fn sim_launch_rejects_child_env_with_empty_key() {
+        let err = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "launch",
+            "02",
+            "com.example.app",
+            "--child-env",
+            "=just_value",
+        ])
+        .expect_err("must reject empty KEY");
+        let msg = format!("{err}");
+        assert!(msg.contains("empty KEY"), "msg: {msg}");
+    }
+
+    #[test]
+    fn parse_kv_pair_allows_equals_in_value() {
+        let (k, v) = super::parse_kv_pair("URL=http://h:9999/p=q&r=s").expect("parse");
+        assert_eq!(k, "URL");
+        assert_eq!(v, "http://h:9999/p=q&r=s");
+    }
+
+    #[test]
+    fn every_device_subcommand_accepts_alias_ref() {
+        // Parse-level guarantee that the surface is alias-first: no
+        // subcommand should reject a non-UDID device string at parse time.
+        for argv in [
+            vec!["smix", "sim", "boot", "02"],
+            vec!["smix", "sim", "shutdown", "ios-17"],
+            vec!["smix", "sim", "erase", "02"],
+            vec!["smix", "sim", "screenshot", "02", "/tmp/x.png"],
+            vec!["smix", "sim", "launch", "02", "com.example.app"],
+            vec!["smix", "sim", "terminate", "02", "com.example.app"],
+            vec!["smix", "sim", "install", "02", "/tmp/App.app"],
+            vec!["smix", "sim", "uninstall", "02", "com.example.app"],
+            vec!["smix", "sim", "clear-data", "02", "com.example.app"],
+            vec!["smix", "sim", "openurl", "02", "https://example.com"],
+            vec!["smix", "sim", "appearance", "02", "dark"],
+            vec!["smix", "sim", "navigation", "emulator-5554"],
+            vec!["smix", "sim", "keyboard", "02", "tab", "shift+tab", "space"],
+            vec!["smix", "sim", "navigation", "emulator-5554", "three-button"],
+            vec!["smix", "sim", "keychain-reset", "02"],
+            vec![
+                "smix",
+                "sim",
+                "permission",
+                "02",
+                "a.b",
+                "notifications",
+                "allow",
+            ],
+            vec![
+                "smix",
+                "sim",
+                "push",
+                "02",
+                "--bundle",
+                "a.b",
+                "--payload",
+                "-",
+            ],
+            vec!["smix", "sim", "lock", "02"],
+            vec![
+                "smix",
+                "sim",
+                "notification",
+                "list",
+                "02",
+                "--bundle",
+                "a.b",
+            ],
+            vec![
+                "smix",
+                "sim",
+                "notification",
+                "tap",
+                "02",
+                "--bundle",
+                "a.b",
+                "--title",
+                "T",
+            ],
+            vec!["smix", "sim", "resolve", "02"],
+        ] {
+            Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
+        }
+    }
+
+    /// `--bundle` means the same on both platforms: the app `runner up`
+    /// leaves in front. On Android it used to be refused as iOS-only, so
+    /// a caller had nothing to say "and bring this app back" with.
+    #[test]
+    fn android_runner_up_takes_the_app_under_test() {
+        let cli = Cli::try_parse_from([
+            "smix",
+            "runner",
+            "up",
+            "emulator-5554",
+            "--platform",
+            "android",
+            "--bundle",
+            "dev.smix.fixture",
+            "--no-launch",
+        ])
+        .expect("--bundle and --no-launch parse for Android runner up");
+        let Cmd::Runner {
+            action: RunnerAction::Up {
+                bundle, no_launch, ..
+            },
+        } = cli.cmd
+        else {
+            panic!("parsed as something other than runner up");
+        };
+        assert_eq!(bundle.as_deref(), Some("dev.smix.fixture"));
+        assert!(no_launch);
+    }
+
+    /// The command tree is one clap can actually build.
+    ///
+    /// clap checks a long list of internal contradictions only when a
+    /// command is built, which happens on the first real invocation —
+    /// so a malformed argument is not a compile error and not a failing
+    /// unit test, it is a panic in front of whoever ran `smix` next. A
+    /// `bool` positional shipped exactly that way during 10.2: clap
+    /// gives `bool` the flag treatment, a positional flag takes no
+    /// value, and *every* subcommand panicked, not just the new one.
+    ///
+    /// `debug_assert()` is clap's own name for these checks. It costs a
+    /// millisecond and covers every argument anyone adds after this.
+    #[test]
+    fn the_command_tree_is_one_clap_can_build() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+    }
+
+    /// `--animations` exists on `smix run` and is off by default.
+    ///
+    /// The default is the whole change: a run quietens the device
+    /// unless this is passed. Read off the clap tree rather than the
+    /// help text, because the text is generated from the tree and
+    /// checking it would be checking the rendering.
+    #[test]
+    fn the_animations_flag_is_off_by_default() {
+        use clap::CommandFactory;
+        let cli = Cli::command();
+        let run = cli
+            .get_subcommands()
+            .find(|c| c.get_name() == "run")
+            .expect("`smix run` still exists");
+        let arg = run
+            .get_arguments()
+            .find(|a| a.get_id() == "animations")
+            .expect("`smix run --animations` exists");
+        assert_eq!(
+            arg.get_default_values(),
+            ["false"],
+            "the flag stopped defaulting to false, so a run no longer \
+             quietens the device unless asked"
+        );
+    }
 }
