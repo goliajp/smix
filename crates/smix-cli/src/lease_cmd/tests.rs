@@ -162,5 +162,6 @@ fn reconcile_stops_at_a_device_the_two_books_disagree_about() {
         detail: "holder: machine says pid 70842, the tree says pid 47495".into(),
     }];
     let code = reconcile(&leases, &divergences, &checkout, "emulator-5998".into());
+    std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(code.ok(), Some(1), "reconcile went past a disagreement");
 }

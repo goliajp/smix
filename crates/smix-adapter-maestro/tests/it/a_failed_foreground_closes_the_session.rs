@@ -59,6 +59,7 @@ async fn a_failed_foreground_still_closes_the_session() {
         None,
     ))
     .await;
+    std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(code, 3, "a foreground failure exits 3");
     server.verify().await;
 }
