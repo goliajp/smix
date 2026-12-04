@@ -139,7 +139,7 @@ bash "$ROOT/scripts/dev/build-android-fixture.sh" >"$WORK/fx-and.log" 2>&1 \
 
 LOADS=""
 # why <log>: a failed pass's verdict lines, which come before its timing table, then its end
-why() { grep -E 'FAIL|RED|CANNOT|error' "$1" | head -20 >&2; tail -5 "$1" >&2; }
+why() { grep -A6 -E 'FAIL|RED|CANNOT|error' "$1" | head -30 >&2; tail -5 "$1" >&2; }
 # measure_platform <ios|android> <alias>: warm up, settle, measure between two load readings
 measure_platform() {
   local plat="$1" alias="$2" before after rc=0 lrc=0
