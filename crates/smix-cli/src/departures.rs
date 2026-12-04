@@ -236,6 +236,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_device_verbs_compare_the_ledgers_first_and_the_others_do_not() {
+        use clap::Parser;
+        let noticed = |args: &[&str]| {
+            let cli =
+                crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
+                    .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            noticed_before(&cli.cmd)
+        };
+        for args in [
+            &["run", "--device", "a", "f.yaml"][..],
+            &["runner", "up", "qip-01", "--platform", "android"],
+            &["sim", "list"],
+            &["lease", "status", "--scope", "insight"],
+        ] {
+            assert!(noticed(args), "{args:?} should compare the ledgers first");
+        }
+        for args in [
+            &["tap", "id:x", "--port", "22100"][..],
+            &["tree", "--device", "sim-a"],
+            &["status"],
+        ] {
+            assert!(!noticed(args), "{args:?} should not compare the ledgers");
+        }
+    }
+
+    #[test]
     fn a_missing_console_log_says_so_instead_of_leaving_nothing() {
         let tail = console_tail("/nonexistent/smix-console-for-a-test.log");
         assert_eq!(tail.len(), 1);
