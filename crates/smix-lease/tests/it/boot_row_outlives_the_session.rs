@@ -242,7 +242,7 @@ fn a_device_that_was_already_up_is_not_recorded_as_ours() {
     );
 }
 
-/// Candidate (e) — `smix-cli/src/lease_cmd.rs:402` reading
+/// Candidate (e) — `smix-cli` `lease_cmd::migrate` reading
 /// `smix-lease/src/store.rs:684`.
 ///
 /// `prune` removes a ledger when the holder is gone and

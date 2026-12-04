@@ -10,13 +10,6 @@ file	crates/smix-adb/src/lib.rs	1129
 file	crates/smix-annotate/src/lib.rs	624
 file	crates/smix-capsule/src/runner.rs	2741
 file	crates/smix-capsule/src/runner_android.rs	1055
-file	crates/smix-cli/src/act.rs	750
-file	crates/smix-cli/src/authoring.rs	577
-file	crates/smix-cli/src/capsule.rs	554
-file	crates/smix-cli/src/down.rs	539
-file	crates/smix-cli/src/federation.rs	667
-file	crates/smix-cli/src/guide_gate.rs	1514
-file	crates/smix-cli/src/lease_cmd.rs	521
 file	crates/smix-driver/src/android.rs	691
 file	crates/smix-driver/src/lib.rs	2140
 file	crates/smix-error/src/lib.rs	559
@@ -59,8 +52,6 @@ fn	crates/smix-annotate/src/lib.rs::render	202
 fn	crates/smix-capsule/src/runner.rs::one_bring_up	277
 fn	crates/smix-capsule/src/runner.rs::supervise	248
 fn	crates/smix-capsule/src/runner_android.rs::up_with_options	332
-fn	crates/smix-cli/src/down.rs::run	213
-fn	crates/smix-cli/src/lease_cmd.rs::run	208
 fn	swift-bridge/SmixRunnerUITests/HideKeyboard.swift::smixHideKeyboard	250
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::collectSystemPopups	233
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::test_runForever	2460
