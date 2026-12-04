@@ -76,16 +76,38 @@ else
   log "$SMIX does not report SMIX_TIMING; measuring wall time only"
 fi
 
+# timed_with_deadline <secs> <out> <cmd...>: run cmd under a deadline and write
+# "start end" (epoch seconds) to <out>, both read by the process that forks
+# and reaps it; reading them from two other processes put their start-up in
+# the wall time, about 20 ms, and that is the whole budget of a short command
+timed_with_deadline() {
+  perl -MTime::HiRes=time -e '
+    my ($secs, $out) = splice(@ARGV, 0, 2);
+    my $t0 = time;
+    my $pid = fork() // die "fork: $!\n";
+    if (!$pid) { exec @ARGV or die "cannot run $ARGV[0]: $!\n"; }
+    local $SIG{ALRM} = sub { kill "ALRM", $pid };
+    alarm $secs;
+    waitpid($pid, 0);
+    my $st = $?;
+    alarm 0;
+    my $t1 = time;
+    open(my $f, ">", $out) or die "$out: $!\n";
+    printf $f "%.6f %.6f\n", $t0, $t1;
+    close $f;
+    exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
+  ' "$@"
+}
+
 # $1 label $2.. command; appends one JSON line per run to $WORK/runs.jsonl
 measure() {
   local label="$1"; shift
   local i err start end rc
   for i in $(seq 1 "$REPS"); do
     err="$WORK/err.$label.$i"
-    start="$(python3 -c 'import time; print(time.time())')"
     rc=0
-    SMIX_TIMING=1 with_deadline 120 "$@" >/dev/null 2>"$err" || rc=$?
-    end="$(python3 -c 'import time; print(time.time())')"
+    SMIX_TIMING=1 timed_with_deadline 120 "$err.wall" "$@" >/dev/null 2>"$err" || rc=$?
+    read -r start end <"$err.wall"
     [ "$rc" = 0 ] || fail "$label run $i exited $rc: $(tail -3 "$err" | tr '\n' ' ')"
     python3 - "$label" "$start" "$end" "$err" >> "$WORK/runs.jsonl" <<'PY'
 import json, re, sys
@@ -108,17 +130,20 @@ PY
   done
 }
 
+# said <name>: the last lines a setup command wrote, for the failure message
+said() { tail -8 "$WORK/$1.log" | tr '\n' ' '; }
+
 up_android() {
   # resolving an emulator alias fails while the AVD is not running
   if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
     AND_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $AND_ALIAS"
+    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >"$WORK/and-boot.log" 2>&1 || cannot_judge "sim boot $AND_ALIAS: $(said and-boot)"
     SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
   fi
   case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
-  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >/dev/null 2>&1 || fail "android sim install"
-  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >/dev/null 2>&1 \
-    || fail "android runner up"
+  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >"$WORK/and-install.log" 2>&1 || fail "android sim install: $(said and-install)"
+  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+    || fail "android runner up: $(said and-up)"
   AND_UPPED=1
 }
 
@@ -126,11 +151,11 @@ up_ios() {
   UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
   if [ "$(simulator_state "$UDID")" != Booted ]; then
     IOS_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $IOS_ALIAS"
+    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "sim boot $IOS_ALIAS: $(said ios-boot)"
   fi
-  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "ios sim install"
-  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
-    || fail "ios runner up"
+  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >"$WORK/ios-install.log" 2>&1 || fail "ios sim install: $(said ios-install)"
+  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 \
+    || fail "ios runner up: $(said ios-up)"
   IOS_UPPED=1
 }
 

@@ -12,6 +12,7 @@ use crate::ProcIdentity;
 use crate::procinfo::{self, ProcUnreadable};
 use crate::store::{self, LeaseDir};
 
+pub mod keeper;
 mod me;
 pub use me::identify_self;
 

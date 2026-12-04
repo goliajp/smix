@@ -15,8 +15,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GATE = os.path.join(ROOT, "scripts", "dev", "runner-waits-fit-the-host.py")
 
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
-IOS = "swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift"
-ANDROID = "android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt"
+IOS_DIR = "swift-bridge/Sources/SmixRunnerCore"
+IOS = IOS_DIR + "/SmixRunnerServer.swift"
+ANDROID_DIR = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
+ANDROID = ANDROID_DIR + "/RunnerTest.kt"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 HOST_DIR = "crates/smix-runner-client/src"
@@ -63,10 +65,13 @@ RED = [
      "the iOS server lets a handler run 15 s"),
     ("a reading that finds no routes",
      ANDROID, 'uri == "', 'path == "',
-     "read only 0 registered routes"),
+     "android: no registered route read — this is reading air"),
     ("a table whose rows cannot be read",
      TABLE, '    r("/', '    row("/',
-     "read only 3 routes"),
+     "is registered and missing from"),
+    ("a handler whose function is gone",
+     ANDROID, "private fun serveHideKeyboard(): Response {", "private fun serveHideKeyboardGone(): Response {",
+     "handler serveHideKeyboard not found"),
     ("an Android poll the table allows no look past",
      TABLE, 'r("/hide-keyboard", REQ, ms(2_500), true).looks(1)', 'r("/hide-keyboard", REQ, ms(6_500), true)',
      "/hide-keyboard: the android handler reaches 1 poll(s) and"),
@@ -81,7 +86,16 @@ RED = [
      "android: /foreground keeps a clock and"),
     ("a reading that finds no polls",
      ANDROID, "Poll.until", "Poll.wait",
-     "found polls in only"),
+     "/hide-keyboard: the android handler reaches 0 poll(s) and"),
+]
+
+WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
+           '                uri == "/windows" && session.method == Method.GET -> serveWindows()\n')
+# (name, the registration's new home or None, the exit wanted, what it must say)
+MOVES = [
+    ("a route and its statement moved to another file in the directory",
+     ANDROID_DIR + "/Moved.kt", 0, None),
+    ("a route and its statement deleted", None, 1, "/windows is listed for android"),
 ]
 
 # Changes that must be made together so that only one check is left to
@@ -103,10 +117,10 @@ problems: list[str] = []
 
 def tree() -> str:
     t = tempfile.mkdtemp()
-    for rel in (TABLE, IOS, ANDROID, TIMELINE):
-        os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
-        shutil.copy(os.path.join(ROOT, rel), os.path.join(t, rel))
-    shutil.copytree(os.path.join(ROOT, ANDROID_MAIN), os.path.join(t, ANDROID_MAIN))
+    os.makedirs(os.path.dirname(os.path.join(t, TABLE)), exist_ok=True)
+    shutil.copy(os.path.join(ROOT, TABLE), os.path.join(t, TABLE))
+    for d in (IOS_DIR, ANDROID_DIR, ANDROID_MAIN):
+        shutil.copytree(os.path.join(ROOT, d), os.path.join(t, d))
     os.makedirs(os.path.join(t, HOST_DIR), exist_ok=True)
     for name in os.listdir(os.path.join(ROOT, HOST_DIR)):
         if name.endswith(".rs"):
@@ -148,9 +162,24 @@ for name, edits, must in [(n, [(r, o, w)], m) for n, r, o, w, m in RED] + TOGETH
         problems.append(f"{name}: red, but not for this — wanted {must!r}:\n{out}")
     shutil.rmtree(root)
 
+for name, home, want, must in MOVES:
+    root = tree()
+    path = os.path.join(root, ANDROID)
+    text = open(path).read()
+    if WINDOWS not in text:
+        problems.append(f"{name}: the case no longer applies — the /windows registration moved")
+        continue
+    open(path, "w").write(text.replace(WINDOWS, ""))
+    if home:
+        open(os.path.join(root, home), "w").write(WINDOWS)
+    rc, out = run(root)
+    if rc != want or "Traceback" in out or (must and must not in out):
+        problems.append(f"{name}: exit {rc}, wanted {want}" + (f" naming {must!r}" if must else "") + f":\n{out}")
+    shutil.rmtree(root)
+
 if problems:
     print("runner-waits-fit-the-host.test: FAIL")
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER)} changes are each named")
+print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES)} changes are each judged")

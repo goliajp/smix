@@ -44,7 +44,8 @@ def run_against(root):
     # are stubbed out. What IS tested is the byte comparison — the half that
     # would otherwise never be exercised except by a real drift.
     src = src.replace('r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)',
-                      'class _R: returncode = 0; stdout = ""; stderr = ""\n        r = _R()')
+                      'class _R: returncode = 0; stdout = "test result: ok. 1 passed"; stderr = ""\n'
+                      '        r = _R()')
     tmp = root / "_gate_under_test.py"
     tmp.write_text(src, encoding="utf-8")
     p = subprocess.run([sys.executable, str(tmp)], capture_output=True, text=True)

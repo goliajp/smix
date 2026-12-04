@@ -42,6 +42,7 @@ Usage:
 
 import os
 import re
+import subprocess
 import sys
 
 ROOT = (
@@ -50,11 +51,6 @@ ROOT = (
     else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
 DEV = os.path.join(ROOT, "scripts", "dev")
-
-# How few scripts mean this scan failed to find its subject rather than
-# finding it clean. Fifty-four exist today; a glob that suddenly matches
-# three has stopped looking at the thing it judges.
-MIN_SCRIPTS = 50
 
 # A function that stands in for "I cannot judge this". The names this
 # repository has used, and any new one is one word away from being added
@@ -104,7 +100,15 @@ def judge(path, text):
             f"The one path it was added for ends in `command not found`, and that "
             f"path is the one nothing exercises."
         )
-
+    # The emulator picker exits 2 when there is nothing this run may
+    # drive; `|| exit 1` reports that as a failure.
+    for n, ln in enumerate(lines, 1):
+        if "pick-dev-emulator.sh" in ln and re.search(r"\|\|\s*exit 1\b", ln):
+            problems.append(
+                f"{os.path.relpath(path, ROOT)}:{n}: `|| exit 1` after pick-dev-emulator.sh "
+                f"turns its exit 2 (no emulator to drive) into a failure. Pass it on: "
+                f"`|| exit $?`."
+            )
     return problems
 
 
@@ -112,16 +116,20 @@ def main():
     scripts = sorted(
         os.path.join(DEV, f) for f in os.listdir(DEV) if f.endswith("-e2e.sh")
     )
-    if len(scripts) < MIN_SCRIPTS:
-        print("an-e2e-says-whether-it-judged: FAIL")
-        print(
-            f"  - {len(scripts)} e2e scripts found under {os.path.relpath(DEV, ROOT)}, "
-            f"fewer than the {MIN_SCRIPTS} this repository has. A scan that has "
-            f"lost its subject reads exactly like a clean one."
-        )
-        return 1
-
+    # the second reader: git's list, which also sees a script the glob cannot
+    listed = subprocess.run(["git", "ls-files", "scripts/dev/*-e2e.sh"], cwd=ROOT,
+                            capture_output=True, text=True)
+    read = {os.path.relpath(p, ROOT) for p in scripts}
+    tracked = set(listed.stdout.split())
     problems = []
+    if listed.returncode != 0:
+        problems.append(f"git cannot list the tracked e2e scripts: {listed.stderr.strip()}")
+    elif not read and not tracked:
+        problems.append("no e2e script found under scripts/dev — this is reading air, not a pass")
+    for rel in sorted(tracked - read):
+        problems.append(f"{rel} is tracked and this scan did not read it")
+    for rel in sorted(read - tracked):
+        problems.append(f"{rel} is read and git does not track it — add it, or CI never sees it")
     for path in scripts:
         with open(path, encoding="utf-8") as fh:
             problems += judge(path, fh.read())

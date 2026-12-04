@@ -103,6 +103,8 @@ pub async fn down(root: &Path, udid: &str) -> Result<(), String> {
         if let Err(e) = simctl.shutdown(&state.udid).await {
             eprintln!("capsule down: simctl shutdown failed: {e}");
             errors.push(format!("shutdown: {e}"));
+        } else {
+            crate::sim_shutdown::end_the_keeper(&state.udid);
         }
     } else {
         println!("capsule down: {} left running ({verdict:?})", state.udid);

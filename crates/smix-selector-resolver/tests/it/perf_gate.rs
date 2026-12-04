@@ -35,6 +35,11 @@ fn mk(label: Option<String>, b: Rect, children: Vec<A11yNode>) -> A11yNode {
         selected: false,
         has_focus: false,
         visible: true,
+        touch_bounds: None,
+        checked: None,
+        hittable: None,
+        window: None,
+        unreadable_windows: None,
         children,
     }
 }

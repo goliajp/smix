@@ -22,6 +22,8 @@ mod recursive;
 mod scaffolding;
 mod selector_modifiers;
 mod silent_app;
+#[path = "../../../smix-error/tests/it/source_tree.rs"]
+mod source_tree;
 mod take_screenshot_annotate;
 mod tap_on_repeat;
 mod two_base_selectors;

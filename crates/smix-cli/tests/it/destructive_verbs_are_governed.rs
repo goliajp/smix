@@ -25,7 +25,13 @@
 //! is how three routes went two major versions without reading the
 //! header they needed.
 
-const MAIN: &str = include_str!("../../src/main.rs");
+use crate::source_tree::{code_only, files, one_file_with};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+fn cli_source() -> Vec<(PathBuf, String)> {
+    files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "rs")
+}
 
 /// Verbs that can take something away from a device somebody carries.
 ///
@@ -38,6 +44,8 @@ const DESTRUCTIVE: &[&str] = &[
     // Empties the app's files and preferences; on Android its grants too.
     "ClearData",
     "KeychainReset",
+    // Removes the whole device: everything installed and stored on it.
+    "Delete",
     // Runs an arbitrary command on the device. Whatever the worst thing
     // that command can do is, this verb can do it — which makes it no
     // less destructive than `uninstall`, and it was not guarded.
@@ -55,7 +63,7 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
     ("Budget", "reads what is running"),
     (
         "Create",
-        "makes a new AVD under a name nothing has yet; no device is touched",
+        "makes a new simulator or AVD; no existing device is touched",
     ),
     ("Resolve", "reads"),
     (
@@ -136,8 +144,11 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
 
 /// Every `SimAction` variant, read out of the enum.
 fn variants() -> Vec<String> {
-    let start = MAIN.find("enum SimAction {").expect("SimAction enum");
-    let body = &MAIN[start..];
+    let src = cli_source();
+    let found = one_file_with(&src, "enum SimAction {");
+    assert!(found.is_ok(), "{}", found.unwrap_err());
+    let text = &found.unwrap().1;
+    let body = &text[text.find("enum SimAction {").unwrap()..];
     let end = body.find("\n}\n").expect("end of SimAction");
     body[..end]
         .lines()
@@ -153,16 +164,72 @@ fn variants() -> Vec<String> {
         .collect()
 }
 
+/// The `sim` subcommands the built binary lists in its help, as variant
+/// names: a second reader that does not parse the source.
+fn subcommands() -> BTreeSet<String> {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_smix"))
+        .args(["sim", "--help"])
+        .output()
+        .expect("run smix sim --help");
+    assert!(out.status.success(), "smix sim --help: {out:?}");
+    let help = String::from_utf8(out.stdout).expect("utf-8 help");
+    help.lines()
+        .skip_while(|l| !l.starts_with("Commands:"))
+        .skip(1)
+        .take_while(|l| !l.trim().is_empty())
+        .filter_map(|l| l.split_whitespace().next())
+        .filter(|name| *name != "help")
+        .map(|kebab| {
+            kebab
+                .split('-')
+                .map(|w| {
+                    let mut c = w.chars();
+                    c.next()
+                        .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                        .unwrap_or_default()
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Each name one side has and the other lacks, as a sentence; empty when
+/// the two readers agree.
+fn disagreement(parsed: &BTreeSet<String>, listed: &BTreeSet<String>) -> Vec<String> {
+    let missing = listed
+        .difference(parsed)
+        .map(|v| format!("`{v}` is in `smix sim --help` and was not parsed out of SimAction"));
+    let extra = parsed.difference(listed).map(|v| {
+        format!("`{v}` was parsed out of SimAction and `smix sim --help` does not list it")
+    });
+    missing.chain(extra).collect()
+}
+
+#[test]
+fn the_parsed_enum_is_the_help_s_subcommands() {
+    let parsed: BTreeSet<String> = variants().into_iter().collect();
+    let gaps = disagreement(&parsed, &subcommands());
+    assert!(gaps.is_empty(), "{}", gaps.join("\n"));
+}
+
+/// The comparison above, fed a parse that lost one variant: it must name it.
+#[test]
+fn a_variant_the_parse_dropped_is_named() {
+    let mut parsed: BTreeSet<String> = variants().into_iter().collect();
+    assert!(
+        parsed.remove("Exec"),
+        "Exec is no longer a variant — pick another"
+    );
+    let gaps = disagreement(&parsed, &subcommands());
+    assert_eq!(
+        gaps,
+        ["`Exec` is in `smix sim --help` and was not parsed out of SimAction"]
+    );
+}
+
 #[test]
 fn every_verb_is_classified() {
-    let vs = variants();
-    assert!(
-        vs.len() >= 12,
-        "only {} variants parsed out of SimAction — the enum's shape changed and \
-         this test is reading air.\n{vs:?}",
-        vs.len()
-    );
-    for v in &vs {
+    for v in &variants() {
         let d = DESTRUCTIVE.contains(&v.as_str());
         let n = NOT_DESTRUCTIVE.iter().any(|(name, _)| name == v);
         assert!(
@@ -181,9 +248,9 @@ fn every_destructive_verb_reaches_the_governance_gate() {
     // Comments stripped: this file's own prose names the verbs it is
     // about, and a scan reading it whole would pass on the strength of
     // the explanation. Three gates in this cycle were caught that way.
-    let code: String = MAIN
-        .lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
+    let code: String = cli_source()
+        .iter()
+        .map(|(_, text)| code_only(text))
         .collect::<Vec<_>>()
         .join("\n");
 
@@ -202,7 +269,7 @@ fn every_destructive_verb_reaches_the_governance_gate() {
     for v in DESTRUCTIVE {
         assert!(
             code.contains(&format!("SimAction::{v}")),
-            "`{v}` is listed destructive and does not appear in main.rs — \
+            "`{v}` is listed destructive and does not appear in the CLI's source — \
              renamed, or the list is stale"
         );
     }

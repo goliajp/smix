@@ -44,6 +44,11 @@ fn mk_node(label: &str, bounds: Rect) -> A11yNode {
         selected: false,
         has_focus: false,
         visible: true,
+        touch_bounds: None,
+        checked: None,
+        hittable: None,
+        window: None,
+        unreadable_windows: None,
         children: vec![],
     }
 }

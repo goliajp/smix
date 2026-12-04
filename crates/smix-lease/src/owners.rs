@@ -12,6 +12,8 @@
 //! one row per kind of resource, and dropped with it. No name given is
 //! recorded as nothing, not guessed.
 
+pub mod created;
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

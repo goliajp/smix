@@ -10,6 +10,7 @@ The baseline case is the other half: the gate must be green on the
 files as they are, or every red below proves nothing.
 """
 
+import importlib.util
 import re
 import subprocess
 import sys
@@ -22,18 +23,28 @@ ROUTES = ROOT / "android-runner/app/src/androidTest/kotlin/dev/smix/runner/Runne
 WIRE = ROOT / "android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt"
 
 
-def run(routes_text, wire_text):
+def run(routes_text, wire_text, beside=None):
+    """The routes go in a directory of their own, with `beside` as more files in it."""
     with tempfile.TemporaryDirectory() as d:
-        r = Path(d) / "RunnerTest.kt"
+        (Path(d) / "routes").mkdir()
+        (Path(d) / "routes" / "RunnerTest.kt").write_text(routes_text)
+        for name, text in (beside or {}).items():
+            (Path(d) / "routes" / name).write_text(text)
         w = Path(d) / "RunnerWire.kt"
-        r.write_text(routes_text)
         w.write_text(wire_text)
         p = subprocess.run(
-            [sys.executable, str(GATE), str(r), str(w)],
+            [sys.executable, str(GATE), str(Path(d) / "routes"), str(w)],
             capture_output=True,
             text=True,
         )
         return p.returncode, p.stdout + p.stderr
+
+
+def handler_text(routes, name):
+    spec = importlib.util.spec_from_file_location("act_route_gate", GATE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.function_bodies(routes)[name]
 
 
 def main():
@@ -41,8 +52,8 @@ def main():
     wire = WIRE.read_text()
     failures = []
 
-    def case(name, routes_text, wire_text, expect_clean, expect_phrase=None):
-        code, out = run(routes_text, wire_text)
+    def case(name, routes_text, wire_text, expect_clean, expect_phrase=None, beside=None):
+        code, out = run(routes_text, wire_text, beside)
         clean = code == 0
         if clean != expect_clean:
             failures.append(f"{name}: expected {'clean' if expect_clean else 'red'}, got:\n{out}")
@@ -141,6 +152,25 @@ def main():
         wire,
         expect_clean=False,
         expect_phrase="has a whole class of route left",
+    )
+
+    # A handler moved, with its declaration, to another file of the
+    # directory: moving is not a defect, and the gate must still judge it.
+    back = handler_text(routes, "serveBack")
+    case(
+        "a handler and its OK MEANS moved to another file",
+        routes.replace(back, "", 1),
+        wire,
+        expect_clean=True,
+        beside={"Moved.kt": back},
+    )
+    case(
+        "one handler defined in two files",
+        routes,
+        wire,
+        expect_clean=False,
+        expect_phrase="`serveBack` is defined twice",
+        beside={"Moved.kt": back},
     )
 
     if failures:

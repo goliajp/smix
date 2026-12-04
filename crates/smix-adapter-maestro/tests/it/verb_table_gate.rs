@@ -30,11 +30,13 @@ use smix_verbs::VERB_TABLE;
 /// that is the failure this whole file exists to catch, and it was in the
 /// file itself.
 fn accepted() -> Vec<String> {
-    let src = include_str!("../../src/parser.rs");
-    let body = src
-        .split_once("fn dispatch_step(")
-        .expect("dispatch_step moved — this gate reads it by name")
-        .1;
+    let src = crate::source_tree::files(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        "rs",
+    );
+    let found = crate::source_tree::one_file_with(&src, "fn dispatch_step(");
+    assert!(found.is_ok(), "{}", found.unwrap_err());
+    let body = found.unwrap().1.split_once("fn dispatch_step(").unwrap().1;
     let end = body.find("\nfn ").unwrap_or(body.len());
     // `"a" => ...` and `"a" | "b" => ...` both count, and an arm names as
     // many verbs as it lists.
@@ -47,12 +49,6 @@ fn accepted() -> Vec<String> {
             verbs.push(m[1].to_string());
         }
     }
-    assert!(
-        verbs.len() > 40,
-        "read only {} verbs out of dispatch_step — the shape changed and this \
-         gate would pass by knowing nothing",
-        verbs.len()
-    );
     verbs
 }
 

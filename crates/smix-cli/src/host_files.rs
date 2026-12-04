@@ -128,6 +128,7 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         | SimAction::Register { .. }
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
+        | SimAction::Delete { .. }
         | SimAction::Erase { .. }
         | SimAction::Budget(_)
         | SimAction::Repair { .. }

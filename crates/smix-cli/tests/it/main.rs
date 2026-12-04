@@ -17,6 +17,9 @@ mod list_sessions_no_nested_runtime;
 mod ocr_dispatch;
 mod one_alias_one_answer;
 mod parallel_run;
+mod sim_list_writes_nothing;
+#[path = "../../../smix-error/tests/it/source_tree.rs"]
+mod source_tree;
 mod status_spawns_nothing_per_process;
 mod swipe_cli;
 mod tap_then_screenshot_flag;

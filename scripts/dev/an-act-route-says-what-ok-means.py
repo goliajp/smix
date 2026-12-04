@@ -42,12 +42,8 @@ Not a style rule. A new route cannot be added without someone writing
 down which of those five its `ok` is, and the wire check is the half
 that would have caught the three routes above.
 
-The iOS runner answers the same questions through FlyingFox's
-`appendRoute`, and for a version this gate could not see it: it parsed
-Kotlin, so half the product was outside what it judged — a gate covering
-one of two platforms while reading as covering the thing. The Swift half
-below reads the same declaration, with the same five kinds, from the
-same file the routes are registered in.
+The iOS runner's `appendRoute` routes carry the same declaration with
+the same five kinds, read from every file of the Swift runner's sources.
 """
 
 import re
@@ -55,9 +51,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_ROUTES = ROOT / "android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt"
+# routes and handlers are read from every file of a directory, so one
+# moved to another file is still judged
+DEFAULT_ROUTES = ROOT / "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
 DEFAULT_WIRE = ROOT / "android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt"
-DEFAULT_SWIFT = ROOT / "swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift"
+DEFAULT_SWIFT = ROOT / "swift-bridge/Sources/SmixRunnerCore"
 
 KINDS = ("injected", "outcome", "action-performed", "reading", "bookkeeping")
 # The kinds whose value is an answer about the device, and so has to
@@ -72,6 +70,13 @@ DEFN = re.compile(r"private fun (serve\w+)\s*\(")
 ELSE_BRANCH = re.compile(r"else -> (serve\w+)")
 DECL = re.compile(r"//\s*OK MEANS:\s*(?P<kind>[a-z-]+)\s*(?P<sep>[—-])\s*(?P<why>.+)")
 BODY_CALL = re.compile(r"RunnerWire\.(\w*Body)\s*\(")
+
+
+def sources(path, ext):
+    """The text of a file, or of each `ext` file in a directory."""
+    if path.is_dir():
+        return [f.read_text() for f in sorted(path.glob(f"*{ext}"))]
+    return [path.read_text()]
 
 
 def fail(problems):
@@ -128,12 +133,9 @@ def wire_builders(source):
 
 
 SWIFT_ROUTE = re.compile(r'appendRoute\(\s*"(?P<method>GET|POST) (?P<uri>/[^"]*)"')
-# What a Swift route answers with. Two shapes count as a decided
-# answer: a `success(ok: …)` carrying the value, and a route that picks
-# between two different responses (`success()` or `notFound(…)`) — on
-# this runner the verdict is often which object comes back rather than
-# what is inside it. What does not count is a single `success()` with
-# nothing in it and no alternative: that is `{"ok":true}` written in.
+# A decided answer is a response carrying a value (`success(ok: …)`) or a
+# pick between two responses; a lone empty `success()` is `{"ok":true}`
+# written in.
 SWIFT_RESPONSE = re.compile(r"(\w+Route)\.(?P<kind>\w+)\((?P<args>[^)]*)\)")
 
 
@@ -153,10 +155,10 @@ def swift_routes(source):
     return out
 
 
-def judge_swift(source):
+def judge_swift(texts):
     """The same rule, read off the Swift runner."""
     problems = []
-    routes = swift_routes(source)
+    routes = [r for source in texts for r in swift_routes(source)]
     if not routes:
         return ["no `appendRoute(\"METHOD /uri\")` found — the Swift reader is blind"], 0, {}
     kinds = {}
@@ -212,29 +214,28 @@ def judge_swift(source):
 
 
 def main(argv):
-    # The two files, so the self-test next door can drive this against
-    # a mutated copy instead of a second implementation of the rules.
+    # paths, so the self-test can drive this against a mutated copy
     routes = Path(argv[0]) if len(argv) > 0 else DEFAULT_ROUTES
     wire = Path(argv[1]) if len(argv) > 1 else DEFAULT_WIRE
     problems = []
-    routes_src = routes.read_text()
+    texts = sources(routes, ".kt")
+    routes_src = "\n".join(texts)
     wire_src = wire.read_text()
 
     table = [(m.group("uri"), m.group("method"), m.group("fn")) for m in TABLE.finditer(routes_src)]
-    defined = {m.group(1) for m in DEFN.finditer(routes_src)}
+    names = [m.group(1) for m in DEFN.finditer(routes_src)]
+    defined = set(names)
+    for fn in sorted({n for n in names if names.count(n) > 1}):
+        problems.append(f"`{fn}` is defined twice under {routes} — which one serves the route?")
     fallback = {m.group(1) for m in ELSE_BRANCH.finditer(routes_src)}
 
-    # Anti-vacuity, first half: each reader must have read something.
-    # A parse that silently matches nothing looks exactly like a file
-    # with nothing wrong in it.
+    # each reader must have read something: an empty parse looks clean
     if not table:
         return fail(["the route table parsed to nothing — this gate read no routes at all"])
     if not defined:
         return fail(["no `private fun serve…` definitions found — the handler reader is blind"])
 
-    # Anti-vacuity, second half: two independent readings of the same
-    # file must agree. If either drifts, they stop matching — no
-    # hand-copied count of routes to go stale (`§14.8`).
+    # two independent readings of the same files must agree
     routed = {fn for _, _, fn in table}
     orphan_handlers = defined - routed - fallback
     dangling = routed - defined
@@ -243,7 +244,7 @@ def main(argv):
     for fn in sorted(dangling):
         problems.append(f"the route table names `{fn}`, which is not defined here")
 
-    bodies = function_bodies(routes_src)
+    bodies = {k: v for text in texts for k, v in function_bodies(text).items()}
     builders = wire_builders(wire_src)
 
     post = [(uri, fn) for uri, method, fn in table if method == "POST"]
@@ -287,9 +288,7 @@ def main(argv):
                     problems.append(f"POST {uri} → {fn}: `RunnerWire.{builder}` is not defined")
                     continue
                 checked_for_ok += 1
-                # The value has to be handed over, not written in. A
-                # builder that hardcodes `ok: true` satisfies a reader
-                # looking for the field while answering nothing.
+                # handed over, not written in: a hardcoded `ok: true` answers nothing
                 if not re.search(r"\bok:\s*Boolean", text):
                     problems.append(
                         f"POST {uri} → {fn}: declares `{kind}`, but `RunnerWire.{builder}` "
@@ -304,9 +303,7 @@ def main(argv):
                         f"`status`, so that answer is computed and thrown away"
                     )
 
-    # A kind that has left the building entirely is worth a word: it
-    # means either a whole class of route is gone, or the declarations
-    # have drifted into one bucket.
+    # a kind nobody declares: a class of route is gone, or declarations drifted
     for kind in KINDS:
         if kind not in declared_kinds:
             problems.append(f"no POST route declares `{kind}` — has a whole class of route left?")
@@ -322,7 +319,7 @@ def main(argv):
             )
 
     swift = Path(argv[2]) if len(argv) > 2 else DEFAULT_SWIFT
-    swift_problems, swift_checked, swift_kinds = judge_swift(swift.read_text())
+    swift_problems, swift_checked, swift_kinds = judge_swift(sources(swift, ".swift"))
     problems += swift_problems
 
     if checked_for_ok == 0:

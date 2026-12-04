@@ -214,19 +214,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix sim budget` says why a device's start time is unknown** when its
   ledger cannot be read, as the owner column already did.
 - **An emulator restoring its boot snapshot is no longer recorded as
-  gone, and `smix sim boot` waits until it is usable.** After the snapshot
-  loads, the emulator's adb connection drops and comes back: adb lists it
-  as `offline`, then not at all for about a second. The check that runs
-  before each device command counted only `device` rows, so it could
-  remove the ledger row of an emulator that was still starting, and
-  `runner up` then answered that the AVD was not running. A device adb
-  lists in any state is still here, and an emulator adb does not list is
-  still here when its console answers with the recorded AVD name.
-  `sim boot` returned as soon as `sys.boot_completed` was 1, which a
-  snapshot already reads before that reconnect, so a runner started
-  straight after could lose its instrumentation; it now also waits for
-  the emulator to print `Boot completed` on its console. A boot from a
-  snapshot takes about ten seconds longer to return than before.
+  gone.** After the snapshot loads, adb can list the emulator as
+  `offline` for several seconds, and at times not at all for about a
+  second. The check that runs before each device command counted only
+  `device` rows, so it could remove the ledger row of an emulator that
+  was still starting, and `runner up` then answered that the AVD was not
+  running. A device adb lists in any state is still here, and an emulator
+  adb does not list is still here when its console answers with the
+  recorded AVD name.
+- **`smix sim boot` no longer hands on an emulator whose kernel is about
+  to restart.** After a snapshot restore, the emulator's kernel sometimes
+  restarts a few seconds later, and `sys.boot_completed` reads 1 both
+  before and after; a `runner up` sent in between exited 255. `sim boot`
+  now returns once the emulator has reported a completed boot, from one
+  kernel boot id and with no failed reading, for ten seconds in a row.
+  Every Android boot takes about ten seconds longer.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.
@@ -266,6 +268,30 @@ All notable changes to the `smix` workspace are documented here. The format foll
   start a runner: `smix_use` brings one up.
 - **The YAML reference no longer offers `evalScript` as runnable** or shows
   `tapOn: { anchor: …, below: … }`, a key the parser rejects.
+
+### Added
+
+- **`smix sim create --ios`** makes a simulator through simctl
+  (`--device` is the device type, `--runtime` defaults to the newest
+  available iOS runtime) and prints its UDID. `--ios` and `--android` are
+  one of two; `--image` is Android's and `--runtime` is iOS's.
+- **`smix sim delete <device>`** removes a simulator or AVD that `smix sim
+  create` made, refusing one that is running, held, or that smix did not
+  create, and one whose state cannot be read. It is a destructive verb and
+  goes through the same governance as `erase`. smix-lease has
+  `owners::created::{record_created, created, created_by_smix, forget_created}` for
+  the record it reads, and `holder::keeper::{record_keeper, stop_keeper,
+  KeeperStop}` for the watch below.
+
+### Fixed
+
+- `smix sim list` no longer creates the machine's device registry when
+  there is none (`smix_store::Store::open_existing` opens a store only if
+  it is there).
+- A device smix shuts down no longer keeps a watch (started under
+  `SMIX_DEVICE_HOLD`) running for up to 30 seconds afterwards: the watch
+  runs in a process group of its own, recorded under the machine
+  directory, and `sim shutdown`, `smix down` and `capsule down` end it.
 
 ## [26.16.0] — 2026-11-29
 

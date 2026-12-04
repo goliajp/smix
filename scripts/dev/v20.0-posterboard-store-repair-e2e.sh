@@ -16,6 +16,9 @@
 #      one with every configuration whole, and no PosterBoard crash report
 #      names this simulator for 60 s after the boot
 #   3. `smix sim repair` on the running simulator finds nothing to do
+# The simulator is one this run makes, in a machine directory of its own,
+# and deletes when it ends: planting a broken store takes nothing from
+# anyone, and nothing needs putting back.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -23,13 +26,12 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/e2e-binary.sh"
 # shellcheck source=../lib/e2e-devices.sh
 source "$ROOT/scripts/lib/e2e-devices.sh"
-# a simulator no other script uses, so planting a broken store takes
-# nothing from anyone
-DEVICE="${SMIX_PB_IOS:-4C36509F-4512-48E5-9398-4C6BFE1F84A5}"
 FIXTURE="$ROOT/test-fixtures/posterboard-broken-store/PRBPosterExtensionDataStore"
 REPORTS="$HOME/Library/Logs/DiagnosticReports"
 QUIET_FOR=60
 WORK="$(mktemp -d)"
+SMIX_MACHINE_DIR="$(mktemp -d)"
+export SMIX_MACHINE_DIR
 
 log()  { printf '[v20.0-pb] %s\n' "$*" >&2; }
 fail() { printf '[v20.0-pb] FAIL: %s\n' "$*" >&2; exit 1; }
@@ -37,15 +39,25 @@ cannot_judge() { printf '[v20.0-pb] cannot judge: %s\n' "$*" >&2; exit 2; }
 
 UDID="" WE_BOOTED=0
 cleanup() {
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
-  rm -rf "$WORK"
+  if [ "$WE_BOOTED" = 1 ]; then
+    "$SMIX" sim shutdown "$UDID" >"$WORK/shutdown.log" 2>&1 \
+      || { log "$UDID was not shut down:"; tail -3 "$WORK/shutdown.log" >&2; }
+  fi
+  if [ -n "$UDID" ]; then
+    "$SMIX" sim delete "$UDID" >"$WORK/delete.log" 2>&1 \
+      || { log "$UDID was not deleted:"; tail -3 "$WORK/delete.log" >&2; }
+  fi
+  rm -rf "${WORK:?}" "${SMIX_MACHINE_DIR:?}"
 }
 trap cleanup EXIT
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
 [ -d "$FIXTURE" ] || fail "no fixture at $FIXTURE"
-UDID="$("$SMIX" sim resolve "$DEVICE" 2>/dev/null | tr -d '[:space:]')" || true
-[ -n "$UDID" ] || cannot_judge "no simulator resolves '$DEVICE'"
+"$SMIX" sim create --ios --device "iPhone 16" --name "smix-e2e-pb-$$" \
+  >"$WORK/create.log" 2>"$WORK/create.err" \
+  || fail "could not make a simulator to run on: $(tail -3 "$WORK/create.err")"
+UDID="$(tail -1 "$WORK/create.log")"
+[ -n "$UDID" ] || fail "sim create printed no UDID"
 state="$(simulator_state "$UDID")"
 [ "$state" = Shutdown ] || cannot_judge "$UDID is $state; the store can only be planted on one that is off"
 SUPPORT="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data/Library/Application Support"
@@ -76,7 +88,7 @@ crashes_since() {
 }
 
 log "1. plant the broken store"
-rm -rf "$SUPPORT/PRBPosterExtensionDataStore" "$SUPPORT/com.apple.PosterKit"
+mkdir -p "$SUPPORT"
 cp -R "$FIXTURE" "$SUPPORT/"
 planted="$(count_configs)" broken="$(count_without_id)"
 [ "$planted" -gt 0 ] && [ "$broken" -eq "$planted" ] \

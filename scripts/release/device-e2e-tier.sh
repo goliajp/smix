@@ -48,17 +48,17 @@ e2e_state() {
 # The verdict over a run: how many drove, skipped, failed.
 #
 # Separated from the running so it can be checked without a simulator.
-# Reads lines on stdin, one script per line: `<name> <drove|skip|fail>`.
+# Reads lines on stdin, one script per line: `<name> <drove|skip|fail> <rc>`.
 e2e_verdict() {
   local drove=0 skipped=0 failed=0
   local -a skips=() fails=()
-  local name state
-  while read -r name state; do
+  local name state rc
+  while read -r name state rc; do
     [ -z "$name" ] && continue
     case "$state" in
       drove) drove=$((drove + 1)) ;;
       skip)  skipped=$((skipped + 1)); skips+=("$name") ;;
-      fail)  failed=$((failed + 1)); fails+=("$name") ;;
+      fail)  failed=$((failed + 1)); fails+=("$name (exit ${rc:-?}, log $(e2e_log "$name"))") ;;
     esac
   done
 
@@ -86,6 +86,11 @@ e2e_verdict() {
   return 0
 }
 
+# Where one script's output is kept.
+e2e_log() {
+  echo "${E2E_LOG_DIR:-/tmp}/device-e2e-$1.log"
+}
+
 # e2e_count_check <listed> <results> — every script placed in a lane
 # reported back. Lanes run in the background, and one that died would
 # otherwise leave its scripts out of the verdict as if they had never
@@ -104,88 +109,34 @@ e2e_count_check() {
 # shellcheck source=../lib/android-runner-log.sh
 . "$ROOT/scripts/lib/android-runner-log.sh"
 
-if [ "${1:-}" = "--selftest" ]; then
-  fails=0
-  check() { # label expected-exit expected-substring input
-    local label="$1" want_rc="$2" want_sub="$3" input="$4"
-    local out rc
-    out="$(printf '%s\n' "$input" | e2e_verdict)" && rc=0 || rc=$?
-    if [ "$rc" -ne "$want_rc" ]; then
-      echo "device-e2e-tier selftest: $label — exit $rc, wanted $want_rc" >&2
-      fails=$((fails + 1))
-    fi
-    case "$out" in
-      *"$want_sub"*) ;;
-      *) echo "device-e2e-tier selftest: $label — output lacks '$want_sub': $out" >&2
-         fails=$((fails + 1)) ;;
-    esac
-  }
-
-  check "everything drove" 0 "DROVE 3/3" "$(printf 'a drove\nb drove\nc drove')"
-  check "some skipped, rest drove" 0 "DROVE 2/3" "$(printf 'a drove\nb skip\nc drove')"
-  # The one this exists for.
-  check "everything skipped" 1 "NOTHING DRIVEN" "$(printf 'a skip\nb skip\nc skip')"
-  check "a failure is not hidden by skips" 1 "FAIL b" "$(printf 'a skip\nb fail\nc skip')"
-  check "a skipped script is named" 0 "skip b" "$(printf 'a drove\nb skip')"
-  check "nothing at all" 1 "NOTHING DRIVEN" ""
-  count_check() { # label expected-exit listed results
-    local out rc
-    out="$(e2e_count_check "$3" "$4")" && rc=0 || rc=$?
-    if [ "$rc" -ne "$2" ]; then
-      echo "device-e2e-tier selftest: $1 — exit $rc, wanted $2: $out" >&2
-      fails=$((fails + 1))
-    fi
-  }
-  count_check "every placed script reported" 0 3 "$(printf 'a drove\nb drove\nc skip')"
-  # A lane that died in the background left its scripts out entirely.
-  count_check "a lane that died took scripts with it" 1 3 "$(printf 'a drove\nb drove')"
-
-  # The classification itself, which is where the reading used to be
-  # wrong. Each of these was a real misreading: a passing script whose
-  # log mentions SKIP counted as skipped, and a script that could not
-  # judge had no way to say so.
-  state_check() { # label rc expected
-    local got
-    got="$(e2e_state "$2")"
-    if [ "$got" != "$3" ]; then
-      echo "device-e2e-tier selftest: $1 — exit $2 read as $got, wanted $3" >&2
-      fails=$((fails + 1))
-    fi
-  }
-  state_check "a script that drove and passed" 0 drove
-  state_check "a script that could not judge" 2 skip
-  state_check "a script that failed" 1 fail
-  state_check "a script killed by a signal" 143 fail
-
-  # Whether the Android device can show an app at all. Each input is what
-  # the device reported on 2026-09-26 or the healthy baseline.
-  screen_check() { # label expected-substring(empty = healthy) wake keyguard systemui anr
-    local got
-    got="$(e2e_android_screen_problem "$3" "$4" "$5" "$6")"
-    if [ -z "$2" ] && [ -n "$got" ]; then
-      echo "device-e2e-tier selftest: $1 — a healthy screen was called '$got'" >&2
-      fails=$((fails + 1))
-    elif [ -n "$2" ]; then
-      case "$got" in
-        *"$2"*) ;;
-        *) echo "device-e2e-tier selftest: $1 — said '$got', wanted '$2'" >&2
-           fails=$((fails + 1)) ;;
-      esac
-    fi
-  }
-  screen_check "a healthy device" "" Awake false 734 ""
-  screen_check "system UI gone" "system UI is not running" Awake true "" ""
-  screen_check "a not-responding dialog" "com.android.systemui isn't responding" Awake false 734 com.android.systemui
-  screen_check "display off" "display is off" Asleep false 734 ""
-  screen_check "lock screen" "lock screen is showing" Awake true 734 ""
-  screen_check "nothing could be read" "could not read" "" "" "" ""
-
-  if [ "$fails" -ne 0 ]; then
-    echo "device-e2e-tier selftest: FAIL ($fails)" >&2
-    exit 1
+# run_one <script> [<android-serial>] — run one script, log it, print
+# `<name> <state> <rc>`. A failure says its exit code, its last line and
+# its log on stderr. With a serial, a script that failed also keeps what
+# the Android runner logged while it ran, beside its own log.
+run_one() {
+  local e2e="$1" serial="${2:-}" name out rc state log since="" n
+  name="$(basename "$e2e" .sh)"
+  log="$(e2e_log "$name")"
+  echo "device-e2e-tier: [$name] running..." >&2
+  [ -n "$serial" ] && since="$(android_device_now "$serial" || true)"
+  out="$(bash "$e2e" 2>&1)" && rc=0 || rc=$?
+  printf '%s\n' "$out" > "$log"
+  state="$(e2e_state "$rc")"
+  if [ "$state" = fail ]; then
+    echo "device-e2e-tier: [$name] FAIL exit $rc — $(printf '%s\n' "$out" | awk 'NF { l = $0 } END { print l }') (log $log)" >&2
+  else
+    echo "device-e2e-tier: [$name] $state" >&2
   fi
-  echo "device-e2e-tier selftest: 18 cases pass — a count, every placed script reported, the verdict, what each exit code means, and whether a screen can show an app"
-  exit 0
+  if [ "$state" = fail ] && [ -n "$serial" ]; then
+    n="$(collect_android_runner_log "$serial" "$since" "${log%.log}-runner.log" || true)"
+    echo "device-e2e-tier: [$name] the Android runner's log ($n route line(s)): ${log%.log}-runner.log" >&2
+  fi
+  echo "$name $state $rc"
+}
+
+if [ "${1:-}" = "--selftest" ]; then
+  # shellcheck source=device-e2e-tier.selftest.sh
+  . "$ROOT/scripts/release/device-e2e-tier.selftest.sh"
 fi
 
 : "${SMIX_E2E_UDID:?set SMIX_E2E_UDID to the simulator the scripts should drive}"
@@ -225,26 +176,6 @@ android_serial() {
   return 0
 }
 
-# run_one <script> [<android-serial>] — run one script, log it, print
-# `<name> <state>`. With a serial, a script that failed also keeps what the
-# Android runner logged while it ran, beside its own log.
-run_one() {
-  local e2e="$1" serial="${2:-}" name out rc state log since="" n
-  name="$(basename "$e2e" .sh)"
-  log="/tmp/device-e2e-$name.log"
-  echo "device-e2e-tier: [$name] running..." >&2
-  [ -n "$serial" ] && since="$(android_device_now "$serial" || true)"
-  out="$(bash "$e2e" 2>&1)" && rc=0 || rc=$?
-  printf '%s\n' "$out" > "$log"
-  state="$(e2e_state "$rc")"
-  echo "device-e2e-tier: [$name] $state" >&2
-  if [ "$state" = fail ] && [ -n "$serial" ]; then
-    n="$(collect_android_runner_log "$serial" "$since" "${log%.log}-runner.log" || true)"
-    echo "device-e2e-tier: [$name] the Android runner's log ($n route line(s)): ${log%.log}-runner.log" >&2
-  fi
-  echo "$name $state"
-}
-
 # run_lane <lane> <list-file> — run a lane's scripts in turn, printing one
 # `<name> <state>` per script. A lane that touches the Android device stops
 # at the first failure that turns out to be the device no longer able to
@@ -259,10 +190,11 @@ run_lane() {
     fi
     line="$(run_one "$e2e" "$serial" </dev/null)"
     echo "$line"
-    if { [ "$lane" = android ] || [ "$lane" = serial ]; } && [ "${line##* }" = fail ]; then
+    set -- $line
+    if { [ "$lane" = android ] || [ "$lane" = serial ]; } && [ "$2" = fail ]; then
       problem="$(android_problem)"
       if [ -n "$problem" ]; then
-        echo "STOPPED ${line% *} $problem"
+        echo "STOPPED $1 $problem"
         return 1
       fi
     fi

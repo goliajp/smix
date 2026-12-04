@@ -57,6 +57,30 @@ DRIVEN_ELSEWHERE: dict[str, str] = {}
 
 MIN_SELFTESTS = 10
 
+# Gates and self-tests that must run in CI itself: preflight and the ship
+# alone do not count, because neither runs on every push. Each name has
+# to appear in a step's `run:` in ci.yml; the dependency audit is an
+# action, so it has to appear in a `uses:`.
+CI_REQUIRED = {
+    "three-readers-agree.test.py": "run",
+    "plugin-structure.test.py": "run",
+    "plugin-capability-parity.test.py": "run",
+    "discard-ledger.py": "run",
+    "discard-ledger.py --self-test": "run",
+    "sizes-only-shrink.py": "run",
+    "sizes-only-shrink.test.py": "run",
+    "wiremock-only-shrinks.py": "run",
+    "wiremock-only-shrinks.test.py": "run",
+    "hygiene-scan.test.py": "run",
+    "the-schedule-says-what-it-runs.py": "run",
+    "the-schedule-says-what-it-runs.test.py": "run",
+    "fact-scan.test.py": "run",
+    "teardown-restores-scan.test.py": "run",
+    "perf-gate-release.sh --selftest": "run",
+    "perf-baseline-on-temp-devices.sh --selftest": "run",
+    "cargo-deny-action": "uses",
+}
+
 # Shell scripts carrying their own self-test as a flag, rather than as a
 # `*.test.py` beside them. Same claim, same expiry, different spelling.
 SELFTEST_FLAG = re.compile(r'(?:=\s*"--selftest"|^\s*--selftest\))', re.M)
@@ -83,6 +107,24 @@ def callers_text(root: str) -> str:
         if name.endswith(".sh"):
             out.append(open(os.path.join(dev, name), encoding="utf-8").read())
     return "\n".join(out)
+
+
+def ci_steps(root: str) -> dict[str, str]:
+    """The text of every `run:` and every `uses:` in ci.yml, by kind."""
+    path = os.path.join(root, ".github", "workflows", "ci.yml")
+    lines = open(path, encoding="utf-8").read().splitlines() if os.path.isfile(path) else []
+    found = {"run": [], "uses": []}
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)(?:- )?(run|uses):\s*(.*)$", line)
+        if not m:
+            continue
+        found[m.group(2)].append(m.group(3))
+        if m.group(2) == "run" and m.group(3).strip() in ("|", ">", "|-", ">-"):
+            for nxt in lines[i + 1:]:
+                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= len(m.group(1)):
+                    break
+                found["run"].append(nxt)
+    return {k: "\n".join(v) for k, v in found.items()}
 
 
 def main() -> int:
@@ -133,6 +175,14 @@ def main() -> int:
             f"{MIN_FLAG_SELFTESTS} this repository has — this half has stopped "
             f"finding its subject, which reads exactly like finding it clean."
         )
+
+    steps = ci_steps(ROOT)
+    for name, kind in CI_REQUIRED.items():
+        if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w.-])", steps[kind]):
+            problems.append(
+                f"{name} must run in CI: ci.yml has no `{kind}:` that calls it. "
+                f"preflight and the ship do not run on every push."
+            )
 
     # The exemptions, checked against reality. An entry for a file that
     # is gone excuses nothing and hides that it excuses nothing.

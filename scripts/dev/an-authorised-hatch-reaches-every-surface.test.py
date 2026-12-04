@@ -114,6 +114,18 @@ CASES = [
 ]
 
 
+# A hatch moved to another file of its surface's crate is still on the
+# surface; gone from the whole directory, it is not.
+# (name, file, before, after, new file or None, must_refuse, must_say)
+MOVES = [
+    ("the CLI's swipe flag moves to another file of the crate",
+     "crates/smix-cli/src/main.rs", '#[arg(long = "from")]', "",
+     "crates/smix-cli/src/swipe_args.rs", False, None),
+    ("the CLI's swipe flag is gone from the whole directory",
+     "crates/smix-cli/src/main.rs", '#[arg(long = "from")]', "", None, True, "CLI:"),
+]
+
+
 def write_tree(root, files):
     for rel, body in files.items():
         path = os.path.join(root, rel)
@@ -149,13 +161,30 @@ def main() -> int:
         else:
             print(f"  {name} → {'refused' if result.returncode else 'allowed'}")
 
+    for name, rel, before, after, home, must_refuse, must_say in MOVES:
+        files = dict(COMPLETE)
+        files[rel] = files[rel].replace(before, after, 1)
+        if home:
+            files[home] = f"pub struct SwipeArgs {{\n    {before}\n    from: Option<String>,\n}}\n"
+        with tempfile.TemporaryDirectory() as root:
+            write_tree(root, files)
+            result = subprocess.run(
+                [sys.executable, GATE, "--root", root], capture_output=True, text=True
+            )
+        if bool(result.returncode) != must_refuse or (must_say and must_say not in result.stdout):
+            failures.append(f"{name}: exit {result.returncode}, wanted "
+                            f"{'a refusal naming ' + repr(must_say) if must_refuse else 'a pass'}"
+                            f"\n{result.stdout}")
+        else:
+            print(f"  {name} → {'refused' if result.returncode else 'allowed'}")
+
     if failures:
         print("an-authorised-hatch-reaches-every-surface.test: FAILED")
         for f in failures:
             print(f"  - {f}")
         return 1
 
-    print(f"an-authorised-hatch-reaches-every-surface.test: {len(CASES)} cases pass")
+    print(f"an-authorised-hatch-reaches-every-surface.test: {len(CASES) + len(MOVES)} cases pass")
     return 0
 
 

@@ -86,16 +86,13 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _shell_lines import code_lines  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-# 122 shell scripts under scripts/ on 2026-09-25 (the library excepted). A
-# walk that finds a handful is looking at the wrong directory.
-MIN_SCRIPTS = 100
 
 LIBRARY = os.path.join("scripts", "lib", "e2e-devices.sh")
 
@@ -152,8 +149,6 @@ LISTING_NOT_A_STATE = {
         "looks for any busy simulator to stand in as an occupied one",
     ("scripts/dev/v2.3-c15-addressability-e2e.sh", 'SIM_UDID="$(xcrun simctl list devices'):
         "chooses an available simulator nobody registered",
-    ("scripts/dev/v2.14-c1-fill-replaces-e2e.sh", 'UDID="$(xcrun simctl list devices'):
-        "chooses an available sim-smix-* simulator when none is named",
     ("scripts/dev/v6.1-c5-two-devices-one-is-not-yours-e2e.sh", 'THEIRS_IOS="$(xcrun simctl list devices'):
         "chooses a shut-down sim-smix-* to stand in for somebody else's",
     ("scripts/release/corpus-gate.sh", 'SIM_RUNTIME="$(xcrun simctl list devices'):
@@ -310,22 +305,23 @@ def scan(text: str, rel: str, seen: dict[str, int]) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=REPO)
-    ap.add_argument("--min-scripts", type=int, default=MIN_SCRIPTS)
     args = ap.parse_args()
     root = os.path.abspath(args.root)
-    scripts = []
-    for d, _, files in os.walk(os.path.join(root, "scripts")):
-        for f in files:
-            p = os.path.join(d, f)
-            if f.endswith(".sh") and os.path.relpath(p, root) != LIBRARY:
-                scripts.append(p)
+    scripts = [os.path.join(d, f) for d, _, files in os.walk(os.path.join(root, "scripts"))
+               for f in files if f.endswith(".sh")
+               and os.path.relpath(os.path.join(d, f), root) != LIBRARY]
     name = "an-e2e-leaves-the-phones-alone"
-    if len(scripts) < args.min_scripts:
-        print(f"{name}: FAIL")
-        print(
-            f"  - {len(scripts)} shell scripts under scripts/, fewer than "
-            f"{args.min_scripts} — a scan that lost its subject reads like a clean one"
-        )
+    # the second reader: git's list of the same scripts must be the walk's
+    listed = subprocess.run(["git", "ls-files", "scripts/*.sh"], cwd=root,
+                            capture_output=True, text=True)
+    walked = {os.path.relpath(p, root) for p in scripts}
+    tracked = set(listed.stdout.split()) - {LIBRARY}
+    gaps = ([f"git cannot list the tracked scripts: {listed.stderr.strip()}"] * bool(listed.returncode)
+            + ["no shell script under scripts/ — this is reading air, not a pass"] * (not walked)
+            + [f"{r} is tracked and the walk did not read it" for r in sorted(tracked - walked)]
+            + [f"{r} is read and git does not track it" for r in sorted(walked - tracked)])
+    if gaps:
+        print(f"{name}: FAIL\n" + "\n".join(f"  - {g}" for g in gaps))
         return 1
     seen = {
         "ledger-yield": 0,

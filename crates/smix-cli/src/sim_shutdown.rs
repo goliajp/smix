@@ -50,8 +50,35 @@ pub(crate) async fn shutdown(
         }
     }
     forget_the_boot(&udid);
+    end_the_keeper(&udid);
     println!("shutdown: {udid}");
     Ok(())
+}
+
+/// End the watch `SMIX_DEVICE_HOLD` started for `id`, now that the device
+/// is off; say so when it could not be ended.
+pub(crate) fn end_the_keeper(id: &str) {
+    let Some(machine) = smix_lease::store::machine_root() else {
+        return;
+    };
+    if let Some(warning) = after_shutdown(id, smix_lease::holder::keeper::stop_keeper(&machine, id))
+    {
+        eprintln!("{warning}");
+    }
+}
+
+/// The line, if any, a shutdown that succeeded owes about the device's
+/// watch.
+fn after_shutdown(
+    id: &str,
+    stopped: Result<smix_lease::holder::keeper::KeeperStop, String>,
+) -> Option<String> {
+    stopped.err().map(|why| {
+        format!(
+            "warning: {id} is shut down, and the watch SMIX_DEVICE_HOLD started for it \
+             was not ended: {why}"
+        )
+    })
 }
 
 /// Is the device on? `None` when neither tool would say.
@@ -82,5 +109,29 @@ fn forget_the_boot(udid: &str) {
         )
     {
         eprintln!("warning: boot row not cleared from the device ledger: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_lease::holder::keeper::KeeperStop;
+
+    #[test]
+    fn a_watch_that_could_not_be_ended_is_said() {
+        let w = after_shutdown("dev-1", Err("could not read process 7".into()))
+            .expect("a watch left running is worth a line");
+        assert!(
+            w.contains("dev-1") && w.contains("could not read process 7"),
+            "{w}"
+        );
+        assert!(w.contains("is shut down"), "{w}");
+    }
+
+    #[test]
+    fn an_ended_stale_or_absent_watch_is_silent() {
+        for s in [KeeperStop::Stopped, KeeperStop::Stale, KeeperStop::NoKeeper] {
+            assert_eq!(after_shutdown("dev-1", Ok(s)), None, "{s:?}");
+        }
     }
 }

@@ -37,14 +37,19 @@ e2e_yield_if_held "$UDID"
 """
 
 
-def run(files: dict[str, str]) -> tuple[int, str]:
+def run(files: dict[str, str], untracked: dict[str, str] | None = None) -> tuple[int, str]:
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, "scripts", "dev"))
         for name, body in files.items():
             with open(os.path.join(root, "scripts", "dev", name), "w") as fh:
                 fh.write(body)
+        subprocess.run(["git", "init", "-q", root], check=True)
+        subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+        for name, body in (untracked or {}).items():
+            with open(os.path.join(root, "scripts", "dev", name), "w") as fh:
+                fh.write(body)
         p = subprocess.run(
-            [sys.executable, GATE, "--root", root, "--min-scripts", "1"],
+            [sys.executable, GATE, "--root", root],
             capture_output=True,
             text=True,
         )
@@ -299,21 +304,20 @@ def main() -> int:
         if rc != want_rc or want not in out:
             fails += 1
             print(f"FAIL {label}: exit {rc} (wanted {want_rc}), output lacks {want!r}:\n{out}")
-    # And the floor: a tree with fewer scripts than asked for is red.
-    with tempfile.TemporaryDirectory() as root:
-        os.makedirs(os.path.join(root, "scripts"))
-        p = subprocess.run(
-            [sys.executable, GATE, "--root", root, "--min-scripts", "5"],
-            capture_output=True,
-            text=True,
-        )
-        if p.returncode != 1 or "fewer than 5" not in p.stdout:
-            fails += 1
-            print(f"FAIL an emptied scripts/ reads as clean: exit {p.returncode}\n{p.stdout}")
+    # And the subject: an emptied scripts/ is air, and a script git does
+    # not know is one the two readings disagree about.
+    rc, out = run({})
+    if rc != 1 or "reading air" not in out:
+        fails += 1
+        print(f"FAIL an emptied scripts/ reads as clean: exit {rc}\n{out}")
+    rc, out = run({"base.sh": BASELINE}, {"x-e2e.sh": BASELINE})
+    if rc != 1 or "scripts/dev/x-e2e.sh is read and git does not track it" not in out:
+        fails += 1
+        print(f"FAIL a script git does not track passes: exit {rc}\n{out}")
     if fails:
         print(f"an-e2e-leaves-the-phones-alone.test: FAIL ({fails})")
         return 1
-    print(f"an-e2e-leaves-the-phones-alone.test: {len(CASES) + 1} cases pass")
+    print(f"an-e2e-leaves-the-phones-alone.test: {len(CASES) + 2} cases pass")
     return 0
 
 

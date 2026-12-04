@@ -34,7 +34,7 @@ ANDROID = re.compile(
 )
 IOS = re.compile(
     r"SMIX_E2E_UDID|E2E_IOS|xcrun simctl|pick-dev-sim|--platform ios"
-    r"|xcodebuild|SMIX_E2E_IOS|_IOS\b"
+    r"|xcodebuild|SMIX_E2E_IOS|_IOS\b|sim create --ios"
     # a simulator named by its UDID: the tier's own was written into one
     # script as a default, and that script shared the iOS lane's simulator
     # from the Android lane
@@ -92,6 +92,7 @@ def selftest() -> int:
         ("an iOS alias variable", 'adb -s e shell true\nA="${SMIX_C5_IOS:-x}"', "serial"),
         ("waits on the machine ledger's notice", 'adb -s e shell true\n"$SMIX" lease list', "serial"),
         ("boots a second smix simulator", 'SECOND_SIM="${X_DUO:-sim-smix-duo}"', "serial"),
+        ("makes its own simulator", '"$SMIX" sim create --ios --device "iPhone 16" --name x', "ios"),
     ]
     fails = 0
     for label, src, want in cases:

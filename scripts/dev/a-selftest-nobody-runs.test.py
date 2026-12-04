@@ -142,6 +142,29 @@ def main() -> int:
     else:
         print("  ok   shell self-tests all vanish")
 
+    # A gate CI must run, still called by preflight and gone from ci.yml:
+    # preflight is a habit, and a habit is not the branch.
+    d3 = tree()
+    ci = os.path.join(d3, ".github", "workflows", "ci.yml")
+    s = open(ci, encoding="utf-8").read()
+    open(ci, "w", encoding="utf-8").write(s.replace("plugin-structure.test.py", "REMOVED"))
+    ok &= case(
+        "a CI-required self-test left only in preflight",
+        d3,
+        "plugin-structure.test.py must run in CI",
+    )
+    d4 = tree()
+    ci = os.path.join(d4, ".github", "workflows", "ci.yml")
+    s = open(ci, encoding="utf-8").read()
+    open(ci, "w", encoding="utf-8").write(s.replace("cargo-deny-action", "REMOVED"))
+    ok &= case("the dependency audit gone from ci.yml", d4, "cargo-deny-action must run in CI")
+    p4 = subprocess.run([sys.executable, GATE, tree()], capture_output=True, text=True)
+    if p4.returncode != 0 or "must run in CI" in p4.stdout:
+        print(f"  FAIL every CI-required item in a run: step\n{p4.stdout}")
+        ok = False
+    else:
+        print("  ok   every CI-required item in a run: step")
+
     p = subprocess.run([sys.executable, GATE, ROOT], capture_output=True, text=True)
     if p.returncode != 0:
         print(f"  FAIL the real tree: red on a tree that is correct\n{p.stdout}")

@@ -1,6 +1,7 @@
 mod dump;
 mod import;
 mod no_json_state;
+mod open_existing;
 mod roundtrip;
 mod schema;
 mod singleton;

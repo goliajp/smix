@@ -55,6 +55,9 @@ KNOWS_PRIOR_STATE = re.compile(
 # regex does not read — would leave the count quietly one lower and the
 # verdict still clean. The set found must equal this one, both ways.
 SHUTS_DOWN_SCRIPTS = {
+    "v2.14-c1-fill-replaces-e2e.sh",
+    "v27.0-c4-sim-create-delete-e2e.sh",
+    "v27.0-c4-the-watcher-leaves-with-the-device-e2e.sh",
     "v27.0-c1-a-an-unreadable-holder-stops-the-teardown-e2e.sh",
     "v27.0-c1-b-a-held-device-is-not-locked-e2e.sh",
     "v27.0-c2-a-android-down-says-what-it-closed-e2e.sh",
@@ -267,6 +270,15 @@ for extra in sorted(found - SHUTS_DOWN_SCRIPTS):
         f"{extra} shuts a device down and is not on the list. Add it, or say in "
         f"NOT_A_SHUTDOWN why what it writes is not a teardown."
     )
+
+# An exemption is checked against the script it names: one that is gone
+# excuses nothing, and one that does shut a device down hides a teardown.
+for name in sorted(NOT_A_SHUTDOWN):
+    if not os.path.isfile(os.path.join(DEV, name)):
+        problems.append(f"{name} names a script that is not there; drop it from NOT_A_SHUTDOWN.")
+    elif name in found:
+        problems.append(f"{name} no longer needs the exemption: it shuts a device down and "
+                        f"is judged as a teardown. Drop it from NOT_A_SHUTDOWN.")
 
 # A scan that reads no scripts agrees with any suite at all.
 if checked == 0:

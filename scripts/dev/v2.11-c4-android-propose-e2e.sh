@@ -12,7 +12,7 @@ set -euo pipefail
 # somebody else's emulator may be sitting on.
 SERIAL="${1:-}"
 if [ -z "$SERIAL" ]; then
-  SERIAL="$(bash "$(cd "$(dirname "$0")/../.." && pwd)/scripts/dev/pick-dev-emulator.sh")" || exit 1
+  SERIAL="$(bash "$(cd "$(dirname "$0")/../.." && pwd)/scripts/dev/pick-dev-emulator.sh")" || exit $?
 fi
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 
