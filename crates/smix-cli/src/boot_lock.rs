@@ -15,6 +15,7 @@
 //!
 //! With neither set, a boot is what it always was.
 
+use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode, Stdio};
 
 /// Set in the boot that runs under the lock, so it does not take it again;
@@ -87,15 +88,27 @@ pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), St
     let smix = me.display().to_string();
     // `$1` is this smix, `$2` the device's UDID or serial
     let watch = "while \"$1\" sim list 2>/dev/null | awk -v id=\"$2\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'; do sleep 30; done";
-    Command::new(&hold[0])
+    // a group of its own: the hold command may not pass a TERM on to the
+    // loop, so the shutdown ends the group
+    let child = Command::new(&hold[0])
         .args(&hold[1..])
         .arg(format!("{mark} ({id})"))
         .args(["sh", "-c", watch, "keeper", &smix, &id])
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("SMIX_DEVICE_HOLD ({}): {e}", hold[0]))?;
+    if let Some(machine) = smix_lease::store::machine_root()
+        && let Err(e) = smix_lease::holder::keeper::record_keeper(&machine, &id, child.id())
+    {
+        eprintln!(
+            "warning: the watch keeping {device} declared runs as process group {} and \
+             was not recorded ({e}); shutting the device down will not end it",
+            child.id()
+        );
+    }
     Ok(())
 }
 

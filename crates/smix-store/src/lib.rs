@@ -217,6 +217,25 @@ fn kevy_config(dir: &Path) -> Config {
         .with_metric_sink(|_: KevyMetric| {})
 }
 
+/// `root` made if need be, and its lock file opened (not yet locked).
+fn lock_file(root: &Path) -> Result<std::fs::File, StoreError> {
+    std::fs::create_dir_all(root).map_err(|source| StoreError::Open {
+        path: root.to_path_buf(),
+        source,
+    })?;
+    let lock_path = root.join("store.lock");
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|source| StoreError::Open {
+            path: lock_path,
+            source,
+        })
+}
+
 impl Store {
     /// Open (or create) the store under `root`.
     ///
@@ -225,31 +244,16 @@ impl Store {
     /// The store lives in `root/kv`.
     pub fn open(root: &Path) -> Result<Self, StoreError> {
         let _span = smix_timing::span_with(|| format!("store open {}", root.display()));
-        std::fs::create_dir_all(root).map_err(|source| StoreError::Open {
-            path: root.to_path_buf(),
-            source,
-        })?;
-        let lock_path = root.join("store.lock");
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&lock_path)
-            .map_err(|source| StoreError::Open {
-                path: lock_path.clone(),
-                source,
-            })?;
+        let lock = lock_file(root)?;
         // Blocking, not try_lock: a second smix waits its turn rather
         // than failing, which is what a user expects from two commands
         // in two terminals. `File::lock` is std's own since 1.89 — an
         // added crate for this would have been a dependency for
         // something the standard library already does.
         lock.lock().map_err(|source| StoreError::Open {
-            path: lock_path,
+            path: root.join("store.lock"),
             source,
         })?;
-
         let dir = root.join("kv");
         let inner = open_engine(&dir)?;
         compact_if_overgrown(&inner, &dir);
@@ -272,21 +276,7 @@ impl Store {
     /// what they already do when a best-effort write fails — carry on,
     /// and let the next attempt persist.
     pub fn try_open(root: &Path) -> Result<Option<Self>, StoreError> {
-        std::fs::create_dir_all(root).map_err(|source| StoreError::Open {
-            path: root.to_path_buf(),
-            source,
-        })?;
-        let lock_path = root.join("store.lock");
-        let lock = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&lock_path)
-            .map_err(|source| StoreError::Open {
-                path: lock_path.clone(),
-                source,
-            })?;
+        let lock = lock_file(root)?;
         if lock.try_lock().is_err() {
             return Ok(None);
         }
@@ -297,6 +287,16 @@ impl Store {
             root: root.to_path_buf(),
             _lock: lock,
         }))
+    }
+
+    /// [`Self::open`], only if a store is already under `root`; `Ok(None)`
+    /// and nothing created when there is none. For a reader, which must not
+    /// leave a store behind where it looked.
+    pub fn open_existing(root: &Path) -> Result<Option<Self>, StoreError> {
+        if !root.join("kv").is_dir() {
+            return Ok(None);
+        }
+        Self::open(root).map(Some)
     }
 
     /// Where this store persists. Useful in errors and diagnostics.

@@ -359,31 +359,30 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
                 }
                 Teardown::Proceed => {}
             }
-            {
-                if is_emulator {
-                    adb.stop_emulator(&sim.udid)
-                        .await
-                        .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
-                } else {
-                    simctl
-                        .shutdown(&sim.udid)
-                        .await
-                        .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
-                }
-                // Once it is off, nobody owes it a shutdown. Leaving the
-                // boot row behind would have the next teardown shut down
-                // a device this workspace never turned on — and would
-                // keep a ledger file alive with nothing left in it worth
-                // acting on.
-                if let Err(e) = smix_lease::store::drop_resource_kind(
-                    &leases,
-                    &sim.udid,
-                    &smix_lease::Resource::Booted { by_us: true },
-                ) {
-                    eprintln!("  {}: boot row not cleared: {e}", sim.udid);
-                }
-                println!("  shutdown {alias} ({})", sim.udid);
+            if is_emulator {
+                adb.stop_emulator(&sim.udid)
+                    .await
+                    .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
+            } else {
+                simctl
+                    .shutdown(&sim.udid)
+                    .await
+                    .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
             }
+            // Once it is off, nobody owes it a shutdown. Leaving the
+            // boot row behind would have the next teardown shut down
+            // a device this workspace never turned on — and would
+            // keep a ledger file alive with nothing left in it worth
+            // acting on.
+            if let Err(e) = smix_lease::store::drop_resource_kind(
+                &leases,
+                &sim.udid,
+                &smix_lease::Resource::Booted { by_us: true },
+            ) {
+                eprintln!("  {}: boot row not cleared: {e}", sim.udid);
+            }
+            crate::sim_shutdown::end_the_keeper(&sim.udid);
+            println!("  shutdown {alias} ({})", sim.udid);
         }
     } else {
         println!(

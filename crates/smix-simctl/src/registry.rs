@@ -11,6 +11,8 @@
 //! happens to be booted on the machine.
 
 mod load_or_say;
+#[cfg(test)]
+mod read_only_tests;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -599,6 +601,24 @@ fn smix_dir(path: &Path) -> PathBuf {
     }
 }
 
+/// A store failure at `path`, as the registry reports it.
+fn io_at<E: std::fmt::Display>(path: &Path) -> impl Fn(E) -> RegistryError + '_ {
+    move |e| RegistryError::Io {
+        path: path.display().to_string(),
+        source: std::io::Error::other(e.to_string()),
+    }
+}
+
+/// The store under `path` for a read: `None`, and nothing created, when
+/// there is neither a store nor a legacy file to fold in.
+fn read_store(path: &Path) -> Result<Option<smix_store::Store>, RegistryError> {
+    let dir = smix_dir(path);
+    if dir.join("sims.json").is_file() {
+        return open_store(path).map(Some);
+    }
+    smix_store::Store::open_existing(&dir).map_err(io_at(&dir))
+}
+
 /// Open the store under `path` and fold in any legacy `sims.json`
 /// sitting beside it.
 ///
@@ -610,10 +630,7 @@ fn open_store(path: &Path) -> Result<smix_store::Store, RegistryError> {
         path: dir.display().to_string(),
         source,
     })?;
-    let store = smix_store::Store::open(&dir).map_err(|e| RegistryError::Io {
-        path: dir.display().to_string(),
-        source: std::io::Error::other(e.to_string()),
-    })?;
+    let store = smix_store::Store::open(&dir).map_err(io_at(&dir))?;
     let legacy = dir.join("sims.json");
     smix_store::import_legacy_records(&store.sims(), &legacy, "sims").map_err(|e| {
         RegistryError::Malformed {
@@ -645,17 +662,8 @@ impl SimRegistry {
                 detail: e.to_string(),
             })?
             .is_some();
-        store
-            .sims()
-            .put_json(alias, &sim)
-            .map_err(|e| RegistryError::Io {
-                path: path.display().to_string(),
-                source: std::io::Error::other(e.to_string()),
-            })?;
-        store.sync().map_err(|e| RegistryError::Io {
-            path: path.display().to_string(),
-            source: std::io::Error::other(e.to_string()),
-        })?;
+        store.sims().put_json(alias, &sim).map_err(io_at(path))?;
+        store.sync().map_err(io_at(path))?;
         Ok(if existed {
             RegisterOutcome::Updated
         } else {
@@ -682,14 +690,8 @@ impl SimRegistry {
         store
             .project_devices()
             .put(project_key, alias.as_bytes())
-            .map_err(|e| RegistryError::Io {
-                path: path.display().to_string(),
-                source: std::io::Error::other(e.to_string()),
-            })?;
-        store.sync().map_err(|e| RegistryError::Io {
-            path: path.display().to_string(),
-            source: std::io::Error::other(e.to_string()),
-        })
+            .map_err(io_at(path))?;
+        store.sync().map_err(io_at(path))
     }
 
     /// The alias a project defaults to, or `None` if it has never set
@@ -702,10 +704,7 @@ impl SimRegistry {
         let raw = store
             .project_devices()
             .get(project_key)
-            .map_err(|e| RegistryError::Io {
-                path: path.display().to_string(),
-                source: std::io::Error::other(e.to_string()),
-            })?;
+            .map_err(io_at(path))?;
         Ok(raw.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
     }
 
@@ -737,14 +736,8 @@ impl SimRegistry {
             });
         };
         let store = open_store(path)?;
-        store.sims().delete(alias).map_err(|e| RegistryError::Io {
-            path: path.display().to_string(),
-            source: std::io::Error::other(e.to_string()),
-        })?;
-        store.sync().map_err(|e| RegistryError::Io {
-            path: path.display().to_string(),
-            source: std::io::Error::other(e.to_string()),
-        })?;
+        store.sims().delete(alias).map_err(io_at(path))?;
+        store.sync().map_err(io_at(path))?;
         Ok(sim)
     }
 
@@ -806,7 +799,9 @@ impl SimRegistry {
     /// `path` may be the `.smix` directory or a legacy `sims.json`
     /// inside it; both land on the same store.
     pub fn load(path: &Path) -> Result<Self, RegistryError> {
-        let store = open_store(path)?;
+        let Some(store) = read_store(path)? else {
+            return Ok(Self::default());
+        };
         let mut sims = BTreeMap::new();
         for alias in store.sims().list() {
             let sim: RegisteredSim = store
