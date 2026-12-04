@@ -161,3 +161,38 @@ fn state_back_compat_missing_no_capture_field_defaults_false() {
     let r: CapsuleState = serde_json::from_str(legacy).unwrap();
     assert!(!r.no_capture);
 }
+
+/// Only a simulator gets a capsule. Anything else is refused with the
+/// device named and the command that does bring it up, before simctl is
+/// asked to boot something it has never heard of.
+#[test]
+fn capsule_is_refused_for_anything_but_a_simulator() {
+    use smix_simctl::registry::DeviceKind;
+    assert_eq!(
+        capsule_supports(
+            DeviceKind::Simulator,
+            "E428EBF9-A246-4D68-A368-E561DB6B4079"
+        ),
+        Ok(())
+    );
+    for (kind, device, instead) in [
+        (DeviceKind::Emulator, "emulator-5998", "--platform android"),
+        (
+            DeviceKind::PhysicalAndroid,
+            "R5XXXXXXXXX",
+            "--platform android",
+        ),
+        (
+            DeviceKind::PhysicalIos,
+            "00008110-000A1B2C3D4E5F60",
+            "--physical",
+        ),
+    ] {
+        let why = capsule_supports(kind, device).expect_err("only a simulator takes a capsule");
+        assert!(why.contains(device), "the refusal names the device: {why}");
+        assert!(
+            why.contains(&format!("smix runner up {device} {instead}")),
+            "the refusal names the command that brings it up: {why}"
+        );
+    }
+}
