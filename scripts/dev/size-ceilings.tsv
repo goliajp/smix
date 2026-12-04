@@ -20,7 +20,7 @@ file	crates/smix-cli/src/federation.rs	667
 file	crates/smix-cli/src/guide_gate.rs	1514
 file	crates/smix-cli/src/host_remote.rs	597
 file	crates/smix-cli/src/lease_cmd.rs	521
-file	crates/smix-cli/src/main.rs	6003
+file	crates/smix-cli/src/main.rs	6000
 file	crates/smix-driver/src/android.rs	691
 file	crates/smix-driver/src/lib.rs	2140
 file	crates/smix-error/src/lib.rs	559

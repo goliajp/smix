@@ -31,6 +31,7 @@ mod host;
 mod host_files;
 mod host_remote;
 mod host_view;
+mod process_entry;
 mod settings_cmd;
 mod sim_device;
 use sim_device::sim_action_device;
@@ -2578,12 +2579,8 @@ fn write_stdout(args: std::fmt::Arguments<'_>) {
     }
 }
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> ExitCode {
-    smix_timing::start();
-    let code = run_main().await;
-    smix_timing::report();
-    code
+fn main() -> ExitCode {
+    process_entry::run(run_main())
 }
 
 async fn run_main() -> ExitCode {
@@ -3517,7 +3514,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 RunnerAction::ListSessions { runner_port: port } => {
                     let port = act::runner_port(port)?;
                     let client = smix_runner_client::HttpRunnerClient::new(port);
-                    // `run` is already inside `#[tokio::main]`; a second
+                    // `run` is already on the process runtime; a second
                     // runtime here panics with "Cannot start a runtime
                     // from within a runtime" on every call.
                     let resp = client
