@@ -7,32 +7,24 @@
 //! the device ledger are that machine's, and a runner with `bench-lock`
 //! runs the command under `bench-lock heavy`.
 
-use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
-use crate::host_files::{self, File};
+use crate::host_files;
 
 /// Exit code for a transport failure, as ssh itself uses it.
 mod after;
 mod version;
 use after::{bring_back, cleanup_note, end_remote};
-use version::version_check;
 
 const SSH_FAILED: u8 = 255;
 
 /// Set when this command was stopped by a signal and stopped the one over
 /// there: ssh then exits as if it had failed, and it did not.
 static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// One path argument and where it is on the other machine.
-struct Staged {
-    local: PathBuf,
-    remote: String,
-    /// What to send first: (local source, remote destination), `None` for
-    /// an output.
-    send: Option<(PathBuf, String)>,
-    output: bool,
-}
+mod files;
+mod ssh;
+use files::{Staged, rewrite, stage, stage_id};
+use ssh::{PID_LINE, boot_steps, keep_while_up, parent_of, quote, remote_script, rsync, ssh};
 
 /// Run `cmd`, typed as `argv`, on `host`.
 pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
@@ -285,130 +277,6 @@ fn said_here(line: &str, swaps: &[(String, String)]) -> String {
     line
 }
 
-fn stage_id() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    format!("{}-{nanos}", std::process::id())
-}
-
-/// Where each path goes on the other machine, under `base` (relative to
-/// its home).
-fn stage(files: &[File<'_>], base: &str) -> Result<Vec<Staged>, String> {
-    let mut out = Vec::new();
-    for (n, f) in files.iter().enumerate() {
-        let local = host_files::path_of(f);
-        let name = local
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .ok_or_else(|| format!("{} names no file", local.display()))?;
-        let slot = format!("{base}/{n}");
-        let staged = match f {
-            File::Input(p) => {
-                if !p.exists() {
-                    return Err(format!("{} does not exist here", p.display()));
-                }
-                // a directory is sent as itself, inside the slot
-                Staged {
-                    remote: format!("{slot}/{name}"),
-                    send: Some((p.to_path_buf(), format!("{slot}/"))),
-                    local,
-                    output: false,
-                }
-            }
-            File::Flow(p) => {
-                let dir = flow_dir(p)?;
-                outside_refs(p)?;
-                Staged {
-                    remote: format!("{slot}/{name}"),
-                    send: Some((
-                        PathBuf::from(format!("{}/", dir.display())),
-                        format!("{slot}/"),
-                    )),
-                    local,
-                    output: false,
-                }
-            }
-            File::Output(_) => Staged {
-                remote: format!("{slot}/{name}"),
-                send: None,
-                local,
-                output: true,
-            },
-        };
-        out.push(staged);
-    }
-    Ok(out)
-}
-
-fn flow_dir(flow: &Path) -> Result<PathBuf, String> {
-    if !flow.is_file() {
-        return Err(format!("{} does not exist here", flow.display()));
-    }
-    Ok(flow
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf))
-}
-
-/// Refuse a flow that refers to a file outside its own directory: only
-/// that directory is sent.
-fn outside_refs(flow: &Path) -> Result<(), String> {
-    let text =
-        std::fs::read_to_string(flow).map_err(|e| format!("reading {}: {e}", flow.display()))?;
-    match escaping_ref(&text) {
-        Some(line) => Err(format!(
-            "{} refers to a file outside its directory ({line}); only its directory \
-             is sent to the other machine",
-            flow.display()
-        )),
-        None => Ok(()),
-    }
-}
-
-/// The first line of a flow naming a path that leaves the flow's directory.
-fn escaping_ref(text: &str) -> Option<&str> {
-    text.lines().map(str::trim).find(|l| {
-        !l.starts_with('#')
-            && l.split(|c: char| c.is_whitespace() || c == '"' || c == '\'')
-                .any(|w| w.starts_with("../") || (w.starts_with('/') && w.len() > 1))
-    })
-}
-
-/// `argv` with each staged path replaced by where it is over there, and
-/// `--host` taken out.
-fn rewrite(argv: &[String], staged: &[Staged]) -> Vec<String> {
-    let swap = |v: &str| -> String {
-        staged
-            .iter()
-            .find(|s| s.local.as_os_str() == v)
-            .map_or_else(|| v.to_owned(), |s| s.remote.clone())
-    };
-    let mut out = Vec::new();
-    let mut skip = false;
-    for a in argv {
-        if skip {
-            skip = false;
-            continue;
-        }
-        if a == "--host" {
-            skip = true;
-            continue;
-        }
-        if a.starts_with("--host=") {
-            continue;
-        }
-        match a.split_once('=') {
-            Some((flag, value)) if flag.starts_with("--") => {
-                out.push(format!("{flag}={}", swap(value)))
-            }
-            _ => out.push(swap(a)),
-        }
-    }
-    out
-}
-
 /// `SMIX_*` settings that mean the same on the other machine, and each
 /// variable a bare `--env KEY` names, so its value travels as the
 /// variable and not on the command line. Paths of this one and
@@ -467,178 +335,9 @@ fn verb(cmd: &crate::Cmd) -> String {
     v.join(" ")
 }
 
-/// The shell line run over there: the settings, the version check, and the
-/// command, under `bench-lock heavy` where the machine has it. The command
-/// runs in the background with this ssh's input, so its process id can be
-/// said first ([`PID_LINE`]) for [`end_remote`] to stop it by.
-fn remote_script(
-    args: &[String],
-    env: &[(String, String)],
-    until: &str,
-    prelude: &str,
-    locked: bool,
-    before: Option<&str>,
-) -> String {
-    let exports: String = env
-        .iter()
-        .map(|(k, v)| format!("export {k}={}; ", quote(v)))
-        .collect();
-    let line: Vec<String> = args.iter().skip(1).map(|a| quote(a)).collect();
-    let check = version_check(env!("CARGO_PKG_VERSION"));
-    format!(
-        "cd \"$HOME\" && {exports}S=\"${{SMIX_HOST_SMIX:-smix}}\"; \
-         export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
-         {check}{prelude}exec 3<&0; \
-         if [ {locked} = 1 ] && [ -x /usr/local/bin/bench-lock ]; then \
-         /usr/local/bin/bench-lock heavy --until {until} \"$S\" {cmd} <&3 & \
-         else \"$S\" {cmd} <&3 & fi; \
-         c=$!; echo \"{PID_LINE}$c\" >&2; {before}wait \"$c\"",
-        until = until,
-        prelude = prelude,
-        cmd = line.join(" "),
-        locked = u8::from(locked),
-        before = before.unwrap_or(""),
-    )
-}
-
-/// A `bench-lock hold` declared for as long as a booted device stays up,
-/// started beside its `sim boot`: it locks nothing and holds nobody up, and
-/// says on that machine whose running simulator this is (its UDID in the
-/// declaration), for whoever looks after the machine's simulators. A
-/// `heavy` kept for a device's whole life held a queued benchmark, and
-/// every job behind it, for as long. The watch looks every 5 s for the
-/// device to come up (while the boot runs, for its own wait and 15 minutes
-/// more at most), then
-/// declares the hold and looks every 30 s until the device is no longer
-/// listed as running, whoever shut it down. Detached from this ssh session
-/// on purpose; on a machine without `bench-lock` it is not started, and a
-/// device that already has one gets no second.
-fn keep_while_up(device: &str, wait_secs: u64) -> String {
-    let up = "${SMIX_HOST_SMIX:-smix} sim list 2>/dev/null | awk -v id=\"$1\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'";
-    let watch = format!(
-        "dev=\"$0\"; boot=\"$1\"; mark=\"smix keeps $dev up\"; left={limit}; \
-         up() {{ {up}; }}; \
-         while [ \"$left\" -gt 0 ]; do \
-           id=$(${{SMIX_HOST_SMIX:-smix}} sim resolve \"$dev\" 2>/dev/null | tail -1); \
-           [ -n \"$id\" ] && up \"$id\" && break; \
-           kill -0 \"$boot\" 2>/dev/null || break; \
-           sleep 5; left=$((left - 5)); \
-         done; \
-         [ -n \"$id\" ] && up \"$id\" || exit 0; \
-         /usr/local/bin/bench-lock status 2>/dev/null | grep -qF \"$mark\" && exit 0; \
-         exec /usr/local/bin/bench-lock hold --until \"$mark ($id)\" sh -c {loop} keeper \"$id\"",
-        limit = wait_secs + 900,
-        loop = quote(&format!("while {up}; do sleep 30; done")),
-    );
-    format!(
-        "if [ -x /usr/local/bin/bench-lock ]; then \
-         nohup sh -c {watch} {dev} \"$c\" </dev/null >/dev/null 2>&1 & \
-         fi; ",
-        watch = quote(&watch),
-        dev = quote(device),
-    )
-}
-
-/// A boot over there in two steps: the wait for room first, holding no
-/// lock (a waiting holder keeps a queued benchmark, and everything behind
-/// it, waiting too), then the boot itself under `bench-lock heavy`, so a
-/// benchmark measuring or queued there holds the boot back rather than the
-/// boot landing in its measurement. The lock's note names the device's
-/// UDID or serial and who asked (`SMIX_LEASE_HOLDER`, else `SMIX_OWNER`).
-/// Returns the shell run before the command and the lock's note.
-fn boot_steps(device: &str, wait: u64) -> (String, String) {
-    let dev = quote(device);
-    let prelude = format!(
-        "export SMIX_BOOT_LOCKED=1; u=$(\"$S\" sim resolve {dev} 2>/dev/null | tail -1); \
-         \"$S\" sim budget --for {dev} --wait {wait} >&2 || exit $?; "
-    );
-    let until = format!(
-        "\"smix boots {} (${{u:-starting}}) for ${{SMIX_LEASE_HOLDER:-${{SMIX_OWNER:-someone}}}}\"",
-        device.replace(['"', '$', '`', '\\'], "")
-    );
-    (prelude, until)
-}
-
-/// Where commands sent with `--host` keep the runner state a workspace
-/// holds (`.smix/`), under the other machine's home: one place, kept from
-/// one command to the next, as `runner up`, `tap` and `runner down` share it.
-const WORKSPACE: &str = ".local/share/smix/host-workspace";
-
-/// The line the remote script says its command's process id on, first,
-/// on standard error; kept from the caller.
-const PID_LINE: &str = "smix-host-pid ";
-
-/// `s` as one word for a POSIX shell.
-fn quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r#"'"'"'"#))
-}
-
-fn parent_of(remote: &str) -> &str {
-    remote.rsplit_once('/').map_or(remote, |(d, _)| d)
-}
-
-fn ssh(host: &str) -> Command {
-    let mut c = Command::new("ssh");
-    c.args(["-o", "BatchMode=yes", host]);
-    c
-}
-
-fn rsync(from: &str, to: &str) -> Result<(), String> {
-    let out = Command::new("rsync")
-        .args(["-a", from, to])
-        .output()
-        .map_err(|e| format!("could not start rsync: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn st(local: &str, remote: &str) -> Staged {
-        Staged {
-            local: PathBuf::from(local),
-            remote: remote.into(),
-            send: None,
-            output: false,
-        }
-    }
-
-    #[test]
-    fn host_goes_and_staged_paths_are_swapped_in_every_spelling() {
-        let argv: Vec<String> = [
-            "smix",
-            "--host",
-            "mini2",
-            "sim",
-            "install",
-            "02",
-            "build/App.app",
-            "--out=shot.png",
-            "--host=x",
-        ]
-        .map(String::from)
-        .to_vec();
-        let staged = [
-            st("build/App.app", "s/0/App.app"),
-            st("shot.png", "s/1/shot.png"),
-        ];
-        assert_eq!(
-            rewrite(&argv, &staged),
-            [
-                "smix",
-                "sim",
-                "install",
-                "02",
-                "s/0/App.app",
-                "--out=s/1/shot.png"
-            ]
-        );
-    }
 
     #[test]
     fn output_names_the_path_given_here_in_either_spelling() {
@@ -661,35 +360,6 @@ mod tests {
             said_here("nothing staged here", &swaps),
             "nothing staged here"
         );
-    }
-
-    #[test]
-    fn a_boot_s_own_wait_is_left_out_under_the_lock() {
-        let argv: Vec<String> = [
-            "smix", "sim", "boot", "x", "--wait", "600", "--cold", "--wait=5",
-        ]
-        .map(String::from)
-        .to_vec();
-        assert_eq!(
-            crate::boot_lock::without_wait(argv),
-            ["smix", "sim", "boot", "x", "--cold"]
-        );
-        let (prelude, until) = boot_steps("qip-insight-01", 600);
-        assert!(
-            prelude.contains("sim budget --for 'qip-insight-01' --wait 600"),
-            "{prelude}"
-        );
-        assert!(
-            until.contains("smix boots qip-insight-01 (${u:-starting})"),
-            "{until}"
-        );
-    }
-
-    #[test]
-    fn a_word_is_quoted_whole() {
-        assert_eq!(quote("a b"), "'a b'");
-        assert_eq!(quote("it's"), r#"'it'"'"'s'"#);
-        assert_eq!(quote(""), "''");
     }
 
     #[test]
@@ -717,16 +387,5 @@ mod tests {
         assert!(!keeps("SMIX_SIMS_JSON"));
         assert!(!keeps("SMIX_WORKSPACE"));
         assert!(!keeps("HOME"));
-    }
-
-    #[test]
-    fn a_flow_reaching_outside_its_directory_is_named() {
-        assert_eq!(escaping_ref("- runFlow: sub/login.yaml\n"), None);
-        assert_eq!(
-            escaping_ref("- runFlow: ../shared/login.yaml\n"),
-            Some("- runFlow: ../shared/login.yaml")
-        );
-        assert!(escaping_ref("- addMedia: \"/Users/me/a.png\"\n").is_some());
-        assert_eq!(escaping_ref("# see ../notes\n- tapOn: \"a / b\"\n"), None);
     }
 }
