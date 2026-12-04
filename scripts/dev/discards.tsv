@@ -10,18 +10,18 @@ crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_AUTO_OCR_FALLBACK"
 crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_ENABLE_AI_ASSERTIONS").ok().as_deref(),	optional	SMIX_ENABLE_AI_ASSERTIONS is an opt-in switch; unset means off
 crates/smix-adapter-maestro/src/parser/video.rs	n.trim().parse::<f64>().ok()?	optional	a duration string that does not parse is not a duration and the caller reports it
 crates/smix-adapter-maestro/src/parser/video.rs	s.strip_suffix('s')?.trim().parse::<f64>().ok()? * 1000.0	optional	a duration string that does not parse is not a duration and the caller reports it
-crates/smix-adapter-maestro/src/runtime.rs	.and_then(|s| s.parse::<u64>().ok())	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset or non-numeric uses the 3000 ms default
-crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset uses the 3000 ms default
-crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	an unreadable working directory falls back to the machine root for capture output
-crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	an unreadable working directory falls back to the machine root for the timeout dump
-crates/smix-adapter-maestro/src/runtime.rs	.or_else(|| std::env::var(name).ok())	optional	the secret may come from --env instead of the process environment; absent in both becomes the named failure below
-crates/smix-adapter-maestro/src/runtime.rs	let _ = (bundle_id, apns_json_path);	optional	marks the parameters a default trait method does not use; no value or error is discarded
-crates/smix-adapter-maestro/src/runtime.rs	let _ = env;	optional	marks the step's env as carried but unused (no JS runtime); no error is discarded
-crates/smix-adapter-maestro/src/runtime.rs	let _ = self.app.system_popup_action(&popup.id, &button.id).await?;	best-effort	the error propagates through ?; only the runner's echo of the tapped button is dropped
-crates/smix-adapter-maestro/src/runtime.rs	let _ = self.app.tap(&toggle_selector).await;	best-effort	closing the dev overlay after the wait; if it stays open the next step meets it on screen and fails there
-crates/smix-adapter-maestro/src/runtime.rs	let _ = self.dismiss_open_link_popup().await;	best-effort	if the open-link popup stays up, the next step finds it covering the screen and fails with it in visibleElements
-crates/smix-adapter-maestro/src/runtime.rs	let _ = std::fs::remove_file(&file);	best-effort	removes a temp file whose push result is already in hand; the OS temp directory cleanup removes a leftover
-crates/smix-adapter-maestro/src/runtime.rs	let tree = self.app.tree().await.ok()?;	best-effort	an unreadable tree counts as the target having moved, which only stops the action from being repeated; the effect check still decides the verdict
+crates/smix-adapter-maestro/src/runtime/steps/tap.rs	.and_then(|s| s.parse::<u64>().ok())	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset or non-numeric uses the 3000 ms default
+crates/smix-adapter-maestro/src/runtime/steps/tap.rs	.ok()	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset uses the 3000 ms default
+crates/smix-adapter-maestro/src/runtime/steps/media.rs	.ok()	optional	an unreadable working directory falls back to the machine root for capture output
+crates/smix-adapter-maestro/src/runtime/steps/media.rs	.ok()	optional	an unreadable working directory falls back to the machine root for the timeout dump
+crates/smix-adapter-maestro/src/runtime/adapter.rs	.or_else(|| std::env::var(name).ok())	optional	the secret may come from --env instead of the process environment; absent in both becomes the named failure below
+crates/smix-adapter-maestro/src/runtime/app_like.rs	let _ = (bundle_id, apns_json_path);	optional	marks the parameters a default trait method does not use; no value or error is discarded
+crates/smix-adapter-maestro/src/runtime/steps/control.rs	let _ = env;	optional	marks the step's env as carried but unused (no JS runtime); no error is discarded
+crates/smix-adapter-maestro/src/runtime/run_loop.rs	let _ = self.app.system_popup_action(&popup.id, &button.id).await?;	best-effort	the error propagates through ?; only the runner's echo of the tapped button is dropped
+crates/smix-adapter-maestro/src/runtime/steps/signals.rs	let _ = self.app.tap(&toggle_selector).await;	best-effort	closing the dev overlay after the wait; if it stays open the next step meets it on screen and fails there
+crates/smix-adapter-maestro/src/runtime/steps/app.rs	let _ = self.dismiss_open_link_popup().await;	best-effort	if the open-link popup stays up, the next step finds it covering the screen and fails with it in visibleElements
+crates/smix-adapter-maestro/src/runtime/steps/app.rs	let _ = std::fs::remove_file(&file);	best-effort	removes a temp file whose push result is already in hand; the OS temp directory cleanup removes a leftover
+crates/smix-adapter-maestro/src/runtime/adapter.rs	let tree = self.app.tree().await.ok()?;	best-effort	an unreadable tree counts as the target having moved, which only stops the action from being repeated; the effect check still decides the verdict
 crates/smix-adapter-maestro/src/runtime.rs	std::env::var(&key).ok().filter(|s| !s.is_empty())	optional	SMIX_APP_PATH_<BUNDLE> is set only by consumers who want the clear-state wipe; unset means the plain launch path
 crates/smix-adapter-maestro/src/runtime/stays.rs	broke = Some((r.said, app.tree().await.ok()));	best-effort	the tree is only a diagnostic attached to a failure that is already being reported
 crates/smix-adapter-maestro/src/window_size.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None becomes the ParseError on the next line naming the side, so no error is lost
