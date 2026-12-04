@@ -85,13 +85,16 @@ const KOTLIN_SOURCES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The receivers whose calls a README is held to.
+const RECEIVERS: [&str; 4] = ["app", "loc", "session", "welcome"];
+
 /// Method names a README calls on `app.` / `loc.` / a bare receiver.
 fn methods_called(readme: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for line in readme.lines() {
-        for receiver in ["app.", "loc.", "session.", "welcome."] {
+        for receiver in RECEIVERS.map(|r| format!("{r}.")) {
             let mut rest = line;
-            while let Some(at) = rest.find(receiver) {
+            while let Some(at) = rest.find(&receiver) {
                 rest = &rest[at + receiver.len()..];
                 let name: String = rest
                     .chars()
@@ -107,6 +110,54 @@ fn methods_called(readme: &str) -> BTreeSet<String> {
         }
     }
     out
+}
+
+/// The same question asked a second way: the text cut into identifier
+/// tokens, a call being `<receiver> . <name> (` with nothing between.
+/// It shares nothing with [`methods_called`] but [`RECEIVERS`], so a
+/// change that makes one of them stop reading shows up as a difference.
+fn calls_by_token(readme: &str) -> BTreeSet<String> {
+    // byte ranges of the identifier tokens, in order
+    let mut tokens: Vec<(usize, usize)> = Vec::new();
+    let mut start = None;
+    for (i, c) in readme.char_indices().chain([(readme.len(), ' ')]) {
+        let word = c.is_ascii_alphanumeric() || c == '_';
+        match (word, start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                tokens.push((s, i));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    tokens
+        .windows(2)
+        .filter(|w| {
+            let ((r0, r1), (n0, n1)) = (w[0], w[1]);
+            RECEIVERS.contains(&&readme[r0..r1])
+                && n0 == r1 + 1
+                && readme[r1..n0] == *"."
+                && readme[n1..].starts_with('(')
+        })
+        .map(|w| readme[w[1].0..w[1].1].to_string())
+        .collect()
+}
+
+/// Why the two readers cannot be trusted, if they cannot: they found
+/// different calls, or both found none.
+fn disagreement(first: &BTreeSet<String>, second: &BTreeSet<String>) -> Option<String> {
+    if first.is_empty() && second.is_empty() {
+        return Some("neither reader found a method call — this check is reading air".into());
+    }
+    let only_first: Vec<_> = first.difference(second).collect();
+    let only_second: Vec<_> = second.difference(first).collect();
+    (!only_first.is_empty() || !only_second.is_empty()).then(|| {
+        format!(
+            "the two readers of method calls disagree: only the line reader found \
+             {only_first:?}, only the token reader found {only_second:?}"
+        )
+    })
 }
 
 /// Type names a README presents as SDK types: capitalised identifiers
@@ -192,13 +243,9 @@ fn check(lang: &str, readme: &str, sources: &[(&str, &str)]) -> Vec<String> {
     let modules = swift_module_names();
     let mut missing = Vec::new();
     let methods = methods_called(readme);
-    assert!(
-        methods.len() >= 5,
-        "{lang}: extracted only {} method calls from the README — the \
-         extraction stopped matching and this check would pass by \
-         knowing nothing",
-        methods.len()
-    );
+    if let Some(why) = disagreement(&methods, &calls_by_token(readme)) {
+        panic!("{lang}: {why}");
+    }
     for m in methods {
         if !declared_anywhere(sources, &m) {
             missing.push(format!("{lang}: `{m}(…)` is called but never declared"));
@@ -276,4 +323,22 @@ fn the_kotlin_readme_only_names_api_the_kotlin_sdk_has() {
         "the Kotlin README documents API that is not there:\n  {}",
         missing.join("\n  ")
     );
+}
+
+#[test]
+fn the_two_readers_of_calls_agree_on_a_sample() {
+    let sample = "```swift\nlet app = try await smix.launchApp(\"x\")\n\
+                  try await app.tap(.id(\"a\")).wait()\nsession.close()\n```\n";
+    let first = methods_called(sample);
+    assert_eq!(
+        first,
+        BTreeSet::from(["tap".to_string(), "close".to_string()])
+    );
+    assert_eq!(disagreement(&first, &calls_by_token(sample)), None);
+    let mut short = calls_by_token(sample);
+    short.remove("close");
+    let why = disagreement(&first, &short).expect("a missing call is a disagreement");
+    assert!(why.contains("\"close\""), "{why}");
+    let air = disagreement(&BTreeSet::new(), &BTreeSet::new()).expect("empty is not agreement");
+    assert!(air.contains("reading air"), "{air}");
 }
