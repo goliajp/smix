@@ -150,13 +150,13 @@ crates/smix-cli/src/lease_cmd.rs	.and_then(|p| std::fs::metadata(p).ok())	option
 crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
 crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
 crates/smix-cli/src/lease_cmd.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
-crates/smix-cli/src/main.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
-crates/smix-cli/src/main.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
-crates/smix-cli/src/main.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
-crates/smix-cli/src/main.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
-crates/smix-cli/src/main.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
-crates/smix-cli/src/main.rs	let before = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
-crates/smix-cli/src/main.rs	let resolved = view.resolve_ref(&device).ok();	optional	resolve_device above already succeeded; this second resolve only names where the answer came from
+crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
+crates/smix-cli/src/device_resolve.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
+crates/smix-cli/src/cmd/run/batch.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
+crates/smix-cli/src/cmd/sim_io.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
+crates/smix-cli/src/cmd/sim_app.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
+crates/smix-cli/src/cmd/sim_app.rs	let before = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
+crates/smix-cli/src/cmd/sim_registry.rs	let resolved = view.resolve_ref(&device).ok();	optional	resolve_device above already succeeded; this second resolve only names where the answer came from
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-cli/src/navigation_cmd.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
