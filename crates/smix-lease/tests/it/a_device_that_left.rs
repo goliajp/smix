@@ -189,7 +189,10 @@ fn the_record_of_departures_is_not_mistaken_for_a_device() {
     vanish::record(&d, &v).expect("record");
     // Exactly one device: the ledger. A count rather than "contains", so
     // the history file appearing as a second device is red.
-    assert_eq!(d.device_ids(), vec!["emulator-5560".to_string()]);
+    assert_eq!(
+        d.device_ids().expect("listed"),
+        vec!["emulator-5560".to_string()]
+    );
 }
 
 #[test]
@@ -208,5 +211,5 @@ fn a_shutdown_leaves_no_husk_to_be_mistaken_for_a_departure() {
     store::add_resource(&d, "emulator-5560", emulator("sim-smix-android-01")).expect("identity");
     store::drop_resource_kind(&d, "emulator-5560", &Resource::Booted { by_us: true })
         .expect("shutdown");
-    assert_eq!(d.device_ids(), Vec::<String>::new());
+    assert_eq!(d.device_ids().expect("listed"), Vec::<String>::new());
 }

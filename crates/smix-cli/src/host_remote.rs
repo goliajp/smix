@@ -13,6 +13,9 @@ use std::process::{Command, ExitCode, Stdio};
 use crate::host_files::{self, File};
 
 /// Exit code for a transport failure, as ssh itself uses it.
+mod after;
+use after::{bring_back, cleanup_note, end_remote};
+
 const SSH_FAILED: u8 = 255;
 
 /// Set when this command was stopped by a signal and stopped the one over
@@ -45,7 +48,10 @@ pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
     };
     let code = send_and_run(host, cmd, argv, &base, &staged);
     bring_back(host, &staged);
-    let _ = ssh(host).arg(format!("rm -rf \"$HOME/{base}\"")).status();
+    let rm = ssh(host).arg(format!("rm -rf \"$HOME/{base}\"")).status();
+    if let Some(note) = cleanup_note(host, &base, rm) {
+        eprintln!("{note}");
+    }
     code
 }
 
@@ -203,8 +209,11 @@ fn relay(
     if let Some(w) = watch {
         w.abort();
     }
-    for t in out.into_iter().chain(err) {
-        let _ = t.join();
+    let outputs = out.map(|t| (t, "stdout")).into_iter();
+    for (t, which) in outputs.chain(err.map(|t| (t, "stderr"))) {
+        if t.join().is_err() {
+            eprintln!("warning: --host: remote output for {which} was cut short");
+        }
     }
     Ok(status)
 }
@@ -237,7 +246,13 @@ async fn end_on_signal(
     STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
     let pid = remote.load(std::sync::atomic::Ordering::SeqCst);
     if pid != 0 {
-        let _ = tokio::task::spawn_blocking(move || end_remote(&host, pid)).await;
+        match tokio::task::spawn_blocking(move || end_remote(&host, pid)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(why)) => eprintln!("warning: --host: {why}"),
+            Err(e) => {
+                eprintln!("warning: --host: stopping pid {pid} over there did not finish: {e}")
+            }
+        }
     }
     let Ok(ssh) = i32::try_from(ssh) else {
         return;
@@ -553,14 +568,6 @@ const WORKSPACE: &str = ".local/share/smix/host-workspace";
 /// on standard error; kept from the caller.
 const PID_LINE: &str = "smix-host-pid ";
 
-/// Stop the command running over there, and what it started.
-fn end_remote(host: &str, pid: u32) {
-    let script = format!(
-        "t() {{ for k in $(pgrep -P \"$1\"); do t \"$k\"; done; kill \"$1\" 2>/dev/null; }}; t {pid}"
-    );
-    let _ = ssh(host).arg(script).stdin(Stdio::null()).status();
-}
-
 /// `s` as one word for a POSIX shell.
 fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r#"'"'"'"#))
@@ -585,42 +592,6 @@ fn rsync(from: &str, to: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
-    }
-}
-
-/// Copy each output the command wrote back to the path it was given. One
-/// the command did not write (it failed first) is left alone: its own
-/// error has said why.
-fn bring_back(host: &str, staged: &[Staged]) {
-    for s in staged.iter().filter(|s| s.output) {
-        let exists = ssh(host)
-            .arg(format!("test -e \"$HOME/{}\"", s.remote))
-            .status()
-            .is_ok_and(|st| st.success());
-        if !exists {
-            continue;
-        }
-        if let Some(dir) = s.local.parent().filter(|d| !d.as_os_str().is_empty()) {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        // a directory comes back as its contents into the path given
-        let from = format!("{host}:{}/", s.remote);
-        let file = format!("{host}:{}", s.remote);
-        let is_dir = ssh(host)
-            .arg(format!("test -d \"$HOME/{}\"", s.remote))
-            .status()
-            .is_ok_and(|st| st.success());
-        let result = if is_dir {
-            rsync(&from, &format!("{}/", s.local.display()))
-        } else {
-            rsync(&file, &s.local.to_string_lossy())
-        };
-        if let Err(why) = result {
-            eprintln!(
-                "warning: --host: {} was written there and not brought back: {why}",
-                s.local.display()
-            );
-        }
     }
 }
 

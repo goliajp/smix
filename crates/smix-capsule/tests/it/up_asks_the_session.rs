@@ -80,7 +80,9 @@ fn ledger(root: &Path) -> LeaseDir {
 }
 
 fn seed(root: &Path, port: u16) {
-    let proc = smix_lease::store::identify(std::process::id()).expect("this process");
+    let proc = smix_lease::holder::identify_checked(std::process::id())
+        .expect("the process table answers")
+        .expect("this process");
     smix_lease::store::add_resource(
         &ledger(root),
         UDID,

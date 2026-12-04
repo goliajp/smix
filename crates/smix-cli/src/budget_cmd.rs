@@ -54,7 +54,7 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
     }
     let m = machine();
     let l = limits(m.total_gib)?;
-    let up = running().await;
+    let up = running().await?;
     let used: u64 = up.iter().map(|r| r.class.weight()).sum();
     println!(
         "budget: {} GiB for devices, {used} held by {} running, {} free",

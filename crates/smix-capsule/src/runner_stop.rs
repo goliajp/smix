@@ -38,9 +38,7 @@ fn gone_within(
 /// `Ok` must mean the process is gone: a record dropped while the process
 /// lives leaves a runner nobody can find to stop.
 pub(crate) fn stop(pid: u32, grace: Duration) -> Result<(), String> {
-    stop_with(pid, grace, &running, &mut |p, sig| {
-        crate::runner::signal(p, sig)
-    })
+    stop_with(pid, grace, &running, &mut crate::runner::signal)
 }
 
 /// [`stop`], with the process table and the signal handed in. A pid
@@ -50,9 +48,13 @@ fn stop_with(
     pid: u32,
     grace: Duration,
     running: &impl Fn(u32) -> Result<bool, String>,
-    signal: &mut impl FnMut(u32, &str),
+    signal: &mut impl FnMut(u32, &str) -> Result<(), String>,
 ) -> Result<(), String> {
-    signal(pid, "-INT");
+    // a SIGINT that never arrived is not a session ignoring it, and what
+    // refused it would refuse SIGKILL too
+    if let Err(e) = signal(pid, "-INT") {
+        return if running(pid)? { Err(e) } else { Ok(()) };
+    }
     if gone_within(pid, grace, running)? {
         return Ok(());
     }
@@ -63,7 +65,7 @@ fn stop_with(
          SIGKILL (expect a macOS crash-report dialog from the runner app)",
         grace.as_secs()
     );
-    signal(pid, "-9");
+    signal(pid, "-9")?;
     if gone_within(pid, Duration::from_secs(5), running)? {
         return Ok(());
     }
@@ -131,7 +133,10 @@ mod tests {
             4242,
             Duration::from_millis(300),
             &unreadable,
-            &mut |_, sig| sent.push(sig.to_string()),
+            &mut |_, sig| {
+                sent.push(sig.to_string());
+                Ok(())
+            },
         );
         assert!(
             stopped

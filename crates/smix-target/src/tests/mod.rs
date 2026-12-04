@@ -22,6 +22,8 @@ struct Fake {
     asked_sims: AtomicU32,
     asked_adb: AtomicU32,
     asked_live: AtomicU32,
+    /// the process table gives no answer
+    ps_silent: bool,
 }
 
 impl Sources for &Fake {
@@ -54,6 +56,15 @@ impl Sources for &Fake {
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
             .collect()
+    }
+    fn probe(
+        &self,
+        recorded: &smix_lease::ProcIdentity,
+    ) -> Result<smix_lease::HolderProbe, smix_lease::procinfo::ProcUnreadable> {
+        if self.ps_silent {
+            return Err(smix_lease::procinfo::ProcUnreadable("ps: EIO".into()));
+        }
+        smix_lease::holder::probe_checked(recorded)
     }
 }
 
@@ -230,7 +241,10 @@ fn a_device_nothing_classifies_needs_a_platform() {
         device: Some("emulator-5700"),
         ..Ask::default()
     };
-    assert!(matches!(h.target(&ask), Err(NoPlatform::Device(_))));
+    assert!(matches!(
+        h.target(&ask),
+        Err(TargetError::NoPlatform(NoPlatform::Device(_)))
+    ));
     let said = Ask {
         platform: Some(Platform::Android),
         ..ask
@@ -254,7 +268,10 @@ fn a_port_two_platforms_are_registered_on_is_refused_without_a_device() {
         port: Some(22300),
         ..Ask::default()
     };
-    assert_eq!(h.target(&ask), Err(NoPlatform::MixedPort(22300)));
+    assert!(matches!(
+        h.target(&ask),
+        Err(TargetError::NoPlatform(NoPlatform::MixedPort(22300)))
+    ));
 }
 
 #[test]
@@ -439,4 +456,91 @@ fn a_udid_simctl_could_not_be_asked_about_is_refused_for_that_reason() {
     assert!(!said.contains("smix sim register"), "{said}");
     // a registered one needs no answer from simctl
     assert!(h.address(SIM).is_ok());
+}
+
+fn ledger_runner(proc: smix_lease::ProcIdentity) -> smix_lease::Resource {
+    smix_lease::Resource::Runner {
+        port: 22400,
+        proc,
+        bundle: None,
+        log: None,
+    }
+}
+
+#[test]
+fn a_ledger_that_cannot_be_read_is_not_a_device_without_a_runner() {
+    let t = tempfile::tempdir().expect("tempdir");
+    std::fs::write(t.path().join(format!("{SIM}.json")), "{not json").expect("write");
+    let fake = Fake::default();
+    let h = Host::with(
+        registry(),
+        Some(smix_lease::store::LeaseDir::at(t.path())),
+        &fake,
+    );
+    let got = h.port(&Ask {
+        device: Some("iphone"),
+        ..Ask::default()
+    });
+    let Err(TargetError::PortUnreadable { device, ledger, .. }) = &got else {
+        panic!("expected PortUnreadable, got {got:?}");
+    };
+    assert_eq!(device, "iphone");
+    assert!(ledger.ends_with(&format!("{SIM}.json")), "{ledger}");
+}
+
+#[test]
+fn a_runner_whose_process_cannot_be_read_is_not_gone() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    smix_lease::store::add_resource(
+        &leases,
+        SIM,
+        ledger_runner(smix_lease::store::identify_self()),
+    )
+    .expect("ledger row");
+    let fake = Fake {
+        ps_silent: true,
+        ..Fake::default()
+    };
+    let h = Host::with(registry(), Some(leases), &fake);
+    let got = h.port(&Ask {
+        device: Some("iphone"),
+        ..Ask::default()
+    });
+    assert!(
+        matches!(&got, Err(TargetError::PortUnreadable { why, .. }) if why.contains("ps: EIO")),
+        "expected PortUnreadable naming the ps failure, got {got:?}"
+    );
+}
+
+#[test]
+fn an_emulator_serial_nothing_knows_is_not_guessed_android() {
+    let fake = Fake::default();
+    let got = host(&fake).port(&Ask {
+        device: Some("emulator-9999"),
+        ..Ask::default()
+    });
+    assert!(
+        matches!(&got, Err(TargetError::NoPlatform(NoPlatform::Device(d))) if d == "emulator-9999"),
+        "expected NoPlatform::Device, got {got:?}"
+    );
+}
+
+#[test]
+fn a_live_runner_in_a_readable_ledger_is_dialled() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    smix_lease::store::add_resource(
+        &leases,
+        SIM,
+        ledger_runner(smix_lease::store::identify_self()),
+    )
+    .expect("ledger row");
+    let fake = Fake::default();
+    let h = Host::with(registry(), Some(leases), &fake);
+    let got = h.port(&Ask {
+        device: Some("iphone"),
+        ..Ask::default()
+    });
+    assert!(matches!(got, Ok((22400, PortFrom::Ledger))), "{got:?}");
 }

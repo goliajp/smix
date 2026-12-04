@@ -26,7 +26,13 @@ pub async fn notice(noticed_by: &str) {
         // itself says so if it needs one.
         return;
     };
-    let ids = leases.device_ids();
+    let ids = match crate::ledger_walk::device_ids(&leases) {
+        Ok(ids) => ids,
+        Err(e) => {
+            eprintln!("warning: could not check which devices are still here: {e}");
+            return;
+        }
+    };
     if ids.is_empty() {
         return;
     }

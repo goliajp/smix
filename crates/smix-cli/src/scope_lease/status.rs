@@ -19,16 +19,14 @@ pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     }
     let mut shown_as_json = Vec::new();
     for n in names {
-        let look = |s: &mut Scope| {
-            s.settle(now(), &alive);
-            s.clone()
-        };
+        let look = |s: &mut Scope| s.settle(now(), &alive).map(|_| s.clone());
         // the listing shows one left without devices, so it can be removed
         let scope = if name.is_empty() {
             dir.update(&n, look)
         } else {
             dir.update_declared(&n, look)
         }
+        .map_err(fail)?
         .map_err(fail)?;
         if json {
             shown_as_json.push(as_json(&n, &scope));

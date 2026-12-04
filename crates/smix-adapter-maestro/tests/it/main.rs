@@ -1,4 +1,5 @@
 mod a_report_a_test_framework_can_read;
+mod a_wait_for_nothing_is_said;
 mod ai_verbs;
 mod animations_default;
 mod bundle_from_yaml;
@@ -20,6 +21,7 @@ mod real_sim_device_detail;
 mod recursive;
 mod scaffolding;
 mod selector_modifiers;
+mod silent_app;
 mod take_screenshot_annotate;
 mod tap_on_repeat;
 mod two_base_selectors;

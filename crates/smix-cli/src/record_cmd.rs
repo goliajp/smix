@@ -30,7 +30,15 @@ pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> St
     match recording {
         None => format!("{device_id}: not recording"),
         Some((path, proc)) => {
-            let live = store::probe(proc);
+            let live = match smix_lease::holder::probe_checked(proc) {
+                Ok(live) => live,
+                Err(e) => {
+                    return format!(
+                        "{device_id}: recording to {path} (pid {}, unverifiable: {e})",
+                        proc.pid
+                    );
+                }
+            };
             if live.pid_exists && live.identity_matches {
                 format!("{device_id}: recording to {path} (pid {})", proc.pid)
             } else {
@@ -45,6 +53,16 @@ pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> St
             }
         }
     }
+}
+
+/// Stop a recording this command could not hand the holder role to: the
+/// next smix command would read it as an orphan and stop it anyway.
+async fn stop_unhanded(leased: &smix_sdk::leased::Leased<'_>, why: &str) -> crate::CliError {
+    let lost = format!("the recording could not be made the device's holder ({why})");
+    crate::CliError::Other(match leased.stop_recording().await {
+        Ok(()) => format!("{lost}; it was stopped again"),
+        Err(e) => format!("{lost}; stopping it failed: {e}"),
+    })
 }
 
 /// Run the subcommand.
@@ -73,10 +91,16 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // deliberately started. Naming the recording process as the
             // holder makes the ledger say the true thing: this device is
             // busy for exactly as long as that process runs.
-            if let Some(pid) = control.recording_pid().await
-                && let Some(proc) = store::identify(pid)
-                && let Err(e) = store::set_holder(&leases, &udid, proc)
-            {
+            let pid = control.recording_pid().await;
+            let named = match pid {
+                None => Err("its pid is not known".to_string()),
+                Some(p) => store::proc_row(p, smix_lease::holder::identify_checked(p)),
+            };
+            let proc = match named {
+                Ok(proc) => proc,
+                Err(why) => return Err(stop_unhanded(&leased, &why).await),
+            };
+            if let Err(e) = store::set_holder(&leases, &udid, proc) {
                 eprintln!(
                     "warning: recording started but the ledger still names this command as holder: {e}"
                 );

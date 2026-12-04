@@ -81,7 +81,7 @@ impl ScopeDir {
         // two processes two different locks
         self.locked(name, || {
             let mut s = self.read(name)?;
-            s.settle(now, alive);
+            s.settle(now, alive)?;
             if s.holder.is_some() || !s.queue.is_empty() {
                 return Ok(Err(s));
             }

@@ -684,9 +684,6 @@ async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -> u8 {
     print_time(&timing);
     match result {
         Ok(report) => {
-            for w in &report.warnings {
-                eprintln!("WARN: {w}");
-            }
             // With --format json, stdout is reserved for the single
             // top-level report JSON object. Skip the legacy human/stats
             // summary line (which was already JSON-shaped but under a

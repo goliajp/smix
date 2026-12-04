@@ -153,3 +153,97 @@ fn a_ledger_that_cannot_be_read_stops_down_even_with_take_over() {
         }
     }
 }
+
+#[test]
+fn a_ledger_directory_that_cannot_be_listed_stops_down() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let not_a_dir = dir.path().join("leases");
+    std::fs::write(&not_a_dir, "a file where the ledgers should be").expect("write");
+    let leases = LeaseDir::at(&not_a_dir);
+    let found =
+        smix_capsule::runner_state::find(&leases, smix_capsule::runner_state::Lookup::Port(PORT));
+    assert!(
+        found
+            .as_ref()
+            .is_err_and(|e| e.contains(&not_a_dir.display().to_string())),
+        "expected Err naming {}, got {found:?}",
+        not_a_dir.display()
+    );
+    let gate = ios_gate(&leases, PORT, false);
+    let Err(DownError::Refused(text)) = gate else {
+        panic!("expected a refusal, got {gate:?}");
+    };
+    assert!(text.contains("smix lease list"), "{text}");
+}
+
+fn forward_on(dir: &LeaseDir, proc: ProcIdentity) {
+    smix_lease::store::add_resource(
+        dir,
+        UDID,
+        Resource::PortForward {
+            local_port: PORT,
+            device_port: PORT,
+            proc,
+        },
+    )
+    .expect("record the forward");
+}
+
+fn has_forward(dir: &LeaseDir) -> bool {
+    smix_lease::store::read(dir, UDID)
+        .expect("read")
+        .is_some_and(|l| {
+            l.known_resources()
+                .any(|r| matches!(r, Resource::PortForward { .. }))
+        })
+}
+
+#[test]
+fn a_ledger_unreadable_at_the_forward_stage_fails_down_and_keeps_the_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let (mut child, stranger) = a_live_stranger();
+    forward_on(&leases, stranger);
+    let ledger = dir.path().join(format!("{UDID}.json"));
+    let good = std::fs::read(&ledger).expect("read the ledger");
+    std::fs::write(&ledger, "{not json").expect("write");
+
+    let stopped = smix_capsule::runner_rows::stop_forwards(&leases, UDID);
+    std::fs::write(&ledger, &good).expect("put the ledger back");
+    let kept = has_forward(&leases);
+    let _ = child.kill();
+    let _ = child.wait();
+    let Err(text) = stopped else {
+        panic!("expected Failed for an unreadable ledger, got {stopped:?}");
+    };
+    assert!(
+        text.contains(&ledger.display().to_string()),
+        "the failure names the ledger: {text}"
+    );
+    assert!(
+        kept,
+        "the forward row was dropped although nothing was stopped"
+    );
+}
+
+#[test]
+fn a_forwarder_that_has_exited_is_closed_and_its_row_dropped() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let (mut child, gone) = a_live_stranger();
+    let _ = child.kill();
+    let _ = child.wait();
+    forward_on(&leases, gone);
+    assert!(has_forward(&leases), "the row is there before down");
+
+    let said = smix_capsule::runner_rows::stop_forwards(&leases, UDID).expect("closed");
+    assert!(
+        said.iter()
+            .any(|l| l.contains(&format!("port forward on {PORT}"))),
+        "{said:?}"
+    );
+    assert!(
+        !has_forward(&leases),
+        "the forward row is gone once it is closed"
+    );
+}

@@ -24,6 +24,17 @@ pub trait Sources: Sync {
     /// Running emulators as `(serial, AVD)`. Asking costs one console
     /// round trip per emulator, so it is asked only for an emulator alias.
     fn live_emulators(&self) -> Vec<(String, String)>;
+    /// Is the recorded process still the one at its pid?
+    ///
+    /// # Errors
+    ///
+    /// The process table could not answer.
+    fn probe(
+        &self,
+        recorded: &smix_lease::ProcIdentity,
+    ) -> Result<smix_lease::HolderProbe, smix_lease::procinfo::ProcUnreadable> {
+        smix_lease::holder::probe_checked(recorded)
+    }
 }
 
 /// [`Sources`] read from `xcrun simctl` and `adb` on this machine.
@@ -109,6 +120,13 @@ impl<S: Sources> Host<S> {
     #[must_use]
     pub fn registered(&self, device: &str) -> Option<&registry::RegisteredSim> {
         self.view.registry.lookup(device)
+    }
+
+    pub(crate) fn probe(
+        &self,
+        recorded: &smix_lease::ProcIdentity,
+    ) -> Result<smix_lease::HolderProbe, smix_lease::procinfo::ProcUnreadable> {
+        self.src.probe(recorded)
     }
 
     /// Where this machine keeps device ledgers, if it has a place.

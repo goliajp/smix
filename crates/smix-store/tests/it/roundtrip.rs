@@ -6,19 +6,14 @@
 //! a second process would run: close the store, open the same directory
 //! again, and find the value.
 
+use crate::temp_root::temp_root;
 use smix_store::Store;
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("smix-store-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp root");
-    dir
-}
 
 #[test]
 fn a_value_written_is_a_value_read() {
-    let root = temp_root("roundtrip");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("roundtrip");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store
         .sims()
         .put("5D08", b"{\"alias\":\"dev\"}")
@@ -31,13 +26,14 @@ fn a_value_written_is_a_value_read() {
 
 #[test]
 fn a_value_survives_reopening_the_store() {
-    let root = temp_root("reopen");
+    let tmp = temp_root("reopen");
+    let root = tmp.path();
     {
-        let store = Store::open(&root).expect("opens");
+        let store = Store::open(root).expect("opens");
         store.sims().put("5D08", b"booted").expect("put");
         store.sync().expect("sync");
     }
-    let store = Store::open(&root).expect("reopens");
+    let store = Store::open(root).expect("reopens");
     assert_eq!(
         store.sims().get("5D08").expect("get").as_deref(),
         Some(&b"booted"[..]),
@@ -47,8 +43,9 @@ fn a_value_survives_reopening_the_store() {
 
 #[test]
 fn a_missing_key_is_none_not_an_error() {
-    let root = temp_root("missing");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("missing");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     assert!(store.sims().get("nope").expect("get succeeds").is_none());
 }
 
@@ -57,7 +54,8 @@ fn opening_an_unwritable_root_names_the_path() {
     // A regular file where a directory has to go: portable across
     // platforms, and unlike an absolute `/proc/...` literal it does not
     // read as an HTTP route to the source gates.
-    let blocker = temp_root("unwritable").join("not-a-dir");
+    let tmp = temp_root("unwritable");
+    let blocker = tmp.path().join("not-a-dir");
     std::fs::write(&blocker, b"i am a file").expect("make the blocker");
     let err = Store::open(&blocker).expect_err("cannot persist under a file");
     let msg = format!("{err}");
@@ -72,8 +70,9 @@ fn opening_an_unwritable_root_names_the_path() {
 /// be the durability call rather than the destructive one.
 #[test]
 fn sync_makes_durable_and_does_not_erase() {
-    let root = temp_root("sync-keeps");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("sync-keeps");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("a", b"1").expect("put");
     store.sims().put("b", b"2").expect("put");
     store.sync().expect("sync");
@@ -89,12 +88,13 @@ fn sync_makes_durable_and_does_not_erase() {
 /// smix process for the sake of a diagnostic.
 #[test]
 fn try_open_yields_none_while_another_holder_has_it() {
-    let root = temp_root("try-open");
-    let held = Store::open(&root).expect("first holder");
-    let busy = Store::try_open(&root).expect("no error");
+    let tmp = temp_root("try-open");
+    let root = tmp.path();
+    let held = Store::open(root).expect("first holder");
+    let busy = Store::try_open(root).expect("no error");
     assert!(busy.is_none(), "try_open waited instead of giving up");
     drop(held);
-    let free = Store::try_open(&root).expect("no error");
+    let free = Store::try_open(root).expect("no error");
     assert!(
         free.is_some(),
         "try_open still refuses after the lock went away"

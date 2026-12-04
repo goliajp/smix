@@ -6,19 +6,14 @@
 //! owes the same view through a command instead. Anything less is a
 //! capability traded away quietly.
 
+use crate::temp_root::temp_root;
 use smix_store::Store;
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("smix-store-dump-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("temp root");
-    dir
-}
 
 #[test]
 fn dump_shows_every_namespace() {
-    let root = temp_root("all");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("dump-all");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store
         .sims()
         .put_json("5D08", &serde_json::json!({ "alias": "dev" }))
@@ -37,8 +32,9 @@ fn dump_shows_every_namespace() {
 
 #[test]
 fn an_empty_store_dumps_valid_json() {
-    let root = temp_root("empty");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("dump-empty");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     let dumped: serde_json::Value =
         serde_json::from_str(&store.dump_json().expect("dumps")).expect("valid JSON");
     assert!(dumped.as_object().expect("object").is_empty());
@@ -49,8 +45,9 @@ fn one_unreadable_value_does_not_sink_the_whole_dump() {
     // Dump is what you reach for WHEN something is wrong, so a single
     // corrupt value must not be the thing that stops you seeing the
     // rest. The bad one is shown as bytes, and still shown.
-    let root = temp_root("corrupt");
-    let store = Store::open(&root).expect("opens");
+    let tmp = temp_root("dump-corrupt");
+    let root = tmp.path();
+    let store = Store::open(root).expect("opens");
     store.sims().put("good", b"{\"ok\":true}").expect("put");
     store.sims().put("bad", &[0xff, 0xfe, 0x00]).expect("put");
 

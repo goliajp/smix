@@ -47,6 +47,13 @@
     notVisible: "Spinner"
     timeout: 10000
 
+# `notVisible` waits for something on screen to go. When the element is
+# not there as the wait begins, the step passes at once and the run warns
+# that it waited for nothing — a `notVisible` on an id no screen carries
+# is a pause that does not pause. Wait for the thing the pause was for:
+# an element appearing, the screen settling (`waitForAnimationToEnd`), or
+# a line in the app's log (`expect: { signal: ... }`).
+
 - extendedWaitUntil:
     visible: "Rate this app"
     timeout: 3000

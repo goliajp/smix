@@ -119,7 +119,7 @@ pub fn device_offers(json: &str, udid: &str, feature: &str) -> Result<bool, Devi
 /// message with only the first is a dead end; smix's own guards learned
 /// this twice already (`adb-guard`'s remedy line, the destructive-action
 /// gate naming `allow-destructive`).
-fn refused(action: &str) -> DeviceControlError {
+pub(crate) fn refused(action: &str) -> DeviceControlError {
     use crate::device_control::{Availability, availability};
     use smix_simctl::registry::DeviceKind;
 

@@ -56,6 +56,7 @@ impl HttpRunnerClient {
             .get("x-smix-probe")
             .and_then(|v| v.to_str().ok())
             .and_then(probe_said);
+        let app_tree = app_tree.ok().flatten();
         let (app, library) = match (said, app_tree.is_some()) {
             (Some(ProbeSaid::Present { app, library }), _) => (app, library),
             (Some(ProbeSaid::Absent), _) | (None, false) => {

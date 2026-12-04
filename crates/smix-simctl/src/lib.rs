@@ -20,6 +20,7 @@ mod locale;
 pub use app_data::sandbox_paths;
 pub use locale::LocaleWritten;
 mod defaults;
+mod terminate;
 use defaults::did_not_start;
 pub use defaults::{
     DEFAULTS_PROGRAMS, defaults_key_is_absent, parse_defaults_bool, spawn_did_not_start,
@@ -1561,20 +1562,18 @@ impl SimctlClient {
 
     /// `xcrun simctl erase <udid>` — wipe device contents.
     pub async fn erase(&self, udid: &str) -> Result<(), DeviceControlError> {
-        simctl_run(&["erase", udid]).await?;
-        Ok(())
+        simctl_run(&["erase", udid]).await.map(drop)
     }
 
     /// `xcrun simctl install <udid> <app-path>` — install a `.app` bundle.
     pub async fn install(&self, udid: &str, app_path: &str) -> Result<(), DeviceControlError> {
-        simctl_run(&["install", udid, app_path]).await?;
-        Ok(())
+        simctl_run(&["install", udid, app_path]).await.map(drop)
     }
 
-    /// `xcrun simctl terminate <udid> <bundle-id>` — kill a running app.
+    /// `xcrun simctl terminate <udid> <bundle-id>`; an app that was not running is already ended.
     pub async fn terminate(&self, udid: &str, bundle_id: &str) -> Result<(), DeviceControlError> {
-        simctl_run(&["terminate", udid, bundle_id]).await?;
-        Ok(())
+        let ended = simctl_run(&["terminate", udid, bundle_id]).await;
+        ended.map(drop).or_else(terminate::not_running_is_done)
     }
 
     /// `xcrun simctl launch <udid> <bundleId>` → parse `"<bundle>: <pid>"`.

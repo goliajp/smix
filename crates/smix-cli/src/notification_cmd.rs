@@ -245,7 +245,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
     };
     match &args.action {
         NotificationAction::List { bundle, json, .. } => {
-            let up = crate::runner_target::recorded_runner_port(&device);
+            let up = crate::runner_target::recorded_runner_port(&device)?;
             let (all, rows) = if is_ios {
                 let rows = match up {
                     Some(p) => Some(ios::Screen::on(p).look().await?.rows),

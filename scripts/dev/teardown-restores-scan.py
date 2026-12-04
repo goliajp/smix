@@ -57,6 +57,9 @@ KNOWS_PRIOR_STATE = re.compile(
 SHUTS_DOWN_SCRIPTS = {
     "v27.0-c1-a-an-unreadable-holder-stops-the-teardown-e2e.sh",
     "v27.0-c1-b-a-held-device-is-not-locked-e2e.sh",
+    "v27.0-c2-a-android-down-says-what-it-closed-e2e.sh",
+    "v27.0-c2-b-a-probe-tree-that-could-not-be-read-says-so-e2e.sh",
+    "v27.0-c2-c-a-wait-for-nothing-is-said-e2e.sh",
     "v10.2-c1-devicectl-capture-e2e.sh",
     "v16.0-c11-pinch-e2e.sh",
     "v17.0-c2-a-view-beside-compose-e2e.sh",

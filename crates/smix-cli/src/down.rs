@@ -312,28 +312,21 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
     if let Some(reg) = &reg {
         let simctl = SimctlClient::new();
         let devices = simctl.list_devices().await.map_err(|e| e.to_string())?;
-        // Emulators are not in simctl's list, and this pass used to
-        // ask only simctl — so a registered emulator was skipped as
-        // "not booted" every time, and the six smoke scripts that had
-        // to stop one did it with a hard-coded `emu kill` on 5554
-        // instead. The ownership rule below is the same for both; only
-        // the question "is it running" and the verb that stops it
-        // differ.
+        // emulators are not in simctl's list: the ownership rule is the same
+        // for both, only "is it running" and the verb that stops it differ
         let adb = smix_adb::AdbClient::new();
-        let running_emulators: std::collections::HashSet<String> = adb
-            .devices()
-            .await
-            .map(|list| {
-                list.into_iter()
-                    .filter(|d| d.state == "device")
-                    .map(|d| d.serial)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let running_emulators =
+            crate::teardown_gate::running_emulators(adb.devices().await.map_err(|e| e.to_string()));
         for (alias, sim) in reg.sims() {
             let is_emulator = sim.kind == smix_simctl::registry::DeviceKind::Emulator;
             let booted = if is_emulator {
-                running_emulators.contains(&sim.udid)
+                match &running_emulators {
+                    Ok(up) => up.contains(&sim.udid),
+                    Err(why) => {
+                        problems.push(format!("{alias} ({}) left alone: adb could not say whether it is running: {why}", sim.udid));
+                        continue;
+                    }
+                }
             } else {
                 devices
                     .iter()

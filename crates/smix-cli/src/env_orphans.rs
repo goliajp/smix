@@ -34,9 +34,16 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
     let leases = smix_capsule::runner::machine_leases()?;
     let running = crate::status_cmd::running_ids().await;
     let mut failed = 0;
-    for id in leases.device_ids() {
-        let Ok(Some(lease)) = smix_lease::store::read(&leases, &id) else {
-            continue;
+    for id in crate::ledger_walk::device_ids(&leases)? {
+        let read = smix_lease::store::read(&leases, &id);
+        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
+            crate::ledger_walk::Entry::Lease(lease) => lease,
+            crate::ledger_walk::Entry::Absent => continue,
+            crate::ledger_walk::Entry::Unreadable(said) => {
+                failed += 1;
+                eprintln!("could not check {id}'s settings: {said}");
+                continue;
+            }
         };
         let Some(changes) = lease.known_resources().find_map(|r| match r {
             Resource::Environment { changes } => Some(changes.clone()),

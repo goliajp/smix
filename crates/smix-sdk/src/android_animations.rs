@@ -17,7 +17,7 @@
 use smix_adb::AdbClient;
 use smix_lease::ProcIdentity;
 use smix_lease::held::{self, HeldDir, Settings};
-use smix_lease::store::{identify_self, probe};
+use smix_lease::store::identify_self;
 use smix_simctl::DeviceControlError;
 
 /// The animation settings smix zeroes on Android, in the order it
@@ -102,8 +102,10 @@ fn held_dir() -> Result<HeldDir, DeviceControlError> {
     })
 }
 
-fn holder_alive(h: &ProcIdentity) -> bool {
-    probe(h).identity_matches
+fn holder_alive(h: &ProcIdentity) -> Result<bool, String> {
+    smix_lease::holder::probe_checked(h)
+        .map(|p| p.identity_matches)
+        .map_err(|e| e.0)
 }
 
 /// Between two settings in one shell's output.

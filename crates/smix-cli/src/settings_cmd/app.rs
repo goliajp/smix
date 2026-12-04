@@ -63,7 +63,10 @@ pub(super) async fn relaunch(
 ) -> Result<(), crate::CliError> {
     match platform {
         Platform::Ios => {
-            let _ = simctl.terminate(id, app).await;
+            simctl
+                .terminate(id, app)
+                .await
+                .map_err(|e| crate::CliError::Other(e.to_string()))?;
         }
         Platform::Android => {
             smix_adb::AdbClient::new()

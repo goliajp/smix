@@ -4,7 +4,9 @@
 //! The queue's rules are `smix_lease::scope`'s. This is the command line
 //! around them: names to devices, waiting, and the words of a refusal.
 
+mod declare;
 mod status;
+mod until_arg;
 
 use crate::scope_text::{describe_holder, describe_queue};
 use smix_lease::scope::{Check, DEFAULT_IDLE_SECS, Granted, Request, ScopeDir};
@@ -92,18 +94,21 @@ pub(crate) async fn run(
         } => renew(&scope, &holder, until.as_deref())?,
         A::Scope {
             name, remove: true, ..
-        } => remove(&name)?,
+        } => declare::remove(&name)?,
         A::Scope {
             name,
             devices,
             require_holder,
             remove: false,
-        } => declare(&name, devices, require_holder)?,
+        } => declare::declare(&name, devices, require_holder)?,
         other => return Ok(Err(other)),
     }))
 }
 
 async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
+    if let Some(code) = until_arg::refused(args.until.as_deref(), now()) {
+        return Ok(code);
+    }
     let dir = scopes().map_err(fail)?;
     let pid = match args.pid {
         Some(p) => Some(
@@ -126,9 +131,10 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     loop {
         let (granted, scope) = dir
             .update_declared(&args.scope, |s| {
-                s.settle(now(), &alive);
-                (s.acquire(&req, now()), s.clone())
+                s.settle(now(), &alive)?;
+                Ok::<_, String>((s.acquire(&req, now())?, s.clone()))
             })
+            .map_err(fail)?
             .map_err(fail)?;
         match granted {
             Granted::Held => {
@@ -186,9 +192,9 @@ fn release(name: &str, holder: &str) -> Result<u8, crate::CliError> {
     let was = dir
         .update_declared(name, |s| {
             let was = s.release(holder);
-            s.settle(now(), &alive);
-            was
+            s.settle(now(), &alive).map(|_| was)
         })
+        .map_err(fail)?
         .map_err(fail)?;
     if was {
         println!("lease: {holder} let go of {name}");
@@ -199,12 +205,16 @@ fn release(name: &str, holder: &str) -> Result<u8, crate::CliError> {
 }
 
 fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::CliError> {
+    if let Some(code) = until_arg::refused(until, now()) {
+        return Ok(code);
+    }
     let dir = scopes().map_err(fail)?;
     let (held, scope) = dir
         .update_declared(name, |s| {
-            s.settle(now(), &alive);
-            (s.renew(holder, until, now()), s.clone())
+            s.settle(now(), &alive)?;
+            Ok::<_, String>((s.renew(holder, until, now())?, s.clone()))
         })
+        .map_err(fail)?
         .map_err(fail)?;
     if held {
         println!("lease: {holder} renewed {name}");
@@ -216,39 +226,6 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
         );
         Ok(REFUSED)
     }
-}
-
-fn declare(name: &str, devices: Vec<String>, require_holder: bool) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
-    dir.update(name, |s| {
-        s.devices.clone_from(&devices);
-        s.require_holder = require_holder;
-    })
-    .map_err(fail)?;
-    println!(
-        "lease: {name} covers {}; while nobody holds it, {}",
-        devices.join(", "),
-        if require_holder {
-            "nobody may drive them"
-        } else {
-            "anyone may drive them"
-        }
-    );
-    Ok(0)
-}
-
-fn remove(name: &str) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
-    if let Err(scope) = dir.remove(name, now(), &alive).map_err(fail)? {
-        eprintln!(
-            "lease: {name} is not removed — held by {}; {}",
-            describe_holder(&scope),
-            describe_queue(&scope)
-        );
-        return Ok(REFUSED);
-    }
-    println!("lease: {name} removed");
-    Ok(0)
 }
 
 /// Refuse `cmd` when it acts on a device in a scope somebody else holds.

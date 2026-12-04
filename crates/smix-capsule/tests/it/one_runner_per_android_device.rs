@@ -171,3 +171,60 @@ fn a_ledger_that_cannot_be_read_stops_the_verb_even_with_take_over() {
         }
     }
 }
+
+fn has_runner_row(dir: &LeaseDir, serial: &str) -> bool {
+    smix_lease::store::read(dir, serial)
+        .expect("read")
+        .is_some_and(|l| {
+            l.known_resources()
+                .any(|r| matches!(r, smix_lease::Resource::AndroidRunner { .. }))
+        })
+}
+
+#[test]
+fn a_down_that_did_not_finish_keeps_the_runner_row() {
+    use smix_capsule::runner_android::{ForwardReceipt, down_verdict, settle_android_rows};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(dir.path());
+    let serial = "emulator-5554";
+    smix_lease::store::add_resource(
+        &leases,
+        serial,
+        smix_lease::Resource::AndroidRunner {
+            port: 22093,
+            serial: serial.into(),
+            proc: smix_lease::store::identify_self(),
+            bundle: None,
+        },
+    )
+    .expect("record the runner");
+    assert!(
+        has_runner_row(&leases, serial),
+        "the row is there before down"
+    );
+
+    let left_open = ForwardReceipt {
+        closed: vec![],
+        failed: vec![(22093, "device offline".into())],
+        unread: None,
+    };
+    let failed = down_verdict(serial, Ok(()), &left_open);
+    assert!(matches!(failed, Err(DownError::Failed(_))), "{failed:?}");
+    settle_android_rows(&leases, serial, &failed).expect("settle");
+    assert!(
+        has_runner_row(&leases, serial),
+        "a down that left a forward open dropped the runner row"
+    );
+
+    let closed = ForwardReceipt {
+        closed: vec![22093],
+        ..ForwardReceipt::default()
+    };
+    let done = down_verdict(serial, Ok(()), &closed);
+    assert!(done.is_ok(), "{done:?}");
+    settle_android_rows(&leases, serial, &done).expect("settle");
+    assert!(
+        !has_runner_row(&leases, serial),
+        "a down that stopped everything kept the runner row"
+    );
+}

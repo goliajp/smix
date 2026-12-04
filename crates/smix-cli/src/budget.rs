@@ -24,6 +24,10 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+mod running;
+pub(crate) use running::running;
+use running::running_now;
+
 /// The kinds of device a boot weighs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Class {
@@ -239,73 +243,6 @@ fn avd_class(avd: &str) -> Class {
     }
 }
 
-/// Every simulator and emulator running here, with its owner and since
-/// when, as the ledgers say.
-pub(crate) async fn running() -> Vec<Running> {
-    match crate::host_view::simulators().await {
-        Ok(devices) => running_beside(devices),
-        Err(_) => running_beside(&[]),
-    }
-}
-
-/// [`running`] as it is now, not as this command first looked: what a wait
-/// asks again, since what it waits for is a device going away.
-async fn running_now() -> Vec<Running> {
-    let devices = tokio::task::spawn_blocking(smix_simctl::devices::list_blocking)
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or_default();
-    running_beside(&devices)
-}
-
-/// What runs: `devices`' booted simulators and every emulator process.
-fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
-    let mut out = Vec::new();
-    for d in devices.iter().filter(|d| d.state == "Booted") {
-        out.push(Running {
-            class: Class::of_device_type(&d.device_type_identifier),
-            id: d.udid.clone(),
-            avd: None,
-            owner: None,
-            since: None,
-        });
-    }
-    for line in smix_lease::procinfo::list().into_iter().map(|r| r.cmd) {
-        if !line.contains("qemu-system") {
-            continue;
-        }
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let after = |flag: &str| {
-            words
-                .windows(2)
-                .find(|w| w[0] == flag)
-                .map(|w| w[1].to_string())
-        };
-        if let (Some(avd), Some(port)) = (after("-avd"), after("-port")) {
-            out.push(Running {
-                class: avd_class(&avd),
-                id: format!("emulator-{port}"),
-                avd: Some(avd),
-                owner: None,
-                since: None,
-            });
-        }
-    }
-    if let Ok(leases) = smix_capsule::runner::machine_leases() {
-        for r in &mut out {
-            r.owner = smix_lease::owners::read(&leases, &r.id)
-                .ok()
-                .and_then(|o| o.names().first().map(|n| (*n).to_string()));
-            r.since = smix_lease::store::read(&leases, &r.id)
-                .ok()
-                .flatten()
-                .map(|l| l.acquired_at);
-        }
-    }
-    out
-}
-
 /// What a `sim boot` of `device_ref` would add, or `None` when it adds
 /// nothing to weigh: the device is already running, it is a physical
 /// device, or nothing resolves it (the boot itself then says so).
@@ -338,7 +275,7 @@ async fn target_of(device_ref: &str, running: &[Running]) -> Option<Class> {
 /// The check `smix sim boot` makes first: room for `device_ref`, waiting
 /// up to `wait_secs` for it.
 pub(crate) async fn check_boot(device_ref: &str, wait_secs: u64) -> Result<(), String> {
-    let Some(target) = target_of(device_ref, &running().await).await else {
+    let Some(target) = target_of(device_ref, &running().await?).await else {
         return Ok(());
     };
     admit(target, Duration::from_secs(wait_secs)).await
@@ -356,9 +293,9 @@ pub(crate) async fn admit(target: Class, wait: Duration) -> Result<(), String> {
         // the first look is the command's own; every later one is fresh,
         // or a device shut down meanwhile would be counted until the end
         let up = if waited {
-            running_now().await
+            running_now().await?
         } else {
-            running().await
+            running().await?
         };
         let verdict = decide(target, &up, m, limits(m.total_gib)?);
         match verdict {

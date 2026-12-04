@@ -20,9 +20,31 @@ pub struct Addressed {
     pub moved_from: Option<String>,
 }
 
-/// Why a name does not lead to a device a command may drive.
+/// Why a name does not lead to a device a command may drive, or its
+/// runner's port or platform cannot be told.
 #[derive(Debug, thiserror::Error)]
 pub enum TargetError {
+    /// The device's ledger, or the runner it records, could not be read,
+    /// so which port its runner is on is unknown.
+    #[error(
+        "which port the runner on {device} is on could not be read from its ledger \
+         ({ledger}): {why}. Check it with `smix lease list` or `cat {ledger}`, or pass \
+         --runner-port"
+    )]
+    PortUnreadable {
+        /// The device as named.
+        device: String,
+        /// Its ledger's path.
+        ledger: String,
+        /// What could not be read.
+        why: String,
+    },
+    /// The platform cannot be told.
+    #[error(transparent)]
+    NoPlatform(#[from] crate::NoPlatform),
+    /// `SMIX_RUNNER_PORT` is set to something that is not a port.
+    #[error(transparent)]
+    BadEnvPort(#[from] crate::BadEnvPort),
     /// The registry could not answer, or two books disagree about the name.
     #[error(transparent)]
     Registry(#[from] RegistryError),

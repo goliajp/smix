@@ -37,19 +37,19 @@ pub use crate::tree_cmd::{TreeReader, cmd_tree, fetch_tree_json};
 /// `run_port` reads it from here so the two paths cannot drift.
 pub const DEFAULT_RUNNER_PORT: u16 = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT;
 
-/// Read SMIX_RUNNER_PORT env, or nothing.
-///
-/// Deliberately not `-> u16`. It used to be, substituting 22087 for an
-/// unset variable, and that answer arrived before the registry was ever
-/// asked: the documented ladder is flag → env → registry → default, and
-/// a function that applies the default in the middle of it removes the
-/// third rung. In a workspace with a sim registered on 22088 the
-/// single-shot verbs dialled 22087 while `smix run` dialled 22088. The
-/// default now lives in one place, at the bottom of the ladder.
-pub fn runner_port_from_env_opt() -> Option<u16> {
-    std::env::var("SMIX_RUNNER_PORT")
-        .ok()
-        .and_then(|s| s.parse::<u16>().ok())
+/// `SMIX_RUNNER_PORT`, or nothing when unset; an error when set to
+/// something that is not a port. Not `-> u16`: the default belongs at the
+/// bottom of the flag → env → registry → default ladder.
+pub fn runner_port_from_env_opt() -> Result<Option<u16>, crate::CliError> {
+    smix_target::env_port_here().map_err(|e| crate::CliError::Other(e.to_string()))
+}
+
+/// The port a verb with no device dials: flag, `SMIX_RUNNER_PORT`, 22087.
+pub fn runner_port(flag: Option<u16>) -> Result<u16, crate::CliError> {
+    match flag {
+        Some(p) => Ok(p),
+        None => Ok(runner_port_from_env_opt()?.unwrap_or(DEFAULT_RUNNER_PORT)),
+    }
 }
 
 // What `<kind>:<value>` accepts, form by form. Read by
@@ -912,7 +912,7 @@ mod tests {
         // SAFETY: ENV_LOCK serializes env churn across the 2 tests in this
         // module that touch SMIX_RUNNER_PORT.
         unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
-        assert_eq!(runner_port_from_env_opt(), None);
+        assert_eq!(runner_port_from_env_opt().ok(), Some(None));
     }
 
     #[test]
@@ -920,7 +920,7 @@ mod tests {
         let _g = ENV_LOCK.lock().unwrap();
         // SAFETY: as above.
         unsafe { std::env::set_var("SMIX_RUNNER_PORT", "22099") };
-        assert_eq!(runner_port_from_env_opt(), Some(22099));
+        assert_eq!(runner_port_from_env_opt().ok(), Some(Some(22099)));
         unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
     }
 

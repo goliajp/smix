@@ -98,9 +98,7 @@ pub fn use_may_start(bundle_id: Option<&str>, udid: &str) -> Result<(), String> 
 /// Why the name leads to no simulator this server can drive, in words.
 pub fn resolve_use(name: &str, port: Option<u16>) -> Result<(String, u16), String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
-    let env_port = std::env::var("SMIX_RUNNER_PORT")
-        .ok()
-        .and_then(|p| p.parse().ok());
+    let env_port = smix_target::env_port_here().map_err(|e| e.to_string())?;
     resolve_use_on(&smix_target::Host::open(&cwd), name, port, env_port)
 }
 
@@ -129,12 +127,14 @@ pub fn resolve_use_on<S: smix_target::Sources>(
              the smix CLI, whose commands take --device {name}."
         ));
     }
-    let (port, _) = host.port(&smix_target::Ask {
-        device: Some(&device.id),
-        port,
-        env_port,
-        platform: Some(smix_target::Platform::Ios),
-    });
+    let (port, _) = host
+        .port(&smix_target::Ask {
+            device: Some(&device.id),
+            port,
+            env_port,
+            platform: Some(smix_target::Platform::Ios),
+        })
+        .map_err(|e| e.to_string())?;
     Ok((device.id, port))
 }
 

@@ -174,6 +174,24 @@ fn write(path: &Path, record: &HeldSettings) -> Result<(), LeaseError> {
     std::fs::rename(&tmp, path).map_err(io_err(path))
 }
 
+/// The holders other than `me` still alive; one the process table could
+/// not answer for stops the caller, since dropping it would put the
+/// settings back under a run that is still going.
+fn still_holding(
+    holders: impl Iterator<Item = ProcIdentity>,
+    me: &ProcIdentity,
+    alive: &impl Fn(&ProcIdentity) -> Result<bool, String>,
+) -> Result<Vec<ProcIdentity>, LeaseError> {
+    let mut kept = Vec::new();
+    for h in holders.filter(|h| h.pid != me.pid) {
+        let live = alive(&h).map_err(|why| LeaseError::Unverifiable { pid: h.pid, why })?;
+        if live {
+            kept.push(h);
+        }
+    }
+    Ok(kept)
+}
+
 /// Register `me` as a holder of `device_id`'s settings.
 ///
 /// `current` is what the device shows now, read before calling; it is
@@ -185,17 +203,13 @@ pub fn join(
     me: ProcIdentity,
     current: &Settings,
     is_held: impl Fn(&str) -> bool,
-    alive: impl Fn(&ProcIdentity) -> bool,
+    alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
 ) -> Result<Joined, LeaseError> {
     let path = record_path(dir, device_id)?;
     let _lock = lock(dir, device_id)?;
     let record = read(&path)?;
-    let mut holders: Vec<ProcIdentity> = record
-        .iter()
-        .flat_map(|r| r.holders.iter())
-        .filter(|h| h.pid != me.pid && alive(h))
-        .cloned()
-        .collect();
+    let others = record.iter().flat_map(|r| r.holders.iter()).cloned();
+    let mut holders = still_holding(others, &me, &alive)?;
     let first = holders.is_empty();
     let originals = match baseline(record.as_ref(), !first, current, is_held) {
         Baseline::Recorded => record.map(|r| r.originals).unwrap_or_default(),
@@ -251,18 +265,14 @@ pub fn leave(
     dir: &HeldDir,
     device_id: &str,
     me: &ProcIdentity,
-    alive: impl Fn(&ProcIdentity) -> bool,
+    alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
 ) -> Result<Option<LastOut>, LeaseError> {
     let path = record_path(dir, device_id)?;
     let lock = lock(dir, device_id)?;
     let Some(record) = read(&path)? else {
         return Ok(None);
     };
-    let holders: Vec<ProcIdentity> = record
-        .holders
-        .into_iter()
-        .filter(|h| h.pid != me.pid && alive(h))
-        .collect();
+    let holders = still_holding(record.holders.into_iter(), me, &alive)?;
     if holders.is_empty() {
         return Ok(Some(LastOut {
             originals: record.originals,

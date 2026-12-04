@@ -153,7 +153,10 @@ fn rust_emits_use_statements_and_tokio_test_attr() {
     assert!(rs.contains("app.launch(\"com.example.app\")"));
     assert!(rs.contains("app.open_session(\"com.example.app\", true)"));
     // the port by the same rules as every smix front end, not a literal
-    assert!(rs.contains("smix_sdk::runner_port_for(&udid)"), "{rs}");
+    assert!(
+        rs.contains("smix_sdk::runner_port_for(&udid).unwrap_or_else(|e| panic!(\"{e}\"))"),
+        "{rs}"
+    );
     assert!(!rs.contains("22087"), "{rs}");
     assert!(rs.contains("let app = session.app();"));
 }

@@ -72,7 +72,7 @@ fn this_process_identifies_and_probes_as_itself() {
     let me = store::identify_self();
     assert_eq!(me.pid, std::process::id());
     assert!(!me.started_at.is_empty(), "no start time for self");
-    let probe = store::probe(&me);
+    let probe = smix_lease::holder::probe_checked(&me).expect("the process table answers");
     assert!(probe.pid_exists && probe.identity_matches);
 }
 
@@ -84,7 +84,7 @@ fn a_pid_that_is_not_running_probes_as_gone() {
         started_at: "Thu Aug  6 10:00:00 2026".into(),
         cmd: "long gone".into(),
     };
-    let probe = store::probe(&ghost);
+    let probe = smix_lease::holder::probe_checked(&ghost).expect("the process table answers");
     assert!(!probe.pid_exists);
 }
 
@@ -97,7 +97,7 @@ fn a_recycled_pid_probes_as_not_matching() {
         started_at: "Thu Jan  1 00:00:00 1970".into(),
         cmd: "whatever".into(),
     };
-    let probe = store::probe(&impostor);
+    let probe = smix_lease::holder::probe_checked(&impostor).expect("the process table answers");
     assert!(probe.pid_exists);
     assert!(!probe.identity_matches);
 }

@@ -59,8 +59,11 @@ impl App {
             }));
         }
         let simctl = smix_simctl::SimctlClient::new();
-        // the launch just before started it; one that did not leaves nothing to stop
-        let _ = simctl.terminate(udid, &opts.bundle_id).await;
+        // the launch just before started it, and it has to end before the relaunch carries the env
+        simctl
+            .terminate(udid, &opts.bundle_id)
+            .await
+            .map_err(crate::simctl_to_failure)?;
         let env: Vec<(&str, &str)> = opts
             .environment
             .iter()

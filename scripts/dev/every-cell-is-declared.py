@@ -25,6 +25,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TABLE = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "selector_support.rs")
 RUNTIME = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "runtime.rs")
+# the runtime's own submodules hold helpers its step arms call
+RUNTIME_DIR = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "runtime")
 
 # What counts as reading each form, in the runtime. Named by the call
 # that does the reading rather than by a verb, so a rename of the verb
@@ -228,6 +230,11 @@ def _dispatched_cells(table: str) -> set:
 def main() -> int:
     table = open(TABLE, encoding="utf-8").read()
     runtime = open(RUNTIME, encoding="utf-8").read()
+    helpers_src = runtime + "".join(
+        "\n" + production_half(os.path.relpath(os.path.join(RUNTIME_DIR, n), ROOT))
+        for n in sorted(os.listdir(RUNTIME_DIR))
+        if n.endswith(".rs")
+    )
     problems: list[str] = []
 
     handed_out = set(re.findall(r"Slot::([A-Za-z]+)", block(table, "pub fn slots(")))
@@ -261,10 +268,10 @@ def main() -> int:
     # scan went on printing clean.
     for slot, helpers in sorted(SLOT_HELPERS.items()):
         for helper in helpers:
-            if not fn_body(runtime, helper):
+            if not fn_body(helpers_src, helper):
                 problems.append(
-                    f"the join says {slot} is served by `{helper}` and runtime.rs "
-                    f"has no such function. A helper that is gone excuses the cell "
+                    f"the join says {slot} is served by `{helper}` and neither runtime.rs "
+                    f"nor runtime/ has such a function. A helper that is gone excuses the cell "
                     f"instead of checking it."
                 )
     for slot, rels in sorted(SLOT_READS_IN.items()):
@@ -282,7 +289,7 @@ def main() -> int:
         readers = READS[form]
         bodies = "\n".join(arms.get(a, "") for a in arm_names)
         for helper in SLOT_HELPERS.get(slot, ()):
-            bodies += "\n" + fn_body(runtime, helper)
+            bodies += "\n" + fn_body(helpers_src, helper)
         for rel in SLOT_READS_IN.get(slot, ()):
             bodies += "\n" + production_half(rel)
         if not any(re.search(rf"\b{re.escape(r)}\b", bodies) for r in readers):

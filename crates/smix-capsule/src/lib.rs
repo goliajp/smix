@@ -25,6 +25,7 @@ mod reconcile_android;
 pub mod runner;
 pub mod runner_android;
 mod runner_log;
+pub mod runner_rows;
 pub mod runner_scheme;
 pub mod runner_state;
 mod runner_stop;

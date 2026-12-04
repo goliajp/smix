@@ -9,13 +9,12 @@
 //!
 //! Reading the answer takes three looks. The process: `DeviceHub.app`'s
 //! executable is `DevicesTrampoline`, which starts the real `DeviceHub` and
-//! exits, so LaunchServices and System Events hold a dead pid for it (unix
-//! id 0) — System Events counts zero windows whatever is on screen, with
-//! or without permissions. The pid comes from `pgrep -x DeviceHub`. The
-//! windows: the window list, filtered by that pid, needs no permission.
-//! The selection: the accessibility tree, which needs the Accessibility
-//! permission of whichever app this process is attributed to; without it
-//! the answer is "cannot tell", never "no".
+//! exits, so LaunchServices and System Events hold a dead pid (unix id 0)
+//! and count zero windows. The pid comes from `pgrep -x DeviceHub`; the
+//! window list, filtered by it, needs no permission; the selection is in
+//! the accessibility tree, which needs the Accessibility permission of the
+//! app this process is attributed to. A look that cannot be made answers
+//! "cannot tell", never "no".
 
 /// One Device Hub window as the accessibility tree shows it.
 // Only the macOS probe builds these; elsewhere Device Hub does not exist.
@@ -99,8 +98,10 @@ pub fn decide(udid: &str, name: &str, name_is_unique: bool, windows: &[HubWindow
 /// Look at Device Hub now.
 #[cfg(target_os = "macos")]
 pub fn probe(udid: &str, name: &str, name_is_unique: bool) -> HubShows {
-    let Some(pid) = hub_pid() else {
-        return HubShows::NotRunning;
+    let pid = match hub_pid() {
+        Ok(Some(pid)) => pid,
+        Ok(None) => return HubShows::NotRunning,
+        Err(why) => return HubShows::CannotTell(why),
     };
     if sys::on_screen_windows(pid) == 0 {
         return HubShows::NoWindowOnScreen;
@@ -122,14 +123,13 @@ pub fn probe(_udid: &str, _name: &str, _name_is_unique: bool) -> HubShows {
 }
 
 #[cfg(target_os = "macos")]
-fn hub_pid() -> Option<i32> {
+fn hub_pid() -> Result<Option<i32>, String> {
     let out =
         smix_lease::query::query(std::process::Command::new("pgrep").args(["-x", "DeviceHub"]))
-            .ok()?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .next()
-        .and_then(|l| l.trim().parse().ok())
+            .map_err(|e| format!("pgrep could not say whether Device Hub runs: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let first = stdout.split_whitespace().next();
+    Ok(first.and_then(|p| p.parse().ok()))
 }
 
 #[cfg(target_os = "macos")]

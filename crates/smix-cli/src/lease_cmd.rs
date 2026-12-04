@@ -16,17 +16,18 @@ use std::path::{Path, PathBuf};
 /// `leases` is this machine's ledger directory — the ledgers stopped
 /// being a property of the tree you are standing in.
 pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::CliError> {
-    // What the tree underfoot still holds, if it holds anything.
-    //
-    // Read for one purpose: to say when it disagrees. Never merged into
-    // the machine's answer — a tree's book is written by whatever smix
-    // that tree last ran, and on this machine that was still 3.0.0
-    // ninety-one minutes after the ledgers moved.
+    // what the tree underfoot still holds, read only to say when it
+    // disagrees: a tree's book is written by whatever smix it last ran
     let checkout = std::env::current_dir()
         .ok()
         .and_then(|cwd| CheckoutLedgers::discover(&cwd));
     let divergences: Vec<LedgerDivergence> = match &checkout {
-        Some(c) => store::survey(leases, c),
+        // a comparison that could not be made is said, and does not stop
+        // the verb asked for: some of them are how a broken ledger is fixed
+        Some(c) => store::survey(leases, c).unwrap_or_else(|e| {
+            eprintln!("warning: {c} could not be compared with {leases}: {e}");
+            Vec::new()
+        }),
         None => Vec::new(),
     };
     let say_divergences = |only: Option<&str>| {
@@ -69,15 +70,10 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
     };
     match action {
         LeaseAction::List => {
-            let ids = leases.device_ids();
+            let ids = leases.device_ids().map_err(to_cli_error)?;
             if ids.is_empty() {
                 println!("no device ledgers under {leases}");
-                // Not a return. An empty machine and a tree that still
-                // holds ledgers is the state somebody most needs told
-                // about — it is what a fresh checkout of a machine mid-
-                // migration looks like, and returning here answered
-                // "nothing to see" while a tree held the only record of
-                // a device.
+                // not a return: a tree may hold the only record of a device
                 say_divergences(None);
                 return Ok(0);
             }
@@ -368,7 +364,7 @@ fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), cra
     let mut refused = 0usize;
     for src in &sources {
         let src_dir = CheckoutLedgers::at(src.clone());
-        let ids = src_dir.device_ids();
+        let ids = src_dir.device_ids().map_err(to_cli_error)?;
         if ids.is_empty() {
             println!("  {} held no ledgers", src.display());
             continue;
@@ -455,13 +451,13 @@ async fn prune(
     let ids: Vec<String> = match only {
         Some(device) => {
             let id = crate::resolve_device(device)?;
-            if !leases.device_ids().contains(&id) {
+            if !leases.device_ids().map_err(to_cli_error)?.contains(&id) {
                 println!("{id}: no ledger — nothing to prune");
                 return Ok(());
             }
             vec![id]
         }
-        None => leases.device_ids(),
+        None => leases.device_ids().map_err(to_cli_error)?,
     };
     if ids.is_empty() {
         println!("no device ledgers under {leases}");

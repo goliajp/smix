@@ -23,6 +23,9 @@ use std::process::{Command, Stdio};
 use crate::holder_gate::DownError;
 use crate::runner::health_ok;
 
+mod forwards;
+pub use forwards::{ForwardReceipt, down_verdict, forward_receipt, settle_android_rows};
+
 /// The Kotlin runner's HTTP port, by convention.
 pub const DEFAULT_ANDROID_PORT: u16 = smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT;
 
@@ -677,9 +680,8 @@ pub fn up_with_options(
         } else {
             println!("[runner] a runner from the previous APK is answering — replacing it");
         }
-        let _ = adb(serial)
-            .args(["shell", "am", "force-stop", TEST_PACKAGE])
-            .output();
+        forwards::force_stop(serial)
+            .map_err(|why| format!("the runner being replaced was not stopped: {why}"))?;
     }
 
     println!("[runner] android device: {serial}");
@@ -743,10 +745,7 @@ pub fn up_with_options(
         .spawn()
         .map_err(|e| format!("adb shell am instrument: {e}"))?;
     let pid = child.id();
-    match crate::runner::machine_leases() {
-        Ok(leases) => record_android_lease(&leases, serial, port, pid, opts.app.clone()),
-        Err(e) => eprintln!("warning: android runner not recorded: {e}"),
-    }
+    record_or_abandon(serial, port, &mut child, opts.app.clone())?;
 
     println!(
         "runner starting: device={serial} port={port} pid={pid} — log: {}",
@@ -871,6 +870,28 @@ const ENDED_BECAUSE: &[(&[&str], &str)] = &[
     ),
 ];
 
+/// Record the runner just started, or stop it on the host and on the
+/// device and say why: a runner no ledger names is one no `down` finds.
+fn record_or_abandon(
+    serial: &str,
+    port: u16,
+    child: &mut std::process::Child,
+    bundle: Option<String>,
+) -> Result<(), String> {
+    let pid = child.id();
+    let recorded = crate::runner::machine_leases()
+        .and_then(|leases| record_android_lease(&leases, serial, port, pid, bundle));
+    let Err(e) = recorded else {
+        return Ok(());
+    };
+    let why = format!("the runner could not be recorded in the device ledger: {e}");
+    let said = crate::runner_rows::abandon(child, &why);
+    Err(match forwards::force_stop(serial) {
+        Ok(()) => said,
+        Err(stop) => format!("{said}; and on the device: {stop}"),
+    })
+}
+
 /// Record this runner in the device's ledger.
 ///
 /// The host-side process outlives `runner up`, and what it leaves on the
@@ -882,41 +903,47 @@ fn record_android_lease(
     port: u16,
     pid: u32,
     bundle: Option<String>,
-) {
+) -> Result<(), String> {
     use smix_lease::store;
-    let proc = store::identify(pid).unwrap_or(smix_lease::ProcIdentity {
-        pid,
-        started_at: String::new(),
-        cmd: format!("instrumentation runner on {serial}"),
-    });
-    if let Err(e) = store::add_resource(
-        leases,
-        serial,
-        smix_lease::Resource::AndroidRunner {
-            port,
-            serial: serial.to_string(),
-            proc,
-            bundle,
-        },
-    ) {
-        eprintln!("warning: android runner not recorded in the device ledger: {e}");
-    }
+    let proc = store::proc_row(pid, smix_lease::holder::identify_checked(pid))?;
+    let row = smix_lease::Resource::AndroidRunner {
+        port,
+        serial: serial.to_string(),
+        proc,
+        bundle,
+    };
+    store::add_resource(leases, serial, row).map_err(|e| e.to_string())
 }
 
 /// Is this package present on the device?
 ///
 /// `pm list packages <name>` prefix-matches, so the answer is checked
 /// against the exact line rather than "did anything come back".
-fn package_installed(serial: &str, package: &str) -> bool {
-    let Ok(out) = adb(serial)
-        .args(["shell", "pm", "list", "packages", package])
-        .output()
-    else {
-        return false;
-    };
-    String::from_utf8_lossy(&out.stdout)
+fn package_installed(serial: &str, package: &str) -> Result<bool, String> {
+    installed_from(
+        adb(serial)
+            .args(["shell", "pm", "list", "packages", package])
+            .output(),
+        package,
+    )
+}
+
+/// [`package_installed`], given the answer to `pm list packages`.
+fn installed_from(
+    out: std::io::Result<std::process::Output>,
+    package: &str,
+) -> Result<bool, String> {
+    let out = out.map_err(|e| format!("could not run `pm list packages {package}`: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`pm list packages {package}` exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
-        .any(|l| l.trim() == format!("package:{package}"))
+        .any(|l| l.trim() == format!("package:{package}")))
 }
 
 /// Remove the instrumentation package this runner installs.
@@ -928,14 +955,26 @@ fn package_installed(serial: &str, package: &str) -> bool {
 ///
 /// Stops the instrumentation first: uninstalling a package whose process
 /// is running is a harder ask, and the stop is idempotent.
-pub fn uninstall(serial: &str, port: u16) -> Result<(), String> {
+pub fn uninstall(serial: &str) -> Result<(), String> {
     smix_adb::adb_usable()?;
-    let _ = adb(serial)
-        .args(["shell", "am", "force-stop", TEST_PACKAGE])
-        .output();
-    let _ = adb(serial)
-        .args(["forward", "--remove", &format!("tcp:{port}")])
-        .output();
+    forwards::force_stop(serial)?;
+    let receipt = forwards::remove_our_forwards(serial);
+    if let Some(why) = receipt.unread {
+        return Err(format!(
+            "the forwards on {serial} could not be listed: {why}"
+        ));
+    }
+    if !receipt.failed.is_empty() {
+        let left: Vec<String> = receipt
+            .failed
+            .iter()
+            .map(|(p, why)| format!("host port {p}: {why}"))
+            .collect();
+        return Err(format!(
+            "forwards onto the runner on {serial} were left open: {}",
+            left.join("; ")
+        ));
+    }
     // Ask whether it is there before removing it.
     //
     // The tempting shortcut is to run the removal and treat its error as
@@ -945,7 +984,7 @@ pub fn uninstall(serial: &str, port: u16) -> Result<(), String> {
     // that string would swallow the real failure. Asking first keeps the
     // two apart: absent is reported as absent, and a refusal stays a
     // refusal.
-    if !package_installed(serial, TEST_PACKAGE) {
+    if !package_installed(serial, TEST_PACKAGE)? {
         println!("runner uninstall: {TEST_PACKAGE} is not installed on {serial}");
         return Ok(());
     }
@@ -969,48 +1008,9 @@ pub fn uninstall(serial: &str, port: u16) -> Result<(), String> {
     ))
 }
 
-/// Host ports this serial forwards to the runner's device port, read
-/// out of `adb forward --list`.
-///
-/// Not derived from the caller's `port`: the host side of the forward
-/// is whatever `up` was asked for, and a `down` that has lost its
-/// workspace state (a different directory, a deleted one) falls back to
-/// the default and would "close" a port nobody opened while the real
-/// one keeps forwarding into a dead runner. The device side is fixed,
-/// so it is the thing worth matching on.
-fn our_forward_ports(list: &str, serial: &str) -> Vec<u16> {
-    let device_side = format!("tcp:{DEFAULT_ANDROID_PORT}");
-    list.lines()
-        .filter_map(|line| {
-            let mut f = line.split_whitespace();
-            let (dev, host, remote) = (f.next()?, f.next()?, f.next()?);
-            (dev == serial && remote == device_side)
-                .then(|| host.strip_prefix("tcp:")?.parse().ok())
-                .flatten()
-        })
-        .collect()
-}
-
-fn remove_our_forwards(serial: &str) -> Vec<u16> {
-    let Ok(out) = adb(serial).args(["forward", "--list"]).output() else {
-        return Vec::new();
-    };
-    let ports = our_forward_ports(&String::from_utf8_lossy(&out.stdout), serial);
-    ports
-        .iter()
-        .filter(|p| {
-            adb(serial)
-                .args(["forward", "--remove", &format!("tcp:{p}")])
-                .output()
-                .is_ok_and(|o| o.status.success())
-        })
-        .copied()
-        .collect()
-}
-
 /// Stop the instrumentation, drop the port forward, and clear the rows.
-pub fn down(serial: &str, port: u16) -> Result<(), DownError> {
-    down_with(serial, port, false)
+pub fn down(serial: &str) -> Result<(), DownError> {
+    down_with(serial, false)
 }
 
 /// [`down`], and with `take_over` also end a runner a live process other
@@ -1022,42 +1022,20 @@ pub fn down(serial: &str, port: u16) -> Result<(), DownError> {
 /// on 2026-08-29 `runner down --device emulator-5554` closed a consumer's
 /// port 28080 along with ours. The holder is read before anything is
 /// stopped, and a holder that cannot be read stops it too.
-pub fn down_with(serial: &str, port: u16, take_over: bool) -> Result<(), DownError> {
+pub fn down_with(serial: &str, take_over: bool) -> Result<(), DownError> {
     smix_adb::adb_usable()?;
     let leases = crate::runner::machine_leases().map_err(DownError::Refused)?;
     crate::holder_gate::android_gate(&leases, serial, take_over, "down")?;
     // `am force-stop` on the instrumentation package is what actually
     // ends the server; killing the host-side adb client would leave the
     // on-device process running and the port still answering.
-    let _ = adb(serial)
-        .args(["shell", "am", "force-stop", TEST_PACKAGE])
-        .output();
-    let closed = remove_our_forwards(serial);
-    if let Err(e) = smix_lease::store::drop_resource_kind(
-        &leases,
-        serial,
-        &smix_lease::Resource::AndroidRunner {
-            port: 0,
-            serial: String::new(),
-            proc: smix_lease::store::identify_self(),
-            bundle: None,
-        },
-    ) {
+    let stopped = forwards::force_stop(serial);
+    let receipt = forwards::remove_our_forwards(serial);
+    let verdict = down_verdict(serial, stopped, &receipt);
+    if let Err(e) = settle_android_rows(&leases, serial, &verdict) {
         eprintln!("runner down: lease ledger not updated: {e}");
     }
-    match closed.as_slice() {
-        [] => println!("runner down: device={serial} — no forward to close"),
-        ports => println!(
-            "runner down: device={serial} host port{} {} closed",
-            if ports.len() == 1 { "" } else { "s" },
-            ports
-                .iter()
-                .map(u16::to_string)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-    let _ = port;
+    println!("{}", verdict?);
     Ok(())
 }
 
@@ -1178,14 +1156,32 @@ mod tests {
         );
     }
 
+    fn pm_list(code: i32, stdout: &str) -> std::io::Result<std::process::Output> {
+        use std::os::unix::process::ExitStatusExt;
+        Ok(std::process::Output {
+            status: std::process::ExitStatus::from_raw(code << 8),
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: b"error: device offline".to_vec(),
+        })
+    }
+
     #[test]
-    fn forwards_are_matched_by_the_device_side_not_the_caller_s_port() {
-        let list = "emulator-5554 tcp:22093 tcp:28080\n\
-                    emulator-5554 tcp:9999 tcp:5037\n\
-                    emulator-5556 tcp:28080 tcp:28080\n";
-        assert_eq!(our_forward_ports(list, "emulator-5554"), vec![22093]);
-        assert_eq!(our_forward_ports(list, "emulator-5556"), vec![28080]);
-        assert!(our_forward_ports(list, "emulator-9999").is_empty());
+    fn a_package_list_that_could_not_be_read_is_not_an_answer() {
+        let pkg = "dev.smix.runner.test";
+        let unrun = installed_from(Err(std::io::Error::other("no adb")), pkg);
+        assert!(
+            unrun.as_ref().is_err_and(|e| e.contains("no adb")),
+            "expected Err for an adb that did not start, got {unrun:?}"
+        );
+        let failed = installed_from(pm_list(1, ""), pkg);
+        assert!(
+            failed.as_ref().is_err_and(|e| e.contains("device offline")),
+            "expected Err for a non-zero pm list, got {failed:?}"
+        );
+        let there = format!("package:{pkg}.extra\npackage:{pkg}\n");
+        assert_eq!(installed_from(pm_list(0, &there), pkg), Ok(true));
+        let prefix_only = format!("package:{pkg}.extra\n");
+        assert_eq!(installed_from(pm_list(0, &prefix_only), pkg), Ok(false));
     }
 
     #[test]

@@ -134,6 +134,7 @@ mod bounds;
 mod environment;
 mod fallback_report;
 mod never_visible;
+mod not_visible;
 mod refused;
 mod stays;
 mod typed_into_mask;
@@ -1217,6 +1218,9 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// defaults are reasoned rather than measured and want tuning against a
     /// real simulator.
     quiescence: smix_sdk::quiescence::QuiescenceParams,
+    /// Where a step's warnings go as the step ends; stderr unless a test
+    /// collects them.
+    warn: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
 }
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
@@ -1259,7 +1263,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             no_fail_annotate: false,
             ai_cfg: smix_ai_tier::AiTierConfig::default(),
             quiescence: smix_sdk::quiescence::QuiescenceParams::default(),
+            warn: std::sync::Arc::new(|w| eprintln!("WARN: {w}")),
         }
+    }
+
+    /// Send each step's warnings to `warn` as the step ends.
+    pub fn with_warn(mut self, warn: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        self.warn = std::sync::Arc::new(warn);
+        self
     }
 
     /// Accumulated per-step trace records populated when
@@ -1696,8 +1707,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // the last line in the log is then the step that was in
             // flight when the run stopped.
             eprintln!("STEP {idx}: {}", crate::entry::summarize_step(step));
+            let warned = report.warnings.len();
             let (outcome_result, wall_ms) =
                 Box::pin(self.timed_step(Some(idx), step, &mut report.warnings)).await;
+            // said as the step ends, not with the run: a warning about an
+            // earlier step is most needed when a later one fails, and that
+            // run never reaches the end; and a subflow's warnings live in
+            // its own report, which the end of the run does not read
+            for w in &report.warnings[warned..] {
+                (self.warn)(w);
+            }
             let debug_record = match &outcome_result {
                 Ok(outcome) => {
                     self.write_step_debug(idx, &step_summary, StepOutcome::Ok(outcome), wall_ms)
@@ -2188,11 +2207,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     //   - Everything else → plain tree-based path.
                     self.wait_for_visible_with_ocr(&desugared, timeout).await
                 } else {
-                    self.app
-                        .wait_for_not_visible(&desugared, timeout)
-                        .await
-                        .map(|_| ())
-                        .map_err(RunError::Sdk)
+                    self.wait_until_gone(&desugared, timeout, warnings).await
                 };
                 // Unconditional screenshot + tree JSON capture on wait
                 // timeout, even without `--debug-output`. Without a
@@ -3229,8 +3244,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             Step::StopApp => {
                 match self.last_bundle.clone() {
                     Some(b) => {
-                        // graceful: terminate failure is non-fatal (app may already be dead).
-                        let _ = self.app.terminate(&b).await;
+                        // an app that was not running is ended already; what fails here did not stop it
+                        self.app.terminate(&b).await?;
                         Ok(RunStepReport::Ok)
                     }
                     None => {
@@ -3784,124 +3799,6 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             }
         }
         Cow::Borrowed(selector)
-    }
-
-    /// extendedWaitUntil visible with OCR + Fallback dispatch: the tree
-    /// resolver behind `App::wait_for` matches no `OcrText`, so a chain
-    /// holding one would never make an OCR call.
-    ///
-    /// - `Fallback` chain — per poll iteration walk every sub-selector:
-    ///   tree-resolvable ones (Id/Text/Label/Role/Anchor/AnchorRelative/
-    ///   Focused/LocalizedText/Point) dispatch via `App::find`; OcrText
-    ///   dispatches via `App::find_by_text_ocr`. First hit wins.
-    ///   OCR members go LAST in each iteration so the cheap tree-based
-    ///   layers get a chance first.
-    /// - Standalone `OcrText` — poll `find_by_text_ocr` every 250 ms.
-    /// - Anything else — delegate to `App::wait_for` unchanged.
-    ///
-    /// A flat 250 ms: an OCR look is a screenshot and a recognition pass.
-    /// A timeout carries the per-layer trace — which layer missed how
-    /// (`L1 id=btn-…: NOT_FOUND; L3 ocrText=Log in: NO_OCR_MATCH`).
-    async fn wait_for_visible_with_ocr(
-        &mut self,
-        selector: &Selector,
-        timeout: Duration,
-    ) -> Result<(), RunError> {
-        use tokio::time::sleep;
-        const POLL: Duration = Duration::from_millis(250);
-
-        // no OcrText anywhere, a `Fallback` chain included: the driver's wait
-        fn contains_ocr(sel: &Selector) -> bool {
-            match sel {
-                Selector::OcrText { .. } => true,
-                Selector::Fallback { fallback } => fallback.iter().any(contains_ocr),
-                _ => false,
-            }
-        }
-        if !contains_ocr(selector) {
-            self.app.wait_for(selector, timeout).await?;
-            return Ok(());
-        }
-
-        let budget = smix_driver::poll::Budget::new(timeout);
-        loop {
-            let look = budget.look();
-            // Fallback chain: try each sub-selector; return on first hit.
-            if let Selector::Fallback { fallback } = selector {
-                // Try tree-based sub-selectors first (cheaper). OcrText
-                // last so tree hits pre-empt OCR cost.
-                for sub in fallback.iter() {
-                    if matches!(sub, Selector::OcrText { .. }) {
-                        continue;
-                    }
-                    if not_yet_is_unseen(was_seen(self.app.find(sub).await))? {
-                        return Ok(());
-                    }
-                }
-                for sub in fallback.iter() {
-                    if let Selector::OcrText {
-                        ocr_text, locales, ..
-                    } = sub
-                        && not_yet_is_unseen(text_was_seen(
-                            self.app.find_by_text_ocr(ocr_text, locales).await,
-                        ))?
-                    {
-                        return Ok(());
-                    }
-                }
-            } else if let Selector::OcrText {
-                ocr_text, locales, ..
-            } = selector
-            {
-                // Standalone OCR waitFor.
-                let eff_locales: Vec<String> = if locales.is_empty() {
-                    vec![self.last_locale.clone()]
-                } else {
-                    locales.clone()
-                };
-                if not_yet_is_unseen(text_was_seen(
-                    self.app.find_by_text_ocr(ocr_text, &eff_locales).await,
-                ))? {
-                    return Ok(());
-                }
-            }
-
-            if budget.spent_by(look) {
-                // Compose per-layer trace for the Fallback case;
-                // singleton trace for standalone OcrText.
-                let trace = if let Selector::Fallback { fallback } = selector {
-                    fallback
-                        .iter()
-                        .enumerate()
-                        .map(|(i, s)| {
-                            format!("L{} {}: MISS", i + 1, smix_sdk::describe_selector(s))
-                        })
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                } else {
-                    format!("{}: MISS", smix_sdk::describe_selector(selector))
-                };
-                return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
-                    code: Some(FailureCode::Timeout),
-                    message: format!(
-                        "extendedWaitUntil.visible({}) timed out after {:?}",
-                        smix_sdk::describe_selector(selector),
-                        timeout
-                    ),
-                    selector: Some(selector.clone()),
-                    hint: Some(format!(
-                        "OCR-aware waitFor exhausted budget. Trace: [{trace}]. \
-                         If the a11y tree is degraded (RN Fabric on iOS 26.5), \
-                         consider adding `ocrText` last in a `fallback:` chain \
-                         so smix falls through to Vision OCR; smix v1.0.22+ \
-                         actually fires OCR in this path (pre-v1.0.22 silently \
-                         skipped it)."
-                    )),
-                    ..Default::default()
-                })));
-            }
-            sleep(POLL).await;
-        }
     }
 
     /// Write the frames taken during a press, and refuse to call the

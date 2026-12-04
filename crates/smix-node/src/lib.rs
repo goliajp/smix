@@ -48,12 +48,16 @@ impl SmixNodeDriver {
     /// Build a driver aimed at a runner on `port`. Construction connects to
     /// nothing — it only builds the reqwest-backed client — so a never-served
     /// port is fine until the first call. `port` is `u32` because napi has no
-    /// native `u16`; the client's port is `u16`, so the boundary narrows here.
+    /// native `u16`; the client's port is `u16`, so the boundary narrows here,
+    /// and a number past 65535 is refused rather than wrapped to another port.
     #[napi(constructor)]
-    pub fn new(port: u32) -> Self {
-        Self {
-            client: Arc::new(HttpRunnerClient::new(port as u16)),
-        }
+    pub fn new(port: u32) -> napi::Result<Self> {
+        let port = u16::try_from(port).map_err(|_| {
+            napi::Error::from_reason(format!("port {port} is not a TCP port (0..=65535)"))
+        })?;
+        Ok(Self {
+            client: Arc::new(HttpRunnerClient::new(port)),
+        })
     }
 
     /// Tap the normalized point `(nx, ny)` (each 0..1) and return the hit

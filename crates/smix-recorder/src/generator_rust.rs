@@ -46,7 +46,9 @@ pub fn generate_rust(
     ));
     out.push_str("    let udid = std::env::var(\"SMIX_UDID\")\n");
     out.push_str("        .expect(\"SMIX_UDID env var required\");\n");
-    out.push_str("    let port = smix_sdk::runner_port_for(&udid);\n");
+    out.push_str(
+        "    let port = smix_sdk::runner_port_for(&udid).unwrap_or_else(|e| panic!(\"{e}\"));\n",
+    );
     out.push_str("    let app = App::connect_to_runner(port, Some(&udid)).await?;\n");
     out.push_str("    let app = app.with_udid(udid);\n");
     out.push_str(&format!("    app.launch(\"{bundle_id}\").await?;\n"));

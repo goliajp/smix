@@ -290,38 +290,33 @@ impl<'a> Leased<'a> {
     /// will never be playable, and — before the row existed — no record
     /// anywhere that it was running.
     ///
-    /// A failure to record it is not swallowed. Starting a recording that
-    /// nobody can later find is the exact state this is here to prevent,
-    /// so the recording is stopped again and the error returned.
+    /// A recording that cannot be recorded is stopped again and the error
+    /// returned, saying whether the stop worked.
     pub async fn start_recording(&self, output_path: &Path) -> Result<(), DeviceControlError> {
         self.inner
             .start_recording(&self.device_id, output_path)
             .await?;
         let pid = self.inner.recording_pid().await;
-        let proc = pid
-            .and_then(smix_lease::store::identify)
-            .unwrap_or_else(|| smix_lease::ProcIdentity {
-                pid: pid.unwrap_or(0),
-                // No start time matches nothing, so a recording we could
-                // not identify reads as already gone rather than as
-                // something to signal blindly.
-                started_at: String::new(),
-                cmd: format!("simctl io {} recordVideo", self.device_id),
-            });
-        if let Err(e) = self.record(smix_lease::Resource::Recording {
-            path: output_path.to_string_lossy().into_owned(),
-            proc,
-        }) {
-            let _ = self.inner.stop_recording().await;
+        let path = output_path.to_string_lossy().into_owned();
+        let recorded = match pid {
+            None => Err("its pid is not known".to_string()),
+            Some(p) => smix_lease::store::proc_row(p, smix_lease::holder::identify_checked(p)),
+        }
+        .and_then(|proc| {
+            let row = smix_lease::Resource::Recording { path, proc };
+            self.record(row).map_err(|e| e.to_string())
+        });
+        if let Err(e) = recorded {
+            let lost = format!("recording started but could not be written to the ledger ({e})");
+            let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
+            let said = match self.inner.stop_recording().await {
+                Ok(()) => format!("{lost}; stopped it again rather than leave one nobody finds"),
+                Err(stop) => format!("{lost}; stopping it failed: {stop}; pid {pid} still writes"),
+            };
             return Err(DeviceControlError::non_zero_exit(
                 "io recordVideo",
                 -1,
-                format!(
-                    "recording started but could not be written to the device \
-                     ledger ({e}); stopped it again rather than leave one \
-                     nothing can find"
-                )
-                .as_str(),
+                said,
             ));
         }
         Ok(())
@@ -457,6 +452,7 @@ mod tests {
         // the trait bound.
         started: std::sync::Mutex<Vec<String>>,
         stopped: std::sync::Mutex<usize>,
+        stop_fails: bool,
     }
 
     impl Recorder {
@@ -464,6 +460,13 @@ mod tests {
             Self {
                 started: std::sync::Mutex::new(Vec::new()),
                 stopped: std::sync::Mutex::new(0),
+                stop_fails: false,
+            }
+        }
+        fn whose_stop_fails() -> Self {
+            Self {
+                stop_fails: true,
+                ..Self::new()
             }
         }
         fn stop_count(&self) -> usize {
@@ -485,6 +488,13 @@ mod tests {
         }
         async fn stop_recording(&self) -> Result<(), DeviceControlError> {
             *self.stopped.lock().expect("lock") += 1;
+            if self.stop_fails {
+                return Err(DeviceControlError::non_zero_exit(
+                    "io recordVideo",
+                    1,
+                    "recorder would not stop",
+                ));
+            }
             Ok(())
         }
         async fn recording_pid(&self) -> Option<u32> {
@@ -781,11 +791,9 @@ mod tests {
         let mut lease = live_lease("UDID-BUSY");
         // A different pid than ours, alive: this process's parent shell
         // would do, but pid 1 is guaranteed present and is not us.
-        lease.holder = store::identify(1).unwrap_or(ProcIdentity {
-            pid: 1,
-            started_at: "Thu Aug  6 10:00:00 2026".into(),
-            cmd: "launchd".into(),
-        });
+        lease.holder = smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there");
         store::write(&LeaseDir::at(tmp.path()), &lease).expect("write");
         let ex = executor(true);
         match Leased::acquire(&NeverCalled, &LeaseDir::at(tmp.path()), "UDID-BUSY", &ex) {
@@ -802,7 +810,9 @@ mod tests {
     fn a_refusal_says_how_long_the_holder_has_been_quiet() {
         let tmp = tempfile::tempdir().expect("tmpdir");
         let mut lease = live_lease("UDID-QUIET");
-        lease.holder = store::identify(1).expect("pid 1 is always there");
+        lease.holder = smix_lease::holder::identify_checked(1)
+            .expect("the process table answers")
+            .expect("pid 1 is always there");
         lease.heartbeat_at =
             (chrono::Utc::now() - chrono::Duration::minutes(14 * 60 + 3)).to_rfc3339();
         store::write(&LeaseDir::at(tmp.path()), &lease).expect("write");
@@ -1021,6 +1031,46 @@ mod tests {
                 .any(|r| matches!(r, smix_lease::Resource::Runner { .. })),
             "release kept the inherited runner row"
         );
+    }
+
+    /// Acquire, then put a plain file where the ledger directory was, so
+    /// the next ledger write fails.
+    async fn start_with_a_ledger_that_cannot_be_written(dev: &Recorder) -> String {
+        let tmp = tempfile::tempdir().expect("tmpdir");
+        let root = tmp.path().join("leases");
+        std::fs::create_dir_all(&root).expect("mkdir");
+        let ex = executor(true);
+        let leased =
+            Leased::acquire(dev, &LeaseDir::at(&root), "UDID-RECFAIL", &ex).expect("granted");
+        std::fs::remove_dir_all(&root).expect("rm leases");
+        std::fs::write(&root, b"not a directory").expect("plain file");
+        match leased.start_recording(Path::new("/tmp/run.mov")).await {
+            Ok(()) => panic!("a recording that could not be recorded reported Ok"),
+            Err(e) => e.to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_recording_that_would_not_stop_is_not_said_to_have_stopped() {
+        let dev = Recorder::whose_stop_fails();
+        let text = start_with_a_ledger_that_cannot_be_written(&dev).await;
+        assert_eq!(dev.stop_count(), 1, "the recording was asked to stop");
+        assert!(
+            !text.contains("stopped it again"),
+            "claims a stop that failed: {text}"
+        );
+        assert!(
+            text.contains("recorder would not stop"),
+            "the stop error: {text}"
+        );
+        assert!(text.contains("UDID-RECFAIL"), "the ledger error: {text}");
+    }
+
+    #[tokio::test]
+    async fn a_recording_that_stopped_says_so() {
+        let dev = Recorder::new();
+        let text = start_with_a_ledger_that_cannot_be_written(&dev).await;
+        assert!(text.contains("stopped it again"), "{text}");
     }
 
     #[tokio::test]

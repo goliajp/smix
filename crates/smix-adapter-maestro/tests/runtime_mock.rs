@@ -1932,16 +1932,16 @@ async fn mock_run_extended_wait_until_not_visible() {
         "      text: Loading\n",
         "    timeout: 5000\n",
     ));
-    let app = MockApp::new();
-    let mut adapter = Adapter::new(&app, fixtures_dir());
-    let report = adapter
+    let key = smix_sdk::describe_selector(&smix_sdk::text("Loading"));
+    let app = MockApp::new().with_find(&key, true);
+    let report = Adapter::new(&app, fixtures_dir())
         .run(&flow)
         .await
-        .expect("extendedWaitUntil notVisible dispatch");
+        .expect("dispatch");
     assert!(matches!(report.steps[0], RunStepReport::Ok));
     let calls = app.calls();
-    assert_eq!(calls.len(), 1);
-    match &calls[0] {
+    assert!(matches!(calls[..], [MockCall::Find(_), _]), "{calls:?}");
+    match &calls[1] {
         MockCall::WaitForNotVisible(_, timeout) => {
             assert_eq!(*timeout, Duration::from_millis(5000));
         }

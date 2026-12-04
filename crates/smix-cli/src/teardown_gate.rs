@@ -6,7 +6,7 @@
 //! left no holder to object, and the device was shut down under a live
 //! run. Its recorder sweep did not ask at all.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use smix_lease::Facts;
 use smix_lease::store::{LeaseDir, LeaseError};
@@ -161,9 +161,47 @@ pub fn sweep_targets<'a>(
     sweep
 }
 
+/// The emulators `adb devices` lists as running. `Err` when adb could
+/// not list them: whether a registered emulator is running is then
+/// unknown, and none of them is turned off.
+pub fn running_emulators(
+    listed: Result<Vec<smix_adb::AdbDevice>, String>,
+) -> Result<HashSet<String>, String> {
+    Ok(listed?
+        .into_iter()
+        .filter(|d| d.state == "device")
+        .map(|d| d.serial)
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn adb_device(serial: &str, state: &str) -> smix_adb::AdbDevice {
+        smix_adb::AdbDevice {
+            serial: serial.into(),
+            state: state.into(),
+            product: None,
+            model: None,
+            device: None,
+            transport_id: None,
+        }
+    }
+
+    #[test]
+    fn emulators_adb_could_not_list_are_not_off() {
+        let r = running_emulators(Err("adb: cannot connect to daemon".into()));
+        assert!(
+            r.as_ref().is_err_and(|e| e.contains("cannot connect")),
+            "expected Err when adb could not list devices, got {r:?}"
+        );
+        let r = running_emulators(Ok(vec![
+            adb_device("emulator-5554", "device"),
+            adb_device("emulator-5556", "offline"),
+        ]));
+        assert_eq!(r, Ok(HashSet::from(["emulator-5554".to_string()])));
+    }
     use smix_lease::{Held, HolderProbe, Lease, ProcIdentity, Resource, Row};
 
     fn proc(pid: u32) -> ProcIdentity {
