@@ -8,7 +8,7 @@ use super::version::version_check;
 /// The shell line run over there: the settings, the version check, and the
 /// command, under `bench-lock heavy` where the machine has it. The command
 /// runs in the background with this ssh's input, so its process id can be
-/// said first ([`PID_LINE`]) for [`end_remote`] to stop it by.
+/// said first ([`PID_LINE`]) for [`end_remote`](super::after::end_remote) to stop it by.
 pub(super) fn remote_script(
     args: &[String],
     env: &[(String, String)],

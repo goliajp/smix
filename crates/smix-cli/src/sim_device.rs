@@ -4,7 +4,7 @@ use crate::SimAction;
 
 /// The device a `sim` verb was pointed at, if it names one.
 ///
-/// Exhaustive for the same reason as [`crate::sim_verb_supports`]: a new verb
+/// Exhaustive for the same reason as [`crate::sim_guard::sim_verb_supports`]: a new verb
 /// has to say whether it takes a device before this compiles.
 pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
     match action {
