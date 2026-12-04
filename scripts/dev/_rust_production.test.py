@@ -6,18 +6,21 @@ declares `#[cfg(test)] mod tests;` near its top was then read as empty past
 that line, and every gate reported clean about code it had not read.
 """
 
-import importlib.util
 import os
 import sys
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 READER = os.path.join(HERE, "_rust_production.py")
 
 
 def load():
-    spec = importlib.util.spec_from_file_location("rust_production", READER)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    # read the source rather than import it: an import may be served from
+    # __pycache__ without opening the file this test is about
+    with open(READER, encoding="utf-8") as fh:
+        src = fh.read()
+    mod = types.ModuleType("rust_production")
+    exec(compile(src, READER, "exec"), mod.__dict__)
     return mod
 
 
