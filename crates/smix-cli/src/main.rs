@@ -233,10 +233,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
     // is here. A device that left while a ledger still described it is
     // kept as a fact by whichever of these runs next — the only moment
     // anything will ever notice.
-    if matches!(
-        cli.cmd,
-        Cmd::Run { .. } | Cmd::Runner { .. } | Cmd::Sim { .. } | Cmd::Lease { .. }
-    ) {
+    if departures::noticed_before(&cli.cmd) {
         departures::notice(&invoked_as()).await;
     }
     if let Some(code) = scope_lease::gate(&cli.cmd) {

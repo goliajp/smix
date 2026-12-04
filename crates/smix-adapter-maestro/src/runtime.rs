@@ -142,11 +142,13 @@ mod video;
 
 mod adapter;
 mod app_like;
+mod classes;
 mod report;
 mod run_loop;
 mod sdk_app;
 mod steps;
 pub use app_like::*;
+pub(crate) use classes::*;
 use refused::refused;
 pub use report::*;
 

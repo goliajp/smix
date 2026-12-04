@@ -29,10 +29,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         sel: &Selector,
         budget: Duration,
     ) -> Result<Option<(f64, f64)>, RunError> {
-        if !matches!(
-            sel,
-            Selector::Point { .. } | Selector::OcrText { .. } | Selector::AnchorRelative { .. }
-        ) {
+        if !names_a_point_off_the_tree(sel) {
             return Ok(None);
         }
         let budget = smix_driver::poll::Budget::new(budget);

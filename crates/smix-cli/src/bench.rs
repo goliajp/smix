@@ -70,7 +70,10 @@ impl Finding {
     /// do; an un-baselined new metric does not.
     #[must_use]
     pub fn is_failure(&self) -> bool {
-        matches!(self, Finding::Regression { .. } | Finding::Missing { .. })
+        match self {
+            Finding::Regression { .. } | Finding::Missing { .. } => true,
+            Finding::Unbaselined { .. } => false,
+        }
     }
 }
 

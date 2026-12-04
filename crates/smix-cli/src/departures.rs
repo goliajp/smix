@@ -72,6 +72,48 @@ fn notice_one(
     Ok(())
 }
 
+/// The verbs that touch devices, before which the ledgers are compared
+/// with what is here.
+pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
+    use crate::Cmd;
+    match cmd {
+        Cmd::Sim { .. } | Cmd::Runner { .. } | Cmd::Lease { .. } | Cmd::Run(..) => true,
+        Cmd::Init { .. }
+        | Cmd::Status { .. }
+        | Cmd::Cleanup { .. }
+        | Cmd::Doctor { .. }
+        | Cmd::Bench { .. }
+        | Cmd::Diagnostic { .. }
+        | Cmd::Session { .. }
+        | Cmd::Down { .. }
+        | Cmd::Guard { .. }
+        | Cmd::Record { .. }
+        | Cmd::Capsule { .. }
+        | Cmd::Tap(..)
+        | Cmd::Find(..)
+        | Cmd::WaitFor(..)
+        | Cmd::Fill(..)
+        | Cmd::PressKey(..)
+        | Cmd::Swipe(..)
+        | Cmd::Pinch(..)
+        | Cmd::RotateCrown(..)
+        | Cmd::LongPress(..)
+        | Cmd::Drag(..)
+        | Cmd::Hover(..)
+        | Cmd::WindowSize(..)
+        | Cmd::Scroll(..)
+        | Cmd::HideKeyboard(..)
+        | Cmd::Tree(..)
+        | Cmd::Describe(..)
+        | Cmd::SystemPopups { .. }
+        | Cmd::SystemPopupAction { .. }
+        | Cmd::RunScript(..)
+        | Cmd::Migrate { .. }
+        | Cmd::Annotate { .. }
+        | Cmd::Authoring { .. } => false,
+    }
+}
+
 /// What adb and simctl say is here. Each is asked only when a ledger
 /// names a device of its kind; each answers `None` when it could not be
 /// asked, which `presence` reads as "cannot tell", never as "gone".

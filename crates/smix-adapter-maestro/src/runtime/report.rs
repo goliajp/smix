@@ -122,15 +122,6 @@ pub(crate) fn attribute_to_step(err: RunError, idx: usize, step: &Step, verb: &s
     }
 }
 
-/// Steps whose failure comes from a nested `run_steps`, already
-/// carrying the inner step's number.
-pub(crate) fn recurses_into_steps(step: &Step) -> bool {
-    matches!(
-        step,
-        Step::RunFlow(_) | Step::RunFlowInline { .. } | Step::RunFlowConditional { .. }
-    )
-}
-
 /// Say so, before doing anything, when a verb was handed a selector
 /// spelling it does not read.
 ///
