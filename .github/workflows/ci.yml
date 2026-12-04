@@ -350,6 +350,12 @@ jobs:
         run: |
           python3 scripts/dev/the-schedule-says-what-it-runs.py
           python3 scripts/dev/the-schedule-says-what-it-runs.test.py
+      # The release perf gate and the device baseline run on the benchmark
+      # machine; what they decide from recorded outputs is checked here.
+      - name: the release perf gate reads every perf_gate test
+        run: bash scripts/dev/perf-gate-release.sh --selftest
+      - name: the device baseline picks its image and reads its load
+        run: bash scripts/dev/perf-baseline-on-temp-devices.sh --selftest
       # Three hand-written readers of one recorded document, one per host
       # language. They drift quietly — each keeps its own green suite — so
       # the payloads are checked byte-identical across all three trees.

@@ -41,6 +41,8 @@ LOCAL = {
     "the runner waits fit the host": "runner-waits-fit-the-host.py",
     "the runner-waits gate can still go red": "runner-waits-fit-the-host.test.py",
     "the device e2e tier reads an exit code": "device-e2e-tier.sh --selftest",
+    "the release perf gate reads every perf_gate test": "perf-gate-release.sh --selftest",
+    "the device baseline picks its image and reads its load": "perf-baseline-on-temp-devices.sh --selftest",
     "the e2e lanes are read from the scripts": "e2e-lanes.py --selftest",
     # How the release verifier reads a registry that is merely late.
     "a late registry is not a failed one": "verify-published.sh --selftest",

@@ -76,6 +76,8 @@ CI_REQUIRED = {
     "the-schedule-says-what-it-runs.test.py": "run",
     "fact-scan.test.py": "run",
     "teardown-restores-scan.test.py": "run",
+    "perf-gate-release.sh --selftest": "run",
+    "perf-baseline-on-temp-devices.sh --selftest": "run",
     "cargo-deny-action": "uses",
 }
 

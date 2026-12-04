@@ -404,6 +404,9 @@ bash scripts/dev/plugin-monitor.test.sh
 python3 scripts/dev/an-e2e-says-whether-it-judged.py
 python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
 bash scripts/release/device-e2e-tier.sh --selftest
+# What the release perf gate and the device baseline decide without a build or a device.
+bash scripts/dev/perf-gate-release.sh --selftest
+bash scripts/dev/perf-baseline-on-temp-devices.sh --selftest
 # Which e2e scripts the tier may run side by side.
 python3 scripts/dev/e2e-lanes.py --selftest
 # Whether the apk a device gate installs is the one this tree builds.
