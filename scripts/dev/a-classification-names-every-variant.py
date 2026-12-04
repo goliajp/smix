@@ -73,17 +73,18 @@ def main() -> int:
         return 1
 
     # A file that is a test module declared from its parent carries no
-    # `#[cfg(test)]` of its own, so it is found from the declaration.
+    # `#[cfg(test)]` of its own, so it is found from the declaration; its
+    # own submodules, under the directory of the same name, go with it.
     test_modules: set[str] = set()
     for f in files:
         for name in re.findall(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;",
                                open(f, encoding="utf-8").read()):
-            d = os.path.dirname(f)
-            test_modules |= {os.path.join(d, f"{name}.rs"), os.path.join(d, name, "mod.rs")}
+            d = os.path.dirname(f) if os.path.basename(f) in ("lib.rs", "main.rs", "mod.rs") else f[:-3]
+            test_modules |= {os.path.join(d, f"{name}.rs"), os.path.join(d, name) + os.sep}
 
     problems: list[str] = []
     for f in files:
-        if f in test_modules:
+        if f in test_modules or any(f.startswith(t) for t in test_modules if t.endswith(os.sep)):
             continue
         prod = without_test_items(strip_comments(open(f, encoding="utf-8").read()))
         for m in re.finditer(r"\bmatches!\s*\(", prod):
