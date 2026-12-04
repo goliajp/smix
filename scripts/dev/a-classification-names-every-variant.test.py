@@ -26,6 +26,12 @@ MUST_FLAG = {
         "fn f(k: &Kind) -> bool {\n    matches!(\n        k,\n        Kind::A\n            | Kind::C\n    )\n}\n"
     ),
     "Some() around own variants": "fn g(k: Option<&Kind>) -> bool { matches!(k, Some(Kind::A) | Some(Kind::C)) }\n",
+    "production code after a test module declaration": (
+        "#[cfg(test)]\nmod tests;\nfn l(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) }\n"
+    ),
+    "production code after a test function": (
+        "#[cfg(test)]\nfn helper() -> u8 { 1 }\nfn m(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) }\n"
+    ),
 }
 
 MUST_PASS = {
@@ -34,6 +40,9 @@ MUST_PASS = {
     "| inside one variant's field pattern": "fn i(k: &Kind) -> bool { matches!(k, Kind::B { x: 1 | 2 }) }\n",
     "an exhaustive match": "fn j(k: &Kind) -> bool { match k { Kind::A | Kind::B { .. } => true, Kind::C => false } }\n",
     "test code": "#[cfg(test)]\nmod t { use super::*; fn k(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) } }\n",
+    "test code between production items": (
+        "fn n() {}\n#[cfg(test)]\n#[allow(dead_code)]\nfn o(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) }\nfn p() {}\n"
+    ),
     "a comment": "// matches!(k, Kind::A | Kind::C)\n",
 }
 

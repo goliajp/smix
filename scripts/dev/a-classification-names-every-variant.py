@@ -10,7 +10,7 @@ alternation is the same thing in a different spelling. It broke Android's
 most ordinary path once: a new ledger row kind was filed as "not a
 service", and `run` was refused naming a recording that was not there.
 
-Flagged: in production code (above `#[cfg(test)]`), a `matches!` whose
+Flagged: in production code (anything not under `#[cfg(test)]`), a `matches!` whose
 pattern has a top-level `|` between two or more variants of an enum this
 repository defines. The fix is an exhaustive `match`, one arm per variant,
 so the next variant is a compile error at the place the class is drawn.
@@ -68,6 +68,28 @@ def balanced(src: str, open_at: int) -> int:
     return i
 
 
+def without_test_items(src: str) -> str:
+    """`src` with every `#[cfg(test)]` item blanked, line numbers kept.
+
+    The item runs to its `;` or to the `}` closing its first `{`, whichever
+    comes first; production code after it is still read.
+    """
+    out, at = [], 0
+    for m in re.finditer(r"#\[cfg\(test\)\]", src):
+        if m.start() < at:
+            continue
+        brace, semi = src.find("{", m.end()), src.find(";", m.end())
+        if brace < 0 and semi < 0:
+            end = len(src)
+        elif brace < 0 or 0 <= semi < brace:
+            end = semi + 1
+        else:
+            end = balanced(src, brace)
+        out += [src[at : m.start()], re.sub(r"[^\n]", " ", src[m.start() : end])]
+        at = end
+    return "".join(out + [src[at:]])
+
+
 def top_level_split(pat: str, sep: str) -> list[str]:
     parts, cur, depth = [], "", 0
     for c in pat:
@@ -110,7 +132,7 @@ def main() -> int:
     for f in files:
         if f in test_modules:
             continue
-        prod = strip_comments(open(f, encoding="utf-8").read()).split("#[cfg(test)]", 1)[0]
+        prod = without_test_items(strip_comments(open(f, encoding="utf-8").read()))
         for m in re.finditer(r"\bmatches!\s*\(", prod):
             end = balanced(prod, m.end() - 1)
             body = prod[m.end() : end - 1]
