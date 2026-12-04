@@ -1863,7 +1863,6 @@ impl App {
             )
             .await?
         } else {
-            // maestro's `launchApp` stops the app first unless told not to
             let note = stop_before_launch::stop_before_launch(&*self.device, udid, &opts.bundle_id);
             let warnings = Vec::from_iter(note.await.map_err(simctl_to_failure)?);
             self.device
