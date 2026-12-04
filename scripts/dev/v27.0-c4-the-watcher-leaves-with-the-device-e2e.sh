@@ -67,9 +67,11 @@ PGID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pgid"])
 [ -n "$(group_members "$PGID")" ] || fail "the recorded watch group $PGID has no process right after the boot"
 log "  watch group $PGID: $(group_members "$PGID" | tr '\n' ' ')"
 
-log "2. one smix run step, then runner down"
+log "2. runner up, one smix run step, then runner down"
+"$SMIX" runner up "$UDID" --bundle com.apple.Preferences --runner-port "$SMIX_RUNNER_PORT" >"$WORK/up.log" 2>&1 \
+  || fail "runner up: $(tail -3 "$WORK/up.log")"
 printf 'appId: com.apple.Preferences\n---\n- launchApp\n' >"$WORK/flow.yaml"
-"$SMIX_RUN" --device "$UDID" "$WORK/flow.yaml" >"$WORK/run.log" 2>&1 \
+"$SMIX_RUN" --device "$UDID" --runner-port "$SMIX_RUNNER_PORT" "$WORK/flow.yaml" >"$WORK/run.log" 2>&1 \
   || fail "the one-step flow failed: $(tail -5 "$WORK/run.log")"
 "$SMIX" runner down --runner-port "$SMIX_RUNNER_PORT" >"$WORK/down.log" 2>&1 \
   || fail "runner down: $(tail -3 "$WORK/down.log")"
