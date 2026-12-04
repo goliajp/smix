@@ -271,7 +271,23 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = scan_in(tmp)
     expect_verdict("an enum with no parseable fields fails", code, out, "reading air")
 
-# 12. This repository. Last, and never the only one.
+# 12. The yaml surface is a module tree: the declarations stay in
+#     parser.rs and the word a supported form names may be in a file
+#     under parser/. A `none` is checked against the whole tree too.
+with tempfile.TemporaryDirectory() as tmp:
+    tree(tmp)
+    rel = os.path.join(tmp, "crates/smix-adapter-maestro/src/parser.rs")
+    body = open(rel, encoding="utf-8").read().replace('let _ = "point";\n', "")
+    write(rel, body)
+    write(os.path.join(tmp, "crates/smix-adapter-maestro/src/parser/steps/tap.rs"), 'let _ = "point";\n')
+    code, out = scan_in(tmp)
+    expect("a supported word in a file under parser/ counts", code == 0, f"exit {code}:\n{out}")
+    write(os.path.join(tmp, "crates/smix-adapter-maestro/src/parser/selectors.rs"),
+          'let _ = "point";\nlet _ = Selector::Fallback {};\n')
+    code, out = scan_in(tmp)
+    expect_verdict("a `none` contradicted by a file under parser/ fails", code, out, "Selector::Fallback")
+
+# 13. This repository. Last, and never the only one.
 code, out = run(ROOT)
 expect("this repository is fully declared", code == 0, f"exit {code}:\n{out}")
 
@@ -281,4 +297,4 @@ if problems:
         print(f"  - {p}")
     sys.exit(1)
 
-print("selector-surface-scan.test: 12 cases pass")
+print("selector-surface-scan.test: 13 cases pass")

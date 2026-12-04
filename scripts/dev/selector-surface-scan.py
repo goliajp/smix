@@ -47,9 +47,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 CANONICAL = os.path.join("crates", "smix-selector", "src", "lib.rs")
 
-# Surface -> the file that owns its selector reading.
+# Surface -> the file that owns its selector reading (where it declares),
+# plus the module tree under it whose code must agree with the declarations.
 SURFACES = {
-    "yaml": os.path.join("crates", "smix-adapter-maestro", "src", "parser.rs"),
+    "yaml": (os.path.join("crates", "smix-adapter-maestro", "src", "parser.rs"),
+             os.path.join("crates", "smix-adapter-maestro", "src", "parser")),
     "CLI": os.path.join("crates", "smix-cli", "src", "act.rs"),
     "MCP": os.path.join("crates", "smix-mcp", "src", "selector_params.rs"),
 }
@@ -109,6 +111,13 @@ def read(rel: str) -> str:
         return fh.read()
 
 
+def under(tree: str | None) -> str:
+    """Every .rs below `tree`, joined; empty when there is no tree."""
+    walk = os.walk(os.path.join(ROOT, tree)) if tree else ()
+    return "".join("\n" + read(os.path.relpath(os.path.join(d, n), ROOT))
+                   for d, _, ns in sorted(walk) for n in sorted(ns) if n.endswith(".rs"))
+
+
 def optional_fields(src: str) -> list[tuple[str, str]]:
     """`Variant.field` pairs a surface may leave out without noticing.
 
@@ -155,35 +164,26 @@ def main() -> int:
     problems: list[str] = []
 
     variants = canonical_variants(read(CANONICAL))
-    if len(variants) < MIN_VARIANTS:
-        print("selector-surface-scan: FAIL")
-        print(
-            f"  - {len(variants)} variant(s) parsed out of {CANONICAL} — this scan is "
-            f"reading air. An empty set of variants makes 'every variant is declared' "
-            f"true of every surface, including one that declares nothing."
-        )
-        return 1
-
-    if len(SURFACES) < MIN_SURFACES:
-        print("selector-surface-scan: FAIL")
-        print(
-            f"  - {len(SURFACES)} surface(s) listed — this scan is reading air. "
-            f"With no surfaces, 'every surface declares every form' is true and "
-            f"says nothing."
-        )
-        return 1
-
     fields = optional_fields(read(CANONICAL))
-    if len(fields) < MIN_FIELDS:
+    air = [
+        len(variants) < MIN_VARIANTS
+        and f"{len(variants)} variant(s) parsed out of {CANONICAL} — this scan is reading air. "
+        f"An empty set of variants makes 'every variant is declared' true of every surface, "
+        f"including one that declares nothing.",
+        len(SURFACES) < MIN_SURFACES
+        and f"{len(SURFACES)} surface(s) listed — this scan is reading air. With no surfaces, "
+        f"'every surface declares every form' is true and says nothing.",
+        len(fields) < MIN_FIELDS
+        and f"{len(fields)} optional field(s) parsed out of {CANONICAL} — this scan is reading "
+        f"air on the half that decides whether a form works rather than whether it exists",
+    ]
+    if any(air):
         print("selector-surface-scan: FAIL")
-        print(
-            f"  - {len(fields)} optional field(s) parsed out of {CANONICAL} — this "
-            f"scan is reading air on the half that decides whether a form works "
-            f"rather than whether it exists"
-        )
+        print(f"  - {next(a for a in air if a)}")
         return 1
 
-    for surface, rel in SURFACES.items():
+    for surface, spec in SURFACES.items():
+        rel, tree = spec if isinstance(spec, tuple) else (spec, None)
         body = read(rel)
         # The declaration lines are not evidence for themselves. A line
         # reading ``Point — the `point` form`` contains the word `point`,
@@ -191,7 +191,7 @@ def main() -> int:
         # file that never mentions the form anywhere else. Strip them
         # first: what is being asked is whether the CODE agrees.
         evidence = "\n".join(
-            l for l in body.splitlines() if "selector-surface:" not in l
+            l for l in (body + under(tree)).splitlines() if "selector-surface:" not in l
         )
         declared: dict[str, str] = {}
         for variant, detail in DECLARATION.findall(body):

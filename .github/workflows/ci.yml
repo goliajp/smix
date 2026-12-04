@@ -284,10 +284,16 @@ jobs:
         run: python3 scripts/dev/a-refusal-devicectl-outgrew.test.py
       - name: route conformance
         run: python3 scripts/dev/route-conformance.py
+      - name: the step-arm reader can still go red
+        run: python3 scripts/dev/_step_arms.test.py
       - name: every verb reads a locale map
         run: python3 scripts/dev/every-verb-reads-a-locale-map.py
+      - name: the platform locale-map gate can still go red
+        run: python3 scripts/dev/every-verb-reads-a-locale-map.test.py
       - name: every cell is declared
         run: python3 scripts/dev/every-cell-is-declared.py
+      - name: the cell-dispatch gate can still go red
+        run: python3 scripts/dev/every-cell-is-declared.test.py
       - name: selector matrix in the guide
         run: python3 scripts/dev/gen-selector-matrix.py --check
       - name: fact scan
@@ -489,6 +495,8 @@ jobs:
         run: bash scripts/dev/pick-dev-emulator.test.sh
       - name: no second ledger path
         run: python3 scripts/dev/no-second-ledger-path.py
+      - name: the ledger-path gate can still go red
+        run: python3 scripts/dev/no-second-ledger-path.test.py
       # Reads the prose surfaces and the wording list; both are in the
       # checkout. The register it reconciles against is not, and it says
       # which half it therefore skipped.

@@ -11,20 +11,27 @@ GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "a-message-keeps
 FILLER = "\n".join(f'fn f{i}() -> &\'static str {{ "line {i}" }}' for i in range(12))
 
 
-def tree(extra: str) -> str:
+def tree(extra: str, at: str = "lib.rs") -> str:
     root = tempfile.mkdtemp()
     for i in range(120):
         d = os.path.join(root, "crates", f"c{i}", "src")
         os.makedirs(d)
         with open(os.path.join(d, "lib.rs"), "w") as fh:
-            fh.write(FILLER + ("\n" + extra if i == 0 else ""))
+            fh.write(FILLER + ("\n" + extra if i == 0 and at == "lib.rs" else ""))
+    if at != "lib.rs":
+        p = os.path.join(root, "crates", "c0", "src", at)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as fh:
+            fh.write(extra)
     return root
 
 
-def run(extra: str) -> tuple[int, str]:
-    out = subprocess.run([sys.executable, GATE, "--root", tree(extra)], capture_output=True, text=True)
+def run(extra: str, at: str = "lib.rs") -> tuple[int, str]:
+    out = subprocess.run([sys.executable, GATE, "--root", tree(extra, at)], capture_output=True, text=True)
     return out.returncode, out.stdout
 
+
+YAML = 'fn y() -> &\'static str { "- tapOn:\n    id: login\n    text: go" }\n'
 
 CASES = [
     ("a sentence broken without a backslash is red",
@@ -37,11 +44,15 @@ CASES = [
      'fn r() -> &\'static str { r"one\n         two" }', 0),
     ("a test module is not read",
      '#[cfg(test)]\nmod tests { fn t() -> &\'static str { "broken in the\n        middle" } }', 0),
+    ("a YAML literal in a module's test submodule file is not read",
+     YAML, 0, "x/tests/parse.rs"),
+    ("the same literal in a file whose name only looks like a test is read",
+     YAML, 1, "x/testing.rs"),
 ]
 
 failed = 0
-for name, src, want in CASES:
-    got, out = run(src)
+for name, src, want, *at in CASES:
+    got, out = run(src, *at)
     ok = got == want
     failed += not ok
     print(f"{'ok  ' if ok else 'FAIL'} {name}: exit {got}, wanted {want}")

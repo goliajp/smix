@@ -128,6 +128,12 @@ def main():
     ok &= case("a trailing test block is not production code",
                tree({**small, "src/a.rs": lines(300) + tests_block}, []),
                0)
+    ok &= case("a test module declared with `#[cfg(test)] mod tests;` is not production code",
+               tree({**small, "src/a.rs": lines(500) + "#[cfg(test)]\nmod tests;\n"}, []),
+               0)
+    ok &= case("a bare `mod tests;` with no `#[cfg(test)]` counts",
+               tree({**small, "src/a.rs": lines(500) + "\nmod tests;\n"}, []),
+               1, ["src/a.rs", "not in the ceiling list"])
     ok &= case("an empty tree", tree({}, []), 1, "reading air")
     gone = tree({**small, "src/b.rs": "fn b() {}\n"}, [])
     os.remove(os.path.join(gone, "src", "b.rs"))

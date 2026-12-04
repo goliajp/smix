@@ -89,6 +89,13 @@ def literals(src: str):
             i += 1
 
 
+def test_only(rel: str) -> bool:
+    """`tests.rs`, or a file in a `tests/` directory below src — the rule discard-ledger.py uses."""
+    parts = rel.split(os.sep)
+    inside = parts[parts.index("src") + 1:] if "src" in parts else parts
+    return parts[-1] == "tests.rs" or "tests" in inside[:-1]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -99,7 +106,7 @@ def main() -> int:
         for d, _, fs in os.walk(crates)
         if "/src" in d and "/target" not in d and "/fuzz/" not in d + "/"
         for f in fs
-        if f.endswith(".rs") and f != "tests.rs"
+        if f.endswith(".rs") and not test_only(os.path.relpath(os.path.join(d, f), crates))
     ]
     if len(files) < 100:
         print(f"line-joins: CANNOT JUDGE — only {len(files)} Rust files under {crates}; a scan of nothing finds no hole")
