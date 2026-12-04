@@ -87,3 +87,14 @@ fn paren_precedence() {
     let v = parse_and_eval("(true || false) && false", &Context::default()).unwrap();
     assert_eq!(v, Value::Bool(false));
 }
+
+#[test]
+fn not_equal_is_the_negation_of_equal() {
+    let ctx = Context::default();
+    assert_eq!(parse_and_eval("1 != 2", &ctx).unwrap(), Value::Bool(true));
+    assert_eq!(parse_and_eval("1 != 1", &ctx).unwrap(), Value::Bool(false));
+    assert_eq!(
+        parse_and_eval(r#""a" != "a""#, &ctx).unwrap(),
+        Value::Bool(false)
+    );
+}
