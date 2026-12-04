@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 
 ROOT = (
@@ -36,7 +37,7 @@ ROOT = (
     if len(sys.argv) > 1
     else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
-MAIN = os.path.join("crates", "smix-cli", "src", "main.rs")
+SRC = os.path.join("crates", "smix-cli", "src")
 
 # What counts as not assuming a platform. Three ways a verb can be
 # innocent, and each was found by the first run flagging something that
@@ -68,8 +69,6 @@ IOS_ONLY_ON_PURPOSE = {
     ),
 }
 
-MIN_VERBS = 5
-
 
 def without_comments(text: str) -> str:
     """Drop `//` comments before matching.
@@ -89,39 +88,135 @@ def without_comments(text: str) -> str:
     return re.sub(r'"(?:[^"\\]|\\.)*"', '""', text)
 
 
-def dispatch_blocks(text: str) -> dict[str, str]:
-    """Each `RunnerAction::<Verb>` arm body, by verb."""
-    starts = [
-        (m.group(1), m.start())
-        for m in re.finditer(r"RunnerAction::([A-Z][A-Za-z]*)\s*(?:\{|=>)", text)
-    ]
-    # Keep only the dispatch arms — the declaration site has no `=>`.
-    arms = [(v, i) for v, i in starts if "=>" in text[i : i + 200]]
+def sources() -> dict[str, str]:
+    """Every source file of the CLI crate, by path: the dispatch moves when
+    the crate is split, and the scan follows it."""
+    if os.path.isdir(os.path.join(ROOT, ".git")):
+        names = subprocess.run(
+            ["git", "-C", ROOT, "ls-files", SRC], capture_output=True, text=True, check=True
+        ).stdout.split()
+    else:
+        names = [
+            os.path.relpath(os.path.join(d, f), ROOT)
+            for d, _, fs in os.walk(os.path.join(ROOT, SRC))
+            for f in fs
+        ]
+    return {
+        n: open(os.path.join(ROOT, n), encoding="utf-8").read()
+        for n in sorted(names)
+        if n.endswith(".rs")
+    }
+
+
+def braced(text: str, i: int) -> int:
+    """The index just past the brace block opening at or after `i`."""
+    j = text.find("{", i)
+    if j < 0:
+        return len(text)
+    depth = 0
+    for k in range(j, len(text)):
+        if text[k] == "{":
+            depth += 1
+        elif text[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return k + 1
+    return len(text)
+
+
+# A function that owns the command it dispatches takes it by value: the old
+# `run(cli: Cli)`, or a family's `fn …(action: RunnerAction, …)`. Other
+# matches on `&RunnerAction` (which devices a command touches, which files
+# `--host` sends) are not dispatch and are not judged here.
+OWNER = re.compile(
+    r"\bfn\s+(\w+)\s*(?:<[^>]*>)?\(([^)]*)\)", re.S
+)
+OWNED = re.compile(r"\b\w+\s*:\s*(?:crate::)?(?:Cli|Cmd|RunnerAction)\b(?!\s*[&<])")
+FN_DEF = re.compile(r"\bfn\s+([a-z_]\w*)\s*(?:<[^>]*>)?\(")
+CALL = re.compile(r"(?<![\w.])([a-z_]\w*)\s*\(")
+# A dispatch arm: one variant, its bindings, then `=>`. A variant inside an
+# alternation or behind `@` is a route to a family, not the arm that runs it.
+ARM = re.compile(
+    r"(?<![|@(]\s)(?<![|@(])RunnerAction::([A-Z][A-Za-z]*)\s*(\{[^{}]*\}|\([^()]*\))?\s*=>"
+)
+
+
+def fn_bodies(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
-    for n, (verb, i) in enumerate(arms):
-        end = arms[n + 1][1] if n + 1 < len(arms) else len(text)
-        out.setdefault(verb, text[i:end])
+    for m in FN_DEF.finditer(text):
+        out.setdefault(m.group(1), text[m.start() : braced(text, m.end())])
     return out
 
 
+def dispatch_blocks(files: dict[str, str]) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Each `RunnerAction::<Verb>` dispatch arm, by verb: the arm's text up to
+    the next arm in the same function, plus the body of every function in the
+    same file it calls (one hop — a family runs an arm by calling a function
+    next to it; helpers elsewhere are not the arm's own code).
+    Also where each verb's arms are, so a verb dispatched twice is seen."""
+    out: dict[str, str] = {}
+    where: dict[str, list[str]] = {}
+    for path, text in files.items():
+        bodies = fn_bodies(text)
+        for f in OWNER.finditer(text):
+            if not OWNED.search(f.group(2)):
+                continue
+            start, end = f.end(), braced(text, f.end())
+            body = text[start:end]
+            arms = [(m.group(1), m.start()) for m in ARM.finditer(body)]
+            for n, (verb, i) in enumerate(arms):
+                stop = arms[n + 1][1] if n + 1 < len(arms) else len(body)
+                arm = without_comments(body[i:stop])
+                called = [
+                    bodies[c] for c in dict.fromkeys(CALL.findall(arm)) if c in bodies
+                ]
+                line = text.count("\n", 0, start + i) + 1
+                where.setdefault(verb, []).append(f"{path}:{line}")
+                out.setdefault(verb, "\n".join([arm, *map(without_comments, called)]))
+    return out, where
+
+
+def variants(files: dict[str, str]) -> list[str] | None:
+    for text in files.values():
+        m = re.search(r"\benum RunnerAction\s*\{", text)
+        if m:
+            body = text[m.end() : braced(text, m.start()) - 1]
+            return re.findall(r"^    ([A-Z][A-Za-z]*)\b", body, re.M)
+    return None
+
+
 def main() -> int:
-    path = os.path.join(ROOT, MAIN)
-    if not os.path.isfile(path):
+    files = sources()
+    if not files:
         print("a-verb-does-not-assume-a-platform: CANNOT RUN")
-        print(f"  - {MAIN} is not in this tree")
+        print(f"  - no source under {SRC} in this tree")
         return 2
 
-    text = open(path, encoding="utf-8").read()
-    arms = dispatch_blocks(text)
+    arms, where = dispatch_blocks(files)
+    declared = variants(files)
     problems: list[str] = []
 
-    if len(arms) < MIN_VERBS:
+    if declared is None:
         problems.append(
-            f"found {len(arms)} runner verb dispatch arm(s), fewer than "
-            f"{MIN_VERBS}. The reader has stopped matching, and a scan that reads "
-            f"nothing finds nothing to complain about."
+            "no `enum RunnerAction` in the crate, so there is nothing to count the "
+            "dispatch arms against. The reader has stopped matching."
         )
-
+        declared = []
+    if len(arms) < len(declared) or not arms:
+        missing = [v for v in declared if v not in arms]
+        problems.append(
+            f"found {len(arms)} runner verb dispatch arm(s), fewer than the "
+            f"{len(declared)} variants of RunnerAction (no arm for: "
+            f"{', '.join(missing) or '-'}). The reader has stopped matching, and a "
+            f"scan that reads nothing finds nothing to complain about."
+        )
+    for verb, sites in sorted(where.items()):
+        if len(sites) > 1:
+            problems.append(
+                f"`runner {verb.lower()}` is dispatched in {len(sites)} places "
+                f"({', '.join(sites)}). One verb runs one arm; a second one is either "
+                f"dead or a split that copied instead of moved."
+            )
     for verb, body in sorted(arms.items()):
         if KNOWS_PLATFORM.search(without_comments(body)):
             if verb in IOS_ONLY_ON_PURPOSE:

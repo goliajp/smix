@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The flag-description gate can still go red.
 
-Six fixture files, each one thing away from a complete one. Three have to
-be refused and three have to pass — a gate that cannot be made to fail is
-indistinguishable from one that always passes, and one that refuses
-correct code is worse than none.
+A fixture tree (`main.rs`, a clap struct in `args/run.rs`, a blank field in
+`lease_action.rs` exempt until C12), each case one thing away from the
+complete tree, run against a copy of the gate holding the fixture's own
+counts. Some have to be refused and some have to pass — a gate that cannot
+be made to fail is indistinguishable from one that always passes, and one
+that refuses correct code is worse than none.
 
 Case 2 is the shape this gate was written for and the one a reader would
 never guess from the symptom: the description is present, correct, and
@@ -25,7 +27,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "every-flag-says-what-it-does.py")
 
-# Enough fields to clear MIN_FIELDS, written the way main.rs writes them.
+# Enough fields that a count off by a few is visible, written the way main.rs writes them.
 FILLER = "\n".join(
     f"""        /// What flag{i} does.
         #[arg(long)]
@@ -55,18 +57,87 @@ enum Cmd {{
 """
 
 
-def run(edits):
+LEASE_RS = """\
+#[derive(clap::Subcommand, Debug)]
+pub enum LeaseAction {
+    /// Renew a scope.
+    Renew {
+        #[arg(long)]
+        scope: String,
+        /// Who renews it.
+        #[arg(long)]
+        holder: String,
+    },
+}
+"""
+
+RUN_RS = """\
+#[derive(clap::Args, Debug)]
+pub struct RunArgs {
+    /// The flow files to run.
+    pub flows: Vec<String>,
+    /// Stop at the first failure.
+    #[arg(long)]
+    pub(crate) fail_fast: bool,
+}
+
+pub fn not_clap(x: Foo) -> Bar {
+    Bar {
+        value: x,
+    }
+}
+"""
+
+# The fixture's own numbers, written into a copy of the gate: the complete
+# tree has 48 described fields in main.rs, 2 in args/run.rs and 1 in
+# lease_action.rs, 1 blank-until-C12 field and 1 hidden one.
+CONFIG = [
+    ("EXPECTED_FIELDS = (385, 4)", "EXPECTED_FIELDS = (51, 1)"),
+    ("EXPECTED_HIDDEN = 11", "EXPECTED_HIDDEN = 1"),
+    ("EXEMPT_COUNT = 4", "EXEMPT_COUNT = 1"),
+]
+
+
+def configured_gate(dest):
+    # A constant the gate no longer has is left alone: the cases then run
+    # against the gate's own numbers and fail on them, loudly.
+    text = open(GATE, encoding="utf-8").read()
+    for before, after in CONFIG:
+        text = text.replace(before, after, 1)
+    a = text.find("BLANK_UNTIL_C12 = {")
+    if a >= 0:
+        b = text.index("}\n", a) + 2
+        text = text[:a] + (
+            "BLANK_UNTIL_C12 = {\n"
+            '    "lease_action.rs::LeaseAction::Renew::scope": "fixture",\n'
+            "}\n"
+        ) + text[b:]
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def run(edits, files=None):
+    tree = {"main.rs": MAIN_RS, "lease_action.rs": LEASE_RS, "args/run.rs": RUN_RS}
+    for name, text in (files or {}).items():
+        if text is None:
+            tree.pop(name, None)
+        else:
+            tree[name] = text
     with tempfile.TemporaryDirectory() as root:
-        body = MAIN_RS
+        body = tree["main.rs"]
         for before, after in edits:
             assert before in body, f"fixture edit no longer applies: {before!r}"
             body = body.replace(before, after, 1)
-        path = os.path.join(root, "crates", "smix-cli", "src", "main.rs")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(body)
+        tree["main.rs"] = body
+        for name, text in tree.items():
+            path = os.path.join(root, "crates", "smix-cli", "src", name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+        gate = os.path.join(root, "gate.py")
+        configured_gate(gate)
         return subprocess.run(
-            [sys.executable, GATE, root], capture_output=True, text=True
+            [sys.executable, gate, root], capture_output=True, text=True
         )
 
 
@@ -114,7 +185,7 @@ CASES = [
         "a file with almost no flags in it",
         [(FILLER, "")],
         False,
-        "expected at least",
+        "A field came or went",
     ),
     (
         "a flag whose attribute spans several lines",
@@ -134,7 +205,7 @@ CASES = [
         # described flag undescribed — which is how a gate starts refusing
         # correct code, and why removing that rule has to break something.
         True,
-        "all described",
+        "51 described",
     ),
     (
         "a positional with no description",
@@ -162,11 +233,11 @@ fn build() -> RunLease {
         # arguments, and the first draft judged six of them because it
         # matched on indentation alone.
         True,
-        "all described",
+        "51 described",
     ),
     (
         "a file with no clap definition in it",
-        [("#[derive(Subcommand, Debug)]\n", "")],
+        ([("#[derive(Subcommand, Debug)]\n", "")], {"lease_action.rs": None, "args/run.rs": None}),
         # Without the derive there is no surface, and every field falls
         # outside every region — so the per-field rules all pass
         # vacuously. Only the "did I find any definitions at all" floor
@@ -174,12 +245,37 @@ fn build() -> RunLease {
         False,
         "reading nothing",
     ),
-    ("the complete file", [], True, "all described"),
+    ("the complete file", [], True, "51 described"),
+    (
+        "a clap struct field with no description",
+        ([], {"args/run.rs": RUN_RS.replace("    /// Stop at the first failure.\n", "")}),
+        False,
+        "args/run.rs:6 `fail_fast` reaches the surface with no description",
+    ),
+    (
+        "a struct literal in a function body next to a clap struct",
+        ([], {"args/run.rs": RUN_RS}),
+        True,
+        "51 described",
+    ),
+    (
+        "an exemption whose field is described now",
+        ([], {"lease_action.rs": LEASE_RS.replace(
+            "        #[arg(long)]\n        scope", "        /// The scope.\n        #[arg(long)]\n        scope")}),
+        False,
+        "no such blank field is in the source any more",
+    ),
+    (
+        "a field leaves the surface",
+        ([], {"args/run.rs": None}),
+        False,
+        "A field came or went",
+    ),
 ]
 
 failures = []
 for name, edits, want_clean, marker in CASES:
-    result = run(edits)
+    result = run(*edits) if isinstance(edits, tuple) else run(edits)
     clean = result.returncode == 0
     output = result.stdout + result.stderr
     if clean != want_clean:
