@@ -32,21 +32,18 @@ CALLS_UNDEFINED = GOOD.replace(
 )
 
 
-def run(files, expect_rc, expect_in, label, min_scripts_ok=True):
-    """Build a scripts/dev of our own and judge it."""
+def run(files, expect_rc, expect_in, label):
+    """Build a git tree with a scripts/dev of our own and judge it."""
     fails = []
     with tempfile.TemporaryDirectory() as tmp:
         dev = os.path.join(tmp, "scripts", "dev")
         os.makedirs(dev)
-        # The scan wants a repository's worth of subjects before it will
-        # believe a clean answer, so pad with copies of a good one.
-        pad = 0 if not min_scripts_ok else 54 - len(files)
-        for i in range(max(pad, 0)):
-            with open(os.path.join(dev, f"pad-{i}-e2e.sh"), "w") as fh:
-                fh.write(GOOD)
         for name, body in files.items():
+            os.makedirs(os.path.dirname(os.path.join(dev, name)), exist_ok=True)
             with open(os.path.join(dev, name), "w") as fh:
                 fh.write(body)
+        subprocess.run(["git", "init", "-q", tmp], check=True)
+        subprocess.run(["git", "-C", tmp, "add", "-A"], check=True)
         r = subprocess.run(
             [sys.executable, GATE, tmp], capture_output=True, text=True
         )
@@ -74,12 +71,14 @@ def main():
     )
 
     # The scan's own failure modes.
+    fails += run({}, 1, "reading air", "a directory with no e2e script in it")
+    # The second reader: git's list of e2e scripts. One the glob cannot
+    # see is one this scan never judged.
     fails += run(
-        {"a-e2e.sh": GOOD},
+        {"a-e2e.sh": GOOD, "sub/x-e2e.sh": SKIPS_WITH_ZERO},
         1,
-        "lost its subject",
-        "a directory with almost nothing in it",
-        min_scripts_ok=False,
+        "scripts/dev/sub/x-e2e.sh is tracked and this scan did not read it",
+        "an e2e script the glob does not reach",
     )
     fails += run(
         {"a-e2e.sh": SKIPS_WITH_ZERO, "b-e2e.sh": CALLS_UNDEFINED},

@@ -160,7 +160,7 @@ def spm_products():
 # documented constant without pinning it cannot pass quietly. That is
 # the property the hand-listed VERSION_COORDINATES lacked.
 CONSTANT_CLAIM = re.compile(
-    r"(polls?|default|bare form:|first)\s+(\d+)\s*(ms|nodes|seconds|s)\b"
+    r"(polls?|default|bare form:|first)\s+(?:ceiling\s+)?(\d+)\s*(ms|nodes|seconds|s)\b"
     r"|(\d+)\s*(ms)\s+(apart)"
     r"|(\d+)\s*(ms)\s+(by default)",
     re.I,
@@ -201,7 +201,7 @@ PINS = [
         "default",
         "ms",
         "crates/smix-adapter-maestro/src/runtime.rs",
-        r"unwrap_or\((\d+)\)",
+        r"(?s)SMIX_TAP_OCR_POLL_MS.{0,200}?unwrap_or\((\d+)\)",
     ),
     # `runner up`'s wait, which the errors guide names when it tells a
     # reader a cold rebuild may need longer than it.
@@ -415,6 +415,91 @@ def check_prose_claims(failures):
                 failures.append(f"{rel}: {why}")
 
 
+def swept_texts(files):
+    """(path, text) for each file not exempt from the sweep and readable as text."""
+    for rel in files:
+        if any(rel.startswith(pre) for pre, _ in COORDINATE_EXEMPT):
+            continue
+        try:
+            yield rel, read(rel)
+        except (OSError, UnicodeDecodeError):
+            continue
+
+
+def check_constants(tracked, failures, pins=PINS):
+    """Check 7: every documented constant matches the source literal its pin names."""
+    constant_claims, used = 0, set()
+    docs = [rel for rel in tracked if rel.endswith(".md") and rel.startswith(CONSTANT_SURFACES)]
+    for rel, text in swept_texts(docs):
+        doc_lines = text.splitlines()
+        for lineno, line in enumerate(doc_lines, 1):
+            # A pin's subject is looked for around the claim, not on its
+            # own line: prose wraps, and "more than the default 300 s"
+            # sits a line below the sentence that says what it is the
+            # timeout for.
+            context = "\n".join(doc_lines[max(0, lineno - 4) : lineno + 2])
+            for groups in CONSTANT_CLAIM.findall(line):
+                # One regex, three alternations: whichever matched
+                # leaves its three groups filled and the rest empty.
+                filled = [g for g in groups if g]
+                if len(filled) != 3:
+                    continue
+                if filled[0].isdigit():
+                    number, unit, keyword = filled
+                else:
+                    keyword, number, unit = filled
+                keyword = keyword.lower()
+                unit = unit.lower()
+                unit = "s" if unit == "seconds" else unit
+                # Exact (keyword, unit): a looser match let "first N
+                # seconds" borrow the pin for "first N nodes" and report
+                # a drift where the real answer is "nothing pins this".
+                matching = [
+                    p
+                    for p in pins
+                    if p[0] == keyword
+                    and p[1] == unit
+                    and (len(p) < 5 or re.search(p[4], context, re.I))
+                ]
+                if not matching:
+                    failures.append(
+                        f"{rel}:{lineno}: states `{keyword} {number} {unit}` and no "
+                        f"pin says which source literal decides it — add one to PINS "
+                        f"so the number cannot drift unnoticed"
+                    )
+                    continue
+                constant_claims += 1
+                used.update(map(id, matching))
+                # Backed by at least one pinned source, not by all of them:
+                # `runner up`'s wait and `scrollUntilVisible`'s limit are
+                # both "default N s", and a claim about one is not a lie
+                # about the other.
+                said = []
+                for pin in matching:
+                    src_rel, src_pattern = pin[2], pin[3]
+                    if not os.path.isfile(os.path.join(ROOT, src_rel)):
+                        failures.append(f"{rel}:{lineno}: states `{keyword} {number} "
+                                        f"{unit}`, pinned to {src_rel}, no such file")
+                        continue
+                    literals = re.findall(src_pattern, read(src_rel))
+                    said.append((src_rel, literals))
+                    if number in literals:
+                        break
+                else:
+                    if said:
+                        failures.append(
+                            f"{rel}:{lineno}: states `{keyword} {number} {unit}`, "
+                            + "; ".join(f"{src} says {lits or 'nothing matching'}"
+                                        for src, lits in said))
+    failures += [f"pin {p[0]} {p[1]} → {p[2]} pins nothing: no documented claim uses it"
+                 for p in pins if id(p) not in used]
+    if constant_claims == 0:
+        failures.append(
+            "no documented constants found — the claim pattern stopped "
+            "matching and this check would pass by knowing nothing"
+        )
+
+
 def main():
     failures = []
     version = workspace_version()
@@ -496,14 +581,7 @@ def main():
         check=True,
     ).stdout.split()
     swept = 0
-    for rel in tracked:
-        exempt = next((why for pre, why in COORDINATE_EXEMPT if rel.startswith(pre)), None)
-        if exempt:
-            continue
-        try:
-            text = read(rel)
-        except (OSError, UnicodeDecodeError):
-            continue
+    for rel, text in swept_texts(tracked):
         for pattern in DISCOVERED_COORDINATE_PATTERNS:
             for lineno, line in enumerate(text.splitlines(), 1):
                 for stated in re.findall(pattern, line):
@@ -533,13 +611,7 @@ def main():
     if not products:
         failures.append("Package.swift: no .library products found — extraction broke")
     product_claims = 0
-    for rel in tracked:
-        if any(rel.startswith(pre) for pre, _ in COORDINATE_EXEMPT):
-            continue
-        try:
-            text = read(rel)
-        except (OSError, UnicodeDecodeError):
-            continue
+    for rel, text in swept_texts(tracked):
         for lineno, line in enumerate(text.splitlines(), 1):
             # Only claims about THIS package's products.
             if "goliajp/smix" not in line and "package: \"smix\"" not in line:
@@ -557,80 +629,7 @@ def main():
             "stopped matching and this check would pass by knowing nothing"
         )
 
-    # Check 7 — documented constants.
-    constant_claims = 0
-    for rel in tracked:
-        if not rel.endswith(".md") or not rel.startswith(CONSTANT_SURFACES):
-            continue
-        if any(rel.startswith(pre) for pre, _ in COORDINATE_EXEMPT):
-            continue
-        try:
-            text = read(rel)
-        except (OSError, UnicodeDecodeError):
-            continue
-        doc_lines = text.splitlines()
-        for lineno, line in enumerate(doc_lines, 1):
-            # A pin's subject is looked for around the claim, not on its
-            # own line: prose wraps, and "more than the default 300 s"
-            # sits a line below the sentence that says what it is the
-            # timeout for.
-            context = "\n".join(doc_lines[max(0, lineno - 4) : lineno + 2])
-            for groups in CONSTANT_CLAIM.findall(line):
-                # One regex, three alternations: whichever matched
-                # leaves its three groups filled and the rest empty.
-                filled = [g for g in groups if g]
-                if len(filled) != 3:
-                    continue
-                if filled[0].isdigit():
-                    number, unit, keyword = filled
-                else:
-                    keyword, number, unit = filled
-                keyword = keyword.lower()
-                unit = unit.lower()
-                unit = "s" if unit == "seconds" else unit
-                # Exact (keyword, unit): a looser match let "first N
-                # seconds" borrow the pin for "first N nodes" and report
-                # a drift where the real answer is "nothing pins this".
-                pins = [
-                    p
-                    for p in PINS
-                    if p[0] == keyword
-                    and p[1] == unit
-                    and (len(p) < 5 or re.search(p[4], context, re.I))
-                ]
-                if not pins:
-                    failures.append(
-                        f"{rel}:{lineno}: states `{keyword} {number} {unit}` and no "
-                        f"pin says which source literal decides it — add one to PINS "
-                        f"so the number cannot drift unnoticed"
-                    )
-                    continue
-                constant_claims += 1
-                # Backed by at least one pinned source, not by all of
-                # them. Two facts can share a phrasing — `runner up`'s
-                # wait and `scrollUntilVisible`'s limit are both
-                # "default N s" — and a claim about one is not a lie
-                # about the other. Requiring all of them called each
-                # true sentence false as soon as the second pin existed.
-                said = []
-                for pin in pins:
-                    src_rel, src_pattern = pin[2], pin[3]
-                    literals = re.findall(src_pattern, read(src_rel))
-                    said.append((src_rel, literals))
-                    if number in literals:
-                        break
-                else:
-                    failures.append(
-                        f"{rel}:{lineno}: states `{keyword} {number} {unit}`, "
-                        + "; ".join(
-                            f"{src} says {lits or 'nothing matching'}" for src, lits in said
-                        )
-                    )
-    if constant_claims == 0:
-        failures.append(
-            "no documented constants found — the claim pattern stopped "
-            "matching and this check would pass by knowing nothing"
-        )
+    check_constants(tracked, failures)
 
     site = "\n".join(read(rel) for rel in iter_surface_files() if rel.startswith("web/"))
     said_unreleased = [m for m in UNRELEASED_MARKERS if m in site.lower()]

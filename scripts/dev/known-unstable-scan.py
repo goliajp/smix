@@ -45,6 +45,16 @@ def rows() -> list[list[str]]:
 
 entries = rows()
 
+# A tenth of the corpus, derived rather than written down: past that the
+# list is no longer the exception, it is how the gate is read.
+flows = [f for f in os.listdir(CORPUS) if f.endswith(".yaml")] if os.path.isdir(CORPUS) else []
+cap = len(flows) // 10
+if len(entries) > cap:
+    problems.append(
+        f"{len(entries)} flows are excused, more flows excused than a tenth of the "
+        f"{len(flows)} in the corpus ({cap}) — fix some before excusing more"
+    )
+
 for cells in entries:
     flow = cells[0].strip("`")
     symptom, rate, attempts = cells[1], cells[2], cells[3]

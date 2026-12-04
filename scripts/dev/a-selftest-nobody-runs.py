@@ -74,6 +74,8 @@ CI_REQUIRED = {
     "hygiene-scan.test.py": "run",
     "the-schedule-says-what-it-runs.py": "run",
     "the-schedule-says-what-it-runs.test.py": "run",
+    "fact-scan.test.py": "run",
+    "teardown-restores-scan.test.py": "run",
     "cargo-deny-action": "uses",
 }
 

@@ -62,6 +62,16 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(ghost)
     expect("a row naming no flow is red", code == 1, f"exit {code}:\n{out}")
 
+    # More rows than a tenth of the corpus: the list stops being an
+    # exception and becomes how the gate is read.
+    cap = len(flows) // 10
+    many = os.path.join(tmp, "many.md")
+    rows = "".join(GOOD.replace(flow, os.path.basename(f)[: -len(".yaml")]) for f in flows[: cap + 1])
+    open(many, "w").write(HEAD + rows)
+    code, out = run(many)
+    expect("more rows than a tenth of the corpus is red",
+           code == 1 and "more flows excused than" in out, f"exit {code}:\n{out}")
+
     code, out = run(os.path.join(tmp, "absent.md"))
     expect("a named path that is not there is red", code == 1, f"exit {code}:\n{out}")
 
@@ -70,4 +80,4 @@ if problems:
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print("known-unstable-scan.test: 5 cases pass")
+print("known-unstable-scan.test: 6 cases pass")

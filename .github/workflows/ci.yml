@@ -283,7 +283,9 @@ jobs:
       - name: selector matrix in the guide
         run: python3 scripts/dev/gen-selector-matrix.py --check
       - name: fact scan
-        run: python3 scripts/dev/fact-scan.py
+        run: |
+          python3 scripts/dev/fact-scan.py
+          python3 scripts/dev/fact-scan.test.py
       - name: the published swift package builds what the repo builds
         run: python3 scripts/dev/two-swift-manifests-agree.py
       - name: workflow scan
@@ -441,7 +443,9 @@ jobs:
         run: bash scripts/release/verify-published.sh --selftest
       # Reads the e2e scripts' teardowns; they are in the checkout.
       - name: teardown restores rather than imposes
-        run: python3 scripts/dev/teardown-restores-scan.py
+        run: |
+          python3 scripts/dev/teardown-restores-scan.py
+          python3 scripts/dev/teardown-restores-scan.test.py
       # Reads the Android runner's routes and its wire; both are source.
       - name: an act route says what ok means
         run: python3 scripts/dev/an-act-route-says-what-ok-means.py

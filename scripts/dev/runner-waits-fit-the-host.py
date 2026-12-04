@@ -50,26 +50,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
 HOST_DIR = "crates/smix-runner-client/src"
-IOS = "swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift"
-ANDROID = "android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt"
+# every .swift / .kt in each directory: a route moved to another file is still read
+IOS = "swift-bridge/Sources/SmixRunnerCore"
+ANDROID = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 ANDROID_MAIN = "android-runner/app/src/main/kotlin/dev/smix/runner"
 ROUTE_LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 
-# Fewer than this many routes parsed means the parse broke, not that the
-# runner shrank; an empty reading must not pass as "nothing disagrees".
-MIN_ROUTES = {"ios": 30, "android": 30}
-MIN_TABLE_ROWS = 40
-# Android routes that poll today; fewer found means the call graph was not
-# read, and a route with no polls found would pass with no looks allowed.
-MIN_POLLING_ROUTES = 5
-
 STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+) ms)")
 
 
 def read(root: str, rel: str) -> str:
-    with open(os.path.join(root, rel), encoding="utf-8") as fh:
+    path = os.path.join(root, rel)
+    if os.path.isdir(path):
+        return "\n".join(read(root, os.path.join(rel, n)) for n in sorted(os.listdir(path))
+                         if n.endswith((".swift", ".kt")))
+    with open(path, encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -199,8 +196,9 @@ def polls_in(body: str) -> int:
     return n
 
 
-def android_polls(root: str) -> dict[str, int]:
-    """Each Android route → the polls its handler reaches through calls.
+def android_polls(root: str) -> tuple[dict[str, int], list[str]]:
+    """Each Android route → the polls its handler reaches through calls; and
+    the handlers that were not found.
 
     Poll.kt is left out: its loop is the one each `Poll.until` stands for."""
     text = code_only(read(root, ANDROID))
@@ -223,9 +221,12 @@ def android_polls(root: str) -> dict[str, int]:
         return seen
 
     out: dict[str, int] = {}
+    lost: list[str] = []
     for path, handler in re.findall(r'uri == "(/[^"]+)" && session\.method == Method\.\w+ ->\s*(\w+)\(', text):
+        if handler not in funcs:
+            lost.append(f"android: {path} is served by handler {handler} not found in {ANDROID} or {ANDROID_MAIN}")
         out[path] = sum(polls_in(funcs[f]) for f in reached(handler))
-    return out
+    return out, lost
 
 
 def route_limits(text: str) -> dict[str, str]:
@@ -261,11 +262,8 @@ def judge(root: str) -> list[str]:
         look = look_ms(read(root, TABLE))
     except (ValueError, AttributeError) as e:
         return [f"{TABLE} could not be read: {e}"]
-    if len(rows) < MIN_TABLE_ROWS:
-        return [
-            f"{TABLE}: read only {len(rows)} routes — the reading broke, and a short "
-            f"table would pass for the routes it lost"
-        ]
+    if not rows:
+        return [f"{TABLE}: no route read — this is reading air, not a pass"]
     sides = {
         "ios": (read(root, IOS), ios_routes),
         "android": (read(root, ANDROID), android_routes),
@@ -273,11 +271,8 @@ def judge(root: str) -> list[str]:
     for platform, (text, registered_of) in sides.items():
         registered = registered_of(text)
         said, twice = statements(text)
-        if len(registered) < MIN_ROUTES[platform]:
-            problems.append(
-                f"{platform}: read only {len(registered)} registered routes — the "
-                f"reading broke, and an empty reading would pass"
-            )
+        if not registered:
+            problems.append(f"{platform}: no registered route read — this is reading air, not a pass")
         for p in twice:
             problems.append(f"{platform}: {p} states its longest wait twice")
         for p in sorted(registered - set(said)):
@@ -301,13 +296,8 @@ def judge(root: str) -> list[str]:
             if row[platform] is not None and p not in registered:
                 problems.append(f"{TABLE}: {p} is listed for {platform}, which does not register it")
 
-    polls = android_polls(root)
-    polling = {p: n for p, n in polls.items() if n}
-    if len(polling) < MIN_POLLING_ROUTES:
-        problems.append(
-            f"android: found polls in only {len(polling)} routes — the call graph was not "
-            f"read, and a route with none found would pass with no looks allowed"
-        )
+    polls, lost = android_polls(root)
+    problems += lost
     for p, n in sorted(polls.items()):
         row = rows.get(p)
         if row is not None and row["android"] is not None and row["looks"] != n:

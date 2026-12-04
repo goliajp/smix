@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Does fact-scan's documented-constants check judge, rather than raise?
+
+Each case copies fact-scan.py into a throwaway tree with a guide page and
+the pinned source, imports the copy so its ROOT is that tree, and asks the
+constants check alone: the rest of fact-scan reads files a minimal tree
+does not have.
+"""
+
+import importlib.util
+import os
+import shutil
+import sys
+import tempfile
+import traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GATE = os.path.join(HERE, "fact-scan.py")
+RUNTIME = "crates/smix-adapter-maestro/src/runtime.rs"
+DOC = "docs/ai-guide/04-actions.md"
+CLAIM = "- polled for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before failing\n"
+
+
+def load(files):
+    d = tempfile.mkdtemp()
+    for rel, body in files.items():
+        p = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(body)
+    copy = os.path.join(d, "scripts", "dev", "fact-scan.py")
+    os.makedirs(os.path.dirname(copy))
+    shutil.copy(GATE, copy)
+    spec = importlib.util.spec_from_file_location("fact_scan_copy", copy)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod, sorted(files)
+
+
+def runtime_pin(mod):
+    pins = [p for p in mod.PINS if p[2] == RUNTIME]
+    if len(pins) != 1:
+        raise SystemExit(f"fact-scan has {len(pins)} pins on {RUNTIME}, this test expects one")
+    return pins[0]
+
+
+def case(name, files, pins_of, must_say):
+    mod, tracked = load(files)
+    failures = []
+    if not hasattr(mod, "check_constants"):
+        print(f"  FAIL {name}: fact-scan has no check_constants(tracked, failures, pins)")
+        return False
+    try:
+        mod.check_constants(tracked, failures, pins_of(mod))
+    except Exception:
+        print(f"  FAIL {name}: red by raising, not by judging\n{traceback.format_exc()}")
+        return False
+    said = "\n".join(failures)
+    if must_say is None:
+        if failures:
+            print(f"  FAIL {name}: red on a tree that is correct\n{said}")
+            return False
+    elif not all(s in said for s in must_say):
+        print(f"  FAIL {name}: does not say {must_say!r}\n{said}")
+        return False
+    print(f"  ok   {name}")
+    return True
+
+
+def main():
+    ok = True
+    good_src = 'let p = std::env::var("SMIX_TAP_OCR_POLL_MS").ok().unwrap_or(3000);\n'
+    ok &= case("the claim and the literal agree",
+               {DOC: CLAIM, RUNTIME: good_src},
+               lambda m: [runtime_pin(m)], None)
+    ok &= case("the pinned source file is gone",
+               {DOC: CLAIM},
+               lambda m: [runtime_pin(m)],
+               [f"{DOC}:1", "default 3000 ms", f"pinned to {RUNTIME}, no such file"])
+    other = ("first", "nodes", "swift-bridge/Sources/SmixSDK/App.swift", r"prefix\((\d+)\)")
+    ok &= case("a pin no claim uses",
+               {DOC: CLAIM, RUNTIME: good_src},
+               lambda m: [runtime_pin(m), other],
+               ["pin first nodes", "swift-bridge/Sources/SmixSDK/App.swift", "pins nothing"])
+    moved = ('let p = std::env::var("SMIX_TAP_OCR_POLL_MS").ok().unwrap_or(4000);\n'
+             "fn elsewhere() -> u64 { None.unwrap_or(3000) }\n")
+    ok &= case("the OCR poll literal changed and another 3000 is left in the file",
+               {DOC: CLAIM, RUNTIME: moved},
+               lambda m: [runtime_pin(m)],
+               [f"{DOC}:1", "default 3000 ms", "4000"])
+    print("=== fact-scan.test:", "PASS" if ok else "FAIL", "===")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

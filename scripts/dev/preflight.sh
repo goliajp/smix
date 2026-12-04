@@ -187,7 +187,7 @@ SOURCE_GATES=(
   route-conformance
   every-verb-reads-a-locale-map
   every-cell-is-declared
-  fact-scan
+  fact-scan fact-scan.test
   two-swift-manifests-agree
   workflow-scan
   android-gate-scan
@@ -211,7 +211,7 @@ SOURCE_GATES=(
   corpus-portability-scan
   portable-tier-parity
   yield-is-not-failure-scan
-  teardown-restores-scan
+  teardown-restores-scan teardown-restores-scan.test
   an-act-route-says-what-ok-means an-act-route-says-what-ok-means.test
   android-subject-scan
   device-facts-are-machine-scoped

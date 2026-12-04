@@ -46,7 +46,7 @@ file	crates/smix-simctl/src/registry.rs	1593
 file	crates/smix-store/src/lib.rs	712
 file	crates/smix-verbs/src/lib.rs	620
 file	scripts/dev/cheap-gates-come-first.py	507
-file	scripts/dev/fact-scan.py	684
+file	scripts/dev/fact-scan.py	683
 file	scripts/dev/two-paths-agree.py	749
 file	scripts/release/android-behaviour-gate.sh	745
 file	scripts/release/ship.sh	1139
