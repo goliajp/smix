@@ -35,6 +35,10 @@ st_got="$(printf 'Installed packages:\n  system-images;android-37.0;default;arm6
 [ "$st_got" = "system-images;android-37.0;default;arm64-v8a" ] \
   || st_red "a machine with only the default android-37.0 image uses it — pick_image chose '${st_got}'"
 
+st_got="$(printf 'system-images/android-37.0/default/arm64-v8a\nsystem-images/android-36/google_apis/arm64-v8a\n' | pick_image)"
+[ "$st_got" = "system-images;android-37.0;default;arm64-v8a" ] \
+  || st_red "an image named by its directory under the SDK is read too, and answered as sdkmanager names it — pick_image chose '${st_got}'"
+
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
 [ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 

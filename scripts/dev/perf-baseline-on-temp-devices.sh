@@ -25,14 +25,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../lib/load-gate.sh
 source "$ROOT/scripts/lib/load-gate.sh"
 
-# pick_image: `sdkmanager --list_installed` on stdin → the default or
-# google_apis arm64-v8a system image with the highest API level, or nothing
+# pick_image: image names on stdin, as sdkmanager lists them or as directories
+# under the SDK → the default or google_apis arm64-v8a image with the highest
+# API level, named the way `sim create --image` takes it, or nothing
 pick_image() {
   python3 -c '
 import re, sys
 best = None
 for line in sys.stdin:
-    pkg = line.split("|")[0].strip()
+    pkg = line.split("|")[0].strip().replace("/", ";")
     m = re.fullmatch(r"system-images;android-(\d+)(?:\.(\d+))?;(?:default|google_apis);arm64-v8a", pkg)
     if m:
         key = (int(m[1]), int(m[2] or 0))
@@ -106,15 +107,12 @@ sys.exit(0 if any(r.get("isAvailable") and r.get("platform") == "iOS" for r in j
 fi
 xcrun --sdk iphonesimulator --show-sdk-path >/dev/null 2>&1 \
   || missing+=("the iphonesimulator SDK the iOS fixture builds against")
-SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
-[ -x "$SDKMANAGER" ] || SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)"
-IMAGE=""
-if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
-  IMAGE="$("$SDKMANAGER" --list_installed 2>/dev/null | pick_image)"
-  [ -n "$IMAGE" ] || missing+=("a system-images;android-*;{default,google_apis};arm64-v8a image in $SDK")
-else
-  missing+=("sdkmanager under $SDK/cmdline-tools")
-fi
+# the images are read from the SDK's own directories: sdkmanager's listing
+# changed its format once already (`;` became `/`)
+IMAGE="$(cd "$SDK" 2>/dev/null && ls -d system-images/*/*/* 2>/dev/null | pick_image)"
+[ -n "$IMAGE" ] || missing+=("a system-images/android-*/{default,google_apis}/arm64-v8a image in $SDK")
+ls "$SDK"/cmdline-tools/*/bin/avdmanager >/dev/null 2>&1 \
+  || missing+=("avdmanager under $SDK/cmdline-tools, which sim create --android uses")
 [ -x "$SDK/emulator/emulator" ] || missing+=("the Android emulator at $SDK/emulator/emulator")
 [ -x "$SDK/platform-tools/adb" ] || missing+=("adb at $SDK/platform-tools/adb")
 /usr/libexec/java_home >/dev/null 2>&1 || [ -n "${JAVA_HOME:-}" ] \
