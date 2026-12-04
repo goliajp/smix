@@ -213,6 +213,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   stopped, and an explicit `stopApp` fails with the same refusal.
 - **`smix sim budget` says why a device's start time is unknown** when its
   ledger cannot be read, as the owner column already did.
+- **An emulator restoring its boot snapshot is no longer recorded as
+  gone.** adb lists such an emulator as `offline` for a moment, and the
+  check that runs before each device command counted only `device` rows,
+  so a `smix sim boot` followed at once by `sim install` or `runner up`
+  could find its own ledger row removed and `runner up` answer that the
+  AVD was not running. A device adb lists in any state is still here.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.
