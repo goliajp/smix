@@ -399,12 +399,12 @@ bash scripts/dev/plugin-readiness.test.sh
 python3 scripts/dev/plugin-capability-parity.test.py
 bash scripts/dev/plugin-monitor.test.sh
 
-# What every e2e answers with its exit code, and what the tier makes of
-# it. Device-free: it judges the reading, not a device.
+# What every e2e answers with its exit code and what the tier makes of it, device-free.
 python3 scripts/dev/an-e2e-says-whether-it-judged.py
 python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
 bash scripts/release/device-e2e-tier.sh --selftest
-# What the release perf gate and the device baseline decide without a build or a device.
+# The release perf gates compile, and what they and the device baseline decide.
+bash scripts/dev/perf-gate-release.sh --compile-only
 bash scripts/dev/perf-gate-release.sh --selftest
 bash scripts/dev/perf-baseline-on-temp-devices.sh --selftest
 # Which e2e scripts the tier may run side by side.

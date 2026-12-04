@@ -40,14 +40,13 @@ LOCAL = {
     "the runner-waits gate can still go red": "runner-waits-fit-the-host.test.py",
     "the device e2e tier reads an exit code": "device-e2e-tier.sh --selftest",
     "the release perf gate reads every perf_gate test": "perf-gate-release.sh --selftest",
+    "perf_gate tests compile in release": "perf-gate-release.sh --compile-only",
     "the device baseline picks its image and reads its load": "perf-baseline-on-temp-devices.sh --selftest",
     "the e2e lanes are read from the scripts": "e2e-lanes.py --selftest",
     # How the release verifier reads a registry that is merely late.
     "a late registry is not a failed one": "verify-published.sh --selftest",
-    # Three hand-written readers of one recorded document, one per host
-    # language. Runs in preflight, in the ship, and in CI — three places,
-    # because a gate that runs in one of them makes the other two green
-    # about something they never checked.
+    # Three hand-written readers of one recorded document, one per host language. Runs in
+    # preflight, the ship and CI: a gate in one of them makes the other two green unchecked.
     # Split across two runners: the Swift package carries an .xcframework
     # and SwiftPM on Linux refuses it. Preflight, on a Mac, runs all three
     # in one go, so both CI halves map onto the same local gate.

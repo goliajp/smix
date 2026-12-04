@@ -73,6 +73,10 @@ jobs:
         run: bash scripts/dev/ffi-bindings-fresh.sh
       - name: cargo test
         run: cargo test --workspace
+      # The perf_gate tests are release-only, so the debug suite above never
+      # compiles them; six of eight had stopped compiling unnoticed.
+      - name: perf_gate tests compile in release
+        run: bash scripts/dev/perf-gate-release.sh --compile-only
       # Here rather than in source-gates: it compiles. A fuzz crate is
       # outside the workspace, so nothing else builds one until the
       # ship's fuzz smoke hours in -- but asking on a machine with no

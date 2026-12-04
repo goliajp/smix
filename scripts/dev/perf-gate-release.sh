@@ -10,8 +10,10 @@
 # should run is read from the files, so a test added or removed there is
 # expected here the same day.
 #
-#   perf-gate-release.sh             build, run, judge
-#   perf-gate-release.sh --selftest  judge recorded outputs, no build
+#   perf-gate-release.sh                 build, run, judge
+#   perf-gate-release.sh --compile-only  build only, so CI sees a test
+#                                        that no longer compiles
+#   perf-gate-release.sh --selftest      judge recorded outputs, no build
 #
 # Run it under `bench-lock bench` on the benchmark machine, at nice 0.
 # Exit: 0 all ran and passed; 1 one is missing or failed; 2 cannot judge
@@ -88,8 +90,11 @@ if [ -z "$crates" ]; then
   exit 1
 fi
 
+compile_only=0
+[ "${1:-}" = "--compile-only" ] && compile_only=1
+
 nice_now="$(ps -o nice= -p $$ | tr -d ' ')"
-if [ "$nice_now" != 0 ]; then
+if [ "$compile_only" = 0 ] && [ "$nice_now" != 0 ]; then
   printf 'perf-gate-release: running at nice %s, not 0 — timings would not compare; cannot judge\n' "$nice_now" >&2
   exit 2
 fi
@@ -105,6 +110,10 @@ if [ "$build_rc" != 0 ]; then
   tail -20 "$WORK/build.log" >&2
   printf 'perf-gate-release: the release build failed (cargo exit %s)\n' "$build_rc" >&2
   exit 1
+fi
+if [ "$compile_only" = 1 ]; then
+  printf 'perf-gate-release: the release build of the perf gates compiles\n'
+  exit 0
 fi
 
 # the build itself loads the machine; give load1 up to five minutes to fall
