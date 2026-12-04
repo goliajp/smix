@@ -2956,7 +2956,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                                 }),
                             );
                             let ready = adb
-                                .wait_for_boot(&udid, &console, std::time::Duration::from_secs(180))
+                                .wait_for_boot(&udid, std::time::Duration::from_secs(180))
                                 .await;
                             if let Err(e) = ready {
                                 let stopped = match adb.stop_emulator(&udid).await {
