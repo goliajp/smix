@@ -99,3 +99,25 @@ fn block_label(opts: &crate::BlockOptions) -> String {
         .map(|l| format!(" \"{l}\""))
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The step line is where a fixture's own timeout shows: the registry
+    /// declares one, and a yaml override that is not printed cannot be told
+    /// apart from the registry's when the step runs out of time.
+    #[test]
+    fn a_fixture_step_names_its_timeout_override() {
+        let with = Step::Fixture {
+            id: "seed-user".into(),
+            timeout_ms: Some(1500),
+        };
+        let without = Step::Fixture {
+            id: "seed-user".into(),
+            timeout_ms: None,
+        };
+        assert_eq!(summarize_step(&with), "fixture seed-user (timeoutMs=1500)");
+        assert_eq!(summarize_step(&without), "fixture seed-user");
+    }
+}
