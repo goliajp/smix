@@ -87,7 +87,7 @@ def holder(path: pathlib.Path, text: str) -> pathlib.Path:
     return next((p for p in tree if text in p.read_text(encoding="utf-8")), path)
 
 
-def moved_into_the_tree() -> str | None:
+def moved_into_the_tree() -> "str | None":
     """The aim sentence only in a file under act/: still found. None when it passes."""
     src = holder(CLI, "aimed inside")
     original = src.read_text(encoding="utf-8")
