@@ -135,7 +135,7 @@ fn outline_line_shows_text_in_its_own_position() {
 use std::sync::Mutex;
 
 /// Serialize env-touching tests. SMIX_RUNNER_PORT is a
-/// process-global, so the two `runner_port_from_env_*` tests must
+/// process-global, so the three `runner_port_from_env_*` tests must
 /// not race when cargo runs the test binary multi-threaded (default).
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -237,7 +237,7 @@ fn parse_selector_unknown_kind_says_why() {
 #[test]
 fn runner_port_from_env_is_none_when_unset() {
     let _g = ENV_LOCK.lock().unwrap();
-    // SAFETY: ENV_LOCK serializes env churn across the 2 tests in this
+    // SAFETY: ENV_LOCK serializes env churn across the 3 tests in this
     // module that touch SMIX_RUNNER_PORT.
     unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
     assert_eq!(runner_port_from_env_opt().ok(), Some(None));
@@ -250,6 +250,23 @@ fn runner_port_from_env_reads_override() {
     unsafe { std::env::set_var("SMIX_RUNNER_PORT", "22099") };
     assert_eq!(runner_port_from_env_opt().ok(), Some(Some(22099)));
     unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
+}
+
+/// A value that is set and is not a port is an error, not "unset": read
+/// as `None` it would hand the port to the registry or 22087, and the
+/// run would dial a runner the caller did not name.
+#[test]
+fn runner_port_from_env_refuses_a_value_that_is_not_a_port() {
+    let _g = ENV_LOCK.lock().unwrap();
+    // SAFETY: as above.
+    unsafe { std::env::set_var("SMIX_RUNNER_PORT", "not-a-port") };
+    let got = runner_port_from_env_opt();
+    unsafe { std::env::remove_var("SMIX_RUNNER_PORT") };
+    assert!(
+        got.is_err(),
+        "a bad SMIX_RUNNER_PORT read as {:?}",
+        got.ok()
+    );
 }
 
 #[test]
