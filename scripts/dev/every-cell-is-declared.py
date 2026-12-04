@@ -24,9 +24,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _step_arms  # noqa: E402
+from _rust_production import without_test_items  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TABLE = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "selector_support.rs")
+def read_table(root: str = ROOT) -> str:
+    """selector_support.rs and every .rs under selector_support/, joined."""
+    base = os.path.join(root, "crates", "smix-adapter-maestro", "src", "selector_support")
+    paths = [base + ".rs"] + [os.path.join(d, n) for d, _, ns in sorted(os.walk(base)) for n in sorted(ns) if n.endswith(".rs")]
+    return "".join("\n" + open(p, encoding="utf-8").read() for p in paths)
 
 # What counts as reading each form, in the runtime. Named by the call
 # that does the reading rather than by a verb, so a rename of the verb
@@ -148,12 +153,11 @@ def fn_body(src: str, name: str) -> str:
 
 
 def production_half(rel: str, root: str = ROOT) -> str:
-    """A file's text above its `#[cfg(test)]`, or empty when it is gone."""
+    """A file's production text (each `#[cfg(test)]` item blanked), or empty when it is gone."""
     try:
-        src = open(os.path.join(root, rel), encoding="utf-8").read()
+        return without_test_items(open(os.path.join(root, rel), encoding="utf-8").read())
     except OSError:
         return ""
-    return src.split("#[cfg(test)]", 1)[0]
 
 
 def claims_dispatch(table: str, slot: str, form: str) -> bool:
@@ -214,13 +218,7 @@ def _dispatched_cells(table: str) -> set:
 def read_runtime(root: str):
     """(arms, helper source, problems): runtime.rs and every file under runtime/, production half."""
     arms, _, problems = _step_arms.arms(root)
-    # runtime.rs whole, as it always was read: its first `#[cfg(test)]` is
-    # a small module near the top, and cutting there loses the file
-    helpers_src = "".join(
-        "\n" + (open(os.path.join(root, rel), encoding="utf-8").read()
-                if rel.endswith(os.sep + "runtime.rs") else production_half(rel, root))
-        for rel in _step_arms.files(root)
-    )
+    helpers_src = "".join("\n" + production_half(rel, root) for rel in _step_arms.files(root))
     for slot, names in sorted(SLOT_ARMS.items()):
         for a in names:
             if a not in arms:
@@ -247,7 +245,7 @@ def read_runtime(root: str):
 
 
 def main() -> int:
-    table = open(TABLE, encoding="utf-8").read()
+    table = read_table()
     arms, helpers_src, problems = read_runtime(ROOT)
 
     handed_out = set(re.findall(r"Slot::([A-Za-z]+)", block(table, "pub fn slots(")))

@@ -57,7 +57,7 @@ def load(m, without_arm=None, tap_helper="run_tap"):
 
 def gate_in(d):
     os.makedirs(os.path.join(d, "scripts", "dev"), exist_ok=True)
-    for n in ("every-cell-is-declared.py", "_step_arms.py"):
+    for n in ("every-cell-is-declared.py", "_step_arms.py", "_rust_production.py"):
         if os.path.isfile(os.path.join(HERE, n)):
             shutil.copy(os.path.join(HERE, n), os.path.join(d, "scripts", "dev", n))
     spec = importlib.util.spec_from_file_location("cells_copy", os.path.join(d, "scripts", "dev", "every-cell-is-declared.py"))
@@ -106,6 +106,27 @@ def main():
     split = load(real)
     check("the split tree reads the same arm text as run_step holding them all", split,
           lambda a, s, p: a != gate_in(flat).read_runtime(flat)[0] and "the two shapes read differently")
+    lead = tempfile.mkdtemp()
+    rel = os.path.join("crates", "smix-driver", "src", "scroll_until.rs")
+    os.makedirs(os.path.join(lead, os.path.dirname(rel)))
+    with open(os.path.join(lead, rel), "w", encoding="utf-8") as f:
+        f.write("#[cfg(test)]\nmod t;\npub fn scroll_until() {\n    find_by_text_ocr();\n}\n")
+    half = real.production_half(rel, lead)
+    bad = "find_by_text_ocr" not in half and f"the production function after `mod t;` was not read: {half!r}"
+    print(f"  {'FAIL' if bad else 'ok  '} production code after a leading test module is read" + (f": {bad}" if bad else ""))
+    ok &= not bad
+
+    moved = tempfile.mkdtemp()
+    os.makedirs(os.path.join(moved, SRC, "selector_support"))
+    with open(os.path.join(moved, SRC, "selector_support.rs"), "w", encoding="utf-8") as f:
+        f.write("mod x;\npub use x::*;\n")
+    with open(os.path.join(moved, SRC, "selector_support", "x.rs"), "w", encoding="utf-8") as f:
+        f.write("pub fn slots(step: &Step) -> Vec<Slot> {\n    vec![Slot::TapOnTarget]\n}\n")
+    m = gate_in(moved)
+    text = m.read_table(moved) if hasattr(m, "read_table") else open(m.TABLE, encoding="utf-8").read()
+    bad = "Slot::TapOnTarget" not in text and "`pub fn slots(` in selector_support/x.rs was not read"
+    print(f"  {'FAIL' if bad else 'ok  '} the table read from selector_support/ as well" + (f": {bad}" if bad else ""))
+    ok &= not bad
     print("=== every-cell-is-declared.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

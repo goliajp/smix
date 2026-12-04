@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""The shared reader keeps production code that follows a `#[cfg(test)]` item.
+
+Three gates used to cut each file at its first `#[cfg(test)]`. A file that
+declares `#[cfg(test)] mod tests;` near its top was then read as empty past
+that line, and every gate reported clean about code it had not read.
+"""
+
+import importlib.util
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+READER = os.path.join(HERE, "_rust_production.py")
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("rust_production", READER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CASES = [
+    (
+        "production code after a test module declaration is kept",
+        "use x;\n#[cfg(test)]\nmod tests;\nfn kept() {}\n",
+        ["fn kept() {}"],
+        ["mod tests;"],
+    ),
+    (
+        "production code after a test function is kept, the function blanked",
+        "#[cfg(test)]\nfn helper() {\n    let a = 1;\n}\nfn kept() {}\n",
+        ["fn kept() {}"],
+        ["fn helper", "let a = 1;"],
+    ),
+    (
+        "a test item with a second attribute between two production items is blanked",
+        "fn first() {}\n#[cfg(test)]\n#[allow(dead_code)]\nfn x() {\n    gone();\n}\nfn second() {}\n",
+        ["fn first() {}", "fn second() {}"],
+        ["fn x()", "gone();"],
+    ),
+    (
+        "a brace inside a string in a test module does not end it early",
+        "#[cfg(test)]\nmod tests {\n    const S: &str = \"}\";\n    fn t() { still_test(); }\n}\nfn kept() {}\n",
+        ["fn kept() {}"],
+        ["still_test", "const S"],
+    ),
+]
+
+
+def main() -> int:
+    if not os.path.isfile(READER):
+        print("RED: _rust_production.py does not exist")
+        return 1
+    m = load()
+    ok = True
+    for name, src, keep, gone in CASES:
+        out = m.without_test_items(src)
+        problems = []
+        if out.count("\n") != src.count("\n"):
+            problems.append(f"line count {src.count(chr(10))} -> {out.count(chr(10))}")
+        problems += [f"lost {k!r}" for k in keep if k not in out]
+        problems += [f"kept test text {g!r}" for g in gone if g in out]
+        print(f"  {'ok  ' if not problems else 'FAIL'} {name}" + ("" if not problems else ": " + "; ".join(problems)))
+        ok &= not problems
+    print("=== _rust_production.test:", "PASS" if ok else "FAIL", "===")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

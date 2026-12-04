@@ -26,6 +26,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _rust_production import without_test_items  # noqa: E402
+
 # A sentence broken mid-way: a word or a comma, the break, the indentation,
 # and the sentence going on in lower case. Layout that is meant — a YAML
 # fixture, a help page's indented list — breaks after a colon or before a
@@ -116,10 +119,8 @@ def main() -> int:
     for path in sorted(files):
         with open(path, encoding="utf-8") as fh:
             src = fh.read()
-        # A trailing `#[cfg(test)] mod tests` is a test, whatever file it is in.
-        cut = src.find("#[cfg(test)]\nmod ")
-        if cut >= 0:
-            src = src[:cut]
+        # every `#[cfg(test)]` item is a test, whatever file it is in; what follows it is not
+        src = without_test_items(src)
         for line, text in literals(src):
             scanned += 1
             if HOLE.search(text):
