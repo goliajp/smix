@@ -144,3 +144,23 @@ fn an_abandoned_device_says_why_and_how_much_is_owed() {
 fn a_free_device_says_so_plainly() {
     assert_eq!(describe("UDID-1", &Admission::Granted), "UDID-1: free");
 }
+
+/// Reconcile acts on the machine ledger alone, so while a tree's book says
+/// something else about the device it must stop before reading it.
+///
+/// The device is an emulator serial, which resolves without asking simctl
+/// or adb, and the ledgers are empty directories under the temp dir: were
+/// the refusal gone, reconcile would find nothing to settle and answer 0.
+#[test]
+fn reconcile_stops_at_a_device_the_two_books_disagree_about() {
+    let dir = std::env::temp_dir().join(format!("smix-reconcile-disagree-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let leases = LeaseDir::at(dir.join("machine"));
+    let checkout = Some(CheckoutLedgers::at(dir.join("tree/.smix/leases")));
+    let divergences = vec![LedgerDivergence::Disagrees {
+        device_id: "emulator-5998".into(),
+        detail: "holder: machine says pid 70842, the tree says pid 47495".into(),
+    }];
+    let code = reconcile(&leases, &divergences, &checkout, "emulator-5998".into());
+    assert_eq!(code.ok(), Some(1), "reconcile went past a disagreement");
+}
