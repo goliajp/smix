@@ -37,7 +37,7 @@ fn is_exempt(path: &Path) -> bool {
     // test reported it as new.
     p.ends_with("smix-store/src/import.rs")
         || p.ends_with("smix-capsule/src/runner_state.rs")
-        || p.ends_with("smix-cli/src/capsule/state.rs")
+        || p.ends_with("smix-cli/src/capsule.rs")
         || p.ends_with("smix-simctl/src/registry.rs")
 }
 
