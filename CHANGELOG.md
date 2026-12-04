@@ -214,11 +214,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix sim budget` says why a device's start time is unknown** when its
   ledger cannot be read, as the owner column already did.
 - **An emulator restoring its boot snapshot is no longer recorded as
-  gone.** adb lists such an emulator as `offline` for a moment, and the
-  check that runs before each device command counted only `device` rows,
-  so a `smix sim boot` followed at once by `sim install` or `runner up`
-  could find its own ledger row removed and `runner up` answer that the
-  AVD was not running. A device adb lists in any state is still here.
+  gone, and `smix sim boot` waits until it is usable.** After the snapshot
+  loads, the emulator's adb connection drops and comes back: adb lists it
+  as `offline`, then not at all for about a second. The check that runs
+  before each device command counted only `device` rows, so it could
+  remove the ledger row of an emulator that was still starting, and
+  `runner up` then answered that the AVD was not running. A device adb
+  lists in any state is still here, and an emulator adb does not list is
+  still here when its console answers with the recorded AVD name.
+  `sim boot` returned as soon as `sys.boot_completed` was 1, which a
+  snapshot already reads before that reconnect, so a runner started
+  straight after could lose its instrumentation; it now also waits for
+  the emulator to print `Boot completed` on its console. A boot from a
+  snapshot takes about ten seconds longer to return than before.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.

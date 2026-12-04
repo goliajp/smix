@@ -53,7 +53,31 @@ fn live(emulators: &[(&str, &str)], simulators: Option<&[(&str, bool)]>) -> Live
                 .map(|(u, booted)| ((*u).to_string(), *booted))
                 .collect()
         }),
+        consoles: Vec::new(),
     }
+}
+
+#[test]
+fn an_emulator_off_adbs_list_whose_console_answers_is_still_here() {
+    // restoring a boot snapshot, adb lists nothing on the serial for about
+    // a second while the emulator's console keeps answering
+    let l = lease("emulator-5610", vec![emulator("sim-smix-mini2-android")]);
+    let mut restoring = live(&[], None);
+    restoring.consoles = vec![("emulator-5610".into(), "sim-smix-mini2-android".into())];
+    assert_eq!(vanish::presence(&l, &restoring), Presence::Present);
+}
+
+#[test]
+fn a_console_answering_as_another_avd_is_not_the_device() {
+    let l = lease("emulator-5610", vec![emulator("sim-smix-mini2-android")]);
+    let mut other = live(&[], None);
+    other.consoles = vec![("emulator-5610".into(), "qip-insight-01".into())];
+    assert_eq!(
+        vanish::presence(&l, &other),
+        Presence::Gone {
+            slot_now: Some("qip-insight-01".into())
+        }
+    );
 }
 
 #[test]
@@ -96,6 +120,7 @@ fn an_emulator_when_adb_could_not_be_asked_cannot_be_judged() {
     let nobody_asked = LiveDevices {
         adb: None,
         simulators: None,
+        consoles: Vec::new(),
     };
     assert_eq!(vanish::presence(&l, &nobody_asked), Presence::CannotTell);
 }

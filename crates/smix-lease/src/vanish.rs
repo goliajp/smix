@@ -34,6 +34,10 @@ pub struct LiveDevices {
     /// Every simulator `simctl` knows, with whether it is booted, or
     /// `None` when simctl could not be asked.
     pub simulators: Option<Vec<(String, bool)>>,
+    /// Emulators adb did not list whose console still answered, each with
+    /// the AVD it named. An emulator restoring its boot snapshot drops off
+    /// adb's list for a moment while its console stays up.
+    pub consoles: Vec<(String, String)>,
 }
 
 /// One device adb listed.
@@ -68,7 +72,16 @@ pub fn presence(lease: &Lease, live: &LiveDevices) -> Presence {
         let Some(adb) = &live.adb else {
             return Presence::CannotTell;
         };
-        return match adb.iter().find(|d| d.serial == id) {
+        let listed = adb.iter().find(|d| d.serial == id).cloned().or_else(|| {
+            live.consoles
+                .iter()
+                .find(|(serial, _)| serial == id)
+                .map(|(serial, avd)| AdbDevice {
+                    serial: serial.clone(),
+                    avd: Some(avd.clone()),
+                })
+        });
+        return match listed.as_ref() {
             None => Presence::Gone { slot_now: None },
             // Listed, but it would not say which AVD it is. Present is the
             // honest reading of "adb has a device on this serial"; which
