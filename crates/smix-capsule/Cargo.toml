@@ -1,6 +1,6 @@
 [package]
 name = "smix-capsule"
-version = "27.0.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -25,3 +25,6 @@ serde_norway.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

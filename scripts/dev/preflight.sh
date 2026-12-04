@@ -175,14 +175,14 @@ echo "--- android: unit tests + androidTest compile"
 ( cd android-runner && ./gradlew testDebugUnitTest assembleDebugAndroidTest --console=plain )
 
 echo "--- source gates"
-# One per line, in the order they run.
+# One gate per line, its self-test beside it, in the order they run.
 #
 # This was a single line of 1043 characters. A gate added to it
 # needed horizontal scrolling to see, and a gate removed from it
 # left almost no trace in a diff — a poor place to keep the list of
 # everything that has to be true.
 SOURCE_GATES=(
-  hygiene-scan
+  hygiene-scan hygiene-scan.test
   inline-python-compiles
   route-conformance
   every-verb-reads-a-locale-map
@@ -193,35 +193,26 @@ SOURCE_GATES=(
   android-gate-scan
   gate-subject-diversity
   route-context-scan
-  gate-port-scan
-  gate-port-scan.test
+  gate-port-scan gate-port-scan.test
   every-runner-a-gate-starts-comes-down
-  the-publish-graph-builds
-  the-publish-graph-builds.test
+  the-publish-graph-builds the-publish-graph-builds.test
   ci-is-green-on-this-commit.test
   fuzz-targets-compile
   preflight-parity-scan
   mcp-cli-parity-scan
-  runner-commands-match-the-cli
-  runner-commands-match-the-cli.test
+  runner-commands-match-the-cli runner-commands-match-the-cli.test
   three-readers-agree
-  fuzz-lockfiles-are-usable
-  fuzz-lockfiles-are-usable.test
-  probe-source-since-is-current
-  probe-source-since-is-current.test
+  fuzz-lockfiles-are-usable fuzz-lockfiles-are-usable.test
+  probe-source-since-is-current probe-source-since-is-current.test
   android-a4-verdict.test
-  a-verdict-answers-in-sentences
-  a-verdict-answers-in-sentences.test
-  a-gate-without-its-subject
-  a-gate-without-its-subject.test
-  known-unstable-scan
-  known-unstable-scan.test
+  a-verdict-answers-in-sentences a-verdict-answers-in-sentences.test
+  a-gate-without-its-subject a-gate-without-its-subject.test
+  known-unstable-scan known-unstable-scan.test
   corpus-portability-scan
   portable-tier-parity
   yield-is-not-failure-scan
   teardown-restores-scan
-  an-act-route-says-what-ok-means
-  an-act-route-says-what-ok-means.test
+  an-act-route-says-what-ok-means an-act-route-says-what-ok-means.test
   android-subject-scan
   device-facts-are-machine-scoped
   leases-are-machine-scoped
@@ -238,28 +229,27 @@ SOURCE_GATES=(
   a-wait-ends-by-when-it-looked
   generated-artifacts-are-load-bearing
   project-pointer-holds-no-facts
-  publish-dag-is-complete
-  publish-dag-is-complete.test
-  actions-are-pinned
-  actions-are-pinned.test
-  jobs-have-a-ceiling
-  jobs-have-a-ceiling.test
-  a-selftest-nobody-runs
-  a-selftest-nobody-runs.test
+  publish-dag-is-complete publish-dag-is-complete.test
+  actions-are-pinned actions-are-pinned.test
+  jobs-have-a-ceiling jobs-have-a-ceiling.test
+  a-selftest-nobody-runs a-selftest-nobody-runs.test
   verify-published-reads-registries.test
   cheap-gates-come-first.test
   a-published-crate-can-run-its-tests
   a-verb-does-not-assume-a-platform
   a-hand-copied-table-says-a-number
-  an-app-that-is-gone
-  an-app-that-is-gone.test
-  a-refusal-devicectl-outgrew
-  a-refusal-devicectl-outgrew.test
+  an-app-that-is-gone an-app-that-is-gone.test
+  a-refusal-devicectl-outgrew a-refusal-devicectl-outgrew.test
+  discard-ledger
+  sizes-only-shrink sizes-only-shrink.test
+  wiremock-only-shrinks wiremock-only-shrinks.test
+  the-schedule-says-what-it-runs the-schedule-says-what-it-runs.test
 )
 
 for gate in "${SOURCE_GATES[@]}"; do
     python3 "scripts/dev/$gate.py"
 done
+python3 scripts/dev/discard-ledger.py --self-test
 
 # Takes a flag, so it cannot ride the loop above. Its own docstring calls
 # `--check` "the gate", and until 2026-08-06 nothing ran it — a check

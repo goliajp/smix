@@ -9,8 +9,13 @@ on:
     branches: ["**"]
     tags-ignore: ["**"]
   schedule:
-    # Nightly — the graded stress tier runs the full corpus. Per-push
-    # runs stay on the smoke tier (in the gates job below).
+    # Runs the push jobs again on the default branch's head, so a day
+    # without a push still meets today's runner images and registries.
+    # Not run on the schedule: cli-prebuild, napi-prebuild.
+    # The full stress corpus does not run here either: twenty of its flows
+    # drive Settings, whose row ids differ by iOS version and device model,
+    # so on a runner they would go red for reasons unrelated to smix. The
+    # portable-corpus job runs the flows that do not.
     - cron: "0 8 * * *"
 
 # the nightly schedule gets its own group so it never cancels a push run
@@ -186,7 +191,9 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
       - name: hygiene scan
-        run: python3 scripts/dev/hygiene-scan.py
+        run: |
+          python3 scripts/dev/hygiene-scan.py
+          python3 scripts/dev/hygiene-scan.test.py
       # Bash does not look inside the quotes, so a snippet that moved with
       # its function and gained an indent reads clean until the line runs.
       - name: inline python compiles
@@ -304,7 +311,7 @@ jobs:
       # Asks the built CLI whether each declared command exists, so it
       # needs the binary — hence this job builds it first.
       - name: build smix (for the MCP parity scan)
-        run: cargo build -p smix-cli
+        run: cargo build -p smix-cli -p smix-mcp
       - name: mcp cli parity scan
         run: python3 scripts/dev/mcp-cli-parity-scan.py
       # The commands the port scan treats as dialling a runner, held
@@ -313,6 +320,34 @@ jobs:
         run: python3 scripts/dev/runner-commands-match-the-cli.py
       - name: the runner-commands gate can still go red
         run: python3 scripts/dev/runner-commands-match-the-cli.test.py
+      # The release path's own self-tests, run on every push rather than
+      # only when somebody runs preflight or ships.
+      - name: the three-readers gate can still go red
+        run: python3 scripts/dev/three-readers-agree.test.py
+      - name: the plugin is laid out the way its host loads it
+        run: python3 scripts/dev/plugin-structure.test.py
+      # Reads the commands and tools out of the binaries built above.
+      - name: the plugin teaches nothing smix cannot do
+        run: >-
+          SMIX_BIN=$PWD/target/debug/smix SMIX_MCP_BIN=$PWD/target/debug/smix-mcp
+          python3 scripts/dev/plugin-capability-parity.test.py
+      # Every `let _ =` and `.ok()` in production code has a reason on file.
+      - name: every discarded result is on the ledger
+        run: |
+          python3 scripts/dev/discard-ledger.py
+          python3 scripts/dev/discard-ledger.py --self-test
+      - name: files and functions over the size limit only shrink
+        run: |
+          python3 scripts/dev/sizes-only-shrink.py
+          python3 scripts/dev/sizes-only-shrink.test.py
+      - name: wiremock only shrinks
+        run: |
+          python3 scripts/dev/wiremock-only-shrinks.py
+          python3 scripts/dev/wiremock-only-shrinks.test.py
+      - name: the schedule says what it runs
+        run: |
+          python3 scripts/dev/the-schedule-says-what-it-runs.py
+          python3 scripts/dev/the-schedule-says-what-it-runs.test.py
       # Three hand-written readers of one recorded document, one per host
       # language. They drift quietly — each keeps its own green suite — so
       # the payloads are checked byte-identical across all three trees.
@@ -736,6 +771,19 @@ jobs:
       - name: smix-server wiring suite
         run: cargo test -p smix-server
 
+  deny:
+    # Advisories, licences, bans and sources against deny.toml.
+    # Ceiling, not a target.
+    # Without one a hung job holds a runner for GitHub's default
+    # six hours and blocks everything behind it.
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check
+
   cli-dist:
     # Packs the npm distribution and installs it into an empty project on a
     # PATH without cargo, then drives both executables. Distribution breaks
@@ -762,7 +810,14 @@ jobs:
     # asks for a Rust toolchain and a 27-crate compile from someone whose
     # app is Swift or Kotlin; this is what lets them npm install instead.
     # Wires the machinery only — it never publishes.
-    # Ceiling, not a target: measured max 8m or less.
+    # Not on the schedule: it would rebuild the commit the last push
+    # built, which tells nothing new, and it has to queue for a hosted
+    # macOS runner. On 2026-12-03 the scheduled x86_64-apple-darwin leg
+    # was cancelled after 15 minutes in that queue without running a step;
+    # the ceiling below only governs a job once it has started.
+    if: github.event_name != 'schedule'
+    # Ceiling, not a target: x86_64-apple-darwin took 1m52s–3m19s and
+    # aarch64-apple-darwin at most 7m05s (11 runs, 2026-11-30 to 12-04).
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 25
@@ -799,6 +854,8 @@ jobs:
     # runner, and validates the npm distribution structure. Wires the
     # distribution machinery only — it never publishes (that is deferred and
     # user-gated); it uploads artifacts a later release step would collect.
+    # Not on the schedule, for the reason cli-prebuild gives.
+    if: github.event_name != 'schedule'
     # Ceiling, not a target: measured max 8m or less.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.

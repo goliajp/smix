@@ -1,0 +1,341 @@
+# file	source line, trimmed	category	reason (checked by scripts/dev/discard-ledger.py)
+crates/smix-adapter-maestro/src/app_log.rs	.ok()?	best-effort	an adb failure here reads as no uid, and entry.rs then prints a WARN that --app-log has no log to read, so any expect.signal on the app log times out and fails visibly
+crates/smix-adapter-maestro/src/app_log.rs	.ok()?;	best-effort	an adb failure here reads as no uid, and entry.rs then prints a WARN that --app-log has no log to read, so any expect.signal on the app log times out and fails visibly
+crates/smix-adapter-maestro/src/app_log.rs	.then(|| uid.trim().parse().ok())	optional	a listing line whose uid field is not a number is not the package's row
+crates/smix-adapter-maestro/src/entry.rs	let cwd = std::env::current_dir().ok()?;	optional	the working directory only picks the project registry; when it cannot be read the device counts as unregistered, which refuses it rather than permitting it
+crates/smix-adapter-maestro/src/entry.rs	tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();	best-effort	without a SIGTERM handler the run still ends; the runner-side session is closed by the runner's own idle-close timer
+crates/smix-adapter-maestro/src/parser.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None is turned into a ParseError naming the field on the next lines, so no error is lost
+crates/smix-adapter-maestro/src/parser.rs	.or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))	optional	a string that is not digits falls to the ParseError on the next line, so no error is lost
+crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_AUTO_OCR_FALLBACK").ok().as_deref(),	optional	SMIX_AUTO_OCR_FALLBACK is an opt-in switch; unset means off
+crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_ENABLE_AI_ASSERTIONS").ok().as_deref(),	optional	SMIX_ENABLE_AI_ASSERTIONS is an opt-in switch; unset means off
+crates/smix-adapter-maestro/src/parser/video.rs	n.trim().parse::<f64>().ok()?	optional	a duration string that does not parse is not a duration and the caller reports it
+crates/smix-adapter-maestro/src/parser/video.rs	s.strip_suffix('s')?.trim().parse::<f64>().ok()? * 1000.0	optional	a duration string that does not parse is not a duration and the caller reports it
+crates/smix-adapter-maestro/src/runtime.rs	.and_then(|s| s.parse::<u64>().ok())	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset or non-numeric uses the 3000 ms default
+crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	SMIX_TAP_OCR_POLL_MS is an optional override; unset uses the 3000 ms default
+crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	an unreadable working directory falls back to the machine root for capture output
+crates/smix-adapter-maestro/src/runtime.rs	.ok()	optional	an unreadable working directory falls back to the machine root for the timeout dump
+crates/smix-adapter-maestro/src/runtime.rs	.or_else(|| std::env::var(name).ok())	optional	the secret may come from --env instead of the process environment; absent in both becomes the named failure below
+crates/smix-adapter-maestro/src/runtime.rs	let _ = (bundle_id, apns_json_path);	optional	marks the parameters a default trait method does not use; no value or error is discarded
+crates/smix-adapter-maestro/src/runtime.rs	let _ = env;	optional	marks the step's env as carried but unused (no JS runtime); no error is discarded
+crates/smix-adapter-maestro/src/runtime.rs	let _ = self.app.system_popup_action(&popup.id, &button.id).await?;	best-effort	the error propagates through ?; only the runner's echo of the tapped button is dropped
+crates/smix-adapter-maestro/src/runtime.rs	let _ = self.app.tap(&toggle_selector).await;	best-effort	closing the dev overlay after the wait; if it stays open the next step meets it on screen and fails there
+crates/smix-adapter-maestro/src/runtime.rs	let _ = self.dismiss_open_link_popup().await;	best-effort	if the open-link popup stays up, the next step finds it covering the screen and fails with it in visibleElements
+crates/smix-adapter-maestro/src/runtime.rs	let _ = std::fs::remove_file(&file);	best-effort	removes a temp file whose push result is already in hand; the OS temp directory cleanup removes a leftover
+crates/smix-adapter-maestro/src/runtime.rs	let tree = self.app.tree().await.ok()?;	best-effort	an unreadable tree counts as the target having moved, which only stops the action from being repeated; the effect check still decides the verdict
+crates/smix-adapter-maestro/src/runtime.rs	std::env::var(&key).ok().filter(|s| !s.is_empty())	optional	SMIX_APP_PATH_<BUNDLE> is set only by consumers who want the clear-state wipe; unset means the plain launch path
+crates/smix-adapter-maestro/src/runtime/stays.rs	broke = Some((r.said, app.tree().await.ok()));	best-effort	the tree is only a diagnostic attached to a failure that is already being reported
+crates/smix-adapter-maestro/src/window_size.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None becomes the ParseError on the next line naming the side, so no error is lost
+crates/smix-adb/src/binary.rs	ADB.get_or_init(|| resolve_adb(&|k| std::env::var(k).ok(), &|p| p.is_file()))	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; resolution then falls through to the default SDK path and PATH
+crates/smix-adb/src/binary.rs	let _ = child.kill();	reaped	kills an adb that did not start in time; the returned did_not_start error already carries the verdict
+crates/smix-adb/src/binary.rs	let _ = child.wait();	reaped	waits on the child just killed so it is not left a zombie; its exit status is irrelevant after the kill
+crates/smix-adb/src/binary.rs	sdk_candidates(&|k| std::env::var(k).ok())	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; the remaining candidates are tried
+crates/smix-adb/src/crash.rs	.ok()	optional	a timestamp in neither logcat nor tombstone form has no time, and the report is still listed without one
+crates/smix-adb/src/device_state.rs	.and_then(|n| n.parse::<u64>().ok())	optional	a missing or non-numeric field means the answer is not a network status, which the caller turns into AdbError::Malformed
+crates/smix-adb/src/device_state.rs	let _ = std::fs::remove_file(&local);	best-effort	removes the local copy of the dex after the push result is in hand; the OS temp directory cleanup removes a leftover
+crates/smix-adb/src/device_state.rs	max_latency_ms: u32::try_from(field("maximum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
+crates/smix-adb/src/device_state.rs	min_latency_ms: u32::try_from(field("minimum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
+crates/smix-adb/src/launch.rs	total_ms: field("TotalTime:").and_then(|t| t.parse().ok()),	optional	am start -W omits TotalTime on some launches; the launch time is then reported as unknown
+crates/smix-adb/src/lib.rs	.and_then(|p| p.parse::<u16>().ok())	optional	the None becomes the AdbError::Malformed on the next line naming the serial
+crates/smix-adb/src/lib.rs	.filter_map(|p| p.parse::<u16>().ok());	optional	tokens without a numeric tcp port are not part of a reverse route
+crates/smix-adb/src/lib.rs	let _ = saw_header;	optional	marks a variable kept only as documentation of well-formed input; no value or error is discarded
+crates/smix-adb/src/lib.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
+crates/smix-adb/src/lib.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose tid column is not a number is not a threadtime log line
+crates/smix-adb/src/lib.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
+crates/smix-adb/src/live.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
+crates/smix-adb/src/live.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
+crates/smix-adb/src/live.rs	.ok()	optional	an emulator that will not name its AVD is listed with avd None, which vanish::presence reads as present, never as gone
+crates/smix-adb/src/live.rs	.ok()?;	optional	live_devices returns None when adb cannot be asked, which vanish::presence reads as cannot tell, never as gone
+crates/smix-adb/src/live.rs	let devices = parse_devices_stdout(listed).ok()?;	optional	a devices listing that does not parse returns None, which vanish::presence reads as cannot tell, never as gone
+crates/smix-adb/src/server.rs	.and_then(|l| usize::from_str_radix(l, 16).ok())	optional	the None becomes the io::Error naming the length on the next line, so no error is lost
+crates/smix-adb/src/server.rs	.and_then(|p| p.parse().ok())	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
+crates/smix-adb/src/server.rs	.ok()	optional	ANDROID_ADB_SERVER_PORT is usually unset; adb's default 5037 applies, as the adb client itself does
+crates/smix-adb/src/server.rs	.ok()	optional	the None becomes the io::Error naming the length on the next lines, so no error is lost
+crates/smix-adb/src/server.rs	let _ = writer.write_all(b"quit\r\n");	best-effort	every answer is already read; a failed quit only leaves the console to close the socket when it is dropped
+crates/smix-adb/src/settings.rs	.and_then(|p| p.parse().ok())	optional	the None becomes AdbError::Malformed naming the serial on the next lines
+crates/smix-adb/src/settings.rs	line.rsplit(':').next()?.trim().parse().ok()	optional	a wm density line without a number has no density, which the caller reports as unknown
+crates/smix-adb/src/split_screen.rs	.ok()	optional	wm density output without a positive number has no density, which the caller reports as unknown
+crates/smix-adb/src/split_screen.rs	Some((x.trim().parse().ok()?, y.trim().parse().ok()?))	optional	text that is not [l,t][r,b] is not a bounds field
+crates/smix-adb/src/starts_cache.rs	let _ = std::fs::write(note, id);	best-effort	the note only lets the next run skip the adb start check; if it is not written the next run checks again
+crates/smix-adb/src/starts_cache.rs	let m = std::fs::metadata(located(path)?).ok()?;	optional	a binary whose metadata cannot be read has no identity, so it is never taken as already started and is checked again
+crates/smix-ai-tier/src/lib.rs	let _ = tokio::fs::remove_file(&image).await;	best-effort	removes the staged screenshot after the reply is in hand; a leftover temp png is collected by the OS temp cleanup
+crates/smix-ai-tier/src/lib.rs	serde_json::from_str(&reply[start..=end]).ok()	optional	a model reply that carries no object of the wanted shape yields None, as the doc comment states, and the caller reports it
+crates/smix-capsule/src/android_bring_back.rs	let _ = adb(serial)	best-effort	collapsing the shade; the loop reads the screen again and reports Covered at the deadline if it is still down
+crates/smix-capsule/src/android_bring_back.rs	let _ = adb(serial)	best-effort	force-stop before relaunch; the wait right below fails with Unsettled::App if the stopped window is still listed
+crates/smix-capsule/src/android_bring_back.rs	let windows = parse_windows(&get_body(port, "/windows").ok()?)?;	best-effort	when the runner cannot be asked the bring-back pass is skipped, and the action that follows talks to the same runner and reports its failure
+crates/smix-capsule/src/android_foreground.rs	let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not the /windows JSON yields None, as the doc comment states
+crates/smix-capsule/src/android_screen_state.rs	.ok()	optional	a dumpsys that cannot run leaves that screen-state field None, which is reported as unknown rather than as a value
+crates/smix-capsule/src/android_screen_state.rs	.ok()	optional	a pidof that cannot run leaves system_ui_running None, which is reported as unknown rather than as a value
+crates/smix-capsule/src/holder_gate.rs	ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),	optional	only names the ledger file inside a HolderUnreadable error that is already being returned; an id that cannot form a path leaves the name out
+crates/smix-capsule/src/launch_crash.rs	.filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))	optional	a crash report whose mtime cannot be read is skipped; the explanation is an optional addition to a launch failure already reported
+crates/smix-capsule/src/launch_crash.rs	.ok()?	optional	the crash reports directory may not exist; the launch failure is reported without the extra sentence
+crates/smix-capsule/src/runner.rs	.and_then(|code| code.parse::<u16>().ok())	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
+crates/smix-capsule/src/runner.rs	.and_then(|start| serde_json::from_slice::<serde_json::Value>(&body[start..]).ok());	optional	a non-200 body that is not JSON just has no detail fields; the status itself is already the verdict
+crates/smix-capsule/src/runner.rs	.filter_map(|n| u32::try_from(n).ok())	optional	a wireSchema entry that is not a u32 is not a supported version
+crates/smix-capsule/src/runner.rs	.ok()	optional	.smix/config.yaml is optional; an unreadable working directory means no workspace and all-None switches
+crates/smix-capsule/src/runner.rs	.ok()	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
+crates/smix-capsule/src/runner.rs	let (ok, body) = read_health_bytes(port, 4096).ok()?;	optional	older runners and unreadable bodies give None, documented as too old to tell and never treated as a mismatch
+crates/smix-capsule/src/runner.rs	let _ = fs::remove_dir_all(&outside);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
+crates/smix-capsule/src/runner.rs	let _ = fs::remove_dir_all(&root);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
+crates/smix-capsule/src/runner.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
+crates/smix-capsule/src/runner.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
+crates/smix-capsule/src/runner.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
+crates/smix-capsule/src/runner.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
+crates/smix-capsule/src/runner.rs	let _ = stream.set_read_timeout(Some(timeout));	best-effort	set_read_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
+crates/smix-capsule/src/runner.rs	let _ = stream.set_write_timeout(Some(timeout));	best-effort	set_write_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
+crates/smix-capsule/src/runner.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
+crates/smix-capsule/src/runner.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
+crates/smix-capsule/src/runner.rs	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	optional	a status line that is not UTF-8 has no status, and the caller reports no status
+crates/smix-capsule/src/runner.rs	let root = workspace_root(&std::env::current_dir().ok()?)?;	optional	.smix/config.yaml is optional; with no working directory the runner uses its bundled defaults
+crates/smix-capsule/src/runner.rs	let text = std::fs::read_to_string(log).ok()?;	optional	the xcodebuild log may not exist yet while the build starts; the poll reads it again next round
+crates/smix-capsule/src/runner.rs	let text = std::fs::read_to_string(root.join(".smix/config.yaml")).ok()?;	optional	.smix/config.yaml is optional, documented as None when absent or unreadable
+crates/smix-capsule/src/runner.rs	let value: serde_json::Value = serde_json::from_slice(json_bytes).ok()?;	optional	a health body that is not JSON is the legacy runner shape, documented as too old to tell
+crates/smix-capsule/src/runner.rs	line.split_whitespace().nth(1)?.parse::<u16>().ok()	optional	a status token that is not a number means no status, and the caller reports no status
+crates/smix-capsule/src/runner.rs	serde_json::to_string(probe).ok()	optional	interactiveProbe is optional config; a value that cannot be re-encoded leaves the runner on its bundled defaults, as documented
+crates/smix-capsule/src/runner.rs	serde_norway::from_str(&text).ok()	optional	.smix/config.yaml is optional, documented as None when not valid yaml
+crates/smix-capsule/src/runner_android.rs	.and_then(|(_, v)| v.trim().parse::<usize>().ok())	optional	a Content-Length that is not a number is treated as absent, and the body is then read to EOF
+crates/smix-capsule/src/runner_android.rs	.ok()?;	optional	resumed_package answers None when dumpsys cannot run; callers treat it as not knowing what is in front, and the runner's /windows read is the primary source
+crates/smix-capsule/src/runner_android.rs	.ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
+crates/smix-capsule/src/runner_android.rs	let text = std::str::from_utf8(head).ok()?;	optional	a header block that is not UTF-8 has no Content-Length, and the body is then read to EOF
+crates/smix-capsule/src/runner_android/forwards.rs	.then(|| host.strip_prefix("tcp:")?.parse().ok())	optional	adb forward --list also lists localabstract and other non-tcp forwards; a host side that is not a tcp port is not one of the runner's forwards
+crates/smix-capsule/src/runner_scheme.rs	.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());	optional	a simctl listing that cannot be parsed means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone
+crates/smix-capsule/src/runner_scheme.rs	.ok()	optional	simctl that cannot run means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone
+crates/smix-capsule/src/runner_view.rs	&& let Some(port) = line.rsplit(':').next().and_then(|s| s.parse::<u16>().ok())	optional	an lsof n-line without a numeric port is not a listening socket
+crates/smix-capsule/src/runner_view.rs	.filter_map(|l| l.trim().parse().ok())	optional	a pgrep line that is not a pid is not a match
+crates/smix-capsule/src/runner_view.rs	.filter_map(|p| crate::runner::pid_command(p).ok().flatten().map(|c| (p, c)))	optional	a pid that exited between pgrep and the read has no command and is not a runner session
+crates/smix-capsule/src/runner_view.rs	Some(b'p') => pid = line[1..].parse().ok(),	optional	an lsof p-line that is not a pid resets the current process to none
+crates/smix-capsule/src/signing.rs	.ok()	optional	a certificate security cannot print has no team; the caller reports the identity without one
+crates/smix-capsule/src/signing.rs	.ok()	optional	openssl that cannot start leaves the team unknown; the caller reports the identity without one
+crates/smix-capsule/src/signing.rs	child.stdin.take()?.write_all(&pem.stdout).ok()?;	optional	a failed pipe write to openssl leaves the team unknown; the caller reports the identity without one
+crates/smix-capsule/src/signing.rs	child.wait_with_output().ok()	optional	openssl that does not finish leaves the team unknown; the caller reports the identity without one
+crates/smix-capsule/src/test_apk.rs	let Some(built) = candidate.metadata().ok().and_then(|m| m.modified().ok()) else {	optional	the APK may not have been built yet; Ok(None) makes the caller build it
+crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
+crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
+crates/smix-cli/src/bench.rs	let _ = black_box(describe_selector(black_box(&selector)));	optional	bench body: black_box keeps the result alive for timing; the value is not meant to be used
+crates/smix-cli/src/bench.rs	let _ = black_box(smix_adapter_maestro::parse_flow_yaml(black_box(flow_yaml)));	optional	bench body: black_box keeps the result alive for timing; the value is not meant to be used
+crates/smix-cli/src/boot_lock.rs	.and_then(|c| u8::try_from(c).ok())	optional	an exit code outside 0..=255 or a signal exit has no u8 code and maps to exit 1
+crates/smix-cli/src/boot_lock.rs	.find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))	optional	SMIX_LEASE_HOLDER / SMIX_OWNER are optional labels; unset shows someone
+crates/smix-cli/src/boot_lock.rs	.ok()	optional	the prefix variable is optional; unset means no command prefix
+crates/smix-cli/src/boot_unlock.rs	let given = flag.or_else(|| std::env::var(ENV).ok().filter(|v| !v.is_empty()));	optional	the unlock credential may come from the flag instead; unset env means no credential
+crates/smix-cli/src/budget.rs	.and_then(|d| std::fs::read_to_string(d.join(format!("{avd}.avd/config.ini"))).ok())	optional	an AVD config that cannot be read is weighed as the heavier tablet class, as the comment says, so the budget errs toward refusing
+crates/smix-cli/src/budget.rs	.and_then(|v| v.parse::<u64>().ok())	optional	hw.memsize that is not a number leaves total memory unknown, and limits() then requires SMIX_DEVICE_BUDGET_GIB
+crates/smix-cli/src/budget.rs	.and_then(|v| v.trim().trim_end_matches('%').parse().ok())	optional	memory_pressure output without the percentage leaves free memory unknown, and the free-memory check does not apply
+crates/smix-cli/src/budget.rs	Ok(v) => v.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| {	optional	SMIX_DEVICE_BUDGET_GIB is optional; a set value that is not a positive number becomes the error on the next lines
+crates/smix-cli/src/budget.rs	let devices = crate::host_view::simulators().await.ok()?;	best-effort	when simctl cannot list devices nothing is weighed, and the sim boot that follows asks simctl again and fails with its error
+crates/smix-cli/src/budget.rs	let out = Command::new("sysctl").args(["-n", name]).output().ok()?;	optional	sysctl that cannot run leaves the machine figure unknown; limits() then requires SMIX_DEVICE_BUDGET_GIB
+crates/smix-cli/src/budget.rs	let pressure = Command::new("memory_pressure").output().ok();	optional	memory_pressure is absent on some hosts; free memory is then unknown and the free-memory check does not apply
+crates/smix-cli/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_pressure_level").and_then(|v| v.parse().ok()),	optional	a pressure level that is not a number is unknown and is not used to refuse
+crates/smix-cli/src/capsule.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
+crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
+crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it
+crates/smix-cli/src/departures.rs	crate::host_view::simulators().await.ok().map(|ds| {	optional	simctl that cannot be asked gives None, which vanish::presence reads as cannot tell, never as gone
+crates/smix-cli/src/departures.rs	let avd = smix_adb::server::console_avd_name(port).ok()?;	optional	a console that does not answer leaves the emulator off the consoles list, so presence reads it as gone, which is what a closed console means
+crates/smix-cli/src/departures.rs	let port = id.strip_prefix("emulator-")?.parse().ok()?;	optional	a ledger id that is not an emulator serial has no console to ask; vanish::presence then judges it on adb alone
+crates/smix-cli/src/device_hub.rs	Ok(first.and_then(|p| p.parse().ok()))	optional	pgrep prints one pid per line; no first line that is a pid means no DeviceHub process was listed, and a pgrep that could not run is already an error above
+crates/smix-cli/src/doctor_cmd.rs	.and_then(|dir| smix_store::Store::open(&dir).ok())	best-effort	doctor omits the downgrade hint when the existing store will not open; the next command that opens .smix/kv reports the error
+crates/smix-cli/src/doctor_cmd.rs	.ok()	optional	with no readable working directory there is no workspace store, and doctor has no store fact to report
+crates/smix-cli/src/fence/mod.rs	"cwd": std::env::current_dir().ok(),	optional	cwd is a context field in the fence exception log line; an unreadable working directory is recorded as null
+crates/smix-cli/src/fence/plugin_freshness.rs	let json: serde_json::Value = serde_json::from_str(&text).ok()?;	optional	a plugin manifest that is not JSON has no version, and the freshness check then says nothing rather than guessing
+crates/smix-cli/src/fence/plugin_freshness.rs	let mut it = v.trim().split('.').map(|p| p.parse::<u64>().ok());	optional	a version part that is not a number makes the version not comparable, which compares as not older, as documented
+crates/smix-cli/src/fence/plugin_freshness.rs	let text = std::fs::read_to_string(plugin_root.join(".claude-plugin/plugin.json")).ok()?;	optional	a plugin install may have no manifest file; then it has no version to compare
+crates/smix-cli/src/fill_secret.rs	.ok()	optional	the None becomes the --text-env error naming the variable on the next lines, so no error is lost
+crates/smix-cli/src/guide_gate.rs	.and_then(|s| s.parse().ok())	optional	the None becomes a panic naming the unnumbered corpus block, so no error is lost
+crates/smix-cli/src/guide_gate.rs	let _ = std::fs::remove_file(format!("{path}.png"));	best-effort	removes an example's screenshot output that may not exist under this name; the next gate run overwrites it
+crates/smix-cli/src/guide_gate.rs	let _ = std::fs::remove_file(path);	best-effort	removes an example's screenshot or recording output that may not exist; the next gate run overwrites it
+crates/smix-cli/src/host_remote.rs	.and_then(|p| p.trim().parse().ok())	optional	a pid marker line without a number is printed as ordinary output; the remote pid stays unknown, as before the marker arrives
+crates/smix-cli/src/host_remote.rs	.ok()	optional	outside a tokio runtime there is no signal watcher to start; ctrl-C then ends ssh, and sshd hangs up the remote command
+crates/smix-cli/src/host_remote.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
+crates/smix-cli/src/host_remote.rs	let _ = writeln!(std::io::stdout(), "{line}");	fmt	forwards a remote stdout line to the local stdout
+crates/smix-cli/src/lease_cmd.rs	.and_then(|m| m.modified().ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a time that cannot be read is left out
+crates/smix-cli/src/lease_cmd.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
+crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
+crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
+crates/smix-cli/src/lease_cmd.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
+crates/smix-cli/src/main.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
+crates/smix-cli/src/main.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
+crates/smix-cli/src/main.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself
+crates/smix-cli/src/main.rs	.ok();	optional	a devicectl that cannot list its capabilities sends the screenshot through the runner, which reports its own failure
+crates/smix-cli/src/main.rs	let after = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
+crates/smix-cli/src/main.rs	let before = control.frontmost_app(&udid).await.ok().flatten();	best-effort	only decides whether to print the note that the reinstall stopped the running app; the install result is already reported
+crates/smix-cli/src/main.rs	let resolved = view.resolve_ref(&device).ok();	optional	resolve_device above already succeeded; this second resolve only names where the answer came from
+crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
+crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
+crates/smix-cli/src/navigation_cmd.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
+crates/smix-cli/src/navigation_cmd.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
+crates/smix-cli/src/parallel.rs	.ok()	reaped	a child whose wait fails counts as exit 1, so the parallel run fails rather than passes
+crates/smix-cli/src/runner_list.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
+crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
+crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
+crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.font_scale unset until changed, and 1.0 is its default
+crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.time_12_24 unset to follow the locale, which is reported as Default
+crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse::<f64>().ok())	optional	Android leaves the animation scales unset until changed, and 1.0 is their default
+crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse::<i32>().ok());	optional	Android leaves secure.font_weight_adjustment unset until bold text is turned on; unset means not bold
+crates/smix-cli/src/settings_cmd/defaults.rs	k.parse(value, platform).ok().map(|v| (k, v))	optional	defaults are parsed when they are set; a stored value that does not parse for this platform does not apply to it
+crates/smix-cli/src/settings_cmd/device_keys.rs	.ok()	optional	the None becomes the a whole percent from 0 to 100 error on the next lines, so no error is lost
+crates/smix-cli/src/settings_cmd/device_keys.rs	.ok()	optional	the None becomes the background process limit error on the next lines, so no error is lost
+crates/smix-cli/src/settings_cmd/device_keys.rs	Some((a.trim().parse().ok()?, b.trim().parse().ok()?))	optional	text that is not two numbers around a colon is not a pair, and the caller turns None into its error
+crates/smix-cli/src/settings_cmd/device_keys.rs	if let Some(level) = r.get("battery.level").and_then(|l| l.parse::<f64>().ok()) {	optional	a battery level the device does not report as a number is left out of the read-back rather than invented
+crates/smix-cli/src/settings_cmd/key.rs	.ok()	optional	the None becomes the expected a number error naming the setting on the next lines, so no error is lost
+crates/smix-cli/src/settings_cmd/tag.rs	.and_then(|i| u8::try_from(i + 1).ok())	optional	a weekday index always fits in u8; the conversion cannot fail
+crates/smix-cli/src/sim_create.rs	.filter_map(|e| e.ok().map(|e| e.path()))	optional	a directory entry that cannot be read is not a cmdline-tools version to choose
+crates/smix-cli/src/sim_create.rs	.ok()?	optional	an SDK may have no cmdline-tools directory; then there is no avdmanager and the caller reports it
+crates/smix-cli/src/sim_create.rs	let opts = sdk_root_opts(&sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref());	optional	AVDMANAGER_OPTS is an optional pass-through for avdmanager's JVM options; unset means none
+crates/smix-cli/src/sim_list/form_factor.rs	.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))?;	optional	wm size output without two numbers has no form factor, which the device list shows as unknown
+crates/smix-cli/src/sim_list/form_factor.rs	.ok()	optional	a device adb cannot ask has no form factor, which the device list shows as unknown
+crates/smix-cli/src/sim_list/form_factor.rs	let density: u32 = last_value(parts.next()?, "density:")?.parse().ok()?;	optional	wm density output without a number has no form factor, which the device list shows as unknown
+crates/smix-cli/src/sim_log.rs	(pkg == package).then(|| uid.trim().parse().ok()).flatten()	optional	a listing line whose uid field is not a number is not the package's row
+crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().map(|n| n * unit);	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
+crates/smix-cli/src/sim_shutdown.rs	let devices = simctl.list_devices().await.ok()?;	optional	is_running answers None when simctl will not say; shutdown then goes on to the ownership check and the shutdown, which report their own errors
+crates/smix-cli/src/sim_shutdown.rs	let devices = smix_adb::AdbClient::new().devices().await.ok()?;	optional	is_running answers None when adb will not say; shutdown then goes on to the ownership check and the stop, which report their own errors
+crates/smix-cli/src/status_cmd.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
+crates/smix-cli/src/teardown_gate.rs	ledger: smix_lease::store::lease_path(leases, id).ok(),	optional	only names the ledger file inside the refusal message being returned; an id that cannot form a path leaves the name out
+crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "      claim read from {origin}");	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "      read from {}", c.origin);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "  {reg}");	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "  {} — {}", c.id, c.statement);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "  {} — {}", p.contract.id, p.contract.statement);	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "claimed by nobody:");	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "claimed by some and not all:");	fmt	writeln! into a String
+crates/smix-contract/src/render.rs	let _ = writeln!(out, "lost since the baseline:");	fmt	writeln! into a String
+crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string())	optional	perf bench: the result is unwrapped by expect on the next line and only its time is measured
+crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string());	optional	perf warmup: the result is discarded on purpose; the measured loop below checks it with expect
+crates/smix-driver/src/android_point.rs	|| async { self.runner().screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
+crates/smix-driver/src/ios_point.rs	|| async { self.runner.screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
+crates/smix-driver/src/landing/miss_cause.rs	.ok()	optional	an unreadable screen after a miss is reported as unread inside the TAP_MISSED failure being returned
+crates/smix-driver/src/landing/miss_cause.rs	let now = self.tree(None).await.ok();	optional	an unreadable tree after a miss is reported as Since::Unread inside the TAP_MISSED failure being returned
+crates/smix-driver/src/lib.rs	let _ = summarize_node;	optional	touches a symbol to silence an unused-import warning; no value or error is discarded
+crates/smix-driver/src/phases.rs	let _ = LOG.try_with(|l| {	optional	outside a phase-log scope there is no log to record into; the smix_timing mark above still records the phase
+crates/smix-lease/src/beat.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	a timestamp that does not parse gives no idle time, documented as None, and callers then do not judge the lease idle
+crates/smix-lease/src/beat.rs	u64::try_from((at(now)? - at(heartbeat_at)?).num_seconds()).ok()	optional	a heartbeat in the future gives a negative span, documented as None, and callers then do not judge the lease idle
+crates/smix-lease/src/holder.rs	ledger: store::lease_path(dir, device).ok(),	optional	only names the ledger file inside the HolderUnreadable error being built; an id that cannot form a path leaves the name out
+crates/smix-lease/src/owners.rs	.ok()	optional	SMIX_OWNER is optional; unset or invalid means no owner is written, and the command line validates it on the way in, as documented
+crates/smix-lease/src/owners.rs	.ok()	optional	serializing an in-memory Resource cannot fail; the kind is read off its own serde tag
+crates/smix-lease/src/procinfo.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the ProcUnreadable error on the next line, so no error is lost
+crates/smix-lease/src/procinfo.rs	.ok()	optional	the None becomes the ProcUnreadable error naming /proc/stat on the next line
+crates/smix-lease/src/procinfo.rs	.ok()?	optional	the None becomes the ProcUnreadable error naming /proc/stat below
+crates/smix-lease/src/procinfo.rs	let argc = usize::try_from(i32::from_ne_bytes(buf[..4].try_into().ok()?)).ok()?;	optional	a KERN_PROCARGS2 buffer without a valid argc has no command line, and the process is shown without one
+crates/smix-lease/src/procinfo.rs	let mut buf = vec![0u8; usize::try_from(argmax).ok()?];	optional	argmax was just checked positive, so the conversion cannot fail on supported targets
+crates/smix-lease/src/procinfo.rs	libc::c_int::try_from(pid).ok()?,	optional	a pid that does not fit c_int is not a process the kernel can name; it has no command line
+crates/smix-lease/src/procinfo.rs	ppid: fields.get(1).and_then(|s| s.parse().ok()).ok_or_else(bad)?,	optional	the None becomes the ProcUnreadable error on the same line, so no error is lost
+crates/smix-lease/src/procinfo/rows.rs	.filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())	optional	/proc entries whose name is not a number are not processes
+crates/smix-lease/src/procinfo/rows.rs	.ok()?;	optional	a status file without a VmRSS line (kernel threads) has no memory footprint to show
+crates/smix-lease/src/procinfo/rows.rs	let ppid = read_stat(pid).ok()??.ppid;	optional	a pid that exited between reading /proc and reading its stat is not a row
+crates/smix-lease/src/procinfo/rows.rs	let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;	optional	a process that exited before its status was read has no memory footprint to show
+crates/smix-lease/src/procinfo/rows.rs	libc::c_int::try_from(pid).ok()?,	optional	a pid that does not fit c_int is not a process the kernel can name; it has no footprint
+crates/smix-lease/src/procinfo/text.rs	DAYS.get(usize::try_from(tm.tm_wday).ok()?)?,	optional	localtime_r always gives a weekday 0..=6; the conversion cannot fail
+crates/smix-lease/src/procinfo/text.rs	MONTHS.get(usize::try_from(tm.tm_mon).ok()?)?,	optional	localtime_r always gives a month 0..=11; the conversion cannot fail
+crates/smix-lease/src/query.rs	.ok()	optional	a pipe not drained by the deadline falls to the kill below, which returns the TimedOut error and prints a warning
+crates/smix-lease/src/query.rs	let _ = child.kill();	reaped	kills a query past its limit; the TimedOut error below is the verdict and a thread reaps the child
+crates/smix-lease/src/query.rs	let _ = pipe.read_to_end(&mut buf);	best-effort	a pipe read error ends the drain with the bytes read so far; the exit status still goes back to the caller with the output
+crates/smix-lease/src/query.rs	let _ = tx.send(buf);	reaped	the receiver is gone only after query already returned its TimedOut error
+crates/smix-lease/src/scope.rs	.ok()	optional	an unreadable last_seen gives no age, and settle then keeps the hold rather than ending it as idle
+crates/smix-lease/src/store.rs	let _ = write(dir, lease);	best-effort	rewrites an older ledger only to drop a secret; the value read is already redacted, and the next write of this ledger stores it redacted anyway
+crates/smix-lease/src/store.rs	let lease: Lease = serde_json::from_value(disk.clone()).ok()?;	optional	documented None: a ledger this binary cannot parse has no unknown fields to carry; writes come after a store::read of the same ledger, which reports a ledger it cannot parse
+crates/smix-lease/src/store.rs	let mut disk: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;	optional	documented None: an absent ledger has nothing to carry forward; an unreadable one is reported by store::read before any write
+crates/smix-lease/src/store.rs	let seen = serde_json::to_value(&lease).ok()?;	optional	serializing an in-memory Lease cannot fail
+crates/smix-mcp/src/main.rs	.ok()	optional	the resolve error is printed to stderr by inspect_err just above; the server then starts unbound, as documented
+crates/smix-mcp/src/main.rs	let bound = std::env::var("SMIX_UDID").ok().and_then(|name| {	optional	SMIX_UDID is optional; unset leaves the session unbound until smix_use
+crates/smix-mcp/src/main.rs	let idle = smix_mcp::idle::limit_from(std::env::var(smix_mcp::idle::IDLE_ENV).ok().as_deref())?;	optional	the idle limit variable is optional; a set value that is not valid is refused by limit_from's error
+crates/smix-mcp/src/session.rs	.ok()	optional	SMIX_LEASE_HOLDER is unset for processes outside a scope; the refusal check then treats this process as no holder
+crates/smix-metro-log/src/process.rs	let _ = child.kill().await;	reaped	kills the log process on shutdown; its exit does not matter once the subscriber is told to stop
+crates/smix-metro-log/src/subscriber.rs	let _ = h.await;	reaped	joins the subscriber task after shutdown; a cancelled or finished task has nothing more to report
+crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	best-effort	a send fails only when the subscriber task has already ended, which is the state shutdown asks for
+crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	best-effort	a send fails only when the subscriber task has already ended, which is the state shutdown asks for
+crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
+crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
+crates/smix-runner-client/src/acts.rs	serde_json::from_value(v.get("space")?.clone()).ok()	optional	a mismatch body without a readable space field is not the structured refusal, and the original transport error stands
+crates/smix-runner-client/src/lib.rs	.and_then(|r| r.ok())	optional	a /health request that fails within 1 s is the answer: the runner is not alive
+crates/smix-runner-client/src/lib.rs	.ok()	optional	a /health request that does not finish within 1 s is the answer: the runner is not alive
+crates/smix-runner-client/src/lib.rs	raw.and_then(|s| s.trim().parse::<u16>().ok())	optional	SMIX_WEBVIEW_BRIDGE_PORT is optional; documented fallback to the default port, same as SMIX_RUNNER_PORT
+crates/smix-runner-client/src/lib.rs	std::env::var("SMIX_WEBVIEW_BRIDGE_PORT").ok().as_deref(),	optional	SMIX_WEBVIEW_BRIDGE_PORT is usually unset; the default port applies
+crates/smix-runner-client/src/popups.rs	let said: RateLimited = serde_json::from_str(body).ok()?;	optional	a 429 body that is not the rate_limited shape carries no retry hint, and the status itself is reported
+crates/smix-runner-client/src/port_owner.rs	.and_then(|s| s.parse::<u16>().ok());	optional	a base URL without a port gives None, which the next lines turn into a refusal, as the comment says
+crates/smix-runner-client/src/port_owner.rs	.filter_map(|l| l.trim().parse::<u32>().ok())	optional	lsof lines that are not pids are not listeners
+crates/smix-runner-client/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead
+crates/smix-runner-client/src/port_owner.rs	.ok()?;	optional	documented None when /health fails; the caller then asks lsof instead
+crates/smix-runner-client/src/port_owner.rs	let _ = self.port_verdict.set(verdict);	best-effort	another task set the verdict first; the get below reads that one
+crates/smix-runner-client/src/port_owner.rs	let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;	optional	documented None when the runner names no device (older runner, phone); the caller then asks lsof instead
+crates/smix-runner-client/src/response_body.rs	let parsed: Option<Unavailable> = serde_json::from_str(body).ok();	optional	an unavailable body that is not JSON comes from an older runner; the body is then reported as free text
+crates/smix-runner-client/src/response_headers.rs	.and_then(|v| v.to_str().ok())	optional	X-Smix-Aim is absent on older runners and must be ASCII; a missing or non-ASCII value means no checks are claimed
+crates/smix-runner-client/src/response_headers.rs	.filter_map(|(n, ms)| Some((n, ms.parse().ok()?)))	optional	a stage pair whose ms is not a number is left out of the timing report, as documented
+crates/smix-runner-client/src/response_headers.rs	let Some(stages) = headers.get("X-Smix-Stages").and_then(|v| v.to_str().ok()) else {	optional	X-Smix-Stages is absent on older runners; the timing report then has no runner stages
+crates/smix-runner-client/src/response_headers.rs	let value = headers.get("X-Sim-Health")?.to_str().ok()?;	optional	documented None when X-Sim-Health is absent or unknown, which leaves the session state as it was
+crates/smix-runner-client/src/screen_read/one_look.rs	.and_then(|v| v.to_str().ok())	optional	x-smix-probe is absent on older runners; the match below then decides from whether a probe tree came back
+crates/smix-runner-client/src/screen_read/one_look.rs	let app_tree = app_tree.ok().flatten();	best-effort	a probe tree that cannot be had this time leaves the look on the accessibility reader, as the serial path does; the screen read from the same runner already succeeded
+crates/smix-runner-client/src/screen_read/probe_answer.rs	.ok()	optional	a body that is not JSON is shown whole instead of its "why"; nothing is lost
+crates/smix-runner-client/src/screen_read/probe_source.rs	let mut it = v.split('.').map(|p| p.parse::<u64>().ok());	optional	a version that is not major.minor.patch is never at least the required one, as documented
+crates/smix-runner-sources/src/lib.rs	let _ = std::fs::remove_dir_all(&self.path);	best-effort	a failed install's scratch; the install error is already on its way to the caller, and a leftover is only a dot-directory
+crates/smix-runner-sources/src/tree.rs	let _ = std::fs::remove_dir_all(&aside);	best-effort	the old tree was already moved aside; a leftover is only a dot-directory beside the install, as the comment says
+crates/smix-screen/src/probe_wire.rs	.and_then(|r| serde_json::from_value(serde_json::Value::String(r.to_string())).ok());	optional	a role string this binary does not know is left unset rather than guessed
+crates/smix-screen/src/probe_wire.rs	Err(_) => (None, serde_json::from_str(json).ok()?),	optional	text that is neither the envelope nor a bare array is not a probe tree, documented as None
+crates/smix-screen/src/summaries.rs	.and_then(|r| serde_json::to_value(r).ok())	optional	serializing a Role enum cannot fail; a missing role is shown as -
+crates/smix-sdk/src/android_device.rs	let _ = rec.child.wait().await;	reaped	waits for the local adb screenrecord after SIGINT; the pull that follows decides whether the recording exists
+crates/smix-sdk/src/android_device.rs	let _ = self	best-effort	removes the pulled recording from the device; the next recording's rm before screenrecord clears a leftover
+crates/smix-sdk/src/android_device.rs	let _ = self.client.shell(serial, &["rm", "-f", &remote_path]).await;	best-effort	the file usually does not exist; a device that cannot be reached fails the screenrecord spawn right after
+crates/smix-sdk/src/android_notifications.rs	n.at_ms = ms.trim().parse().ok();	optional	a notification whose mCreationTimeMs is not a number has no time, shown as unknown
+crates/smix-sdk/src/devicectl_device.rs	let _ = child.kill().await; // already gone in the ended case; ending it is the point in the timed-out one	reaped	ends a devicectl recording that did not start; the complaint read next is the reported error
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&complaints).await; // scratch	best-effort	removes a scratch file in the temp directory after its content was read; the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&image).await; // absent on the error paths; nothing to report	best-effort	removes the scratch screenshot after the outcome is in hand; absent on the error paths, and the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&json).await; // absent when devicectl failed before writing it	best-effort	removes devicectl's scratch JSON whose content is not read; the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&listing).await; // scratch; absent when the listing failed	best-effort	removes the scratch listing after it was read; the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&rec.complaints).await; // scratch; nothing to report if it is gone	best-effort	removes the scratch complaints file after it was read; the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device.rs	let _ = tokio::fs::remove_file(&report).await; // same	best-effort	removes the scratch report after the outcome is in hand; the OS temp cleanup removes a leftover
+crates/smix-sdk/src/devicectl_device/parse.rs	.and_then(|n| u32::try_from(n).ok())	optional	older devicectl prints the pid in prose instead of JSON; parse_pid on the next line reads that
+crates/smix-sdk/src/devicectl_device/parse.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None becomes the malformed result error naming the key on the next line, so no error is lost
+crates/smix-sdk/src/devicectl_device/parse.rs	.and_then(|t| t.trim_end_matches('.').parse().ok())	optional	prose without a numeric pid has no pid, and the launch is reported without one
+crates/smix-sdk/src/devicectl_device/parse.rs	.ok()	optional	older devicectl prints prose instead of JSON; parse_pid on the next lines reads that
+crates/smix-sdk/src/lib.rs	let _ = runner.close_session(&req).await;	best-effort	the runner is gone or already evicted the session, as the comment says; the runner's idle-close timer ends a session left open
+crates/smix-sdk/src/lib.rs	let setting = simctl.keyboard_minimization(udid).await.ok().flatten();	optional	the keyboard setting only adds a hint to a failure already being returned; unreadable means no hint
+crates/smix-sdk/src/screenshot_shrink.rs	let h = u32::from_be_bytes(png[20..24].try_into().ok()?);	optional	the slice is exactly four bytes after the length check above, so the conversion cannot fail
+crates/smix-sdk/src/screenshot_shrink.rs	let w = u32::from_be_bytes(png[16..20].try_into().ok()?);	optional	the slice is exactly four bytes after the length check above, so the conversion cannot fail
+crates/smix-server/src/capture.rs	Some((w.parse().ok()?, h.parse().ok()?))	optional	a header that is not WxH becomes the invalid header error at the caller, so no error is lost
+crates/smix-server/src/capture.rs	let _ = (&mut rolling).await;	reaped	awaits the task just aborted; its cancellation result is expected and the writer and child are dropped with it
+crates/smix-server/src/capture.rs	let _ = child.wait().await;	reaped	waits for recordVideo after SIGINT; mov_valid on the next line decides whether the recording exists
+crates/smix-server/src/capture.rs	let _ = encoder.kill().await;	reaped	kills the encoder on an error path; the error returned right after is the verdict
+crates/smix-server/src/capture.rs	let _ = encoder.kill().await;	reaped	kills the encoder on an error path; the error returned right after is the verdict
+crates/smix-server/src/capture.rs	let _ = host.kill().await;	reaped	kills the capture host on an error path; the error returned right after is the verdict
+crates/smix-server/src/capture.rs	let _ = host.kill().await;	reaped	kills the capture host on an error path; the error returned right after is the verdict
+crates/smix-server/src/capture.rs	let _ = host.kill().await;	reaped	kills the capture host on an error path; the error returned right after is the verdict
+crates/smix-server/src/capture.rs	let _ = self.encoder.kill().await;	reaped	kills an encoder that did not finalize in 10 s, after the warning above says so; its exit no longer matters
+crates/smix-server/src/capture.rs	let _ = std::fs::remove_file(path);	best-effort	clears a fifo left from an earlier capture; mkfifo below fails with its own error if the path is still taken
+crates/smix-server/src/capture.rs	let _ = stop_tx.send(true);	best-effort	a send fails only when the rolling task has already ended, which is the state stop asks for
+crates/smix-server/src/capture.rs	let _ = tokio::fs::remove_file(&first_mov).await;	best-effort	removes a decoded segment from the capture scratch directory; clean_dir clears leftovers before the next capture
+crates/smix-server/src/capture.rs	let _ = tokio::fs::remove_file(&mov).await;	best-effort	removes a decoded or failed segment from the capture scratch directory; clean_dir clears leftovers before the next capture
+crates/smix-server/src/capture.rs	let _ = tokio::fs::remove_file(entry.path()).await;	best-effort	clean_dir removing old capture files; a file that stays is overwritten by the next segment of the same name
+crates/smix-server/src/capture.rs	let _ = tokio::fs::remove_file(mov).await;	best-effort	clears a segment path before recording to it; recordVideo overwrites or fails with its own error
+crates/smix-server/src/capture.rs	let _ = tokio::io::copy(&mut host_stdout, &mut encoder_stdin).await;	best-effort	the pump ends when the capture host closes stdout on stop or crash; the encoder wait in stop reports how the stream ended
+crates/smix-server/src/capture.rs	let _ = tokio::time::timeout(Duration::from_secs(3), host.wait()).await;	reaped	waits up to 3 s for the capture host after SIGINT; the encoder wait below decides the outcome
+crates/smix-server/src/capture.rs	let _ = tokio::time::timeout(Duration::from_secs(3), pump).await;	reaped	waits up to 3 s for the pump to drain after the host stopped; the encoder wait below decides the outcome
+crates/smix-server/src/main.rs	let _ = dotenvy::dotenv();	optional	a .env file is optional; without one the server reads the process environment
+crates/smix-sim-health/src/lib.rs	let _ = self.inner.tx.send(SimHealthEvent {	best-effort	a broadcast with no subscribers returns Err, as the comment says; the state was already stored for readers
+crates/smix-simctl/src/crash_report.rs	.filter_map(|d| std::fs::read_dir(d).ok())	optional	the Retired subfolder or the reports directory may not exist; then there are no reports there
+crates/smix-simctl/src/crash_report.rs	let body: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a file whose body is not JSON is not an .ips report, documented as None
+crates/smix-simctl/src/crash_report.rs	let head: serde_json::Value = serde_json::from_str(head).ok()?;	optional	a file whose header is not JSON is not an .ips report, documented as None
+crates/smix-simctl/src/crash_report.rs	let text = std::fs::read_to_string(path).ok()?;	optional	a report that vanished or cannot be read is not listed; the directory listing comes from the same moment
+crates/smix-simctl/src/displays.rs	let envelope: Envelope = serde_json::from_str(json).ok()?;	optional	devicectl output that is not the expected JSON has no orientation, which the caller reports as unknown
+crates/smix-simctl/src/keyboard.rs	said.split_whitespace().last()?.parse().ok()	optional	notifyutil output without a numeric state has no state, which the caller reports
+crates/smix-simctl/src/lib.rs	let _ = handle.child.kill().await;	reaped	escalates to SIGKILL after the 10 s SIGINT timeout; the error returned right after says the mp4 is likely truncated
+crates/smix-simctl/src/lib.rs	let _ = std::fs::remove_file(&tmp);	best-effort	removes the temp screenshot after its bytes or error are in hand; the OS temp cleanup removes a leftover
+crates/smix-simctl/src/notifications.rs	(name == label).then(|| pid.parse().ok())?	optional	a launchctl line whose pid column is - (not running) has no pid
+crates/smix-simctl/src/poster_store.rs	.filter_map(|e| e.ok())	optional	a directory entry that cannot be read is not a poster to list
+crates/smix-simctl/src/poster_store.rs	.ok()	optional	a poster directory without a descriptor id file is not a poster to list
+crates/smix-simctl/src/settings.rs	.and_then(|n| unquote(n).parse().ok())	optional	AppleFirstWeekday may be unset; a value that is not a number leaves the first weekday unknown
+crates/smix-simctl/src/surface_capture.rs	Some((w.parse().ok()?, h.parse().ok()?))	optional	a geometry line that is not WxH yields None, and the caller reports the bad header
+crates/smix-simctl/src/surface_capture.rs	let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;	reaped	best-effort reap after closing stdin, as documented; kill_on_drop is the backstop
+crates/smix-target/src/host.rs	let listed = smix_adb::parse_devices_stdout(&String::from_utf8_lossy(&out.stdout)).ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-target/src/host.rs	let mut adb = smix_adb::std_command().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-target/src/host.rs	let out = adb.arg("devices").output().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
+crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device stream could not be cloned; the client sees the connection close
+crates/smix-usbmux/src/forward.rs	let _ = client_write.shutdown(std::net::Shutdown::Write);	best-effort	half-closes the client side after the device closed; the client sees EOF either way when the socket drops
+crates/smix-usbmux/src/forward.rs	let _ = device_write.flush();	best-effort	flushes the device side after the client closed; the device connection is dropped right after
+crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut client_read, &mut device_write);	best-effort	the upstream copy ends when either side closes; the client sees the connection end
+crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut device_read, &mut client_write);	best-effort	the downstream copy ends when either side closes; the client sees the connection end
+crates/smix-usbmux/src/forward.rs	let _ = up.join();	reaped	joins the upstream thread; its only result is the end of the copy, already seen as the connection ending

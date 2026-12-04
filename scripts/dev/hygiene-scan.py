@@ -82,6 +82,14 @@ MD_BARE = re.compile(r"`([A-Za-z0-9_.\-/]+\.md)`")
 
 POINTER_EXTS = (".rs", ".swift", ".kt", ".md")
 
+# a member with its own version string misses the next bump, and one
+# without `[lints] workspace = true` builds under rules the rest do not
+MEMBER = re.compile(r"^crates/[^/]+/Cargo\.toml$")
+INHERITS = {
+    "version.workspace = true": re.compile(r"^version\.workspace\s*=\s*true\s*$", re.M),
+    "[lints] workspace = true": re.compile(r"^\[lints\]\s*\nworkspace\s*=\s*true\s*$", re.M),
+}
+
 def shipped_files():
     """Every file a reader gets: tracked, plus new ones not gitignored."""
     result = subprocess.run(
@@ -189,6 +197,16 @@ def scan_dead_pointers(files):
     return dead
 
 
+def members_not_inheriting(files):
+    return [
+        f"{rel}: lacks `{what}`"
+        for rel in files
+        if MEMBER.match(rel)
+        for what, pattern in INHERITS.items()
+        if not pattern.search("\n".join(read_lines(rel)))
+    ]
+
+
 def main():
     verbose = "--verbose" in sys.argv
     noise_only = "--noise-only" in sys.argv
@@ -221,6 +239,13 @@ def main():
             "  An exemption outliving its subject passes forever while "
             "describing nothing. Remove the line, or restore the file."
         )
+        return 1
+
+    strays = members_not_inheriting(files)
+    if strays:
+        print("\nhygiene-scan: FAIL — a workspace member does not inherit from the workspace")
+        for line in strays:
+            print(f"  {line}")
         return 1
 
     if grand == 0 and not dead:

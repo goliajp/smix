@@ -4,7 +4,7 @@
 # per-flow pass/fail + timing as structured JSON, so CI judges by
 # machine rather than by log-reading. One corpus, two tiers:
 #   --tier smoke   a key subset, per PR
-#   --tier all     the full corpus, nightly
+#   --tier all     the full corpus, run by hand on a machine whose simulators match the corpus' Settings ids
 # The tier -> flow-list decision lives in stress-select.py, never
 # duplicated here.
 #

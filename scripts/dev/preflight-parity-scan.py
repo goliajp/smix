@@ -101,6 +101,13 @@ LOCAL = {
     "mcp cli parity scan": "mcp-cli-parity-scan",
     "runner commands match the cli": "runner-commands-match-the-cli",
     "the runner-commands gate can still go red": "runner-commands-match-the-cli.test",
+    "the three-readers gate can still go red": "three-readers-agree.test",
+    "the plugin is laid out the way its host loads it": "plugin-structure.test",
+    "the plugin teaches nothing smix cannot do": "plugin-capability-parity.test",
+    "every discarded result is on the ledger": "discard-ledger",
+    "files and functions over the size limit only shrink": "sizes-only-shrink",
+    "wiremock only shrinks": "wiremock-only-shrinks",
+    "the schedule says what it runs": "the-schedule-says-what-it-runs",
     "fuzz lockfiles are usable": "fuzz-lockfiles-are-usable",
     "the fuzz-lockfile gate can still go red": "fuzz-lockfiles-are-usable.test",
     "the probe source matches the release smix names for it": "probe-source-since-is-current",
@@ -244,17 +251,10 @@ if not os.path.isfile(CI) or not os.path.isfile(PREFLIGHT):
     print("  - ci.yml or preflight.sh is missing")
     sys.exit(1)
 
-# What preflight RUNS — not what it says about what it runs.
-#
-# Two drafts of this line were fooled in a row. Searching the whole file
-# passed a preflight whose `swift test` invocation had been deleted,
-# because the comment above it explaining the step still contained the
-# words; stripping comments passed it again, because the `echo "--- swift
-# test"` banner above the invocation does too.
-#
-# A gate that reads prose as evidence of execution fails in the direction
-# that reports coverage, which is the only direction that matters. This
-# is the third scan in this repository to learn it.
+# What preflight RUNS, not what it says about what it runs: a comment or
+# an `echo "--- swift test"` banner kept a deleted `swift test` looking
+# covered in two earlier drafts of this line, and prose read as evidence
+# of execution fails in the direction that reports coverage.
 NARRATION = re.compile(r"^\s*(?:#|echo\b|printf\b|log\b)")
 preflight = "\n".join(
     line
