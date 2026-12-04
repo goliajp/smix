@@ -138,19 +138,21 @@ bash "$ROOT/scripts/dev/build-android-fixture.sh" >"$WORK/fx-and.log" 2>&1 \
   || cannot_judge "the Android fixture does not build here: $(tail -3 "$WORK/fx-and.log" | tr '\n' ' ')"
 
 LOADS=""
+# why <log>: a failed pass's verdict lines, which come before its timing table, then its end
+why() { grep -E 'FAIL|RED|CANNOT|error' "$1" | head -20 >&2; tail -5 "$1" >&2; }
 # measure_platform <ios|android> <alias>: warm up, settle, measure between two load readings
 measure_platform() {
   local plat="$1" alias="$2" before after rc=0 lrc=0
   export SMIX_PERF_IOS="$IOS_ALIAS" SMIX_PERF_ANDROID="$AND_ALIAS"
   log "$plat: warm-up pass (discarded)"
   bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps 1 >"$WORK/$plat-warm.log" 2>&1 || rc=$?
-  [ "$rc" = 0 ] || { tail -5 "$WORK/$plat-warm.log" >&2; log "$plat warm-up exited $rc"; return "$rc"; }
+  [ "$rc" = 0 ] || { why "$WORK/$plat-warm.log"; log "$plat warm-up exited $rc"; return "$rc"; }
   before="$(settle_load 300)"
   log "$plat before: $before"
   bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" >"$WORK/$plat.log" 2>&1 || rc=$?
   after="$(uptime)"
   log "$plat after:  $after"
-  [ "$rc" = 0 ] || { tail -5 "$WORK/$plat.log" >&2; log "$plat measurement exited $rc"; return "$rc"; }
+  [ "$rc" = 0 ] || { why "$WORK/$plat.log"; log "$plat measurement exited $rc"; return "$rc"; }
   judge_load "$(load1_of "$before")" "$(load1_of "$after")" >"$WORK/$plat.load" || lrc=$?
   cat "$WORK/$plat.load" >&2
   LOADS="$LOADS- $plat: $(cat "$WORK/$plat.load")"$'\n'
