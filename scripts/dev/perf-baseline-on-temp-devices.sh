@@ -94,21 +94,36 @@ trap cleanup EXIT
 nice_now="$(ps -o nice= -p $$ | tr -d ' ')"
 [ "$nice_now" = 0 ] || cannot_judge "running at nice $nice_now, not 0 — timings would not compare"
 
-# everything this needs, checked before anything is made
-command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun on this machine"
-xcrun simctl list runtimes -j | python3 -c '
+# everything this needs, checked before anything is made; every missing
+# piece is named at once, so one run says all a machine lacks
+missing=()
+if ! xcrun --find simctl >/dev/null 2>&1; then
+  missing+=("simctl: the active developer directory is $(xcode-select -p 2>/dev/null || echo none); Xcode apps here: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ' || true)")
+elif ! xcrun simctl list runtimes -j | python3 -c '
 import json, sys
-sys.exit(0 if any(r.get("isAvailable") and r.get("platform") == "iOS" for r in json.load(sys.stdin)["runtimes"]) else 1)' \
-  || cannot_judge "no available iOS simulator runtime (xcrun simctl list runtimes)"
+sys.exit(0 if any(r.get("isAvailable") and r.get("platform") == "iOS" for r in json.load(sys.stdin)["runtimes"]) else 1)'; then
+  missing+=("an available iOS simulator runtime (xcrun simctl list runtimes)")
+fi
+xcrun --sdk iphonesimulator --show-sdk-path >/dev/null 2>&1 \
+  || missing+=("the iphonesimulator SDK the iOS fixture builds against")
 SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
 [ -x "$SDKMANAGER" ] || SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -1)"
-[ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ] || cannot_judge "no sdkmanager under $SDK/cmdline-tools"
-[ -x "$SDK/emulator/emulator" ] || cannot_judge "no Android emulator at $SDK/emulator/emulator"
-[ -x "$SDK/platform-tools/adb" ] || cannot_judge "no adb at $SDK/platform-tools/adb"
-IMAGE="$("$SDKMANAGER" --list_installed 2>/dev/null | pick_image)"
-[ -n "$IMAGE" ] || cannot_judge "no system-images;android-*;google_apis;arm64-v8a installed in $SDK"
+IMAGE=""
+if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+  IMAGE="$("$SDKMANAGER" --list_installed 2>/dev/null | pick_image)"
+  [ -n "$IMAGE" ] || missing+=("a system-images;android-*;google_apis;arm64-v8a image in $SDK")
+else
+  missing+=("sdkmanager under $SDK/cmdline-tools")
+fi
+[ -x "$SDK/emulator/emulator" ] || missing+=("the Android emulator at $SDK/emulator/emulator")
+[ -x "$SDK/platform-tools/adb" ] || missing+=("adb at $SDK/platform-tools/adb")
 /usr/libexec/java_home >/dev/null 2>&1 || [ -n "${JAVA_HOME:-}" ] \
-  || cannot_judge "no JDK (java_home finds none, JAVA_HOME unset): the Android fixture and runner need gradle"
+  || missing+=("a JDK (java_home finds none, JAVA_HOME unset): the Android fixture and runner build with gradle")
+if [ "${#missing[@]}" -gt 0 ]; then
+  printf '[perf-baseline] this machine lacks:\n' >&2
+  printf '[perf-baseline]   - %s\n' "${missing[@]}" >&2
+  cannot_judge "${#missing[@]} prerequisite(s) missing on $(hostname -s); nothing was made"
+fi
 
 log "release build of smix"
 cargo build --release -p smix-cli >"$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; fail "cargo build --release -p smix-cli"; }
