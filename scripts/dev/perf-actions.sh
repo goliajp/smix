@@ -76,16 +76,38 @@ else
   log "$SMIX does not report SMIX_TIMING; measuring wall time only"
 fi
 
+# timed_with_deadline <secs> <out> <cmd...>: run cmd under a deadline and write
+# "start end" (epoch seconds) to <out>, both read by the process that forks
+# and reaps it; reading them from two other processes put their start-up in
+# the wall time, about 20 ms, and that is the whole budget of a short command
+timed_with_deadline() {
+  perl -MTime::HiRes=time -e '
+    my ($secs, $out) = splice(@ARGV, 0, 2);
+    my $t0 = time;
+    my $pid = fork() // die "fork: $!\n";
+    if (!$pid) { exec @ARGV or die "cannot run $ARGV[0]: $!\n"; }
+    local $SIG{ALRM} = sub { kill "ALRM", $pid };
+    alarm $secs;
+    waitpid($pid, 0);
+    my $st = $?;
+    alarm 0;
+    my $t1 = time;
+    open(my $f, ">", $out) or die "$out: $!\n";
+    printf $f "%.6f %.6f\n", $t0, $t1;
+    close $f;
+    exit(($st & 127) ? 128 + ($st & 127) : $st >> 8);
+  ' "$@"
+}
+
 # $1 label $2.. command; appends one JSON line per run to $WORK/runs.jsonl
 measure() {
   local label="$1"; shift
   local i err start end rc
   for i in $(seq 1 "$REPS"); do
     err="$WORK/err.$label.$i"
-    start="$(python3 -c 'import time; print(time.time())')"
     rc=0
-    SMIX_TIMING=1 with_deadline 120 "$@" >/dev/null 2>"$err" || rc=$?
-    end="$(python3 -c 'import time; print(time.time())')"
+    SMIX_TIMING=1 timed_with_deadline 120 "$err.wall" "$@" >/dev/null 2>"$err" || rc=$?
+    read -r start end <"$err.wall"
     [ "$rc" = 0 ] || fail "$label run $i exited $rc: $(tail -3 "$err" | tr '\n' ' ')"
     python3 - "$label" "$start" "$end" "$err" >> "$WORK/runs.jsonl" <<'PY'
 import json, re, sys
