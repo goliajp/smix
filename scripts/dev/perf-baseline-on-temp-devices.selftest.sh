@@ -20,15 +20,23 @@ st_listing='Installed packages:
   system-images;android-38;default;arm64-v8a      | 1       | ARM 64 v8a System Image                    | system-images/android-38/default/arm64-v8a'
 
 st_got="$(printf '%s\n' "$st_listing" | pick_image)"
-[ "$st_got" = "system-images;android-36.1;google_apis;arm64-v8a" ] \
-  || st_red "the highest-API google_apis arm64-v8a image is android-36.1 (by number, not by text; not playstore, x86_64 or default) — pick_image chose '${st_got}'"
+[ "$st_got" = "system-images;android-38;default;arm64-v8a" ] \
+  || st_red "the highest-API default or google_apis arm64-v8a image is android-38 default (not playstore, not x86_64) — pick_image chose '${st_got}'"
 
-st_got="$(printf '%s\n' "$st_listing" | grep -v 'android-36' | pick_image)"
+st_got="$(printf '%s\n' "$st_listing" | grep -v 'android-38' | pick_image)"
+[ "$st_got" = "system-images;android-36.1;google_apis;arm64-v8a" ] \
+  || st_red "36.1 is above 36 and 9 as a number, and playstore and x86_64 do not count — pick_image chose '${st_got}'"
+
+st_got="$(printf '%s\n' "$st_listing" | grep -vE 'android-3[68]' | pick_image)"
 [ "$st_got" = "system-images;android-35;google_apis;arm64-v8a" ] \
   || st_red "35 is above 9 as a number — pick_image chose '${st_got}'"
 
+st_got="$(printf 'Installed packages:\n  system-images;android-37.0;default;arm64-v8a | 1 | ARM 64 v8a System Image | system-images/android-37.0/default/arm64-v8a\n' | pick_image)"
+[ "$st_got" = "system-images;android-37.0;default;arm64-v8a" ] \
+  || st_red "a machine with only the default android-37.0 image uses it — pick_image chose '${st_got}'"
+
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
-[ -z "$st_got" ] || st_red "with no google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
+[ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 
 st_rc=0
 st_said="$(judge_load 3.6 1.0)" || st_rc=$?

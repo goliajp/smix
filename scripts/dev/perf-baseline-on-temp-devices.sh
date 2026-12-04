@@ -6,7 +6,7 @@
 # are taken on the benchmark machine, under `bench-lock bench`, and no
 # device of anybody else's is touched: an iOS simulator from
 # `smix sim create --ios`, an AVD from `smix sim create --android` made
-# from the newest installed `google_apis` arm64 image, both registered in
+# from the newest installed `default` or `google_apis` arm64 image, both registered in
 # a machine directory of this run's own. One device is on at a time: iOS
 # is measured and shut down before the emulator boots. Each platform gets
 # one discarded warm-up pass (it builds the runner), then waits for load1
@@ -25,15 +25,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../lib/load-gate.sh
 source "$ROOT/scripts/lib/load-gate.sh"
 
-# pick_image: `sdkmanager --list_installed` on stdin → the google_apis
-# arm64-v8a system image with the highest API level, or nothing
+# pick_image: `sdkmanager --list_installed` on stdin → the default or
+# google_apis arm64-v8a system image with the highest API level, or nothing
 pick_image() {
   python3 -c '
 import re, sys
 best = None
 for line in sys.stdin:
     pkg = line.split("|")[0].strip()
-    m = re.fullmatch(r"system-images;android-(\d+)(?:\.(\d+))?;google_apis;arm64-v8a", pkg)
+    m = re.fullmatch(r"system-images;android-(\d+)(?:\.(\d+))?;(?:default|google_apis);arm64-v8a", pkg)
     if m:
         key = (int(m[1]), int(m[2] or 0))
         if best is None or key > best[0]:
@@ -111,7 +111,7 @@ SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
 IMAGE=""
 if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
   IMAGE="$("$SDKMANAGER" --list_installed 2>/dev/null | pick_image)"
-  [ -n "$IMAGE" ] || missing+=("a system-images;android-*;google_apis;arm64-v8a image in $SDK")
+  [ -n "$IMAGE" ] || missing+=("a system-images;android-*;{default,google_apis};arm64-v8a image in $SDK")
 else
   missing+=("sdkmanager under $SDK/cmdline-tools")
 fi
