@@ -33,8 +33,7 @@ use std::path::PathBuf;
     name = "smix",
     about = "AI-native automation for iOS / Android simulators, emulators and registered devices",
     version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("SMIX_COMMIT"), ")"),
-    long_about = "\
-smix — AI-native automation for iOS / Android simulators, emulators and registered devices.
+    long_about = r#"smix — AI-native automation for iOS / Android simulators, emulators and registered devices.
 
 What smix is:
   · A single tool that owns the full sim/emulator lifecycle (boot →
@@ -93,7 +92,7 @@ Sim safety hook:
   `simctl list` is allowed). Use typed `smix sim ...` subcommands or
   `smix sim exec <DEVICE> ...` for passthrough. The hook requires an
   explicit device id — there is no 'booted' / blanket selector.
-"
+"#
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
