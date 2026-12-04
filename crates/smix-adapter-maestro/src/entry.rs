@@ -12,6 +12,9 @@ use std::process::ExitCode;
 mod step_summary;
 pub(crate) use step_summary::summarize_step;
 
+mod report;
+use report::*;
+
 /// Target platform for a flow run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlowPlatform {
@@ -725,149 +728,6 @@ async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -> u8 {
             }
         }
     }
-}
-
-/// The run's time on one stderr line, before the summary line.
-fn print_time(t: &crate::RunTiming) {
-    let steps: u64 = t.steps.iter().map(|s| s.wall_ms).sum();
-    eprintln!(
-        "time: {} ms — setup {} ms, steps {steps} ms, teardown {} ms",
-        t.total_ms, t.setup_ms, t.teardown_ms
-    );
-}
-
-// `run-summary.json`, beside the per-step files the adapter writes as
-// each step ends.
-fn write_debug_output(
-    dir: &Path,
-    flow: &Path,
-    result: &Result<crate::RunReport, crate::RunError>,
-    debug_records: &[crate::StepDebugRecord],
-    timing: &crate::RunTiming,
-) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let mut summary = build_summary_json(flow, result.as_ref(), debug_records);
-    summary["timing"] = timing.to_json();
-    let path = dir.join("run-summary.json");
-    std::fs::write(
-        path,
-        serde_json::to_vec_pretty(&summary).unwrap_or_default(),
-    )?;
-    Ok(())
-}
-
-fn build_summary_json(
-    flow: &Path,
-    result: Result<&crate::RunReport, &crate::RunError>,
-    debug_records: &[crate::StepDebugRecord],
-) -> serde_json::Value {
-    use serde_json::json;
-    match result {
-        Ok(report) => json!({
-            "flow": flow.display().to_string(),
-            "runOutcome": "success",
-            "warnings": report.warnings,
-            // Per-step trace for post-mortem. Empty
-            // unless --debug-output was set.
-            "steps": debug_records,
-        }),
-        Err(e) => json!({
-            "flow": flow.display().to_string(),
-            "runOutcome": "failure",
-            "error": e.to_string(),
-            // Partial trace up to the failing step.
-            "steps": debug_records,
-        }),
-    }
-}
-
-fn emit_json_success(
-    flow: &Path,
-    report: &crate::RunReport,
-    debug_records: &[crate::StepDebugRecord],
-    timing: &crate::RunTiming,
-) {
-    let mut payload = build_summary_json(flow, Ok(report), debug_records);
-    payload["timing"] = timing.to_json();
-    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
-}
-
-fn emit_json_failure(
-    flow: &Path,
-    err: &crate::RunError,
-    debug_records: &[crate::StepDebugRecord],
-    timing: &crate::RunTiming,
-) {
-    let mut payload = json_failure_payload(flow, err, debug_records);
-    payload["timing"] = timing.to_json();
-    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
-}
-
-fn json_failure_payload(
-    flow: &Path,
-    err: &crate::RunError,
-    debug_records: &[crate::StepDebugRecord],
-) -> serde_json::Value {
-    use serde_json::json;
-    // For SDK failures, surface the ExpectationFailure's own
-    // structured form when we can. For parse/io/unknown, plain string.
-    if let crate::RunError::Sdk(f) = err {
-        json!({
-            "flow": flow.display().to_string(),
-            "runOutcome": "failure",
-            "failure": {
-                "code": format!("{:?}", f.code),
-                "judgesTheScreen": f.code.judges_the_screen(),
-                "message": f.message,
-                "selector": f.selector.as_ref().map(|s| format!("{s:?}")),
-                "suggestions": f.suggestions,
-                "visibleCount": f.visible_elements.len(),
-            }
-        })
-    } else {
-        build_summary_json(flow, Err(err), debug_records)
-    }
-}
-
-fn run_error_to_exit(e: &RunError) -> u8 {
-    match e {
-        RunError::Parse(_) => 2,
-        RunError::Sdk(_) => 3,
-        RunError::UnknownDirection(_) => 4,
-        RunError::RunFlowCycle(_) | RunError::Io(_) => 5,
-    }
-}
-
-fn aggregate(report: &RunReport, total: &mut usize, skipped: &mut usize, expanded: &mut usize) {
-    *total += report.steps.len();
-    for step in &report.steps {
-        if matches!(step, RunStepReport::Skipped { .. }) {
-            *skipped += 1;
-        }
-        if let RunStepReport::ExpandedSubflow { inner: sub, .. } = step {
-            *expanded += 1;
-            aggregate(sub, total, skipped, expanded);
-        }
-    }
-}
-
-fn print_summary(report: &RunReport) {
-    let mut total = 0;
-    let mut skipped = 0;
-    let mut expanded = 0;
-    aggregate(report, &mut total, &mut skipped, &mut expanded);
-    let warnings = report.warnings.len();
-    let payload = serde_json::json!({
-        "ok": true,
-        "steps": total,
-        "warnings": warnings,
-        "skipped": skipped,
-        "expanded_subflows": expanded,
-    });
-    println!("{payload}");
-    eprintln!(
-        "summary: {total} steps, {warnings} warnings, {skipped} skipped, {expanded} expanded subflows"
-    );
 }
 
 #[cfg(test)]
