@@ -28,7 +28,7 @@ jobs:
     # macOS because the workspace is inseparable from the Swift runner:
     # tap_route_shape.rs / schema_negotiation.rs include_str! the Swift
     # sources, and the runner suite itself is swift-test.
-    # Ceiling, not a target: measured max 8m or less.
+    # Ceiling, not a target: it took 13m56s–18m15s (14 runs, 2026-11-30 to 12-04).
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 25
@@ -896,7 +896,9 @@ jobs:
     # user-gated); it uploads artifacts a later release step would collect.
     # Not on the schedule, for the reason cli-prebuild gives.
     if: github.event_name != 'schedule'
-    # Ceiling, not a target: measured max 8m or less.
+    # Ceiling, not a target: x86_64-unknown-linux-gnu took 0m44s–6m19s,
+    # aarch64-apple-darwin at most 4m11s and x86_64-apple-darwin at most
+    # 2m12s (14 runs, 2026-11-30 to 12-04).
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 25
