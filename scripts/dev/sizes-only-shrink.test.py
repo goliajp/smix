@@ -129,6 +129,11 @@ def main():
                tree({**small, "src/a.rs": lines(300) + tests_block}, []),
                0)
     ok &= case("an empty tree", tree({}, []), 1, "reading air")
+    gone = tree({**small, "src/b.rs": "fn b() {}\n"}, [])
+    os.remove(os.path.join(gone, "src", "b.rs"))
+    ok &= case("a tracked file taken away from the working tree", gone,
+               1, "src/b.rs is tracked and could not be read")
+    ok &= case("no ceiling list", tree(small), 1, "scripts/dev/size-ceilings.tsv is not there")
 
     print("=== sizes-only-shrink.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1

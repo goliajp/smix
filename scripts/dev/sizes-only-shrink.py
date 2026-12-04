@@ -176,8 +176,8 @@ def functions(rel, text):
 def measure(root):
     out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
                          check=True).stdout.split("\n")
-    files = [f for f in out if f.endswith(EXTS) and not is_test(f)
-             and os.path.isfile(os.path.join(root, f))]
+    listed = [f for f in out if f.endswith(EXTS) and not is_test(f)]
+    files = [f for f in listed if os.path.isfile(os.path.join(root, f))]
     sizes = {}
     for rel in files:
         with open(os.path.join(root, rel), encoding="utf-8") as fh:
@@ -192,7 +192,7 @@ def measure(root):
                 seen[name] = seen.get(name, 0) + 1
                 key = f"{rel}::{name}" + (f"#{seen[name]}" if seen[name] > 1 else "")
                 sizes[("fn", key)] = n
-    return files, sizes
+    return files, sizes, sorted(set(listed) - set(files))
 
 
 def read_ceilings(path):
@@ -242,7 +242,7 @@ def main():
         os.path.abspath(__file__)))))
     ap.add_argument("--write-ceilings", action="store_true")
     args = ap.parse_args()
-    files, sizes = measure(args.root)
+    files, sizes, unread = measure(args.root)
     if not files:
         print("sizes-only-shrink: no source file read — this is reading air, not a pass")
         return 1
@@ -256,6 +256,9 @@ def main():
         print(f"sizes-only-shrink: wrote {len(over)} ceilings to {CEILINGS}")
         return 0
     table, bad = read_ceilings(path)
+    if not os.path.isfile(path):
+        bad.append(f"{CEILINGS} is not there — every file over the limit would read as unlisted")
+    bad += [f"{rel} is tracked and could not be read" for rel in unread]
     problems = bad + judge(sizes, table)
     fns = sum(1 for k, _ in sizes if k == "fn")
     if problems:
