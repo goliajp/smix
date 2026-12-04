@@ -1,5 +1,6 @@
 mod a_report_a_test_framework_can_read;
 mod a_typed_secret_stays_masked;
+mod a_verb_refuses_a_form_it_cannot_read;
 mod a_wait_for_nothing_is_said;
 mod ai_verbs;
 mod animations_default;
