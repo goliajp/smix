@@ -232,6 +232,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ## [26.16.0] — 2026-11-29
 
+26.15.0 was a version number on develop only (3d1254233); its changes are listed here.
+
 ### Added
 
 - **Selectors take a state: `enabled`, `selected` and `checked`.** Each is
