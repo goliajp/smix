@@ -78,6 +78,10 @@ export SMIX_BIN="$ROOT/target/release/smix"
 SMIX="$SMIX_BIN"
 IOS_ALIAS="perf-ios-$$" AND_ALIAS="perf-android-$$" AVD="smix-perf-$$"
 UDID="" IOS_ON=0 AVD_MADE=0 AND_ON=0
+# the first adb command starts a server that outlives the run; stop it at
+# the end unless one was already serving when the run began
+ADB_WAS_UP=0
+lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1 && ADB_WAS_UP=1
 
 cleanup() {
   if [ "$IOS_ON" = 1 ]; then
@@ -91,6 +95,9 @@ cleanup() {
   fi
   if [ "$AVD_MADE" = 1 ]; then
     "$SMIX" sim delete "$AVD" >"$WORK/del.log" 2>&1 || log "warning: AVD $AVD was not deleted: $(tail -2 "$WORK/del.log")"
+  fi
+  if [ "$ADB_WAS_UP" = 0 ] && [ -x "$SDK/platform-tools/adb" ]; then
+    "$SDK/platform-tools/adb" kill-server >/dev/null 2>&1 || log "warning: the adb server this run started was not stopped"
   fi
   rm -rf "${WORK:?}" "${SMIX_MACHINE_DIR:?}"
 }
