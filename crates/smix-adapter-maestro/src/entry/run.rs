@@ -16,7 +16,10 @@ pub(super) async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -
     };
     let holds_animations = match prepare_device(&args, &holder, &registered, &bundle_id).await {
         Ok(v) => v,
-        Err(code) => return code,
+        Err((code, holds_animations)) => {
+            close_down(holder, holds_animations).await;
+            return code;
+        }
     };
     // The step lines are written by the runtime as each one starts.
     //

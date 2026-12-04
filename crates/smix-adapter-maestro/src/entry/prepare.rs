@@ -237,6 +237,8 @@ pub(super) async fn open_session(
     Ok(holder)
 }
 
+/// The error carries the exit code and whether animations were quietened,
+/// so the caller can put them back and close the session on the way out.
 #[expect(
     clippy::needless_borrow,
     reason = "body kept as it was in run_flow_inner"
@@ -246,7 +248,7 @@ pub(super) async fn prepare_device(
     holder: &AppHolder,
     registered: &Option<(DeviceKind, bool)>,
     bundle_id: &str,
-) -> Result<bool, u8> {
+) -> Result<bool, (u8, bool)> {
     // 3. Quieten the device's animations, unless asked not to, before the
     // app comes up. What was quietened is put back at the end, on every
     // path out of here from this point on.
@@ -266,7 +268,7 @@ pub(super) async fn prepare_device(
     )
     .await
     else {
-        return Err(3);
+        return Err((3, false));
     };
 
     // 4. foreground unless --no-launch (iOS only; Android brings app
@@ -276,7 +278,7 @@ pub(super) async fn prepare_device(
         && let Err(e) = holder.app().foreground(&bundle_id).await
     {
         eprintln!("error: foreground({}) failed: {e}", bundle_id);
-        return Err(3);
+        return Err((3, holds_animations));
     }
     Ok(holds_animations)
 }
