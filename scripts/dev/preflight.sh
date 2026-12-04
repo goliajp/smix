@@ -214,7 +214,7 @@ SOURCE_GATES=(
   teardown-restores-scan teardown-restores-scan.test
   an-act-route-says-what-ok-means an-act-route-says-what-ok-means.test
   android-subject-scan
-  device-facts-are-machine-scoped
+  device-facts-are-machine-scoped device-facts-are-machine-scoped.test
   leases-are-machine-scoped
   no-second-ledger-path
   retired-claims-scan
@@ -236,7 +236,7 @@ SOURCE_GATES=(
   verify-published-reads-registries.test
   cheap-gates-come-first.test
   a-published-crate-can-run-its-tests
-  a-verb-does-not-assume-a-platform
+  a-verb-does-not-assume-a-platform a-verb-does-not-assume-a-platform.test
   a-hand-copied-table-says-a-number
   an-app-that-is-gone an-app-that-is-gone.test
   a-refusal-devicectl-outgrew a-refusal-devicectl-outgrew.test

@@ -177,10 +177,12 @@ jobs:
         run: python3 scripts/dev/ci-is-green-on-this-commit.test.py
 
   source-gates:
-    # Ceiling, not a target: 3m45s–4m15s once the subject sweep moved
-    # to its own job (measured on 36070814916 / 36075734105, whose
-    # 562 s and 598 s included the sweep's 334 s and 348 s — the second
-    # run was cancelled at this ceiling with every step green).
+    # Ceiling, not a target: 266 s on 47308095275, 283–289 s on the
+    # three pushes before it (47261767406, 46889713528, 47211725768).
+    # The release selftests, the discard ledger, the size gate, the
+    # wiremock gate, the scheduled-run gate and the two perf selftests
+    # added there take about 6 s together, the size gate's 4 s the
+    # longest, so the ceiling stays where it was.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 10
@@ -268,6 +270,8 @@ jobs:
       # platform must say so rather than answer about the other.
       - name: a verb does not assume a platform
         run: python3 scripts/dev/a-verb-does-not-assume-a-platform.py
+      - name: the platform-verb gate can still go red
+        run: python3 scripts/dev/a-verb-does-not-assume-a-platform.test.py
       # The release procedure says of web/src/data/verbs.ts, in as many
       # words, that it is checked here or nowhere. It states how large
       # VERB_TABLE is; so does llms.txt; neither is generated from it.
@@ -316,6 +320,7 @@ jobs:
         run: python3 scripts/dev/preflight-parity-scan.py
       # Asks the built CLI whether each declared command exists, so it
       # needs the binary — hence this job builds it first.
+      # 32 s on 47308095275, building smix-mcp alongside smix-cli.
       - name: build smix (for the MCP parity scan)
         run: cargo build -p smix-cli -p smix-mcp
       - name: mcp cli parity scan
@@ -467,6 +472,8 @@ jobs:
       # Reads where the device registry resolves from; that is source.
       - name: device facts are machine-scoped
         run: python3 scripts/dev/device-facts-are-machine-scoped.py
+      - name: the machine-scope gate can still go red
+        run: python3 scripts/dev/device-facts-are-machine-scoped.test.py
       # Reads where the ledgers resolve from; that is source.
       - name: leases are machine-scoped
         run: python3 scripts/dev/leases-are-machine-scoped.py
@@ -790,7 +797,11 @@ jobs:
 
   deny:
     # Advisories, licences, bans and sources against deny.toml.
-    # Ceiling, not a target.
+    # Ceiling, not a target: measured 48 s on 47308095275 (building the
+    # action 13 s, cargo-deny itself 25 s). It builds the action's Docker
+    # image and then fetches the advisory database, and both stretch
+    # several times over when GitHub is slow; ten minutes is over ten
+    # times the measured run and is there to stop a hang.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
     timeout-minutes: 10

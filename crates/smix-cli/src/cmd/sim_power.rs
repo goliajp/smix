@@ -1,0 +1,231 @@
+//! The sim-power family: boot, shut down, erase, create and delete devices.
+
+use crate::CliError;
+use crate::SimAction;
+use crate::adb_knows;
+use crate::alias_needs_identity_check;
+use crate::boot_avd;
+use crate::boot_cold;
+use crate::boot_lock;
+use crate::boot_record;
+use crate::boot_unlock;
+use crate::budget;
+use crate::budget_cmd;
+use crate::cleanup_cmd;
+use crate::device_kind_of;
+use crate::device_ownership::EmulatorState;
+use crate::device_ownership::boot_claim;
+use crate::emulator_address_refusal;
+use crate::emulator_alias_address;
+use crate::emulator_console_path;
+use crate::free_console_serial;
+use crate::load_registry;
+use crate::lookup_registered;
+use crate::resolve_device;
+use crate::settings_cmd;
+use crate::sim_create;
+use crate::sim_delete;
+use crate::sim_repair;
+use crate::sim_shutdown;
+use smix_simctl::SimctlClient;
+use std::process::ExitCode;
+pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
+    match action {
+        SimAction::Boot {
+            device,
+            cold,
+            no_window,
+            window,
+            wait,
+            unlock_pin,
+        } => return boot_sim(simctl, device, cold, no_window, window, wait, unlock_pin).await,
+        SimAction::Shutdown { device } => {
+            let udid = resolve_device(&device)?;
+            let emulator = device_kind_of(&device) == smix_simctl::registry::DeviceKind::Emulator;
+            sim_shutdown::shutdown(&simctl, &udid, emulator).await?;
+        }
+        SimAction::Erase { device } => {
+            let udid = resolve_device(&device)?;
+            simctl.erase(&udid).await?;
+            println!("erased: {udid}");
+        }
+        SimAction::Budget(args) => {
+            budget_cmd::budget(args).await.map_err(CliError::Other)?;
+        }
+        SimAction::Repair { device } => {
+            let udid = resolve_device(&device)?;
+            return sim_repair::repair(&simctl, &udid).await;
+        }
+        SimAction::Create(args) => sim_create::run(&simctl, args).await?,
+        SimAction::Delete { device } => sim_delete::run(&simctl, &device).await?,
+        _ => unreachable!("cmd::sim routes only this family's verbs here"),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) async fn boot_sim(
+    simctl: SimctlClient,
+    device: String,
+    cold: bool,
+    no_window: bool,
+    window: bool,
+    wait: u64,
+    unlock_pin: Option<String>,
+) -> Result<ExitCode, CliError> {
+    cleanup_cmd::reclaim_left_behind(false)
+        .await
+        .map_err(CliError::Other)?;
+    budget::check_boot(&device, wait)
+        .await
+        .map_err(CliError::Other)?;
+    if let Some(code) = boot_lock::boot_under_lock(&device).map_err(CliError::Other)? {
+        return Ok(code);
+    }
+    // "where should this start", not "where is it": the port
+    // comes from the row, since `resolve_device` refuses an
+    // emulator alias whose AVD is not running.
+    let registered = lookup_registered(&device);
+    let booting_emulator = registered
+        .as_ref()
+        .is_some_and(|s| s.kind == smix_simctl::registry::DeviceKind::Emulator)
+        && alias_needs_identity_check(&device);
+    let udid = if booting_emulator {
+        let sim = registered.as_ref().expect("checked above");
+        match emulator_alias_address(sim) {
+            smix_simctl::registry::EmulatorAddress::At { serial }
+            | smix_simctl::registry::EmulatorAddress::MovedTo { serial, .. } => serial,
+            smix_simctl::registry::EmulatorAddress::NotRunning {
+                avd,
+                slot_now: Some(other),
+            } => {
+                // the registered port is somebody else's AVD now
+                // (the identity is the name): start on a free one
+                let serial = free_console_serial()?;
+                eprintln!(
+                    "note: {device} was registered on {}, which is \
+                     running `{other}` today; starting `{avd}` on \
+                     {serial} instead",
+                    sim.udid
+                );
+                serial
+            }
+            smix_simctl::registry::EmulatorAddress::NotRunning { .. } => sim.udid.clone(),
+            addr @ smix_simctl::registry::EmulatorAddress::NoIdentityRecorded { .. } => {
+                return Err(emulator_address_refusal(&device, sim, addr));
+            }
+        }
+    } else {
+        resolve_device(&device)?
+    };
+    // an emulator starts by AVD name (written at registration);
+    // the serial is what answers once it is up
+    let kind = device_kind_of(&device);
+    let running = kind == smix_simctl::registry::DeviceKind::Emulator && adb_knows(&udid);
+    if let Some(why) = boot_cold::boot_refusal(&device, kind, running, cold, no_window || window) {
+        return Err(CliError::Other(why));
+    }
+    let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin).map_err(CliError::Other)?;
+    if kind == smix_simctl::registry::DeviceKind::Emulator {
+        let already = running;
+        let claim = boot_claim(if already {
+            EmulatorState::AlreadyRunning
+        } else {
+            EmulatorState::WasOff
+        });
+        if !already {
+            let book = load_registry().registry;
+            let at_port: Vec<(&str, &str)> = book
+                .all()
+                .filter(|(_, s)| s.udid.eq_ignore_ascii_case(&udid))
+                .filter_map(|(alias, s)| s.avd_name().map(|avd| (alias, avd)))
+                .collect();
+            let named = booting_emulator
+                .then(|| registered.as_ref().map(|s| s.avd_name()))
+                .flatten();
+            let avd =
+                boot_avd::avd_to_start(&device, &udid, named, &at_port).map_err(CliError::Other)?;
+            let adb = smix_adb::AdbClient::new();
+            let console = emulator_console_path(&avd)?;
+            let from = if cold {
+                smix_adb::BootFrom::Cold
+            } else {
+                smix_adb::BootFrom::Snapshot
+            };
+            let started = if window {
+                adb.start_emulator_on_with(&avd, &udid, &console, from)
+            } else {
+                adb.start_emulator_on_without_window(&avd, &udid, &console, from)
+            };
+            started.map_err(|e| CliError::Other(format!("{e}")))?;
+            // recorded before the wait, which a Ctrl-C the emulator
+            // outlives may cut; withdrawn below if it never comes up
+            boot_record::record_emulator_boot(
+                &udid,
+                claim,
+                Some(smix_lease::Resource::Emulator {
+                    avd: avd.clone(),
+                    console_log: Some(console.display().to_string()),
+                }),
+            );
+            let ready = adb
+                .wait_for_boot(&udid, std::time::Duration::from_secs(180))
+                .await;
+            if let Err(e) = ready {
+                let stopped = match adb.stop_emulator(&udid).await {
+                    Ok(()) => {
+                        boot_record::withdraw_emulator_boot(&udid);
+                        "it has been stopped and the ledger no longer says \
+                         smix booted it"
+                            .to_string()
+                    }
+                    Err(stop) => format!(
+                        "stopping it failed ({stop}), so the ledger still \
+                         says smix booted it — `smix sim shutdown {udid}` \
+                         once it answers"
+                    ),
+                };
+                return Err(CliError::Other(format!(
+                    "{avd} was started and {udid} did not come up \
+                     within 180s: {e}\n\
+                     {stopped}. What the emulator printed is in {}",
+                    console.display()
+                )));
+            }
+        } else {
+            // found running: its name tells this ledger from the next AVD on the port
+            let identity = match smix_adb::AdbClient::new().avd_name(&udid).await {
+                Ok(avd) if !avd.is_empty() => Some(smix_lease::Resource::Emulator {
+                    avd,
+                    console_log: None,
+                }),
+                _ => None,
+            };
+            boot_record::record_emulator_boot(&udid, claim, identity);
+        }
+        boot_unlock::leave_unlocked(&udid, unlock_pin.as_deref())
+            .await
+            .map_err(CliError::Other)?;
+        println!("booted: {udid}");
+        settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+    // Wait for the device to finish booting, not just to accept
+    // the boot. `simctl boot` returns while CoreSimulator is
+    // still bringing the render surfaces up, and a device in
+    // that state answers "Booted" to a listing while
+    // `simctl io … screenshot` fails with "Timeout waiting for
+    // screen surfaces" and `recordVideo` produces a zero-byte
+    // file it reports as written. Printing "booted" then is a
+    // statement that is not yet true, and everything the next
+    // command does with the device fails in ways that do not
+    // name this as the cause.
+    // Recorded wherever the shell stands: who booted a
+    // device is a fact about the machine.
+    boot_record::boot_and_record(&simctl, &udid, std::time::Duration::from_secs(120))
+        .await
+        .map_err(CliError::Other)?;
+    println!("booted: {udid}");
+    boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
+    settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
+    Ok(ExitCode::SUCCESS)
+}

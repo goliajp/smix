@@ -167,6 +167,8 @@ mod tests {
     fn the_rewritten_line_parses() {
         let line = rewrite(argv("smix tap --text OK --device sim-a")).unwrap();
         let cli = crate::Cli::try_parse_from(&line).expect("parses");
-        assert!(matches!(cli.cmd, crate::Cmd::Tap { ref selector, .. } if selector == "text:OK"));
+        assert!(
+            matches!(cli.cmd, crate::Cmd::Tap(crate::TapArgs { ref selector, .. }) if selector == "text:OK")
+        );
     }
 }

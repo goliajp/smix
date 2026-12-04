@@ -48,16 +48,36 @@ is the thing the rest of this cycle kept finding.
 
 import os
 import re
+import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = (
+    sys.argv[1]
+    if len(sys.argv) > 1
+    else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
+CLI_SRC = os.path.join("crates", "smix-cli", "src")
+REGISTRY = os.path.join(ROOT, "crates", "smix-simctl", "src", "registry.rs")
+
+
+def cli_sources() -> list[str]:
+    """Every source file of the CLI crate: a resolver moved to another file is
+    still judged, wherever the split put it."""
+    if os.path.isdir(os.path.join(ROOT, ".git")):
+        names = subprocess.run(
+            ["git", "-C", ROOT, "ls-files", CLI_SRC], capture_output=True, text=True, check=True
+        ).stdout.split()
+    else:
+        names = [
+            os.path.relpath(os.path.join(d, f), ROOT)
+            for d, _, fs in os.walk(os.path.join(ROOT, CLI_SRC))
+            for f in fs
+        ]
+    return sorted(os.path.join(ROOT, n) for n in names if n.endswith(".rs"))
+
 
 # The files that decide where device facts are read and written.
-SUBJECTS = [
-    os.path.join(ROOT, "crates", "smix-cli", "src", "main.rs"),
-    os.path.join(ROOT, "crates", "smix-cli", "src", "down.rs"),
-    os.path.join(ROOT, "crates", "smix-simctl", "src", "registry.rs"),
-]
+SUBJECTS = cli_sources() + [REGISTRY]
 
 # The test: does this fact still hold after `cd` to another checkout?
 #
@@ -70,14 +90,15 @@ MACHINE = {
     "open_all": "the merged view every reader gets",
     "load_registry": "the CLI's handle on that merged view",
     "emulator_console_path": "what an emulator smix started printed before it died — a fact about a device on this machine, read back by `lease history` from any checkout",
+    "path": "this machine's device defaults (`settings_cmd/defaults.rs`), under the machine root",
+    "config_dir": "Claude Code's config directory for this user, from the environment; not a tree's",
 }
 
 # Facts a tree genuinely owns. Listed rather than assumed.
 CHECKOUT = {
-    "flow_attempts_path": "what this code did when it ran; another tree's runs are not this one's",
-    "trace_dir": "the artefacts of one run of one corpus",
-    "cells_dir": "same",
     "discover": "finds the checkout's own `.smix`; a fallback source, never a write target",
+    "checkout_lease_dir": "the checkout's old ledger directory, which `lease migrate` reads to move ledgers onto the machine; never a write target",
+    "state_path": "`.smix/capsule/<UDID>.state.json` under the workspace `capsule up` ran in; kept per workspace today, read back by `capsule down` in the same one",
 }
 
 # Neither, and saying so beats filing them under one.
@@ -88,10 +109,10 @@ CHECKOUT = {
 DECIDES_NOTHING = {
     "smix_dir": "normalises a path a caller already chose",
     "store_dir": "same, as the public name for it",
-    # A test about which kinds of device a verb reaches. It resolves
-    # nothing and writes nowhere; "path" is in its name because the
-    # verbs it checks are the ones that have a path to a device.
-    "arranging_verbs_reach_the_kinds_that_have_a_path": "a test naming device kinds, not a place on disk",
+    "path_of": "hands back the path a `--host` file was named by",
+    "flow_dir": "the directory of a flow file the caller named",
+    "image_dir": "an sdkmanager package name spelled as a directory relative to the SDK",
+    "divider_path": "a drag across the screen, not a place on disk",
 }
 
 # Calls that write a device fact. Each must be handed a path from a
@@ -146,29 +167,41 @@ def body_of(lines: list[tuple[int, str]], start: int) -> str:
 
 
 missing = [p for p in SUBJECTS if not os.path.isfile(p)]
-if missing:
+if missing or len(SUBJECTS) < 2:
     print("device-facts-are-machine-scoped: FAIL")
     for p in missing:
         print(f"  - no {os.path.relpath(p, ROOT)}")
+    if len(SUBJECTS) < 2:
+        print(f"  - no source file under {CLI_SRC} — this scan has nothing to read")
     sys.exit(1)
 
-# Every function whose name says it produces a place to put something.
+# Every function whose name says it produces a place to put something: a
+# `path`, `paths` or `dir` component of its name, or one of the named
+# loaders. A component, not a substring — `parse_direction` is not a place.
 # The three lists are matched against these, and anything they do not
-# cover fails.
+# cover fails. Tests are not resolvers: they hand nothing to production.
 RESOLVER = re.compile(
-    r"\bfn\s+(\w*(?:path|paths|dir|open_all|load_registry|discover)\w*)\s*[(<]",
+    r"\bfn\s+((?:\w+_)?(?:path|paths|dir|open_all|load_registry|discover)(?:_\w+)?)\s*[(<]",
     re.I,
 )
 
+
+def is_test(lines: list[tuple[int, str]], n: int) -> bool:
+    """The function at line `n` carries `#[test]` (or `#[tokio::test]`)."""
+    prev = [l.strip() for m, l in lines if m < n][-4:]
+    return any(re.match(r"#\[(?:\w+::)?test\b", p) for p in prev)
+
 declared = 0
+found: dict[str, str] = {}
 for subject in SUBJECTS:
     rel = os.path.relpath(subject, ROOT)
     lines = code_lines(subject)
     for n, line in lines:
         m = RESOLVER.search(line)
-        if not m:
+        if not m or is_test(lines, n):
             continue
         name = m.group(1)
+        found.setdefault(name, f"{rel}:{n}")
         lists = [
             label
             for label, table in (
@@ -200,7 +233,9 @@ for subject in SUBJECTS:
         # Reading the working directory is fine when it is handed to a
         # machine-first resolver — that is how the checkout gets its turn
         # as a read-only fallback. What is not fine is deciding from it.
-        delegates = any(f"{other}(" in body for other in MACHINE if other != name)
+        delegates = any(
+            re.search(rf"(?<![\w:]){re.escape(other)}\(", body) for other in MACHINE if other != name
+        )
         if "current_dir" in body and not delegates:
             problems.append(
                 f"{rel}:{n} `{name}` is declared machine-scoped and resolves from "
@@ -209,6 +244,19 @@ for subject in SUBJECTS:
                 f"checkout is why four workspaces on this machine each held their "
                 f"own answer, and why a runner on port 22087 could be on the books "
                 f"and invisible at the same time."
+            )
+
+# Every name in the three lists is defined somewhere in what this scan
+# reads. A name the source no longer has is an entry that outlived its
+# subject — and if the function moved somewhere this scan does not read,
+# this is the only line that notices.
+for label, table in (("MACHINE", MACHINE), ("CHECKOUT", CHECKOUT), ("DECIDES_NOTHING", DECIDES_NOTHING)):
+    for name in sorted(table):
+        if name not in found:
+            problems.append(
+                f"`{name}` is in {label} and no function of that name is defined in "
+                f"{CLI_SRC} or registry.rs. Either it moved out of what this scan "
+                f"reads, or the entry outlived its subject"
             )
 
 # A write that reaches for the checkout when the machine path will not
