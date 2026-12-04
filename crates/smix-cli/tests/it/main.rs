@@ -1,3 +1,4 @@
+mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_is_resolved_once;
 mod a_reader_that_left;
 mod a_scope_is_taken_in_turn;
