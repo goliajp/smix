@@ -26,7 +26,7 @@ pub(crate) enum File<'a> {
 /// What `--host` cannot do for this command, if anything.
 pub(crate) fn refused(cmd: &Cmd) -> Option<&'static str> {
     match cmd {
-        Cmd::Run { nodes: Some(_), .. } => {
+        Cmd::Run(crate::RunArgs { nodes: Some(_), .. }) => {
             Some("`--nodes` already runs flows on other machines; give it the hosts instead")
         }
         _ => None,
@@ -47,17 +47,17 @@ pub(crate) fn of(cmd: &Cmd) -> Vec<File<'_>> {
             .chain(baseline_file)
             .map(|p| Input(p))
             .collect(),
-        Cmd::Tap {
+        Cmd::Tap(crate::TapArgs {
             then_screenshot, ..
-        } => then_screenshot.iter().map(|p| Output(p)).collect(),
-        Cmd::RunScript { path, .. } => vec![Flow(path)],
-        Cmd::Run {
+        }) => then_screenshot.iter().map(|p| Output(p)).collect(),
+        Cmd::RunScript(crate::RunScriptArgs { path, .. }) => vec![Flow(path)],
+        Cmd::Run(crate::RunArgs {
             flows,
             apps_config,
             debug_output,
             fixture_registry,
             ..
-        } => flows
+        }) => flows
             .iter()
             .map(|p| Flow(p))
             .chain(apps_config.iter().chain(fixture_registry).map(|p| Input(p)))

@@ -94,16 +94,18 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                 Touches::Devices(vec![device])
             }
         },
-        Cmd::Tap { port, device, .. }
-        | Cmd::Find { port, device, .. }
-        | Cmd::WaitFor { port, device, .. }
-        | Cmd::Fill { port, device, .. }
-        | Cmd::PressKey { port, device, .. }
-        | Cmd::Scroll { port, device, .. }
-        | Cmd::Tree { port, device, .. }
+        Cmd::Tap(crate::TapArgs { port, device, .. })
+        | Cmd::Find(crate::FindArgs { port, device, .. })
+        | Cmd::WaitFor(crate::WaitForArgs { port, device, .. })
+        | Cmd::Fill(crate::FillArgs { port, device, .. })
+        | Cmd::PressKey(crate::PressKeyArgs { port, device, .. })
+        | Cmd::Scroll(crate::ScrollArgs { port, device, .. })
+        | Cmd::Tree(crate::TreeArgs { port, device, .. })
         | Cmd::SystemPopups { port, device, .. }
         | Cmd::SystemPopupAction { port, device, .. }
-        | Cmd::RunScript { port, device, .. } => runner(device.as_ref(), *port),
+        | Cmd::RunScript(crate::RunScriptArgs { port, device, .. }) => {
+            runner(device.as_ref(), *port)
+        }
         Cmd::Swipe(a) => runner(a.device.as_ref(), a.port),
         Cmd::Pinch(a) => runner(a.device.as_ref(), a.port),
         Cmd::RotateCrown(a) => runner(a.device.as_ref(), a.port),
@@ -113,12 +115,12 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::WindowSize(a) => runner(a.device.as_ref(), a.port),
         Cmd::Describe(a) => runner(a.device.as_ref(), a.port),
         Cmd::HideKeyboard(t) => runner(t.device.as_ref(), t.port),
-        Cmd::Run {
+        Cmd::Run(crate::RunArgs {
             device,
             also_device,
             runner_port,
             ..
-        } => match device {
+        }) => match device {
             Some(d) => Touches::Devices(
                 std::iter::once(d.as_str())
                     .chain(also_device.iter().map(String::as_str))
