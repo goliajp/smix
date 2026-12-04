@@ -81,4 +81,58 @@ mod tests {
             RunPlatform::Ios
         );
     }
+
+    // The platform used to be an argument that defaulted to iOS,
+    // unrelated to the device you named — so `smix run --device
+    // emulator-5560` sent its launchApp to simctl and got
+    // `Invalid device: emulator-5560`. The device already says which
+    // platform it is; the run should read it there, and only fall back
+    // to an explicit --platform, never to a guess.
+
+    #[test]
+    fn an_explicit_platform_wins() {
+        assert_eq!(
+            resolve_run_platform(Some(RunPlatform::Android), Some(DeviceKind::Simulator)).unwrap(),
+            RunPlatform::Android,
+            "--platform is the override for a device the registry cannot classify"
+        );
+    }
+
+    #[test]
+    fn an_emulator_is_android_without_being_told() {
+        for k in [DeviceKind::Emulator, DeviceKind::PhysicalAndroid] {
+            assert_eq!(
+                resolve_run_platform(None, Some(k)).unwrap(),
+                RunPlatform::Android,
+                "{k:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_simulator_is_ios_without_being_told() {
+        for k in [DeviceKind::Simulator, DeviceKind::PhysicalIos] {
+            assert_eq!(
+                resolve_run_platform(None, Some(k)).unwrap(),
+                RunPlatform::Ios,
+                "{k:?}"
+            );
+        }
+    }
+
+    /// The bug was defaulting to iOS when nothing said otherwise. An
+    /// unregistered bare name has no kind, and guessing is how an
+    /// Android flow reached simctl. Refuse and name the two ways out.
+    #[test]
+    fn an_unclassifiable_device_refuses_rather_than_guessing() {
+        let err = resolve_run_platform(None, None).unwrap_err();
+        assert!(
+            err.contains("--platform"),
+            "the error must name the override: {err}"
+        );
+        assert!(
+            err.to_lowercase().contains("register"),
+            "and the durable fix: {err}"
+        );
+    }
 }

@@ -165,6 +165,7 @@ pub(crate) fn device_port(device: &str) -> Result<Option<u16>, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use clap::CommandFactory;
 
     fn port_helps(cmd: &clap::Command, path: &str, out: &mut Vec<(String, String)>) {
@@ -207,6 +208,21 @@ mod tests {
             stale.is_empty(),
             "`--port` help still says the old order: {stale:?}"
         );
+    }
+
+    /// A device this machine has not registered is driven as the caller
+    /// says, the way `smix run --platform` drives it — a consumer's fresh
+    /// machine knew none of its emulators, and `wait-for` had no way to say.
+    #[test]
+    fn a_platform_said_outright_drives_an_unregistered_device() {
+        let (port, plat) = runner_dial_target(
+            Some(28999),
+            Some("emulator-5998"),
+            Some(RunPlatform::Android),
+        )
+        .unwrap();
+        assert_eq!(port, 28999);
+        assert_eq!(plat, smix_driver::Platform::Android);
     }
 }
 
