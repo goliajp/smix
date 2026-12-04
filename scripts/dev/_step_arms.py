@@ -5,6 +5,8 @@ method of the same signature that holds that family's arms:
 
     Step::TapOn { .. } | Step::HoverAway => self.run_tap_step(step, warnings).await,
 
+rustfmt's form, one alternative per line, reads the same.
+
 Both shapes read the same: `arms(root)` gives `{variant: arm text}` and
 `{variant: the method that holds its arm}`, plus the problems that make
 the answer untrustworthy. A gate that gets problems back says so instead
@@ -67,7 +69,9 @@ def segments(lines: list[str]) -> list[list[str]]:
     end = next(i for i in range(start + 1, len(lines)) if lines[i] == "        }")
     out: list[list[str]] = []
     for line in lines[start + 1:end]:
-        if ARM_START.match(line):
+        # `| Step::Y` under a pattern that has not reached its `=>` is the same arm
+        joins = line.startswith("            | ") and out and not any("=>" in l for l in out[-1])
+        if ARM_START.match(line) and not joins:
             out.append([])
         if out:
             out[-1].append(line)

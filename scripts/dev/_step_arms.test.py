@@ -78,6 +78,14 @@ def main():
           (split_arms, p))
     check("the split shape knows which method holds each arm",
           held == {"TapOn": "run_tap_step", "HoverAway": "run_gesture_step", "Swipe": "run_gesture_step"}, held)
+    wrapped = split_shape()
+    one_line = "            Step::HoverAway | Step::Swipe(..) => self.run_gesture_step(step, warnings).await,\n"
+    wrapped[f"{SRC}/runtime/steps/mod.rs"] = wrapped[f"{SRC}/runtime/steps/mod.rs"].replace(
+        one_line, "            Step::HoverAway\n            | Step::Swipe(..) => self.run_gesture_step(step, warnings).await,\n")
+    assert one_line not in wrapped[f"{SRC}/runtime/steps/mod.rs"], "the fixture edit did not take"
+    wrapped_arms, _, p = m.arms(tree(wrapped))
+    check("a route written one alternative per line reads alike", not p and wrapped_arms == base_arms,
+          (wrapped_arms, p))
     no_sink = split_shape()
     no_sink[f"{SRC}/runtime/steps/mod.rs"] = no_sink[f"{SRC}/runtime/steps/mod.rs"].replace(
         "self.run_gesture_step(step, warnings)", "self.run_gesture_step(step)")
