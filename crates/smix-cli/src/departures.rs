@@ -72,6 +72,48 @@ fn notice_one(
     Ok(())
 }
 
+/// The verbs that touch devices, before which the ledgers are compared
+/// with what is here.
+pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
+    use crate::Cmd;
+    match cmd {
+        Cmd::Sim { .. } | Cmd::Runner { .. } | Cmd::Lease { .. } | Cmd::Run(..) => true,
+        Cmd::Init { .. }
+        | Cmd::Status { .. }
+        | Cmd::Cleanup { .. }
+        | Cmd::Doctor { .. }
+        | Cmd::Bench { .. }
+        | Cmd::Diagnostic { .. }
+        | Cmd::Session { .. }
+        | Cmd::Down { .. }
+        | Cmd::Guard { .. }
+        | Cmd::Record { .. }
+        | Cmd::Capsule { .. }
+        | Cmd::Tap(..)
+        | Cmd::Find(..)
+        | Cmd::WaitFor(..)
+        | Cmd::Fill(..)
+        | Cmd::PressKey(..)
+        | Cmd::Swipe(..)
+        | Cmd::Pinch(..)
+        | Cmd::RotateCrown(..)
+        | Cmd::LongPress(..)
+        | Cmd::Drag(..)
+        | Cmd::Hover(..)
+        | Cmd::WindowSize(..)
+        | Cmd::Scroll(..)
+        | Cmd::HideKeyboard(..)
+        | Cmd::Tree(..)
+        | Cmd::Describe(..)
+        | Cmd::SystemPopups { .. }
+        | Cmd::SystemPopupAction { .. }
+        | Cmd::RunScript(..)
+        | Cmd::Migrate { .. }
+        | Cmd::Annotate { .. }
+        | Cmd::Authoring { .. } => false,
+    }
+}
+
 /// What adb and simctl say is here. Each is asked only when a ledger
 /// names a device of its kind; each answers `None` when it could not be
 /// asked, which `presence` reads as "cannot tell", never as "gone".
@@ -192,6 +234,32 @@ pub fn print_history(leases: &LeaseDir, json: bool) -> Result<(), crate::CliErro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_device_verbs_compare_the_ledgers_first_and_the_others_do_not() {
+        use clap::Parser;
+        let noticed = |args: &[&str]| {
+            let cli =
+                crate::Cli::try_parse_from(std::iter::once("smix").chain(args.iter().copied()))
+                    .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            noticed_before(&cli.cmd)
+        };
+        for args in [
+            &["run", "--device", "a", "f.yaml"][..],
+            &["runner", "up", "qip-01", "--platform", "android"],
+            &["sim", "list"],
+            &["lease", "status", "--scope", "insight"],
+        ] {
+            assert!(noticed(args), "{args:?} should compare the ledgers first");
+        }
+        for args in [
+            &["tap", "id:x", "--port", "22100"][..],
+            &["tree", "--device", "sim-a"],
+            &["status"],
+        ] {
+            assert!(!noticed(args), "{args:?} should not compare the ledgers");
+        }
+    }
 
     #[test]
     fn a_missing_console_log_says_so_instead_of_leaving_nothing() {

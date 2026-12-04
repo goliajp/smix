@@ -40,6 +40,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if sys.argv[1:2] == ["--root"]:
+    ROOT = os.path.abspath(sys.argv[2])
 CRATES = os.path.join(ROOT, "crates")
 
 # Who may ask where this machine keeps its ledgers.
@@ -134,6 +136,17 @@ def shipping_code(path: str) -> list[tuple[int, str]]:
     return out
 
 
+def test_only(rel: str) -> bool:
+    """A file that is wholly tests: under a crate's tests/, `tests.rs`, or in a
+    `tests/` directory below src (a module's test submodules) — the rule
+    discard-ledger.py uses. Not a name that only looks like one: a
+    `testsupport.rs` ships."""
+    parts = rel.split("/")
+    inside = parts[parts.index("src") + 1:] if "src" in parts else parts
+    return "/tests/" in f"/{rel}" and "src" not in parts or parts[-1] == "tests.rs" \
+        or "tests" in inside[:-1]
+
+
 MACHINE_CALL = re.compile(r"LeaseDir::machine\(")
 CHECKOUT_NAME = re.compile(r"CheckoutLedgers::|checkout_lease_dir\b")
 ESCAPE_HATCH = re.compile(r"LeaseDir::at\(")
@@ -144,7 +157,7 @@ hatch_sites: list[str] = []
 
 for path in rust_files():
     rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
-    if "/tests/" in rel:
+    if test_only(rel):
         continue
     lines = shipping_code(path)
     for n, line in lines:

@@ -23,8 +23,10 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _step_arms  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RUNTIME = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "runtime.rs")
 
 # Arms that take a selector and must not desugar, with why.
 EXEMPT = {
@@ -45,32 +47,17 @@ EXEMPT = {
 }
 
 
-def arms(src: str) -> dict[str, str]:
-    """Every `Step::X` arm of run_step, by name, with its body."""
-    lines = src.split("\n")
-    start = next(i for i, l in enumerate(lines) if "async fn run_step(" in l)
-    end = next(i for i in range(start + 1, len(lines)) if lines[i] == "    }")
-    found: dict[str, list[str]] = {}
-    cur = None
-    for i in range(start, end):
-        m = re.match(r"            Step::([A-Za-z]+)", lines[i])
-        if m:
-            cur = m.group(1)
-            found.setdefault(cur, [])
-        if cur:
-            found[cur].append(lines[i])
-    return {k: "\n".join(v) for k, v in found.items()}
-
-
 def main() -> int:
-    src = open(RUNTIME, encoding="utf-8").read()
-    all_arms = arms(src)
-    if len(all_arms) < 20:
+    all_arms, _, unread = _step_arms.arms(ROOT)
+    variants = _step_arms.enum_variants(ROOT)
+    if unread or not variants or len(all_arms) != len(variants):
         print(
-            f"every-verb-reads-a-locale-map: CANNOT RUN — found {len(all_arms)} arms, "
-            f"which is not run_step. The parser has drifted from the file.",
+            f"every-verb-reads-a-locale-map: CANNOT RUN — found {len(all_arms)} arms for "
+            f"{len(variants)} `Step` variants in lib.rs. The reader has drifted from the files.",
             file=sys.stderr,
         )
+        for p in unread:
+            print(f"  - {p}", file=sys.stderr)
         return 1
 
     problems: list[str] = []
@@ -82,21 +69,24 @@ def main() -> int:
     # checked rather than trusted: delete the desugar there and this
     # says so, instead of four arms quietly losing cover while the gate
     # stays green.
-    probe = re.search(
-        r"async fn check_selector_visible.*?\n    \}", src, re.S
-    )
-    if probe is None:
+    probes = []
+    for rel in _step_arms.files(ROOT):
+        src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        probes += re.findall(r"async fn check_selector_visible.*?\n    \}", src, re.S)
+    if len(probes) != 1:
         problems.append(
-            "check_selector_visible is gone, and four arms are exempt on the "
-            "grounds that it desugars for them. Re-verify those exemptions."
+            f"check_selector_visible is defined {len(probes)} time(s) under runtime, and four "
+            f"arms are exempt on the grounds that it desugars for them. Re-verify those exemptions."
         )
-    elif "desugar_localized_text" not in probe.group(0):
+    elif "desugar_localized_text" not in probes[0]:
         problems.append(
             "check_selector_visible no longer desugars, and four arms are exempt "
             "on the grounds that it does — a gate selector with `localizedText:` "
             "now matches nothing, so `when.notVisible` fires because the question "
             "went unasked."
         )
+    for name in sorted(set(EXEMPT) - set(all_arms)):
+        problems.append(f"{name} is exempt and has no arm: the exemption excuses nothing")
     for name, body in sorted(all_arms.items()):
         if "selector" not in body:
             continue

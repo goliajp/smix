@@ -194,13 +194,13 @@ PINS = [
     (
         "bare form:",
         "ms",
-        "crates/smix-adapter-maestro/src/parser.rs",
+        "crates/smix-adapter-maestro/src/parser/steps/assert.rs",
         r"ceiling_ms: (\d+)",
     ),
     (
         "default",
         "ms",
-        "crates/smix-adapter-maestro/src/runtime.rs",
+        "crates/smix-adapter-maestro/src/runtime/steps/tap.rs",
         r"(?s)SMIX_TAP_OCR_POLL_MS.{0,200}?unwrap_or\((\d+)\)",
     ),
     # `runner up`'s wait, which the errors guide names when it tells a
@@ -240,7 +240,7 @@ PINS = [
     (
         "by default",
         "ms",
-        "crates/smix-adapter-maestro/src/parser.rs",
+        "crates/smix-adapter-maestro/src/parser/steps/touch.rs",
         r"LONG_PRESS_DEFAULT_MS: u64 = (\d+)",
     ),
     (

@@ -185,8 +185,8 @@ SOURCE_GATES=(
   hygiene-scan hygiene-scan.test
   inline-python-compiles
   route-conformance
-  every-verb-reads-a-locale-map
-  every-cell-is-declared
+  _step_arms.test every-verb-reads-a-locale-map every-verb-reads-a-locale-map.test
+  every-cell-is-declared every-cell-is-declared.test
   fact-scan fact-scan.test
   two-swift-manifests-agree
   workflow-scan
@@ -216,7 +216,7 @@ SOURCE_GATES=(
   android-subject-scan
   device-facts-are-machine-scoped device-facts-are-machine-scoped.test
   leases-are-machine-scoped
-  no-second-ledger-path
+  no-second-ledger-path no-second-ledger-path.test
   retired-claims-scan
   selector-surface-scan
   health-is-not-a-session-check

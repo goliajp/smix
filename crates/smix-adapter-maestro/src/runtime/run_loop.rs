@@ -1,0 +1,335 @@
+//! Running a flow: the step loop, its debug records, and the popups it clears.
+
+use super::*;
+
+impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
+    /// Walk the flow and dispatch each step. Returns the aggregate
+    /// report. Per-variant graceful behaviors are documented at the
+    /// module level.
+    pub async fn run(&mut self, flow: &Flow) -> Result<RunReport, RunError> {
+        // Seed last_bundle so a bare `stopApp` at the top of a flow can
+        // target the declared appId. Subsequent launchApp overrides it.
+        if self.last_bundle.is_none() && !flow.app_id.is_empty() {
+            self.last_bundle = Some(flow.app_id.clone());
+        }
+        if self.launch_activity.is_none() {
+            self.launch_activity = flow.launch_activity.clone();
+        }
+        let ran = self.run_steps(&flow.steps).await;
+        // put back what `setEnvironment` changed, however the run ended
+        match (self.restore_environment().await.as_slice(), ran) {
+            ([], ran) => ran,
+            (failed, Ok(_)) => Err(refused::refused(failed.join("; ")).into()),
+            (failed, Err(e)) => {
+                eprintln!("warning: {}", failed.join("; "));
+                Err(e)
+            }
+        }
+    }
+
+    pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {
+        let mut report = RunReport::default();
+        for step in steps {
+            self.step_index += 1;
+            let idx = self.step_index;
+            let step_summary = summarize_step_verb(step);
+            // Before it runs, not after and not all of them up front:
+            // the last line in the log is then the step that was in
+            // flight when the run stopped.
+            eprintln!("STEP {idx}: {}", crate::entry::summarize_step(step));
+            let warned = report.warnings.len();
+            let (outcome_result, wall_ms) =
+                Box::pin(self.timed_step(Some(idx), step, &mut report.warnings)).await;
+            // said as the step ends, not with the run: a warning about an
+            // earlier step is most needed when a later one fails, and that
+            // run never reaches the end; and a subflow's warnings live in
+            // its own report, which the end of the run does not read
+            for w in &report.warnings[warned..] {
+                (self.warn)(w);
+            }
+            let debug_record = match &outcome_result {
+                Ok(outcome) => {
+                    self.write_step_debug(idx, &step_summary, StepOutcome::Ok(outcome), wall_ms)
+                        .await
+                }
+                Err(e) => {
+                    self.write_step_debug(idx, &step_summary, StepOutcome::Failed(e), wall_ms)
+                        .await
+                }
+            };
+            if let Some(rec) = debug_record {
+                self.debug_records.push(rec);
+            }
+            let outcome = match outcome_result {
+                Ok(outcome) => outcome,
+                Err(e) => {
+                    // Symmetric with the SKIPPED line below, and for
+                    // the variants whose text this cannot reach: an
+                    // authoring error names its own cause but not the
+                    // step it happened at.
+                    eprintln!("STEP {idx}: {step_summary} → FAILED ({wall_ms} ms)");
+                    return Err(attribute_to_step(e, idx, step, &step_summary));
+                }
+            };
+            // Surface a Skipped `reason` on stderr as each step
+            // completes. The reason otherwise only lands in
+            // `--debug-output/step-N.json`, so consumers running under
+            // `stdio: inherit` (or without `--debug-output`) never see
+            // WHY a conditional runFlow or optional tapOn was skipped.
+            // One stderr line keeps it greppable. Non-Skipped outcomes
+            // stay quiet.
+            match &outcome {
+                RunStepReport::Skipped { reason } => {
+                    eprintln!("STEP {idx}: {step_summary} → SKIPPED: {reason} ({wall_ms} ms)")
+                }
+                RunStepReport::Ok | RunStepReport::ExpandedSubflow { .. } => {
+                    eprintln!("STEP {idx}: {step_summary} → ok ({wall_ms} ms)")
+                }
+            }
+            report.steps.push(outcome);
+        }
+        Ok(report)
+    }
+
+    /// Write `<debug_output>/step-<N>-<verb>.json` with the step
+    /// outcome. On failure additionally emits `step-<N>-fail.png` via
+    /// `App::screenshot` AND `step-<N>-fail.tree.json` via `App::tree`
+    /// Best-effort: any I/O, screenshot, or tree error
+    /// is logged to stderr but does not affect the run result.
+    ///
+    /// Returns a [`StepDebugRecord`] with the paths + timing +
+    /// verdict for aggregation into `run-summary.json`. Returns `None`
+    /// when `--debug-output` is not set.
+    pub(crate) async fn write_step_debug(
+        &self,
+        idx: usize,
+        step_summary: &str,
+        outcome: StepOutcome<'_>,
+        wall_ms: u64,
+    ) -> Option<StepDebugRecord> {
+        let dir = self.debug_output.as_ref()?;
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            eprintln!("WARN: debug-output mkdir {dir:?} failed: {e}");
+            return None;
+        }
+        // Verb slug from "tapOn (optional)" → "tapon", or empty → "step".
+        let verb_slug: String = step_summary
+            .split_whitespace()
+            .next()
+            .unwrap_or("step")
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        let base = dir.join(format!("step-{idx}-{verb_slug}"));
+        let mut record = serde_json::json!({
+            "index": idx,
+            "summary": step_summary,
+            "wallMs": wall_ms,
+        });
+        let mut png_path_rec: Option<PathBuf> = None;
+        let mut tree_path_rec: Option<PathBuf> = None;
+        let mut failure_kind_rec: Option<String> = None;
+        let mut failure_message_rec: Option<String> = None;
+        let verdict = match &outcome {
+            StepOutcome::Ok(rep) => {
+                let (verdict_str, outcome_val) = match rep {
+                    RunStepReport::Ok => ("ok", serde_json::json!("ok")),
+                    RunStepReport::Skipped { reason } => {
+                        ("skipped", serde_json::json!({ "skipped": reason }))
+                    }
+                    RunStepReport::ExpandedSubflow { path, .. } => (
+                        "expanded-subflow",
+                        serde_json::json!({ "expandedSubflow": path.display().to_string() }),
+                    ),
+                };
+                record["outcome"] = outcome_val;
+                verdict_str.to_string()
+            }
+            StepOutcome::Failed(err) => {
+                let kind = failure_kind(err);
+                let message = err.to_string();
+                failure_kind_rec = Some(kind.clone());
+                failure_message_rec = Some(message.clone());
+                let mut fail = serde_json::json!({
+                    "kind": kind,
+                    "message": message,
+                });
+                let png_path = base.with_extension("fail.png");
+                match self.app.screenshot().await {
+                    Ok(mut bytes) => {
+                        // Auto-annotate the fail screenshot with a
+                        // corner banner + a red circle approximately
+                        // centered (viewport 50%, 50%). The circle is
+                        // placed blind rather than on the failing
+                        // element because selector→pixel resolution is
+                        // not available here. `--no-fail-annotate`
+                        // disables. Best-effort: on annotation failure
+                        // ship the raw bytes.
+                        if !self.no_fail_annotate {
+                            let annotations = vec![
+                                crate::AnnotationSpec::Circle {
+                                    at: crate::AnnotationPos::Normalized { nx: 0.5, ny: 0.5 },
+                                    color: "red".into(),
+                                    radius: 60,
+                                    stroke: 6,
+                                },
+                                crate::AnnotationSpec::Text {
+                                    at: crate::AnnotationPos::Pixel { x: 20, y: 40 },
+                                    content: format!("step {}: FAIL", idx),
+                                    color: "red".into(),
+                                    size: 28.0,
+                                },
+                                crate::AnnotationSpec::Text {
+                                    at: crate::AnnotationPos::Pixel { x: 20, y: 76 },
+                                    content: step_summary.to_string(),
+                                    color: "yellow".into(),
+                                    size: 18.0,
+                                },
+                            ];
+                            match crate::annotate_bridge::render_yaml_annotations(
+                                &bytes,
+                                &annotations,
+                            ) {
+                                Ok((annotated, _warns)) => {
+                                    bytes = annotated;
+                                    fail["annotated"] = serde_json::json!(true);
+                                }
+                                Err(e) => {
+                                    fail["annotateError"] = serde_json::json!(e.to_string());
+                                }
+                            }
+                        }
+                        let mut warns: Vec<String> = Vec::new();
+                        match crate::output::write_yaml_output_lenient(
+                            &png_path, &bytes, &mut warns,
+                        ) {
+                            Some(written) => {
+                                fail["screenshotPath"] =
+                                    serde_json::json!(written.display().to_string());
+                                png_path_rec = Some(written);
+                            }
+                            None => {
+                                for w in warns {
+                                    eprintln!("WARN: {w}");
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        fail["screenshotError"] = serde_json::json!(e.to_string());
+                    }
+                }
+                // Snapshot the a11y tree alongside the fail PNG so
+                // post-mortem analysis can see what the runner
+                // saw, not just what the sim rendered. Best-effort;
+                // any tree() error is recorded but does not affect
+                // the run result.
+                let tree_path = base.with_extension("fail.tree.json");
+                match self.app.tree().await {
+                    Ok(tree) => {
+                        let tree_bytes = self
+                            .scrubbed(
+                                serde_json::to_string_pretty(&smix_sdk::masked(&tree))
+                                    .unwrap_or_default(),
+                            )
+                            .into_bytes();
+                        let mut warns: Vec<String> = Vec::new();
+                        match crate::output::write_yaml_output_lenient(
+                            &tree_path,
+                            &tree_bytes,
+                            &mut warns,
+                        ) {
+                            Some(written) => {
+                                fail["treePath"] = serde_json::json!(written.display().to_string());
+                                tree_path_rec = Some(written);
+                            }
+                            None => {
+                                for w in warns {
+                                    eprintln!("WARN: {w}");
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        fail["treeError"] = serde_json::json!(e.to_string());
+                    }
+                }
+                record["outcome"] = serde_json::json!({ "failed": fail });
+                "failed".to_string()
+            }
+        };
+        let json_path = base.with_extension("json");
+        let mut warns: Vec<String> = Vec::new();
+        let json_written = crate::output::write_yaml_output_lenient(
+            &json_path,
+            self.scrubbed(serde_json::to_string_pretty(&record).unwrap_or_default())
+                .as_bytes(),
+            &mut warns,
+        );
+        if json_written.is_none() {
+            for w in warns {
+                eprintln!("WARN: {w}");
+            }
+        }
+        let final_json_path = json_written.unwrap_or(json_path);
+        Some(StepDebugRecord {
+            n: idx,
+            verb: verb_slug,
+            summary: step_summary.to_string(),
+            verdict,
+            wall_ms,
+            json_path: final_json_path,
+            png_path: png_path_rec,
+            tree_path: tree_path_rec,
+            failure_kind: failure_kind_rec,
+            failure_message: failure_message_rec,
+        })
+    }
+
+    /// Poll the smix runner for any SpringBoard / share-sheet
+    /// alert currently on screen and tap the first non-cancel button. iOS
+    /// 17+ raises an "Open in <App>?" alert after `simctl openurl` against
+    /// a registered custom scheme; without dismissing it every subsequent
+    /// step races a popup overlay the host-resolver does not see. Best-
+    /// effort: silently no-ops when no popup surfaces inside the 3s budget.
+    pub(crate) async fn dismiss_open_link_popup(&mut self) -> Result<(), ExpectationFailure> {
+        for _ in 0..6 {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let popups = self.app.system_popups().await?;
+            let Some(popup) = popups.into_iter().next() else {
+                continue;
+            };
+            let Some(button) = popup
+                .buttons
+                .iter()
+                .find(|b| b.role != "cancel" && !b.dangerous)
+                .or_else(|| popup.buttons.first())
+            else {
+                return Ok(());
+            };
+            let _ = self.app.system_popup_action(&popup.id, &button.id).await?;
+            return Ok(());
+        }
+        Ok(())
+    }
+
+    /// Recursive body runner for `repeat` / `retry`. Re-uses
+    /// the caller's `warnings` collector + does not push outer-level
+    /// `RunStepReport`. Box-pinned at call sites (async-trait Send
+    /// recursion bound).
+    pub(crate) async fn run_steps_inner(
+        &mut self,
+        steps: &[Step],
+        warnings: &mut Vec<String>,
+    ) -> Result<(), RunError> {
+        for step in steps {
+            let (result, _) = Box::pin(self.timed_step(None, step, warnings)).await;
+            // a block reports one result; a skip inside it would leave no trace
+            if let RunStepReport::Skipped { reason } = result? {
+                warnings.push(format!("inside a block: {reason}"));
+            }
+        }
+        Ok(())
+    }
+}

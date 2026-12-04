@@ -22,11 +22,11 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _step_arms  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TABLE = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "selector_support.rs")
-RUNTIME = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "runtime.rs")
-# the runtime's own submodules hold helpers its step arms call
-RUNTIME_DIR = os.path.join(ROOT, "crates", "smix-adapter-maestro", "src", "runtime")
 
 # What counts as reading each form, in the runtime. Named by the call
 # that does the reading rather than by a verb, so a rename of the verb
@@ -129,22 +129,6 @@ def block(src: str, header: str, opener: str = "{") -> str:
         j += 1
 
 
-def step_arms(runtime: str) -> dict:
-    """Every `Step::X` arm of run_step, by name, with its body."""
-    lines = runtime.split("\n")
-    start = next(i for i, l in enumerate(lines) if "async fn run_step(" in l)
-    end = next(i for i in range(start + 1, len(lines)) if lines[i] == "    }")
-    out, cur = {}, None
-    for i in range(start, end):
-        m = re.match(r"            Step::([A-Za-z]+)", lines[i])
-        if m:
-            cur = m.group(1)
-            out.setdefault(cur, [])
-        if cur:
-            out[cur].append(lines[i])
-    return {k: "\n".join(v) for k, v in out.items()}
-
-
 def fn_body(src: str, name: str) -> str:
     """The body of a method by name, or empty when it is gone."""
     m = re.search(rf"(async )?fn {re.escape(name)}\s*[(<]", src)
@@ -163,10 +147,10 @@ def fn_body(src: str, name: str) -> str:
     return ""
 
 
-def production_half(rel: str) -> str:
+def production_half(rel: str, root: str = ROOT) -> str:
     """A file's text above its `#[cfg(test)]`, or empty when it is gone."""
     try:
-        src = open(os.path.join(ROOT, rel), encoding="utf-8").read()
+        src = open(os.path.join(root, rel), encoding="utf-8").read()
     except OSError:
         return ""
     return src.split("#[cfg(test)]", 1)[0]
@@ -227,15 +211,44 @@ def _dispatched_cells(table: str) -> set:
     return cells
 
 
+def read_runtime(root: str):
+    """(arms, helper source, problems): runtime.rs and every file under runtime/, production half."""
+    arms, _, problems = _step_arms.arms(root)
+    # runtime.rs whole, as it always was read: its first `#[cfg(test)]` is
+    # a small module near the top, and cutting there loses the file
+    helpers_src = "".join(
+        "\n" + (open(os.path.join(root, rel), encoding="utf-8").read()
+                if rel.endswith(os.sep + "runtime.rs") else production_half(rel, root))
+        for rel in _step_arms.files(root)
+    )
+    for slot, names in sorted(SLOT_ARMS.items()):
+        for a in names:
+            if a not in arms:
+                problems.append(
+                    f"the join says {slot} is served by Step::{a} and the runtime has no arm "
+                    f"for it. A missing arm reads as an empty one and excuses the cell."
+                )
+    # The join names helpers and files, and a name that means nothing
+    # reads exactly like a name that is satisfied: `fn_body` returns ""
+    # for a helper that has been renamed away, and the cell then passes
+    # on whatever its sibling helper happens to contain. Both of these
+    # had gone stale within one version — `evaluate_run_flow_gate` was
+    # renamed and `scroll_until_visible_with_ocr` deleted — and this
+    # scan went on printing clean.
+    for slot, helpers in sorted(SLOT_HELPERS.items()):
+        for helper in helpers:
+            if not fn_body(helpers_src, helper):
+                problems.append(
+                    f"the join says {slot} is served by `{helper}` and neither runtime.rs "
+                    f"nor runtime/ has such a function. A helper that is gone excuses the cell "
+                    f"instead of checking it."
+                )
+    return arms, helpers_src, problems
+
+
 def main() -> int:
     table = open(TABLE, encoding="utf-8").read()
-    runtime = open(RUNTIME, encoding="utf-8").read()
-    helpers_src = runtime + "".join(
-        "\n" + production_half(os.path.relpath(os.path.join(RUNTIME_DIR, n), ROOT))
-        for n in sorted(os.listdir(RUNTIME_DIR))
-        if n.endswith(".rs")
-    )
-    problems: list[str] = []
+    arms, helpers_src, problems = read_runtime(ROOT)
 
     handed_out = set(re.findall(r"Slot::([A-Za-z]+)", block(table, "pub fn slots(")))
     listed = set(re.findall(r"Slot::([A-Za-z]+)", block(table, "pub const ALL: [Slot;", "[")))
@@ -259,21 +272,6 @@ def main() -> int:
     #
     # A cell claims a dispatch; the arm that serves its slot has to
     # contain a reader for that form.
-    # The join names helpers and files, and a name that means nothing
-    # reads exactly like a name that is satisfied: `fn_body` returns ""
-    # for a helper that has been renamed away, and the cell then passes
-    # on whatever its sibling helper happens to contain. Both of these
-    # had gone stale within one version — `evaluate_run_flow_gate` was
-    # renamed and `scroll_until_visible_with_ocr` deleted — and this
-    # scan went on printing clean.
-    for slot, helpers in sorted(SLOT_HELPERS.items()):
-        for helper in helpers:
-            if not fn_body(helpers_src, helper):
-                problems.append(
-                    f"the join says {slot} is served by `{helper}` and neither runtime.rs "
-                    f"nor runtime/ has such a function. A helper that is gone excuses the cell "
-                    f"instead of checking it."
-                )
     for slot, rels in sorted(SLOT_READS_IN.items()):
         for rel in rels:
             if not production_half(rel).strip():
@@ -282,7 +280,6 @@ def main() -> int:
                     f"all test code. An empty file agrees with every cell."
                 )
 
-    arms = step_arms(runtime)
     for (slot, form), arm_names in CELL_ARMS.items():
         if not claims_dispatch(table, slot, form):
             continue

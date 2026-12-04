@@ -11,8 +11,9 @@ saying what the tree holds.
 Read from `git ls-files`: rs, swift, kt, ts, py, sh. Left out are files
 that are wholly tests (under a `tests/` directory, `tests.rs`, `*.test.*`,
 `*.selftest.sh`) and generated files whose first line carries `CODEGEN:`.
-A Rust file's trailing `#[cfg(test)] mod tests` block is not production
-code and is not counted. Functions are measured in rs, swift, kt and ts,
+A Rust file's trailing `#[cfg(test)] mod tests` block, or its
+`#[cfg(test)] mod tests;` declaration, is not production code and is not
+counted. Functions are measured in rs, swift, kt and ts,
 from the signature line to the closing brace, after comments, strings and
 character literals are blanked so a brace inside one is not counted.
 
@@ -33,6 +34,8 @@ CEILINGS = os.path.join("scripts", "dev", "size-ceilings.tsv")
 TEST_BLOCK = re.compile(
     r"^#\[cfg\(test\)\]\n(#\[allow\([^)]*\)\][^\n]*\n)?mod tests \{\n.*?^\}\n", re.M | re.S
 )
+# a test module kept in its own file: the declaration is not production either
+TEST_DECL = re.compile(r"^#\[cfg\(test\)\]\nmod tests;\n", re.M)
 SIGNATURE = {
     ".rs": re.compile(r"\bfn\s+([A-Za-z_]\w*)"),
     ".swift": re.compile(r"\bfunc\s+([A-Za-z_]\w*)"),
@@ -52,8 +55,10 @@ def is_test(rel):
 def production(rel, text):
     if not rel.endswith(".rs"):
         return text
-    m = TEST_BLOCK.search(text)
-    return text[: m.start()] + text[m.end():] if m else text
+    for rx in (TEST_BLOCK, TEST_DECL):
+        m = rx.search(text)
+        text = text[: m.start()] + text[m.end():] if m else text
+    return text
 
 
 def _quoted(src, i, out, quote, raw_hashes=None):

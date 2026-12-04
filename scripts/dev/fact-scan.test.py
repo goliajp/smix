@@ -16,7 +16,20 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "fact-scan.py")
-RUNTIME = "crates/smix-adapter-maestro/src/runtime.rs"
+
+
+def pinned_file():
+    """The file fact-scan pins SMIX_TAP_OCR_POLL_MS's default to, read from fact-scan itself."""
+    spec = importlib.util.spec_from_file_location("fact_scan_here", GATE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    files = [p[2] for p in mod.PINS if "SMIX_TAP_OCR_POLL_MS" in p[3]]
+    if len(files) != 1:
+        raise SystemExit(f"fact-scan has {len(files)} pins on SMIX_TAP_OCR_POLL_MS, this test expects one")
+    return files[0]
+
+
+RUNTIME = pinned_file()
 DOC = "docs/ai-guide/04-actions.md"
 CLAIM = "- polled for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before failing\n"
 
