@@ -705,26 +705,54 @@ mod tests {
     /// Found in production: `smix fill` printed a staging account's
     /// password into a session transcript on 2026-08-09, defeating a
     /// caller who had deliberately kept it in a shell variable.
+    ///
+    /// The act module is read as a whole tree at run time, so a command
+    /// moved into a submodule file stays under the check; each surface must
+    /// still show a `filled` line, or the check would be reading nothing.
     #[test]
     fn no_surface_echoes_a_value_the_caller_supplied() {
-        for (name, src) in [
-            ("smix-cli/act.rs", include_str!("act.rs")),
-            (
-                "smix-mcp/main.rs",
-                include_str!("../../smix-mcp/src/main.rs"),
-            ),
-        ] {
-            for line in src.lines() {
-                let l = line.trim();
-                if !l.starts_with("//") && l.contains("filled") {
-                    assert!(
-                        !l.contains("{text}")
-                            && !l.contains("params.text\"")
-                            && !l.contains("`{text}`"),
-                        "{name} echoes the filled value: {l}"
-                    );
+        fn rs_under(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    rs_under(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
                 }
             }
+        }
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut cli = vec![crates.join("smix-cli/src/act.rs")];
+        rs_under(&crates.join("smix-cli/src/act"), &mut cli);
+        let surfaces = [
+            ("smix-cli/act", cli),
+            (
+                "smix-mcp/main.rs",
+                vec![crates.join("smix-mcp/src/main.rs")],
+            ),
+        ];
+        for (name, files) in surfaces {
+            let mut seen = 0;
+            for f in files {
+                let src =
+                    std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+                for line in src.lines() {
+                    let l = line.trim();
+                    if !l.starts_with("//") && l.contains("filled") {
+                        seen += 1;
+                        assert!(
+                            !l.contains("{text}")
+                                && !l.contains("params.text\"")
+                                && !l.contains("`{text}`"),
+                            "{name} echoes the filled value: {l}"
+                        );
+                    }
+                }
+            }
+            assert!(
+                seen > 0,
+                "{name}: no `filled` line read — the check is reading nothing"
+            );
         }
     }
 
