@@ -1,3 +1,4 @@
+mod a_failed_foreground_closes_the_session;
 mod a_repeat_without_a_count_stops;
 mod a_report_a_test_framework_can_read;
 mod a_typed_secret_stays_masked;
