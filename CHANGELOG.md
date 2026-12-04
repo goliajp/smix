@@ -222,6 +222,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   running. A device adb lists in any state is still here, and an emulator
   adb does not list is still here when its console answers with the
   recorded AVD name.
+- **`smix sim boot` no longer hands on an emulator whose kernel is about
+  to restart.** After a snapshot restore, the emulator's kernel sometimes
+  restarts a few seconds later, and `sys.boot_completed` reads 1 both
+  before and after; a `runner up` sent in between exited 255. `sim boot`
+  now returns once the emulator has reported a completed boot, from one
+  kernel boot id and with no failed reading, for ten seconds in a row.
+  Every Android boot takes about ten seconds longer.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.
