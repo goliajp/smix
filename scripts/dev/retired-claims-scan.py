@@ -59,6 +59,15 @@ RETIRED = [
             "simulator-only ui test runner",
             "against the simulator only",
             "smix never touches a phone",
+            "any physical-device code path is rejected",
+        ],
+    ),
+    Retired(
+        on="2026-10-28",
+        was="tap_at_coord is the only coordinate escape hatch",
+        phrases=[
+            "the one escape hatch is",
+            "is the only one, by design",
         ],
     ),
 ]

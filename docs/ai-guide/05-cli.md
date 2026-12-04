@@ -13,13 +13,12 @@ smix run [FLAGS] <FLOW.yaml>
 | Flag | Env | Default | Description |
 |---|---|---|---|
 | `--device <DEVICE>` | `SMIX_UDID` | (none, required) | Target simulator UDID or Android device id (e.g. `emulator-5554`) |
-| `--bundle-id <ID>` | `SMIX_BUNDLE_ID` | (unset) | Default app under test (overrideable by `appId:` in YAML) |
+| `--bundle-id <ID>` | — | (unset) | Default app under test (overrideable by `appId:` in YAML) |
 | `--runner-port <PORT>` | `SMIX_RUNNER_PORT` | the device's | Runner HTTP port. Left out, the port of the runner smix brought up on `--device` (while it is still running), else the device's registered `runnerPort`, else 22087 on iOS and 28080 on Android. The same for every verb that takes `--device` |
 | `--platform <ios\|android>` | `SMIX_PLATFORM` | inferred from `--device` | Optional. Read from the named device: its registered kind (emulator / physical-android → android, simulator / physical-ios → ios), else what the device is — an emulator adb lists, a simulator simctl lists. An explicit value wins and is **required** only when nothing knows the device — an unknown name with no platform is an error, not a silent iOS default |
 | `--apps-config <PATH>` | `SMIX_APPS_CONFIG` | (unset) | Path to `apps.yaml` for cross-platform `app:` logical key resolution |
 | `--no-launch` | — | (off) | Skip initial `foreground()` call. Use when you launched the app via other means |
-| `--trace-dir <PATH>` | — | `./.smix/trace/<runid>` | Where screenshots / video / JSON traces go |
-| `--dry-run` (alias `--check`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse, 2 on any error |
+| `--check` (alias `--dry-run`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse, 2 on any error |
 | `--settle-max-ms <MS>` | — | `3000` | Longest a tap, double tap or long press waits for its target to stop moving; a target still moving then fails the step rather than being touched where it was |
 | `--settle-frames <N>` | — | `2` | Readings in a row (one every 100 ms) that must put the target in the same place before the touch, counting the one it was found in; `1` touches it where it was first found |
 | `--give-up-when-still-ms <MS>` | — | (off) | End a wait for an element (`extendedWaitUntil`, `waitFor`) once the screen has not changed for this long and the element is still not on it, instead of running its whole timeout. A screen that does not move while the app waits on a server ends the wait too, so set it above the longest such wait |

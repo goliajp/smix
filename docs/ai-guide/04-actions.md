@@ -794,7 +794,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 
 ## Output destinations
 
-By default, screenshots/videos save to `./.smix/trace/<run-id>/`. Override via `--trace-dir` flag on `smix run`.
+`smix run --debug-output <DIR>` writes each step's JSON, a screenshot and tree when a step fails, and `run-summary.json` into `<DIR>`; without it a run writes no step files. See `05-cli.md`.
 
 ## See also
 

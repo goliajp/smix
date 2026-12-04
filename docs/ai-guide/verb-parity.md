@@ -190,8 +190,7 @@ other in silence.
 
 ## Not supported
 
-- `fillAtCoord` — no coordinate escape hatch for typing; `tapAtCoord` is the
-  only one, by design
-- Real devices — the simulator and the emulator only
+- `fillAtCoord` — typing is never aimed by coordinates; a flow gives
+  coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read
   on its own terms

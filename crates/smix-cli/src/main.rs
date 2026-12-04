@@ -126,10 +126,10 @@ use std::process::ExitCode;
 #[derive(Parser, Debug)]
 #[command(
     name = "smix",
-    about = "AI-native iOS Simulator + Android emulator automation",
+    about = "AI-native automation for iOS / Android simulators, emulators and registered devices",
     version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("SMIX_COMMIT"), ")"),
     long_about = "\
-smix — AI-native automation for iOS Simulator + Android emulator.
+smix — AI-native automation for iOS / Android simulators, emulators and registered devices.
 
 What smix is:
   · A single tool that owns the full sim/emulator lifecycle (boot →
@@ -161,7 +161,7 @@ Quick start:
   smix capsule up <DEVICE>               # start runner (XCUITest on iOS,
                                          # Kotlin instrumentation on Android)
   smix run flow.yaml --device <DEVICE>   # execute a flow
-  smix find --selector-id <a11y-id>      # ad-hoc probe (one-shot)
+  smix find --device <DEVICE> id:<a11y-id>  # ad-hoc probe (one-shot)
   smix tree --json                       # inspect current a11y tree
   smix capsule down <DEVICE>             # teardown
 
@@ -178,7 +178,6 @@ Subcommand categories:
     tree, describe, system-popups
 
 Documentation:
-  - Master AI guide:    docs/AI_GUIDE.md
   - Quickstart:         docs/ai-guide/01-quickstart.md
   - CLI reference:      docs/ai-guide/05-cli.md
   - Cookbook:           docs/ai-guide/08-cookbook.md
@@ -304,7 +303,7 @@ enum Cmd {
         #[command(subcommand)]
         action: SimAction,
     },
-    /// Manage the XCUITest runner session (host-side xcodebuild handle).
+    /// Manage the runner session (XCUITest on iOS, instrumentation on Android).
     Runner {
         #[command(subcommand)]
         action: RunnerAction,
@@ -703,8 +702,7 @@ Run a flow file end-to-end on the connected sim/emulator.
 
 A smix flow is a yaml document with two parts: a header (app id / logical \
 key) and an ordered list of steps. smix accepts the maestro yaml format \
-(40 verbs: assertVisible, tapOn, inputText, scroll, runFlow, ...) plus \
-smix-native extensions (ocrText / anchorRelative / fallback selectors, \
+plus smix-native extensions (ocrText / anchorRelative / fallback selectors, \
 cross-platform `app:` resolver via smix-apps.yaml).
 
 Prerequisites:
@@ -731,7 +729,7 @@ Exit codes:
   5  runFlow cycle / file IO
   6  runner unreachable (capsule not up / wrong port)
 
-Documentation: docs/AI_GUIDE.md
+Documentation: docs/ai-guide/05-cli.md
 ")]
     Run {
         /// Path(s) to flow yaml file(s). One or more files can be
@@ -1543,7 +1541,7 @@ enum RunnerAction {
 
 #[derive(Subcommand, Debug)]
 enum SimAction {
-    /// List available simulators (Rust port: `xcrun simctl list devices -j`).
+    /// List the simulators simctl knows and the Android devices adb lists.
     List {
         /// Output as JSON instead of human-readable table.
         #[arg(long)]
@@ -1623,7 +1621,7 @@ enum SimAction {
         #[arg(long)]
         avd: Option<String>,
     },
-    /// Boot a simulator.
+    /// Boot a simulator or Android emulator.
     Boot {
         /// Which device to boot, by UDID or registry alias.
         device: String,
@@ -1647,7 +1645,7 @@ enum SimAction {
         #[arg(long)]
         unlock_pin: Option<String>,
     },
-    /// Shutdown a simulator.
+    /// Shut down a simulator or Android emulator.
     Shutdown {
         /// Which device to shut down, by UDID or registry alias.
         device: String,
@@ -1857,7 +1855,7 @@ enum SimAction {
         #[arg(long)]
         json: bool,
     },
-    /// Open a URL on the simulator.
+    /// Open a URL on a simulator, emulator or registered device.
     Openurl {
         /// Which device, by UDID or registry alias.
         device: String,

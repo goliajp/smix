@@ -10,6 +10,7 @@ mod device_migration;
 mod documented_flags_exist;
 mod federation_run;
 mod fixture_surface;
+mod help_says_what_exists;
 mod init_leaves_a_usable_workspace;
 mod lease_status_answers_in_json;
 mod list_sessions_no_nested_runtime;

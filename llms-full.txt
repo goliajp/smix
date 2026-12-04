@@ -173,7 +173,7 @@ what a phone cannot do.
 
 # 02 — YAML reference
 
-> Every YAML verb smix supports, with a copy-pasteable example. smix accepts maestro-compatible YAML; if a flow works under `maestro test`, it should also work under `smix run` modulo platform-specific extensions.
+> Every YAML verb smix supports, with a copy-pasteable example. smix reads maestro's YAML format. Most maestro flows run unchanged; a step smix does not support (`evalScript`, `runScript` with a script that runs) fails saying so, and `smix migrate` lists what to change.
 
 ## File layout
 
@@ -1117,10 +1117,9 @@ the device in front of you is a no-op there, not an error.
 # The gate selector supports the full selector table, including
 # `fallback:` chains with `ocrText` (OCR fires for the check).
 
-# Run inline JS (evaluated in the maestro JS context)
-- evalScript: |
-    output.userId = output.someResponse.id
-- runScript: "../scripts/setup.js"
+# smix has no JS runtime: `evalScript` and `runScript` parse, and a step
+# that reaches one fails saying so. Boolean checks go in `assertTrue`;
+# values between steps come from `extractWithAI` or `runFlow: {as: name}`.
 
 # `runScript` also takes maestro's mapping form, `when:` included — so a
 # script meant for one platform is skipped on the other rather than
@@ -1243,7 +1242,7 @@ Wherever a step takes a selector (tapOn, assertVisible, etc.), the selector may 
   `tapOn: { id: "tab-home" }`
   `tapOn: { text: "Sub.*", nth: 1 }`
   `tapOn: { ocrText: "Done" }` (Vision/ML Kit)
-  `tapOn: { anchor: "Header", below: "Title" }` (spatial)
+  `tapOn: { text: "Edit", below: { text: "Settings" } }` (spatial)
   `tapOn: { point: "50%,50%" }` (coords)
   `tapOn: { fallback: [ {id: "foo"}, {text: "Foo"} ] }` (first hit wins)
 
@@ -1288,7 +1287,7 @@ Auto-lifts every bare-string selector `visible: 'X'` to `fallback: [text: 'X', o
 
 ## Output variables (between steps)
 
-- `evalScript` and `runScript` write to `output.*` namespace.
+- `extractWithAI` and `runFlow: {as: name}` write to the `output.*` namespace (smix has no JS runtime, so `evalScript` / `runScript` write nothing).
 - Subsequent steps read via `${output.foo}` interpolation.
 - Useful for chaining assertions on dynamic content (id from API, name from form input, etc).
 
@@ -2618,7 +2617,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 
 ## Output destinations
 
-By default, screenshots/videos save to `./.smix/trace/<run-id>/`. Override via `--trace-dir` flag on `smix run`.
+`smix run --debug-output <DIR>` writes each step's JSON, a screenshot and tree when a step fails, and `run-summary.json` into `<DIR>`; without it a run writes no step files. See `05-cli.md`.
 
 ## See also
 
@@ -2644,13 +2643,12 @@ smix run [FLAGS] <FLOW.yaml>
 | Flag | Env | Default | Description |
 |---|---|---|---|
 | `--device <DEVICE>` | `SMIX_UDID` | (none, required) | Target simulator UDID or Android device id (e.g. `emulator-5554`) |
-| `--bundle-id <ID>` | `SMIX_BUNDLE_ID` | (unset) | Default app under test (overrideable by `appId:` in YAML) |
+| `--bundle-id <ID>` | — | (unset) | Default app under test (overrideable by `appId:` in YAML) |
 | `--runner-port <PORT>` | `SMIX_RUNNER_PORT` | the device's | Runner HTTP port. Left out, the port of the runner smix brought up on `--device` (while it is still running), else the device's registered `runnerPort`, else 22087 on iOS and 28080 on Android. The same for every verb that takes `--device` |
 | `--platform <ios\|android>` | `SMIX_PLATFORM` | inferred from `--device` | Optional. Read from the named device: its registered kind (emulator / physical-android → android, simulator / physical-ios → ios), else what the device is — an emulator adb lists, a simulator simctl lists. An explicit value wins and is **required** only when nothing knows the device — an unknown name with no platform is an error, not a silent iOS default |
 | `--apps-config <PATH>` | `SMIX_APPS_CONFIG` | (unset) | Path to `apps.yaml` for cross-platform `app:` logical key resolution |
 | `--no-launch` | — | (off) | Skip initial `foreground()` call. Use when you launched the app via other means |
-| `--trace-dir <PATH>` | — | `./.smix/trace/<runid>` | Where screenshots / video / JSON traces go |
-| `--dry-run` (alias `--check`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse, 2 on any error |
+| `--check` (alias `--dry-run`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse, 2 on any error |
 | `--settle-max-ms <MS>` | — | `3000` | Longest a tap, double tap or long press waits for its target to stop moving; a target still moving then fails the step rather than being touched where it was |
 | `--settle-frames <N>` | — | `2` | Readings in a row (one every 100 ms) that must put the target in the same place before the touch, counting the one it was found in; `1` touches it where it was first found |
 | `--give-up-when-still-ms <MS>` | — | (off) | End a wait for an element (`extendedWaitUntil`, `waitFor`) once the screen has not changed for this long and the element is still not on it, instead of running its whole timeout. A screen that does not move while the app waits on a server ends the wait too, so set it above the longest such wait |
@@ -6487,6 +6485,7 @@ what it did before 4.3.
 **Lifecycle** — `smix_launch_app` · `smix_stop_app`
 **Assert** — `smix_assert_visible` · `smix_assert_not_visible`
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
+**Device** — `smix_devices` · `smix_use` · `smix_release`
 
 `smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
 decide what to do next, `assert` when absence is a problem.
@@ -6520,8 +6519,9 @@ session.
 ## Directions
 
 `up` / `down` / `left` / `right` name **what you want to see**, not which way
-the finger moves. `down` reveals what is below. Both platforms follow the same
-convention, so the same call behaves the same on iOS and Android.
+the finger moves. `down` reveals what is below. The MCP server drives iOS
+simulators only for now; the CLI and flows use the same convention on iOS and
+Android.
 
 ## What is deliberately absent
 
@@ -7415,9 +7415,8 @@ other in silence.
 
 ## Not supported
 
-- `fillAtCoord` — no coordinate escape hatch for typing; `tapAtCoord` is the
-  only one, by design
-- Real devices — the simulator and the emulator only
+- `fillAtCoord` — typing is never aimed by coordinates; a flow gives
+  coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read
   on its own terms
 

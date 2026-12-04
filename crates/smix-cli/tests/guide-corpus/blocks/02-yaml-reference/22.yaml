@@ -109,10 +109,9 @@
 # The gate selector supports the full selector table, including
 # `fallback:` chains with `ocrText` (OCR fires for the check).
 
-# Run inline JS (evaluated in the maestro JS context)
-- evalScript: |
-    output.userId = output.someResponse.id
-- runScript: "../scripts/setup.js"
+# smix has no JS runtime: `evalScript` and `runScript` parse, and a step
+# that reaches one fails saying so. Boolean checks go in `assertTrue`;
+# values between steps come from `extractWithAI` or `runFlow: {as: name}`.
 
 # `runScript` also takes maestro's mapping form, `when:` included — so a
 # script meant for one platform is skipped on the other rather than
