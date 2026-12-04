@@ -103,14 +103,15 @@ THERE="$(python3 -c '
 import json, sys
 def walk(n):
     if isinstance(n, dict):
-        if n.get("identifier") and n.get("visible", True):
+        # the app itself carries its bundle id, and a selector never names the app
+        if n.get("identifier") not in (None, "", sys.argv[2]) and n.get("visible", True):
             yield n["identifier"]
         for v in n.values():
             yield from walk(v)
     elif isinstance(n, list):
         for v in n:
             yield from walk(v)
-print(next(walk(json.load(open(sys.argv[1]))), ""))' "$WORK/tree.json")" \
+print(next(walk(json.load(open(sys.argv[1]))), ""))' "$WORK/tree.json" "$APP")" \
   || cannot_judge "smix tree --json did not answer JSON: $(head -c 300 "$WORK/tree.json")"
 [ -n "$THERE" ] || cannot_judge "Settings shows no element with an id"
 log "waiting on $THERE in the second flow"
@@ -135,12 +136,12 @@ $(cat "$WORK/gone.err")"
 warned="$(grep -n "^WARN: .*$GONE.*waited for nothing" "$WORK/gone.err" | head -1 | cut -d: -f1)"
 [ -n "$warned" ] || fail "flow 1's stderr has no WARN line naming $GONE and \"waited for nothing\":
 $(cat "$WORK/gone.err")"
-failed="$(grep -n '^STEP 2: .*FAILED' "$WORK/gone.err" | head -1 | cut -d: -f1)"
-[ -n "$failed" ] || fail "flow 1's stderr has no \`STEP 2: … FAILED\` line:
+failed="$(grep -n '^STEP 3: .*FAILED' "$WORK/gone.err" | head -1 | cut -d: -f1)"
+[ -n "$failed" ] || fail "flow 1's stderr has no \`STEP 3: … FAILED\` line:
 $(cat "$WORK/gone.err")"
-[ "$warned" -lt "$failed" ] || fail "the warning (line $warned) came after STEP 2 failed (line $failed):
+[ "$warned" -lt "$failed" ] || fail "the warning (line $warned) came after STEP 3 failed (line $failed):
 $(cat "$WORK/gone.err")"
-log "flow 1: exit $rc, the warning on line $warned, STEP 2 failed on line $failed"
+log "flow 1: exit $rc, the warning on line $warned, STEP 3 failed on line $failed"
 
 step "flow 2: a wait for $THERE, which stays"
 cat >"$WORK/there.yaml" <<EOF
