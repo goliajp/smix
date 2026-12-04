@@ -1,9 +1,11 @@
-//! `smix sim create --android`: make a new AVD from a system image that is
-//! already installed, with the SDK's own avdmanager.
+//! `smix sim create`: make a new simulator (`--ios`, with simctl) or AVD
+//! (`--android`, from a system image that is already installed, with the
+//! SDK's own avdmanager).
 //!
-//! Creating is all it does. The AVD is not registered and not started:
-//! `smix sim register … --avd <name>` and `smix sim boot` do that, under
-//! the same rules as any other emulator.
+//! Creating is all it does. The device is not registered and not started:
+//! `smix sim register` and `smix sim boot` do that, under the same rules
+//! as any other device. It is recorded as one smix made, so `smix sim
+//! delete` may remove it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -13,19 +15,27 @@ use crate::CliError;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
+#[command(group(clap::ArgGroup::new("platform").required(true).args(["ios", "android"])))]
 pub struct CreateArgs {
-    /// Make an Android emulator (AVD), the only kind this verb makes.
-    #[arg(long, required = true)]
-    pub android: bool,
-    /// The system image, as sdkmanager names it, e.g.
-    /// `system-images;android-37.0;default;arm64-v8a`. It must be installed.
+    /// Make an iOS simulator.
     #[arg(long)]
-    pub image: String,
-    /// The hardware profile, as `avdmanager list device -c` names it, e.g.
-    /// `pixel_8`.
+    pub ios: bool,
+    /// Make an Android emulator (AVD).
+    #[arg(long)]
+    pub android: bool,
+    /// Android: the system image, as sdkmanager names it, e.g.
+    /// `system-images;android-37.0;default;arm64-v8a`. It must be installed.
+    #[arg(long, conflicts_with = "ios")]
+    pub image: Option<String>,
+    /// iOS: the device type, e.g. `iPhone 16`. Android: the hardware
+    /// profile, as `avdmanager list device -c` names it, e.g. `pixel_8`.
     #[arg(long = "device")]
     pub profile: String,
-    /// The new AVD's name.
+    /// iOS: the runtime identifier; the newest available iOS runtime when
+    /// left out.
+    #[arg(long, conflicts_with = "android")]
+    pub runtime: Option<String>,
+    /// The new device's name.
     #[arg(long)]
     pub name: String,
 }
@@ -88,10 +98,24 @@ pub(crate) fn avdmanager_in(sdk: &Path) -> Option<PathBuf> {
     versions.iter().rev().find_map(|d| at(d))
 }
 
-pub async fn run(args: CreateArgs) -> Result<(), CliError> {
+pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result<(), CliError> {
+    if args.ios {
+        return crate::sim_create_ios::run(
+            simctl,
+            &args.profile,
+            args.runtime.as_deref(),
+            &args.name,
+        )
+        .await;
+    }
     let fail = |s: String| CliError::Other(s);
+    let package = args.image.ok_or_else(|| {
+        fail("--android needs --image, the system image to make the AVD from".into())
+    })?;
     check_name(&args.name).map_err(fail)?;
-    let image = image_dir(&args.image).map_err(fail)?;
+    let machine = smix_lease::store::machine_root()
+        .ok_or_else(|| fail("no machine directory: set HOME or SMIX_MACHINE_DIR".into()))?;
+    let image = image_dir(&package).map_err(fail)?;
     let sdk = smix_adb::sdk_root().ok_or_else(|| {
         fail("no Android SDK found: set ANDROID_HOME, or install it at its default location".into())
     })?;
@@ -111,11 +135,11 @@ pub async fn run(args: CreateArgs) -> Result<(), CliError> {
             "the image {} is not installed in {} (looked for {}), the SDK whose \
              emulator smix starts. Install it there with \
              sdkmanager --sdk_root=\"{}\" \"{}\" and run this again.",
-            args.image,
+            package,
             sdk.display(),
             image.display(),
             sdk.display(),
-            args.image
+            package
         )));
     }
     let avdmanager = avdmanager_in(&sdk).ok_or_else(|| {
@@ -131,7 +155,7 @@ pub async fn run(args: CreateArgs) -> Result<(), CliError> {
         "-n",
         &args.name,
         "-k",
-        &args.image,
+        &package,
         "-d",
         &args.profile,
     ]
@@ -151,11 +175,18 @@ pub async fn run(args: CreateArgs) -> Result<(), CliError> {
             said.trim_end()
         )));
     }
+    smix_lease::owners::created::record_created(&machine, &args.name, "android").map_err(|e| {
+        fail(format!(
+            "created AVD {}, but could not record that smix made it ({e}), so smix sim \
+             delete will refuse it",
+            args.name
+        ))
+    })?;
     println!(
         "created: AVD {} ({}, {}) in {}\nregister it, then boot it: \
          smix sim register <alias> --udid emulator-<port> --kind emulator --avd {}",
         args.name,
-        args.image,
+        package,
         args.profile,
         home.display(),
         args.name
@@ -208,6 +239,47 @@ fn avdmanager_create(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Parser;
+
+    #[derive(clap::Parser)]
+    struct Cmd {
+        #[command(flatten)]
+        args: CreateArgs,
+    }
+
+    fn parse(argv: &[&str]) -> Result<CreateArgs, clap::error::ErrorKind> {
+        Cmd::try_parse_from(std::iter::once("create").chain(argv.iter().copied()))
+            .map(|c| c.args)
+            .map_err(|e| e.kind())
+    }
+
+    #[test]
+    fn exactly_one_platform_is_named() {
+        use clap::error::ErrorKind;
+        let both = parse(&["--ios", "--android", "--device", "d", "--name", "n"]);
+        assert_eq!(both.err(), Some(ErrorKind::ArgumentConflict));
+        let neither = parse(&["--device", "d", "--name", "n"]);
+        assert_eq!(neither.err(), Some(ErrorKind::MissingRequiredArgument));
+        let ios = parse(&["--ios", "--device", "iPhone 16", "--name", "n"]).expect("--ios parses");
+        assert!(ios.ios && !ios.android && ios.runtime.is_none());
+    }
+
+    #[test]
+    fn an_image_is_android_and_a_runtime_is_ios() {
+        use clap::error::ErrorKind;
+        let image = parse(&["--ios", "--image", "x", "--device", "d", "--name", "n"]);
+        assert_eq!(image.err(), Some(ErrorKind::ArgumentConflict));
+        let runtime = parse(&[
+            "--android",
+            "--runtime",
+            "r",
+            "--device",
+            "d",
+            "--name",
+            "n",
+        ]);
+        assert_eq!(runtime.err(), Some(ErrorKind::ArgumentConflict));
+    }
 
     #[test]
     fn an_image_package_names_its_directory_under_the_sdk() {

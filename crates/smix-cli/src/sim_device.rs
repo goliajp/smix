@@ -16,6 +16,7 @@ pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
         SimAction::Resolve { device, .. }
         | SimAction::Boot { device, .. }
         | SimAction::Shutdown { device }
+        | SimAction::Delete { device }
         | SimAction::Erase { device }
         | SimAction::Repair { device }
         | SimAction::Screenshot { device, .. }

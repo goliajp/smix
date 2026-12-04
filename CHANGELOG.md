@@ -267,6 +267,30 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **The YAML reference no longer offers `evalScript` as runnable** or shows
   `tapOn: { anchor: …, below: … }`, a key the parser rejects.
 
+### Added
+
+- **`smix sim create --ios`** makes a simulator through simctl
+  (`--device` is the device type, `--runtime` defaults to the newest
+  available iOS runtime) and prints its UDID. `--ios` and `--android` are
+  one of two; `--image` is Android's and `--runtime` is iOS's.
+- **`smix sim delete <device>`** removes a simulator or AVD that `smix sim
+  create` made, refusing one that is running, held, or that smix did not
+  create, and one whose state cannot be read. It is a destructive verb and
+  goes through the same governance as `erase`. smix-lease has
+  `owners::created::{record_created, created, created_by_smix, forget_created}` for
+  the record it reads, and `holder::keeper::{record_keeper, stop_keeper,
+  KeeperStop}` for the watch below.
+
+### Fixed
+
+- `smix sim list` no longer creates the machine's device registry when
+  there is none (`smix_store::Store::open_existing` opens a store only if
+  it is there).
+- A device smix shuts down no longer keeps a watch (started under
+  `SMIX_DEVICE_HOLD`) running for up to 30 seconds afterwards: the watch
+  runs in a process group of its own, recorded under the machine
+  directory, and `sim shutdown`, `smix down` and `capsule down` end it.
+
 ## [26.16.0] — 2026-11-29
 
 26.15.0 was a version number on develop only (3d1254233); its changes are listed here.

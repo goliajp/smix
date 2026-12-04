@@ -2903,6 +2903,8 @@ smix sim list                  # simulators and Android devices (JSON: --json); 
 smix sim resolve <ALIAS>       # alias → UDID
 smix sim boot <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it
 smix sim create --android --image "system-images;android-37.0;default;arm64-v8a" --device pixel_8 --name <AVD>   # make a new AVD from an image installed in the SDK whose emulator smix starts (ANDROID_HOME); --device is a profile from `avdmanager list device -c`; refuses a name that exists; creates only — register and boot it as below
+smix sim create --ios --device "iPhone 16" --name <NAME>   # make a new simulator with simctl, on the newest available iOS runtime (`--runtime <identifier>` to choose); creates only, prints the new UDID last; it is recorded as one smix made
+smix sim delete <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
 smix sim register <ALIAS> --udid emulator-<port> --kind emulator --avd <AVD>   # an Android emulator, registered while it is off; `sim boot` starts that AVD on that port (a running one is registered without --avd, its AVD read off it)
 smix sim boot <ALIAS>          # an Android emulator runs with no window on the desktop unless asked; `--no-window` is still accepted and changes nothing
 smix sim boot <ALIAS> --window # an Android emulator with its window on the desktop; refused on an emulator already running and on a phone

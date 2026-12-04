@@ -24,8 +24,11 @@
 # could be read afterwards. `smix lease claim <serial>` is that decision
 # with somewhere to live. This script did not change to gain it.
 #
-# Usage:  SERIAL="$(bash scripts/dev/pick-dev-emulator.sh)" || exit 1
-# Exit:   0 with the serial on stdout; 1 with a reason on stderr.
+# Usage:  SERIAL="$(bash scripts/dev/pick-dev-emulator.sh)" || exit $?
+# Exit:   0 with the serial on stdout; 2 when no emulator here may be
+#         driven (none running, or only others'); 1 when this cannot be
+#         judged (no smix, no adb) or more than one is eligible. A reason
+#         is always on stderr.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -58,7 +61,7 @@ RUNNING="$(adb devices 2>/dev/null | awk '/^emulator-[0-9]+[[:space:]]+device$/ 
 if [ -z "$RUNNING" ]; then
     echo "pick-dev-emulator: adb lists no running emulator — boot one with \
 \`smix sim boot <alias>\`, or pass the serial explicitly" >&2
-    exit 1
+    exit 2
 fi
 
 # Of those, the ones a ledger says smix booted. `lease owner` exits 0
@@ -104,7 +107,7 @@ holds (\`smix lease owner <serial>\` says which):" >&2
         [ -n "$UNCLAIMED" ] || {
             echo "pick-dev-emulator: no emulator of this machine's own is \
 running — boot one with \`smix sim boot <alias>\`" >&2
-            exit 1
+            exit 2
         }
         echo "pick-dev-emulator: emulators are running and none has a ledger \
 saying smix booted it:" >&2
@@ -114,7 +117,7 @@ drive. Either boot one through smix — \`smix sim boot <alias>\` — or, if one
 of the above is this machine's and nobody is using it, say so once and it \
 stays said: \`smix lease claim <serial>\`. That grants driving and not \
 shutting down, and the ledger ends it when the device goes off." >&2
-        exit 1
+        exit 2
         ;;
     *)
         echo "pick-dev-emulator: $COUNT emulators are smix-booted and this script \

@@ -24,4 +24,4 @@ SMIX_RUN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/smix-run"
 SMIX_E2E_PID=$$
 SMIX_E2E_ABORT="${TMPDIR:-/tmp}/smix-e2e-abort.$$"
 export SMIX_RUN SMIX_RUN_BIN SMIX_E2E_PID SMIX_E2E_ABORT
-trap 'cat "$SMIX_E2E_ABORT" >&2 2>/dev/null; rm -f "$SMIX_E2E_ABORT"; exit 1' USR1
+trap 'cat "$SMIX_E2E_ABORT" >&2 2>/dev/null || printf "smix-run signalled and left no reason at %s\n" "$SMIX_E2E_ABORT" >&2; rm -f "$SMIX_E2E_ABORT"; exit 1' USR1

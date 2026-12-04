@@ -2,11 +2,24 @@
 
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
-use crate::{CliError, android_devices, may_ask_release};
+use crate::{CliError, android_devices, load_registry, may_ask_release};
 
 mod form_factor;
 
-pub(crate) async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
+/// List every device smix can drive — simulators and Android both.
+///
+/// This listed simulators only, which read as "smix has no Android
+/// devices" to anyone who ran it with an emulator attached, right after
+/// `sim register --kind emulator` had accepted that same emulator. A
+/// catalogue command that omits half the catalogue is worse than one
+/// that does not exist: it answers the question wrongly instead of
+/// sending you to ask elsewhere.
+///
+/// The JSON stays an array and every element gains a `platform` field.
+/// Android entries are not dressed in simctl's clothes — there is no
+/// runtime identifier on an emulator, and inventing one would make the
+/// listing agree with a schema by lying about the device.
+async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
     let devices: &[SimctlDevice] = match crate::host_view::simulators().await {
         Ok(d) => d,
         // A host with no Xcode has no simulators to list, and its Android
@@ -107,6 +120,79 @@ pub(crate) async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
 /// Whether `simctl` could not be run because `xcrun` is not installed.
 fn no_xcrun(e: &DeviceControlError) -> bool {
     matches!(e, DeviceControlError::Spawn(io) if io.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// `smix sim list`: what the platform reports, or with `--registered`
+/// what smix has recorded.
+pub(crate) async fn run(json: bool, registered: bool) -> Result<(), CliError> {
+    if registered {
+        cmd_sim_list_registered(json)
+    } else {
+        cmd_sim_list(json).await
+    }
+}
+
+/// The devices smix has records for, and where each record lives.
+fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
+    let view = load_registry();
+    let machine = smix_simctl::registry::SimRegistry::machine_dir();
+    if json {
+        let rows: Vec<serde_json::Value> = view
+            .registry
+            .all()
+            .map(|(alias, sim)| {
+                serde_json::json!({
+                    "alias": alias,
+                    "udid": sim.udid,
+                    "name": sim.device_name,
+                    "kind": sim.kind,
+                    "runtime": sim.runtime,
+                    "destructiveOptIn": sim.destructive_opt_in,
+                    // Where the record is, not just what it says. The
+                    // question this command exists to answer is whether
+                    // two checkouts see the same devices, and a row
+                    // that does not say where it came from cannot
+                    // answer it.
+                    "scope": match view.unmigrated.get(alias) {
+                        Some(p) => serde_json::json!({"checkout": p.display().to_string()}),
+                        None => serde_json::json!({"machine": machine.as_ref().map(|m| m.display().to_string())}),
+                    },
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows)
+                .map_err(|e| CliError::Other(format!("serialize: {e}")))?
+        );
+        return Ok(());
+    }
+    if view.registry.sims().is_empty() {
+        println!("no devices recorded — `smix sim register <alias> --udid <udid>`");
+        return Ok(());
+    }
+    println!("{:<20} {:<40} {:<10} SCOPE", "ALIAS", "UDID", "KIND");
+    for (alias, sim) in view.registry.all() {
+        let scope = match view.unmigrated.get(alias) {
+            Some(p) => p.display().to_string(),
+            None => "machine".to_string(),
+        };
+        println!(
+            "{:<20} {:<40} {:<10} {scope}",
+            alias,
+            sim.udid,
+            format!("{:?}", sim.kind).to_lowercase()
+        );
+    }
+    if !view.unmigrated.is_empty() {
+        println!();
+        println!(
+            "{} record(s) live in a checkout and are invisible from anywhere \
+             else — `smix sim migrate` folds them in",
+            view.unmigrated.len()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

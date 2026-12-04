@@ -100,7 +100,15 @@ def judge(path, text):
             f"The one path it was added for ends in `command not found`, and that "
             f"path is the one nothing exercises."
         )
-
+    # The emulator picker exits 2 when there is nothing this run may
+    # drive; `|| exit 1` reports that as a failure.
+    for n, ln in enumerate(lines, 1):
+        if "pick-dev-emulator.sh" in ln and re.search(r"\|\|\s*exit 1\b", ln):
+            problems.append(
+                f"{os.path.relpath(path, ROOT)}:{n}: `|| exit 1` after pick-dev-emulator.sh "
+                f"turns its exit 2 (no emulator to drive) into a failure. Pass it on: "
+                f"`|| exit $?`."
+            )
     return problems
 
 

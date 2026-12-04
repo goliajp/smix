@@ -105,6 +105,8 @@ mod run_device;
 mod runner_down;
 mod runner_list;
 mod sim_create;
+mod sim_create_ios;
+mod sim_delete;
 mod sim_launch;
 mod sim_list;
 mod sim_log;
@@ -1872,8 +1874,13 @@ enum SimAction {
     Settings(settings_cmd::SettingsArgs),
     /// Switch an emulator between three-button and gesture navigation, or print which is in use.
     Navigation(navigation_cmd::NavigationArgs),
-    /// Make a new Android AVD from an installed system image (`--android`).
+    /// Make a new iOS simulator (`--ios`) or Android AVD from an installed system image (`--android`).
     Create(sim_create::CreateArgs),
+    /// Delete a simulator or AVD that `smix sim create` made; refused while it is running or held.
+    Delete {
+        /// The simulator's UDID, the AVD's name, or a registry alias for either.
+        device: String,
+    },
     /// Print an emulator's log (logcat), narrowed by app, time, text and priority, once or followed for a set time.
     Log(sim_log::LogArgs),
     /// Put two apps side by side on an emulator at a chosen share of the screen, or end the split (`--exit`).
@@ -2255,7 +2262,9 @@ fn sim_verb_supports(action: &SimAction) -> Option<Vec<smix_simctl::registry::De
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
 
-            SimAction::Boot { .. } | SimAction::Shutdown { .. } => POWERABLE,
+            SimAction::Boot { .. } | SimAction::Shutdown { .. } | SimAction::Delete { .. } => {
+                POWERABLE
+            }
             // both runners turn the display; both kinds have a night mode
             SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
             // a phone's accessibility and language are its owner's
@@ -2343,6 +2352,7 @@ fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::AllowDestructive { .. }
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
+        | SimAction::Delete { .. }
         | SimAction::Erase { .. }
         | SimAction::Repair { .. }
         | SimAction::Appearance(_)
@@ -2674,13 +2684,7 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 guard_sim_verb(&action, device)?;
             }
             match action {
-                SimAction::List { json, registered } => {
-                    if registered {
-                        cmd_sim_list_registered(json)?;
-                    } else {
-                        sim_list::cmd_sim_list(json).await?;
-                    }
-                }
+                SimAction::List { json, registered } => sim_list::run(json, registered).await?,
                 SimAction::Migrate { from, dry_run } => sim_migrate::migrate(from, dry_run)?,
                 SimAction::Unregister { alias } => {
                     let path = registry_path()?;
@@ -3248,7 +3252,8 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
                 SimAction::Accessibility(args) => accessibility_cmd::run(&simctl, args).await?,
                 SimAction::Settings(args) => settings_cmd::run(&simctl, args).await?,
                 SimAction::Navigation(args) => navigation_cmd::run(args).await?,
-                SimAction::Create(args) => sim_create::run(args).await?,
+                SimAction::Create(args) => sim_create::run(&simctl, args).await?,
+                SimAction::Delete { device } => sim_delete::run(&simctl, &device).await?,
                 SimAction::Log(args) => sim_log::run(args).await?,
                 SimAction::Split(args) => sim_split::run(args).await?,
                 SimAction::AllowDestructive { device } => {
@@ -4637,6 +4642,8 @@ fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Uninstall { .. }
         | SimAction::ClearData(_)
         | SimAction::KeychainReset { .. }
+        // removes the whole device
+        | SimAction::Delete { .. }
         | SimAction::Exec { .. } => true,
 
         SimAction::List { .. }
@@ -5677,82 +5684,6 @@ fn android_devices() -> Vec<AndroidDevice> {
         .collect()
 }
 
-/// List every device smix can drive — simulators and Android both.
-///
-/// This listed simulators only, which read as "smix has no Android
-/// devices" to anyone who ran it with an emulator attached, right after
-/// `sim register --kind emulator` had accepted that same emulator. A
-/// catalogue command that omits half the catalogue is worse than one
-/// that does not exist: it answers the question wrongly instead of
-/// sending you to ask elsewhere.
-///
-/// The JSON stays an array and every element gains a `platform` field.
-/// Android entries are not dressed in simctl's clothes — there is no
-/// runtime identifier on an emulator, and inventing one would make the
-/// listing agree with a schema by lying about the device.
-/// The devices smix has records for, and where each record lives.
-fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
-    let view = load_registry();
-    let machine = SimRegistry::machine_dir();
-    if json {
-        let rows: Vec<serde_json::Value> = view
-            .registry
-            .all()
-            .map(|(alias, sim)| {
-                serde_json::json!({
-                    "alias": alias,
-                    "udid": sim.udid,
-                    "name": sim.device_name,
-                    "kind": sim.kind,
-                    "runtime": sim.runtime,
-                    "destructiveOptIn": sim.destructive_opt_in,
-                    // Where the record is, not just what it says. The
-                    // question this command exists to answer is whether
-                    // two checkouts see the same devices, and a row
-                    // that does not say where it came from cannot
-                    // answer it.
-                    "scope": match view.unmigrated.get(alias) {
-                        Some(p) => serde_json::json!({"checkout": p.display().to_string()}),
-                        None => serde_json::json!({"machine": machine.as_ref().map(|m| m.display().to_string())}),
-                    },
-                })
-            })
-            .collect();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&rows)
-                .map_err(|e| CliError::Other(format!("serialize: {e}")))?
-        );
-        return Ok(());
-    }
-    if view.registry.sims().is_empty() {
-        println!("no devices recorded — `smix sim register <alias> --udid <udid>`");
-        return Ok(());
-    }
-    println!("{:<20} {:<40} {:<10} SCOPE", "ALIAS", "UDID", "KIND");
-    for (alias, sim) in view.registry.all() {
-        let scope = match view.unmigrated.get(alias) {
-            Some(p) => p.display().to_string(),
-            None => "machine".to_string(),
-        };
-        println!(
-            "{:<20} {:<40} {:<10} {scope}",
-            alias,
-            sim.udid,
-            format!("{:?}", sim.kind).to_lowercase()
-        );
-    }
-    if !view.unmigrated.is_empty() {
-        println!();
-        println!(
-            "{} record(s) live in a checkout and are invisible from anywhere \
-             else — `smix sim migrate` folds them in",
-            view.unmigrated.len()
-        );
-    }
-    Ok(())
-}
-
 #[derive(Debug)]
 enum CliError {
     Simctl(DeviceControlError),
@@ -6411,12 +6342,15 @@ mod tests {
             (
                 "create",
                 SimAction::Create(sim_create::CreateArgs {
+                    ios: false,
                     android: true,
-                    image: d(),
+                    image: Some(d()),
                     profile: d(),
+                    runtime: None,
                     name: d(),
                 }),
             ),
+            ("delete", SimAction::Delete { device: d() }),
             (
                 "log",
                 SimAction::Log(sim_log::LogArgs {

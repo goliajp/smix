@@ -44,7 +44,8 @@ fi
 abort() {
   printf '%s\n' "$1" >&2
   if [ -n "${SMIX_E2E_PID:-}" ] && [ -n "${SMIX_E2E_ABORT:-}" ]; then
-    printf '%s\n' "$1" >"$SMIX_E2E_ABORT"
+    printf '%s\n' "$1" 2>/dev/null >"$SMIX_E2E_ABORT" \
+      || printf 'smix-run: could not write the reason to %s: %s\n' "$SMIX_E2E_ABORT" "$1" >&2
     kill -USR1 "$SMIX_E2E_PID" 2>/dev/null
   fi
   exit 1

@@ -269,6 +269,7 @@ done
 # handed, and it answered from a naming convention until that convention
 # handed away a sim somebody was using.
 bash scripts/dev/pick-dev-sim.test.sh
+bash scripts/dev/pick-dev-emulator.test.sh
 # And what the guards are allowed to judge in the first place: a body
 # being written down is not a command being run.
 python3 scripts/dev/hook-command.test.py

@@ -467,6 +467,9 @@ jobs:
         run: python3 scripts/dev/hook-command.test.py
       - name: the dev-sim picker asks the ledger
         run: bash scripts/dev/pick-dev-sim.test.sh
+      # Fakes only; no device.
+      - name: the emulator picker says when there is nothing to drive
+        run: bash scripts/dev/pick-dev-emulator.test.sh
       - name: no second ledger path
         run: python3 scripts/dev/no-second-ledger-path.py
       # Reads the prose surfaces and the wording list; both are in the

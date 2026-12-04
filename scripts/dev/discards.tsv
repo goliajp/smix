@@ -179,6 +179,7 @@ crates/smix-cli/src/settings_cmd/tag.rs	.and_then(|i| u8::try_from(i + 1).ok())	
 crates/smix-cli/src/sim_create.rs	.filter_map(|e| e.ok().map(|e| e.path()))	optional	a directory entry that cannot be read is not a cmdline-tools version to choose
 crates/smix-cli/src/sim_create.rs	.ok()?	optional	an SDK may have no cmdline-tools directory; then there is no avdmanager and the caller reports it
 crates/smix-cli/src/sim_create.rs	let opts = sdk_root_opts(&sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref());	optional	AVDMANAGER_OPTS is an optional pass-through for avdmanager's JVM options; unset means none
+crates/smix-cli/src/sim_delete.rs	crate::sim_create::sdk_root_opts(&sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref());	optional	AVDMANAGER_OPTS is an optional pass-through for avdmanager's JVM options; unset means none
 crates/smix-cli/src/sim_list/form_factor.rs	.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))?;	optional	wm size output without two numbers has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_list/form_factor.rs	.ok()	optional	a device adb cannot ask has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_list/form_factor.rs	let density: u32 = last_value(parts.next()?, "density:")?.parse().ok()?;	optional	wm density output without a number has no form factor, which the device list shows as unknown

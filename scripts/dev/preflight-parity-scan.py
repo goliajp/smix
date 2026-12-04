@@ -130,6 +130,7 @@ LOCAL = {
     "leases are machine-scoped": "leases-are-machine-scoped",
     "the hook tells commands from prose": "hook-command.test",
     "the dev-sim picker asks the ledger": "pick-dev-sim.test",
+    "the emulator picker says when there is nothing to drive": "pick-dev-emulator.test",
     "no second ledger path": "no-second-ledger-path",
     "a retired sentence is off the surfaces": "retired-claims-scan",
     "the retired-wording scan can still go red": "retired-claims-scan.test",
@@ -245,7 +246,6 @@ NOT_LOCAL = {
 }
 
 problems: list[str] = []
-
 if not os.path.isfile(CI) or not os.path.isfile(PREFLIGHT):
     print("preflight-parity-scan: FAIL")
     print("  - ci.yml or preflight.sh is missing")

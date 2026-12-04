@@ -84,6 +84,11 @@ check "a wrapper with no binary ends the script, not reads as a failed flow" pas
 check "a deadline ends smix and reports the deadline's status" sleep \
   'with_deadline 1 "$SMIX_RUN" flow.yaml >/dev/null 2>&1 || rc=$?; [ "$rc" = "$DEADLINE_STATUS" ] || rc="not-the-deadline:$rc"' \
   exit=0 "out~CONTINUED rc=142"
+check "a reason that cannot be written is still said, and so is its absence" driver \
+  'SMIX_E2E_ABORT=/nonexistent-smix-dir/abort "$SMIX_RUN" flow.yaml || rc=$?' \
+  exit=1 'out!CONTINUED' 'err~smix run failed with DRIVER_ERROR' \
+  'err~could not write the reason to /nonexistent-smix-dir/abort' \
+  'err~smix-run signalled and left no reason at'
 if [ -s "$WORK/pid" ]; then
   sleep 0.5
   if kill -0 "$(cat "$WORK/pid")" 2>/dev/null; then
@@ -103,6 +108,6 @@ printf '%s\n' "$verdicts" | grep -qx ELEMENT_NOT_FOUND || { echo "smix-run selft
 printf '%s\n' "$verdicts" | grep -qx DRIVER_ERROR && { echo "smix-run selftest: DRIVER_ERROR is read as a verdict"; FAILED=1; }
 
 if [ "$FAILED" = 0 ]; then
-  echo "smix-run selftest: 9 cases + the code set, all as expected"
+  echo "smix-run selftest: 10 cases + the code set, all as expected"
 fi
 exit "$FAILED"

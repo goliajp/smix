@@ -44,6 +44,8 @@ const DESTRUCTIVE: &[&str] = &[
     // Empties the app's files and preferences; on Android its grants too.
     "ClearData",
     "KeychainReset",
+    // Removes the whole device: everything installed and stored on it.
+    "Delete",
     // Runs an arbitrary command on the device. Whatever the worst thing
     // that command can do is, this verb can do it — which makes it no
     // less destructive than `uninstall`, and it was not guarded.
@@ -61,7 +63,7 @@ const NOT_DESTRUCTIVE: &[(&str, &str)] = &[
     ("Budget", "reads what is running"),
     (
         "Create",
-        "makes a new AVD under a name nothing has yet; no device is touched",
+        "makes a new simulator or AVD; no existing device is touched",
     ),
     ("Resolve", "reads"),
     (

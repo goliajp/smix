@@ -31,6 +31,17 @@ CALLS_UNDEFINED = GOOD.replace(
     'cannot_judge() { printf \'no emulator: %s\\n\' "$*" >&2; exit 2; }\n', ""
 )
 
+# The picker exits 2 when there is no emulator to drive; `|| exit 1` turns
+# that into a failure.
+PICKS_AND_FAILS = GOOD.replace(
+    "echo PASS\n",
+    'SERIAL="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh")" || exit 1\necho PASS\n',
+)
+PICKS_AND_PASSES_ON = GOOD.replace(
+    "echo PASS\n",
+    'SERIAL="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh")" || exit $?\necho PASS\n',
+)
+
 
 def run(files, expect_rc, expect_in, label):
     """Build a git tree with a scripts/dev of our own and judge it."""
@@ -69,6 +80,15 @@ def main():
         "and does not define it",
         "the defect: standing aside through a function that is not there",
     )
+    fails += run(
+        {"a-e2e.sh": PICKS_AND_FAILS},
+        1,
+        "a-e2e.sh:8: `|| exit 1` after pick-dev-emulator.sh",
+        "the picker's exit 2 turned into a failure",
+    )
+    fails += run(
+        {"a-e2e.sh": PICKS_AND_PASSES_ON}, 0, "clean", "the picker's exit code passed on"
+    )
 
     # The scan's own failure modes.
     fails += run({}, 1, "reading air", "a directory with no e2e script in it")
@@ -94,8 +114,8 @@ def main():
         return 1
     print(
         "an-e2e-says-whether-it-judged.test: a skip that exits 0, a call to "
-        "an undefined excuse, a lost subject, and two defects at once are "
-        "each judged as they should be"
+        "an undefined excuse, a picker exit swallowed, a lost subject, and "
+        "two defects at once are each judged as they should be"
     )
     return 0
 

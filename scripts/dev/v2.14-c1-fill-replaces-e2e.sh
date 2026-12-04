@@ -20,6 +20,10 @@
 # what changed and half of it is the part nobody would think to verify:
 #   - a named field is replaced
 #   - typing into whatever holds focus still appends
+#
+# It runs on a simulator it makes for itself, in a machine directory of
+# its own, and deletes both when it ends; SMIX_FILL_E2E_UDID names a
+# simulator to use instead, which is used and not deleted.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,13 +38,16 @@ PORT="${SMIX_FILL_E2E_PORT:-$SMIX_RUNNER_PORT}"
 # produces ("has not loaded accessibility") does not name the cause.
 BUNDLE="$(grep -m1 '^BUNDLE_ID=' "$ROOT/scripts/dev/build-fixture-app.sh" | cut -d'"' -f2)"
 WORK="$(mktemp -d)"
+# this run's own machine: what it boots, records and deletes stays here
+SMIX_MACHINE_DIR="$(mktemp -d)"
+export SMIX_MACHINE_DIR
 
 log()  { printf '[c1-fill] %s\n' "$*" >&2; }
 step() { printf '[c1-fill] --- %s\n' "$*" >&2; }
 fail() { printf '[c1-fill] FAIL: %s\n' "$*" >&2; exit 1; }
 cannot_judge() { printf '[c1-fill] SKIP: %s\n' "$*" >&2; exit 2; }
 
-started_runner=0
+started_runner=0 WE_BOOTED=0
 cleanup() {
   if [ "$started_runner" = 1 ]; then
     # Not `|| true` on its own: a teardown that cannot fail is a
@@ -55,7 +62,13 @@ cleanup() {
       printf '[c1-fill] a runner process for %s is still alive\n' "$UDID" >&2
     fi
   fi
-  rm -rf "$WORK"
+  if [ "$WE_BOOTED" = 1 ]; then
+    "$SMIX" sim shutdown "$UDID" >"$WORK/shutdown.log" 2>&1 \
+      || { printf '[c1-fill] %s was not shut down:\n' "$UDID" >&2; tail -3 "$WORK/shutdown.log" >&2; }
+    "$SMIX" sim delete "$UDID" >"$WORK/delete.log" 2>&1 \
+      || { printf '[c1-fill] %s was not deleted:\n' "$UDID" >&2; tail -3 "$WORK/delete.log" >&2; }
+  fi
+  rm -rf "${WORK:?}" "${SMIX_MACHINE_DIR:?}"
 }
 trap cleanup EXIT
 
@@ -69,18 +82,15 @@ smix() { "$SMIX" "$@" 2>&1; }
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun — this needs a simulator; run it on a Mac with Xcode"
 
 if [ -z "$UDID" ]; then
-  # A simulator this repository owns, never whichever one is booted:
+  # A simulator of this run's own, never whichever one is booted:
   # somebody else's device is somebody else's work.
-  UDID="$(xcrun simctl list devices -j 2>/dev/null \
-    | python3 -c '
-import json,sys
-for rt, ds in json.load(sys.stdin)["devices"].items():
-    for d in ds:
-        if d["name"].startswith("sim-smix-") and d.get("isAvailable"):
-            print(d["udid"]); raise SystemExit
-' || true)"
+  "$SMIX" sim create --ios --device "iPhone 16" --name "smix-e2e-fill-$$" \
+    >"$WORK/create.log" 2>"$WORK/create.err" \
+    || { tail -5 "$WORK/create.err" >&2; fail "could not make a simulator to run on"; }
+  UDID="$(tail -1 "$WORK/create.log")"
+  WE_BOOTED=1
 fi
-[ -n "$UDID" ] || cannot_judge "no sim-smix-* simulator on this machine — create one, or set SMIX_FILL_E2E_UDID"
+[ -n "$UDID" ] || fail "sim create printed no UDID"
 log "device $UDID, runner port $PORT"
 
 step "0. the wire rule, which needs no device"
