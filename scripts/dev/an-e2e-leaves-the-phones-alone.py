@@ -149,8 +149,6 @@ LISTING_NOT_A_STATE = {
         "looks for any busy simulator to stand in as an occupied one",
     ("scripts/dev/v2.3-c15-addressability-e2e.sh", 'SIM_UDID="$(xcrun simctl list devices'):
         "chooses an available simulator nobody registered",
-    ("scripts/dev/v2.14-c1-fill-replaces-e2e.sh", 'UDID="$(xcrun simctl list devices'):
-        "chooses an available sim-smix-* simulator when none is named",
     ("scripts/dev/v6.1-c5-two-devices-one-is-not-yours-e2e.sh", 'THEIRS_IOS="$(xcrun simctl list devices'):
         "chooses a shut-down sim-smix-* to stand in for somebody else's",
     ("scripts/release/corpus-gate.sh", 'SIM_RUNTIME="$(xcrun simctl list devices'):
