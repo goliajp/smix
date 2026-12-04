@@ -114,10 +114,36 @@ with tempfile.TemporaryDirectory() as tmp:
     expect("an unclaimed root fails", code != 0, f"exit 0:\n{out}")
     expect("and is named", "handbook" in out, f"no 'handbook' in:\n{out}")
 
+# 5, 6. The two ways llms.txt still put the old rules: a code path
+#    rejected by construction, and one coordinate escape hatch when
+#    swipe, pinch and point selectors take coordinates too.
+for label, line, was, day in (
+    (
+        "the physical-device sentence llms.txt carried",
+        "- **Simulator only.** Any physical-device code path is rejected by construction.\n",
+        "only simulators are supported",
+        "2026-08-06",
+    ),
+    (
+        "the one coordinate escape hatch",
+        "The one escape hatch is `App::tap_at_coord(nx, ny)`.\n",
+        "tap_at_coord is the only coordinate escape hatch",
+        "2026-10-28",
+    ),
+):
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture(tmp)
+        open(os.path.join(tmp, "llms.txt"), "w").write(line)
+        subprocess.run(["git", "add", "-A"], cwd=tmp, check=True)
+        code, out = run(tmp)
+        expect(f"{label} fails", code != 0, f"exit 0:\n{out}")
+        expect(f"{label}: says the old rule", was in out, f"no {was!r} in:\n{out}")
+        expect(f"{label}: names the day", day in out, f"no {day!r} in:\n{out}")
+
 if problems:
     print("retired-claims-scan.test: FAIL")
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
 
-print("retired-claims-scan.test: 4 cases pass")
+print("retired-claims-scan.test: 6 cases pass")

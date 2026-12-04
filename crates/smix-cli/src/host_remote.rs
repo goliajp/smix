@@ -14,7 +14,9 @@ use crate::host_files::{self, File};
 
 /// Exit code for a transport failure, as ssh itself uses it.
 mod after;
+mod version;
 use after::{bring_back, cleanup_note, end_remote};
+use version::version_check;
 
 const SSH_FAILED: u8 = 255;
 
@@ -482,13 +484,11 @@ fn remote_script(
         .map(|(k, v)| format!("export {k}={}; ", quote(v)))
         .collect();
     let line: Vec<String> = args.iter().skip(1).map(|a| quote(a)).collect();
-    let ours = env!("CARGO_PKG_VERSION");
+    let check = version_check(env!("CARGO_PKG_VERSION"));
     format!(
         "cd \"$HOME\" && {exports}S=\"${{SMIX_HOST_SMIX:-smix}}\"; \
          export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
-         v=$($S --version 2>/dev/null); \
-         [ \"$v\" = \"smix {ours}\" ] || echo \"note: $(hostname -s) runs ${{v:-no smix}}, this is smix {ours}\" >&2; \
-         {prelude}exec 3<&0; \
+         {check}{prelude}exec 3<&0; \
          if [ {locked} = 1 ] && [ -x /usr/local/bin/bench-lock ]; then \
          /usr/local/bin/bench-lock heavy --until {until} \"$S\" {cmd} <&3 & \
          else \"$S\" {cmd} <&3 & fi; \

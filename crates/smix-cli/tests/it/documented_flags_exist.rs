@@ -40,7 +40,7 @@ const GUIDES: &[(&str, &str)] = &[
 /// `smix <path...> --help`, or None when that path is not a command.
 /// The binary's own help IS the surface a reader is copying from, so
 /// asking it is asking the same source they would.
-fn help_for(path: &[&str]) -> Option<String> {
+pub(super) fn help_for(path: &[&str]) -> Option<String> {
     let exe = env!("CARGO_BIN_EXE_smix");
     let out = Command::new(exe).args(path).arg("--help").output().ok()?;
     if !out.status.success() {
@@ -49,7 +49,7 @@ fn help_for(path: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn help_declares_flag(help: &str, flag: &str) -> bool {
+pub(super) fn help_declares_flag(help: &str, flag: &str) -> bool {
     help.lines().any(|l| {
         let l = l.trim_start();
         l.starts_with(&format!("--{flag}"))
@@ -64,7 +64,7 @@ fn help_declares_flag(help: &str, flag: &str) -> bool {
 /// and prose are ignored, which is why the flag must be preceded by a
 /// recognized subcommand path on the same line.
 #[allow(clippy::type_complexity)]
-fn commands_in(doc: &str) -> Vec<(Vec<String>, Vec<String>, Vec<String>)> {
+pub(super) fn commands_in(doc: &str) -> Vec<(Vec<String>, Vec<String>, Vec<String>)> {
     let mut out = Vec::new();
     for line in doc.lines() {
         let line = line.trim().trim_start_matches("$ ");

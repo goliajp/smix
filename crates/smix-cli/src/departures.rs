@@ -95,7 +95,28 @@ pub(crate) async fn ask_what_is_here(ids: &[String]) -> LiveDevices {
     } else {
         None
     };
-    LiveDevices { adb, simulators }
+    let consoles = consoles_off_adb(ids, adb.as_deref());
+    LiveDevices {
+        adb,
+        simulators,
+        consoles,
+    }
+}
+
+/// The console answers of the ledgers' emulators adb did not list. Asked
+/// only when adb could be asked: with no list there is nothing to fill in.
+fn consoles_off_adb(ids: &[String], adb: Option<&[AdbDevice]>) -> Vec<(String, String)> {
+    let Some(adb) = adb else {
+        return Vec::new();
+    };
+    ids.iter()
+        .filter(|id| !adb.iter().any(|d| &d.serial == *id))
+        .filter_map(|id| {
+            let port = id.strip_prefix("emulator-")?.parse().ok()?;
+            let avd = smix_adb::server::console_avd_name(port).ok()?;
+            Some((id.clone(), avd))
+        })
+        .collect()
 }
 
 /// The last lines of a console log, or a line saying why there are none.

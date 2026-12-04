@@ -204,6 +204,7 @@ what it did before 4.3.
 **Lifecycle** — `smix_launch_app` · `smix_stop_app`
 **Assert** — `smix_assert_visible` · `smix_assert_not_visible`
 **Diagnose** — `smix_session_state` · `smix_diagnostic_dump`
+**Device** — `smix_devices` · `smix_use` · `smix_release`
 
 `smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
 decide what to do next, `assert` when absence is a problem.
@@ -237,8 +238,9 @@ session.
 ## Directions
 
 `up` / `down` / `left` / `right` name **what you want to see**, not which way
-the finger moves. `down` reveals what is below. Both platforms follow the same
-convention, so the same call behaves the same on iOS and Android.
+the finger moves. `down` reveals what is below. The MCP server drives iOS
+simulators only for now; the CLI and flows use the same convention on iOS and
+Android.
 
 ## What is deliberately absent
 

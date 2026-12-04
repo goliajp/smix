@@ -213,6 +213,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
   stopped, and an explicit `stopApp` fails with the same refusal.
 - **`smix sim budget` says why a device's start time is unknown** when its
   ledger cannot be read, as the owner column already did.
+- **An emulator restoring its boot snapshot is no longer recorded as
+  gone, and `smix sim boot` waits until it is usable.** After the snapshot
+  loads, the emulator's adb connection drops and comes back: adb lists it
+  as `offline`, then not at all for about a second. The check that runs
+  before each device command counted only `device` rows, so it could
+  remove the ledger row of an emulator that was still starting, and
+  `runner up` then answered that the AVD was not running. A device adb
+  lists in any state is still here, and an emulator adb does not list is
+  still here when its console answers with the recorded AVD name.
+  `sim boot` returned as soon as `sys.boot_completed` was 1, which a
+  snapshot already reads before that reconnect, so a runner started
+  straight after could lose its instrumentation; it now also waits for
+  the emulator to print `Boot completed` on its console. A boot from a
+  snapshot takes about ten seconds longer to return than before.
 - **`lease acquire` and `lease renew` refuse a `--until +N` too large to
   count from now** with exit 2, before the scope is touched. smix used to
   crash on it.
@@ -230,7 +244,32 @@ All notable changes to the `smix` workspace are documented here. The format foll
   cannot be read, or a process whose start time cannot be read for its
   ledger row, is said on stderr.
 
+- **`smix --help` and `smix run --help` point at what exists.** They no
+  longer point at a master guide page that is not in the repository (the
+  run help now points at `docs/ai-guide/05-cli.md`), no longer show
+  `find --selector-id`, a flag `find` never had, and no longer give a
+  verb count. They say that the runner and `sim` commands also manage
+  Android emulators and registered devices, and which devices each `sim`
+  command acts on.
+- **The `smix run` flag table in the CLI reference matches the flags.**
+  The `--trace-dir` row is gone (`smix run` has no such flag; per-step
+  output is `--debug-output`), `--bundle-id` is no longer shown as read from
+  `SMIX_BUNDLE_ID`, and `--check` is listed as the flag with `--dry-run` as
+  its alias.
+- **The MCP guide lists all 21 tools**, `smix_devices`, `smix_use` and
+  `smix_release` included, and says the MCP server drives iOS simulators
+  only.
+- **`llms.txt` states the device rules as they are**: a physical device is
+  driven once registered, destructive actions on it need a one-time opt-in,
+  and coordinates are taken by `tap_at_coord`, `swipe_at_coord`,
+  `pinch: { at: }` and `point:`. It no longer says the MCP server cannot
+  start a runner: `smix_use` brings one up.
+- **The YAML reference no longer offers `evalScript` as runnable** or shows
+  `tapOn: { anchor: …, below: … }`, a key the parser rejects.
+
 ## [26.16.0] — 2026-11-29
+
+26.15.0 was a version number on develop only (3d1254233); its changes are listed here.
 
 ### Added
 

@@ -1,6 +1,6 @@
 # 02 — YAML reference
 
-> Every YAML verb smix supports, with a copy-pasteable example. smix accepts maestro-compatible YAML; if a flow works under `maestro test`, it should also work under `smix run` modulo platform-specific extensions.
+> Every YAML verb smix supports, with a copy-pasteable example. smix reads maestro's YAML format. Most maestro flows run unchanged; a step smix does not support (`evalScript`, `runScript` with a script that runs) fails saying so, and `smix migrate` lists what to change.
 
 ## File layout
 
@@ -944,10 +944,9 @@ the device in front of you is a no-op there, not an error.
 # The gate selector supports the full selector table, including
 # `fallback:` chains with `ocrText` (OCR fires for the check).
 
-# Run inline JS (evaluated in the maestro JS context)
-- evalScript: |
-    output.userId = output.someResponse.id
-- runScript: "../scripts/setup.js"
+# smix has no JS runtime: `evalScript` and `runScript` parse, and a step
+# that reaches one fails saying so. Boolean checks go in `assertTrue`;
+# values between steps come from `extractWithAI` or `runFlow: {as: name}`.
 
 # `runScript` also takes maestro's mapping form, `when:` included — so a
 # script meant for one platform is skipped on the other rather than
@@ -1070,7 +1069,7 @@ Wherever a step takes a selector (tapOn, assertVisible, etc.), the selector may 
   `tapOn: { id: "tab-home" }`
   `tapOn: { text: "Sub.*", nth: 1 }`
   `tapOn: { ocrText: "Done" }` (Vision/ML Kit)
-  `tapOn: { anchor: "Header", below: "Title" }` (spatial)
+  `tapOn: { text: "Edit", below: { text: "Settings" } }` (spatial)
   `tapOn: { point: "50%,50%" }` (coords)
   `tapOn: { fallback: [ {id: "foo"}, {text: "Foo"} ] }` (first hit wins)
 
@@ -1115,7 +1114,7 @@ Auto-lifts every bare-string selector `visible: 'X'` to `fallback: [text: 'X', o
 
 ## Output variables (between steps)
 
-- `evalScript` and `runScript` write to `output.*` namespace.
+- `extractWithAI` and `runFlow: {as: name}` write to the `output.*` namespace (smix has no JS runtime, so `evalScript` / `runScript` write nothing).
 - Subsequent steps read via `${output.foo}` interpolation.
 - Useful for chaining assertions on dynamic content (id from API, name from form input, etc).
 

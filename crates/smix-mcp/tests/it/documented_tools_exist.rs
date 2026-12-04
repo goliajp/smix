@@ -187,3 +187,79 @@ fn every_documented_mcp_call_matches_the_advertised_schema() {
         problems.join("\n  ")
     );
 }
+
+/// The guide's `## Tools` section, up to the next `## ` heading.
+fn tools_section(doc: &str) -> &str {
+    let start = doc
+        .find("\n## Tools\n")
+        .expect("11-mcp.md has a `## Tools` section");
+    let rest = &doc[start + 1..];
+    let end = rest[3..].find("\n## ").map_or(rest.len(), |n| n + 3);
+    &rest[..end]
+}
+
+/// Every `smix_…` word in a text, in order, repeats kept.
+fn tool_words(text: &str) -> Vec<String> {
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| w.starts_with("smix_") && w.len() > 5)
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn the_tools_section_lists_every_tool_the_server_offers_once() {
+    let mut server = Server::start();
+    server.call(serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "doc-gate", "version": "0" }
+        }
+    }));
+    server.notify(serde_json::json!({
+        "jsonrpc": "2.0", "method": "notifications/initialized"
+    }));
+    let listed = server.call(serde_json::json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/list"
+    }));
+    let names: Vec<String> = listed["result"]["tools"]
+        .as_array()
+        .unwrap_or_else(|| panic!("tools/list returned {listed}"))
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(str::to_string))
+        .collect();
+    assert!(
+        !names.is_empty(),
+        "tools/list named no tool — this check is reading air"
+    );
+
+    // only the first paragraphs of the section: the list itself, before
+    // the prose that talks about a few tools again
+    let section = tools_section(MCP_GUIDE);
+    let list = section
+        .split("\n\n")
+        .take(2)
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let words = tool_words(&list);
+    let mut problems = Vec::new();
+    for name in &names {
+        let n = words.iter().filter(|w| *w == name).count();
+        if n == 0 {
+            problems.push(format!("11-mcp.md Tools misses {name}"));
+        } else if n > 1 {
+            problems.push(format!(
+                "11-mcp.md Tools lists {name} {n} times (want exactly once)"
+            ));
+        }
+    }
+    for word in &words {
+        if !names.contains(word) {
+            problems.push(format!(
+                "11-mcp.md Tools lists {word}, which tools/list does not offer"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

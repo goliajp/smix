@@ -227,25 +227,25 @@ def gen_llms():
     out.append("## MCP")
     out.append("")
     out.append(
-        "smix exposes the simulator to an agent over MCP — launch, look, tap, "
-        "type, assert, with no yaml in between. Bring the runner up first "
-        "(`smix runner up <udid> --bundle <id>`); the MCP server talks to the "
-        "runner, it does not start it. Full setup + client JSON config: "
+        "smix exposes an iOS simulator to an agent over MCP — launch, look, "
+        "tap, type, assert, with no yaml in between. `smix_use` boots the "
+        "device and brings its runner up. Full setup + client JSON config: "
         "`docs/ai-guide/11-mcp.md`.")
     out.append("")
 
     out.append("## Iron rules")
     out.append("")
     out.append(
-        "- **Simulator only.** Any physical-device code path is rejected by "
-        "construction.")
+        "- **A physical device is driven only once registered.** Destructive "
+        "actions on it need a one-time opt-in; a capability it lacks is an "
+        "error, never a silent fallback.")
     out.append(
         "- **Sensing is a11y-first, then OCR, then AI.** No multi-provider "
         "VLM abstraction — the AI tier is a local `claude` CLI.")
     out.append(
-        "- **No coordinates or xpath in the selector surface.** The one "
-        "escape hatch is `App::tap_at_coord(nx, ny)` — a normalized-0..1 tap "
-        "wired directly to the native event chain, not a Selector.")
+        "- **No coordinates or xpath in the selector surface.** Coordinates, "
+        "normalized 0..1, are taken only by `tap_at_coord`, `swipe_at_coord`, "
+        "`pinch: { at: }` and the `point:` target.")
     out.append("- **No bare `sleep` verb.**")
     out.append(
         "- **Failures must be AI-readable** — every failure carries visible "

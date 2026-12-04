@@ -15,16 +15,20 @@ impl AdbClient {
     /// match a row whose identity is missing — turning two unknowns into
     /// a confident wrong answer.
     pub fn live_emulators(&self) -> Vec<(String, String)> {
-        self.live_devices()
+        self.listed(READY)
             .unwrap_or_default()
             .into_iter()
             .filter_map(|(serial, avd)| Some((serial, avd?)))
             .collect()
     }
 
-    /// Every device adb lists as `device`, each emulator paired with the
+    /// Every device adb lists, in any state, each emulator paired with the
     /// AVD it answers as when it will say. `None` when adb could not be
     /// asked at all.
+    ///
+    /// Any state, because the answer is read as "is this device still
+    /// here": an emulator restoring its boot snapshot is listed `offline`
+    /// for a moment, and a device listed at all has not left.
     ///
     /// The `None` is the point. [`Self::live_emulators`] answers an empty
     /// list both when nothing is running and when there is no adb to ask,
@@ -32,6 +36,10 @@ impl AdbClient {
     /// a device has left: a machine without adb on its PATH would record
     /// every emulator it ever had as gone.
     pub fn live_devices(&self) -> Option<Vec<(String, Option<String>)>> {
+        self.listed(HERE)
+    }
+
+    fn listed(&self, keep: fn(&str) -> bool) -> Option<Vec<(String, Option<String>)>> {
         let bin = self
             .binary
             .as_deref()
@@ -55,11 +63,9 @@ impl AdbClient {
                 String::from_utf8_lossy(&out.stdout).into_owned()
             }
         };
-        let devices = parse_devices_stdout(&listed).ok()?;
         Some(
-            devices
+            kept(&listed, keep)?
                 .into_iter()
-                .filter(|d| d.state == "device")
                 .map(|d| {
                     let avd = d
                         .serial
@@ -70,6 +76,17 @@ impl AdbClient {
                 .collect(),
         )
     }
+}
+
+/// Listed in any state: the device is on this machine.
+const HERE: fn(&str) -> bool = |_| true;
+/// Listed as `device`: adb will carry commands to it.
+const READY: fn(&str) -> bool = |state| state == "device";
+
+/// The rows of `adb devices` whose state `keep` accepts.
+fn kept(listed: &str, keep: fn(&str) -> bool) -> Option<Vec<crate::AdbDevice>> {
+    let devices = parse_devices_stdout(listed).ok()?;
+    Some(devices.into_iter().filter(|d| keep(&d.state)).collect())
 }
 
 /// The AVD the emulator `serial` runs, from its console on `port`; through
@@ -89,4 +106,29 @@ fn avd_name_of(bin: &std::path::Path, serial: &str, port: &str) -> Option<String
         .ok()
         .map(|out| crate::parse_avd_name(&String::from_utf8_lossy(&out.stdout)))
         .filter(|name| !name.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LISTED: &str = "List of devices attached\nemulator-5610\toffline\nemulator-5554\tdevice\nR5CT\tunauthorized\n";
+
+    fn serials(keep: fn(&str) -> bool) -> Vec<String> {
+        kept(LISTED, keep)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.serial)
+            .collect()
+    }
+
+    #[test]
+    fn an_emulator_restoring_its_snapshot_is_still_here() {
+        assert_eq!(serials(HERE), ["emulator-5610", "emulator-5554", "R5CT"]);
+    }
+
+    #[test]
+    fn only_a_device_in_the_device_state_takes_commands() {
+        assert_eq!(serials(READY), ["emulator-5554"]);
+    }
 }
