@@ -225,19 +225,30 @@ fn the_sessions_guide_only_names_api_that_exists() {
     // fine if ANY of them declares it: `open_session` is Rust's,
     // `on('state', …)` is TypeScript's. Reporting per-language here
     // would flag every example for the three languages it is not about.
-    const RUST_SDK: &str = include_str!("../../../smix-sdk/src/lib.rs");
-    const TS_SDK: &str = include_str!("../../../../npm/smix-rn/src/Session.ts");
-    // SmixNotImplementedError is declared here, not in Session.ts.
-    const TS_LOCATOR: &str = include_str!("../../../../npm/smix-rn/src/Locator.ts");
+    // The Rust and TypeScript SDKs read whole: a method moved to another
+    // file of the same SDK is still declared.
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut read = crate::source_tree::files(&crates.join("smix-sdk/src"), "rs");
+    // the TypeScript tests declare mocks, which are not SDK
+    read.extend(
+        crate::source_tree::files(&crates.join("../npm/smix-rn/src"), "ts")
+            .into_iter()
+            .filter(|(p, _)| !p.components().any(|c| c.as_os_str() == "__tests__")),
+    );
+    let named: Vec<(String, &str)> = read
+        .iter()
+        .map(|(p, t)| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                t.as_str(),
+            )
+        })
+        .collect();
     let everywhere: Vec<(&str, &str)> = SWIFT_SOURCES
         .iter()
         .chain(KOTLIN_SOURCES)
         .copied()
-        .chain([
-            ("lib.rs", RUST_SDK),
-            ("Session.ts", TS_SDK),
-            ("Locator.ts", TS_LOCATOR),
-        ])
+        .chain(named.iter().map(|(n, t)| (n.as_str(), *t)))
         .collect();
     let missing = check("sdks", SESSIONS_GUIDE, &everywhere);
     assert!(

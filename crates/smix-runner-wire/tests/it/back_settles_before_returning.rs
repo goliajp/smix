@@ -18,44 +18,59 @@
 //! guard the call site can have — the same reasoning as
 //! `tree_root_identity.rs` next door.
 
-const UITESTS: &str =
-    include_str!("../../../../swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift");
+use crate::source_tree::{code_only, files, one_file_with};
+use std::path::{Path, PathBuf};
 
-/// Swift source with `//` lines removed.
+/// The UITest sources, comments removed.
 ///
 /// Not cosmetic. The comment explaining this fix names the deleted line
 /// verbatim, so a scan of the raw text finds the very string it exists to
 /// forbid and fails on a correct file. Three separate gates in this cycle
 /// were fooled by prose containing the code they were checking for, every
 /// time in the direction that reports coverage that is not there.
-fn code_only(src: &str) -> String {
-    src.lines()
-        .filter(|l| !l.trim_start().starts_with("//"))
-        .collect::<Vec<_>>()
-        .join("\n")
+fn uitests() -> Vec<(PathBuf, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../swift-bridge/SmixRunnerUITests");
+    files(&root, "swift")
+        .into_iter()
+        .map(|(p, t)| (p, code_only(&t)))
+        .collect()
+}
+
+/// The code of the one file that builds the `NavigationSettle`.
+fn back_handler_file() -> String {
+    let src = uitests();
+    let found = one_file_with(&src, "NavigationSettle(");
+    assert!(
+        found.is_ok(),
+        "the back handler does not construct a NavigationSettle in exactly one \
+         file. Whatever it does instead is a decision made inline, where no test \
+         can reach it — which is how the absent-bar shortcut survived. {}",
+        found.unwrap_err()
+    );
+    found.unwrap().1.clone()
 }
 
 #[test]
 fn back_does_not_read_an_absent_bar_as_arrival() {
-    let code = code_only(UITESTS);
+    // every file: the forbidden shortcut moved elsewhere is still forbidden
+    let holding: Vec<String> = uitests()
+        .into_iter()
+        .filter(|(_, code)| code.contains("if !bar.exists { return true }"))
+        .map(|(p, _)| p.display().to_string())
+        .collect();
     assert!(
-        !code.contains("if !bar.exists { return true }"),
+        holding.is_empty(),
         "the back handler still treats an unfindable navigation bar as \
          arrival. During a pop animation the bar blinks out for a frame, \
          so this returns before the navigation lands and whatever asserts \
-         next reads the screen being left behind."
+         next reads the screen being left behind. {}",
+        holding.join(", ")
     );
 }
 
 #[test]
 fn back_asks_navigation_settle() {
-    let code = code_only(UITESTS);
-    assert!(
-        code.contains("NavigationSettle("),
-        "the back handler does not construct a NavigationSettle. Whatever \
-         it does instead is a decision made inline, where no test can \
-         reach it — which is how the absent-bar shortcut survived."
-    );
+    let code = back_handler_file();
     assert!(
         code.contains(".observe("),
         "the back handler never feeds a reading to NavigationSettle. \
@@ -72,7 +87,7 @@ fn back_asks_navigation_settle() {
 /// toward the run of absences that means the destination has no bar.
 #[test]
 fn back_distinguishes_absent_from_unreadable() {
-    let code = code_only(UITESTS);
+    let code = back_handler_file();
     for reading in [".absent", ".title(", ".unreadable"] {
         assert!(
             code.contains(reading),

@@ -27,19 +27,33 @@
 //! So this reads the source instead, the way no_json_state and
 //! no_placeholder_identifiers do.
 
-const MAIN: &str = include_str!("../../src/main.rs");
+use crate::source_tree::{files, one_file_with};
+use std::path::Path;
 
 /// The Android early-return inside `RunnerAction::Up`, from the platform
-/// check to the `return`.
-fn android_up_branch() -> &'static str {
-    let start = MAIN
-        .find("if platform == RunPlatform::Android {")
-        .expect("the Android branch of runner up moved or was renamed");
-    let rest = &MAIN[start..];
-    let end = rest
-        .find("return Ok(std::process::ExitCode::SUCCESS);")
-        .expect("the Android branch no longer returns early — re-read it before trusting this");
-    &rest[..end]
+/// check to the `return`, read from whichever file of the CLI's source
+/// holds the Android bring-up.
+fn android_up_branch() -> String {
+    let src = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "rs");
+    let found = one_file_with(&src, "runner_android::up_with_options(");
+    assert!(found.is_ok(), "{}", found.unwrap_err());
+    let (path, text) = found.unwrap();
+    let bring_up = text.find("runner_android::up_with_options(").unwrap();
+    let start = text[..bring_up].rfind("if platform == RunPlatform::Android {");
+    assert!(
+        start.is_some(),
+        "{}: the Android bring-up is no longer under `if platform == RunPlatform::Android {{` \
+         — re-read it before trusting this",
+        path.display()
+    );
+    let rest = &text[start.unwrap()..];
+    let end = rest.find("return Ok(std::process::ExitCode::SUCCESS);");
+    assert!(
+        end.is_some(),
+        "{}: the Android branch no longer returns early — re-read it before trusting this",
+        path.display()
+    );
+    rest[..end.unwrap()].to_string()
 }
 
 #[test]
@@ -52,12 +66,12 @@ fn the_branch_refuses_ios_only_flags_before_touching_adb() {
     );
 
     let up = branch
-        .find("runner_android::up")
+        .find("runner_android::up_with_options(")
         .expect("the Android branch no longer brings the runner up — re-read it");
 
     assert!(
         call < up,
-        "the refusal must come before runner_android::up, which starts with adb install: \
+        "the refusal must come before runner_android::up_with_options, which starts with adb install: \
          refusing after the install has already happened protects nothing"
     );
 }
