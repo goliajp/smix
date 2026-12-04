@@ -4,8 +4,8 @@ crates/smix-adapter-maestro/src/app_log.rs	.ok()?;	best-effort	an adb failure he
 crates/smix-adapter-maestro/src/app_log.rs	.then(|| uid.trim().parse().ok())	optional	a listing line whose uid field is not a number is not the package's row
 crates/smix-adapter-maestro/src/entry.rs	let cwd = std::env::current_dir().ok()?;	optional	the working directory only picks the project registry; when it cannot be read the device counts as unregistered, which refuses it rather than permitting it
 crates/smix-adapter-maestro/src/entry.rs	tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();	best-effort	without a SIGTERM handler the run still ends; the runner-side session is closed by the runner's own idle-close timer
-crates/smix-adapter-maestro/src/parser.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None is turned into a ParseError naming the field on the next lines, so no error is lost
-crates/smix-adapter-maestro/src/parser.rs	.or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))	optional	a string that is not digits falls to the ParseError on the next line, so no error is lost
+crates/smix-adapter-maestro/src/parser/args.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None is turned into a ParseError naming the field on the next lines, so no error is lost
+crates/smix-adapter-maestro/src/parser/args.rs	.or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))	optional	a string that is not digits falls to the ParseError on the next line, so no error is lost
 crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_AUTO_OCR_FALLBACK").ok().as_deref(),	optional	SMIX_AUTO_OCR_FALLBACK is an opt-in switch; unset means off
 crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_ENABLE_AI_ASSERTIONS").ok().as_deref(),	optional	SMIX_ENABLE_AI_ASSERTIONS is an opt-in switch; unset means off
 crates/smix-adapter-maestro/src/parser/video.rs	n.trim().parse::<f64>().ok()?	optional	a duration string that does not parse is not a duration and the caller reports it
