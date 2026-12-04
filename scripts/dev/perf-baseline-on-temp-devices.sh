@@ -69,6 +69,10 @@ SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 WORK="$(mktemp -d)"
 SMIX_MACHINE_DIR="$(mktemp -d)"
 export SMIX_MACHINE_DIR
+# the runner's state and traces go to a workspace of this run's own, not
+# to whatever `.smix/` the checkout happens to have
+export SMIX_WORKSPACE="$WORK/workspace"
+mkdir -p "$SMIX_WORKSPACE/.smix"
 # the baseline is of this tree's release build, whatever the caller exported
 export SMIX_BIN="$ROOT/target/release/smix"
 SMIX="$SMIX_BIN"
