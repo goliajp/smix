@@ -143,58 +143,7 @@ pub fn up_with_options(
             // accessibility connection having fallen behind — and to
             // recommend cycling a runner that was fine, leaving the
             // shade exactly where it was.
-            let settled =
-                match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), false) {
-                    Ok(()) => true,
-                    Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
-                    // Not the runner's doing, so neither its replacement nor
-                    // `--force` is offered: the window in front stays there.
-                    Err(crate::android_bring_back::Unsettled::Covered(why)) => {
-                        return Err(format!("port {port} answers /health, but {why}."));
-                    }
-                    Err(crate::android_bring_back::Unsettled::Screen(why)) if !force => {
-                        let locked = crate::android_screen_state::read(serial).keyguard_showing;
-                        return Err(crate::android_screen_state::unsettled_refusal(
-                            port, serial, &why, locked,
-                        ));
-                    }
-                    Err(crate::android_bring_back::Unsettled::Screen(why)) => {
-                        println!("[runner] {why}");
-                        println!("[runner] --force: replacing it");
-                        false
-                    }
-                };
-            let foreground = resumed_package(serial);
-            // Retried rather than asked once, and the retry lives here
-            // rather than inside the predicate: a window list that has
-            // not caught up with an `am start` from a moment ago is not
-            // a broken runner, it is a runner mid-update. What separates
-            // the two is whether time fixes it. Three seconds of asking
-            // is enough for a foreground switch to land and far short of
-            // anything a dead accessibility connection recovers in —
-            // without this the release gate's own `am start; runner up`
-            // sequence was refused, which is the false positive this
-            // predicate has to not have.
-            // Only asked of a screen that settled: an unsettled one under
-            // `--force` is already being replaced, and asking would say so
-            // a second time.
-            let mut verdict = if settled {
-                runner_view_is_current(port, foreground.as_deref().unwrap_or(""))
-            } else {
-                Ok(())
-            };
-            let asking = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(3));
-            loop {
-                if verdict.is_ok() {
-                    break;
-                }
-                std::thread::sleep(std::time::Duration::from_secs(1));
-                let look = asking.look();
-                verdict = runner_view_is_current(port, foreground.as_deref().unwrap_or(""));
-                if asking.passed_by(look) {
-                    break;
-                }
-            }
+            let (settled, verdict) = judge_running_runner(serial, port, opts, force)?;
             match verdict {
                 Ok(()) if settled => {
                     println!("runner up: already healthy on http://localhost:{port}");
@@ -227,73 +176,9 @@ pub fn up_with_options(
             .map_err(|why| format!("the runner being replaced was not stopped: {why}"))?;
     }
 
-    println!("[runner] android device: {serial}");
-    let install = adb(serial)
-        .args(["install", "-r", "-t"])
-        .arg(&apk)
-        .output()
-        .map_err(|e| format!("adb install: {e}"))?;
-    if !install.status.success() {
-        return Err(format!(
-            "adb install failed: {}",
-            String::from_utf8_lossy(&install.stderr).trim()
-        ));
-    }
+    install_and_forward(serial, &apk, port)?;
 
-    // Host:device port forward. Re-running is harmless; adb replaces.
-    //
-    // The two sides are not the same number. Inside the device the
-    // runner listens on a compiled-in 28080 (RunnerTest.PORT); `port`
-    // is the host side the caller asked for. Forwarding tcp:port to
-    // tcp:port was an identity map that only ever worked because every
-    // Android caller in this repo passed 28080 — `--runner-port 22093`
-    // forwarded to a device port nothing was listening on, and the wait
-    // for /health then timed out with the runner running perfectly.
-    let forward_argv = forward_argv(port);
-    let fwd = adb(serial)
-        .args(&forward_argv)
-        .output()
-        .map_err(|e| format!("adb forward: {e}"))?;
-    if !fwd.status.success() {
-        return Err(format!(
-            "adb {} failed: {}",
-            forward_argv.join(" "),
-            String::from_utf8_lossy(&fwd.stderr).trim()
-        ));
-    }
-
-    let log_dir = root.join(".smix/runner");
-    std::fs::create_dir_all(&log_dir).map_err(|e| format!("create {log_dir:?}: {e}"))?;
-    let log = log_dir.join(format!("runner-{serial}.log"));
-    let log_file = std::fs::File::create(&log).map_err(|e| format!("create {log:?}: {e}"))?;
-
-    // `am instrument -w` blocks for the life of the server, so it is
-    // spawned rather than awaited. Its stdout is the JUnit stream; the
-    // useful signal is /health, not this log.
-    let mut child = adb(serial)
-        .args([
-            "shell",
-            "am",
-            "instrument",
-            "-w",
-            "-e",
-            "class",
-            SERVER_ENTRY,
-            &format!("{TEST_PACKAGE}/{TEST_RUNNER}"),
-        ])
-        .stdout(Stdio::from(
-            log_file.try_clone().map_err(|e| e.to_string())?,
-        ))
-        .stderr(Stdio::from(log_file))
-        .spawn()
-        .map_err(|e| format!("adb shell am instrument: {e}"))?;
-    let pid = child.id();
-    record_or_abandon(serial, port, &mut child, opts.app.clone())?;
-
-    println!(
-        "runner starting: device={serial} port={port} pid={pid} — log: {}",
-        log.display()
-    );
+    let (mut child, log) = spawn_instrumentation(root, serial, port, opts)?;
     let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
     loop {
         let look = deadline.look();
@@ -330,31 +215,7 @@ pub fn up_with_options(
             // The screen first, for the same reason as on the path above:
             // only after a shade has been ruled out does "only system UI"
             // mean what the refusal below says it means.
-            match crate::android_bring_back::settle(
-                serial,
-                port,
-                opts.app.as_deref(),
-                opts.relaunch,
-            ) {
-                // Judged below, with the device's own account of the screen.
-                Ok(())
-                | Err(
-                    crate::android_bring_back::Unsettled::Screen(_)
-                    | crate::android_bring_back::Unsettled::Covered(_),
-                ) => {}
-                Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
-            }
-            if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
-                let screen = crate::android_screen_state::ScreenState {
-                    in_front,
-                    ..crate::android_screen_state::read(serial)
-                };
-                return Err(crate::android_screen_state::no_app_refusal(
-                    port, serial, &why, screen,
-                ));
-            }
-            println!("runner up: http://localhost:{port}/health = 200");
-            return Ok(());
+            return confirm_android_ready(serial, port, opts);
         }
         if deadline.passed_by(look) {
             break;
@@ -369,4 +230,167 @@ pub fn up_with_options(
             .unwrap_or_default(),
         log_tail(&log)
     ))
+}
+
+fn judge_running_runner(
+    serial: &str,
+    port: u16,
+    opts: &UpOptions,
+    force: bool,
+) -> Result<(bool, Result<(), String>), String> {
+    let settled = match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), false)
+    {
+        Ok(()) => true,
+        Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
+        // Not the runner's doing, so neither its replacement nor
+        // `--force` is offered: the window in front stays there.
+        Err(crate::android_bring_back::Unsettled::Covered(why)) => {
+            return Err(format!("port {port} answers /health, but {why}."));
+        }
+        Err(crate::android_bring_back::Unsettled::Screen(why)) if !force => {
+            let locked = crate::android_screen_state::read(serial).keyguard_showing;
+            return Err(crate::android_screen_state::unsettled_refusal(
+                port, serial, &why, locked,
+            ));
+        }
+        Err(crate::android_bring_back::Unsettled::Screen(why)) => {
+            println!("[runner] {why}");
+            println!("[runner] --force: replacing it");
+            false
+        }
+    };
+    let foreground = resumed_package(serial);
+    // Retried rather than asked once, and the retry lives here
+    // rather than inside the predicate: a window list that has
+    // not caught up with an `am start` from a moment ago is not
+    // a broken runner, it is a runner mid-update. What separates
+    // the two is whether time fixes it. Three seconds of asking
+    // is enough for a foreground switch to land and far short of
+    // anything a dead accessibility connection recovers in —
+    // without this the release gate's own `am start; runner up`
+    // sequence was refused, which is the false positive this
+    // predicate has to not have.
+    // Only asked of a screen that settled: an unsettled one under
+    // `--force` is already being replaced, and asking would say so
+    // a second time.
+    let mut verdict = if settled {
+        runner_view_is_current(port, foreground.as_deref().unwrap_or(""))
+    } else {
+        Ok(())
+    };
+    let asking = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(3));
+    loop {
+        if verdict.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let look = asking.look();
+        verdict = runner_view_is_current(port, foreground.as_deref().unwrap_or(""));
+        if asking.passed_by(look) {
+            break;
+        }
+    }
+    Ok((settled, verdict))
+}
+
+fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
+    println!("[runner] android device: {serial}");
+    let install = adb(serial)
+        .args(["install", "-r", "-t"])
+        .arg(apk)
+        .output()
+        .map_err(|e| format!("adb install: {e}"))?;
+    if !install.status.success() {
+        return Err(format!(
+            "adb install failed: {}",
+            String::from_utf8_lossy(&install.stderr).trim()
+        ));
+    }
+
+    // Host:device port forward. Re-running is harmless; adb replaces.
+    //
+    // The two sides are not the same number. Inside the device the
+    // runner listens on a compiled-in 28080 (RunnerTest.PORT); `port`
+    // is the host side the caller asked for. Forwarding tcp:port to
+    // tcp:port was an identity map that only ever worked because every
+    // Android caller in this repo passed 28080 — `--runner-port 22093`
+    // forwarded to a device port nothing was listening on, and the wait
+    // for /health then timed out with the runner running perfectly.
+    let forward_argv = forward_argv(port);
+    let fwd = adb(serial)
+        .args(&forward_argv)
+        .output()
+        .map_err(|e| format!("adb forward: {e}"))?;
+    if !fwd.status.success() {
+        return Err(format!(
+            "adb {} failed: {}",
+            forward_argv.join(" "),
+            String::from_utf8_lossy(&fwd.stderr).trim()
+        ));
+    }
+    Ok(())
+}
+
+fn spawn_instrumentation(
+    root: &Path,
+    serial: &str,
+    port: u16,
+    opts: &UpOptions,
+) -> Result<(std::process::Child, PathBuf), String> {
+    let log_dir = root.join(".smix/runner");
+    std::fs::create_dir_all(&log_dir).map_err(|e| format!("create {log_dir:?}: {e}"))?;
+    let log = log_dir.join(format!("runner-{serial}.log"));
+    let log_file = std::fs::File::create(&log).map_err(|e| format!("create {log:?}: {e}"))?;
+
+    // `am instrument -w` blocks for the life of the server, so it is
+    // spawned rather than awaited. Its stdout is the JUnit stream; the
+    // useful signal is /health, not this log.
+    let mut child = adb(serial)
+        .args([
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-e",
+            "class",
+            SERVER_ENTRY,
+            &format!("{TEST_PACKAGE}/{TEST_RUNNER}"),
+        ])
+        .stdout(Stdio::from(
+            log_file.try_clone().map_err(|e| e.to_string())?,
+        ))
+        .stderr(Stdio::from(log_file))
+        .spawn()
+        .map_err(|e| format!("adb shell am instrument: {e}"))?;
+    let pid = child.id();
+    record_or_abandon(serial, port, &mut child, opts.app.clone())?;
+
+    println!(
+        "runner starting: device={serial} port={port} pid={pid} — log: {}",
+        log.display()
+    );
+    Ok((child, log))
+}
+
+fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<(), String> {
+    match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
+        // Judged below, with the device's own account of the screen.
+        Ok(())
+        | Err(
+            crate::android_bring_back::Unsettled::Screen(_)
+            | crate::android_bring_back::Unsettled::Covered(_),
+        ) => {}
+        Err(crate::android_bring_back::Unsettled::App(why)) => return Err(why),
+    }
+    if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
+        let screen = crate::android_screen_state::ScreenState {
+            in_front,
+            ..crate::android_screen_state::read(serial)
+        };
+        return Err(crate::android_screen_state::no_app_refusal(
+            port, serial, &why, screen,
+        ));
+    }
+    println!("runner up: http://localhost:{port}/health = 200");
+    Ok(())
 }
