@@ -2,7 +2,7 @@
 //! Fuzz the `xcrun simctl list -j` JSON shapes consumed by
 //! `SimctlClient::{list_runtimes,list_devices}` and the `simctl launch`
 //! stdout `"<bundle>: <pid>"` parse shape inlined in
-//! `SimctlClient::launch` (`crates/smix-simctl/src/lib.rs:355`). Apple
+//! `SimctlClient::launch`. Apple
 //! bumps both surfaces quietly between Xcode releases; deserialization
 //! and stdout parsing must reject malformed input without panicking so a
 //! future shape change degrades to a `DeviceControlError::Malformed` rather than

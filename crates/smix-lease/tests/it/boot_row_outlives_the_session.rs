@@ -7,7 +7,7 @@
 //! it.
 //!
 //! A lease covers what a holder started; whether smix turned the device
-//! on is a fact with a longer life than any session, and `store.rs:578`
+//! on is a fact with a longer life than any session, and `store::drop_process_rows`
 //! already says so in prose. These are the places that can end that fact
 //! early. Each test pins the same property — a ledger saying
 //! `Booted { by_us: true }` still says it after a teardown, unless the
@@ -64,7 +64,7 @@ fn booted_by_us(dir: &LeaseDir, device: &str) -> bool {
 }
 
 /// Candidate (c) — `smix-capsule/src/runner.rs:2096` via
-/// `smix-lease/src/store.rs:585`.
+/// `store::drop_process_rows`.
 ///
 /// `runner down` drops the runner, supervisor and forwarder rows and
 /// never shuts the device down. If dropping the last process row took the
@@ -243,7 +243,7 @@ fn a_device_that_was_already_up_is_not_recorded_as_ours() {
 }
 
 /// Candidate (e) — `smix-cli` `lease_cmd::migrate` reading
-/// `smix-lease/src/store.rs:684`.
+/// `store::collect_facts`.
 ///
 /// `prune` removes a ledger when the holder is gone and
 /// `any_resource_alive` is false. `Booted` is hard-coded false there, so

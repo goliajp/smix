@@ -11,8 +11,6 @@ file	crates/smix-driver/src/android.rs	691
 file	crates/smix-driver/src/lib.rs	2140
 file	crates/smix-error/src/lib.rs	559
 file	crates/smix-fixture/src/lib.rs	511
-file	crates/smix-lease/src/lib.rs	1354
-file	crates/smix-lease/src/store.rs	961
 file	crates/smix-mcp/src/main.rs	941
 file	crates/smix-metro-log/src/lib.rs	514
 file	crates/smix-migrate/src/lib.rs	761
@@ -27,8 +25,6 @@ file	crates/smix-sdk/src/lib.rs	3119
 file	crates/smix-selector-resolver/src/lib.rs	841
 file	crates/smix-selector/src/lib.rs	895
 file	crates/smix-server/src/capture.rs	885
-file	crates/smix-simctl/src/lib.rs	2280
-file	crates/smix-simctl/src/registry.rs	1588
 file	crates/smix-store/src/lib.rs	712
 file	crates/smix-verbs/src/lib.rs	620
 file	scripts/dev/cheap-gates-come-first.py	507

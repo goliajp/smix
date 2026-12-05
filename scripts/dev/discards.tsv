@@ -322,8 +322,8 @@ crates/smix-simctl/src/crash_report.rs	let head: serde_json::Value = serde_json:
 crates/smix-simctl/src/crash_report.rs	let text = std::fs::read_to_string(path).ok()?;	optional	a report that vanished or cannot be read is not listed; the directory listing comes from the same moment
 crates/smix-simctl/src/displays.rs	let envelope: Envelope = serde_json::from_str(json).ok()?;	optional	devicectl output that is not the expected JSON has no orientation, which the caller reports as unknown
 crates/smix-simctl/src/keyboard.rs	said.split_whitespace().last()?.parse().ok()	optional	notifyutil output without a numeric state has no state, which the caller reports
-crates/smix-simctl/src/lib.rs	let _ = handle.child.kill().await;	reaped	escalates to SIGKILL after the 10 s SIGINT timeout; the error returned right after says the mp4 is likely truncated
-crates/smix-simctl/src/lib.rs	let _ = std::fs::remove_file(&tmp);	best-effort	removes the temp screenshot after its bytes or error are in hand; the OS temp cleanup removes a leftover
+crates/smix-simctl/src/client_media.rs	let _ = handle.child.kill().await;	reaped	escalates to SIGKILL after the 10 s SIGINT timeout; the error returned right after says the mp4 is likely truncated
+crates/smix-simctl/src/client_media.rs	let _ = std::fs::remove_file(&tmp);	best-effort	removes the temp screenshot after its bytes or error are in hand; the OS temp cleanup removes a leftover
 crates/smix-simctl/src/notifications.rs	(name == label).then(|| pid.parse().ok())?	optional	a launchctl line whose pid column is - (not running) has no pid
 crates/smix-simctl/src/poster_store.rs	.filter_map(|e| e.ok())	optional	a directory entry that cannot be read is not a poster to list
 crates/smix-simctl/src/poster_store.rs	.ok()	optional	a poster directory without a descriptor id file is not a poster to list
