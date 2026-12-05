@@ -54,7 +54,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _shell_lines import code_lines  # noqa: E402
+from _shell_lines import code_lines, release_inputs  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPTS = os.path.join(ROOT, "scripts")
@@ -183,6 +183,7 @@ def scan_scripts() -> int:
     bodies: dict[str, str] = {}
     runner_scripts: set[str] = set()
     python_takers: set[str] = set()
+    entries, stages = release_inputs(ROOT)
     covered = remote = 0
     for dirpath, _dirs, files in os.walk(SCRIPTS):
         for name in sorted(files):
@@ -190,8 +191,14 @@ def scan_scripts() -> int:
                 continue
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, ROOT)
+            if rel in stages:
+                continue
+            locations = []
             try:
-                body = open(path, encoding="utf-8").read()
+                if rel in entries:
+                    body, locations = entries[rel]
+                else:
+                    body = open(path, encoding="utf-8").read()
             except (OSError, UnicodeDecodeError):
                 continue
             if name.endswith(".py"):
@@ -210,8 +217,9 @@ def scan_scripts() -> int:
                 if OVER_SSH.search(whole):
                     remote += 1
                     if not NAMES_A_PORT.search(whole):
+                        source, number = locations[n - 1] if locations else (rel, n)
                         problems.append(
-                            f"{rel}:{n}: sends a runner command over ssh without naming its "
+                            f"{source}:{number}: sends a runner command over ssh without naming its "
                             f"port — an export does not cross ssh, and the far machine's "
                             f"default port is somebody's too. Put --runner-port \"$PORT\" in "
                             f"the remote command.\n      {ln.strip()}"
@@ -238,8 +246,9 @@ def scan_scripts() -> int:
                 covered += 1
             else:
                 n, ln = local[0]
+                source, number = locations[n - 1] if locations else (rel, n)
                 problems.append(
-                    f"{rel}:{n}: talks to a runner on the machine's default port (22087, "
+                    f"{source}:{number}: talks to a runner on the machine's default port (22087, "
                     f"every smix's) — it collides with, or acts on, whoever else is there. "
                     f"Source scripts/lib/gate-port.sh.\n      {ln.strip()}"
                 )

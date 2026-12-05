@@ -83,3 +83,19 @@ def release_lines(entry: Path):
 def release_text(entry):
     """Read a release entry point with the stages it sources in place."""
     return "".join(line for _, _, line in release_lines(Path(entry)))
+
+
+def release_inputs(root):
+    """The release entries, their physical source locations, and the files they load."""
+    root = Path(root)
+    entries = {}
+    stages = set()
+    for name in ("ship.sh", "android-behaviour-gate.sh"):
+        entry = root / "scripts" / "release" / name
+        if entry.is_file():
+            lines = list(release_lines(entry))
+            rel = str(entry.relative_to(root))
+            locations = [(str(path.relative_to(root)), n) for path, n, _ in lines]
+            entries[rel] = ("".join(text for _, _, text in lines), locations)
+            stages.update(path for path, _ in locations if path != rel)
+    return entries, stages
