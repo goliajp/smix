@@ -115,7 +115,7 @@ impl AndroidDeviceControl {
             "android.intent.category.LAUNCHER",
         ])
         .await;
-        if let Some(activity) = activity_from_brief(&brief, bundle_id) {
+        if let Some(activity) = parse_resolved_activity(&brief, bundle_id) {
             return Ok(activity);
         }
         let named =
@@ -157,7 +157,7 @@ impl AndroidDeviceControl {
 /// The subcommand is prefixed with `adb` so the message names the tool that
 /// actually ran. `DeviceControlError` is shared by both platforms, and a reader
 /// chasing an Android failure should not be pointed at Xcode.
-use crate::android_words::{activity_from_brief, shell_quoted};
+use crate::android_words::shell_quoted;
 
 pub(crate) fn adb_to_simctl_err(e: AdbError, subcommand: &str) -> DeviceControlError {
     let subcommand = &format!("adb {subcommand}");
