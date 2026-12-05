@@ -474,3 +474,6 @@ impl App {
         })
     }
 }
+
+#[cfg(test)]
+mod port_owner_tests;
