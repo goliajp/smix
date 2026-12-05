@@ -358,3 +358,14 @@ fn the_screen_travels_in_the_json_and_stays_out_when_there_is_none() {
         );
     }
 }
+
+#[test]
+fn recorded_failure_keeps_its_wire_fields_suggestions_and_complete_prompt() {
+    const WIRE: &str = include_str!("fixtures/expectation/wire.json");
+    const PROMPT: &str = include_str!("fixtures/expectation/prompt.txt");
+    let mut failure: ExpectationFailure = serde_json::from_str(WIRE).unwrap();
+    failure.suggestions = build_suggestions(Some("Log in"), &failure.visible_elements);
+    assert_eq!(serde_json::to_string_pretty(&failure).unwrap(), WIRE);
+    assert_eq!(failure.to_prompt(), PROMPT);
+    assert_eq!(failure.to_string(), PROMPT);
+}
