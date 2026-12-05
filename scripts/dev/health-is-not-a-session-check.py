@@ -59,6 +59,9 @@ PROBE_CALL = re.compile(r"\b(?:" + "|".join(PROBES) + r")\w*\s*\(")
 # Where the iOS one lives. A renamed probe has to make this go red, not
 # quiet.
 PROBE_HOME = os.path.join(CRATES, "smix-capsule", "src", "runner.rs")
+# runner.rs and the product modules split out of it into runner/
+HOME_FILES = [PROBE_HOME] + sorted(os.path.join(d, n) for d, _, ns in os.walk(PROBE_HOME[:-3])
+                                   for n in ns if n.endswith(".rs") and not n.endswith("tests.rs"))
 
 # Below either of these the scan is describing a codebase that is not
 # this one, and a clean verdict would mean nothing.
@@ -158,10 +161,10 @@ if len(sites) < MIN_SITES:
         "reading air, or the floor needs lowering on purpose"
     )
 
-home = "\n".join(read(PROBE_HOME)) if os.path.isfile(PROBE_HOME) else ""
+home = "\n".join("\n".join(read(f)) for f in HOME_FILES if os.path.isfile(f))
 if "fn probe_session" not in home:
     problems.append(
-        f"probe_session is not defined in {os.path.relpath(PROBE_HOME, CRATES)}. "
+        f"probe_session is not defined in {os.path.relpath(PROBE_HOME, CRATES)} or under {os.path.relpath(PROBE_HOME[:-3], CRATES)}/. "
         "Every rule below is phrased in terms of asking the session, so without "
         "it this scan goes quiet rather than red — which is the failure it "
         "exists to prevent"

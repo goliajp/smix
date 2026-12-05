@@ -118,6 +118,11 @@ TEST_ITEM_FIRST = [
        "#[cfg(test)]\nfn f() {}\nuse std::time::Duration;\n"),
       ("crates/smix-runner-client/src/hide_keyboard.rs", ".json_post_within(", ".json_post(")],
      1, "/hide-keyboard: its wait is set by the request"),
+    # `(file, "->", new path)` moves the file: a host module split into a subdirectory is still read
+    ("a host call in a module under a subdirectory",
+     [("crates/smix-runner-client/src/hide_keyboard.rs", ".json_post_within(", ".json_post("),
+      ("crates/smix-runner-client/src/hide_keyboard.rs", "->", "crates/smix-runner-client/src/client/x.rs")],
+     1, "/hide-keyboard: its wait is set by the request"),
 ]
 
 # Cases whose change is every occurrence rather than the first.
@@ -132,10 +137,7 @@ def tree() -> str:
     shutil.copy(os.path.join(ROOT, TABLE), os.path.join(t, TABLE))
     for d in (IOS_DIR, ANDROID_DIR, ANDROID_MAIN):
         shutil.copytree(os.path.join(ROOT, d), os.path.join(t, d))
-    os.makedirs(os.path.join(t, HOST_DIR), exist_ok=True)
-    for name in os.listdir(os.path.join(ROOT, HOST_DIR)):
-        if name.endswith(".rs"):
-            shutil.copy(os.path.join(ROOT, HOST_DIR, name), os.path.join(t, HOST_DIR, name))
+    shutil.copytree(os.path.join(ROOT, HOST_DIR), os.path.join(t, HOST_DIR), dirs_exist_ok=True)
     return t
 
 
@@ -192,6 +194,10 @@ for name, edits, want, must in TEST_ITEM_FIRST:
     root = tree()
     for rel, old, new in edits:
         path = os.path.join(root, rel)
+        if old == "->":
+            os.makedirs(os.path.dirname(os.path.join(root, new)), exist_ok=True)
+            os.rename(path, os.path.join(root, new))
+            continue
         text = open(path).read()
         if old not in text:
             problems.append(f"{name}: the case no longer applies — {old!r} is not in {rel}")

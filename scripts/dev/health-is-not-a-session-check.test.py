@@ -122,7 +122,8 @@ TREE = {
 
 
 def build(root, edits):
-    for rel, body in TREE.items():
+    # a path in `edits` that is not in TREE is a new file: edit `("", text)` writes it
+    for rel, body in {**TREE, **{rel: "" for rel in edits if rel not in TREE}}.items():
         for before, after in edits.get(rel, []):
             assert before in body, f"fixture edit no longer applies: {before!r}"
             body = body.replace(before, after, 1)
@@ -192,6 +193,29 @@ CASES = [
         },
         False,
         "reading air",
+    ),
+    (
+        "the probe split out into runner/health.rs",
+        {
+            "smix-capsule/src/runner.rs": [
+                ("pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n", "")
+            ],
+            "smix-capsule/src/runner/health.rs": [
+                ("", "pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n")
+            ],
+        },
+        True,
+        "clean",
+    ),
+    (
+        "the probe defined in neither runner.rs nor runner/",
+        {
+            "smix-capsule/src/runner.rs": [
+                ("pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n", "")
+            ],
+        },
+        False,
+        "is not defined in",
     ),
     ("the complete tree", {}, True, "clean"),
 ]

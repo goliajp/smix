@@ -42,6 +42,17 @@ pub fn up_on(port: u16, bundle: Option<&str>) -> Result<(), String> {
 }
 """
 
+PROBE_FOR = """\
+pub fn probe_session_for(port: u16, bundle: Option<&str>) -> SessionProbe {
+    read_get(port, "/tree", bundle)
+}
+"""
+DECIDE = """\
+pub fn decide_after_timeout(target: RunnerTarget<'_>) -> AfterTimeout {
+    AfterTimeout::GiveUp
+}
+"""
+
 MCP_RS = """\
 async fn smix_use(port: u16) -> Result<(), String> {
     if let Some(why) = smix_capsule::runner::probe_session_for(
@@ -63,7 +74,8 @@ TREE = {
 
 
 def build(root, edits):
-    for rel, body in TREE.items():
+    # a path in `edits` that is not in TREE is a new file: edit `("", text)` writes it
+    for rel, body in {**TREE, **{rel: "" for rel in edits if rel not in TREE}}.items():
         for before, after in edits.get(rel, []):
             assert before in body, f"fixture edit no longer applies: {before!r}"
             body = body.replace(before, after, 1)
@@ -142,6 +154,31 @@ CASES = [
         },
         False,
         "reading air",
+    ),
+    (
+        "the two halves split out into runner/health.rs and runner/serving.rs",
+        {
+            "smix-capsule/src/runner.rs": [
+                (PROBE_FOR, ""),
+                (DECIDE, ""),
+            ],
+            "smix-capsule/src/runner/health.rs": [("", PROBE_FOR)],
+            "smix-capsule/src/runner/serving.rs": [("", DECIDE)],
+        },
+        True,
+        "clean",
+    ),
+    (
+        "one half split out and the other gone",
+        {
+            "smix-capsule/src/runner.rs": [
+                (PROBE_FOR, ""),
+                (DECIDE, ""),
+            ],
+            "smix-capsule/src/runner/health.rs": [("", PROBE_FOR)],
+        },
+        False,
+        "decide_after_timeout is not defined in",
     ),
     ("the complete tree, wrapped call and all", {}, True, "clean"),
 ]
