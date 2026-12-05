@@ -33,6 +33,8 @@ import re
 import subprocess
 import sys
 
+from _shell_lines import release_text
+
 ROOT = (
     sys.argv[1]
     if len(sys.argv) > 1
@@ -93,7 +95,11 @@ def main() -> int:
         print(f"  - {SHIP} is not in this tree")
         return 2
 
-    listed = read_listed(open(ship_path, encoding="utf-8").read())
+    try:
+        listed = read_listed(release_text(ship_path))
+    except (OSError, ValueError) as error:
+        print(f"publish-dag-is-complete: CANNOT RUN — {error}")
+        return 2
     graph = workspace_crates(ROOT)
 
     problems: list[str] = []

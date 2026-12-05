@@ -24,26 +24,24 @@ The task names are read out of ship.sh rather than written here again. A
 third published artifact should extend this gate by being added to the
 release, not by somebody remembering this file exists.
 """
-import re
 import subprocess
 import sys
 from pathlib import Path
+
+from _gradle_publish_tasks import publish_tasks
 
 ROOT = Path(__file__).resolve().parents[2]
 # A path argument is how the self-test hands this gate a ship.sh whose
 # task list it has falsified. Without one it reads the real release.
 SHIP = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "scripts" / "release" / "ship.sh"
 
-m = re.search(r'^GRADLE_PUB_TASKS=\(([^)]*)\)', SHIP.read_text(), re.M)
-if not m:
+try:
+    tasks = publish_tasks(SHIP)
+except (OSError, ValueError) as error:
     print("the-publish-graph-builds: FAIL")
-    print(f"  - no GRADLE_PUB_TASKS=(...) line in {SHIP};")
-    print("    the gate reads the real task names from there and cannot")
-    print("    guess them. If the release moved them, point this gate at")
-    print("    their new home rather than copying them in here.")
+    print(f"  - cannot read release tasks: {error}")
     sys.exit(1)
 
-tasks = re.findall(r'"([^"]+)"', m.group(1))
 if not tasks:
     print("the-publish-graph-builds: FAIL")
     print("  - GRADLE_PUB_TASKS is empty, so this gate would run gradle with")
