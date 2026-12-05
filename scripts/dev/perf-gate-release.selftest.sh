@@ -14,7 +14,7 @@ if [ "$st_n" -lt 2 ]; then
   st_red "only $st_n perf_gate test(s) found in this tree — the self-test has nothing to judge"
 fi
 # the count is read, not written down: it must match a second reader
-st_grep="$(cat "$ROOT"/crates/*/tests/it/perf_gate.rs | grep -c '#\[test\]')"
+st_grep="$(cat "$ROOT"/crates/*/tests/it/*perf_gate.rs | grep -c '#\[test\]')"
 [ "$st_n" = "$st_grep" ] || st_red "expected_tests found $st_n tests, grep counts $st_grep #[test] lines"
 
 # st_output <file> <which test fails or ""> <how many to drop from the end>

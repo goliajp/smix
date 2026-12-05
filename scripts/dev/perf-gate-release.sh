@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The perf_gate tests, in a release build, every one of them accounted for.
 #
-# Each `crates/*/tests/it/perf_gate.rs` opens with
+# Each `crates/*/tests/it/*perf_gate.rs` opens with
 # `#![cfg(not(debug_assertions))]`: the budgets mean nothing unoptimised,
 # so a debug `cargo test` compiles them out. CI and the Linux gate both
 # test debug, which means these tests had never run anywhere. This runs
@@ -30,7 +30,7 @@ expected_tests() {
   python3 - "$1" <<'PY'
 import glob, os, re, sys
 root = sys.argv[1]
-for path in sorted(glob.glob(os.path.join(root, "crates/*/tests/it/perf_gate.rs"))):
+for path in sorted(glob.glob(os.path.join(root, "crates/*/tests/it/*perf_gate.rs"))):
     crate = path.split(os.sep)[-4]
     text = open(path, encoding="utf-8").read()
     for name in re.findall(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*fn\s+(\w+)", text):
@@ -86,7 +86,7 @@ mkdir -p "$WORK"
 expected_tests "$ROOT" >"$WORK/expected.tsv"
 crates="$(cut -f1 "$WORK/expected.tsv" | sort -u)"
 if [ -z "$crates" ]; then
-  printf 'perf-gate-release: no #[test] in crates/*/tests/it/perf_gate.rs — this gate is reading air\n' >&2
+  printf 'perf-gate-release: no #[test] in crates/*/tests/it/*perf_gate.rs — this gate is reading air\n' >&2
   exit 1
 fi
 
