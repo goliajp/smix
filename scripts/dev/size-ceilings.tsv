@@ -6,8 +6,5 @@ file	crates/smix-adapter-maestro/src/lib.rs	1014
 file	swift-bridge/SmixRunnerUITests/EventRecorder.swift	786
 file	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift	3395
 file	swift-bridge/Sources/SmixCoreFFIBindings/Generated/smix.swift	1800
-file	swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift	2381
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::collectSystemPopups	233
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::test_runForever	2460
-fn	swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift::registerSessionRoutes	205
-fn	swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift::runForever	1007
