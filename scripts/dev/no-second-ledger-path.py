@@ -145,7 +145,18 @@ def test_only(rel: str) -> bool:
     parts = rel.split("/")
     inside = parts[parts.index("src") + 1:] if "src" in parts else parts
     return "/tests/" in f"/{rel}" and "src" not in parts or parts[-1] == "tests.rs" \
-        or "tests" in inside[:-1]
+        or "tests" in inside[:-1] or declared_under_cfg_test(rel)
+
+
+def declared_under_cfg_test(rel: str) -> bool:
+    """A module file its parent declares as `#[cfg(test)] mod <name>;` (`store/redaction_tests.rs`
+    from `store.rs`, `entitlement_tests.rs` from `lib.rs`): the declaration says it is tests."""
+    d, name = os.path.split(rel[:-3])
+    parents = [d + ".rs", os.path.join(d, "mod.rs")] if not d.endswith("/src") else []
+    parents += [os.path.join(d, "lib.rs"), os.path.join(d, "main.rs")] if d.endswith("/src") else []
+    decl = re.compile(rf"#\[cfg\(test\)\]\s*mod {re.escape(name)};")
+    return any(os.path.isfile(os.path.join(ROOT, p)) and decl.search(open(os.path.join(ROOT, p), encoding="utf-8").read())
+               for p in parents)
 
 
 MACHINE_CALL = re.compile(r"LeaseDir::machine\(")

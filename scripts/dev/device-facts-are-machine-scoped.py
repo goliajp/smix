@@ -58,6 +58,7 @@ ROOT = (
 )
 CLI_SRC = os.path.join("crates", "smix-cli", "src")
 REGISTRY = os.path.join(ROOT, "crates", "smix-simctl", "src", "registry.rs")
+REGISTRY_DIR = os.path.join(ROOT, "crates", "smix-simctl", "src", "registry")
 
 
 def cli_sources() -> list[str]:
@@ -76,8 +77,8 @@ def cli_sources() -> list[str]:
     return sorted(os.path.join(ROOT, n) for n in names if n.endswith(".rs"))
 
 
-# The files that decide where device facts are read and written.
-SUBJECTS = cli_sources() + [REGISTRY]
+SUBJECTS = cli_sources() + [REGISTRY] + sorted(  # what decides where device facts go: the CLI, the registry tree
+    os.path.join(d, f) for d, _, fs in os.walk(REGISTRY_DIR) for f in fs if f.endswith(".rs"))
 
 # The test: does this fact still hold after `cd` to another checkout?
 #
@@ -125,10 +126,9 @@ WRITERS = (
     "Self::register(",
 )
 
-# Inside `registry.rs` these take a `path` parameter from the caller —
-# the crate cannot resolve it, and the CLI sites above are where the
-# decision is made. Checked at the call sites instead.
-WRITER_EXEMPT_FILES = {"registry.rs"}
+# Inside the registry module (`registry.rs`, `registry/`) these take a `path` from the caller, which decides;
+# checked at the call sites instead. By path: a `registry.rs` anywhere else is judged like any other file.
+writer_exempt = lambda path: path == REGISTRY or path.startswith(REGISTRY_DIR + os.sep)
 
 problems: list[str] = []
 
@@ -255,7 +255,7 @@ for label, table in (("MACHINE", MACHINE), ("CHECKOUT", CHECKOUT), ("DECIDES_NOT
         if name not in found:
             problems.append(
                 f"`{name}` is in {label} and no function of that name is defined in "
-                f"{CLI_SRC} or registry.rs. Either it moved out of what this scan "
+                f"{CLI_SRC}, registry.rs or registry/. Either it moved out of what this scan "
                 f"reads, or the entry outlived its subject"
             )
 
@@ -264,7 +264,7 @@ for label, table in (("MACHINE", MACHINE), ("CHECKOUT", CHECKOUT), ("DECIDES_NOT
 writes = 0
 for subject in SUBJECTS:
     rel = os.path.relpath(subject, ROOT)
-    if os.path.basename(subject) in WRITER_EXEMPT_FILES:
+    if writer_exempt(subject):
         continue
     lines = code_lines(subject)
     joined = "".join(l for _, l in lines)

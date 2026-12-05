@@ -48,7 +48,10 @@ ROOT = (
 )
 CRATES = os.path.join(ROOT, "crates")
 
-HOME = os.path.join(CRATES, "smix-sdk", "src", "lib.rs")
+# the sdk entry: `lib.rs` and the file the combined action was split into, not the whole of `src/`
+HOME = [os.path.join(CRATES, "smix-sdk", "src", n) for n in ("lib.rs", "tap_capture.rs")]
+# `impl App` came out of `lib.rs` into `src/app/`: its `tap_then_capture` is the entry, not a surface
+APP = os.path.join(CRATES, "smix-sdk", "src", "app")
 CORE = "tap_then_capture_with"
 RESULT = "CapturedAfterTap"
 # The two answers `via` can carry. Both have to be in the one function:
@@ -121,20 +124,21 @@ if not os.path.isdir(CRATES):
     print(f"  - no crates/ under {ROOT} — this scan has nothing to read")
     sys.exit(1)
 
-home = read(HOME) if os.path.isfile(HOME) else ""
+home = "\n".join(read(f) for f in HOME if os.path.isfile(f))
+WHERE = " or ".join(os.path.relpath(f, CRATES) for f in HOME)
 
 # --- the subject exists where the rules point ----------------------------
 
 body = function_body(home, CORE)
 if body is None:
     problems.append(
-        f"{CORE} is not defined in {os.path.relpath(HOME, CRATES)}. Every rule "
+        f"{CORE} is not defined in {WHERE}. Every rule "
         "below is phrased in terms of it, so without it this scan goes quiet "
         "rather than red — which is the failure it exists to prevent"
     )
 if f"struct {RESULT}" not in home:
     problems.append(
-        f"{RESULT} is not defined in {os.path.relpath(HOME, CRATES)} — the "
+        f"{RESULT} is not defined in {WHERE} — the "
         "combined action has no answer type, and this scan is reading air"
     )
 
@@ -187,7 +191,7 @@ if body is not None and EMPTY_FRAME in body:
 surfaces = []
 for path in rust_files(CRATES):
     rel = os.path.relpath(path, CRATES)
-    if os.path.abspath(path) == os.path.abspath(HOME):
+    if path in HOME or path.startswith(APP + os.sep):
         continue
     text = read(path)
     if CORE in text or "tap_then_capture(" in text:

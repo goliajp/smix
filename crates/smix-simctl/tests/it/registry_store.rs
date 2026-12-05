@@ -129,3 +129,26 @@ fn project_alias_round_trips_and_is_per_project() {
         Some("app-one-b".to_string())
     );
 }
+
+/// Opting a device into destructive actions names a registered device or
+/// fails: an alias nobody registered is refused by name, and nothing is
+/// written for it, so a typo cannot turn into a device that has opted in.
+#[test]
+fn opting_in_a_device_nobody_registered_is_refused() {
+    let root = temp_root("opt-in-unknown");
+    let path = root.join(".smix/sims.json");
+    SimRegistry::register(&path, "known", sim("known")).expect("registers");
+
+    let refused = SimRegistry::allow_destructive(&path, "never-registered");
+    assert!(
+        matches!(
+            &refused,
+            Err(smix_simctl::registry::RegistryError::UnknownDevice { device_ref, known })
+                if device_ref == "never-registered" && known.contains(&"known".to_string())
+        ),
+        "expected UnknownDevice naming the known aliases, got {refused:?}"
+    );
+    let after = SimRegistry::load(&path).expect("loads");
+    assert_eq!(after.sims().len(), 1, "a refused opt-in wrote a row");
+    assert!(!after.sims()["known"].destructive_opt_in);
+}

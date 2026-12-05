@@ -96,10 +96,19 @@ f="{d}/help_$key.txt"
     os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
 
 
-def build(root: str, table: str, with_media: bool) -> str:
-    os.makedirs(os.path.join(root, "crates", "smix-sdk", "src"))
-    with open(os.path.join(root, "crates", "smix-sdk", "src", "device_control.rs"), "w") as fh:
-        fh.write(table)
+def build(root: str, table: str, with_media: bool, split: bool = False) -> str:
+    """`split` puts the table in `device_control/table.rs` and its consts in `device_control.rs`."""
+    src = os.path.join(root, "crates", "smix-sdk", "src")
+    os.makedirs(os.path.join(src, "device_control"))
+    root_text, sub_text = table, None
+    if split:
+        const = '    const NO_DEVICECTL_VERB: &str = "devicectl has no verb for it";\n'
+        root_text, sub_text = "mod table;\n" + const.strip() + "\n", table.replace(const, "")
+    with open(os.path.join(src, "device_control.rs"), "w") as fh:
+        fh.write(root_text)
+    if sub_text is not None:
+        with open(os.path.join(src, "device_control", "table.rs"), "w") as fh:
+            fh.write(sub_text)
     xcrun = os.path.join(root, "xcrun")
     fake_xcrun(xcrun, with_media)
     return xcrun
@@ -148,9 +157,25 @@ def main() -> int:
             print(f"⑤ no refusals on PhysicalIos: expected red 'read nothing', exit {r.returncode}\n{r.stdout}")
             fail = 1
 
+    with tempfile.TemporaryDirectory() as tmp:
+        x = build(tmp, TABLE % {"media_why": "devicectl has no verb for it"}, with_media=True, split=True)
+        r = run(tmp, x)
+        if r.returncode != 1 or "add_media" not in r.stdout or "device media" not in r.stdout:
+            print(f"⑥ table in device_control/table.rs, consts at the root: expected the same red as ②, exit {r.returncode}\n{r.stdout}")
+            fail = 1
+
+    with tempfile.TemporaryDirectory() as tmp:
+        refused = 'No { why: NO_DEVICECTL_VERB, instead: "x" }'
+        assert refused in TABLE
+        x = build(tmp, (TABLE % {"media_why": "x"}).replace(refused, "Yes"), with_media=False, split=True)
+        r = run(tmp, x)
+        if r.returncode != 1 or "set_animations_quiet" not in r.stdout:
+            print(f"⑦ a refusal in device_control/table.rs turned into Yes: expected red naming it, exit {r.returncode}\n{r.stdout}")
+            fail = 1
+
     if fail:
         return 1
-    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, and an empty column are each judged as they should be")
+    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, an empty column, and a table split into device_control/ are each judged as they should be")
     return 0
 
 

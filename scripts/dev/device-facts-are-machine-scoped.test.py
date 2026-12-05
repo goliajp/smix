@@ -69,6 +69,22 @@ COMPLETE = (
     + fn("emulator_console_path")
 )
 
+# the registry split into a module tree: a resolver and a writer under `registry/`
+REGISTRY_SPLIT = {
+    "crates/smix-simctl/src/registry.rs": "mod write;\npub fn unrelated() {}\n",
+    "crates/smix-simctl/src/registry/write.rs": fn("open_all") + "fn add(path: &Path) {\n    Self::register(path, a, b)?;\n}\n",
+}
+FALLBACK = "fn fallback() {\n    let p = registry_path().unwrap_or_else(|_| here());\n}\n"
+
+
+def split_fixture(more):
+    files = fixture(COMPLETE)
+    files["crates/smix-cli/src/other.rs"] = files["crates/smix-cli/src/other.rs"].replace(fn("open_all"), "")
+    files.update(REGISTRY_SPLIT)
+    files.update(more)
+    return files
+
+
 CASES = [
     ("every resolver where the split puts it", fixture(COMPLETE), 0,
      [f"clean — {len(NAMES)} resolver(s) declared"]),
@@ -79,6 +95,14 @@ CASES = [
      [f"`{n}` is in MACHINE and no function of that name is defined" for n in CLI_RESOLVERS]),
     ("a resolver on no list", fixture(COMPLETE, fn("cache_dir")), 1,
      ["`cache_dir` resolves a place to put something and is in none of the three lists"]),
+    ("a resolver and a writer in registry/write.rs", split_fixture({}), 0,
+     [f"clean — {len(NAMES)} resolver(s) declared"]),
+    ("a fallback write inside the registry tree is exempt", split_fixture({
+        "crates/smix-simctl/src/registry/write.rs": REGISTRY_SPLIT["crates/smix-simctl/src/registry/write.rs"] + FALLBACK}),
+     0, ["clean"]),
+    ("a fallback write in a CLI file that is also named registry.rs", split_fixture({
+        "crates/smix-cli/src/registry.rs": FALLBACK}), 1,
+     ["crates/smix-cli/src/registry.rs:2 falls back to a path of its own"]),
 ]
 
 

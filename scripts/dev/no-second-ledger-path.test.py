@@ -56,6 +56,16 @@ def main():
                {"crates/x/src/leased.rs": "fn a() {}\n" + HATCH}, 1, "crates/x/src/leased.rs:2")
     ok &= case("a file whose name only looks like a test ships",
                {"crates/x/src/testsupport.rs": HATCH}, 1, "crates/x/src/testsupport.rs:1")
+    ok &= case("a tempdir ledger in a test module file its parent declares under #[cfg(test)] is a test",
+               {"crates/x/src/store.rs": "fn a() {}\n#[cfg(test)]\nmod redaction_tests;\n",
+                "crates/x/src/store/redaction_tests.rs": HATCH}, 0)
+    ok &= case("the same file declared without #[cfg(test)] ships",
+               {"crates/x/src/store.rs": "fn a() {}\nmod redaction_tests;\n",
+                "crates/x/src/store/redaction_tests.rs": HATCH},
+               1, "crates/x/src/store/redaction_tests.rs:1 builds a `LeaseDir`")
+    ok &= case("a crate root's test module file, declared under #[cfg(test)] in lib.rs, is a test",
+               {"crates/x/src/lib.rs": "#[cfg(test)]\nmod entitlement_tests;\n",
+                "crates/x/src/entitlement_tests.rs": HATCH}, 0)
     ok &= case("a test block inside a shipping file is still stripped",
                {"crates/x/src/leased.rs": "fn a() {}\n#[cfg(test)]\nmod tests {\n    " + HATCH + "}\n"}, 0)
     # The list allows files, not directories: a reading in a module's own

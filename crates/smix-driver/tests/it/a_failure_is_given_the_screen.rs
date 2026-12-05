@@ -6,7 +6,10 @@
 //! `FailureInit::with_screen` takes the list, the total and the windows
 //! together; this checks that no site goes round it.
 
-const SOURCES: &[(&str, &str)] = &[
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const DRIVER: &[(&str, &str)] = &[
     ("smix-driver/src/lib.rs", include_str!("../../src/lib.rs")),
     ("smix-driver/src/aim.rs", include_str!("../../src/aim.rs")),
     (
@@ -17,16 +20,51 @@ const SOURCES: &[(&str, &str)] = &[
         "smix-driver/src/scroll_until.rs",
         include_str!("../../src/scroll_until.rs"),
     ),
-    (
-        "smix-sdk/src/lib.rs",
-        include_str!("../../../smix-sdk/src/lib.rs"),
-    ),
 ];
+
+/// The driver files above, and every `.rs` under `smix-sdk/src`: a site
+/// moved into another file of the sdk is still read.
+fn sources() -> Vec<(String, String)> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("../smix-sdk/src");
+    let mut files = Vec::new();
+    walk(&sdk, &mut files);
+    files.sort();
+    let sdk_files: Vec<(String, String)> = files
+        .iter()
+        .map(|f| {
+            let name = format!("smix-sdk/src/{}", f.strip_prefix(&sdk).unwrap().display());
+            (name, fs::read_to_string(f).expect("a file of smix-sdk/src"))
+        })
+        .collect();
+    assert!(
+        !sdk_files.is_empty() && sdk_files.iter().any(|(_, t)| !t.trim().is_empty()),
+        "smix-sdk/src read as nothing from {}",
+        sdk.display()
+    );
+    DRIVER
+        .iter()
+        .map(|(n, s)| (n.to_string(), s.to_string()))
+        .chain(sdk_files)
+        .collect()
+}
 
 #[test]
 fn no_failure_is_handed_a_list_without_its_count() {
     let mut offenders = Vec::new();
-    for (name, src) in SOURCES {
+    for (name, src) in sources() {
         for (i, line) in src.lines().enumerate() {
             let t = line.trim_start();
             if t.starts_with("//") {
@@ -44,11 +82,11 @@ fn no_failure_is_handed_a_list_without_its_count() {
     );
 }
 
-/// The check above reads five files for one spelling. If none of them held
+/// The check above reads the driver and the sdk for one spelling. If none of them held
 /// a failure at all, it would pass on nothing.
 #[test]
 fn the_files_it_reads_do_build_failures() {
-    let with_screen: usize = SOURCES
+    let with_screen: usize = sources()
         .iter()
         .map(|(_, s)| s.matches(".with_screen(").count() + s.matches(".with_screen_from(").count())
         .sum();
