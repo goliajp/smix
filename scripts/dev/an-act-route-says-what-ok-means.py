@@ -50,6 +50,8 @@ import re
 import sys
 from pathlib import Path
 
+from _runner_sources import source_texts
+
 ROOT = Path(__file__).resolve().parents[2]
 # routes and handlers are read from every file of a directory, so one
 # moved to another file is still judged
@@ -70,13 +72,6 @@ DEFN = re.compile(r"private fun (serve\w+)\s*\(")
 ELSE_BRANCH = re.compile(r"else -> (serve\w+)")
 DECL = re.compile(r"//\s*OK MEANS:\s*(?P<kind>[a-z-]+)\s*(?P<sep>[—-])\s*(?P<why>.+)")
 BODY_CALL = re.compile(r"RunnerWire\.(\w*Body)\s*\(")
-
-
-def sources(path, ext):
-    """The text of a file, or of each `ext` file in a directory."""
-    if path.is_dir():
-        return [f.read_text() for f in sorted(path.glob(f"*{ext}"))]
-    return [path.read_text()]
 
 
 def fail(problems):
@@ -218,7 +213,7 @@ def main(argv):
     routes = Path(argv[0]) if len(argv) > 0 else DEFAULT_ROUTES
     wire = Path(argv[1]) if len(argv) > 1 else DEFAULT_WIRE
     problems = []
-    texts = sources(routes, ".kt")
+    texts = source_texts(routes, ".kt")
     routes_src = "\n".join(texts)
     wire_src = wire.read_text()
 
@@ -319,7 +314,7 @@ def main(argv):
             )
 
     swift = Path(argv[2]) if len(argv) > 2 else DEFAULT_SWIFT
-    swift_problems, swift_checked, swift_kinds = judge_swift(sources(swift, ".swift"))
+    swift_problems, swift_checked, swift_kinds = judge_swift(source_texts(swift, ".swift"))
     problems += swift_problems
 
     if checked_for_ok == 0:

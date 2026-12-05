@@ -36,6 +36,8 @@ import re
 import subprocess
 import sys
 
+from _runner_sources import registered_routes
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # Areas that speak to something other than a runner. Each is printed on every
@@ -110,8 +112,6 @@ EXCLUDED_PREFIXES = [
 SOURCE_EXTS = (".rs", ".ts", ".tsx", ".kt", ".swift")
 SKIP_PREFIXES = ("target/", "build/", ".build/", "node_modules/")
 
-# `server.appendRoute("POST /tap")`, `("POST /select/resolve", .resolve)`
-SWIFT_ROUTE = re.compile(r'"(?:GET|POST) (/[^"]+)"')
 # `uri == "/tap-by-id" && session.method == Method.POST`
 KOTLIN_ROUTE = re.compile(r'uri == "(/[a-z0-9][a-z0-9/_-]*)"')
 
@@ -144,11 +144,11 @@ def read(rel):
 
 def served_routes():
     """Every route either runner registers, read from their source."""
-    routes = set()
     ios = os.path.join(ROOT, "swift-bridge/Sources/SmixRunnerCore")
-    for name in sorted(os.listdir(ios)):
-        if name.endswith(".swift"):
-            routes |= set(SWIFT_ROUTE.findall(read(f"swift-bridge/Sources/SmixRunnerCore/{name}")))
+    registered, problems = registered_routes(ios)
+    if problems:
+        raise ValueError("\n".join(problems))
+    routes = {route.split(" ", 1)[1] for route in registered}
     for rel in tracked_files():
         if rel.startswith("android-runner/app/src") and rel.endswith(".kt"):
             routes |= set(KOTLIN_ROUTE.findall(read(rel)))
@@ -164,7 +164,11 @@ def excluded_area(rel):
 
 def main():
     verbose = "--verbose" in sys.argv
-    served = served_routes()
+    try:
+        served = served_routes()
+    except (OSError, ValueError) as error:
+        print(f"route-conformance: {error}", file=sys.stderr)
+        return 2
     if len(served) < 30:
         print(
             f"route-conformance: read only {len(served)} routes from the runners — "
