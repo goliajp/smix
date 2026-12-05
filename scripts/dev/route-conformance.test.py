@@ -8,6 +8,13 @@ from _android_routes import android_routes
 
 
 class AndroidDispatchTest(unittest.TestCase):
+    def test_published_runner_dispatches_health_and_session_lifecycle(self):
+        root = Path(__file__).resolve().parents[2]
+        routes = android_routes(root / "android-runner/app/src/androidTest/kotlin")
+        self.assertIn(("/health", "GET", "serveHealth", ""), routes)
+        self.assertIn(("/session/terminate-app", "POST", "serveSessionAppLifecycle",
+                       "session, terminate = true"), routes)
+
     def test_dispatch_reaches_only_server_handlers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
