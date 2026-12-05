@@ -6,6 +6,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- Runner identity checks now live in `smix_target::port_owner`. Pass
+  `OwnerProbe::Ios.checker()` or `OwnerProbe::Android.checker()` to
+  `HttpRunnerClient::with_port_owner_check`. A rejected check yields
+  `RunnerTransportError::Preflight { source }`. The SDK's
+  `App::simctl()` returns `Option<&SimctlClient>` because a physical
+  device or Android target has no simulator client.
 - Rust callers importing screen-aware errors directly from `smix_error` now
   import `ExpectationFailure`, `FailureInit`, and `build_suggestions` from
   `smix_selector_resolver::failure`. The SDK retains its existing imports.
@@ -60,7 +66,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `LeaseError::Unverifiable` when it is an `Err`, writing nothing.
 - **`smix_target::Host::port`, `target` and `recorded_runner_port` return
   `Result<_, TargetError>`.** `TargetError` gains `PortUnreadable { device,
-  ledger, why }`, `NoPlatform` and `BadEnvPort`. `Sources` has a `probe`
+  ledger, source }` with a typed `PortReadError`, `NoPlatform` and `BadEnvPort`. `Sources` has a `probe`
   method (defaulting to `holder::probe_checked`). `smix_target::env_port`,
   `env_port_here`, `BadEnvPort` and `RUNNER_PORT_ENV` are new.
 - **`smix_sdk::runner_port_for` returns `Result<u16, smix_target::TargetError>`.**
