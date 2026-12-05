@@ -28,17 +28,9 @@ LIB="$ROOT/target/release/libsmix_ffi.dylib"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
-echo "regenerate-bindings: swift bindings"
-cargo run -q -p smix-ffi --features bindgen-cli --bin smix-bindgen-swift -- \
-  --swift-sources "$LIB" "$STAGING/swift"
+echo "regenerate-bindings: generating Swift and Kotlin sources"
+"$ROOT/scripts/sdk/generate-binding-sources.sh" "$LIB" "$STAGING"
 cp "$STAGING/swift/smix.swift" "$SWIFT_OUT/smix.swift"
-
-echo "regenerate-bindings: kotlin bindings (library mode)"
-# Under the name the Kotlin bindings load — see build-android-aar.sh.
-mkdir -p "$STAGING/lib"
-cp "$LIB" "$STAGING/lib/libuniffi_smix.dylib"
-cargo run -q -p smix-ffi --features bindgen-cli --bin smix-bindgen -- \
-  generate --library "$STAGING/lib/libuniffi_smix.dylib" --language kotlin --no-format --out-dir "$STAGING/kotlin"
 cp "$STAGING/kotlin/uniffi/smix/smix.kt" "$KOTLIN_OUT/smix.kt"
 
 echo "regenerate-bindings: rebuilding the xcframework"

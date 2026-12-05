@@ -10,7 +10,7 @@ saying what the tree holds.
 
 Read from `git ls-files`: rs, swift, kt, ts, py, sh. Left out are files
 that are wholly tests (under a `tests/` directory, `tests.rs`, `*.test.*`,
-`*.selftest.sh`) and generated files whose first line carries `CODEGEN:`.
+`*.selftest.sh`) and the two UniFFI outputs marked `// CODEGEN: uniffi` on line one.
 A Rust file's trailing `#[cfg(test)] mod tests` block, or its
 `#[cfg(test)] mod tests;` declaration, is not production code and is not
 counted. Functions are measured in rs, swift, kt and ts,
@@ -31,6 +31,10 @@ FN_LIMIT = 200
 EXTS = (".rs", ".swift", ".kt", ".ts", ".py", ".sh")
 FN_EXTS = (".rs", ".swift", ".kt", ".ts")
 CEILINGS = os.path.join("scripts", "dev", "size-ceilings.tsv")
+UNIFFI_OUTPUTS = {
+    "swift-bridge/Sources/SmixCoreFFIBindings/Generated/smix.swift",
+    "android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt",
+}
 TEST_BLOCK = re.compile(
     r"^#\[cfg\(test\)\]\n(#\[allow\([^)]*\)\][^\n]*\n)?mod tests \{\n.*?^\}\n", re.M | re.S
 )
@@ -178,7 +182,7 @@ def functions(rel, text):
     return found
 
 
-def measure(root):
+def measure(root, marker_errors=None):
     out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True,
                          check=True).stdout.split("\n")
     listed = [f for f in out if f.endswith(EXTS) and not is_test(f)]
@@ -187,8 +191,14 @@ def measure(root):
     for rel in files:
         with open(os.path.join(root, rel), encoding="utf-8") as fh:
             text = fh.read()
-        if "CODEGEN:" in text.split("\n", 1)[0]:
-            continue
+        marked = text.startswith("// CODEGEN: uniffi\n")
+        if rel in UNIFFI_OUTPUTS:
+            if marked:
+                continue
+            if marker_errors is not None:
+                marker_errors.append(f"{rel}: missing first-line UniFFI generation marker")
+        elif marked and marker_errors is not None:
+            marker_errors.append(f"{rel}: not a managed UniFFI output")
         prod = production(rel, text)
         sizes[("file", rel)] = prod.count("\n")
         if rel.endswith(FN_EXTS):
@@ -247,11 +257,15 @@ def main():
         os.path.abspath(__file__)))))
     ap.add_argument("--write-ceilings", action="store_true")
     args = ap.parse_args()
-    files, sizes, unread = measure(args.root)
+    marker_errors = []
+    files, sizes, unread = measure(args.root, marker_errors)
     if not files:
         print("sizes-only-shrink: no source file read — this is reading air, not a pass")
         return 1
     path = os.path.join(args.root, CEILINGS)
+    if args.write_ceilings and marker_errors:
+        print("\n".join(marker_errors))
+        return 1
     if args.write_ceilings:
         limit = {"file": FILE_LIMIT, "fn": FN_LIMIT}
         over = sorted((k, key, n) for (k, key), n in sizes.items() if n > limit[k])
@@ -264,15 +278,18 @@ def main():
     if not os.path.isfile(path):
         bad.append(f"{CEILINGS} is not there — every file over the limit would read as unlisted")
     bad += [f"{rel} is tracked and could not be read" for rel in unread]
-    problems = bad + judge(sizes, table)
+    problems = marker_errors + bad + judge(sizes, table)
     fns = sum(1 for k, _ in sizes if k == "fn")
     if problems:
         print(f"sizes-only-shrink: FAIL — {len(problems)} problem(s)")
         for p in problems:
             print(f"  - {p}")
         return 1
-    print(f"sizes-only-shrink: clean — {len(files)} files and {fns} functions read, "
-          f"{len(table)} ceilings held")
+    skipped = [rel for rel in files if ("file", rel) not in sizes]
+    print(f"sizes-only-shrink: clean — {len(files) - len(skipped)} files and {fns} functions read, "
+          f"{len(table)} ceilings held, {len(skipped)} CODEGEN files skipped")
+    for rel in skipped:
+        print(f"  CODEGEN: {rel}")
     return 0
 
 
