@@ -186,7 +186,7 @@ SOURCE_GATES=(
   inline-python-compiles
   route-conformance
   _step_arms.test every-verb-reads-a-locale-map every-verb-reads-a-locale-map.test
-  every-cell-is-declared every-cell-is-declared.test
+  _rust_production.test every-cell-is-declared every-cell-is-declared.test
   fact-scan fact-scan.test
   two-swift-manifests-agree
   workflow-scan

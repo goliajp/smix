@@ -65,6 +65,7 @@ MACHINE_LEDGER_CALLERS = {
 # decision from what a 3.0.0 binary wrote.
 CHECKOUT_LEDGER_READERS = {
     "crates/smix-cli/src/lease_cmd.rs": "`lease migrate` and `lease list` read the source side",
+    "crates/smix-cli/src/lease_cmd/upkeep.rs": "`lease migrate` and `lease list` read the source side",
     # Added deliberately: `runner list` reads a tree's book so it can say
     # which checkout has a record of a runner this machine's ledgers do
     # not — the question that could not be answered about port 22087.

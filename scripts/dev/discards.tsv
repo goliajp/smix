@@ -3,7 +3,7 @@ crates/smix-adapter-maestro/src/app_log.rs	.ok()?	best-effort	an adb failure her
 crates/smix-adapter-maestro/src/app_log.rs	.ok()?;	best-effort	an adb failure here reads as no uid, and entry.rs then prints a WARN that --app-log has no log to read, so any expect.signal on the app log times out and fails visibly
 crates/smix-adapter-maestro/src/app_log.rs	.then(|| uid.trim().parse().ok())	optional	a listing line whose uid field is not a number is not the package's row
 crates/smix-adapter-maestro/src/entry.rs	let cwd = std::env::current_dir().ok()?;	optional	the working directory only picks the project registry; when it cannot be read the device counts as unregistered, which refuses it rather than permitting it
-crates/smix-adapter-maestro/src/entry.rs	tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();	best-effort	without a SIGTERM handler the run still ends; the runner-side session is closed by the runner's own idle-close timer
+crates/smix-adapter-maestro/src/entry/run.rs	tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();	best-effort	without a SIGTERM handler the run still ends; the runner-side session is closed by the runner's own idle-close timer
 crates/smix-adapter-maestro/src/parser/args.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None is turned into a ParseError naming the field on the next lines, so no error is lost
 crates/smix-adapter-maestro/src/parser/args.rs	.or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))	optional	a string that is not digits falls to the ParseError on the next line, so no error is lost
 crates/smix-adapter-maestro/src/parser.rs	std::env::var("SMIX_AUTO_OCR_FALLBACK").ok().as_deref(),	optional	SMIX_AUTO_OCR_FALLBACK is an opt-in switch; unset means off
@@ -110,6 +110,7 @@ crates/smix-capsule/src/signing.rs	child.wait_with_output().ok()	optional	openss
 crates/smix-capsule/src/test_apk.rs	let Some(built) = candidate.metadata().ok().and_then(|m| m.modified().ok()) else {	optional	the APK may not have been built yet; Ok(None) makes the caller build it
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
+crates/smix-cli/src/authoring.rs	let _ = suggest_selectors(&live_tree(), "id: qa-*").len();	optional	a test that the wildcard form survives a real tree; what it finds is not the assertion
 crates/smix-cli/src/bench.rs	let _ = black_box(describe_selector(black_box(&selector)));	optional	bench body: black_box keeps the result alive for timing; the value is not meant to be used
 crates/smix-cli/src/bench.rs	let _ = black_box(smix_adapter_maestro::parse_flow_yaml(black_box(flow_yaml)));	optional	bench body: black_box keeps the result alive for timing; the value is not meant to be used
 crates/smix-cli/src/boot_lock.rs	.and_then(|c| u8::try_from(c).ok())	optional	an exit code outside 0..=255 or a signal exit has no u8 code and maps to exit 1
@@ -124,7 +125,8 @@ crates/smix-cli/src/budget.rs	let devices = crate::host_view::simulators().await
 crates/smix-cli/src/budget.rs	let out = Command::new("sysctl").args(["-n", name]).output().ok()?;	optional	sysctl that cannot run leaves the machine figure unknown; limits() then requires SMIX_DEVICE_BUDGET_GIB
 crates/smix-cli/src/budget.rs	let pressure = Command::new("memory_pressure").output().ok();	optional	memory_pressure is absent on some hosts; free memory is then unknown and the free-memory check does not apply
 crates/smix-cli/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_pressure_level").and_then(|v| v.parse().ok()),	optional	a pressure level that is not a number is unknown and is not used to refuse
-crates/smix-cli/src/capsule.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
+crates/smix-cli/src/capsule/state.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
+crates/smix-cli/src/capsule.rs	let _ = std::fs::remove_dir_all(&dir);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
 crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
 crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it
 crates/smix-cli/src/departures.rs	crate::host_view::simulators().await.ok().map(|ds| {	optional	simctl that cannot be asked gives None, which vanish::presence reads as cannot tell, never as gone
@@ -138,9 +140,9 @@ crates/smix-cli/src/fence/plugin_freshness.rs	let json: serde_json::Value = serd
 crates/smix-cli/src/fence/plugin_freshness.rs	let mut it = v.trim().split('.').map(|p| p.parse::<u64>().ok());	optional	a version part that is not a number makes the version not comparable, which compares as not older, as documented
 crates/smix-cli/src/fence/plugin_freshness.rs	let text = std::fs::read_to_string(plugin_root.join(".claude-plugin/plugin.json")).ok()?;	optional	a plugin install may have no manifest file; then it has no version to compare
 crates/smix-cli/src/fill_secret.rs	.ok()	optional	the None becomes the --text-env error naming the variable on the next lines, so no error is lost
-crates/smix-cli/src/guide_gate.rs	.and_then(|s| s.parse().ok())	optional	the None becomes a panic naming the unnumbered corpus block, so no error is lost
-crates/smix-cli/src/guide_gate.rs	let _ = std::fs::remove_file(format!("{path}.png"));	best-effort	removes an example's screenshot output that may not exist under this name; the next gate run overwrites it
-crates/smix-cli/src/guide_gate.rs	let _ = std::fs::remove_file(path);	best-effort	removes an example's screenshot or recording output that may not exist; the next gate run overwrites it
+crates/smix-cli/src/guide_gate/corpus.rs	.and_then(|s| s.parse().ok())	optional	the None becomes a panic naming the unnumbered corpus block, so no error is lost
+crates/smix-cli/src/guide_gate/corpus.rs	let _ = std::fs::remove_file(format!("{path}.png"));	best-effort	removes an example's screenshot output that may not exist under this name; the next gate run overwrites it
+crates/smix-cli/src/guide_gate/corpus.rs	let _ = std::fs::remove_file(path);	best-effort	removes an example's screenshot or recording output that may not exist; the next gate run overwrites it
 crates/smix-cli/src/host_remote/mod.rs	.and_then(|p| p.trim().parse().ok())	optional	a pid marker line without a number is printed as ordinary output; the remote pid stays unknown, as before the marker arrives
 crates/smix-cli/src/host_remote/mod.rs	.ok()	optional	outside a tokio runtime there is no signal watcher to start; ctrl-C then ends ssh, and sshd hangs up the remote command
 crates/smix-cli/src/host_remote/mod.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
@@ -149,7 +151,7 @@ crates/smix-cli/src/lease_cmd.rs	.and_then(|m| m.modified().ok())	optional	the c
 crates/smix-cli/src/lease_cmd.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
 crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
 crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
-crates/smix-cli/src/lease_cmd.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
+crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
 crates/smix-cli/src/device_resolve.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
 crates/smix-cli/src/cmd/run/batch.rs	.ok()	optional	the bundle only labels crash attribution; a flow that does not parse here is reported by the run itself

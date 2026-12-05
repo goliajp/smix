@@ -42,6 +42,8 @@ CASES = [
      'fn h() -> &\'static str { "Options:\n    --device  the device\n    --port    the port" }', 0),
     ("a raw string is clean",
      'fn r() -> &\'static str { r"one\n         two" }', 0),
+    ("production code after a test module declaration is read",
+     '#[cfg(test)]\nmod t;\nfn e() -> String { "cannot tell which device this is — it is not in the\n             registry".to_string() }', 1),
     ("a test module is not read",
      '#[cfg(test)]\nmod tests { fn t() -> &\'static str { "broken in the\n        middle" } }', 0),
     ("a YAML literal in a module's test submodule file is not read",

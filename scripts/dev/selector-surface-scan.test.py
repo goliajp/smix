@@ -287,6 +287,14 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = scan_in(tmp)
     expect_verdict("a `none` contradicted by a file under parser/ fails", code, out, "Selector::Fallback")
 
+with tempfile.TemporaryDirectory() as tmp:
+    tree(tmp)
+    rel = os.path.join(tmp, "crates/smix-cli/src/act.rs")
+    write(rel, open(rel, encoding="utf-8").read().replace('let _ = "point";\n', ""))
+    write(os.path.join(tmp, "crates/smix-cli/src/act/commands.rs"), 'let _ = "point";\n')
+    code, out = scan_in(tmp)
+    expect("a supported word in a file under act/ counts", code == 0, f"exit {code}:\n{out}")
+
 # 13. This repository. Last, and never the only one.
 code, out = run(ROOT)
 expect("this repository is fully declared", code == 0, f"exit {code}:\n{out}")

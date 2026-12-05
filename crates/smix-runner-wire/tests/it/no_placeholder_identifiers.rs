@@ -69,7 +69,8 @@ fn collect(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
 /// private items. The brace-depth skip below cannot see this, because
 /// the marker is in the parent file rather than in the file it
 /// exempts. Collected by reading those declarations rather than by
-/// listing filenames, so a second one needs nothing here.
+/// listing filenames, so a second one needs nothing here. The module's
+/// directory goes with it: its submodule files sit behind the same gate.
 fn whole_file_test_modules(sources: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for path in sources {
@@ -89,7 +90,7 @@ fn whole_file_test_modules(sources: &[PathBuf]) -> Vec<PathBuf> {
                     && let Some(m) = module_decl(name)
                 {
                     out.push(dir.join(format!("{m}.rs")));
-                    out.push(dir.join(m).join("mod.rs"));
+                    out.push(dir.join(m));
                     continue;
                 }
                 armed = true;
@@ -98,7 +99,7 @@ fn whole_file_test_modules(sources: &[PathBuf]) -> Vec<PathBuf> {
             if armed {
                 if let Some(m) = module_decl(t) {
                     out.push(dir.join(format!("{m}.rs")));
-                    out.push(dir.join(m).join("mod.rs"));
+                    out.push(dir.join(m));
                 }
                 armed = false;
             }
@@ -122,7 +123,7 @@ fn production_sources(root: &Path) -> Vec<PathBuf> {
     collect(&root.join("crates"), "rs", &mut out);
     collect(&root.join("android-runner/app/src"), "kt", &mut out);
     let test_modules = whole_file_test_modules(&out);
-    out.retain(|p| !test_modules.contains(p));
+    out.retain(|p| !test_modules.iter().any(|t| p.starts_with(t)));
     out
 }
 

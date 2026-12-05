@@ -34,8 +34,9 @@ ROOT = os.path.abspath(
 
 SCANNED = ["docs", "plugin", "README.md", os.path.join("crates", "smix-cli", "src")]
 GUARD = os.path.join("crates", "smix-cli", "src", "capsule.rs")
-# The guard reads Device Hub through its own module; both files are the guard.
-GUARD_FILES = [GUARD, os.path.join("crates", "smix-cli", "src", "device_hub.rs")]
+# The guard reads Device Hub through its own module; both files, and the files
+# under capsule/, are the guard.
+GUARD_FILES = [GUARD, os.path.join("crates", "smix-cli", "src", "device_hub.rs"), os.path.join("crates", "smix-cli", "src", "capsule")]
 
 MENTION = re.compile(r"Simulator\.app")
 QUALIFIED = re.compile(r"Xcode\s*(<=|≤)?\s*2[67]\b|\bon 26\b")
@@ -85,8 +86,7 @@ def main() -> int:
 
     guard_text = ""
     for rel in GUARD_FILES:
-        path = os.path.join(ROOT, rel)
-        if os.path.exists(path):
+        for path in files_under(os.path.join(ROOT, rel)) if os.path.exists(os.path.join(ROOT, rel)) else ():
             with open(path, encoding="utf-8") as fh:
                 guard_text += fh.read()
     if "DeviceHub" not in guard_text:

@@ -74,6 +74,13 @@ REQUIRED = [
 ]
 
 
+def module_tree(rel: str) -> list[str]:
+    """`rel`, and for a `.rs` module every `.rs` under its directory: a sentence moves with its function."""
+    sub = os.path.join(REPO, rel[: -len(".rs")]) if rel.endswith(".rs") else None
+    return [rel] + sorted(os.path.relpath(os.path.join(d, n), REPO) for d, _, ns in os.walk(sub or "/nonexistent")
+                          for n in ns if n.endswith(".rs"))
+
+
 def main() -> int:
     problems = []
     read = 0
@@ -83,20 +90,22 @@ def main() -> int:
         if not os.path.exists(path):
             problems.append(f"{rel} is listed here and does not exist — the list has gone stale")
             continue
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read()
         read += 1
-        for pattern, why in FORBIDDEN:
-            for m in re.finditer(pattern, text, re.IGNORECASE):
-                line = text[: m.start()].count("\n") + 1
-                problems.append(f"{rel}:{line} {why}: {m.group(0)!r}")
+        for part in module_tree(rel):
+            with open(os.path.join(REPO, part), encoding="utf-8") as fh:
+                text = fh.read()
+            for pattern, why in FORBIDDEN:
+                for m in re.finditer(pattern, text, re.IGNORECASE):
+                    line = text[: m.start()].count("\n") + 1
+                    problems.append(f"{part}:{line} {why}: {m.group(0)!r}")
 
     for rel, pattern, why in REQUIRED:
-        path = os.path.join(REPO, rel)
-        if not os.path.exists(path):
+        if not os.path.exists(os.path.join(REPO, rel)):
             continue
-        with open(path, encoding="utf-8") as fh:
-            text = fh.read()
+        text = ""
+        for part in module_tree(rel):
+            with open(os.path.join(REPO, part), encoding="utf-8") as fh:
+                text += fh.read()
         if not re.search(pattern, text, re.IGNORECASE):
             problems.append(f"{rel} {why} — an absent claim is not a correct one")
 

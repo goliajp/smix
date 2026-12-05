@@ -46,6 +46,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _rust_production import without_test_items  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
@@ -71,12 +74,7 @@ def read(root: str, rel: str) -> str:
 
 
 def code_only(text: str) -> str:
-    out = []
-    for line in text.split("\n"):
-        if line.strip().startswith("//"):
-            continue
-        out.append(re.sub(r"//.*", "", line))
-    return "\n".join(out)
+    return "\n".join(re.sub(r"//.*", "", l) for l in text.split("\n") if not l.strip().startswith("//"))
 
 
 def statements(text: str) -> tuple[dict[str, str], list[str]]:
@@ -128,7 +126,7 @@ def table(text: str) -> dict[str, dict]:
     # rustfmt wraps a long row over several lines, so whitespace is free
     row = r'\br\(\s*"(/[^"]+)",\s*([^,]+?),\s*([^,]+?),\s*(true|false),?\s*\)(?:\s*\.looks\(\s*(\d+)\s*\))?'
     # a test may build a row of its own; only the table's are the table
-    for m in re.finditer(row, code_only(text.split("#[cfg(test)]")[0])):
+    for m in re.finditer(row, code_only(without_test_items(text))):
         rows[m.group(1)] = {
             "ios": side(m.group(2)),
             "android": side(m.group(3)),
@@ -240,7 +238,7 @@ def host_calls(root: str) -> dict[str, str]:
     for name in sorted(os.listdir(d)):
         if not name.endswith(".rs") or name == os.path.basename(TABLE):
             continue
-        text = code_only(read(root, os.path.join(HOST_DIR, name)).split("#[cfg(test)]")[0])
+        text = code_only(without_test_items(read(root, os.path.join(HOST_DIR, name))))
         for path in re.findall(r'"(/[a-z][a-zA-Z0-9/_-]*)"', text):
             calls.setdefault(path, text)
     return calls

@@ -14,7 +14,42 @@
 //! reading, because the alternative is thirteen stub methods per mock
 //! to observe one call.
 
-const ENTRY: &str = include_str!("../../src/entry.rs");
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+/// `entry.rs`, then every `.rs` under `src/entry/` by path: the phases of a
+/// run moved into submodules are still read, in the order the positions
+/// below compare (the preparation in `prepare.rs` before the run in `run.rs`).
+static ENTRY: LazyLock<String> = LazyLock::new(|| {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("entry.rs")];
+    walk(&src.join("entry"), &mut files);
+    files[1..].sort();
+    let text: String = files
+        .iter()
+        .map(|f| fs::read_to_string(f).expect("a file of the entry module"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !files.is_empty() && !text.trim().is_empty(),
+        "the entry module read as nothing"
+    );
+    text
+});
 const ANIMATIONS: &str = include_str!("../../src/animations.rs");
 
 #[test]

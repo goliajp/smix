@@ -86,6 +86,35 @@ with tempfile.TemporaryDirectory() as t:
     if r.returncode != 0:
         problems.append(f"a file declared as a test module was flagged:\n{r.stdout}")
 
+
+def tree_verdict(files: dict[str, str]) -> tuple[int, str]:
+    with tempfile.TemporaryDirectory() as t:
+        src = os.path.join(t, "crates", "demo", "src")
+        for rel, body in files.items():
+            os.makedirs(os.path.dirname(os.path.join(src, rel)), exist_ok=True)
+            with open(os.path.join(src, rel), "w") as fh:
+                fh.write(body)
+        r = subprocess.run([sys.executable, GATE, "--root", t], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+
+CLASS = "use super::*;\nfn k(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) }\n"
+# A test module's own submodules sit behind the same `#[cfg(test)]`, and a
+# `mod tests;` in `act.rs` is `act/tests.rs`, not a sibling `tests.rs`.
+for name, files in {
+    "a submodule file of a whole-file test module": {
+        "lib.rs": ENUM + "#[cfg(test)]\nmod harness;\n", "harness.rs": "mod mock;\n", "harness/mock.rs": CLASS},
+    "the tests.rs of a module that is not a mod.rs": {
+        "lib.rs": ENUM + "mod act;\n", "act.rs": "#[cfg(test)]\nmod tests;\n", "act/tests.rs": CLASS},
+}.items():
+    code, out = tree_verdict(files)
+    if code != 0:
+        problems.append(f"{name} was flagged:\n{out}")
+code, out = tree_verdict({"lib.rs": ENUM + "#[cfg(test)]\nmod harness;\nmod harnessed;\n", "harness.rs": "",
+                          "harnessed.rs": CLASS})
+if code == 0 or "harnessed.rs:" not in out:
+    problems.append(f"a shipping file whose name only starts like a test module's passed:\n{out}")
+
 with tempfile.TemporaryDirectory() as t:
     os.makedirs(os.path.join(t, "crates"))
     r = subprocess.run([sys.executable, GATE, "--root", t], capture_output=True, text=True)

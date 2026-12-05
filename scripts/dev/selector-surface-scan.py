@@ -52,7 +52,7 @@ CANONICAL = os.path.join("crates", "smix-selector", "src", "lib.rs")
 SURFACES = {
     "yaml": (os.path.join("crates", "smix-adapter-maestro", "src", "parser.rs"),
              os.path.join("crates", "smix-adapter-maestro", "src", "parser")),
-    "CLI": os.path.join("crates", "smix-cli", "src", "act.rs"),
+    "CLI": (os.path.join("crates", "smix-cli", "src", "act.rs"), os.path.join("crates", "smix-cli", "src", "act")),
     "MCP": os.path.join("crates", "smix-mcp", "src", "selector_params.rs"),
 }
 

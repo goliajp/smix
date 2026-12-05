@@ -266,3 +266,41 @@ fn never_visible_round_trips() {
         parse_flow_yaml(&yaml).unwrap_or_else(|e| panic!("emitted yaml must parse: {e}\n{yaml}"));
     assert_eq!(flow.steps, steps, "round-trip must be faithful\n{yaml}");
 }
+
+/// `SetText` has no maestro yaml form of its own: emitting it as anything
+/// would write a flow that does something else, so it is refused by name.
+#[test]
+fn emit_refuses_set_text_by_name() {
+    let steps = vec![Step::SetText {
+        selector: Some(id("field")),
+        text: "x".to_string(),
+    }];
+    let err = emit_flow_yaml(&steps, "com.x").expect_err("setText refused");
+    assert!(
+        matches!(err, EmitError::Unsupported { verb: "inputText" }),
+        "got {err:?}"
+    );
+}
+
+/// A launch step that does not say `stopApp` stops the app first, as
+/// maestro does: the default is what a missing key reads as.
+#[test]
+fn a_launch_that_does_not_say_stop_app_stops_it() {
+    let mut value = serde_json::to_value(launch("com.x")).unwrap();
+    let fields = value
+        .as_object_mut()
+        .and_then(|o| o.values_mut().next())
+        .and_then(|v| v.as_object_mut())
+        .expect("launchApp serialises as a map of fields");
+    let key = fields
+        .keys()
+        .find(|k| k.to_ascii_lowercase().replace('_', "") == "stopapp")
+        .cloned()
+        .expect("the stop flag is serialised");
+    fields.remove(&key);
+    let step: Step = serde_json::from_value(value).unwrap();
+    assert!(
+        matches!(step, Step::LaunchApp { stop_app: true, .. }),
+        "got {step:?}"
+    );
+}

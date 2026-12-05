@@ -74,6 +74,16 @@ def main() -> int:
             print(f"a guard whose Device Hub half lives in device_hub.rs should be green: exit {r.returncode}\n{r.stdout}")
             fail = 1
 
+    with tempfile.TemporaryDirectory() as tmp:
+        build(tmp, "close the Simulator.app window first (Xcode <= 26)", "// Simulator.app on Xcode <= 26 only")
+        os.makedirs(os.path.join(tmp, "crates", "smix-cli", "src", "capsule"))
+        with open(os.path.join(tmp, "crates", "smix-cli", "src", "capsule", "up.rs"), "w") as fh:
+            fh.write("// a window owned by DeviceHub is not ours to close\n")
+        r = run(tmp)
+        if r.returncode != 0:
+            print(f"a guard whose Device Hub sentence lives under capsule/ should be green: exit {r.returncode}\n{r.stdout}")
+            fail = 1
+
     if fail:
         return 1
     print("an-app-that-is-gone.test: unqualified, qualified, empty, a guard without Device Hub, and one whose Device Hub half is its own module are each judged as they should be")

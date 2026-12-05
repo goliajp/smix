@@ -109,6 +109,17 @@ TOGETHER = [
      "/clear-text: the android handler reaches 2 poll(s) and"),
 ]
 
+# A `#[cfg(test)]` item above the code read: what follows it is still production.
+TEST_ITEM_FIRST = [
+    ("table rows after a test module declaration are read",
+     [(TABLE, "use std::time::Duration;\n", "#[cfg(test)]\nmod t;\nuse std::time::Duration;\n")], 0, None),
+    ("a host call after a test function is read",
+     [("crates/smix-runner-client/src/hide_keyboard.rs", "use std::time::Duration;\n",
+       "#[cfg(test)]\nfn f() {}\nuse std::time::Duration;\n"),
+      ("crates/smix-runner-client/src/hide_keyboard.rs", ".json_post_within(", ".json_post(")],
+     1, "/hide-keyboard: its wait is set by the request"),
+]
+
 # Cases whose change is every occurrence rather than the first.
 EVERY = {"a reading that finds no routes", "a table whose rows cannot be read", "a reading that finds no polls"}
 
@@ -177,9 +188,22 @@ for name, home, want, must in MOVES:
         problems.append(f"{name}: exit {rc}, wanted {want}" + (f" naming {must!r}" if must else "") + f":\n{out}")
     shutil.rmtree(root)
 
+for name, edits, want, must in TEST_ITEM_FIRST:
+    root = tree()
+    for rel, old, new in edits:
+        path = os.path.join(root, rel)
+        text = open(path).read()
+        if old not in text:
+            problems.append(f"{name}: the case no longer applies — {old!r} is not in {rel}")
+        open(path, "w").write(text.replace(old, new, 1))
+    rc, out = run(root)
+    if rc != want or "Traceback" in out or (must and must not in out):
+        problems.append(f"{name}: exit {rc}, wanted {want}" + (f" naming {must!r}" if must else "") + f":\n{out}")
+    shutil.rmtree(root)
+
 if problems:
     print("runner-waits-fit-the-host.test: FAIL")
     for p in problems:
         print(f"  - {p}")
     sys.exit(1)
-print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES)} changes are each judged")
+print(f"runner-waits-fit-the-host.test: clean — the real files pass and {len(RED) + len(TOGETHER) + len(MOVES) + len(TEST_ITEM_FIRST)} changes are each judged")

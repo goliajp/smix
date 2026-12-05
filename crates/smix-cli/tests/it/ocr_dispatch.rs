@@ -9,15 +9,50 @@
 //! to observe when it goes wrong.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 
 const ACT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/act.rs");
+
+/// `act.rs` and every `.rs` under `src/act/`: a command moved into a
+/// submodule is still read.
+fn act_tree() -> String {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = vec![PathBuf::from(ACT)];
+    walk(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src/act"),
+        &mut files,
+    );
+    files[1..].sort();
+    let text: String = files
+        .iter()
+        .map(|f| fs::read_to_string(f).expect("a file of the act module"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !files.is_empty() && !text.trim().is_empty(),
+        "the act module read as nothing"
+    );
+    text
+}
 
 /// Every command that reaches `parse_selector` either dispatches an OCR
 /// needle or refuses one by name. Neither is optional; passing it to the
 /// resolver is the third option and the wrong one.
 #[test]
 fn every_selector_command_answers_for_ocr() {
-    let src = fs::read_to_string(ACT).expect("act.rs");
+    let src = act_tree();
     let bodies: Vec<&str> = src.split("pub async fn cmd_").skip(1).collect();
     let takers: Vec<&&str> = bodies
         .iter()

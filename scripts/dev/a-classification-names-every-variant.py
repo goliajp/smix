@@ -27,6 +27,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _rust_production import balanced, strip_comments, without_test_items  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ENUM_DEF = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?enum\s+(\w+)", re.M)
 
@@ -38,56 +41,6 @@ def sources(root: str) -> list[str]:
             continue
         out += [os.path.join(d, f) for f in files if f.endswith(".rs")]
     return sorted(out)
-
-
-def strip_comments(src: str) -> str:
-    src = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), src, flags=re.S)
-    return re.sub(r"//[^\n]*", "", src)
-
-
-def balanced(src: str, open_at: int) -> int:
-    """Index just past the `)` closing the `(` at `open_at`."""
-    depth, i, sq, dq = 0, open_at, False, False
-    while i < len(src):
-        c = src[i]
-        if dq:
-            if c == "\\":
-                i += 2
-                continue
-            if c == '"':
-                dq = False
-        elif c == '"':
-            dq = True
-        elif c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth -= 1
-            if depth == 0:
-                return i + 1
-        i += 1
-    return i
-
-
-def without_test_items(src: str) -> str:
-    """`src` with every `#[cfg(test)]` item blanked, line numbers kept.
-
-    The item runs to its `;` or to the `}` closing its first `{`, whichever
-    comes first; production code after it is still read.
-    """
-    out, at = [], 0
-    for m in re.finditer(r"#\[cfg\(test\)\]", src):
-        if m.start() < at:
-            continue
-        brace, semi = src.find("{", m.end()), src.find(";", m.end())
-        if brace < 0 and semi < 0:
-            end = len(src)
-        elif brace < 0 or 0 <= semi < brace:
-            end = semi + 1
-        else:
-            end = balanced(src, brace)
-        out += [src[at : m.start()], re.sub(r"[^\n]", " ", src[m.start() : end])]
-        at = end
-    return "".join(out + [src[at:]])
 
 
 def top_level_split(pat: str, sep: str) -> list[str]:
@@ -120,17 +73,18 @@ def main() -> int:
         return 1
 
     # A file that is a test module declared from its parent carries no
-    # `#[cfg(test)]` of its own, so it is found from the declaration.
+    # `#[cfg(test)]` of its own, so it is found from the declaration; its
+    # own submodules, under the directory of the same name, go with it.
     test_modules: set[str] = set()
     for f in files:
         for name in re.findall(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;",
                                open(f, encoding="utf-8").read()):
-            d = os.path.dirname(f)
-            test_modules |= {os.path.join(d, f"{name}.rs"), os.path.join(d, name, "mod.rs")}
+            d = os.path.dirname(f) if os.path.basename(f) in ("lib.rs", "main.rs", "mod.rs") else f[:-3]
+            test_modules |= {os.path.join(d, f"{name}.rs"), os.path.join(d, name) + os.sep}
 
     problems: list[str] = []
     for f in files:
-        if f in test_modules:
+        if f in test_modules or any(f.startswith(t) for t in test_modules if t.endswith(os.sep)):
             continue
         prod = without_test_items(strip_comments(open(f, encoding="utf-8").read()))
         for m in re.finditer(r"\bmatches!\s*\(", prod):
