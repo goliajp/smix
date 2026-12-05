@@ -6,6 +6,7 @@
 //! it.
 
 use smix_error::ExpectationFailure;
+use smix_runner_wire::TapAtCoordResult;
 
 use crate::android::runner_failure;
 use crate::{AndroidDriver, ScreenAtTouch, point_settle, settle};
@@ -35,12 +36,25 @@ impl AndroidDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        let at = self.before_point_touch(nx, ny).await?;
-        self.runner()
+        self.tap_at_norm_coord_with_result(nx, ny)
+            .await
+            .map(|(screen, _)| screen)
+    }
+
+    /// Wait for the screen and tap once, retaining the runner's hit chain
+    /// and timing fields from that same touch.
+    pub async fn tap_at_norm_coord_with_result(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure> {
+        let screen = self.before_point_touch(nx, ny).await?;
+        let hit = self
+            .runner()
             .tap_at_norm_coord(nx, ny)
             .await
-            .map(|_| at)
-            .map_err(|e| runner_failure("tap_at_norm_coord", e))
+            .map_err(|e| runner_failure("tap_at_norm_coord", e))?;
+        Ok((screen, hit))
     }
 
     pub(crate) async fn double_tap_at_point(

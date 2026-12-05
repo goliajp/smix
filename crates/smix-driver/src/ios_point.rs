@@ -5,6 +5,7 @@
 //! for the screen to stop moving (see [`crate::point_settle`]).
 
 use smix_error::ExpectationFailure;
+use smix_runner_wire::TapAtCoordResult;
 
 use crate::{IosDriver, ScreenAtTouch, point_settle, settle, transport_to_failure};
 
@@ -61,11 +62,24 @@ impl IosDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        let at = self.before_point_touch(nx, ny).await?;
-        self.runner
+        self.tap_at_norm_coord_with_result(nx, ny)
+            .await
+            .map(|(screen, _)| screen)
+    }
+
+    /// Wait for the screen and tap once, retaining the runner's hit chain
+    /// and timing fields from that same touch.
+    pub async fn tap_at_norm_coord_with_result(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure> {
+        let screen = self.before_point_touch(nx, ny).await?;
+        let hit = self
+            .runner
             .tap_at_norm_coord(nx, ny)
             .await
             .map_err(transport_to_failure)?;
-        Ok(at)
+        Ok((screen, hit))
     }
 }
