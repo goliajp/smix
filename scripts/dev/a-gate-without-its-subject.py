@@ -47,6 +47,8 @@ import shutil
 import time
 import subprocess
 import sys
+
+from _shell_lines import release_text
 import tempfile
 
 ROOT = os.path.abspath(
@@ -112,8 +114,9 @@ def gates_on_the_release_path(root: str):
         (CI, r'(python3|bash)\s+(scripts/(?:dev|release)/[\w./-]+\.(?:py|sh))\b'),
     ):
         try:
-            text = open(os.path.join(root, rel), encoding="utf-8").read()
-        except OSError as e:
+            path = os.path.join(root, rel)
+            text = release_text(path) if rel == SHIP else open(path, encoding="utf-8").read()
+        except (OSError, ValueError) as e:
             print(f"gate-subject: CANNOT RUN — {rel} could not be read: {e}")
             return None
         found += re.findall(pattern, text)

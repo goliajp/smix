@@ -29,6 +29,8 @@ import os
 import re
 import sys
 
+from _shell_lines import release_text
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CORPUS = os.path.join(ROOT, "scripts", "release", "stress-corpus")
 ANDROID_GATE = os.path.join(ROOT, "scripts", "release", "android-behaviour-gate.sh")
@@ -76,7 +78,7 @@ def android_gate_packages() -> list[str]:
     if not os.path.isfile(ANDROID_GATE):
         problems.append(f"no Android behaviour gate at {ANDROID_GATE}")
         return []
-    text = open(ANDROID_GATE).read()
+    text = release_text(ANDROID_GATE)
     found = set()
     # Assignments (APP="com.android.settings") and anything named on an
     # `am start -n <pkg>/<activity>` line.
