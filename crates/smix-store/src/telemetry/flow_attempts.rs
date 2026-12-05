@@ -58,9 +58,9 @@ fn now_ms() -> u64 {
 
 /// Blocking, not best-effort. Waiting a few milliseconds behind a
 /// neighbour is the price of the record existing at all.
-fn open() -> Option<smix_store::Store> {
+fn open() -> Option<crate::Store> {
     let path = persist_path_copy()?;
-    match smix_store::Store::open(&super::diag_store::root_of(&path)) {
+    match crate::Store::open(&super::diag_store::root_of(&path)) {
         Ok(store) => Some(store),
         Err(e) => {
             eprintln!("smix: flow-attempts: {e}");
@@ -91,7 +91,7 @@ pub fn record(flow_name: &str, attempts: &[PersistedAttempt]) {
 /// Under the lock [`record`] already holds. Opening the store again
 /// here would be a second read-modify-write window — the shape this
 /// module exists to no longer have.
-fn trim(store: &smix_store::Store) {
+fn trim(store: &crate::Store) {
     let ns = store.attempts();
     let mut dated: Vec<(u64, String)> = Vec::new();
     for id in ns.list() {

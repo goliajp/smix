@@ -1592,6 +1592,7 @@ dependencies = [
  "smix-selector",
  "smix-selector-resolver",
  "smix-simctl",
+ "smix-store",
  "smix-target",
  "smix-verbs",
  "thiserror",

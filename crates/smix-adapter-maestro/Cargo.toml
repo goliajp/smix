@@ -32,6 +32,7 @@ smix-annotate.workspace = true
 # not — see the fence test in crates/smix-ai-tier.
 smix-ai-tier.workspace = true
 smix-simctl.workspace = true
+smix-store.workspace = true
 async-trait.workspace = true
 clap = { workspace = true, features = ["env"] }
 regex.workspace = true

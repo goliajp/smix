@@ -344,7 +344,7 @@ pub(crate) fn attempt_status(code: u8) -> (String, Option<String>) {
 // shape here (thin adapter).
 pub(crate) fn record_attempts(flow_name: String, attempts: &[smix_runner_wire::FlowAttempt]) {
     struct AttemptView<'a>(&'a smix_runner_wire::FlowAttempt);
-    impl<'a> smix_simctl::FlowAttemptShape for AttemptView<'a> {
+    impl<'a> smix_store::telemetry::FlowAttemptShape for AttemptView<'a> {
         fn attempt_index(&self) -> u32 {
             self.0.attempt_index
         }
@@ -362,7 +362,7 @@ pub(crate) fn record_attempts(flow_name: String, attempts: &[smix_runner_wire::F
         }
     }
     let views: Vec<AttemptView> = attempts.iter().map(AttemptView).collect();
-    smix_simctl::record_flow_attempts(&flow_name, &views);
+    smix_store::telemetry::record_flow_attempts(&flow_name, &views);
 }
 
 /// Snapshot the current set of `.ips` filenames under

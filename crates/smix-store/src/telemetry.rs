@@ -1,4 +1,28 @@
-use super::*;
+//! Process diagnostics shared by platform clients, flow execution and reports.
+mod diag_store;
+mod flow_attempts;
+mod reset_app_data_counters;
+mod subprocess_ring;
+
+pub use subprocess_ring::record_subprocess;
+
+/// Recorded snapshot of one `xcrun simctl` invocation.
+/// Exposed so callers can dump the ring buffer for post-mortem when
+/// something upstream fails.
+#[derive(Clone, Debug)]
+pub struct SubprocessRecord {
+    /// Command and arguments as recorded by the caller.
+    pub argv: Vec<String>,
+    /// Exit code; `None` when the process failed to spawn or the
+    /// output-capture path failed before recording the exit.
+    pub exit_code: Option<i32>,
+    /// Wall-clock milliseconds.
+    pub wall_ms: u64,
+    /// First 256 bytes of stderr (truncated).
+    pub stderr_head: String,
+    /// Wall-clock timestamp the invocation completed.
+    pub timestamp: std::time::SystemTime,
+}
 
 /// Enable subprocess-ring persistence at the given path.
 /// CLI startup wires this to `~/.local/share/smix/subprocess-ring.json`
@@ -122,7 +146,7 @@ where
 
 /// Abstraction so callers pass either
 /// `smix_runner_wire::FlowAttempt` or a local struct with the same
-/// shape without a cross-crate dep on smix-runner-wire from smix-simctl.
+/// shape without a cross-crate dep on smix-runner-wire from the store.
 pub trait FlowAttemptShape {
     /// Zero-based retry index.
     fn attempt_index(&self) -> u32;

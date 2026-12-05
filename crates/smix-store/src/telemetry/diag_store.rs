@@ -52,7 +52,7 @@ pub(super) fn root_of(path: &Path) -> std::path::PathBuf {
 /// the caller has nothing better to do with it — but it is reported,
 /// where before it vanished.
 pub(super) fn load<T: serde::de::DeserializeOwned>(path: &Path, name: &'static str) -> Option<T> {
-    let store = match smix_store::Store::open(&root_of(path)) {
+    let store = match crate::Store::open(&root_of(path)) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("smix: read {name}: {e}");
@@ -75,7 +75,7 @@ pub(super) fn load<T: serde::de::DeserializeOwned>(path: &Path, name: &'static s
 /// smix process. Busy means skip — the next call persists, which is
 /// what the best-effort comment here always promised.
 pub(super) fn store<T: serde::Serialize>(path: &Path, name: &'static str, value: &T) {
-    match smix_store::Store::try_open(&root_of(path)) {
+    match crate::Store::try_open(&root_of(path)) {
         Ok(None) => {}
         Ok(Some(store)) => {
             if let Err(e) = store.singleton(name).put_json(value) {

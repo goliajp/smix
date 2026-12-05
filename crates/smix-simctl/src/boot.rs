@@ -6,7 +6,6 @@ use tokio::process::Command;
 
 use crate::SubprocessRecord;
 use crate::poster_store;
-use crate::subprocess_ring;
 use crate::{DeviceControlError, SimctlClient, simctl_run};
 
 impl SimctlClient {
@@ -67,11 +66,11 @@ impl SimctlClient {
             .collect();
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         let wall_ms = started.elapsed().as_millis() as u64;
-        subprocess_ring::record(SubprocessRecord {
+        smix_store::telemetry::record_subprocess(SubprocessRecord {
             argv: argv.clone(),
             exit_code: output.status.code(),
             wall_ms,
-            stderr_head: stderr.chars().take(256).collect(),
+            stderr_head: crate::child_env::stderr_head(&stderr),
             timestamp: std::time::SystemTime::now(),
         });
         if !output.status.success() {

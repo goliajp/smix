@@ -52,10 +52,10 @@ fn persist_path_copy() -> Option<PathBuf> {
 }
 
 /// Record one invocation. Ring buffer capped at 128
-/// entries; oldest evicted on push. When [`set_persist_path`] is
+/// entries; oldest evicted on push. When [`super::set_subprocess_ring_persist_path`] is
 /// active, atomically writes the buffer to disk after the mutation
 /// so a subsequent supervisor-cycle doesn't lose the observation.
-pub(super) fn record(entry: SubprocessRecord) {
+pub fn record_subprocess(entry: SubprocessRecord) {
     ensure_loaded();
     {
         let mut g = match cell().lock() {
@@ -162,7 +162,7 @@ mod tests {
         let path = dir.path().join("ring.json");
         set_persist_path(path.clone());
 
-        record(SubprocessRecord {
+        record_subprocess(SubprocessRecord {
             argv: vec!["shutdown".into(), "UDID-A".into()],
             exit_code: Some(0),
             wall_ms: 42,

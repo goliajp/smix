@@ -246,7 +246,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 // not in `App`, because the Metro log tail lives here;
                 // the reset counters count timeouts too.
                 self.app.open_url(url).await?;
-                smix_simctl::increment_reset_app_data_total();
+                smix_store::telemetry::increment_reset_app_data_total();
                 match wait_for {
                     None => {}
                     Some(smix_sdk::ResetAppDataWaitFor::Sleep(ms)) => {
@@ -287,7 +287,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             )
                             .await;
                         if outcome.is_err() {
-                            smix_simctl::increment_reset_app_data_timed_out();
+                            smix_store::telemetry::increment_reset_app_data_timed_out();
                             return Err(RunError::Sdk(smix_sdk::ExpectationFailure::new(
                                 smix_sdk::FailureInit {
                                     code: Some(smix_sdk::FailureCode::Timeout),
