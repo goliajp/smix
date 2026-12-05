@@ -1,5 +1,4 @@
 //! smix-runner-client — HTTP IPC client to `swift-bridge/SmixRunnerCore`.
-//! Allows reqwest + tokio + thiserror + tracing deps.
 //!
 //! Wire-level 1:1 compatibility with the Swift side — any route shape /
 //! query param / response body shape change must be done in lockstep with

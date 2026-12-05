@@ -43,9 +43,7 @@ png.workspace = true
 tempfile.workspace = true
 wiremock.workspace = true
 serde_json.workspace = true
-serde_norway.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-smix-host-coord-resolver.workspace = true
 criterion.workspace = true
 
 [[bench]]

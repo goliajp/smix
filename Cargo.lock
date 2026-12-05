@@ -757,27 +757,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dirs"
-version = "7.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d57d423b3c82e89b9a24ca3091fee61f456a26edbd28d26c65906f4bc1dcd8f"
-dependencies = [
- "dirs-sys",
-]
-
-[[package]]
-name = "dirs-sys"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e01a3366d27ee9890022452ee61b2b63a67e6f13f58900b651ff5665f0bb1fab"
-dependencies = [
- "libc",
- "option-ext",
- "redox_users",
- "windows-sys",
-]
-
-[[package]]
 name = "displaydoc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1678,15 +1657,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
-name = "libredox"
-version = "0.1.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
-dependencies = [
- "libc",
-]
-
-[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2026,12 +1996,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
-name = "option-ext"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
-
-[[package]]
 name = "owned_ttf_parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2275,16 +2239,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
 dependencies = [
  "bitflags",
-]
-
-[[package]]
-name = "redox_users"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
-dependencies = [
- "libredox",
- "thiserror",
 ]
 
 [[package]]
@@ -2745,7 +2699,6 @@ dependencies = [
  "async-trait",
  "clap",
  "criterion",
- "dirs",
  "png",
  "regex",
  "serde",
@@ -2780,8 +2733,6 @@ version = "27.0.0"
 dependencies = [
  "chrono",
  "serde",
- "serde_json",
- "smix-error",
  "smix-timing",
  "tempfile",
  "thiserror",
@@ -2851,7 +2802,6 @@ dependencies = [
  "smix-simctl",
  "smix-store",
  "smix-target",
- "smix-usbmux",
  "tempfile",
  "thiserror",
  "tokio",
@@ -2937,7 +2887,6 @@ dependencies = [
  "smix-target",
  "smix-timing",
  "tokio",
- "tracing",
  "wiremock",
 ]
 
@@ -3031,7 +2980,6 @@ dependencies = [
  "smix-input",
  "smix-lease",
  "smix-runner-wire",
- "smix-screen",
  "smix-sdk",
  "smix-selector",
  "smix-simctl",
@@ -3056,7 +3004,6 @@ dependencies = [
 name = "smix-migrate"
 version = "27.0.0"
 dependencies = [
- "serde",
  "serde_norway",
  "smix-verbs",
  "thiserror",
@@ -3083,12 +3030,10 @@ name = "smix-recorder"
 version = "27.0.0"
 dependencies = [
  "criterion",
- "serde",
  "serde_json",
  "serde_norway",
  "smix-adapter-maestro",
  "smix-authoring-ir",
- "smix-error",
  "smix-input",
  "smix-sdk",
  "smix-selector",
@@ -3104,7 +3049,6 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "smix-error",
  "smix-input",
  "smix-runner-wire",
  "smix-screen",
@@ -3114,7 +3058,6 @@ dependencies = [
  "smix-timing",
  "thiserror",
  "tokio",
- "tracing",
  "wiremock",
 ]
 
@@ -3162,11 +3105,9 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
- "serde_norway",
  "smix-adb",
  "smix-driver",
  "smix-error",
- "smix-host-coord-resolver",
  "smix-input",
  "smix-lease",
  "smix-runner-client",
@@ -3244,7 +3185,6 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
- "smix-error",
  "smix-lease",
  "smix-sim-health",
  "smix-store",

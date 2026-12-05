@@ -16,7 +16,6 @@ categories = ["development-tools", "parser-implementations"]
 workspace = true
 
 [dependencies]
-serde.workspace = true
 serde_norway.workspace = true
 smix-verbs.workspace = true
 thiserror.workspace = true

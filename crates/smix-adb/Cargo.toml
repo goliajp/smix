@@ -16,9 +16,7 @@ workspace = true
 
 [dependencies]
 smix-timing.workspace = true
-smix-error.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 chrono.workspace = true
 tokio = { workspace = true, features = ["process", "macros", "rt-multi-thread", "io-util", "time"] }
 thiserror.workspace = true

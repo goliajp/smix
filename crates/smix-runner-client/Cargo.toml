@@ -20,7 +20,6 @@ smix-timing.workspace = true
 smix-screen.workspace = true
 smix-selector.workspace = true
 smix-input.workspace = true
-smix-error.workspace = true
 smix-runner-wire.workspace = true
 smix-sim-health.workspace = true
 serde.workspace = true
@@ -28,7 +27,6 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 reqwest.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 smix-target.workspace = true

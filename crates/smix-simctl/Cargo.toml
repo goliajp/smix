@@ -19,7 +19,6 @@ workspace = true
 smix-timing.workspace = true
 smix-lease.workspace = true
 smix-store.workspace = true
-smix-error.workspace = true
 smix-sim-health.workspace = true
 serde.workspace = true
 serde_json.workspace = true

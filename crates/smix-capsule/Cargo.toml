@@ -10,7 +10,6 @@ description = "Runner lifecycle for smix: bring an XCUITest runner up on a simul
 [dependencies]
 smix-target.workspace = true
 thiserror.workspace = true
-smix-usbmux.workspace = true
 smix-adb.workspace = true
 smix-lease.workspace = true
 smix-runner-client.workspace = true

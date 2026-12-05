@@ -31,7 +31,6 @@ smix-capsule.workspace = true
 smix-simctl.workspace = true
 smix-error.workspace = true
 smix-sdk.workspace = true
-smix-screen.workspace = true
 smix-selector.workspace = true
 smix-input.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

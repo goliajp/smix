@@ -84,7 +84,6 @@ tempfile = "3"
 
 # Additional SDK, binding and test dependencies.
 ab_glyph = "0.2"
-dirs = "7"
 flate2 = "1"
 futures-util = "0.3"
 http-body-util = "0.1"

@@ -27,7 +27,6 @@ smix-error.workspace = true
 smix-runner-client.workspace = true
 smix-runner-wire.workspace = true
 tokio = { workspace = true, features = ["time", "macros", "rt"] }
-tracing.workspace = true
 serde_json.workspace = true
 async-trait.workspace = true
 png.workspace = true

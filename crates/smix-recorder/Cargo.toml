@@ -19,9 +19,7 @@ workspace = true
 smix-input.workspace = true
 smix-selector.workspace = true
 smix-authoring-ir.workspace = true
-smix-error.workspace = true
 smix-sdk.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true
 tokio = { workspace = true, features = ["macros", "process", "io-util"] }
