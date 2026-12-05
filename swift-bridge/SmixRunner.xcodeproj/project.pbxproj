@@ -48,12 +48,14 @@
 		8AF80A0A6F69ABE46A696301 /* SmixQuiescenceSwizzle.m in Sources */ = {isa = PBXBuildFile; fileRef = 94825BA36EF4900D803BEB6C /* SmixQuiescenceSwizzle.m */; };
 		9439E0D2CC0D2C8D00CF5957 /* SnapshotConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D4FF9E8E5063F27381930F /* SnapshotConversion.swift */; };
 		944E3B724309BDB9B2940A3F /* SystemPopupCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644079D7B591AD71BDD6A6EF /* SystemPopupCollection.swift */; };
+		95C07B0F55CC9F86CE63B231 /* SessionPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5595FC3FDA6FF5DC5513472 /* SessionPersistence.swift */; };
 		9B526DC876A13222EF1F513D /* PlatformShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */; };
 		9D7FF655C95CE0D1F6D09DAE /* EventRecorderPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = BACF6A61B541968AED65F65E /* EventRecorderPayload.swift */; };
 		AA058FC272D4A4E7FCEA2B45 /* SmixExceptionTrampoline.m in Sources */ = {isa = PBXBuildFile; fileRef = BCD3DBB82831D19910E77B87 /* SmixExceptionTrampoline.m */; };
 		AAF36372D48A36A10E012894 /* SmixRunnerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7F1BC6C2D760366FE5F543 /* SmixRunnerUITests.swift */; };
 		B0AD205E17B715F57B7D4A6B /* AppsInFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AEABF27D53DA49BE5EB192B /* AppsInFront.swift */; };
 		B72F94C34A67467BAFAD1E31 /* ReachableById.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C71A1E8597BE7D8463688E9 /* ReachableById.swift */; };
+		C9DCFE824B4EF063B0E66806 /* SessionPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5595FC3FDA6FF5DC5513472 /* SessionPersistence.swift */; };
 		CF1355C5A13A19E08C2E4D73 /* Headset.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC78B183001B5FA692E54B3 /* Headset.swift */; };
 		D0B65170676A011C0A27F1C4 /* EventRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B18B39899D4D11DED0F5E0 /* EventRecorder.swift */; };
 		D49DBAFB5C94C390C6712A64 /* AccessibilityActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B12EB0A4ACC83BC59076EF /* AccessibilityActions.swift */; };
@@ -125,6 +127,7 @@
 		DFC78B183001B5FA692E54B3 /* Headset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Headset.swift; sourceTree = "<group>"; };
 		E91F97A8EE7187D90CC587D0 /* SmixRunnerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmixRunnerApp.swift; sourceTree = "<group>"; };
 		F1D2BB4CF0E98637789C98F1 /* Banners.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Banners.swift; sourceTree = "<group>"; };
+		F5595FC3FDA6FF5DC5513472 /* SessionPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionPersistence.swift; sourceTree = "<group>"; };
 		F7386BF7D405F82159D99777 /* SmixRunnerWatchUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SmixRunnerWatchUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -194,6 +197,7 @@
 				5D0FB1426062B5146E43C115 /* ScreenCapture.swift */,
 				BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */,
 				5B40B99F0A5221E40EBF7A29 /* SessionLaunch.swift */,
+				F5595FC3FDA6FF5DC5513472 /* SessionPersistence.swift */,
 				29E63C356CE3614778CA640B /* SmixA11ySwizzle.h */,
 				77E941BAAFA086830E4BCA33 /* SmixA11ySwizzle.m */,
 				036B2D309EEDEAEE780CFED8 /* SmixExceptionTrampoline.h */,
@@ -371,6 +375,7 @@
 				164184064A0914EA198E7FA1 /* ScreenCapture.swift in Sources */,
 				5A57C9D7FB269A45EFE6BB69 /* SessionDiagnostics.swift in Sources */,
 				41D57D23991B3062603E2F4E /* SessionLaunch.swift in Sources */,
+				C9DCFE824B4EF063B0E66806 /* SessionPersistence.swift in Sources */,
 				FA5DBD8CE11D2E5321326EF9 /* SmixA11ySwizzle.m in Sources */,
 				AA058FC272D4A4E7FCEA2B45 /* SmixExceptionTrampoline.m in Sources */,
 				8AF80A0A6F69ABE46A696301 /* SmixQuiescenceSwizzle.m in Sources */,
@@ -405,6 +410,7 @@
 				507745352987DDAEA8C7333A /* ScreenCapture.swift in Sources */,
 				324470487EA2ED93829D4AAB /* SessionDiagnostics.swift in Sources */,
 				07337E2B53C1A78FBBF5B9F1 /* SessionLaunch.swift in Sources */,
+				95C07B0F55CC9F86CE63B231 /* SessionPersistence.swift in Sources */,
 				53169F0AFCECEB57F00B6D2F /* SmixA11ySwizzle.m in Sources */,
 				5C28A1EFB4FFACB2067D1EFB /* SmixExceptionTrampoline.m in Sources */,
 				7744A4808C0F9E0E2608C8A6 /* SmixQuiescenceSwizzle.m in Sources */,
