@@ -2854,6 +2854,7 @@ dependencies = [
  "smix-usbmux",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
