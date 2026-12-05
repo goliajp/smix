@@ -75,7 +75,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
 
     pub(crate) async fn run_input_step(&mut self, step: &Step) -> Result<RunStepReport, RunError> {
         match step {
-            Step::InputSecret { selector, env, set } => {
+            Step::InputSecret(crate::InputSecretArgs { selector, env, set }) => {
                 let value = self.secret_value(env)?;
                 if !self.secrets.contains(&value) {
                     self.secrets.push(value.clone());
@@ -93,11 +93,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 Ok(RunStepReport::Ok)
             }
             Step::InputText(s) => self.input_text(s, None, false).await,
-            Step::InputTextInto { selector, text } => {
+            Step::InputTextInto(crate::InputTextIntoArgs { selector, text }) => {
                 let into = self.desugar_localized_text(selector).into_owned();
                 self.input_text(text, Some(&into), false).await
             }
-            Step::SetText { selector, text } => {
+            Step::SetText(crate::SetTextArgs { selector, text }) => {
                 let into = selector
                     .as_ref()
                     .map(|s| self.desugar_localized_text(s).into_owned());
@@ -136,7 +136,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.set_clipboard(&expanded).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::PasteText { text } => {
+            Step::PasteText(crate::PasteTextArgs { text }) => {
                 let expanded = match text {
                     Some(t) => Some(self.expand_template(t)?),
                     None => None,
@@ -144,7 +144,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.paste_text(expanded.as_deref()).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::CopyTextFrom { selector } => {
+            Step::CopyTextFrom(crate::CopyTextFromArgs { selector }) => {
                 self.app
                     .copy_text_from(&self.desugar_localized_text(selector))
                     .await?;

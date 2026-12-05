@@ -23,9 +23,9 @@ const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 
 pub(crate) fn parse_on(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(_) | Value::Mapping(_) => Ok(Step::HoverOn {
+        Value::String(_) | Value::Mapping(_) => Ok(Step::HoverOn(crate::HoverOnArgs {
             selector: visible_to_selector(v)?,
-        }),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "hoverOn".into(),
             reason: format!(
@@ -78,15 +78,17 @@ mod tests {
 
     #[test]
     fn hover_on_reads_a_selector_or_a_bare_text() {
-        let Step::HoverOn { selector } = parse_on(&yaml("{ id: row }")).unwrap() else {
+        let Step::HoverOn(crate::HoverOnArgs { selector }) =
+            parse_on(&yaml("{ id: row }")).unwrap()
+        else {
             panic!("not a hover")
         };
         assert_eq!(smix_sdk::describe_selector(&selector), "{ id=\"row\" }");
         assert!(matches!(
             parse_on(&yaml("Settings")).unwrap(),
-            Step::HoverOn {
+            Step::HoverOn(crate::HoverOnArgs {
                 selector: Selector::Text { .. }
-            }
+            })
         ));
     }
 

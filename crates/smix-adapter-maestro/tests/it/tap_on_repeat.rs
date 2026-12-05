@@ -19,12 +19,12 @@ fn step(body: &str) -> Result<Step, String> {
 #[test]
 fn repeat_and_delay_find_once_and_tap_that_many_times() {
     match step("{ id: logo, repeat: 10, delay: 200 }").expect("parses") {
-        Step::RepeatTap {
+        Step::RepeatTap(smix_adapter_maestro::RepeatTapArgs {
             selector: Selector::Id { id, .. },
             times,
             interval_ms,
             hold_ms,
-        } => {
+        }) => {
             assert_eq!(
                 (id.as_str(), times, interval_ms, hold_ms),
                 ("logo", 10, Some(200), None)
@@ -37,7 +37,9 @@ fn repeat_and_delay_find_once_and_tap_that_many_times() {
 #[test]
 fn repeat_without_delay_takes_maestros_default() {
     match step("{ id: logo, repeat: 3 }").expect("parses") {
-        Step::RepeatTap { interval_ms, .. } => assert_eq!(interval_ms, Some(100)),
+        Step::RepeatTap(smix_adapter_maestro::RepeatTapArgs { interval_ms, .. }) => {
+            assert_eq!(interval_ms, Some(100))
+        }
         other => panic!("expected a repeated tap: {other:?}"),
     }
 }
@@ -46,7 +48,7 @@ fn repeat_without_delay_takes_maestros_default() {
 fn repeat_one_is_a_tap() {
     assert!(matches!(
         step("{ id: logo, repeat: 1 }").expect("parses"),
-        Step::TapOn { .. }
+        Step::TapOn(..)
     ));
 }
 
@@ -90,12 +92,12 @@ fn repeat_tap(body: &str) -> Result<Step, String> {
 #[test]
 fn repeat_tap_reads_its_counts() {
     match repeat_tap("{ id: logo, times: 4, intervalMs: 50, holdMs: 20 }").expect("parses") {
-        Step::RepeatTap {
+        Step::RepeatTap(smix_adapter_maestro::RepeatTapArgs {
             times,
             interval_ms,
             hold_ms,
             ..
-        } => assert_eq!((times, interval_ms, hold_ms), (4, Some(50), Some(20))),
+        }) => assert_eq!((times, interval_ms, hold_ms), (4, Some(50), Some(20))),
         other => panic!("expected a repeated tap: {other:?}"),
     }
 }

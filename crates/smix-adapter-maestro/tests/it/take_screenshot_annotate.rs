@@ -16,9 +16,11 @@ appId: com.example
 ";
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot {
-            path, annotations, ..
-        } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
+            path,
+            annotations,
+            ..
+        }) => {
             assert!(path.is_none());
             assert!(annotations.is_empty());
         }
@@ -35,9 +37,11 @@ appId: com.example
 ";
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot {
-            path, annotations, ..
-        } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
+            path,
+            annotations,
+            ..
+        }) => {
             assert_eq!(path.as_deref(), Some("hub-form.png"));
             assert!(annotations.is_empty());
         }
@@ -61,9 +65,11 @@ appId: com.example
 "#;
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot {
-            path, annotations, ..
-        } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
+            path,
+            annotations,
+            ..
+        }) => {
             assert_eq!(path.as_deref(), Some("hub-form.png"));
             assert_eq!(annotations.len(), 1);
             match &annotations[0] {
@@ -100,9 +106,11 @@ appId: com.example
 "#;
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot {
-            path, annotations, ..
-        } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
+            path,
+            annotations,
+            ..
+        }) => {
             assert!(path.is_none());
             assert_eq!(annotations.len(), 1);
             match &annotations[0] {
@@ -136,16 +144,18 @@ appId: com.example
 "#;
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot { annotations, .. } => match &annotations[0] {
-            AnnotationSpec::Circle { at, .. } => match at {
-                AnnotationPos::Normalized { nx, ny } => {
-                    assert!((*nx - 0.5).abs() < 0.001);
-                    assert!((*ny - 0.5).abs() < 0.001);
-                }
-                other => panic!("expected Normalized, got {other:?}"),
-            },
-            _ => panic!("expected Circle"),
-        },
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs { annotations, .. }) => {
+            match &annotations[0] {
+                AnnotationSpec::Circle { at, .. } => match at {
+                    AnnotationPos::Normalized { nx, ny } => {
+                        assert!((*nx - 0.5).abs() < 0.001);
+                        assert!((*ny - 0.5).abs() < 0.001);
+                    }
+                    other => panic!("expected Normalized, got {other:?}"),
+                },
+                _ => panic!("expected Circle"),
+            }
+        }
         _ => panic!("expected TakeScreenshot"),
     }
 }
@@ -166,7 +176,7 @@ appId: com.example
 "#;
     let step = first_step(yaml);
     match step {
-        Step::TakeScreenshot { annotations, .. } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs { annotations, .. }) => {
             assert_eq!(annotations.len(), 5);
         }
         _ => panic!("expected TakeScreenshot"),

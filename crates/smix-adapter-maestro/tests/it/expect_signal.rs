@@ -20,12 +20,12 @@ appId: com.example
 "#;
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::ExpectSignal {
+        Step::ExpectSignal(smix_adapter_maestro::ExpectSignalArgs {
             regex,
             timeout_ms,
             window,
             level,
-        } => {
+        }) => {
             assert_eq!(regex, "env=qa-mode");
             assert_eq!(timeout_ms, 8000);
             assert!(matches!(window, SignalWindow::SinceRun));
@@ -50,12 +50,12 @@ appId: com.example
 "#;
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::ExpectSignal {
+        Step::ExpectSignal(smix_adapter_maestro::ExpectSignalArgs {
             regex,
             level,
             timeout_ms,
             window,
-        } => {
+        }) => {
             assert_eq!(regex, "unexpected warning");
             assert_eq!(level.as_deref(), Some("warn"));
             assert_eq!(timeout_ms, 5000);
@@ -80,12 +80,12 @@ appId: com.example
 "#;
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::ExpectSignals {
+        Step::ExpectSignals(smix_adapter_maestro::ExpectSignalsArgs {
             signals,
             order,
             timeout_ms,
             window,
-        } => {
+        }) => {
             assert_eq!(signals.len(), 3);
             assert!(matches!(order, SignalOrderKind::Strict));
             assert_eq!(timeout_ms, 30000);
@@ -120,7 +120,7 @@ appId: com.example
 "#;
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::ExpectSignals { order, .. } => {
+        Step::ExpectSignals(smix_adapter_maestro::ExpectSignalsArgs { order, .. }) => {
             assert!(matches!(order, SignalOrderKind::Any));
         }
         other => panic!("expected ExpectSignals, got {other:?}"),
@@ -161,7 +161,7 @@ appId: com.example
 "#;
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::AssertVisible { .. } => {}
+        Step::AssertVisible(..) => {}
         other => panic!("expected AssertVisible fall-through, got {other:?}"),
     }
 }

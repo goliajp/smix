@@ -15,11 +15,11 @@ fn id(s: &str) -> Selector {
 }
 
 fn tap(sel: Selector) -> Step {
-    Step::TapOn {
+    Step::TapOn(smix_adapter_maestro::TapOnArgs {
         selector: sel,
         optional: false,
         dispatch: None,
-    }
+    })
 }
 
 fn three_steps() -> Vec<Step> {
@@ -27,11 +27,11 @@ fn three_steps() -> Vec<Step> {
 }
 
 fn wait_step() -> Step {
-    Step::ExtendedWaitUntil {
+    Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
         selector: id("spinner"),
         timeout_ms: 4000,
         expect_visible: true,
-    }
+    })
 }
 
 #[test]
@@ -48,7 +48,9 @@ fn apply_replace_selector_swaps() {
     assert_eq!(out[0], steps[0]);
     assert_eq!(out[2], steps[2]);
     match &out[1] {
-        Step::TapOn { selector, .. } => assert_eq!(selector, &id("b-new")),
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => {
+            assert_eq!(selector, &id("b-new"))
+        }
         other => panic!("expected TapOn, got {other:?}"),
     }
 }

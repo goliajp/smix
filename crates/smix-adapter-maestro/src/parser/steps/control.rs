@@ -47,12 +47,12 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
                     .get(Value::String("commands".into()))
                     .expect("has_commands true");
                 let steps = parse_step_sequence(commands_val, "runFlow.commands")?;
-                return Ok(Step::RunFlowInline {
+                return Ok(Step::RunFlowInline(crate::RunFlowInlineArgs {
                     when,
                     steps,
                     env,
                     opts,
-                });
+                }));
             }
 
             let file = map
@@ -73,13 +73,13 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
                 }
             };
 
-            Ok(Step::RunFlowConditional {
+            Ok(Step::RunFlowConditional(crate::RunFlowConditionalArgs {
                 file,
                 when,
                 as_name,
                 env,
                 opts,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "runFlow".into(),
@@ -245,13 +245,13 @@ pub(crate) fn parse_repeat(v: &Value) -> Result<Step, ParseError> {
                     .into(),
         });
     }
-    Ok(Step::Repeat {
+    Ok(Step::Repeat(crate::RepeatArgs {
         times,
         while_,
         while_expr,
         commands,
         opts: parse_block_options(map, "repeat")?,
-    })
+    }))
 }
 
 // `retry: { maxRetries, commands }`.
@@ -274,10 +274,10 @@ pub(crate) fn parse_retry(v: &Value) -> Result<Step, ParseError> {
         .get(Value::String("commands".into()))
         .ok_or_else(|| ParseError::MissingField("retry.commands".into()))?;
     let commands = parse_step_sequence(commands_val, "retry.commands")?;
-    Ok(Step::Retry {
+    Ok(Step::Retry(crate::RetryArgs {
         max_retries: max_retries as u32,
         commands,
-    })
+    }))
 }
 
 // `runScript: <inline literal or path>`, or maestro's mapping form
@@ -287,12 +287,12 @@ pub(crate) fn parse_retry(v: &Value) -> Result<Step, ParseError> {
 // `when:` says this device was never meant to run it, which is a skip.
 pub(crate) fn parse_run_script(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::RunScript {
+        Value::String(s) => Ok(Step::RunScript(crate::RunScriptArgs {
             source: s.clone(),
             when: None,
             env: Vec::new(),
             opts: BlockOptions::default(),
-        }),
+        })),
         Value::Mapping(map) => {
             reject_unknown_keys(map, "runScript", "runScript", RUN_SCRIPT_KEYS, &[])?;
             let source = map
@@ -307,12 +307,12 @@ pub(crate) fn parse_run_script(v: &Value) -> Result<Step, ParseError> {
                 None => Vec::new(),
                 Some(e) => parse_block_env(e, "runScript.env")?,
             };
-            Ok(Step::RunScript {
+            Ok(Step::RunScript(crate::RunScriptArgs {
                 source,
                 when,
                 env,
                 opts: parse_block_options(map, "runScript")?,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "runScript".into(),
@@ -335,10 +335,10 @@ pub(crate) fn parse_webview_eval(v: &Value) -> Result<Step, ParseError> {
                     reason: "js must be non-empty".into(),
                 });
             }
-            Ok(Step::WebViewEval {
+            Ok(Step::WebViewEval(crate::WebViewEvalArgs {
                 js: s.clone(),
                 assert_eq: None,
-            })
+            }))
         }
         Value::Mapping(m) => {
             let js = m
@@ -371,10 +371,10 @@ pub(crate) fn parse_webview_eval(v: &Value) -> Result<Step, ParseError> {
             } else {
                 None
             };
-            Ok(Step::WebViewEval {
+            Ok(Step::WebViewEval(crate::WebViewEvalArgs {
                 js: js.to_string(),
                 assert_eq,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "webview_eval".into(),
@@ -387,7 +387,9 @@ pub(crate) fn parse_webview_eval(v: &Value) -> Result<Step, ParseError> {
 // handling as runScript.
 pub(crate) fn parse_eval_script(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::EvalScript { source: s.clone() }),
+        Value::String(s) => Ok(Step::EvalScript(crate::EvalScriptArgs {
+            source: s.clone(),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "evalScript".into(),
             reason: format!("expected string expression, got {other:?}"),

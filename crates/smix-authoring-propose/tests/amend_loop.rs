@@ -88,9 +88,9 @@ fn stub_loop_closes_and_swaps() {
 
         let flow2 = parse_flow_yaml(&yaml).expect("amended yaml parses back");
         match &flow2.steps[1] {
-            Step::AssertVisible {
+            Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
                 selector: Selector::Id { id, .. },
-            } => assert_eq!(
+            }) => assert_eq!(
                 id, "search_action_bar",
                 "typo swapped back to the suggestion"
             ),

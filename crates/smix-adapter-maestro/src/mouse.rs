@@ -24,9 +24,9 @@ const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 
 pub(crate) fn parse_right_click(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(_) | Value::Mapping(_) => Ok(Step::RightClickOn {
+        Value::String(_) | Value::Mapping(_) => Ok(Step::RightClickOn(crate::RightClickOnArgs {
             selector: visible_to_selector(v)?,
-        }),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "rightClickOn".into(),
             reason: format!(
@@ -90,12 +90,12 @@ pub(crate) fn parse_wheel(v: &Value) -> Result<Step, ParseError> {
         }
     };
     let ctrl = bool_key(m, "ctrl", "mouseWheel.ctrl")?;
-    Ok(Step::MouseWheel {
+    Ok(Step::MouseWheel(crate::MouseWheelArgs {
         selector,
         up,
         notches,
         ctrl,
-    })
+    }))
 }
 
 pub(crate) fn parse_drag(v: &Value) -> Result<Step, ParseError> {
@@ -129,7 +129,7 @@ pub(crate) fn parse_drag(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::MouseDrag { from, to })
+    Ok(Step::MouseDrag(crate::MouseDragArgs { from, to }))
 }
 
 fn dp_offset(v: &Value) -> Result<(f64, f64), ParseError> {
@@ -244,7 +244,8 @@ mod tests {
 
     #[test]
     fn right_click_reads_a_selector_or_a_bare_text() {
-        let Step::RightClickOn { selector } = parse_right_click(&yaml("{ id: row }")).unwrap()
+        let Step::RightClickOn(crate::RightClickOnArgs { selector }) =
+            parse_right_click(&yaml("{ id: row }")).unwrap()
         else {
             panic!("not a right click")
         };
@@ -255,9 +256,9 @@ mod tests {
     #[test]
     fn a_wheel_turn_names_its_element_and_direction() {
         let s = parse_wheel(&yaml("{ on: { id: list }, direction: down, notches: 3 }")).unwrap();
-        let Step::MouseWheel {
+        let Step::MouseWheel(crate::MouseWheelArgs {
             up, notches, ctrl, ..
-        } = s
+        }) = s
         else {
             panic!("{s:?}")
         };
@@ -265,12 +266,12 @@ mod tests {
         let s = parse_wheel(&yaml("{ on: map, direction: up, ctrl: true }")).unwrap();
         assert!(matches!(
             s,
-            Step::MouseWheel {
+            Step::MouseWheel(crate::MouseWheelArgs {
                 up: true,
                 notches: 1,
                 ctrl: true,
                 ..
-            }
+            })
         ));
         assert!(err(parse_wheel(&yaml("{ direction: up }"))).contains("mouseWheel.on"));
         assert!(err(parse_wheel(&yaml("{ on: x, direction: left }"))).contains("up or down"));
@@ -285,18 +286,18 @@ mod tests {
         let s = parse_drag(&yaml("{ from: { id: a }, to: { id: b } }")).unwrap();
         assert!(matches!(
             s,
-            Step::MouseDrag {
+            Step::MouseDrag(crate::MouseDragArgs {
                 to: MouseDragTo::Element(_),
                 ..
-            }
+            })
         ));
         let s = parse_drag(&yaml("{ from: { id: a }, by: { x: 96 } }")).unwrap();
         assert!(matches!(
             s,
-            Step::MouseDrag {
+            Step::MouseDrag(crate::MouseDragArgs {
                 to: MouseDragTo::ByDp((96.0, 0.0)),
                 ..
-            }
+            })
         ));
         assert!(err(parse_drag(&yaml("{ from: a, to: b, by: { x: 1 } }"))).contains("one of"));
         assert!(err(parse_drag(&yaml("{ from: a }"))).contains("one of"));

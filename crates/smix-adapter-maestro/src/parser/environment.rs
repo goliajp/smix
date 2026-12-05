@@ -37,7 +37,7 @@ pub(super) fn parse_set_environment(v: &Value) -> Result<Step, ParseError> {
     if settings.is_empty() {
         return Err(bad(format!("name at least one of {}", names.join(", "))));
     }
-    Ok(Step::SetEnvironment { settings })
+    Ok(Step::SetEnvironment(crate::SetEnvironmentArgs { settings }))
 }
 
 #[cfg(test)]
@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn settings_come_in_the_order_they_are_applied() {
-        let Step::SetEnvironment { settings } =
+        let Step::SetEnvironment(crate::SetEnvironmentArgs { settings }) =
             parse("{ network: offline, appearance: dark, locale: ja-JP }").expect("ok")
         else {
             panic!("not setEnvironment")

@@ -97,13 +97,13 @@ pub(crate) fn wrap(verb: &str, action: Step, map: &Mapping) -> Result<Step, Pars
     };
     let within_ms = number("within", DEFAULT_WITHIN_MS, 60_000)?;
     let retries = number("retries", u64::from(DEFAULT_RETRIES), 10)? as u32;
-    Ok(Step::UntilEffect {
+    Ok(Step::UntilEffect(crate::UntilEffectArgs {
         action: Box::new(action),
         until: selector,
         until_visible: visible,
         within_ms,
         retries,
-    })
+    }))
 }
 
 /// Where the action's target stands: the element a tap names, or the field
@@ -118,7 +118,7 @@ pub(crate) struct Anchor {
 /// focused field for a key.
 pub(crate) fn target_of(action: &Step) -> Selector {
     match action {
-        Step::TapOn { selector, .. } => selector.clone(),
+        Step::TapOn(crate::TapOnArgs { selector, .. }) => selector.clone(),
         _ => smix_sdk::focused(),
     }
 }
@@ -180,23 +180,23 @@ mod tests {
 
     #[test]
     fn an_effect_names_one_condition_and_sane_numbers() {
-        let tap = Step::TapOn {
+        let tap = Step::TapOn(crate::TapOnArgs {
             selector: smix_sdk::focused(),
             optional: false,
             dispatch: None,
-        };
+        });
         let s = wrap(
             "tapOn",
             tap.clone(),
             &map("{ until: { notVisible: { id: x } } }"),
         )
         .unwrap();
-        let Step::UntilEffect {
+        let Step::UntilEffect(crate::UntilEffectArgs {
             until_visible,
             within_ms,
             retries,
             ..
-        } = s
+        }) = s
         else {
             panic!()
         };

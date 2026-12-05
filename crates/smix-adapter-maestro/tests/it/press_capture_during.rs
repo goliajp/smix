@@ -14,11 +14,11 @@ fn a_long_enough_hold_carries_the_flag() {
         flow("- longPressOn:\n    id: hdr-back-btn\n    duration: 1200\n    captureDuring: true\n")
             .expect("parses");
     match &f.steps[0] {
-        Step::LongPressOn {
+        Step::LongPressOn(smix_adapter_maestro::LongPressOnArgs {
             duration_ms,
             capture_during,
             ..
-        } => {
+        }) => {
             assert_eq!(*duration_ms, 1200);
             assert!(*capture_during);
         }
@@ -44,10 +44,10 @@ fn without_the_flag_a_short_hold_is_still_fine() {
     let f = flow("- longPressOn:\n    id: hdr-back-btn\n    duration: 200\n").expect("parses");
     assert!(matches!(
         &f.steps[0],
-        Step::LongPressOn {
+        Step::LongPressOn(smix_adapter_maestro::LongPressOnArgs {
             capture_during: false,
             ..
-        }
+        })
     ));
 }
 
@@ -56,9 +56,9 @@ fn the_scalar_form_never_captures() {
     let f = flow("- longPressOn: 'Delete'\n").expect("parses");
     assert!(matches!(
         &f.steps[0],
-        Step::LongPressOn {
+        Step::LongPressOn(smix_adapter_maestro::LongPressOnArgs {
             capture_during: false,
             ..
-        }
+        })
     ));
 }

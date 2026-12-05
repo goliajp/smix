@@ -24,22 +24,24 @@ pub(super) fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
         .ok_or_else(|| ParseError::MissingField("extendedWaitUntil.timeout".into()))?;
     // visible XOR notVisible XOR shown, resolved at parse time
     if let Some(visible) = map.get(Value::String("visible".into())) {
-        Ok(Step::ExtendedWaitUntil {
+        Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
             selector: visible_to_selector(visible)?,
             timeout_ms,
             expect_visible: true,
-        })
+        }))
     } else if let Some(not_visible) = map.get(Value::String("notVisible".into())) {
-        Ok(Step::ExtendedWaitUntil {
+        Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
             selector: visible_to_selector(not_visible)?,
             timeout_ms,
             expect_visible: false,
-        })
+        }))
     } else if let Some(shown) = map.get(Value::String("shown".into())) {
-        Ok(Step::ExtendedWaitUntilShown {
-            shown: parse_shown(shown, "extendedWaitUntil.shown")?,
-            timeout_ms,
-        })
+        Ok(Step::ExtendedWaitUntilShown(
+            crate::ExtendedWaitUntilShownArgs {
+                shown: parse_shown(shown, "extendedWaitUntil.shown")?,
+                timeout_ms,
+            },
+        ))
     } else {
         Err(ParseError::MissingField(
             "extendedWaitUntil.visible, extendedWaitUntil.notVisible or extendedWaitUntil.shown"
@@ -169,11 +171,11 @@ pub(super) fn parse_stays(v: &Value) -> Result<Step, ParseError> {
         }
     }
     let opts = parse_block_options(&own, "stays")?;
-    Ok(Step::Stays {
+    Ok(Step::Stays(crate::StaysArgs {
         condition,
         span,
         opts,
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -190,11 +192,11 @@ mod tests {
 
     #[test]
     fn stays_takes_a_shown_bound_for_a_length_of_time() {
-        let Step::Stays {
+        let Step::Stays(crate::StaysArgs {
             condition: Condition::Shown(s),
             span: Span::For(ms),
             ..
-        } = parse("{ shown: { id: fab, atLeast: 0.9 }, for: 3.5s }").expect("ok")
+        }) = parse("{ shown: { id: fab, atLeast: 0.9 }, for: 3.5s }").expect("ok")
         else {
             panic!("not a stays over shown");
         };
@@ -204,11 +206,11 @@ mod tests {
 
     #[test]
     fn stays_takes_visible_while_steps_run() {
-        let Step::Stays {
+        let Step::Stays(crate::StaysArgs {
             condition: Condition::Visible(_),
             span: Span::During(steps),
             ..
-        } = parse("{ visible: { id: fab }, during: [ { tapOn: { id: row } } ] }").expect("ok")
+        }) = parse("{ visible: { id: fab }, during: [ { tapOn: { id: row } } ] }").expect("ok")
         else {
             panic!("not a stays over visible");
         };
@@ -235,7 +237,7 @@ mod tests {
 
     #[test]
     fn extended_wait_until_takes_shown_and_keeps_its_two_old_arms() {
-        let Step::ExtendedWaitUntilShown { shown, timeout_ms } =
+        let Step::ExtendedWaitUntilShown(crate::ExtendedWaitUntilShownArgs { shown, timeout_ms }) =
             wait("{ shown: { id: fab, below: 0.7 }, timeout: 6000 }").expect("ok")
         else {
             panic!("not a shown wait");
@@ -243,17 +245,17 @@ mod tests {
         assert_eq!((shown.bound, timeout_ms), (ShownBound::Below(0.7), 6000));
         assert!(matches!(
             wait("{ visible: { id: fab }, timeout: 10 }"),
-            Ok(Step::ExtendedWaitUntil {
+            Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
                 expect_visible: true,
                 ..
-            })
+            }))
         ));
         assert!(matches!(
             wait("{ notVisible: { id: fab }, timeout: 10 }"),
-            Ok(Step::ExtendedWaitUntil {
+            Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
                 expect_visible: false,
                 ..
-            })
+            }))
         ));
         assert!(wait("{ timeout: 10 }").is_err());
     }

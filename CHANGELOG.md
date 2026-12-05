@@ -6,6 +6,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- Rust callers constructing or matching a named-field Maestro step now use its
+  exported argument struct. See [Migrating to smix 27](docs/migrating-to-27.md)
+  for the old and new syntax. Existing Maestro YAML and serialized steps retain
+  their format.
 - **Reading a device's holder has three answers.** In smix-lease,
   `procinfo::facts` and `procinfo::parent` return
   `Result<Option<_>, ProcUnreadable>`: `Ok(None)` is no such process, `Err`

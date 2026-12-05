@@ -183,12 +183,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::TakeScreenshot {
+            Step::TakeScreenshot(crate::TakeScreenshotArgs {
                 path,
                 annotations,
                 crop_on,
                 window,
-            } => {
+            }) => {
                 let crop = match crop_on {
                     Some(sel) => Some(self.crop_target(sel).await?),
                     None => None,
@@ -244,15 +244,15 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertVideo {
+            Step::AssertVideo(crate::AssertVideoArgs {
                 selector,
                 playing,
                 within_ms,
-            } => {
+            }) => {
                 let watched = self.desugar_localized_text(selector).into_owned();
                 self.assert_video(&watched, *playing, *within_ms).await
             }
-            Step::StartRecording { path } => {
+            Step::StartRecording(crate::StartRecordingArgs { path }) => {
                 self.app.start_recording(path).await?;
                 Ok(RunStepReport::Ok)
             }
@@ -260,12 +260,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.stop_recording().await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertScreenshot {
+            Step::AssertScreenshot(crate::AssertScreenshotArgs {
                 path,
                 threshold,
                 mask,
                 crop_on,
-            } => {
+            }) => {
                 let abs = self.base_dir.join(path);
                 let compare = match threshold {
                     crate::ScreenshotThreshold::Hash(c) => smix_sdk::ScreenshotCompare::Hash {

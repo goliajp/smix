@@ -16,10 +16,10 @@ pub(crate) fn parse_set_location(v: &Value) -> Result<Step, ParseError> {
         .get(Value::String("longitude".into()))
         .and_then(Value::as_f64)
         .ok_or_else(|| ParseError::MissingField("setLocation.longitude".into()))?;
-    Ok(Step::SetLocation {
+    Ok(Step::SetLocation(crate::SetLocationArgs {
         latitude,
         longitude,
-    })
+    }))
 }
 
 /// `clearLocation`, which takes nothing.
@@ -84,7 +84,7 @@ pub(crate) fn parse_travel(v: &Value) -> Result<Step, ParseError> {
     let speed_mps = map
         .get(Value::String("speed_mps".into()))
         .and_then(Value::as_f64);
-    Ok(Step::Travel { points, speed_mps })
+    Ok(Step::Travel(crate::TravelArgs { points, speed_mps }))
 }
 
 // `setOrientation: <portrait|portraitUpsideDown|landscapeLeft|
@@ -114,7 +114,9 @@ pub(crate) fn parse_set_orientation(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::SetOrientation { orientation })
+    Ok(Step::SetOrientation(crate::SetOrientationArgs {
+        orientation,
+    }))
 }
 
 // `addMedia: <path>` (scalar) or `addMedia: [paths]` (array).
@@ -146,5 +148,5 @@ pub(crate) fn parse_add_media(v: &Value) -> Result<Step, ParseError> {
             reason: "expected at least one path".into(),
         });
     }
-    Ok(Step::AddMedia { paths })
+    Ok(Step::AddMedia(crate::AddMediaArgs { paths }))
 }

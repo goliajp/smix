@@ -6,7 +6,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
     // Bare `- launchApp` (Null) inherits the flow header appId
     // (filled in by parse_flow_yaml post-pass). Matches maestro CLI semantics.
     if v.is_null() {
-        return Ok(Step::LaunchApp {
+        return Ok(Step::LaunchApp(crate::LaunchAppArgs {
             app_id: String::new(),
             clear_state: false,
             clear_keychain: false,
@@ -14,7 +14,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
             arguments: Vec::new(),
             stop_app: true,
             wait_for_interactive_ms: None,
-        });
+        }));
     }
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: "launchApp".into(),
@@ -147,7 +147,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
     let wait_for_interactive_ms = map
         .get(Value::String("waitForInteractiveMs".into()))
         .and_then(Value::as_u64);
-    Ok(Step::LaunchApp {
+    Ok(Step::LaunchApp(crate::LaunchAppArgs {
         app_id,
         clear_state,
         clear_keychain,
@@ -155,7 +155,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
         arguments,
         stop_app,
         wait_for_interactive_ms,
-    })
+    }))
 }
 
 pub(crate) fn parse_open_link(v: &Value) -> Result<Step, ParseError> {
@@ -255,10 +255,10 @@ pub(crate) fn parse_clear_app_data(v: &Value) -> Result<Step, ParseError> {
             });
         }
     }
-    Ok(Step::ClearAppData {
+    Ok(Step::ClearAppData(crate::ClearAppDataArgs {
         launch_args,
         launch_env,
-    })
+    }))
 }
 
 // ResetAppData shape:
@@ -313,17 +313,20 @@ pub(crate) fn parse_clear_user_defaults(v: &Value) -> Result<Step, ParseError> {
         .get(Value::String("bundleId".into()))
         .and_then(Value::as_str)
         .map(str::to_string);
-    Ok(Step::ClearUserDefaults { keys, bundle_id })
+    Ok(Step::ClearUserDefaults(crate::ClearUserDefaultsArgs {
+        keys,
+        bundle_id,
+    }))
 }
 
 pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
     use smix_sdk::ResetAppDataWaitFor;
     match v {
-        Value::String(url) => Ok(Step::ResetAppData {
+        Value::String(url) => Ok(Step::ResetAppData(crate::ResetAppDataArgs {
             url: url.clone(),
             wait_for: None,
             timeout_ms: 5000,
-        }),
+        })),
         Value::Mapping(_) => {
             let map = v.as_mapping().expect("just matched");
             let url = map
@@ -359,11 +362,11 @@ pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
             } else {
                 None
             };
-            Ok(Step::ResetAppData {
+            Ok(Step::ResetAppData(crate::ResetAppDataArgs {
                 url,
                 wait_for,
                 timeout_ms,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "resetAppData".into(),
@@ -375,10 +378,10 @@ pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
 pub(crate) fn parse_kill_app(v: &Value) -> Result<Step, ParseError> {
     match v {
         // bare `- killApp` — the current app.
-        Value::Null => Ok(Step::KillApp { app_id: None }),
-        Value::String(s) => Ok(Step::KillApp {
+        Value::Null => Ok(Step::KillApp(crate::KillAppArgs { app_id: None })),
+        Value::String(s) => Ok(Step::KillApp(crate::KillAppArgs {
             app_id: Some(s.clone()),
-        }),
+        })),
         Value::Mapping(_) => {
             let map = v.as_mapping().expect("just matched");
             let app_id = map
@@ -386,9 +389,9 @@ pub(crate) fn parse_kill_app(v: &Value) -> Result<Step, ParseError> {
                 .and_then(Value::as_str)
                 .ok_or_else(|| ParseError::MissingField("killApp.appId".into()))?
                 .to_string();
-            Ok(Step::KillApp {
+            Ok(Step::KillApp(crate::KillAppArgs {
                 app_id: Some(app_id),
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "killApp".into(),
@@ -405,7 +408,7 @@ pub(crate) fn parse_kill_app(v: &Value) -> Result<Step, ParseError> {
 pub(crate) fn parse_clear_state(v: &Value) -> Result<Step, ParseError> {
     // bare `- clearState` — the current app.
     if v.is_null() {
-        return Ok(Step::ClearState { app_id: None });
+        return Ok(Step::ClearState(crate::ClearStateArgs { app_id: None }));
     }
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: "clearState".into(),
@@ -416,9 +419,9 @@ pub(crate) fn parse_clear_state(v: &Value) -> Result<Step, ParseError> {
         .and_then(Value::as_str)
         .ok_or_else(|| ParseError::MissingField("clearState.appId".into()))?
         .to_string();
-    Ok(Step::ClearState {
+    Ok(Step::ClearState(crate::ClearStateArgs {
         app_id: Some(app_id),
-    })
+    }))
 }
 
 // Top-level `setPermissions: { camera: allow, location: deny, ... }`.
@@ -463,8 +466,8 @@ pub(crate) fn parse_set_permissions(v: &Value) -> Result<Step, ParseError> {
             reason: "expected at least one permission entry".into(),
         });
     }
-    Ok(Step::SetPermissions {
+    Ok(Step::SetPermissions(crate::SetPermissionsArgs {
         app_id: None,
         permissions,
-    })
+    }))
 }

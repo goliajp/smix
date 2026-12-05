@@ -132,91 +132,87 @@ pub enum Support {
 pub fn slots(step: &Step) -> &'static [Slot] {
     match step {
         Step::Optional(inner) => slots(inner),
-        Step::UntilEffect { .. } => &[
+        Step::UntilEffect(..) => &[
             Slot::TapOnTarget,
             Slot::WaitVisibleTarget,
             Slot::WaitNotVisibleTarget,
         ],
-        Step::TapOn { .. } => &[Slot::TapOnTarget],
-        Step::RepeatTap { .. } => &[Slot::RepeatTapTarget],
-        Step::DoubleTapOn { .. } => &[Slot::DoubleTapTarget],
-        Step::LongPressOn { .. } => &[Slot::LongPressTarget],
-        Step::InputTextInto { .. } | Step::SetText { .. } | Step::InputSecret { .. } => {
-            &[Slot::FillTarget]
+        Step::TapOn(..) => &[Slot::TapOnTarget],
+        Step::RepeatTap(..) => &[Slot::RepeatTapTarget],
+        Step::DoubleTapOn(..) => &[Slot::DoubleTapTarget],
+        Step::LongPressOn(..) => &[Slot::LongPressTarget],
+        Step::InputTextInto(..) | Step::SetText(..) | Step::InputSecret(..) => &[Slot::FillTarget],
+        Step::CopyTextFrom(..) => &[Slot::CopyTextSource],
+        Step::RememberBounds(..) | Step::AssertBoundsUnchanged(..) | Step::AssertVideo(..) => {
+            &[Slot::BoundsTarget]
         }
-        Step::CopyTextFrom { .. } => &[Slot::CopyTextSource],
-        Step::RememberBounds { .. }
-        | Step::AssertBoundsUnchanged { .. }
-        | Step::AssertVideo { .. } => &[Slot::BoundsTarget],
-        Step::AssertVisible { .. } => &[Slot::AssertVisibleTarget],
-        Step::AssertNotVisible { .. } => &[Slot::AssertNotVisibleTarget],
-        Step::NeverVisible { .. } => &[Slot::NeverVisibleTarget],
-        Step::Stays { condition, .. } => match condition {
+        Step::AssertVisible(..) => &[Slot::AssertVisibleTarget],
+        Step::AssertNotVisible(..) => &[Slot::AssertNotVisibleTarget],
+        Step::NeverVisible(..) => &[Slot::NeverVisibleTarget],
+        Step::Stays(crate::StaysArgs { condition, .. }) => match condition {
             crate::Condition::Visible(_) => &[Slot::StaysVisibleTarget],
             crate::Condition::NotVisible(_) => &[Slot::StaysNotVisibleTarget],
             crate::Condition::Shown(_) => &[Slot::ShownTarget],
         },
-        Step::ExtendedWaitUntilShown { .. } => &[Slot::ShownTarget],
-        Step::ExtendedWaitUntil { .. } => &[Slot::WaitVisibleTarget, Slot::WaitNotVisibleTarget],
-        Step::ScrollUntilVisible { .. } => &[Slot::ScrollTarget],
-        Step::RunFlowInline { .. } | Step::RunFlowConditional { .. } => &[Slot::RunFlowGate],
-        Step::TakeScreenshot { .. } => &[Slot::AnnotationAnchor],
-        Step::SwipeOver { .. } => &[Slot::SwipeOverTarget],
-        Step::Pinch { .. } => &[Slot::PinchTarget],
-        Step::Drag { .. } => &[Slot::DragEnd],
-        Step::HoverOn { .. } => &[Slot::HoverTarget],
-        Step::RightClickOn { .. } | Step::MouseWheel { .. } | Step::MouseDrag { .. } => {
-            &[Slot::MouseTarget]
-        }
-        Step::TapAtPoint { .. }
+        Step::ExtendedWaitUntilShown(..) => &[Slot::ShownTarget],
+        Step::ExtendedWaitUntil(..) => &[Slot::WaitVisibleTarget, Slot::WaitNotVisibleTarget],
+        Step::ScrollUntilVisible(..) => &[Slot::ScrollTarget],
+        Step::RunFlowInline(..) | Step::RunFlowConditional(..) => &[Slot::RunFlowGate],
+        Step::TakeScreenshot(..) => &[Slot::AnnotationAnchor],
+        Step::SwipeOver(..) => &[Slot::SwipeOverTarget],
+        Step::Pinch(..) => &[Slot::PinchTarget],
+        Step::Drag(..) => &[Slot::DragEnd],
+        Step::HoverOn(..) => &[Slot::HoverTarget],
+        Step::RightClickOn(..) | Step::MouseWheel(..) | Step::MouseDrag(..) => &[Slot::MouseTarget],
+        Step::TapAtPoint(..)
         | Step::HoverAway
-        | Step::SetWindowSize { .. }
-        | Step::WebViewEval { .. }
-        | Step::WaitForAnimationToEnd { .. }
+        | Step::SetWindowSize(..)
+        | Step::WebViewEval(..)
+        | Step::WaitForAnimationToEnd(..)
         | Step::InputText { .. }
         | Step::PressKey { .. }
         | Step::PressKeyCombo(_)
         | Step::Back(_)
         | Step::RunFlow { .. }
         | Step::EraseText { .. }
-        | Step::Swipe { .. }
-        | Step::LaunchApp { .. }
-        | Step::ClearAppData { .. }
-        | Step::ResetAppData { .. }
-        | Step::ClearUserDefaults { .. }
+        | Step::Swipe(..)
+        | Step::LaunchApp(..)
+        | Step::ClearAppData(..)
+        | Step::ResetAppData(..)
+        | Step::ClearUserDefaults(..)
         | Step::OpenLink { .. }
         | Step::SendPush(_)
         | Step::StopApp
         | Step::Scroll
         | Step::HideKeyboard
-        | Step::KillApp { .. }
-        | Step::ClearState { .. }
+        | Step::KillApp(..)
+        | Step::ClearState(..)
         | Step::ClearKeychain
         | Step::SetClipboard { .. }
-        | Step::PasteText { .. }
-        | Step::AssertTrue { .. }
-        | Step::Repeat { .. }
-        | Step::Retry { .. }
-        | Step::RunScript { .. }
-        | Step::EvalScript { .. }
-        | Step::SetLocation { .. }
+        | Step::PasteText(..)
+        | Step::AssertTrue(..)
+        | Step::Repeat(..)
+        | Step::Retry(..)
+        | Step::RunScript(..)
+        | Step::EvalScript(..)
+        | Step::SetLocation(..)
         | Step::ClearLocation
-        | Step::Travel { .. }
-        | Step::SetPermissions { .. }
-        | Step::AddMedia { .. }
-        | Step::SetOrientation { .. }
-        | Step::SetPosture { .. }
-        | Step::SetEnvironment { .. }
-        | Step::RotateCrown { .. }
-        | Step::StartRecording { .. }
+        | Step::Travel(..)
+        | Step::SetPermissions(..)
+        | Step::AddMedia(..)
+        | Step::SetOrientation(..)
+        | Step::SetPosture(..)
+        | Step::SetEnvironment(..)
+        | Step::RotateCrown(..)
+        | Step::StartRecording(..)
         | Step::StopRecording
-        | Step::AssertScreenshot { .. }
-        | Step::AssertCondition { .. }
-        | Step::ExtractWithAI { .. }
-        | Step::ExpectSignal { .. }
-        | Step::ExpectSignals { .. }
+        | Step::AssertScreenshot(..)
+        | Step::AssertCondition(..)
+        | Step::ExtractWithAI(..)
+        | Step::ExpectSignal(..)
+        | Step::ExpectSignals(..)
         | Step::ExpectLogClean
-        | Step::Fixture { .. } => &[],
+        | Step::Fixture(..) => &[],
     }
 }
 

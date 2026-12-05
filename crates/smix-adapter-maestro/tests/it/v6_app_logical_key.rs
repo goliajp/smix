@@ -56,7 +56,9 @@ fn resolve_logical_to_ios_bundle() {
         app_id: String::new(),
         app: Some("demoApp".to_string()),
         launch_activity: None,
-        steps: vec![Step::WaitForAnimationToEnd { ceiling_ms: 400 }],
+        steps: vec![Step::WaitForAnimationToEnd(
+            smix_adapter_maestro::WaitForAnimationToEndArgs { ceiling_ms: 400 },
+        )],
     };
     resolve_app_into_flow(&mut flow, &apps, Platform::Ios).unwrap();
     assert_eq!(flow.app_id, "com.example.app");
@@ -69,7 +71,9 @@ fn resolve_logical_to_android_package() {
         app_id: String::new(),
         app: Some("demoApp".to_string()),
         launch_activity: None,
-        steps: vec![Step::WaitForAnimationToEnd { ceiling_ms: 400 }],
+        steps: vec![Step::WaitForAnimationToEnd(
+            smix_adapter_maestro::WaitForAnimationToEndArgs { ceiling_ms: 400 },
+        )],
     };
     resolve_app_into_flow(&mut flow, &apps, Platform::Android).unwrap();
     assert_eq!(flow.app_id, "com.example.app");
@@ -83,12 +87,14 @@ fn resolve_patches_inherited_launch_app_step() {
     let mut flow = parse_flow_yaml(yaml).expect("parse ok");
     // Before resolve: flow.app_id empty, LaunchApp.app_id = "" inherited
     assert_eq!(flow.app_id, "");
-    assert!(matches!(&flow.steps[0], Step::LaunchApp { app_id, .. } if app_id.is_empty()));
+    assert!(
+        matches!(&flow.steps[0], Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs { app_id, .. }) if app_id.is_empty())
+    );
 
     let apps = AppsConfig::from_yaml(APPS_YAML).unwrap();
     resolve_app_into_flow(&mut flow, &apps, Platform::Ios).unwrap();
     assert_eq!(flow.app_id, "com.example.app");
-    if let Step::LaunchApp { app_id, .. } = &flow.steps[0] {
+    if let Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs { app_id, .. }) = &flow.steps[0] {
         assert_eq!(app_id, "com.example.app");
     } else {
         panic!("expected LaunchApp");
@@ -100,12 +106,19 @@ fn launch_ids(steps: &[Step]) -> Vec<String> {
     let mut out = Vec::new();
     for step in steps {
         match step {
-            Step::LaunchApp { app_id, .. } => out.push(app_id.clone()),
-            Step::RunFlowInline { steps, .. } => out.extend(launch_ids(steps)),
-            Step::Repeat { commands, .. } | Step::Retry { commands, .. } => {
+            Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs { app_id, .. }) => {
+                out.push(app_id.clone())
+            }
+            Step::RunFlowInline(smix_adapter_maestro::RunFlowInlineArgs { steps, .. }) => {
+                out.extend(launch_ids(steps))
+            }
+            Step::Repeat(smix_adapter_maestro::RepeatArgs { commands, .. })
+            | Step::Retry(smix_adapter_maestro::RetryArgs { commands, .. }) => {
                 out.extend(launch_ids(commands));
             }
-            Step::NeverVisible { during, .. } => out.extend(launch_ids(during)),
+            Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs { during, .. }) => {
+                out.extend(launch_ids(during))
+            }
             _ => {}
         }
     }

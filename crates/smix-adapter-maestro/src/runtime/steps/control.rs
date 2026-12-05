@@ -268,13 +268,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 };
                 block_outcome(&summarize_step_verb(inner), &opts, ran)
             }
-            Step::UntilEffect {
+            Step::UntilEffect(crate::UntilEffectArgs {
                 action,
                 until,
                 until_visible,
                 within_ms,
                 retries,
-            } => {
+            }) => {
                 let until = self.desugar_localized_text(until).into_owned();
                 self.run_until_effect(
                     action,
@@ -286,13 +286,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 )
                 .await
             }
-            Step::Repeat {
+            Step::Repeat(crate::RepeatArgs {
                 times,
                 while_,
                 while_expr,
                 commands,
                 opts,
-            } => {
+            }) => {
                 let result = Box::pin(self.run_repeat(
                     *times,
                     while_.as_deref(),
@@ -303,10 +303,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 .await;
                 block_outcome("repeat", opts, result.map(|()| RunStepReport::Ok))
             }
-            Step::Retry {
+            Step::Retry(crate::RetryArgs {
                 max_retries,
                 commands,
-            } => {
+            }) => {
                 let mut last_err: Option<RunError> = None;
                 for _ in 0..=*max_retries {
                     match Box::pin(self.run_steps_inner(commands, warnings)).await {
@@ -316,12 +316,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Err(last_err.expect("at least one attempt"))
             }
-            Step::RunScript {
+            Step::RunScript(crate::RunScriptArgs {
                 source,
                 when,
                 env,
                 opts,
-            } => {
+            }) => {
                 // The condition first: a `runScript` this device is not
                 // meant to run is skipped, and skipping it must not
                 // depend on whether the thing it would have done is
@@ -344,7 +344,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 let _ = env;
                 block_outcome("runScript", opts, Self::run_script_unsupported(source))
             }
-            Step::EvalScript { source } => {
+            Step::EvalScript(crate::EvalScriptArgs { source }) => {
                 Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!(
@@ -357,14 +357,16 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     ..Default::default()
                 })))
             }
-            Step::Fixture { id, timeout_ms } => self.run_fixture(id, *timeout_ms).await,
+            Step::Fixture(crate::FixtureArgs { id, timeout_ms }) => {
+                self.run_fixture(id, *timeout_ms).await
+            }
             Step::RunFlow(rel) => self.expand_subflow(rel, warnings).await,
-            Step::RunFlowInline {
+            Step::RunFlowInline(crate::RunFlowInlineArgs {
                 when,
                 steps,
                 env,
                 opts,
-            } => {
+            }) => {
                 // The condition goes through `evaluate_condition`, whose
                 // visibility checks fire OCR when the selector contains
                 // OcrText anywhere; a tree-only `App::find` would drop
@@ -385,13 +387,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.leave_env(outer);
                 block_outcome("runFlow", opts, result.map(|()| RunStepReport::Ok))
             }
-            Step::RunFlowConditional {
+            Step::RunFlowConditional(crate::RunFlowConditionalArgs {
                 file,
                 when,
                 as_name,
                 env,
                 opts,
-            } => {
+            }) => {
                 let (holds, gate) = self.evaluate_optional_condition(when.as_ref()).await?;
                 if !holds {
                     let reason = format!(

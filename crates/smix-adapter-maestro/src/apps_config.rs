@@ -169,7 +169,7 @@ impl AppsConfig {
 
 /// Resolve `flow.app` (logical key) into `flow.app_id` literal in
 /// place. No-op when the flow already has `app_id` set or no `app`
-/// logical key. Recursively patches embedded `Step::LaunchApp { app_id }`
+/// logical key. Recursively patches the `app_id` in embedded `Step::LaunchApp` steps
 /// inheritors that were left blank by the parser.
 pub fn resolve_app_into_flow(
     flow: &mut crate::Flow,
@@ -201,7 +201,7 @@ pub fn resolve_app_into_flow(
 /// or `neverVisible` is the same bare `launchApp` as one at the top.
 pub(crate) fn fill_bare_launch_apps(steps: &mut [crate::Step], app_id: &str) {
     for step in steps {
-        if let crate::Step::LaunchApp { app_id: sid, .. } = step
+        if let crate::Step::LaunchApp(crate::LaunchAppArgs { app_id: sid, .. }) = step
             && sid.is_empty()
         {
             *sid = app_id.to_string();
@@ -217,87 +217,88 @@ pub(crate) fn fill_bare_launch_apps(steps: &mut [crate::Step], app_id: &str) {
 fn body_mut(step: &mut crate::Step) -> Option<&mut Vec<crate::Step>> {
     use crate::Step;
     match step {
-        Step::RunFlowInline { steps, .. } => Some(steps),
-        Step::Repeat { commands, .. } | Step::Retry { commands, .. } => Some(commands),
-        Step::NeverVisible { during, .. }
-        | Step::Stays {
+        Step::RunFlowInline(crate::RunFlowInlineArgs { steps, .. }) => Some(steps),
+        Step::Repeat(crate::RepeatArgs { commands, .. })
+        | Step::Retry(crate::RetryArgs { commands, .. }) => Some(commands),
+        Step::NeverVisible(crate::NeverVisibleArgs { during, .. })
+        | Step::Stays(crate::StaysArgs {
             span: crate::Span::During(during),
             ..
-        } => Some(during),
-        Step::Stays { .. } | Step::ExtendedWaitUntilShown { .. } => None,
-        Step::UntilEffect { .. }
-        | Step::TapOn { .. }
-        | Step::SwipeOver { .. }
-        | Step::Pinch { .. }
-        | Step::Drag { .. }
-        | Step::HoverOn { .. }
+        }) => Some(during),
+        Step::Stays(..) | Step::ExtendedWaitUntilShown(..) => None,
+        Step::UntilEffect(..)
+        | Step::TapOn(..)
+        | Step::SwipeOver(..)
+        | Step::Pinch(..)
+        | Step::Drag(..)
+        | Step::HoverOn(..)
         | Step::HoverAway
-        | Step::RightClickOn { .. }
-        | Step::MouseWheel { .. }
-        | Step::MouseDrag { .. }
-        | Step::SetWindowSize { .. }
-        | Step::RepeatTap { .. }
-        | Step::DoubleTapOn { .. }
-        | Step::LongPressOn { .. }
-        | Step::InputTextInto { .. }
-        | Step::SetText { .. }
-        | Step::InputSecret { .. }
-        | Step::CopyTextFrom { .. }
-        | Step::RememberBounds { .. }
-        | Step::AssertBoundsUnchanged { .. }
-        | Step::AssertVideo { .. }
-        | Step::AssertVisible { .. }
+        | Step::RightClickOn(..)
+        | Step::MouseWheel(..)
+        | Step::MouseDrag(..)
+        | Step::SetWindowSize(..)
+        | Step::RepeatTap(..)
+        | Step::DoubleTapOn(..)
+        | Step::LongPressOn(..)
+        | Step::InputTextInto(..)
+        | Step::SetText(..)
+        | Step::InputSecret(..)
+        | Step::CopyTextFrom(..)
+        | Step::RememberBounds(..)
+        | Step::AssertBoundsUnchanged(..)
+        | Step::AssertVideo(..)
+        | Step::AssertVisible(..)
         | Step::Optional(_)
-        | Step::AssertNotVisible { .. }
-        | Step::ExtendedWaitUntil { .. }
-        | Step::ScrollUntilVisible { .. }
-        | Step::RunFlowConditional { .. }
-        | Step::TakeScreenshot { .. }
-        | Step::TapAtPoint { .. }
-        | Step::WebViewEval { .. }
-        | Step::WaitForAnimationToEnd { .. }
+        | Step::AssertNotVisible(..)
+        | Step::ExtendedWaitUntil(..)
+        | Step::ScrollUntilVisible(..)
+        | Step::RunFlowConditional(..)
+        | Step::TakeScreenshot(..)
+        | Step::TapAtPoint(..)
+        | Step::WebViewEval(..)
+        | Step::WaitForAnimationToEnd(..)
         | Step::InputText { .. }
         | Step::PressKey { .. }
         | Step::PressKeyCombo(_)
         | Step::Back(_)
         | Step::RunFlow { .. }
         | Step::EraseText { .. }
-        | Step::Swipe { .. }
-        | Step::LaunchApp { .. }
-        | Step::ClearAppData { .. }
-        | Step::ResetAppData { .. }
-        | Step::ClearUserDefaults { .. }
+        | Step::Swipe(..)
+        | Step::LaunchApp(..)
+        | Step::ClearAppData(..)
+        | Step::ResetAppData(..)
+        | Step::ClearUserDefaults(..)
         | Step::OpenLink { .. }
         | Step::SendPush(_)
         | Step::StopApp
         | Step::Scroll
         | Step::HideKeyboard
-        | Step::KillApp { .. }
-        | Step::ClearState { .. }
+        | Step::KillApp(..)
+        | Step::ClearState(..)
         | Step::ClearKeychain
         | Step::SetClipboard { .. }
-        | Step::PasteText { .. }
-        | Step::AssertTrue { .. }
-        | Step::RunScript { .. }
-        | Step::EvalScript { .. }
-        | Step::SetLocation { .. }
+        | Step::PasteText(..)
+        | Step::AssertTrue(..)
+        | Step::RunScript(..)
+        | Step::EvalScript(..)
+        | Step::SetLocation(..)
         | Step::ClearLocation
-        | Step::Travel { .. }
-        | Step::SetPermissions { .. }
-        | Step::AddMedia { .. }
-        | Step::SetOrientation { .. }
-        | Step::SetPosture { .. }
-        | Step::SetEnvironment { .. }
-        | Step::RotateCrown { .. }
-        | Step::StartRecording { .. }
+        | Step::Travel(..)
+        | Step::SetPermissions(..)
+        | Step::AddMedia(..)
+        | Step::SetOrientation(..)
+        | Step::SetPosture(..)
+        | Step::SetEnvironment(..)
+        | Step::RotateCrown(..)
+        | Step::StartRecording(..)
         | Step::StopRecording
-        | Step::AssertScreenshot { .. }
-        | Step::AssertCondition { .. }
-        | Step::ExtractWithAI { .. }
-        | Step::ExpectSignal { .. }
-        | Step::ExpectSignals { .. }
+        | Step::AssertScreenshot(..)
+        | Step::AssertCondition(..)
+        | Step::ExtractWithAI(..)
+        | Step::ExpectSignal(..)
+        | Step::ExpectSignals(..)
         | Step::ExpectLogClean
-        | Step::Fixture { .. } => None,
+        | Step::Fixture(..) => None,
     }
 }
 

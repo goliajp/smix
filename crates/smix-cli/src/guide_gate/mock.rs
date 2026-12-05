@@ -62,13 +62,17 @@ pub(super) fn never_visible_targets(
 ) {
     for step in steps {
         match step {
-            smix_adapter_maestro::Step::NeverVisible {
-                selector, during, ..
-            } => {
+            smix_adapter_maestro::Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs {
+                selector,
+                during,
+                ..
+            }) => {
                 out.insert(smix_sdk::describe_selector(selector));
                 never_visible_targets(during, out);
             }
-            smix_adapter_maestro::Step::RunFlowInline { steps, .. } => {
+            smix_adapter_maestro::Step::RunFlowInline(
+                smix_adapter_maestro::RunFlowInlineArgs { steps, .. },
+            ) => {
                 never_visible_targets(steps, out);
             }
             _ => {}

@@ -291,10 +291,10 @@ fn the_documented_regex_examples_are_patterns() {
         .steps
         .iter()
         .filter_map(|s| match s {
-            smix_adapter_maestro::Step::TapOn {
+            smix_adapter_maestro::Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: smix_selector::Selector::Text { text, .. },
                 ..
-            } => Some(text.clone()),
+            }) => Some(text.clone()),
             _ => None,
         })
         .filter(|p| match p {
