@@ -49,7 +49,6 @@ bindgen-cli = ["uniffi/cli"]
 
 [dependencies]
 smix-selector-resolver = { workspace = true, features = ["json"] }
-serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 uniffi = { workspace = true, features = ["tokio"] }

@@ -178,6 +178,13 @@ async fn the_acting_methods_reach_their_routes() {
         .press_key("return".to_string(), None)
         .await
         .expect("press-key");
+    let invalid = session
+        .swipe_once("UP".to_string(), None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(invalid, DriveError::Transport { detail } if detail == r#"unknown direction: "UP""#)
+    );
     session
         .swipe_once("up".to_string(), None)
         .await

@@ -30,13 +30,6 @@ fn json_err(e: serde_json::Error) -> napi::Error {
     napi::Error::from_reason(e.to_string())
 }
 
-/// Parse a camelCase wire-enum name at the boundary, reusing the enum's own
-/// serde mapping so the name table lives in exactly one place.
-fn parse_wire_enum<T: serde::de::DeserializeOwned>(name: &str, what: &str) -> napi::Result<T> {
-    serde_json::from_value(serde_json::Value::String(name.to_string()))
-        .map_err(|_| napi::Error::from_reason(format!("unknown {what}: {name:?}")))
-}
-
 #[napi]
 pub struct SmixNodeDriver {
     client: Arc<HttpRunnerClient>,
@@ -125,7 +118,9 @@ impl SmixNodeDriver {
     /// Swipe once in a camelCase direction (`up`/`down`/`left`/`right`).
     #[napi]
     pub async fn swipe(&self, direction: String) -> napi::Result<()> {
-        let direction: SwipeDirection = parse_wire_enum(&direction, "direction")?;
+        let direction = direction
+            .parse::<SwipeDirection>()
+            .map_err(|e| napi::Error::from_reason(e.to_string()))?;
         let client = Arc::clone(&self.client);
         client.swipe_once(direction).await.map_err(transport_err)?;
         Ok(())

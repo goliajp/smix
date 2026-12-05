@@ -70,6 +70,16 @@ impl SwipeDirection {
     }
 }
 
+impl std::str::FromStr for SwipeDirection {
+    type Err = serde::de::value::Error;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        let wire = serde::de::value::StrDeserializer::<Self::Err>::new(name);
+        Self::deserialize(wire)
+            .map_err(|_| serde::de::Error::custom(format_args!("unknown direction: {name:?}")))
+    }
+}
+
 impl std::fmt::Display for SwipeDirection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())

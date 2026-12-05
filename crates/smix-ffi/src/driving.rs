@@ -101,19 +101,6 @@ where
     }
 }
 
-/// Parse a wire enum from the name the SDK sent, using serde's own
-/// camelCase contract so there is no second copy of the mapping to drift.
-fn parse_wire_enum<T: serde::de::DeserializeOwned>(
-    name: &str,
-    what: &str,
-) -> Result<T, DriveError> {
-    serde_json::from_value(serde_json::Value::String(name.to_string())).map_err(|_| {
-        DriveError::Transport {
-            detail: format!("unknown {what}: {name:?}"),
-        }
-    })
-}
-
 #[uniffi::export(async_runtime = "tokio")]
 impl SmixDriver {
     /// Point at a runner on `port` of this machine.
@@ -284,7 +271,11 @@ impl SmixSession {
         direction: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<(), DriveError> {
-        let direction: SwipeDirection = parse_wire_enum(&direction, "direction")?;
+        let direction = direction
+            .parse::<SwipeDirection>()
+            .map_err(|e| DriveError::Transport {
+                detail: e.to_string(),
+            })?;
         until_cancelled(cancel, self.client.swipe_once(direction)).await
     }
 

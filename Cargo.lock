@@ -2907,7 +2907,6 @@ dependencies = [
 name = "smix-ffi"
 version = "27.0.0"
 dependencies = [
- "serde",
  "serde_json",
  "smix-input",
  "smix-runner-client",
@@ -3015,7 +3014,6 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
- "serde",
  "serde_json",
  "smix-input",
  "smix-runner-client",
