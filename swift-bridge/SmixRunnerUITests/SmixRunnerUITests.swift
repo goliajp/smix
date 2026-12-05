@@ -322,7 +322,7 @@ final class SmixRunnerUITests: XCTestCase {
     let bindings = RunnerAppBindings.make(app: app, bundleId: bundleId)
     let resolveApp = bindings.resolveApp
     let store = bindings.store
-    let cachedAppFrame = bindings.cachedAppFrame
+    let actions = RunnerActions(app: app, bundleId: bundleId, resolveApp: resolveApp, cachedAppFrame: bindings.cachedAppFrame)
 
     // R5.b (audit Med-11) — runner bind port resolved from
     // `SMIX_RUNNER_PORT` env (Xcode strips `TEST_RUNNER_` prefix) via
@@ -371,305 +371,29 @@ final class SmixRunnerUITests: XCTestCase {
 
     try await server.runForever(
       port: resolvedPort,
-      tapHandler: { req, scope in
-        // Per-request target-app rebind.
-        let app = await resolveApp()
-        // Tap navigates / changes focus; invalidate keyboard cache.
-        invalidateKeyboardFocus()
-        return Self.tapElement(on: app, request: req, scope: scope, cachedAppFrame: cachedAppFrame)
-      },
-      snapshotHandler: { scope in
-        // Per-request target-app rebind: previously `app` captured
-        // whichever process was foreground at runner boot (often
-        // Settings / Preferences), so every `/tree` returned
-        // snapshot_unavailable once that process backgrounded. The
-        // client's `App-Bundle-Id` header rebinds per request; missing
-        // header falls back to the cached boot-time app.
-        let app = await resolveApp()
-        return Self.snapshot(of: app, scope: scope, bundleId: bundleId, cachedAppFrame: cachedAppFrame)
-      },
-      // Resolve text-only selectors via the same
-      // predicate as tapHandler, then call XCUIElement.typeText /
-      // .clearAndEnterText / app.typeKey for pressKey. All three are
-      // best-effort: false return means element not found (404) or
-      // unsupported key (400); the SDK surfaces these via the same
-      // ExpectationFailure shape as tap.
-      // Keyboard ops via XCTest daemon fast path
-      // (XCTRunnerDaemonSession.sharedSession.daemonProxy._XCT_sendString...).
-      // Daemon proxy types into whatever element is currently focused — much
-      // faster than XCUIElement.typeText (which does per-char roundtrips
-      // through the test target's main thread). For a non-`_focused_`
-      // selector, the handler first taps the matching typable element to
-      // give it focus, then submits the string to the daemon.
-      fillHandler: { selectorText, text, scope, dispatch, clearFirst, typingFrequency in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return await smixFill(on: app, selectorText: selectorText, text: text, scope: scope,
-                              dispatch: dispatch, clearFirst: clearFirst, typingFrequency: typingFrequency)
-      },
-      clearHandler: { selectorText, scope in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return await smixClear(on: app, selectorText: selectorText, scope: scope)
-      },
-      pressKeyHandler: { key in
-        return await smixPressKey(key)
-      },
-      // /find: XCUIElement query for "does this label/identifier
-      // exist", without paying the cost of XCUIApplication.snapshot() +
-      // serialization. Used by SDK `expect.toBeVisible()` for simple
-      // text selectors. Returns boolean.
-      findHandler: { selectorText, scope, requireOnScreen in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return Self.findElement(on: app, selectorText: selectorText, scope: scope,
-                                requireOnScreen: requireOnScreen, bundleId: bundleId)
-      },
-      // System popup sense. Popup sensing is a core flat capability, not
-      // driver-specific; the handler enumerates SpringBoard alerts /
-      // sheets / dialogs AND the bound app's own alert / sheet / dialog /
-      // popover (the structural iOS modal types) into Popup POCOs.
-      // The route owns envelope serialization + guarded fallback (sense
-      // failure ⇒ empty popups, NOT 5xx). `scope` is the `?include=`
-      // query value; both nil and "all-windows" reach the same
-      // enumeration today (SpringBoard popups and bound-app modals are
-      // each enumerated from their own XCUIApplication query path, so
-      // the see-through flag does not change the source set — the
-      // parameter is plumbed for forward compatibility mirroring /tree /
-      // /find / /tap).
-      systemPopupsHandler: { scope in
-        return smixGuarded("system-popups") {
-          collectSystemPopups(
-            app: app, bundleId: bundleId,
-            includeAllWindows: scope == "all-windows"
-          )
-        } ?? []
-      },
-      // POST /system-popup-action handler — the act side. Walks
-      // the same SpringBoard / bound-app scan order collectSystemPopups
-      // uses (alerts → sheets → bound-app alerts/sheets/dialogs/popovers)
-      // so popup.id derivation (container.identifier fallback "popup-N"
-      // by global out-count) and button.id derivation (b.identifier
-      // fallback "b-N" by intra-popup index) round-trip from enumerate.
-      // Matched button frame center → SmixEventRecord pointer touch →
-      // SmixRunnerDaemonProxy.shared.synthesize (the daemonProxy dlsym
-      // chain — private symbols are reached via dlsym, never
-      // hard-linked) so SpringBoard alert handlers
-      // and RN onPress both fire reliably. Match miss ⇒ .notFound;
-      // synthesize raise inside smixGuarded ⇒ .notFound (caller can
-      // re-enumerate + retry).
-      systemPopupActionHandler: { popupId, buttonId in
-        let outcome: SmixRunnerServer.SystemPopupActionOutcome? =
-          smixGuarded("system-popup-action") {
-            findAndTapSystemPopupButton(
-              app: app, bundleId: bundleId,
-              popupId: popupId, buttonId: buttonId
-            )
-          }
-        return outcome ?? .notFound
-      },
-      // POST /foreground handler. Instantiates a fresh
-      // XCUIApplication(bundleIdentifier:) — NOT the runner-bound `app` from
-      // line 537 (caller-supplied bundleId may differ from runner bound app
-      // when test switches apps mid-flow). XCUIApplication.activate is
-      // Apple synchronous fire-and-forget; the handler returns true on
-      // "activate request dispatched" (XCUITest didn't throw), not on
-      // "app truly frontmost" — verifying "really in foreground" is a
-      // sense-layer job and belongs to the caller (which runs app.tree() /
-      // app.findOne afterwards). smixGuarded wraps the activate call so a
-      // vanished-bundle NSException surfaces as `false` instead of crashing
-      // the runner.
-      foregroundHandler: { bundleId in
-        // `.activate()` is main-actor-isolated on iOS 26+ SDKs; hop
-        // through `SmixRunnerServer.onMain`. The `smixGuarded`
-        // NSException trampoline stays inside the main hop so a
-        // vanished-bundle exception surfaces as `false` instead of
-        // crashing the runner.
-        let outcome: Bool? = await SmixRunnerServer.onMain {
-          smixGuarded("foreground") {
-            XCUIApplication(bundleIdentifier: bundleId).activate()
-            return true
-          }
-        }
-        return outcome ?? false
-      },
-      // POST /back handler. Queries the runner-bound `app`'s
-      // `navigationBars.buttons.firstMatch` and taps it. `firstMatch`
-      // is the first (canonically left-edge) navbar button — on iOS
-      // RN / UIKit this is the standard back button (auto-generated by
-      // `react-navigation` or `UINavigationController`). The path is
-      // i18n-safe (positional, not label-based). No back button (e.g.
-      // on a root screen) returns `false`; the caller surfaces an
-      // `ExpectationFailure` with a hint to verify the screen has a
-      // back button.
-      backHandler: {
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return BackNavigation(app: app).run()
-      },
-      // POST /swipe-once handler. Single XCUITest swipe gesture, no probe,
-      // no selector. The driver-side host loop scrollUntilVisible
-      // alternates between a host-side dict tree probe (driver.tree +
-      // resolveSelector) and calls to this handler. That bypasses the
-      // runner-side query.firstMatch stall on dict-only RN elements, which
-      // otherwise trips FlyingFox's 15 s handler timeout and a /scroll 500.
-      //
-      // direction "down" = scroll the content down (revealing what is
-      // below) = swipe the finger up (app.swipeUp()); symmetric for "up".
-      // Matches the convention in scrollHandler.
-      swipeOnceHandler: { direction, _scope in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        #if os(watchOS)
-        guard let ends = smixWatchSwipeEnds(direction) else { return false }
-        return await smixSwipe(on: app, from: ends.from, to: ends.to)
-        #endif
-        let outcome: Bool? = smixGuarded("swipe-once") {
-          // All 4 directions follow maestro navigation
-          // convention (the wire string names what content to SEE, not
-          // the finger gesture direction). swift `XCUIElement.swipe<X>`
-          // primitives are the inverse finger gesture, so e.g. "down"
-          // (navigate down = see below) → swipeUp (finger up = content
-          // moves up). L/R follow the same navigation convention as U/D
-          // and the Kotlin runner — NOT the finger-direction convention.
-          #if os(tvOS)
-          // a television scrolls by moving the focus: the remote's arrow
-          // toward what is to be seen
-          let press: XCUIRemote.Button
-          switch direction {
-          case "down":  press = .down
-          case "up":    press = .up
-          case "left":  press = .left
-          case "right": press = .right
-          default:      return false
-          }
-          XCUIRemote.shared.press(press)
-          return true
-          #else
-          switch direction {
-          case "down":  app.swipeUp();    return true   // see below ← finger up
-          case "up":    app.swipeDown();  return true   // see above ← finger down
-          case "left":  app.swipeRight(); return true   // see left  ← finger right
-          case "right": app.swipeLeft();  return true   // see right ← finger left
-          default:      return false
-          }
-          #endif
-        }
-        return outcome ?? false
-      },
-      // POST /hide-keyboard handler (HideKeyboard.swift).
-      hideKeyboardHandler: { deadline in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return smixHideKeyboard(app: app, deadline: deadline)
-      },
-      // POST /input-text handler. Submits the text to whatever element
-      // currently has keyboard focus via the daemon fast path — the exact
-      // `_XCT_sendString` route fillHandler takes after its focus-tap. No
-      // selector / no focus-tap here: the caller focused the field first
-      // (FFI App.fill taps the element, then posts /input-text), mirroring
-      // the Android runner's /input-text contract.
-      inputTextHandler: { text in
-        return await smixInputText(text)
-      },
-      // POST /tap-at-norm-coord handler. Uses the daemonProxy
-      // `_XCT_synthesizeEvent:completion:` private path (the same one
-      // maestro `cli-2.2.0` takes): a raw IOKit-level event that goes
-      // through UIKit's standard hit-test and so fires RN Pressable
-      // onPress.
-      //
-      // `app.coordinate(withNormalizedOffset:).tap()` does NOT work here.
-      // It goes through the XCUI session middle layer, and the resulting
-      // event carries XCUIElement-owner metadata that stops RN list
-      // rendering from triggering its data fetch — the list sits on a
-      // skeleton loader for 30 s instead of populating.
-      tapAtCoordHandler: { nx, ny, times, intervalMs, holdMs, doubleTap, aimedAt in
-        let entryMs = Date().timeIntervalSince1970 * 1000.0
-        let app = await RouteStages.time("app") { await resolveApp() }
-        return await smixTapAtCoordinate(
-          on: app, nx: nx, ny: ny, times: times, intervalMs: intervalMs, holdMs: holdMs,
-          doubleTap: doubleTap, aimedAt: aimedAt, entryMs: entryMs)
-      },
-      // POST /tap-by-id handler. XCUIElement.tap() via the XCTest
-      // gesture-recognizer chain for SwiftUI .sheet / .alert /
-      // .confirmationDialog / .fullScreenCover dismiss buttons. The default
-      // /tap-at-norm-coord path injects an IOKit-level touch at the button's
-      // frame, but iOS modal-window UIWindow hit-testing routes the event to
-      // the wrong target when the modal is owned by a separate window scene
-      // — SwiftUI's dismiss-binding closure never fires.
-      // XCUIElement.tap() goes through XCTRunnerDaemonSession against the
-      // resolved element handle, so the gesture lands on the actual SwiftUI
-      // hit-target regardless of window scene topology.
-      // POST /hittable handler. A live hit test at the element's hit point,
-      // asked only when the tree says something is drawn over it.
-      hittableHandler: { identifier in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return smixHittable(on: app, identifier: identifier)
-      },
-      tapByIdHandler: { identifier in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return await smixTapById(on: app, identifier: identifier)
-      },
-      // POST /find-text-by-ocr handler. Apple Vision OCR over the
-      // current XCUIScreen screenshot. Returns the first matching observation's
-      // bounding box normalized to [0,1] in UIKit coord space (top-left
-      // origin, y-down). Vision's native bbox is bottom-left origin + y-up,
-      // so the handler converts to UIKit. This is the sense-layer
-      // fallback for a11y-less and i18n cases.
-      //
-      // Matching lives in `FindTextByOcrRoute.pick`: an exact reading
-      // wins outright, a lone containing one is taken, and two or more
-      // return nothing. It did read "the first containing hit in Vision's
-      // order", and that tapped Don't Allow when asked for Allow.
-      findTextByOcrHandler: { text, locales, recognitionLevel in
-        let app = await resolveApp()  // Per-request target-app rebind.
-        return await smixFindTextByOCR(on: app, text: text, locales: locales, recognitionLevel: recognitionLevel)
-      },
-      // GET /screenshot handler. PNG of the whole screen.
-      //
-      // Same call the OCR handler above makes — the app's screen's
-      // `.screenshot()` — differing only in what it hands back: pixels
-      // rather than a verdict about them. That it works on a physical
-      // device is the point of the route; simulators have `simctl io
-      // screenshot` and phones had nothing.
-      //
-      // `resolveApp()` only to learn which screen is lit: on a foldable
-      // the main screen is the outer panel, dark while unfolded.
-      //
-      // Unit-tested up to the envelope (ScreenshotRouteTests) and no
-      // further — XCUIScreen exists only in this host, so the pixels
-      // themselves are proven by e2e against a real device, not here.
-      // Saying so rather than implying coverage that does not exist.
-      screenshotHandler: {
-        let app = await resolveApp()
-        return await smixScreenshot(on: app)
-      },
-      // POST /swipe-at-norm-coord handler (Gestures.swift).
-      swipeAtCoordHandler: { fromNx, fromNy, toNx, toNy in
-        await smixSwipe(on: await resolveApp(), from: (fromNx, fromNy), to: (toNx, toNy))
-      },
-      // POST /pinch-at-norm-coord handler. Planned against the app's
-      // frame, every point delivered the same way a swipe's are.
-      pinchHandler: { req in
-        let app = await resolveApp()
-        return await smixPinch(on: app, request: req)
-      },
-      // POST /drag-at-norm-coord handler (Gestures.swift).
-      dragHandler: { req in await smixDrag(on: await resolveApp(), req) },
-      // POST /set-orientation handler. XCUIDevice.shared.orientation
-      // public XCUI API. orientation literal aligned with iOS UIDeviceOrientation
-      // raw values via switch mapping.
-      setOrientationHandler: { orientationStr in
-        return smixGuarded("set-orientation") { () -> Bool in
-          let mapped: UIDeviceOrientation
-          switch orientationStr {
-          case "portrait": mapped = .portrait
-          case "portraitUpsideDown": mapped = .portraitUpsideDown
-          case "landscapeLeft": mapped = .landscapeLeft
-          case "landscapeRight": mapped = .landscapeRight
-          default:
-            FileHandle.standardError.write(
-              Data("smix-runner: set-orientation: unknown orientation '\(orientationStr)'\n".utf8))
-            return false
-          }
-          return smixSetDeviceOrientation(mapped)
-        } ?? false
-      },
-      crownHandler: { req in smixRotateCrown(req) },
+      tapHandler: actions.tapHandler,
+      snapshotHandler: actions.snapshotHandler,
+      fillHandler: actions.fillHandler,
+      clearHandler: actions.clearHandler,
+      pressKeyHandler: actions.pressKeyHandler,
+      findHandler: actions.findHandler,
+      systemPopupsHandler: actions.systemPopupsHandler,
+      systemPopupActionHandler: actions.systemPopupActionHandler,
+      foregroundHandler: actions.foregroundHandler,
+      backHandler: actions.backHandler,
+      swipeOnceHandler: actions.swipeOnceHandler,
+      hideKeyboardHandler: actions.hideKeyboardHandler,
+      inputTextHandler: actions.inputTextHandler,
+      tapAtCoordHandler: actions.tapAtCoordHandler,
+      hittableHandler: actions.hittableHandler,
+      tapByIdHandler: actions.tapByIdHandler,
+      findTextByOcrHandler: actions.findTextByOcrHandler,
+      screenshotHandler: actions.screenshotHandler,
+      swipeAtCoordHandler: actions.swipeAtCoordHandler,
+      pinchHandler: actions.pinchHandler,
+      dragHandler: actions.dragHandler,
+      setOrientationHandler: actions.setOrientationHandler,
+      crownHandler: actions.crownHandler,
       recordHandlers: recordEnabled ? SmixRunnerServer.RecordHandlers(
         start: {
           EventRecorder.shared.installSwizzle(appBundleId: bundleId)
@@ -700,82 +424,10 @@ final class SmixRunnerUITests: XCTestCase {
       // supervisor as it observes SimRenderServer / xcodebuild
       // signals or by handlers that catch specific error shapes.
       simHealthPublisher: SimHealthPublisher(initial: .healthy),
-      // Categorization for /tree unavailable envelope. UITest-scope
-      // logic: read `XCUIApplication.state` and say what it says.
-      //
-      // The request does not always name a bundle — `smix describe`
-      // sends no `App-Bundle-Id` header — and this used to answer
-      // `unknown` in that case, from a runner that was started with
-      // `--bundle` and has known which app it drives the whole time.
-      // The answer was "I have no idea" while the fact sat in scope.
-      //
-      // An earlier comment here claimed this scans
-      // ~/Library/Logs/DiagnosticReports/ for a recent .ips. It does
-      // not, and it cannot: this code runs inside the simulator, and
-      // that directory is on the host.
-      unavailableReasonInferer: { requestBundleId in
-        let target = requestBundleId.flatMap { $0.isEmpty ? nil : $0 } ?? bundleId
-        guard !target.isEmpty else { return .unknown }
-        let state = await SmixRunnerServer.onMain {
-          XCUIApplication(bundleIdentifier: target).state
-        }
-        switch state {
-        case .notRunning:
-          return .notRunning
-        case .runningForeground, .runningBackground, .runningBackgroundSuspended:
-          return .aliveButTreeEmpty
-        case .unknown:
-          return .unknown
-        @unknown default:
-          return .unknown
-        }
-      },
-      appRunningWaiter: { bundleId, timeout in
-        await SmixRunnerServer.onMain {
-          let app = XCUIApplication(bundleIdentifier: bundleId)
-          _ = app.wait(for: .runningForeground, timeout: timeout)
-          switch app.state {
-          case .runningForeground: return "running-foreground"
-          case .runningBackground, .runningBackgroundSuspended: return "running-background"
-          case .notRunning: return "not-running"
-          default: return "unknown"
-          }
-        }
-      },
-      // App-rebind half of `POST /soft-cycle`. Terminate + launch the
-      // runner-bound app fresh — the SAME semantics `up()`'s boot
-      // `app.launch()` gives a hard cycle — so a soft cycle is a faster
-      // equivalent, not a weaker one (an activate-only rebind would leave
-      // the app in its prior state, silently narrowing what `cycle`
-      // means). The FlyingFox bounce that follows is the runner core's
-      // concern (`runServerLoop`).
-      softCycleHandler: {
-        await SmixRunnerServer.onMain {
-          app.terminate()
-          app.launch()
-        }
-        return SmixRunnerServer.SoftCycleOutcome(rebound: true, mode: "relaunch")
-      },
-      // Reports, and moves nothing. The orientation below is read off
-      // the same constant the synthesised events are built with rather
-      // than described in a comment, so the route cannot claim one
-      // thing while the touches do another.
-      coordinateSpaceHandler: { nx, ny in
-        let app = await resolveApp()
-        var answer = (
-          appFrame: CGRect.zero, snapshotRootFrame: CGRect.zero, deviceOrientation: "unknown",
-          eventRecordOrientation: "unknown", stampStrategy: smixEventStampStrategy.rawValue,
-          resolvedPoint: CGPoint.zero)
-        _ = smixGuarded("coordinate-space") {
-          let frame = smixAppFrame(app)
-          let root = (try? app.snapshot()).map {
-            convertSnapshot($0).inInterfaceShape(landscape: smixInterfaceIsLandscape(app)).frame
-          } ?? .zero
-          answer = smixSpaceAnswer(appFrame: frame, rootFrame: root, layout: smixLayout(of: app), nx: nx, ny: ny)
-          return true
-        }
-        return answer
-      }
+      unavailableReasonInferer: actions.unavailableReasonInferer,
+      appRunningWaiter: actions.appRunningWaiter,
+      softCycleHandler: actions.softCycleHandler,
+      coordinateSpaceHandler: actions.coordinateSpaceHandler
     )
   }
 }
