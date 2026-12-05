@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-lease — device resource ledger: who holds a device, what they opened on it, and how to close it gracefully after they die (steel)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-lease"
 readme = "README.md"
 keywords = ["lease", "lifecycle", "ios", "simulator", "testing"]
@@ -18,7 +17,7 @@ workspace = true
 
 [dependencies]
 libc.workspace = true
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
+smix-timing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-ffi — UniFFI v0.32+ scaffolding crate. Wraps smix-selector-resolver + smix-screen stone API for cross-language consumption (Swift Package / Kotlin .aar / Expo RN). C-ABI via uniffi-bindgen. iOS sim + macOS + Android targets via cargo build per-triple + xcodebuild -create-xcframework (iOS) / cargo-ndk (Android)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-ffi"
 readme = "README.md"
 keywords = ["ffi", "uniffi", "ios", "android", "smix"]
@@ -35,7 +34,7 @@ path = "src/bin/smix-bindgen.rs"
 required-features = ["bindgen-cli"]
 
 [dev-dependencies]
-wiremock = "0.6"
+wiremock.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 
 [features]
@@ -49,20 +48,20 @@ default = []
 bindgen-cli = ["uniffi/cli"]
 
 [dependencies]
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-selector-resolver = { path = "../smix-selector-resolver", version = "27.0.0" }
+smix-screen.workspace = true
+smix-selector.workspace = true
+smix-selector-resolver.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-uniffi = { version = "0.32", features = ["tokio"] }
+uniffi = { workspace = true, features = ["tokio"] }
 # The one implementation of the wire. This crate wraps it rather than
 # restating it: three SDKs each wrote their own and three drifted into
 # calling routes no runner serves.
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
+smix-runner-client.workspace = true
+smix-input.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
-tokio-util = "0.7"
+tokio-util.workspace = true
 
 [build-dependencies]
-uniffi = { version = "0.32", features = ["build"] }
+uniffi = { workspace = true, features = ["build"] }

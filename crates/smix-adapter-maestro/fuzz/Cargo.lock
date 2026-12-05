@@ -1702,6 +1702,7 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",
+ "smix-target",
  "smix-timing",
  "tokio",
  "tracing",
@@ -1775,10 +1776,8 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "smix-adb",
  "smix-error",
  "smix-input",
- "smix-lease",
  "smix-runner-wire",
  "smix-screen",
  "smix-selector",
@@ -1887,12 +1886,14 @@ dependencies = [
 name = "smix-target"
 version = "27.0.0"
 dependencies = [
+ "reqwest",
  "smix-adb",
  "smix-lease",
  "smix-runner-wire",
  "smix-simctl",
  "smix-timing",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

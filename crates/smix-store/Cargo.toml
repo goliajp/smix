@@ -8,8 +8,8 @@ repository.workspace = true
 description = "The one place smix persists anything — an embedded kevy store with a typed key schema."
 
 [dependencies]
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
-kevy-embedded = "7.0.0"
+smix-timing.workspace = true
+kevy-embedded.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

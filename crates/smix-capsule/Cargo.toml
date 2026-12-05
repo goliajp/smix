@@ -5,20 +5,19 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 description = "Runner lifecycle for smix: bring an XCUITest runner up on a simulator, watch it, take it down."
 
 [dependencies]
-smix-target = { path = "../smix-target", version = "27.0.0" }
+smix-target.workspace = true
 thiserror.workspace = true
-smix-usbmux = { path = "../smix-usbmux", version = "27.0.0" }
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-runner-sources = { path = "../smix-runner-sources", version = "27.0.0" }
-smix-store = { path = "../smix-store", version = "27.0.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
+smix-usbmux.workspace = true
+smix-adb.workspace = true
+smix-lease.workspace = true
+smix-runner-client.workspace = true
+smix-runner-sources.workspace = true
+smix-store.workspace = true
+smix-runner-wire.workspace = true
+smix-simctl.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

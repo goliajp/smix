@@ -18,11 +18,11 @@ workspace = true
 [dependencies]
 reqwest.workspace = true
 tokio.workspace = true
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
+smix-adb.workspace = true
+smix-lease.workspace = true
+smix-runner-wire.workspace = true
+smix-simctl.workspace = true
+smix-timing.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

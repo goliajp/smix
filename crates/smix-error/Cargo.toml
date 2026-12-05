@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-error — ExpectationFailure + FailureCode + AI-readable to_prompt + buildSuggestions (stone, cold path)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-error"
 readme = "README.md"
 keywords = ["error", "ai-readable", "ios", "testing"]
@@ -18,8 +17,8 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
+smix-screen.workspace = true
+smix-selector.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

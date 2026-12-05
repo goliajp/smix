@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-input — KeyName + SwipeDirection driver-level input primitive enums (stone)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-input"
 readme = "README.md"
 keywords = ["input", "ios", "keyboard", "gesture"]

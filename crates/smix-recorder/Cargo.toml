@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "smix-recorder — host-side recorder (RecordSession + RecordingApp + Rust/maestro yaml generators + claude CLI cleanup)."
 documentation = "https://docs.rs/smix-recorder"
@@ -17,11 +16,11 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-authoring-ir = { path = "../smix-authoring-ir", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-sdk = { path = "../smix-sdk", version = "27.0.0" }
+smix-input.workspace = true
+smix-selector.workspace = true
+smix-authoring-ir.workspace = true
+smix-error.workspace = true
+smix-sdk.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_norway.workspace = true
@@ -31,7 +30,7 @@ thiserror.workspace = true
 [dev-dependencies]
 # The generated yaml has to be yaml the maestro adapter accepts. Nothing
 # depends on smix-recorder, so this dev-edge closes no cycle.
-smix-adapter-maestro = { path = "../smix-adapter-maestro", version = "27.0.0" }
+smix-adapter-maestro.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 criterion.workspace = true
 
