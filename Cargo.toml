@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Existing checkouts can retain ignored fuzz outputs in the retired directory.
+exclude = ["crates/smix-core"]
 
 [workspace.package]
 version = "27.0.0"

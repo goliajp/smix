@@ -2908,13 +2908,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "smix-core"
-version = "27.0.0"
-dependencies = [
- "criterion",
-]
-
-[[package]]
 name = "smix-core-conformance"
 version = "27.0.0"
 dependencies = [
