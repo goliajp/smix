@@ -102,6 +102,7 @@ flow="$WORK/absent.yaml"
 # shellcheck disable=SC2016 # `${1 == 1}` is the flow's own expression
 printf 'appId: %s\n---\n- assertTrue: ${1 == 1}\n' "$ABSENT" >"$flow"
 rc=0
+# raw run: its exit code is what is judged (3, a failed foreground)
 SMIX_RUNNER_PORT="$PORT" "$SMIX" run --device "$UDID" "$flow" >"$WORK/run.log" 2>&1 || rc=$?
 grep -q "foreground($ABSENT) failed" "$WORK/run.log" \
   || { tail -8 "$WORK/run.log" >&2; fail "the run did not stop at the foreground step (exit $rc)"; }
