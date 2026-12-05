@@ -17,7 +17,7 @@ def source_texts(path, ext):
         return [path.read_text(encoding="utf-8")]
     if not path.is_dir():
         raise FileNotFoundError(path)
-    files = swift_sources(path) if ext == ".swift" else sorted(path.glob(f"*{ext}"))
+    files = swift_sources(path) if ext == ".swift" else sorted(path.rglob(f"*{ext}"))
     return [file.read_text(encoding="utf-8") for file in files]
 
 

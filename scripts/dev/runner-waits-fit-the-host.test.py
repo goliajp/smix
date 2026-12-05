@@ -65,13 +65,13 @@ RED = [
      "the iOS server lets a handler run 15 s"),
     ("a reading that finds no routes",
      ANDROID, 'uri == "', 'path == "',
-     "android: no registered route read — this is reading air"),
+     "unrecognized Android dispatch branch"),
     ("a table whose rows cannot be read",
      TABLE, '    r("/', '    row("/',
      "is registered and missing from"),
     ("a handler whose function is gone",
      ANDROID, "private fun serveHideKeyboard(): Response {", "private fun serveHideKeyboardGone(): Response {",
-     "handler serveHideKeyboard not found"),
+     "expected one serveHideKeyboard, found 0"),
     ("an Android poll the table allows no look past",
      TABLE, 'r("/hide-keyboard", REQ, ms(2_500), true).looks(1)', 'r("/hide-keyboard", REQ, ms(6_500), true)',
      "/hide-keyboard: the android handler reaches 1 poll(s) and"),
@@ -93,8 +93,8 @@ WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
            '                uri == "/windows" && session.method == Method.GET -> serveWindows()\n')
 # (name, the registration's new home or None, the exit wanted, what it must say)
 MOVES = [
-    ("a route and its statement moved to another file in the directory",
-     ANDROID_DIR + "/Moved.kt", 0, None),
+    ("a route and its statement left in a disconnected file",
+     ANDROID_DIR + "/Moved.kt", 1, "/windows is listed for android"),
     ("a route and its statement deleted", None, 1, "/windows is listed for android"),
 ]
 
