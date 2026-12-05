@@ -52,8 +52,23 @@ pub async fn claim_before_boot(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
 ) -> Result<BootClaim, String> {
-    let listed = simctl.booted_now(udid).await.map_err(|e| e.to_string());
+    let devices = simctl.list_devices().await;
+    let listed = match &devices {
+        Ok(rows) => match rows.iter().find(|d| d.udid.eq_ignore_ascii_case(udid)) {
+            Some(d) => boot_in_progress(&d.state),
+            None => Err("device missing from the simulator list".into()),
+        },
+        Err(e) => Err(e.to_string()),
+    };
     claim_from(udid, listed)
+}
+
+fn boot_in_progress(state: &str) -> Result<bool, String> {
+    match state {
+        "Booted" | "Booting" => Ok(true),
+        "Shutdown" => Ok(false),
+        state => Err(format!("simulator state is {state:?}")),
+    }
 }
 
 /// Write the claim to the machine's ledger. A write that fails is said,
@@ -91,6 +106,11 @@ pub async fn boot_and_record(
     match coming_up(simctl, udid).await {
         Ok(true) => {
             record_simulator_boot(udid, claim);
+            if claim == BootClaim::LeaveUnclaimed {
+                return Err(format!(
+                    "{e}: {udid} was already starting or booted before this command; retry after startup"
+                ));
+            }
             Err(format!(
                 "{e}: {udid} is still starting, recorded as booted by this command; \
                  `smix sim boot {udid}` again waits for it, `smix sim shutdown {udid}` stops it"
@@ -115,6 +135,24 @@ async fn coming_up(simctl: &smix_simctl::SimctlClient, udid: &str) -> Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_existing_boot_in_progress_is_preserved_and_unknown_states_stop_admission() {
+        for state in ["Booted", "Booting"] {
+            assert_eq!(
+                claim_from("SIM", boot_in_progress(state)),
+                Ok(BootClaim::LeaveUnclaimed)
+            );
+        }
+        assert_eq!(
+            claim_from("SIM", boot_in_progress("Shutdown")),
+            Ok(BootClaim::ClaimAsOurs)
+        );
+        assert!(
+            claim_from("SIM", boot_in_progress("Shutting Down"))
+                .is_err_and(|e| e.contains("Shutting Down"))
+        );
+    }
 
     #[test]
     fn a_device_already_running_is_not_claimed() {

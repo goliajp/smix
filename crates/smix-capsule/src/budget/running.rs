@@ -28,7 +28,10 @@ fn listed(
 /// What runs: `devices`' booted simulators and every emulator process.
 fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
     let mut out = Vec::new();
-    for d in devices.iter().filter(|d| d.state == "Booted") {
+    for d in devices
+        .iter()
+        .filter(|d| matches!(d.state.as_str(), "Booted" | "Booting"))
+    {
         out.push(Running {
             class: Class::of_device_type(&d.device_type_identifier),
             id: d.udid.clone(),
