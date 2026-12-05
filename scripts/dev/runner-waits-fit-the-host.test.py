@@ -10,13 +10,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from _runner_sources import swift_sources
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GATE = os.path.join(ROOT, "scripts", "dev", "runner-waits-fit-the-host.py")
 
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
 IOS_DIR = "swift-bridge/Sources/SmixRunnerCore"
-IOS = IOS_DIR + "/SmixRunnerServer.swift"
 ANDROID_DIR = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
 ANDROID = ANDROID_DIR + "/RunnerTest.kt"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
@@ -28,7 +28,7 @@ LIMITS = ANDROID_MAIN + "/RouteLimits.kt"
 # (name, file, old, new, what the verdict must mention)
 RED = [
     ("the runner says more than the table",
-     IOS, "// LONGEST WAIT /back: 20500 ms", "// LONGEST WAIT /back: 30500 ms",
+     IOS_DIR, "// LONGEST WAIT /back: 20500 ms", "// LONGEST WAIT /back: 30500 ms",
      "/back: ios says 30500"),
     ("the table says less than the runner",
      TABLE, 'r("/back", ms(20_500), ms(3_500), true)', 'r("/back", ms(0), ms(3_500), true)',
@@ -58,10 +58,10 @@ RED = [
      "crates/smix-runner-client/src/hide_keyboard.rs", '"/hide-keyboard",\n', '"/hide-keyboard-now",\n',
      "the host calls /hide-keyboard-now"),
     ("a route that states its wait twice",
-     IOS, "// LONGEST WAIT /tap: 3000 ms", "// LONGEST WAIT /tap: 3000 ms\n    // LONGEST WAIT /tap: 3000 ms",
+     IOS_DIR, "// LONGEST WAIT /tap: 3000 ms", "// LONGEST WAIT /tap: 3000 ms\n    // LONGEST WAIT /tap: 3000 ms",
      "/tap states its longest wait twice"),
     ("the iOS server keeps FlyingFox's own limit",
-     IOS, "handlerTimeoutSeconds: TimeInterval = 600", "handlerTimeoutSeconds: TimeInterval = 15",
+     IOS_DIR, "handlerTimeoutSeconds: TimeInterval = 600", "handlerTimeoutSeconds: TimeInterval = 15",
      "the iOS server lets a handler run 15 s"),
     ("a reading that finds no routes",
      ANDROID, 'uri == "', 'path == "',
@@ -157,6 +157,12 @@ for name, edits, must in [(n, [(r, o, w)], m) for n, r, o, w, m in RED] + TOGETH
     missing = []
     for rel, old, new in edits:
         path = os.path.join(root, rel)
+        if rel == IOS_DIR:
+            hits = [p for p in swift_sources(path) for _ in range(p.read_text().count(old))]
+            if len(hits) != 1:
+                missing.append(f"{old!r} occurs {len(hits)} times in {rel}")
+                continue
+            path = hits[0]
         text = open(path).read()
         if old not in text:
             missing.append(f"{old!r} is not in {rel}")

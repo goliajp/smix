@@ -23,14 +23,12 @@ the point: the decision is made once, in writing, instead of being
 whatever each registration happened to do.
 """
 
-import os
-import re
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SERVER = os.path.join(
-    ROOT, "swift-bridge", "Sources", "SmixRunnerCore", "SmixRunnerServer.swift"
-)
+from _runner_sources import registered_routes
+
+CORE = Path(__file__).resolve().parents[2] / "swift-bridge/Sources/SmixRunnerCore"
 
 # Routes that act on the app under test. Each must read the header.
 DRIVES_THE_APP = {
@@ -39,6 +37,9 @@ DRIVES_THE_APP = {
     "POST /fill",
     "POST /clear",
     "POST /find",
+    "POST /select/resolve",
+    "POST /select/resolve-count",
+    "POST /select/resolve-labels",
     "POST /foreground",
     "POST /back",
     "POST /swipe-once",
@@ -51,7 +52,6 @@ DRIVES_THE_APP = {
     "POST /drag-at-norm-coord",
     "POST /hide-keyboard",
     "POST /input-text",
-    "POST /session/relaunch-app",
     "GET /system-popups",
     "POST /system-popup-action",
     "POST /set-orientation",
@@ -84,35 +84,24 @@ INFRASTRUCTURE = {
     "POST /session/close",
     "POST /session/close-all",
     "POST /session/list",
+    # Relaunch targets the cached application bound to the session ID in the body.
+    "POST /session/relaunch-app",
+    "POST /session/launch-app",
+    "POST /session/terminate-app",
     "POST /session/renew-activation",
     "POST /diagnostic/dump",
 }
 
 problems: list[str] = []
 
-
-def routes_with_their_wrapper() -> dict[str, bool]:
-    """Each registered route, and whether its body reaches the wrapper."""
-    if not os.path.isfile(SERVER):
-        problems.append(f"no runner server at {SERVER}")
-        return {}
-    out: dict[str, bool] = {}
-    current: str | None = None
-    for line in open(SERVER):
-        m = re.search(r'appendRoute\("([A-Z]+ [^"]+)"', line)
-        if m:
-            current = m.group(1)
-            out[current] = False
-            continue
-        if current and "contextGuardedResponse" in line:
-            out[current] = True
-    return out
-
-
-found = routes_with_their_wrapper()
+found: dict[str, bool] = {}
+try:
+    found, problems = registered_routes(CORE)
+except (OSError, ValueError) as error:
+    problems.append(str(error))
 
 # A parser that finds nothing agrees with any server at all.
-if found and len(found) < 20:
+if len(found) < 20:
     problems.append(
         f"only {len(found)} routes parsed out of the server — the registration "
         "shape changed and this scan is now reading air"

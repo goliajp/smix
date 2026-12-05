@@ -1,0 +1,128 @@
+import FlyingFox
+import Foundation
+
+extension SmixRunnerServer {
+  func registerDeviceActionsRoutes(
+    server: HTTPServer,
+    hideKeyboardHandler: HideKeyboardHandler?,
+    inputTextHandler: InputTextHandler?,
+    setOrientationHandler: SetOrientationHandler?,
+    crownHandler: CrownHandler?
+  ) async {
+    // POST /set-orientation. XCUIDevice.shared.orientation public
+    // XCUI API. Body {orientation: "portrait|portraitUpsideDown|landscapeLeft|landscapeRight"}.
+    if let setOrientationHandler {
+      // OK MEANS: outcome — the device reported the orientation asked for after being turned.
+      // LONGEST WAIT /set-orientation: 200 ms — a 0.2 s settle
+      await server.appendRoute("POST /set-orientation") { request in
+        let body: Data
+        do {
+          body = try await request.bodyData
+        } catch {
+          return SetOrientationRoute.badRequest(reason: "failed to read body: \(error)")
+        }
+        let req: SetOrientationRoute.SetOrientationRequest
+        do {
+          req = try SetOrientationRoute.decode(body)
+        } catch let e as SetOrientationRoute.DecodeError {
+          return SetOrientationRoute.badRequest(reason: "\(e)")
+        } catch {
+          return SetOrientationRoute.badRequest(reason: "\(error)")
+        }
+        return await Self.contextGuardedResponse(request: request,
+          fallback: SetOrientationRoute.success(ok: false)
+        ) {
+          let ok = await setOrientationHandler(req.orientation)
+          return SetOrientationRoute.success(ok: ok)
+        }
+      }
+    }
+
+    if let crownHandler {
+      // OK MEANS: injected — the turn was handed to XCTest; what it scrolled is not read back.
+      // LONGEST WAIT /rotate-crown: from the request — rotations ÷ velocity
+      await server.appendRoute("POST /rotate-crown") { request in
+        let req: CrownRoute.Request
+        do {
+          req = try CrownRoute.decode(try await request.bodyData)
+        } catch {
+          return CrownRoute.badRequest(reason: "\(error)")
+        }
+        return await Self.contextGuardedResponse(request: request,
+          fallback: CrownRoute.response(.raised)
+        ) {
+          CrownRoute.response(await crownHandler(req))
+        }
+      }
+    }
+
+    // POST /hide-keyboard. Decodes HideKeyboardRequest (empty
+    // body OK; mirrors /back), calls hideKeyboardHandler, wraps result in
+    // {ok:<bool>} envelope. Guarded so an XCUITest NSException inside the
+    // handler (keyboards.firstMatch.swipeDown() mid-interaction hazard that
+    // /tap / /back already protect against) surfaces as `ok:false` instead
+    // of escaping the closure. No `?include=` query — keyboard dismiss is
+    // app-level, not element-level.
+    if let hideKeyboardHandler {
+      // OK MEANS: outcome — the keyboard was observed to leave, not merely that a dismissal was sent.
+      // LONGEST WAIT /hide-keyboard: from the request — budgetMs
+      await server.appendRoute("POST /hide-keyboard") { request in
+        let body: Data
+        do {
+          body = try await request.bodyData
+        } catch {
+          return HideKeyboardRoute.badRequest(reason: "failed to read body: \(error)")
+        }
+        let req: HideKeyboardRoute.HideKeyboardRequest
+        do {
+          req = try HideKeyboardRoute.decode(body)
+        } catch let e as HideKeyboardRoute.DecodeError {
+          return HideKeyboardRoute.badRequest(reason: "\(e)")
+        } catch {
+          return HideKeyboardRoute.badRequest(reason: "\(error)")
+        }
+        return await Self.contextGuardedResponse(request: request,
+          fallback: HideKeyboardRoute.outcome(
+            .couldNotTell(why: "the request context was lost before the keyboard was looked at"))
+        ) {
+          let deadline = req.budgetMs.map { Date().addingTimeInterval(Double($0) / 1000) }
+          return HideKeyboardRoute.outcome(await hideKeyboardHandler(deadline))
+        }
+      }
+    }
+
+    // POST /input-text. Decodes InputTextRequest ({"text": <string>},
+    // same body the Kotlin runner accepts), calls inputTextHandler, wraps
+    // the result in {ok:<bool>}. Guarded so an NSException inside the
+    // handler surfaces as `ok:false` instead of escaping the closure. No
+    // `?include=` query — typing targets the focused element, not a
+    // selector-resolved one.
+    if let inputTextHandler {
+      // OK MEANS: outcome — the text was typed and the field read back.
+      // LONGEST WAIT /input-text: from the request — the text's length
+      await server.appendRoute("POST /input-text") { request in
+        let body: Data
+        do {
+          body = try await request.bodyData
+        } catch {
+          return InputTextRoute.badRequest(reason: "failed to read body: \(error)")
+        }
+        let req: InputTextRoute.InputTextRequest
+        do {
+          req = try InputTextRoute.decode(body)
+        } catch let e as InputTextRoute.DecodeError {
+          return InputTextRoute.badRequest(reason: "\(e)")
+        } catch {
+          return InputTextRoute.badRequest(reason: "\(error)")
+        }
+        return await Self.contextGuardedResponse(request: request,
+          fallback: InputTextRoute.success(ok: false)
+        ) {
+          let ok = await inputTextHandler(req.text)
+          return InputTextRoute.success(ok: ok)
+        }
+      }
+    }
+
+  }
+}

@@ -13,84 +13,14 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
   // attempted rather than only that something was.
   var tried: [String] = []
   let outcome: HideKeyboardRoute.Outcome? = smixGuarded("hide-keyboard") {
-    func onScreen() -> Bool {
-      let kb = app.keyboards.firstMatch
-      return kb.exists
-        && HideKeyboardRoute.keyboardOnScreen(keyboard: kb.frame, app: smixAppFrame(app))
-    }
-    func focusedElement() -> XCUIElement {
-      app.descendants(matching: .any)
-        .matching(NSPredicate(format: "hasKeyboardFocus == true"))
-        .firstMatch
-    }
-    func focusHeld() -> Bool { focusedElement().exists }
-    func focusName() -> String {
-      let focused = focusedElement()
-      return focused.exists
-        ? (focused.identifier.isEmpty ? focused.label : focused.identifier)
-        : "nothing reports keyboard focus"
-    }
-    // A field that holds focus with no keyboard in the tree yet is a
-    // keyboard on its way in. On a simulator just booted the first keyboard
-    // comes up slowly: a tap on a field and an immediate hideKeyboard found
-    // no keyboard, answered that there was nothing to hide, and the keyboard
-    // arrived after and stayed (three fresh boots of three, iOS 27). With
-    // nothing holding focus no keyboard is coming, and that answer is
-    // given at once, as before.
-    if !app.keyboards.firstMatch.exists {
-      guard focusHeld() else { return .alreadyGone }
-      var until = Date().addingTimeInterval(2.0)
-      if let deadline, deadline < until { until = deadline }
-      while !app.keyboards.firstMatch.exists && Date() < until {
-        Thread.sleep(forTimeInterval: 0.1)
-      }
-      guard app.keyboards.firstMatch.exists else { return .alreadyGone }
-    }
-    // Below the screen is either minimized or still on its way in, and
-    // one look cannot tell which: watch it until it settles somewhere.
-    // On its way in it does not move first — measured on a simulator
-    // that minimizes its keyboard, right after typing it sat still at
-    // y=918 for 0.9-1.0 s and then appeared on the screen in one step.
-    // So "unmoved" has to outlast that by a margin before it means
-    // minimized.
-    if !onScreen() {
-      let hold: TimeInterval = 2.5
-      let began = Date()
-      var looks: [(at: TimeInterval, sighting: HideKeyboardRoute.KeyboardSighting)] = []
-      var verdict: HideKeyboardRoute.OffScreenVerdict?
-      while verdict == nil {
-        let kb = app.keyboards.firstMatch
-        let sighting: HideKeyboardRoute.KeyboardSighting = !kb.exists
-          ? .gone
-          : HideKeyboardRoute.keyboardOnScreen(keyboard: kb.frame, app: smixAppFrame(app))
-            ? .onScreen : .offScreen(kb.frame)
-        looks.append((Date().timeIntervalSince(began), sighting))
-        verdict = HideKeyboardRoute.offScreenVerdict(looks, hold: hold)
-        if verdict != nil { break }
-        // Still moving after this long, or out of the host's time: not
-        // settled, so it is treated as a keyboard to dismiss.
-        if Date().timeIntervalSince(began) >= 4.0 { break }
-        if let deadline, Date() >= deadline { break }
-        Thread.sleep(forTimeInterval: 0.1)
-      }
-      switch verdict {
-      case .gone?:
-        return .alreadyGone
-      case .minimized(let f)?:
-        return .offScreen(
-          focus: focusName(),
-          seen: "at y=\(Int(f.minY)), \(Int(f.height)) tall, below an app "
-            + "\(Int(smixAppFrame(app).height)) tall, unmoved for \(hold) s")
-      case .onScreen?, nil:
-        break
-      }
-    }
+    let keyboard = KeyboardObservation(app: app)
+    if let initial = keyboard.initialOutcome(deadline: deadline) { return initial }
     // The host stops listening at `deadline`. A strategy started after
     // it answers nobody: on a slow simulator the whole chain passed
     // 15 s and the host reported a step that "may have acted".
     func spent() -> Bool { deadline.map { Date() >= $0 } ?? false }
     func stopped() -> HideKeyboardRoute.Outcome {
-      onScreen() || focusHeld()
+      keyboard.onScreen() || keyboard.focusHeld()
         ? .stillPresent(tried: (tried.isEmpty
             ? "stopped before trying anything"
             : "tried \(tried.joined(separator: ", ")); stopped there")
@@ -115,7 +45,7 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
       while true {
         Thread.sleep(forTimeInterval: 0.05)
         let began = budget.look()
-        if !onScreen() && !focusHeld() { return true }
+        if !keyboard.onScreen() && !keyboard.focusHeld() { return true }
         if budget.spent(by: began) { return false }
       }
     }
@@ -149,8 +79,8 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
       // or the next tap. Off the screen is what it is asked to do.
       var until = Date().addingTimeInterval(1.0)
       if let deadline, deadline < until { until = deadline }
-      while onScreen() && Date() < until { Thread.sleep(forTimeInterval: 0.05) }
-      if !onScreen() {
+      while keyboard.onScreen() && Date() < until { Thread.sleep(forTimeInterval: 0.05) }
+      if !keyboard.onScreen() {
         return .dismissed(by: "key:Hide keyboard (the field keeps its focus)")
       }
     }
@@ -167,7 +97,7 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // touch above the keyboard below can be made
     tried.append("drag and touch skipped: tvOS has no touch at a point")
     #else
-    let focusedField = focusedElement()
+    let focusedField = keyboard.focusedElement()
     if focusedField.exists {
       let scrollers = (app.scrollViews.allElementsBoundByIndex
         + app.tables.allElementsBoundByIndex
@@ -250,9 +180,90 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     let returnKey = KeyboardReturnKey.untried(buttons: keys, tried: ["Return", "Done"])
       .map { "; return key: \($0), the field's own submit, not pressed" } ?? ""
     return .stillPresent(
-      tried: "tried \(tried.joined(separator: ", ")); focus: \(focusName())\(returnKey)")
+      tried: "tried \(tried.joined(separator: ", ")); focus: \(keyboard.focusName())\(returnKey)")
   }
   // A caught exception is not evidence the keyboard is up.
   return outcome ?? .couldNotTell(
     why: "XCUITest raised while dismissing; the keyboard's state was never established")
+}
+
+private struct KeyboardObservation {
+  let app: XCUIApplication
+
+  func onScreen() -> Bool {
+    let kb = app.keyboards.firstMatch
+    return kb.exists
+      && HideKeyboardRoute.keyboardOnScreen(keyboard: kb.frame, app: smixAppFrame(app))
+  }
+  func focusedElement() -> XCUIElement {
+    app.descendants(matching: .any)
+      .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+      .firstMatch
+  }
+  func focusHeld() -> Bool { focusedElement().exists }
+  func focusName() -> String {
+    let focused = focusedElement()
+    return focused.exists
+      ? (focused.identifier.isEmpty ? focused.label : focused.identifier)
+      : "nothing reports keyboard focus"
+  }
+
+  func initialOutcome(deadline: Date?) -> HideKeyboardRoute.Outcome? {
+    // A field that holds focus with no keyboard in the tree yet is a
+    // keyboard on its way in. On a simulator just booted the first keyboard
+    // comes up slowly: a tap on a field and an immediate hideKeyboard found
+    // no keyboard, answered that there was nothing to hide, and the keyboard
+    // arrived after and stayed (three fresh boots of three, iOS 27). With
+    // nothing holding focus no keyboard is coming, and that answer is
+    // given at once, as before.
+    if !app.keyboards.firstMatch.exists {
+      guard focusHeld() else { return .alreadyGone }
+      var until = Date().addingTimeInterval(2.0)
+      if let deadline, deadline < until { until = deadline }
+      while !app.keyboards.firstMatch.exists && Date() < until {
+        Thread.sleep(forTimeInterval: 0.1)
+      }
+      guard app.keyboards.firstMatch.exists else { return .alreadyGone }
+    }
+    // Below the screen is either minimized or still on its way in, and
+    // one look cannot tell which: watch it until it settles somewhere.
+    // On its way in it does not move first — measured on a simulator
+    // that minimizes its keyboard, right after typing it sat still at
+    // y=918 for 0.9-1.0 s and then appeared on the screen in one step.
+    // So "unmoved" has to outlast that by a margin before it means
+    // minimized.
+    if !onScreen() {
+      let hold: TimeInterval = 2.5
+      let began = Date()
+      var looks: [(at: TimeInterval, sighting: HideKeyboardRoute.KeyboardSighting)] = []
+      var verdict: HideKeyboardRoute.OffScreenVerdict?
+      while verdict == nil {
+        let kb = app.keyboards.firstMatch
+        let sighting: HideKeyboardRoute.KeyboardSighting = !kb.exists
+          ? .gone
+          : HideKeyboardRoute.keyboardOnScreen(keyboard: kb.frame, app: smixAppFrame(app))
+            ? .onScreen : .offScreen(kb.frame)
+        looks.append((Date().timeIntervalSince(began), sighting))
+        verdict = HideKeyboardRoute.offScreenVerdict(looks, hold: hold)
+        if verdict != nil { break }
+        // Still moving after this long, or out of the host's time: not
+        // settled, so it is treated as a keyboard to dismiss.
+        if Date().timeIntervalSince(began) >= 4.0 { break }
+        if let deadline, Date() >= deadline { break }
+        Thread.sleep(forTimeInterval: 0.1)
+      }
+      switch verdict {
+      case .gone?:
+        return .alreadyGone
+      case .minimized(let f)?:
+        return .offScreen(
+          focus: focusName(),
+          seen: "at y=\(Int(f.minY)), \(Int(f.height)) tall, below an app "
+            + "\(Int(smixAppFrame(app).height)) tall, unmoved for \(hold) s")
+      case .onScreen?, nil:
+        break
+      }
+    }
+    return nil
+  }
 }

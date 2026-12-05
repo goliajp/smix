@@ -47,6 +47,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -67,8 +68,7 @@ STATEMENT = re.compile(r"//\s*LONGEST WAIT (/[^:\s]+):\s*(from the request|(\d+)
 def read(root: str, rel: str) -> str:
     path = os.path.join(root, rel)
     if os.path.isdir(path):
-        return "\n".join(read(root, os.path.join(rel, n)) for n in sorted(os.listdir(path))
-                         if n.endswith((".swift", ".kt")))
+        return "\n".join(source_texts(path, ".swift" if rel == IOS else ".kt"))
     with open(path, encoding="utf-8") as fh:
         return fh.read()
 
