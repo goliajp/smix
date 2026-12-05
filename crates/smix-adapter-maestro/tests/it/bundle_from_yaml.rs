@@ -12,7 +12,7 @@ use smix_adapter_maestro::{FlowArgs, FlowPlatform, OutputFormat, run_flow};
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-pub(crate) fn args_for(flow: std::path::PathBuf, port: u16, bundle_id: Option<String>) -> FlowArgs {
+fn args_for(flow: std::path::PathBuf, port: u16, bundle_id: Option<String>) -> FlowArgs {
     FlowArgs {
         flow,
         udid: None,
