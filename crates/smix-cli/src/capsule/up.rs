@@ -36,15 +36,29 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
             ..Default::default()
         },
     };
-    smix_capsule::bring_up::bring_up(
+    let mut rollback_token = None;
+    let runner = smix_capsule::bring_up::bring_up(
         crate::host::host(),
         opts.root,
         opts.udid,
         opts.runner_port,
         request,
-        |_| async { start_capture(&opts, mode) },
+        |_| std::future::ready(start_capture(&opts, mode).map(|token| rollback_token = token)),
     )
-    .await?;
+    .await;
+    if let Err(error) = runner {
+        if let Some(token) = rollback_token {
+            let url = format!("{}/api/capture/rollback", opts.capture_endpoint);
+            let body = serde_json::json!({ "udid": opts.udid, "token": token });
+            if let Err(cleanup) = post_json(&url, &body.to_string()) {
+                return Err(format!(
+                    "{error}\ncapture rollback for {}: {cleanup}",
+                    opts.udid
+                ));
+            }
+        }
+        return Err(error);
+    }
 
     // 6. Record the capsule.
     let state = CapsuleState {
@@ -60,19 +74,27 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<(), String> {
+fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, String> {
     // 3. Capture start. Skipped when --no-capture (releases the
     // simctl io recordVideo lock for in-scenario recording segments).
+    let mut rollback_token = None;
     if !opts.no_capture {
         let capture_start_url = format!("{}/api/capture/start", opts.capture_endpoint);
         let body = format!("{{\"udid\":\"{}\"}}", opts.udid);
-        post_json(&capture_start_url, &body).map_err(|e| {
+        let response = post_json(&capture_start_url, &body).map_err(|e| {
             format!(
                 "capsule up: capture start failed: {e}\n\
                  tried {} — {CAPTURE_HINT}",
                 opts.capture_endpoint
             )
         })?;
+        // Older capture servers have no conditional rollback.
+        match serde_json::from_str::<serde_json::Value>(&response) {
+            Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),
+            Err(error) => eprintln!(
+                "capsule up: capture accepted but its rollback token could not be read: {error}"
+            ),
+        }
     }
 
     // 4. Print where the live stream is (or the skip-capture banner).
@@ -90,5 +112,5 @@ fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<(), String> 
         );
     }
 
-    Ok(())
+    Ok(rollback_token)
 }

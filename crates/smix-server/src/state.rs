@@ -13,7 +13,13 @@ use tokio::sync::Mutex;
 /// stop the pipeline — so the loser of that race used to leave an
 /// ffmpeg encoder and a rolling recordVideo loop orphaned, holding
 /// simctl's host-recording lock against the device forever.
-pub type CaptureRegistry = Arc<Mutex<HashMap<String, Option<CaptureHandle>>>>;
+pub type CaptureRegistry = Arc<Mutex<HashMap<String, CaptureSlot>>>;
+
+pub struct CaptureSlot {
+    pub(crate) handle: Option<CaptureHandle>,
+    // Cleared when another caller asks to reuse this session.
+    pub(crate) rollback_token: Option<String>,
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -22,4 +28,13 @@ pub struct AppState {
     /// is no separate process to start before smix-server can run.
     pub store: std::sync::Arc<smix_store::Store>,
     pub captures: CaptureRegistry,
+}
+
+impl Default for CaptureSlot {
+    fn default() -> Self {
+        Self {
+            handle: None,
+            rollback_token: Some(uuid::Uuid::new_v4().to_string()),
+        }
+    }
 }

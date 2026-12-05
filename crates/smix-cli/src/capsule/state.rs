@@ -66,7 +66,7 @@ pub(crate) fn clear_state(root: &Path, udid: &str) -> Result<(), String> {
 /// [`smix_capsule::runner::health_ok`] — avoids pulling in `reqwest` / `ureq`).
 /// The returned `Err` string embeds `status=<code>` so callers can
 /// branch on the HTTP status.
-pub(crate) fn post_json(url: &str, body: &str) -> Result<(), String> {
+pub(crate) fn post_json(url: &str, body: &str) -> Result<String, String> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;
@@ -81,11 +81,12 @@ pub(crate) fn post_json(url: &str, body: &str) -> Result<(), String> {
         Duration::from_secs(5),
     )
     .map_err(|e| format!("connect {host}:{port}: {e}"))?;
+    // A stop can drain an eight-second recording round and then flush the encoder.
     stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
+        .set_read_timeout(Some(Duration::from_secs(30)))
         .map_err(|e| format!("set read_timeout: {e}"))?;
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\n\
+        "POST {path} HTTP/1.0\r\nHost: {host}\r\nContent-Type: application/json\r\n\
          Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
@@ -104,7 +105,10 @@ pub(crate) fn post_json(url: &str, body: &str) -> Result<(), String> {
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| format!("malformed status line: {status_line:?}"))?;
     if (200..300).contains(&status_code) {
-        Ok(())
+        Ok(resp
+            .split_once("\r\n\r\n")
+            .map_or("", |(_, body)| body)
+            .to_owned())
     } else {
         Err(format!(
             "status={status_code} body={}",

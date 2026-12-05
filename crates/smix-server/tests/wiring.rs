@@ -368,7 +368,7 @@ async fn claiming_a_udid_is_atomic_and_independent_udids_do_not_serialize() {
         if g.contains_key(udid) {
             return false;
         }
-        g.insert(udid.to_string(), None);
+        g.insert(udid.to_string(), Default::default());
         true
     }
 
@@ -387,7 +387,9 @@ async fn claiming_a_udid_is_atomic_and_independent_udids_do_not_serialize() {
     async fn claim_then_work(reg: CaptureRegistry, udid: &str) {
         assert!(claim(&reg, udid).await, "{udid} claim");
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        reg.lock().await.insert(udid.to_string(), None);
+        reg.lock()
+            .await
+            .insert(udid.to_string(), Default::default());
     }
     let started = Instant::now();
     tokio::join!(
