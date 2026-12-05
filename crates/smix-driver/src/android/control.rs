@@ -159,58 +159,7 @@ impl Driver for AndroidDriver {
         timeout: Duration,
         include: Option<IncludeScope>,
     ) -> Result<A11yNode, ExpectationFailure> {
-        // poll the tree up to `timeout`; an app with no window on screen ends it sooner
-        let budget = crate::poll::Budget::new(timeout);
-        let mut stillness = crate::poll::Stillness::new(self.give_up_when_still);
-        let mut away = crate::app_away::Away::default();
-        let app = self.runner.target_bundle_id().map(str::to_string);
-        loop {
-            let look = budget.look();
-            let tree = self.tree(include).await?;
-            if let Some(node) = resolve_selector(&tree, selector) {
-                return Ok(node.clone());
-            }
-            if let Some(e) = crate::app_away::check(app.as_deref(), &tree, &mut away) {
-                return Err(e);
-            }
-            let still = stillness.still_for_the_limit(crate::poll::fingerprint(&tree));
-            if still || budget.spent_by(look) {
-                // suggestions scan the whole tree: an Android dump leads with
-                // the system bars, so the first ten named nodes are all chrome
-                // and "Did you mean" would never see the app's own elements
-                let candidates = collect_visible_summaries(&tree, DEFAULT_VISIBLE_LIMIT);
-                let target = crate::base_text_or_id(selector);
-                let suggestions = smix_error::build_suggestions(target.as_deref(), &candidates);
-                return Err(ExpectationFailure::new(
-                    FailureInit {
-                        code: Some(FailureCode::ElementNotFound),
-                        message: if still {
-                            format!(
-                                "{}{}",
-                                crate::poll::gave_up_still(
-                                    &describe_selector(selector),
-                                    budget.elapsed(),
-                                    stillness.limit(),
-                                ),
-                                self.reader_caveat().await,
-                            )
-                        } else {
-                            format!(
-                                "AndroidDriver::wait_for timeout after {}ms: {}{}",
-                                timeout.as_millis(),
-                                describe_selector(selector),
-                                self.reader_caveat().await,
-                            )
-                        },
-                        selector: Some(selector.clone()),
-                        suggestions,
-                        ..Default::default()
-                    }
-                    .with_screen(screen_facts(&tree, 10)),
-                ));
-            }
-            tokio::time::sleep(budget.pause()).await;
-        }
+        self.wait_for_inner(selector, timeout, include).await
     }
 
     // === Act ===
@@ -220,29 +169,7 @@ impl Driver for AndroidDriver {
         selector: &Selector,
         include: Option<IncludeScope>,
     ) -> Result<crate::ActOutcome, ExpectationFailure> {
-        // Host-resolve + tap_at_norm_coord (mirrors IosDriver Path B),
-        // judged by what the runner says the touch was delivered to —
-        // the same judgement the iOS tap gets.
-        let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
-            selector,
-            || resolve_aimed(self, selector, include),
-            |nx, ny, reader, target| async move {
-                self.runner
-                    .tap_at_norm_coord_aimed_at(
-                        nx,
-                        ny,
-                        1,
-                        None,
-                        None,
-                        Some(reader),
-                        target.as_ref(),
-                    )
-                    .await
-            },
-            |e| runner_failure("tap: runner.tap_at_norm_coord", e),
-        )
-        .await?;
-        self.landed(selector, aimed, &landed).await
+        self.tap_inner(selector, include).await
     }
 
     /// Found once — read and held still, as a tap is — then touched
@@ -260,26 +187,8 @@ impl Driver for AndroidDriver {
         hold_ms: Option<u32>,
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
-        let (aimed, landed) = crate::touch_aimed::touch_where_aimed(
-            selector,
-            || resolve_aimed(self, selector, include),
-            |nx, ny, reader, target| async move {
-                self.runner
-                    .tap_at_norm_coord_aimed_at(
-                        nx,
-                        ny,
-                        times.max(1),
-                        interval_ms,
-                        hold_ms,
-                        Some(reader),
-                        target.as_ref(),
-                    )
-                    .await
-            },
-            |e| runner_failure("tap_burst: runner.tap_at_norm_coord", e),
-        )
-        .await?;
-        self.landed(selector, aimed, &landed).await.map(|_| ())
+        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include)
+            .await
     }
 
     async fn tap_with_mode(
@@ -359,24 +268,7 @@ impl Driver for AndroidDriver {
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
-        // Host-resolve + /long-press-at-norm-coord with the duration: the
-        // runner puts the finger down, waits, and lifts it.
-        let aim = resolve_aimed(self, selector, include).await?;
-        let duration_ms = duration.as_millis() as u64;
-        // The runner reports nothing about when the touch was down, so
-        // the bounds are unavailable rather than guessed —
-        // `captureDuring` refuses on Android instead of handing back a
-        // frame it cannot place. Where it was delivered is known, and
-        // judged like a tap.
-        let landed = crate::phases::time(
-            "touch",
-            self.runner
-                .long_press_at_norm_coord_aimed(aim.0, aim.1, duration_ms, Some(aim.3)),
-        )
-        .await
-        .map_err(|e| runner_failure("long_press", e))?;
-        let landing = self.landed(selector, aim, &landed).await;
-        landing.map(|_| crate::PressTiming::unplaceable())
+        self.long_press_inner(selector, duration, include).await
     }
 
     /// Android honours `key-events` by skipping focus resolution.

@@ -32,6 +32,8 @@ use crate::android_notes::dispatch_unsupported_err;
 use crate::traits::{Driver, Platform};
 
 mod control;
+mod touch;
+mod wait;
 
 /// Android `Driver` impl. Wraps `HttpRunnerClient` connecting to the
 /// Kotlin runner via adb-forwarded port (default 28080, configurable
