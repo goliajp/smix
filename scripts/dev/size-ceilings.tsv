@@ -3,6 +3,6 @@ file	android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt	291
 file	android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt	1153
 file	android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt	2922
 file	crates/smix-adapter-maestro/src/lib.rs	1014
-file	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift	1803
+file	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift	1408
 file	swift-bridge/Sources/SmixCoreFFIBindings/Generated/smix.swift	1800
-fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::test_runForever	1452
+fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::test_runForever	1132
