@@ -284,6 +284,8 @@ jobs:
         run: python3 scripts/dev/a-refusal-devicectl-outgrew.test.py
       - name: route conformance
         run: python3 scripts/dev/route-conformance.py
+      - name: Check that Android route regressions are detected
+        run: python3 scripts/dev/route-conformance.test.py
       - name: the step-arm reader can still go red
         run: python3 scripts/dev/_step_arms.test.py
       - name: every verb reads a locale map
