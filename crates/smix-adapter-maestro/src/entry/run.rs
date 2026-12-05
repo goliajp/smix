@@ -93,15 +93,12 @@ pub(super) async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -
     if args.app_log {
         match args.udid.as_deref() {
             Some(device) => {
-                let uid = match args.platform {
-                    FlowPlatform::Android => crate::app_log::android_uid(device, &bundle_id),
-                    FlowPlatform::Ios => None,
-                };
-                match crate::app_log::command(args.platform, device, &bundle_id, uid) {
-                    Some((program, cmd_args)) => _source_guards.push(
+                match crate::app_log::for_app(args.platform, device, &bundle_id).await {
+                    Ok(Some((program, cmd_args))) => _source_guards.push(
                         smix_metro_log::ProcessSubscriber::start(program, cmd_args, tail.clone()),
                     ),
-                    None => eprintln!(
+                    Err(e) => eprintln!("WARN: --app-log: {e}"),
+                    Ok(None) => eprintln!(
                         "WARN: --app-log: {bundle_id} is not installed on {device}, so it has no log to read"
                     ),
                 }
