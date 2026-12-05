@@ -336,14 +336,7 @@ def mcp_tool_count():
 
 
 def verb_table_count():
-    """Entries in VERB_TABLE, the one authority for how many verbs exist.
-
-    `web/src/data/verbs.ts` is a hand-curated subset whose header states the
-    full table's size, and nothing asked whether that number was still true —
-    the release list says so in as many words. `llms.txt` states it too, but
-    is generated. A number written beside the thing it counts is the one that
-    goes stale, so it is derived here instead of trusted there.
-    """
+    """Count the canonical verbs claimed by the site's hand-curated subset and llms.txt."""
     try:
         src = declaration_source(os.path.join(ROOT, "crates/smix-verbs/src/lib.rs"), r"pub static VERB_TABLE\b")
     except ValueError:

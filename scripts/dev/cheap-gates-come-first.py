@@ -15,12 +15,8 @@ behind an expensive one — with a tolerance, because two gates that both
 take a second are not an ordering problem, and the expensive ones are
 allowed to be late.
 
-This runs inside the ship, after every gate and before the first
-publish leg, where the profile always exists because the ship has just
-written it. Outside a ship there is nothing to read, and it says CANNOT
-RUN rather than clean — a check that passes when it has read nothing is
-not a check, which is the same rule the reconciler refuses an empty
-corpus under.
+The ship writes the profile before its first publish leg. Without a
+profile this check reports CANNOT RUN.
 
 What a step costs is not what it took today. On 10.1.0 the ship's first
 real run went red here and the ordering was right: load average was 95
@@ -338,12 +334,8 @@ def main() -> int:
     # The exemptions are checked from the other side: a name here that
     # ship.sh no longer logs is excusing nothing, and would go on
     # excusing it silently.
-    ship = SHIP_ARG or os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-        "scripts",
-        "release",
-        "ship.sh",
-    )
+    scripts = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ship = SHIP_ARG or os.path.join(scripts, "release", "ship.sh")
     if not os.path.isfile(ship):
         print("cheap-gates-come-first: CANNOT RUN")
         print(f"  - no ship.sh at {ship}. The exemptions are all verified")
