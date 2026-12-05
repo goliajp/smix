@@ -76,27 +76,8 @@ done
 [[ -n "$LIB" ]] || fail "built smix-ffi but found no cdylib in target/release — \
 the crate-type or the library name moved"
 
-run cargo run -q -p smix-ffi --features bindgen-cli --bin smix-bindgen-swift -- \
-  --swift-sources "$LIB" "$TMP/swift" \
-  || fail "swift bindgen failed — run with --verbose"
-
-# Library mode, not UDL. UDL mode reads only the .udl file, so anything
-# exported by proc-macro is silently absent from the Kotlin side while the
-# Swift side has it — a difference no error would announce.
-# The Kotlin bindings load the library by name, and library-mode bindgen
-# reads that name off the filename — so the bindgen has to see the name the
-# Android artifact ships under. Naming the crate `uniffi_smix` instead would
-# be tidier and does not work: uniffi maps a UDL-defined interface back to
-# its .udl by crate name, and renaming the lib breaks that lookup ("No path
-# known to UDL files for 'smix_ffi'"). So the rename is a step, and this is
-# the step, written down. It used to happen in someone's shell.
-UNIFFI_LIB="$TMP/lib/libuniffi_smix.${LIB##*.}"
-mkdir -p "$TMP/lib"
-cp "$LIB" "$UNIFFI_LIB" || fail "could not stage the library under its uniffi name"
-
-run cargo run -q -p smix-ffi --features bindgen-cli --bin smix-bindgen -- \
-  generate --library "$UNIFFI_LIB" --language kotlin --no-format --out-dir "$TMP/kotlin" \
-  || fail "kotlin bindgen failed — run with --verbose"
+run "$ROOT/scripts/sdk/generate-binding-sources.sh" "$LIB" "$TMP" \
+  || fail "binding source generation failed — run with --verbose"
 
 SWIFT_FRESH="$TMP/swift/smix.swift"
 KOTLIN_FRESH="$TMP/kotlin/uniffi/smix/smix.kt"

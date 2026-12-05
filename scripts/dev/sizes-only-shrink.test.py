@@ -121,9 +121,25 @@ def main():
                tree({**small, "src/a.rs": twice}, []),
                1, "src/a.rs::dup#2")
 
-    ok &= case("a generated file",
-               tree({**small, "gen/a.kt": "// CODEGEN: uniffi\n" + lines(3000)}, []),
-               0)
+    generated = "android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt"
+    marker = "// CODEGEN: uniffi\n"
+    ok &= case("a tracked UniFFI output",
+               tree({**small, generated: marker + lines(3000)}, []),
+               0, "1 CODEGEN")
+    for label, header in [("missing", ""), ("second line", "\n" + marker),
+                          ("wrong generator", "// CODEGEN: hand-written\n")]:
+        ok &= case(f"a generated output with {label} marker",
+                   tree({**small, generated: header + lines(501)}, []),
+                   1, generated)
+    ok &= case("a hand-written file cannot exempt itself",
+               tree({**small, "src/Manual.kt": marker + lines(501)}, []),
+               1, "src/Manual.kt")
+    ok &= case("a short hand-written file with a false marker",
+               tree({**small, "src/Manual.kt": marker}, []),
+               1, "not a managed UniFFI output")
+    ok &= case("a short generated output missing its marker",
+               tree({**small, generated: lines(4)}, []),
+               1, "missing first-line")
     tests_block = "#[cfg(test)]\nmod tests {\n" + lines(398, "    x\n") + "}\n"
     ok &= case("a trailing test block is not production code",
                tree({**small, "src/a.rs": lines(300) + tests_block}, []),

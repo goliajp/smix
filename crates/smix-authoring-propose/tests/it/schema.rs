@@ -35,7 +35,7 @@ fn proposal_deserializes_four_edit_ops() {
     match &proposal.edits[1] {
         ProposalEdit::InsertStep { before_index, step } => {
             assert_eq!(*before_index, 1);
-            assert!(matches!(step, Step::ExtendedWaitUntil { .. }));
+            assert!(matches!(step, Step::ExtendedWaitUntil(..)));
         }
         other => panic!("edit 1 should be InsertStep, got {other:?}"),
     }
@@ -57,7 +57,7 @@ fn proposal_deserializes_four_edit_ops() {
             new_step,
         } => {
             assert_eq!(*step_index, 1);
-            assert!(matches!(new_step, Step::TapOn { .. }));
+            assert!(matches!(new_step, Step::TapOn(..)));
         }
         other => panic!("edit 3 should be ReplaceStep, got {other:?}"),
     }

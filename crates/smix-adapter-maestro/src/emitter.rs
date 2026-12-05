@@ -68,29 +68,28 @@ pub fn emit_flow_yaml(steps: &[Step], app_id: &str) -> Result<String, EmitError>
 
 fn emit_step(step: &Step) -> Result<Value, EmitError> {
     match step {
-        Step::TapOn { .. }
-        | Step::Swipe { .. }
-        | Step::ScrollUntilVisible { .. }
-        | Step::Scroll => emit_touch_step(step),
+        Step::TapOn(..) | Step::Swipe(..) | Step::ScrollUntilVisible(..) | Step::Scroll => {
+            emit_touch_step(step)
+        }
         Step::InputText(..)
-        | Step::InputTextInto { .. }
-        | Step::SetText { .. }
+        | Step::InputTextInto(..)
+        | Step::SetText(..)
         | Step::Back(..)
         | Step::PressKey(..)
         | Step::PressKeyCombo(..)
         | Step::EraseText(..)
         | Step::HideKeyboard => emit_input_step(step),
-        Step::AssertVisible { .. }
-        | Step::RememberBounds { .. }
-        | Step::NeverVisible { .. }
-        | Step::Stays { .. }
-        | Step::ExtendedWaitUntilShown { .. }
-        | Step::AssertBoundsUnchanged { .. }
-        | Step::AssertVideo { .. }
-        | Step::AssertNotVisible { .. }
-        | Step::ExtendedWaitUntil { .. }
-        | Step::WaitForAnimationToEnd { .. } => emit_assert_step(step),
-        Step::StopApp | Step::LaunchApp { .. } | Step::Optional(..) => emit_app_step(step),
+        Step::AssertVisible(..)
+        | Step::RememberBounds(..)
+        | Step::NeverVisible(..)
+        | Step::Stays(..)
+        | Step::ExtendedWaitUntilShown(..)
+        | Step::AssertBoundsUnchanged(..)
+        | Step::AssertVideo(..)
+        | Step::AssertNotVisible(..)
+        | Step::ExtendedWaitUntil(..)
+        | Step::WaitForAnimationToEnd(..) => emit_assert_step(step),
+        Step::StopApp | Step::LaunchApp(..) | Step::Optional(..) => emit_app_step(step),
         other => Err(EmitError::Unsupported {
             verb: step_verb(other),
         }),
@@ -183,82 +182,84 @@ fn selector_to_maestro(selector: &Selector) -> Result<Value, EmitError> {
 
 fn step_verb(step: &Step) -> &'static str {
     match step {
-        Step::UntilEffect { action, .. } | Step::Optional(action) => step_verb(action),
-        Step::TapOn { .. } => "tapOn",
-        Step::TapAtPoint { .. } => "tapAtPoint",
-        Step::WebViewEval { .. } => "webViewEval",
-        Step::WaitForAnimationToEnd { .. } => "waitForAnimationToEnd",
-        Step::SwipeOver { .. } => "swipe",
-        Step::Pinch { .. } => "pinch",
-        Step::Drag { .. } => "drag",
-        Step::HoverOn { .. } => "hoverOn",
+        Step::UntilEffect(crate::UntilEffectArgs { action, .. }) | Step::Optional(action) => {
+            step_verb(action)
+        }
+        Step::TapOn(..) => "tapOn",
+        Step::TapAtPoint(..) => "tapAtPoint",
+        Step::WebViewEval(..) => "webViewEval",
+        Step::WaitForAnimationToEnd(..) => "waitForAnimationToEnd",
+        Step::SwipeOver(..) => "swipe",
+        Step::Pinch(..) => "pinch",
+        Step::Drag(..) => "drag",
+        Step::HoverOn(..) => "hoverOn",
         Step::HoverAway => "hoverAway",
-        Step::RightClickOn { .. } => "rightClickOn",
-        Step::MouseWheel { .. } => "mouseWheel",
-        Step::MouseDrag { .. } => "mouseDrag",
-        Step::SetWindowSize { .. } => "setWindowSize",
-        Step::ExtendedWaitUntil { .. } => "extendedWaitUntil",
-        Step::AssertVisible { .. } => "assertVisible",
-        Step::InputText(_) | Step::InputSecret { .. } => "inputText",
-        Step::InputTextInto { .. } => "inputTextInto",
-        Step::SetText { .. } => "inputText",
+        Step::RightClickOn(..) => "rightClickOn",
+        Step::MouseWheel(..) => "mouseWheel",
+        Step::MouseDrag(..) => "mouseDrag",
+        Step::SetWindowSize(..) => "setWindowSize",
+        Step::ExtendedWaitUntil(..) => "extendedWaitUntil",
+        Step::AssertVisible(..) => "assertVisible",
+        Step::InputText(_) | Step::InputSecret(..) => "inputText",
+        Step::InputTextInto(..) => "inputTextInto",
+        Step::SetText(..) => "inputText",
         Step::PressKey(_) | Step::PressKeyCombo(_) => "pressKey",
         Step::Back(_) => "back",
         Step::RunFlow(_) => "runFlow",
-        Step::RunFlowConditional { .. } => "runFlowConditional",
-        Step::RunFlowInline { .. } => "runFlowInline",
-        Step::ScrollUntilVisible { .. } => "scrollUntilVisible",
+        Step::RunFlowConditional(..) => "runFlowConditional",
+        Step::RunFlowInline(..) => "runFlowInline",
+        Step::ScrollUntilVisible(..) => "scrollUntilVisible",
         Step::EraseText(_) => "eraseText",
-        Step::Swipe { .. } => "swipe",
-        Step::LaunchApp { .. } => "launchApp",
-        Step::ClearAppData { .. } => "clearAppData",
-        Step::ResetAppData { .. } => "resetAppData",
-        Step::ClearUserDefaults { .. } => "clearUserDefaults",
+        Step::Swipe(..) => "swipe",
+        Step::LaunchApp(..) => "launchApp",
+        Step::ClearAppData(..) => "clearAppData",
+        Step::ResetAppData(..) => "resetAppData",
+        Step::ClearUserDefaults(..) => "clearUserDefaults",
         Step::OpenLink(_) => "openLink",
         Step::SendPush(_) => "sendPush",
         Step::StopApp => "stopApp",
         Step::Scroll => "scroll",
         Step::HideKeyboard => "hideKeyboard",
-        Step::AssertNotVisible { .. } => "assertNotVisible",
-        Step::KillApp { .. } => "killApp",
-        Step::ClearState { .. } => "clearState",
+        Step::AssertNotVisible(..) => "assertNotVisible",
+        Step::KillApp(..) => "killApp",
+        Step::ClearState(..) => "clearState",
         Step::ClearKeychain => "clearKeychain",
-        Step::TakeScreenshot { .. } => "takeScreenshot",
+        Step::TakeScreenshot(..) => "takeScreenshot",
         Step::SetClipboard(_) => "setClipboard",
-        Step::PasteText { .. } => "pasteText",
-        Step::CopyTextFrom { .. } => "copyTextFrom",
-        Step::RememberBounds { .. } => "rememberBounds",
-        Step::AssertBoundsUnchanged { .. } => "assertBoundsUnchanged",
-        Step::AssertVideo { playing, .. } => video_verb(*playing),
-        Step::NeverVisible { .. } => "neverVisible",
-        Step::Stays { .. } => "stays",
-        Step::ExtendedWaitUntilShown { .. } => "extendedWaitUntil",
-        Step::DoubleTapOn { .. } => "doubleTapOn",
-        Step::RepeatTap { .. } => "repeatTap",
-        Step::LongPressOn { .. } => "longPressOn",
-        Step::AssertTrue { .. } => "assertTrue",
-        Step::Repeat { .. } => "repeat",
-        Step::Retry { .. } => "retry",
-        Step::RunScript { .. } => "runScript",
-        Step::EvalScript { .. } => "evalScript",
-        Step::SetLocation { .. } => "setLocation",
+        Step::PasteText(..) => "pasteText",
+        Step::CopyTextFrom(..) => "copyTextFrom",
+        Step::RememberBounds(..) => "rememberBounds",
+        Step::AssertBoundsUnchanged(..) => "assertBoundsUnchanged",
+        Step::AssertVideo(crate::AssertVideoArgs { playing, .. }) => video_verb(*playing),
+        Step::NeverVisible(..) => "neverVisible",
+        Step::Stays(..) => "stays",
+        Step::ExtendedWaitUntilShown(..) => "extendedWaitUntil",
+        Step::DoubleTapOn(..) => "doubleTapOn",
+        Step::RepeatTap(..) => "repeatTap",
+        Step::LongPressOn(..) => "longPressOn",
+        Step::AssertTrue(..) => "assertTrue",
+        Step::Repeat(..) => "repeat",
+        Step::Retry(..) => "retry",
+        Step::RunScript(..) => "runScript",
+        Step::EvalScript(..) => "evalScript",
+        Step::SetLocation(..) => "setLocation",
         Step::ClearLocation => "clearLocation",
-        Step::Travel { .. } => "travel",
-        Step::SetPermissions { .. } => "setPermissions",
-        Step::AddMedia { .. } => "addMedia",
-        Step::SetOrientation { .. } => "setOrientation",
-        Step::SetPosture { .. } => "setPosture",
-        Step::RotateCrown { .. } => "rotateCrown",
-        Step::SetEnvironment { .. } => "setEnvironment",
-        Step::StartRecording { .. } => "startRecording",
+        Step::Travel(..) => "travel",
+        Step::SetPermissions(..) => "setPermissions",
+        Step::AddMedia(..) => "addMedia",
+        Step::SetOrientation(..) => "setOrientation",
+        Step::SetPosture(..) => "setPosture",
+        Step::RotateCrown(..) => "rotateCrown",
+        Step::SetEnvironment(..) => "setEnvironment",
+        Step::StartRecording(..) => "startRecording",
         Step::StopRecording => "stopRecording",
-        Step::AssertScreenshot { .. } => "assertScreenshot",
-        Step::AssertCondition { .. } => "assertCondition",
-        Step::ExtractWithAI { .. } => "extractWithAI",
-        Step::ExpectSignal { .. } => "expectSignal",
-        Step::ExpectSignals { .. } => "expectSignals",
+        Step::AssertScreenshot(..) => "assertScreenshot",
+        Step::AssertCondition(..) => "assertCondition",
+        Step::ExtractWithAI(..) => "extractWithAI",
+        Step::ExpectSignal(..) => "expectSignal",
+        Step::ExpectSignals(..) => "expectSignals",
         Step::ExpectLogClean => "expectLogClean",
-        Step::Fixture { .. } => "fixture",
+        Step::Fixture(..) => "fixture",
     }
 }
 

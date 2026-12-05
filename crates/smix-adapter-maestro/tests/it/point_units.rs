@@ -28,7 +28,9 @@ fn a_fraction_and_a_percentage_both_parse() {
 fn point_of(p: &str) -> (f64, f64) {
     let f = flow(p).expect("parses");
     match &f.steps[0] {
-        smix_adapter_maestro::Step::TapAtPoint { nx, ny } => (*nx, *ny),
+        smix_adapter_maestro::Step::TapAtPoint(smix_adapter_maestro::TapAtPointArgs { nx, ny }) => {
+            (*nx, *ny)
+        }
         other => panic!("expected TapAtPoint, got {other:?}"),
     }
 }

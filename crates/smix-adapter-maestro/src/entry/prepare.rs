@@ -31,12 +31,12 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
     if let Some(regex) = &args.gate_signal {
         flow.steps.insert(
             0,
-            crate::Step::ExpectSignal {
+            crate::Step::ExpectSignal(crate::ExpectSignalArgs {
                 regex: regex.clone(),
                 level: None,
                 timeout_ms: args.gate_signal_timeout_ms,
                 window: crate::SignalWindow::SinceRun,
-            },
+            }),
         );
     }
 
@@ -44,12 +44,13 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
     // in. These run AFTER the yaml's own steps, acting as post-flow
     // gates.
     if let Some(regex) = &args.await_signal {
-        flow.steps.push(crate::Step::ExpectSignal {
-            regex: regex.clone(),
-            level: None,
-            timeout_ms: 8000,
-            window: crate::SignalWindow::SinceRun,
-        });
+        flow.steps
+            .push(crate::Step::ExpectSignal(crate::ExpectSignalArgs {
+                regex: regex.clone(),
+                level: None,
+                timeout_ms: 8000,
+                window: crate::SignalWindow::SinceRun,
+            }));
     }
     if args.expect_log_clean {
         flow.steps.push(crate::Step::ExpectLogClean);

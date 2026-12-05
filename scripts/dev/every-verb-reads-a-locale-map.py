@@ -50,10 +50,12 @@ EXEMPT = {
 def main() -> int:
     all_arms, _, unread = _step_arms.arms(ROOT)
     variants = _step_arms.enum_variants(ROOT)
-    if unread or not variants or len(all_arms) != len(variants):
+    missing = sorted(set(variants) - all_arms.keys())
+    extra = sorted(all_arms.keys() - set(variants))
+    if unread or not variants or missing or extra:
         print(
             f"every-verb-reads-a-locale-map: CANNOT RUN — found {len(all_arms)} arms for "
-            f"{len(variants)} `Step` variants in lib.rs. The reader has drifted from the files.",
+            f"{len(variants)} `Step` variants. Missing arms: {missing}. Undeclared arms: {extra}.",
             file=sys.stderr,
         )
         for p in unread:

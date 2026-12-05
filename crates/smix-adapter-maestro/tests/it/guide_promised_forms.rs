@@ -117,7 +117,10 @@ fn input_text_method_names_how_the_text_goes_in() {
     assert!(
         matches!(
             set.steps[0],
-            smix_adapter_maestro::Step::SetText { selector: None, .. }
+            smix_adapter_maestro::Step::SetText(smix_adapter_maestro::SetTextArgs {
+                selector: None,
+                ..
+            })
         ),
         "{:?}",
         set.steps
@@ -127,7 +130,7 @@ fn input_text_method_names_how_the_text_goes_in() {
     assert!(
         matches!(
             typed.steps[0],
-            smix_adapter_maestro::Step::InputTextInto { .. }
+            smix_adapter_maestro::Step::InputTextInto(..)
         ),
         "{:?}",
         typed.steps

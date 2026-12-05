@@ -16,7 +16,7 @@ appId: com.example
 ";
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::Fixture { id, timeout_ms } => {
+        Step::Fixture(smix_adapter_maestro::FixtureArgs { id, timeout_ms }) => {
             assert_eq!(id, "prime-search-history");
             assert_eq!(timeout_ms, None);
         }
@@ -35,7 +35,7 @@ appId: com.example
 ";
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::Fixture { id, timeout_ms } => {
+        Step::Fixture(smix_adapter_maestro::FixtureArgs { id, timeout_ms }) => {
             assert_eq!(id, "prime-search-history");
             assert_eq!(timeout_ms, Some(12000));
         }
@@ -53,7 +53,7 @@ appId: com.example
 ";
     let step = parse_and_take_step(yaml, 0);
     match step {
-        Step::Fixture { id, timeout_ms } => {
+        Step::Fixture(smix_adapter_maestro::FixtureArgs { id, timeout_ms }) => {
             assert_eq!(id, "enter-qa-mode");
             assert_eq!(timeout_ms, None);
         }

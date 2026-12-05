@@ -2,28 +2,28 @@ use super::*;
 
 pub(super) fn emit_touch_step(step: &Step) -> Result<Value, EmitError> {
     match step {
-        Step::TapOn {
+        Step::TapOn(crate::TapOnArgs {
             selector,
             optional,
             dispatch,
-        } => {
+        }) => {
             if *optional || dispatch.is_some() {
                 return Err(EmitError::Unsupported { verb: "tapOn" });
             }
             Ok(single("tapOn", selector_to_maestro(selector)?))
         }
-        Step::Swipe { from, to } => {
+        Step::Swipe(crate::SwipeArgs { from, to }) => {
             let mut inner = Mapping::new();
             inner.insert(Value::String("from".into()), xy(*from));
             inner.insert(Value::String("to".into()), xy(*to));
             Ok(single("swipe", Value::Mapping(inner)))
         }
-        Step::ScrollUntilVisible {
+        Step::ScrollUntilVisible(crate::ScrollUntilVisibleArgs {
             selector,
             direction,
             until,
             opts,
-        } => {
+        }) => {
             let mut inner = Mapping::new();
             inner.insert(
                 Value::String("element".into()),
@@ -72,7 +72,7 @@ pub(super) fn emit_touch_step(step: &Step) -> Result<Value, EmitError> {
 pub(super) fn emit_input_step(step: &Step) -> Result<Value, EmitError> {
     match step {
         Step::InputText(s) => Ok(single("inputText", Value::String(s.clone()))),
-        Step::InputTextInto { selector, text } => {
+        Step::InputTextInto(crate::InputTextIntoArgs { selector, text }) => {
             let id = match selector {
                 Selector::Id { id, modifiers } if is_default_modifiers(modifiers) => id.clone(),
                 _ => return Err(EmitError::Unsupported { verb: "inputText" }),
@@ -82,7 +82,7 @@ pub(super) fn emit_input_step(step: &Step) -> Result<Value, EmitError> {
             inner.insert(Value::String("text".into()), Value::String(text.clone()));
             Ok(single("inputText", Value::Mapping(inner)))
         }
-        Step::SetText { .. } => Err(EmitError::Unsupported { verb: "inputText" }),
+        Step::SetText(..) => Err(EmitError::Unsupported { verb: "inputText" }),
         Step::Back(opts) if opts.is_default() => Ok(Value::String("back".into())),
         Step::Back(opts) => {
             let mut inner = Mapping::new();
@@ -104,19 +104,19 @@ pub(super) fn emit_input_step(step: &Step) -> Result<Value, EmitError> {
 
 pub(super) fn emit_assert_step(step: &Step) -> Result<Value, EmitError> {
     match step {
-        Step::AssertVisible { selector } => {
+        Step::AssertVisible(crate::AssertVisibleArgs { selector }) => {
             Ok(single("assertVisible", selector_to_maestro(selector)?))
         }
-        Step::RememberBounds { selector, name } => {
+        Step::RememberBounds(crate::RememberBoundsArgs { selector, name }) => {
             let mut inner = selector_mapping(selector)?;
             inner.insert(Value::String("as".into()), Value::String(name.clone()));
             Ok(single("rememberBounds", Value::Mapping(inner)))
         }
-        Step::NeverVisible {
+        Step::NeverVisible(crate::NeverVisibleArgs {
             selector,
             during,
             opts,
-        } => {
+        }) => {
             let mut inner = selector_mapping(selector)?;
             let steps = during
                 .iter()
@@ -128,19 +128,19 @@ pub(super) fn emit_assert_step(step: &Step) -> Result<Value, EmitError> {
             }
             Ok(single("neverVisible", Value::Mapping(inner)))
         }
-        Step::Stays {
+        Step::Stays(crate::StaysArgs {
             condition,
             span,
             opts,
-        } => stays::emit_stays(condition, span, opts),
-        Step::ExtendedWaitUntilShown { shown, timeout_ms } => {
+        }) => stays::emit_stays(condition, span, opts),
+        Step::ExtendedWaitUntilShown(crate::ExtendedWaitUntilShownArgs { shown, timeout_ms }) => {
             stays::emit_wait_shown(shown, *timeout_ms)
         }
-        Step::AssertBoundsUnchanged {
+        Step::AssertBoundsUnchanged(crate::AssertBoundsUnchangedArgs {
             selector,
             was,
             within_dp,
-        } => {
+        }) => {
             let mut inner = selector_mapping(selector)?;
             inner.insert(Value::String("was".into()), Value::String(was.clone()));
             if *within_dp != 0.0 {
@@ -151,11 +151,11 @@ pub(super) fn emit_assert_step(step: &Step) -> Result<Value, EmitError> {
             }
             Ok(single("assertBoundsUnchanged", Value::Mapping(inner)))
         }
-        Step::AssertVideo {
+        Step::AssertVideo(crate::AssertVideoArgs {
             selector,
             playing,
             within_ms,
-        } => {
+        }) => {
             let mut inner = selector_mapping(selector)?;
             inner.insert(
                 Value::String("within".into()),
@@ -163,14 +163,14 @@ pub(super) fn emit_assert_step(step: &Step) -> Result<Value, EmitError> {
             );
             Ok(single(video_verb(*playing), Value::Mapping(inner)))
         }
-        Step::AssertNotVisible { selector } => {
+        Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }) => {
             Ok(single("assertNotVisible", selector_to_maestro(selector)?))
         }
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
             selector,
             timeout_ms,
             expect_visible,
-        } => {
+        }) => {
             let arm = if *expect_visible {
                 "visible"
             } else {
@@ -184,7 +184,7 @@ pub(super) fn emit_assert_step(step: &Step) -> Result<Value, EmitError> {
             );
             Ok(single("extendedWaitUntil", Value::Mapping(inner)))
         }
-        Step::WaitForAnimationToEnd { ceiling_ms } => {
+        Step::WaitForAnimationToEnd(crate::WaitForAnimationToEndArgs { ceiling_ms }) => {
             let mut inner = Mapping::new();
             inner.insert(
                 Value::String("timeout".into()),
@@ -220,7 +220,7 @@ pub(super) fn emit_app_step(step: &Step) -> Result<Value, EmitError> {
             Ok(Value::Mapping(step))
         }
         Step::StopApp => Ok(Value::String("stopApp".into())),
-        Step::LaunchApp {
+        Step::LaunchApp(crate::LaunchAppArgs {
             app_id,
             clear_state,
             clear_keychain,
@@ -228,7 +228,7 @@ pub(super) fn emit_app_step(step: &Step) -> Result<Value, EmitError> {
             arguments,
             stop_app,
             wait_for_interactive_ms,
-        } => {
+        }) => {
             let mut inner = Mapping::new();
             inner.insert(Value::String("appId".into()), Value::String(app_id.clone()));
             inner.insert(

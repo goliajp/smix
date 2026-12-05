@@ -239,13 +239,13 @@ impl BlockOptions {
     }
 }
 
-/// serde default for [`Step::ExtendedWaitUntil::expect_visible`] —
+/// serde default for [`ExtendedWaitUntilArgs::expect_visible`] —
 /// a yaml shape with neither arm named means the `visible:` arm.
 pub(crate) fn default_expect_visible() -> bool {
     true
 }
 
-/// serde default for [`Step::LaunchApp::stop_app`] — maestro yaml
+/// serde default for [`LaunchAppArgs::stop_app`] — maestro yaml
 /// defaults `stopApp` to true (kill + launch path).
 pub(crate) fn default_stop_app() -> bool {
     true

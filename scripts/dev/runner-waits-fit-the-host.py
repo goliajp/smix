@@ -45,8 +45,10 @@ import argparse
 import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _android_routes import android_dispatch
 from _runner_sources import source_texts
 from _rust_production import without_test_items  # noqa: E402
 
@@ -95,10 +97,6 @@ def ios_routes(text: str) -> set[str]:
     # routes registered from a list of ("METHOD /path", …) pairs
     found |= set(re.findall(r'\("(?:GET|POST) (/[^"]+)",', code))
     return found
-
-
-def android_routes(text: str) -> set[str]:
-    return set(re.findall(r'uri == "(/[^"]+)" && session\.method', code_only(text)))
 
 
 def table(text: str) -> dict[str, dict]:
@@ -194,7 +192,7 @@ def polls_in(body: str) -> int:
     return n
 
 
-def android_polls(root: str) -> tuple[dict[str, int], list[str]]:
+def android_polls(root, entries):
     """Each Android route → the polls its handler reaches through calls; and
     the handlers that were not found.
 
@@ -202,9 +200,9 @@ def android_polls(root: str) -> tuple[dict[str, int], list[str]]:
     text = code_only(read(root, ANDROID))
     funcs = kotlin_functions(text)
     main = os.path.join(root, ANDROID_MAIN)
-    for name in sorted(os.listdir(main)):
-        if name.endswith(".kt") and name != "Poll.kt":
-            for k, v in kotlin_functions(code_only(read(root, os.path.join(ANDROID_MAIN, name)))).items():
+    for path in sorted(Path(main).rglob("*.kt")):
+        if path.name != "Poll.kt":
+            for k, v in kotlin_functions(code_only(path.read_text())).items():
                 funcs.setdefault(k, v)
 
     def reached(start: str) -> set[str]:
@@ -220,11 +218,19 @@ def android_polls(root: str) -> tuple[dict[str, int], list[str]]:
 
     out: dict[str, int] = {}
     lost: list[str] = []
-    for path, handler in re.findall(r'uri == "(/[^"]+)" && session\.method == Method\.\w+ ->\s*(\w+)\(', text):
+    clocked = set()
+    for path, _, handler, _ in entries:
         if handler not in funcs:
             lost.append(f"android: {path} is served by handler {handler} not found in {ANDROID} or {ANDROID_MAIN}")
-        out[path] = sum(polls_in(funcs[f]) for f in reached(handler))
-    return out, lost
+        calls = reached(handler)
+        out[path] = sum(polls_in(funcs[f]) for f in calls)
+        for fn in calls:
+            for clock in re.findall(r'\brouteClock\("/([^"]+)"\)', funcs[fn]):
+                clock = "/" + clock
+                if clock != path:
+                    lost.append(f"android: {path} keeps the clock for {clock}")
+                clocked.add(clock)
+    return out, clocked, lost
 
 
 def route_limits(text: str) -> dict[str, str]:
@@ -262,12 +268,13 @@ def judge(root: str) -> list[str]:
         return [f"{TABLE} could not be read: {e}"]
     if not rows:
         return [f"{TABLE}: no route read — this is reading air, not a pass"]
-    sides = {
-        "ios": (read(root, IOS), ios_routes),
-        "android": (read(root, ANDROID), android_routes),
-    }
-    for platform, (text, registered_of) in sides.items():
-        registered = registered_of(text)
+    try:
+        entries, android = android_dispatch(Path(root) / ANDROID)
+    except (OSError, ValueError) as error:
+        return [f"android: {error}"]
+    ios = read(root, IOS)
+    sides = {"ios": (ios, ios_routes(ios)), "android": (android, {row[0] for row in entries})}
+    for platform, (text, registered) in sides.items():
         said, twice = statements(text)
         if not registered:
             problems.append(f"{platform}: no registered route read — this is reading air, not a pass")
@@ -294,7 +301,7 @@ def judge(root: str) -> list[str]:
             if row[platform] is not None and p not in registered:
                 problems.append(f"{TABLE}: {p} is listed for {platform}, which does not register it")
 
-    polls, lost = android_polls(root)
+    polls, clocked, lost = android_polls(root, entries)
     problems += lost
     for p, n in sorted(polls.items()):
         row = rows.get(p)
@@ -307,7 +314,6 @@ def judge(root: str) -> list[str]:
 
     limits_text = read(root, ROUTE_LIMITS)
     limits = route_limits(limits_text)
-    clocked = set(re.findall(r'\brouteClock\("(/[^"]+)"\)', code_only(read(root, ANDROID))))
     if not clocked:
         problems.append("android: no route keeps a clock (routeClock) — the reading broke")
     for p in sorted(clocked - set(limits)):

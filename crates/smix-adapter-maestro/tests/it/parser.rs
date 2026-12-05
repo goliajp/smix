@@ -38,14 +38,16 @@ fn parse_alerts_counting_full_match() {
             Step::RunFlow("../../subflows/ensure-login.yaml".to_string()),
             Step::RunFlow("../../subflows/go-to-alerts.yaml".to_string()),
             // tapOn: "Counting" — short string form, no '|' → Pattern::Text
-            Step::TapOn {
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: text_selector(Pattern::Text("Counting".to_string())),
                 optional: false,
                 dispatch: None,
-            },
-            Step::WaitForAnimationToEnd { ceiling_ms: 400 },
+            }),
+            Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+                ceiling_ms: 400,
+            }),
             // extendedWaitUntil { visible: { text: "...|...|..." }, timeout: 30000 }
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: text_selector(Pattern::Regex {
                     regex: "No counting configurations|Area Counting|Line Crossing|Crowd"
                         .to_string(),
@@ -53,9 +55,9 @@ fn parse_alerts_counting_full_match() {
                 }),
                 timeout_ms: 30000,
                 expect_visible: true,
-            },
+            }),
             // tapOn { text: "Area Counting|...|...", index: 0, optional: true }
-            Step::TapOn {
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: Selector::Text {
                     text: Pattern::Regex {
                         regex: "Area Counting|Line Crossing|Crowd Estimate".to_string(),
@@ -68,28 +70,30 @@ fn parse_alerts_counting_full_match() {
                 },
                 optional: true,
                 dispatch: None,
-            },
-            Step::WaitForAnimationToEnd { ceiling_ms: 400 },
-            Step::ExtendedWaitUntil {
+            }),
+            Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+                ceiling_ms: 400,
+            }),
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: text_selector(Pattern::Regex {
                     regex: "Day|Week|Month|No counting configurations|Area Counting".to_string(),
                     flags: "i".to_string(),
                 }),
                 timeout_ms: 30000,
                 expect_visible: true,
-            },
+            }),
             // tapOn { text: "Week", optional: true } — no '|' → Pattern::Text
-            Step::TapOn {
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: text_selector(Pattern::Text("Week".to_string())),
                 optional: true,
                 dispatch: None,
-            },
+            }),
             // tapOn { text: "Month", optional: true }
-            Step::TapOn {
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: text_selector(Pattern::Text("Month".to_string())),
                 optional: true,
                 dispatch: None,
-            },
+            }),
         ],
     };
 
@@ -107,7 +111,7 @@ fn parse_ensure_login_with_runflow_when_clause() {
         launch_activity: None,
         steps: vec![
             // runFlow: { when: { visible: "Log in" }, file: ../subflows/login.yaml }
-            Step::RunFlowConditional {
+            Step::RunFlowConditional(smix_adapter_maestro::RunFlowConditionalArgs {
                 file: "../subflows/login.yaml".to_string(),
                 when: Some(visible_only(text_selector(Pattern::Text(
                     "Log in".to_string(),
@@ -115,13 +119,13 @@ fn parse_ensure_login_with_runflow_when_clause() {
                 as_name: None,
                 env: Vec::new(),
                 opts: Default::default(),
-            },
+            }),
             // extendedWaitUntil: { visible: { id: "btn-open-menu" }, timeout: 30000 }
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: id_selector("btn-open-menu"),
                 timeout_ms: 30000,
                 expect_visible: true,
-            },
+            }),
         ],
     };
 
@@ -149,21 +153,25 @@ fn parse_run_flow_inline_commands_with_when() {
         app_id: "com.t.r".to_string(),
         app: None,
         launch_activity: None,
-        steps: vec![Step::RunFlowInline {
-            when: Some(visible_only(text_selector(Pattern::Text(
-                "Open in".to_string(),
-            )))),
-            env: Vec::new(),
-            opts: Default::default(),
-            steps: vec![
-                Step::TapOn {
-                    selector: text_selector(Pattern::Text("Open".to_string())),
-                    optional: false,
-                    dispatch: None,
-                },
-                Step::WaitForAnimationToEnd { ceiling_ms: 400 },
-            ],
-        }],
+        steps: vec![Step::RunFlowInline(
+            smix_adapter_maestro::RunFlowInlineArgs {
+                when: Some(visible_only(text_selector(Pattern::Text(
+                    "Open in".to_string(),
+                )))),
+                env: Vec::new(),
+                opts: Default::default(),
+                steps: vec![
+                    Step::TapOn(smix_adapter_maestro::TapOnArgs {
+                        selector: text_selector(Pattern::Text("Open".to_string())),
+                        optional: false,
+                        dispatch: None,
+                    }),
+                    Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+                        ceiling_ms: 400,
+                    }),
+                ],
+            },
+        )],
     };
     assert_eq!(flow, expected);
 }
@@ -181,16 +189,18 @@ fn parse_run_flow_inline_commands_no_when() {
     let flow = parse_flow_yaml(yaml).expect("parse inline no-when");
     assert_eq!(
         flow.steps,
-        vec![Step::RunFlowInline {
-            when: None,
-            env: Vec::new(),
-            opts: Default::default(),
-            steps: vec![Step::TapOn {
-                selector: text_selector(Pattern::Text("Hello".to_string())),
-                optional: false,
-                dispatch: None,
-            }],
-        }]
+        vec![Step::RunFlowInline(
+            smix_adapter_maestro::RunFlowInlineArgs {
+                when: None,
+                env: Vec::new(),
+                opts: Default::default(),
+                steps: vec![Step::TapOn(smix_adapter_maestro::TapOnArgs {
+                    selector: text_selector(Pattern::Text("Hello".to_string())),
+                    optional: false,
+                    dispatch: None,
+                })],
+            }
+        )]
     );
 }
 
@@ -263,15 +273,17 @@ fn parse_launch_warm_extras() {
                     .to_string(),
             ),
             // short string with '|' → Pattern::Regex
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: text_selector(Pattern::Regex {
                     regex: "Log in|Device".to_string(),
                     flags: "i".to_string(),
                 }),
                 timeout_ms: 45000,
                 expect_visible: true,
-            },
-            Step::WaitForAnimationToEnd { ceiling_ms: 400 },
+            }),
+            Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+                ceiling_ms: 400,
+            }),
         ],
     };
 
@@ -337,9 +349,9 @@ fn localized_text_basic_3_locale_table() {
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     assert_eq!(flow.steps.len(), 1);
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector, optional, ..
-        } => {
+        }) => {
             assert!(!optional);
             match selector {
                 Selector::LocalizedText {
@@ -386,7 +398,7 @@ fn localized_text_single_locale_ok() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::LocalizedText { localized_text, .. } => {
                 assert_eq!(localized_text.len(), 1);
                 assert_eq!(localized_text.get("ja"), Some(&"送信".to_string()));
@@ -427,9 +439,9 @@ fn localized_text_with_optional_flag() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector, optional, ..
-        } => {
+        }) => {
             assert!(optional);
             match selector {
                 Selector::LocalizedText { localized_text, .. } => {
@@ -455,9 +467,9 @@ fn ocr_text_short_form_string() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector, optional, ..
-        } => {
+        }) => {
             assert!(!optional);
             match selector {
                 Selector::OcrText {
@@ -490,7 +502,7 @@ fn ocr_text_full_form_map() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::OcrText {
                 ocr_text, locales, ..
             } => {
@@ -514,7 +526,7 @@ fn ocr_text_full_form_multi_locales() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::OcrText { locales, .. } => {
                 assert_eq!(locales.len(), 3);
                 assert_eq!(locales[0], "en");
@@ -577,9 +589,9 @@ fn anchored_basic_id_anchor() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector, optional, ..
-        } => {
+        }) => {
             assert!(!optional);
             match selector {
                 Selector::AnchorRelative { anchor, dx, dy } => {
@@ -610,7 +622,7 @@ fn anchored_text_anchor() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::AnchorRelative { anchor, dx, dy } => {
                 assert_eq!(*dx, 0.3);
                 assert_eq!(*dy, 0.0);
@@ -677,7 +689,7 @@ fn anchored_negative_dx_ok() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::AnchorRelative { dx, .. } => assert_eq!(*dx, -0.25),
             other => panic!("expected AnchorRelative, got: {other:?}"),
         },
@@ -701,7 +713,7 @@ fn fallback_chain_basic_3_layer() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::Fallback { fallback } => {
                 assert_eq!(fallback.len(), 3);
                 assert!(matches!(fallback[0], Selector::Id { .. }));
@@ -739,7 +751,7 @@ fn fallback_chain_all_seven_layers() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::Fallback { fallback } => {
                 assert_eq!(fallback.len(), 6);
             }
@@ -795,7 +807,7 @@ fn fallback_point_pct_string_form() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::TapOn { selector, .. } => match selector {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => match selector {
             Selector::Fallback { fallback } => match &fallback[1] {
                 Selector::Point { nx, ny } => {
                     assert!((*nx - 0.5).abs() < 1e-6);
@@ -821,7 +833,7 @@ fn webview_eval_short_string_form() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::WebViewEval { js, assert_eq } => {
+        Step::WebViewEval(smix_adapter_maestro::WebViewEvalArgs { js, assert_eq }) => {
             assert_eq!(js, "1 + 2");
             assert!(assert_eq.is_none());
         }
@@ -839,7 +851,7 @@ fn webview_eval_full_form_with_assert_eq() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::WebViewEval { js, assert_eq } => {
+        Step::WebViewEval(smix_adapter_maestro::WebViewEvalArgs { js, assert_eq }) => {
             assert_eq!(js, "document.title");
             assert_eq!(assert_eq.as_ref().unwrap(), &serde_json::json!("smix"));
         }
@@ -857,7 +869,7 @@ fn webview_eval_assert_eq_number_value() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok");
     match &flow.steps[0] {
-        Step::WebViewEval { assert_eq, .. } => {
+        Step::WebViewEval(smix_adapter_maestro::WebViewEvalArgs { assert_eq, .. }) => {
             assert_eq!(assert_eq.as_ref().unwrap(), &serde_json::json!(3));
         }
         other => panic!("expected WebViewEval, got: {other:?}"),
@@ -903,7 +915,7 @@ fn webview_eval_camel_case_key_accepted() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse ok (camelCase)");
     match &flow.steps[0] {
-        Step::WebViewEval { js, .. } => assert_eq!(js, "42"),
+        Step::WebViewEval(smix_adapter_maestro::WebViewEvalArgs { js, .. }) => assert_eq!(js, "42"),
         other => panic!("expected WebViewEval, got: {other:?}"),
     }
 }
@@ -926,11 +938,11 @@ fn parse_expect_visible_text_with_timeout_is_extended_wait_until() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { visible: { text }, timeoutMs }");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector,
             timeout_ms,
             expect_visible,
-        } => {
+        }) => {
             assert_eq!(*timeout_ms, 8000);
             assert!(*expect_visible);
             assert_eq!(selector, &text_selector(text_to_pattern("Force Update")));
@@ -950,11 +962,11 @@ fn parse_expect_visible_id_with_timeout_is_extended_wait_until() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { visible: { id }, timeoutMs }");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector,
             timeout_ms,
             expect_visible,
-        } => {
+        }) => {
             assert_eq!(*timeout_ms, 3000);
             assert!(*expect_visible);
             assert_eq!(selector, &id_selector("btn-continue"));
@@ -975,7 +987,7 @@ fn parse_expect_visible_map_without_timeout_is_assert_visible() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { visible: {...} } no timeout");
     match &flow.steps[0] {
-        Step::AssertVisible { selector } => {
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector }) => {
             assert_eq!(selector, &text_selector(text_to_pattern("Dashboard")));
         }
         other => panic!("expected AssertVisible, got: {other:?}"),
@@ -993,11 +1005,11 @@ fn parse_expect_visible_flow_style_map_with_timeout() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect flow-style");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector,
             timeout_ms,
             ..
-        } => {
+        }) => {
             assert_eq!(*timeout_ms, 8000);
             assert_eq!(selector, &text_selector(text_to_pattern("Force Update")));
         }
@@ -1016,11 +1028,11 @@ fn parse_expect_not_visible_with_timeout_is_extended_wait_until_false() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { notVisible, timeoutMs }");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector,
             timeout_ms,
             expect_visible,
-        } => {
+        }) => {
             assert_eq!(*timeout_ms, 5000);
             assert!(!*expect_visible);
             assert_eq!(selector, &id_selector("spinner"));
@@ -1039,7 +1051,7 @@ fn parse_expect_not_visible_without_timeout_is_assert_not_visible() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { notVisible: {...} } no timeout");
     match &flow.steps[0] {
-        Step::AssertNotVisible { selector } => {
+        Step::AssertNotVisible(smix_adapter_maestro::AssertNotVisibleArgs { selector }) => {
             assert_eq!(selector, &id_selector("spinner"));
         }
         other => panic!("expected AssertNotVisible, got: {other:?}"),
@@ -1056,7 +1068,7 @@ fn parse_expect_bare_string_still_shorthand_assert_visible() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect bare string");
     match &flow.steps[0] {
-        Step::AssertVisible { selector } => {
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector }) => {
             assert_eq!(selector, &text_selector(text_to_pattern("Dashboard")));
         }
         other => panic!("expected AssertVisible, got: {other:?}"),
@@ -1074,7 +1086,7 @@ fn parse_expect_top_level_text_still_works() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse expect { text }");
     match &flow.steps[0] {
-        Step::AssertVisible { selector } => {
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector }) => {
             assert_eq!(selector, &text_selector(text_to_pattern("Dashboard")));
         }
         other => panic!("expected AssertVisible, got: {other:?}"),
@@ -1092,10 +1104,10 @@ fn parse_clear_app_data_bare_yields_empty_options() {
     let yaml = "appId: com.test.app\n---\n- clearAppData\n";
     let flow = parse_flow_yaml(yaml).expect("parse bare clearAppData");
     match &flow.steps[0] {
-        Step::ClearAppData {
+        Step::ClearAppData(smix_adapter_maestro::ClearAppDataArgs {
             launch_args,
             launch_env,
-        } => {
+        }) => {
             assert!(launch_args.is_empty());
             assert!(launch_env.is_empty());
         }
@@ -1116,10 +1128,10 @@ fn parse_clear_app_data_with_launch_args_and_env() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse clearAppData with args + env");
     match &flow.steps[0] {
-        Step::ClearAppData {
+        Step::ClearAppData(smix_adapter_maestro::ClearAppDataArgs {
             launch_args,
             launch_env,
-        } => {
+        }) => {
             assert_eq!(
                 launch_args,
                 &vec!["-EXInternalMetroPort".to_string(), "8081".to_string()]
@@ -1148,10 +1160,10 @@ fn parse_clear_app_data_accepts_short_args_and_env_aliases() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse clearAppData short form");
     match &flow.steps[0] {
-        Step::ClearAppData {
+        Step::ClearAppData(smix_adapter_maestro::ClearAppDataArgs {
             launch_args,
             launch_env,
-        } => {
+        }) => {
             assert_eq!(launch_args, &vec!["-Foo".to_string()]);
             assert_eq!(launch_env.get("BAR").map(String::as_str), Some("baz"));
         }
@@ -1166,11 +1178,11 @@ fn parse_reset_app_data_short_form_url_string() {
     let yaml = "appId: com.test.app\n---\n- resetAppData: 'myapp://dev-mutate?action=reset'\n";
     let flow = parse_flow_yaml(yaml).expect("parse short-form resetAppData");
     match &flow.steps[0] {
-        Step::ResetAppData {
+        Step::ResetAppData(smix_adapter_maestro::ResetAppDataArgs {
             url,
             wait_for,
             timeout_ms,
-        } => {
+        }) => {
             assert_eq!(url, "myapp://dev-mutate?action=reset");
             assert!(wait_for.is_none());
             assert_eq!(*timeout_ms, 5000);
@@ -1193,11 +1205,11 @@ fn parse_reset_app_data_map_form_with_log_line_pattern() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse map-form resetAppData");
     match &flow.steps[0] {
-        Step::ResetAppData {
+        Step::ResetAppData(smix_adapter_maestro::ResetAppDataArgs {
             url,
             wait_for,
             timeout_ms,
-        } => {
+        }) => {
             assert_eq!(url, "myapp://dev-mutate?action=reset");
             assert_eq!(*timeout_ms, 7000);
             match wait_for {
@@ -1223,10 +1235,12 @@ fn parse_reset_app_data_map_form_with_sleep_fallback() {
 "#;
     let flow = parse_flow_yaml(yaml).expect("parse resetAppData with sleep waitFor");
     match &flow.steps[0] {
-        Step::ResetAppData { wait_for, .. } => match wait_for {
-            Some(ResetAppDataWaitFor::Sleep(ms)) => assert_eq!(*ms, 500),
-            other => panic!("expected Sleep(500), got {other:?}"),
-        },
+        Step::ResetAppData(smix_adapter_maestro::ResetAppDataArgs { wait_for, .. }) => {
+            match wait_for {
+                Some(ResetAppDataWaitFor::Sleep(ms)) => assert_eq!(*ms, 500),
+                other => panic!("expected Sleep(500), got {other:?}"),
+            }
+        }
         other => panic!("expected ResetAppData, got {other:?}"),
     }
 }
@@ -1238,7 +1252,9 @@ fn parse_wait_for_animation_to_end_bare_default_400ms() {
     let yaml = "appId: com.test.app\n---\n- waitForAnimationToEnd\n";
     let flow = parse_flow_yaml(yaml).expect("parse bare waitForAnimationToEnd");
     match &flow.steps[0] {
-        Step::WaitForAnimationToEnd { ceiling_ms } => assert_eq!(*ceiling_ms, 400),
+        Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+            ceiling_ms,
+        }) => assert_eq!(*ceiling_ms, 400),
         other => panic!("expected WaitForAnimationToEnd, got: {other:?}"),
     }
 }
@@ -1248,7 +1264,9 @@ fn parse_wait_for_animation_to_end_numeric_override() {
     let yaml = "appId: com.test.app\n---\n- waitForAnimationToEnd: 750\n";
     let flow = parse_flow_yaml(yaml).expect("parse numeric waitForAnimationToEnd");
     match &flow.steps[0] {
-        Step::WaitForAnimationToEnd { ceiling_ms } => assert_eq!(*ceiling_ms, 750),
+        Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+            ceiling_ms,
+        }) => assert_eq!(*ceiling_ms, 750),
         other => panic!("expected WaitForAnimationToEnd, got: {other:?}"),
     }
 }
@@ -1267,11 +1285,11 @@ appId: com.test.app
 ";
     let flow = parse_flow_yaml(yaml).expect("visible:{ocrText} must parse");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector: Selector::OcrText { ocr_text, .. },
             timeout_ms: 10000,
             expect_visible: true,
-        } => assert_eq!(ocr_text, "1"),
+        }) => assert_eq!(ocr_text, "1"),
         other => panic!("expected ExtendedWaitUntil with OcrText selector, got: {other:?}"),
     }
 }
@@ -1289,7 +1307,7 @@ appId: com.test.app
 ";
     let flow = parse_flow_yaml(yaml).expect("visible:{role,name} must parse");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector:
                 Selector::Role {
                     role,
@@ -1298,7 +1316,7 @@ appId: com.test.app
                 },
             timeout_ms: 5000,
             expect_visible: true,
-        } => {
+        }) => {
             assert_eq!(*role, Role::Button);
             assert_eq!(t, "OK");
         }
@@ -1318,11 +1336,11 @@ appId: com.test.app
 ";
     let flow = parse_flow_yaml(yaml).expect("visible:{label} must parse");
     match &flow.steps[0] {
-        Step::ExtendedWaitUntil {
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector: Selector::Label { label, .. },
             expect_visible: true,
             ..
-        } => assert_eq!(label, "Settings"),
+        }) => assert_eq!(label, "Settings"),
         other => panic!("expected ExtendedWaitUntil with Label selector, got: {other:?}"),
     }
 }
@@ -1333,7 +1351,7 @@ fn parse_tap_on_role_name() {
     let yaml = "appId: com.test.app\n---\n- tapOn:\n    role: button\n    name: 'Submit'\n";
     let flow = parse_flow_yaml(yaml).expect("tapOn:{role,name} must parse");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector:
                 Selector::Role {
                     role,
@@ -1341,7 +1359,7 @@ fn parse_tap_on_role_name() {
                     ..
                 },
             ..
-        } => {
+        }) => {
             assert_eq!(*role, Role::Button);
             assert_eq!(t, "Submit");
         }
@@ -1356,12 +1374,12 @@ fn parse_tap_on_role_lowercase_alias() {
     let yaml = "appId: com.test.app\n---\n- tapOn:\n    role: textfield\n";
     let flow = parse_flow_yaml(yaml).expect("lowercase `textfield` must alias to TextField");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::Role {
                 role, name: None, ..
             },
             ..
-        } => assert_eq!(*role, Role::TextField),
+        }) => assert_eq!(*role, Role::TextField),
         other => panic!("expected TapOn with Role::TextField, got: {other:?}"),
     }
 }
@@ -1383,10 +1401,10 @@ fn parse_tap_on_label() {
     let yaml = "appId: com.test.app\n---\n- tapOn:\n    label: 'Home tab'\n";
     let flow = parse_flow_yaml(yaml).expect("tapOn:{label} must parse");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::Label { label, .. },
             ..
-        } => assert_eq!(label, "Home tab"),
+        }) => assert_eq!(label, "Home tab"),
         other => panic!("expected TapOn with Label selector, got: {other:?}"),
     }
 }
@@ -1425,14 +1443,14 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("bare-string default parse");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector:
                     Selector::Text {
                         text: Pattern::Text(t),
                         ..
                     },
                 ..
-            } => assert_eq!(t, "Log in"),
+            }) => assert_eq!(t, "Log in"),
             other => panic!("expected Text selector without env, got {other:?}"),
         }
     });
@@ -1450,10 +1468,10 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("bare-string parse with env");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { fallback },
                 ..
-            } => {
+            }) => {
                 assert_eq!(fallback.len(), 2, "expected 2-layer fallback");
                 match &fallback[0] {
                     Selector::Text {
@@ -1490,10 +1508,10 @@ appId: com.test.app
         let flow = parse_flow_yaml(yaml).expect("bare parse with env=true");
         assert!(matches!(
             &flow.steps[0],
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { .. },
                 ..
-            }
+            })
         ));
     });
 }
@@ -1512,10 +1530,10 @@ appId: com.test.app
         let flow = parse_flow_yaml(yaml).expect("parse");
         assert!(matches!(
             &flow.steps[0],
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Text { .. },
                 ..
-            }
+            })
         ));
     });
 }
@@ -1533,7 +1551,7 @@ fn parse_run_flow_conditional_when_not_visible() {
     );
     let flow = parse_flow_yaml(yaml).expect("parse when.notVisible + file");
     match &flow.steps[0] {
-        Step::RunFlowConditional {
+        Step::RunFlowConditional(smix_adapter_maestro::RunFlowConditionalArgs {
             file,
             when:
                 Some(smix_adapter_maestro::FlowCondition {
@@ -1543,7 +1561,7 @@ fn parse_run_flow_conditional_when_not_visible() {
                 }),
             as_name: None,
             ..
-        } => {
+        }) => {
             assert!(file.ends_with("enter-qa.yaml"));
             match sel {
                 Selector::Text {
@@ -1571,7 +1589,7 @@ fn parse_run_flow_inline_when_not_visible() {
     );
     let flow = parse_flow_yaml(yaml).expect("parse when.notVisible + inline");
     match &flow.steps[0] {
-        Step::RunFlowInline {
+        Step::RunFlowInline(smix_adapter_maestro::RunFlowInlineArgs {
             when:
                 Some(smix_adapter_maestro::FlowCondition {
                     visible: None,
@@ -1580,7 +1598,7 @@ fn parse_run_flow_inline_when_not_visible() {
                 }),
             steps,
             ..
-        } => {
+        }) => {
             assert_eq!(id, "qa-bubble");
             assert_eq!(steps.len(), 1);
         }
@@ -1602,10 +1620,10 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("regex-OR bare with env");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { fallback },
                 ..
-            } => {
+            }) => {
                 // Expected: [Text(regex A|B), OcrText(A), OcrText(B)]
                 assert_eq!(
                     fallback.len(),
@@ -1649,10 +1667,10 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("no-pipe bare with env");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { fallback },
                 ..
-            } => {
+            }) => {
                 assert_eq!(fallback.len(), 2);
                 match &fallback[0] {
                     Selector::Text {
@@ -1683,10 +1701,10 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("3-alt bare with env");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { fallback },
                 ..
-            } => {
+            }) => {
                 // [Text(regex A|B|C), OcrText(A), OcrText(B), OcrText(C)]
                 assert_eq!(fallback.len(), 4);
                 let ocrs: Vec<&str> = fallback[1..]
@@ -1716,10 +1734,10 @@ appId: com.test.app
 ";
         let flow = parse_flow_yaml(yaml).expect("empty-alt bare");
         match &flow.steps[0] {
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
                 selector: Selector::Fallback { fallback },
                 ..
-            } => {
+            }) => {
                 // [Text(regex |A|), OcrText(A)] — empties filtered
                 assert_eq!(fallback.len(), 2);
                 match &fallback[1] {
@@ -1739,7 +1757,9 @@ fn parse_wait_for_animation_to_end_map_timeout_form() {
     let yaml = "appId: com.test.app\n---\n- waitForAnimationToEnd:\n    timeout: 5000\n";
     let flow = parse_flow_yaml(yaml).expect("parse map-form waitForAnimationToEnd");
     match &flow.steps[0] {
-        Step::WaitForAnimationToEnd { ceiling_ms } => assert_eq!(*ceiling_ms, 5000),
+        Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+            ceiling_ms,
+        }) => assert_eq!(*ceiling_ms, 5000),
         other => panic!("expected WaitForAnimationToEnd, got: {other:?}"),
     }
 }
@@ -1764,11 +1784,11 @@ fn parse_tap_on_dispatch_xcui() {
     let yaml = "appId: com.t\n---\n- tapOn:\n    id: 'modal-dismiss-btn'\n    dispatch: xcui\n";
     let flow = parse_flow_yaml(yaml).expect("dispatch: xcui must parse");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::Id { id, .. },
             dispatch: Some(smix_adapter_maestro::TapDispatch::Xcui),
             ..
-        } => assert_eq!(id, "modal-dismiss-btn"),
+        }) => assert_eq!(id, "modal-dismiss-btn"),
         other => panic!("expected TapOn with dispatch xcui, got: {other:?}"),
     }
 }
@@ -1779,10 +1799,10 @@ fn parse_tap_on_dispatch_daemon_proxy() {
     let flow = parse_flow_yaml(yaml).expect("dispatch: daemonProxy must parse");
     assert!(matches!(
         &flow.steps[0],
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             dispatch: Some(smix_adapter_maestro::TapDispatch::DaemonProxy),
             ..
-        }
+        })
     ));
 }
 
@@ -1801,7 +1821,10 @@ fn parse_tap_on_dispatch_unknown_rejects() {
 fn parse_tap_on_no_dispatch_defaults_none() {
     let yaml = "appId: com.t\n---\n- tapOn:\n    id: 'x'\n";
     let flow = parse_flow_yaml(yaml).expect("parse");
-    assert!(matches!(&flow.steps[0], Step::TapOn { dispatch: None, .. }));
+    assert!(matches!(
+        &flow.steps[0],
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { dispatch: None, .. })
+    ));
 }
 
 // `anchorRelative:` alias for `anchored:` (docs promised
@@ -1819,10 +1842,10 @@ appId: com.t
 ";
     let flow = parse_flow_yaml(yaml).expect("anchorRelative alias must parse");
     match &flow.steps[0] {
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::AnchorRelative { dx, dy, .. },
             ..
-        } => {
+        }) => {
             assert!((dx - 0.45).abs() < 1e-9);
             assert!(dy.abs() < 1e-9);
         }
@@ -1843,10 +1866,10 @@ appId: com.t
 ";
     let flow = parse_flow_yaml(yaml).expect("clearUserDefaults must parse");
     match &flow.steps[0] {
-        Step::ClearUserDefaults {
+        Step::ClearUserDefaults(smix_adapter_maestro::ClearUserDefaultsArgs {
             keys,
             bundle_id: None,
-        } => {
+        }) => {
             assert_eq!(keys.len(), 2);
             assert_eq!(keys[0], "expo.devlauncher.pendingDeepLink");
         }
@@ -1865,9 +1888,10 @@ appId: com.t
 ";
     let flow = parse_flow_yaml(yaml).expect("parse with bundleId");
     match &flow.steps[0] {
-        Step::ClearUserDefaults {
-            bundle_id: Some(b), ..
-        } => assert_eq!(b, "com.other.app"),
+        Step::ClearUserDefaults(smix_adapter_maestro::ClearUserDefaultsArgs {
+            bundle_id: Some(b),
+            ..
+        }) => assert_eq!(b, "com.other.app"),
         other => panic!("expected bundle override, got: {other:?}"),
     }
 }
@@ -1901,7 +1925,7 @@ fn swipe_direction_form_desugars_to_finger_coords() {
         smix_adapter_maestro::parse_flow_yaml("appId: x\n---\n- swipe:\n    direction: UP\n")
             .expect("direction form parses");
     match &flow.steps[0] {
-        smix_adapter_maestro::Step::Swipe { from, to } => {
+        smix_adapter_maestro::Step::Swipe(smix_adapter_maestro::SwipeArgs { from, to }) => {
             assert_eq!(*from, (0.5, 0.7));
             assert_eq!(*to, (0.5, 0.3));
         }
@@ -1950,7 +1974,7 @@ fn parse_err(yaml_body: &str) -> (String, String) {
 
 fn inline_when(step: Step) -> FlowCondition {
     match step {
-        Step::RunFlowInline { when: Some(c), .. } => c,
+        Step::RunFlowInline(smix_adapter_maestro::RunFlowInlineArgs { when: Some(c), .. }) => c,
         other => panic!("expected RunFlowInline with a condition, got {other:?}"),
     }
 }
@@ -2063,12 +2087,12 @@ fn condition_run_flow_reads_env_label_and_optional() {
     match only_step(
         "- runFlow:\n    env:\n      A: '1'\n      B: ${x}\n      C: 3\n    label: dismiss promo\n    optional: true\n    commands:\n      - tapOn: x\n",
     ) {
-        Step::RunFlowInline {
+        Step::RunFlowInline(smix_adapter_maestro::RunFlowInlineArgs {
             when: None,
             env,
             opts,
             ..
-        } => {
+        }) => {
             assert_eq!(
                 env,
                 vec![
@@ -2088,9 +2112,11 @@ fn condition_run_flow_reads_env_label_and_optional() {
         other => panic!("{other:?}"),
     }
     match only_step("- runFlow:\n    file: sub.yaml\n    env:\n      A: b\n") {
-        Step::RunFlowConditional {
-            env, when: None, ..
-        } => {
+        Step::RunFlowConditional(smix_adapter_maestro::RunFlowConditionalArgs {
+            env,
+            when: None,
+            ..
+        }) => {
             assert_eq!(env, vec![("A".into(), "b".into())]);
         }
         other => panic!("{other:?}"),
@@ -2116,11 +2142,11 @@ fn condition_repeat_reads_label_optional_and_a_while_condition() {
     match only_step(
         "- repeat:\n    while:\n      platform: iOS\n      visible: x\n    label: drain\n    optional: true\n    commands:\n      - tapOn: y\n",
     ) {
-        Step::Repeat {
+        Step::Repeat(smix_adapter_maestro::RepeatArgs {
             while_: Some(c),
             opts,
             ..
-        } => {
+        }) => {
             assert_eq!(c.platform, Some(ConditionPlatform::Ios));
             assert_eq!(c.visible, Some(text_selector(Pattern::Text("x".into()))));
             assert_eq!(
@@ -2176,12 +2202,12 @@ use smix_host_coord_resolver::Reach;
 
 fn scroll_step(yaml_body: &str) -> (ScrollUntil, BlockOptions, String) {
     match only_step(yaml_body) {
-        Step::ScrollUntilVisible {
+        Step::ScrollUntilVisible(smix_adapter_maestro::ScrollUntilVisibleArgs {
             until,
             opts,
             direction,
             ..
-        } => (until, opts, direction),
+        }) => (until, opts, direction),
         other => panic!("expected ScrollUntilVisible, got {other:?}"),
     }
 }
@@ -2302,7 +2328,7 @@ fn repeat_takes_a_count_and_a_condition_together() {
     let yaml = "appId: com.t.r\n---\n- repeat:\n    times: 3\n    while:\n      visible: Spinner\n    commands:\n      - tapOn: X\n";
     let flow = parse_flow_yaml(yaml).expect("parse repeat with both");
     match &flow.steps[0] {
-        Step::Repeat { times, while_, .. } => {
+        Step::Repeat(smix_adapter_maestro::RepeatArgs { times, while_, .. }) => {
             assert_eq!(*times, Some(3));
             assert!(while_.is_some(), "the condition was dropped");
         }
@@ -2331,7 +2357,7 @@ fn run_script_takes_a_condition_and_its_own_keys() {
         "appId: com.t.r\n---\n- runScript:\n    file: x.js\n    when:\n      platform: Android\n";
     let flow = parse_flow_yaml(yaml).expect("parse runScript with when");
     match &flow.steps[0] {
-        Step::RunScript { when, .. } => {
+        Step::RunScript(smix_adapter_maestro::RunScriptArgs { when, .. }) => {
             let c = when.as_ref().expect("the condition was dropped");
             assert!(c.platform.is_some(), "platform did not survive parsing");
         }
@@ -2346,12 +2372,12 @@ fn run_script_as_a_bare_string_still_means_the_same_thing() {
     let bare = parse_flow_yaml("appId: com.t.r\n---\n- runScript: x.js\n").expect("string form");
     match (&map.steps[0], &bare.steps[0]) {
         (
-            Step::RunScript {
+            Step::RunScript(smix_adapter_maestro::RunScriptArgs {
                 source: a,
                 when: None,
                 ..
-            },
-            Step::RunScript { source: b, .. },
+            }),
+            Step::RunScript(smix_adapter_maestro::RunScriptArgs { source: b, .. }),
         ) => {
             assert_eq!(a, b);
         }
@@ -2382,10 +2408,10 @@ fn chain_of(yaml_chain: &str) -> Result<Vec<Selector>, ParseError> {
     let yaml = format!("appId: com.test.app\n---\n- tapOn:\n    fallback:\n{yaml_chain}");
     let flow = parse_flow_yaml(&yaml)?;
     match flow.steps.into_iter().next() {
-        Some(Step::TapOn {
+        Some(Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: Selector::Fallback { fallback },
             ..
-        }) => Ok(fallback),
+        })) => Ok(fallback),
         other => panic!("expected a tapOn with a fallback chain, got: {other:?}"),
     }
 }
@@ -2484,7 +2510,7 @@ fn remember_bounds_takes_a_selector_and_a_name() {
     let yaml = "appId: com.t.r\n---\n- rememberBounds:\n    id: btn-stop\n    as: stop\n";
     let flow = parse_flow_yaml(yaml).expect("parse rememberBounds");
     match flow.steps.as_slice() {
-        [Step::RememberBounds { selector, name }] => {
+        [Step::RememberBounds(smix_adapter_maestro::RememberBoundsArgs { selector, name })] => {
             assert_eq!(selector, &id_selector("btn-stop"));
             assert_eq!(name, "stop");
         }
@@ -2499,7 +2525,7 @@ fn remember_bounds_selects_through_the_main_parser() {
     let yaml = "appId: com.t.r\n---\n- rememberBounds:\n    label: Stop\n    below:\n      id: header\n    as: stop\n";
     let flow = parse_flow_yaml(yaml).expect("parse rememberBounds with label + below");
     match flow.steps.as_slice() {
-        [Step::RememberBounds { selector, .. }] => {
+        [Step::RememberBounds(smix_adapter_maestro::RememberBoundsArgs { selector, .. })] => {
             assert!(
                 matches!(selector, Selector::Label { modifiers, .. } if modifiers.below.is_some()),
                 "the selector lost its label or its modifier: {selector:?}"
@@ -2535,11 +2561,11 @@ fn assert_bounds_unchanged_reads_within_in_device_independent_pixels() {
     let flow = parse_flow_yaml(yaml).expect("parse assertBoundsUnchanged");
     match flow.steps.as_slice() {
         [
-            Step::AssertBoundsUnchanged {
+            Step::AssertBoundsUnchanged(smix_adapter_maestro::AssertBoundsUnchangedArgs {
                 selector,
                 was,
                 within_dp,
-            },
+            }),
         ] => {
             assert_eq!(selector, &id_selector("btn-stop"));
             assert_eq!(was, "stop");
@@ -2554,7 +2580,7 @@ fn assert_bounds_unchanged_defaults_to_exact() {
     let yaml = "appId: com.t.r\n---\n- assertBoundsUnchanged:\n    id: btn-stop\n    was: stop\n";
     let flow = parse_flow_yaml(yaml).expect("parse assertBoundsUnchanged without within");
     assert!(
-        matches!(flow.steps.as_slice(), [Step::AssertBoundsUnchanged { within_dp, .. }] if *within_dp == 0.0),
+        matches!(flow.steps.as_slice(), [Step::AssertBoundsUnchanged(smix_adapter_maestro::AssertBoundsUnchangedArgs { within_dp, .. })] if *within_dp == 0.0),
         "an absent `within` is not exact: {:?}",
         flow.steps
     );
@@ -2612,7 +2638,9 @@ fn assert_screenshot_takes_crop_on_as_a_selector() {
     ] {
         let yaml = format!("- assertScreenshot:\n    path: a.png\n    cropOn:\n      {key}\n");
         match only_step(&yaml) {
-            Step::AssertScreenshot { crop_on, .. } => assert_eq!(crop_on, Some(want), "{key}"),
+            Step::AssertScreenshot(smix_adapter_maestro::AssertScreenshotArgs {
+                crop_on, ..
+            }) => assert_eq!(crop_on, Some(want), "{key}"),
             other => panic!("{key}: {other:?}"),
         }
     }
@@ -2632,7 +2660,10 @@ fn assert_screenshot_takes_threshold_percentage_as_written() {
         let yaml =
             format!("- assertScreenshot:\n    path: a.png\n    thresholdPercentage: {written}\n");
         match only_step(&yaml) {
-            Step::AssertScreenshot { threshold, .. } => assert_eq!(
+            Step::AssertScreenshot(smix_adapter_maestro::AssertScreenshotArgs {
+                threshold,
+                ..
+            }) => assert_eq!(
                 threshold,
                 ScreenshotThreshold::Percentage(want.into()),
                 "{written}"
@@ -2662,9 +2693,11 @@ fn assert_screenshot_refuses_both_thresholds_at_once() {
 #[test]
 fn assert_screenshot_without_a_threshold_compares_by_hash_as_before() {
     match only_step("- assertScreenshot: a.png\n") {
-        Step::AssertScreenshot {
-            threshold, crop_on, ..
-        } => {
+        Step::AssertScreenshot(smix_adapter_maestro::AssertScreenshotArgs {
+            threshold,
+            crop_on,
+            ..
+        }) => {
             assert_eq!(threshold, ScreenshotThreshold::Hash(None));
             assert_eq!(crop_on, None);
         }
@@ -2678,7 +2711,9 @@ fn assert_screenshot_without_a_threshold_compares_by_hash_as_before() {
 #[test]
 fn take_screenshot_takes_crop_on_and_refuses_what_it_does_not_read() {
     match only_step("- takeScreenshot:\n    path: panel\n    cropOn:\n      id: panel\n") {
-        Step::TakeScreenshot { crop_on, path, .. } => {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
+            crop_on, path, ..
+        }) => {
             assert_eq!(crop_on, Some(id_selector("panel")));
             assert_eq!(path.as_deref(), Some("panel"));
         }
@@ -2698,16 +2733,18 @@ fn take_screenshot_takes_crop_on_and_refuses_what_it_does_not_read() {
 #[test]
 fn take_screenshot_takes_window_and_refuses_it_with_crop_on() {
     match only_step("- takeScreenshot:\n    path: w\n    window: true\n") {
-        Step::TakeScreenshot {
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs {
             window, crop_on, ..
-        } => {
+        }) => {
             assert!(window);
             assert_eq!(crop_on, None);
         }
         other => panic!("{other:?}"),
     }
     match only_step("- takeScreenshot: w\n") {
-        Step::TakeScreenshot { window, .. } => assert!(!window),
+        Step::TakeScreenshot(smix_adapter_maestro::TakeScreenshotArgs { window, .. }) => {
+            assert!(!window)
+        }
         other => panic!("{other:?}"),
     }
     let (field, reason) = parse_err("- takeScreenshot:\n    window: true\n    cropOn: { id: a }\n");
@@ -2735,13 +2772,13 @@ fn press_key_with_a_plus_is_a_combination() {
 #[test]
 fn input_text_takes_a_secret_by_name() {
     match only_step("- inputText: { secret: E2E_PASSWORD }\n") {
-        Step::InputSecret { selector, env, set } => {
+        Step::InputSecret(smix_adapter_maestro::InputSecretArgs { selector, env, set }) => {
             assert_eq!((selector, env.as_str(), set), (None, "E2E_PASSWORD", false));
         }
         other => panic!("{other:?}"),
     }
     match only_step("- inputText: { id: pw, secret: E2E_PASSWORD, method: setText }\n") {
-        Step::InputSecret { selector, set, .. } => {
+        Step::InputSecret(smix_adapter_maestro::InputSecretArgs { selector, set, .. }) => {
             assert_eq!(selector, Some(id_selector("pw")));
             assert!(set);
         }
@@ -2758,24 +2795,24 @@ fn input_text_takes_a_secret_by_name() {
 #[test]
 fn tap_and_key_take_an_effect_to_wait_for() {
     match only_step("- tapOn: { id: menu, until: { visible: { id: close } }, retries: 2 }\n") {
-        Step::UntilEffect {
+        Step::UntilEffect(smix_adapter_maestro::UntilEffectArgs {
             action,
             until_visible,
             retries,
             within_ms,
             ..
-        } => {
-            assert!(matches!(*action, Step::TapOn { .. }));
+        }) => {
+            assert!(matches!(*action, Step::TapOn(..)));
             assert_eq!((until_visible, retries, within_ms), (true, 2, 2000));
         }
         other => panic!("{other:?}"),
     }
     match only_step("- pressKey: { key: enter, until: { notVisible: { id: input-email } } }\n") {
-        Step::UntilEffect {
+        Step::UntilEffect(smix_adapter_maestro::UntilEffectArgs {
             action,
             until_visible,
             ..
-        } => {
+        }) => {
             assert!(matches!(*action, Step::PressKey(_)));
             assert!(!until_visible);
         }
@@ -2800,16 +2837,16 @@ fn never_visible_takes_a_selector_and_the_steps_it_watches_over() {
         "- neverVisible:\n    id: loading-overlay\n    during:\n      - tapOn:\n          id: row-alert-1\n      - extendedWaitUntil:\n          visible:\n            id: player-surface\n          timeout: 5000\n",
     );
     match step {
-        Step::NeverVisible {
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs {
             selector,
             during,
             opts,
-        } => {
+        }) => {
             assert_eq!(selector, id_selector("loading-overlay"));
             assert_eq!(during.len(), 2, "the two inner steps: {during:?}");
-            assert!(matches!(during[0], Step::TapOn { .. }), "{:?}", during[0]);
+            assert!(matches!(during[0], Step::TapOn(..)), "{:?}", during[0]);
             assert!(
-                matches!(during[1], Step::ExtendedWaitUntil { .. }),
+                matches!(during[1], Step::ExtendedWaitUntil(..)),
                 "{:?}",
                 during[1]
             );
@@ -2825,7 +2862,7 @@ fn never_visible_selects_through_the_main_parser() {
         "- neverVisible:\n    label: Loading\n    below:\n      id: header\n    during:\n      - tapOn: Go\n",
     );
     match step {
-        Step::NeverVisible { selector, .. } => assert!(
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs { selector, .. }) => assert!(
             matches!(selector, Selector::Label { ref modifiers, .. } if modifiers.below.is_some()),
             "the selector lost its label or its modifier: {selector:?}"
         ),
@@ -2839,7 +2876,9 @@ fn never_visible_reads_optional_as_a_block_does() {
         "- neverVisible:\n    id: spinner\n    optional: true\n    during:\n      - tapOn: Go\n",
     );
     match step {
-        Step::NeverVisible { opts, .. } => assert!(opts.optional),
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs { opts, .. }) => {
+            assert!(opts.optional)
+        }
         other => panic!("expected NeverVisible, got {other:?}"),
     }
 }
@@ -2850,7 +2889,7 @@ fn never_visible_reads_label_as_the_selector_not_as_a_block_name() {
     // a selector; a block's name would be a second meaning for one key.
     let step = only_step("- neverVisible:\n    label: Loading\n    during:\n      - tapOn: Go\n");
     match step {
-        Step::NeverVisible { selector, opts, .. } => {
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs { selector, opts, .. }) => {
             assert!(matches!(selector, Selector::Label { .. }), "{selector:?}");
             assert_eq!(opts.label, None);
         }

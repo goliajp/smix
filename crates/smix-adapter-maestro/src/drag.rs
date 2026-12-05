@@ -85,13 +85,13 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
         field: "drag".into(),
         reason: why,
     })?;
-    Ok(Step::Drag {
+    Ok(Step::Drag(crate::DragArgs {
         from,
         to,
         hold_ms: timing.hold_ms,
         duration_ms: timing.duration_ms,
         release_ms: timing.release_ms,
-    })
+    }))
 }
 
 /// The centre of the element `sel` names, looked for until `budget` runs
@@ -160,13 +160,13 @@ mod tests {
 
     #[test]
     fn an_element_to_a_point_with_the_default_timing() {
-        let Step::Drag {
+        let Step::Drag(crate::DragArgs {
             from,
             to,
             hold_ms,
             duration_ms,
             release_ms,
-        } = step("from: { id: widget }\nto: \"50%,8%\"").unwrap()
+        }) = step("from: { id: widget }\nto: \"50%,8%\"").unwrap()
         else {
             panic!("not a drag")
         };
@@ -177,13 +177,13 @@ mod tests {
 
     #[test]
     fn a_point_may_be_written_as_a_point_key_and_timings_are_read() {
-        let Step::Drag {
+        let Step::Drag(crate::DragArgs {
             from,
             hold_ms,
             duration_ms,
             release_ms,
             ..
-        } = step(
+        }) = step(
             "from: { point: \"20%,30%\" }\nto: \"80%,90%\"\nhold: 1500\nduration: 400\nrelease: 0",
         )
         .unwrap()

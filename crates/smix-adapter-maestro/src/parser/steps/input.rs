@@ -62,10 +62,10 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
                 } else {
                     Some(visible_to_selector(&Value::Mapping(target))?)
                 };
-                return Ok(Step::SetText {
+                return Ok(Step::SetText(crate::SetTextArgs {
                     selector,
                     text: text.to_string(),
-                });
+                }));
             }
             if target.is_empty() {
                 return Err(ParseError::InvalidValue {
@@ -78,10 +78,10 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
                         .into(),
                 });
             }
-            Ok(Step::InputTextInto {
+            Ok(Step::InputTextInto(crate::InputTextIntoArgs {
                 selector: visible_to_selector(&Value::Mapping(target))?,
                 text: text.to_string(),
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "inputText".into(),
@@ -125,7 +125,11 @@ pub(crate) fn parse_input_secret(map: &serde_norway::Mapping) -> Result<Step, Pa
     } else {
         Some(visible_to_selector(&Value::Mapping(target))?)
     };
-    Ok(Step::InputSecret { selector, env, set })
+    Ok(Step::InputSecret(crate::InputSecretArgs {
+        selector,
+        env,
+        set,
+    }))
 }
 
 /// Whether `inputText`'s `method:` asks for the text to be set rather
@@ -220,10 +224,10 @@ pub(crate) fn parse_set_clipboard(v: &Value) -> Result<Step, ParseError> {
 // templates, which the runtime's expand_template handles.
 pub(crate) fn parse_paste_text(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::Null => Ok(Step::PasteText { text: None }),
-        Value::String(s) => Ok(Step::PasteText {
+        Value::Null => Ok(Step::PasteText(crate::PasteTextArgs { text: None })),
+        Value::String(s) => Ok(Step::PasteText(crate::PasteTextArgs {
             text: Some(s.clone()),
-        }),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "pasteText".into(),
             reason: format!("expected null or string, got {other:?}"),
@@ -247,5 +251,5 @@ pub(crate) fn parse_copy_text_from(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::CopyTextFrom { selector })
+    Ok(Step::CopyTextFrom(crate::CopyTextFromArgs { selector }))
 }

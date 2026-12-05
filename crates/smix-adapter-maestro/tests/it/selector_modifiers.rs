@@ -21,8 +21,8 @@ fn selector_of(body: &str) -> Selector {
     let yaml = format!("appId: com.example.app\n---\n{body}");
     let flow = parse_flow_yaml(&yaml).expect("parses");
     match flow.steps.into_iter().next().expect("one step") {
-        Step::TapOn { selector, .. } => selector,
-        Step::AssertVisible { selector } => selector,
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. }) => selector,
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector }) => selector,
         other => panic!("unexpected step {other:?}"),
     }
 }

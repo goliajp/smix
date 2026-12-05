@@ -23,7 +23,10 @@ use smix_selector::Selector;
 fn selector_of(yaml: &str) -> Selector {
     let flow = parse_flow_yaml(yaml).expect("the flow parses");
     match flow.steps.first().expect("one step") {
-        Step::TapOn { selector, .. } | Step::AssertVisible { selector, .. } => selector.clone(),
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. })
+        | Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector, .. }) => {
+            selector.clone()
+        }
         other => panic!("unexpected step: {other:?}"),
     }
 }

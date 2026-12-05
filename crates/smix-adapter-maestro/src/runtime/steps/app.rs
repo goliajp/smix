@@ -9,7 +9,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::KillApp { app_id } => {
+            Step::KillApp(crate::KillAppArgs { app_id }) => {
                 let Some(bundle) = app_id.clone().or_else(|| self.last_bundle.clone()) else {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
@@ -23,7 +23,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.terminate(&bundle).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::LaunchApp {
+            Step::LaunchApp(crate::LaunchAppArgs {
                 app_id,
                 clear_state,
                 clear_keychain,
@@ -31,7 +31,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 arguments,
                 stop_app,
                 wait_for_interactive_ms,
-            } => {
+            }) => {
                 // Update last_locale from the `-AppleLanguages "(xx)"`
                 // pair in arguments, for Selector::LocalizedText desugar.
                 // Applies on both stopApp=true (kill+launch) and stopApp=false
@@ -193,10 +193,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::ClearAppData {
+            Step::ClearAppData(crate::ClearAppDataArgs {
                 launch_args,
                 launch_env,
-            } => {
+            }) => {
                 // Session-scoped in-place data clear.
                 // Orchestrates: runner cooperative
                 // terminate + host sandbox wipe + runner cooperative
@@ -214,7 +214,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::ClearUserDefaults { keys, bundle_id } => {
+            Step::ClearUserDefaults(crate::ClearUserDefaultsArgs { keys, bundle_id }) => {
                 // Host-side per-key NSUserDefaults deletion — the
                 // motivating case is neutralizing expo-dev-launcher's
                 // deep-link replay. Bundle resolution: explicit
@@ -235,11 +235,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.clear_user_defaults(&bundle, keys).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::ResetAppData {
+            Step::ResetAppData(crate::ResetAppDataArgs {
                 url,
                 wait_for,
                 timeout_ms,
-            } => {
+            }) => {
                 // a URL-scheme JS wipe from the host, then the optional
                 // `wait_for` signal: unlike ClearAppData the container
                 // (dev-launcher cache, preserved keys) survives. Here,
@@ -302,7 +302,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::ClearState { app_id } => {
+            Step::ClearState(crate::ClearStateArgs { app_id }) => {
                 let Some(bundle) = app_id.clone().or_else(|| self.last_bundle.clone()) else {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
@@ -340,10 +340,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     Ok(RunStepReport::Skipped { reason })
                 }
             },
-            Step::SetPermissions {
+            Step::SetPermissions(crate::SetPermissionsArgs {
                 app_id,
                 permissions,
-            } => {
+            }) => {
                 let bundle = match app_id.as_deref() {
                     Some(b) => b.to_string(),
                     None => self.last_bundle.clone().ok_or_else(|| {

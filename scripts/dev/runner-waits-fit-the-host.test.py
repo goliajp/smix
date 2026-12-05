@@ -18,7 +18,8 @@ GATE = os.path.join(ROOT, "scripts", "dev", "runner-waits-fit-the-host.py")
 TABLE = "crates/smix-runner-client/src/route_limits.rs"
 IOS_DIR = "swift-bridge/Sources/SmixRunnerCore"
 ANDROID_DIR = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
-ANDROID = ANDROID_DIR + "/RunnerTest.kt"
+ANDROID = ANDROID_DIR + "/SmixHttpServer.kt"
+KEYBOARD = ANDROID_DIR + "/KeyboardRoutes.kt"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 HOST_DIR = "crates/smix-runner-client/src"
@@ -65,13 +66,13 @@ RED = [
      "the iOS server lets a handler run 15 s"),
     ("a reading that finds no routes",
      ANDROID, 'uri == "', 'path == "',
-     "android: no registered route read — this is reading air"),
+     "unrecognized Android dispatch branch"),
     ("a table whose rows cannot be read",
      TABLE, '    r("/', '    row("/',
      "is registered and missing from"),
     ("a handler whose function is gone",
-     ANDROID, "private fun serveHideKeyboard(): Response {", "private fun serveHideKeyboardGone(): Response {",
-     "handler serveHideKeyboard not found"),
+     KEYBOARD, "fun SmixHttpServer.serveHideKeyboard(): Response {", "fun SmixHttpServer.serveHideKeyboardGone(): Response {",
+     "expected one serveHideKeyboard, found 0"),
     ("an Android poll the table allows no look past",
      TABLE, 'r("/hide-keyboard", REQ, ms(2_500), true).looks(1)', 'r("/hide-keyboard", REQ, ms(6_500), true)',
      "/hide-keyboard: the android handler reaches 1 poll(s) and"),
@@ -85,7 +86,7 @@ RED = [
      LIMITS, '        "/foreground" to 7_500L,\n', "",
      "android: /foreground keeps a clock and"),
     ("a reading that finds no polls",
-     ANDROID, "Poll.until", "Poll.wait",
+     KEYBOARD, "Poll.until", "Poll.wait",
      "/hide-keyboard: the android handler reaches 0 poll(s) and"),
 ]
 
@@ -93,8 +94,8 @@ WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
            '                uri == "/windows" && session.method == Method.GET -> serveWindows()\n')
 # (name, the registration's new home or None, the exit wanted, what it must say)
 MOVES = [
-    ("a route and its statement moved to another file in the directory",
-     ANDROID_DIR + "/Moved.kt", 0, None),
+    ("a route and its statement left in a disconnected file",
+     ANDROID_DIR + "/Moved.kt", 1, "/windows is listed for android"),
     ("a route and its statement deleted", None, 1, "/windows is listed for android"),
 ]
 

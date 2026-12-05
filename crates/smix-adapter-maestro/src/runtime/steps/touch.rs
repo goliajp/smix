@@ -87,11 +87,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::TapOn {
+            Step::TapOn(crate::TapOnArgs {
                 selector,
                 optional,
                 dispatch,
-            } => {
+            }) => {
                 // Explicit dispatch override. Which taps need which
                 // mechanism is runtime knowledge (SwiftUI modal
                 // binding vs RN Pressable) that belongs to the test
@@ -179,12 +179,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     }
                 }
             }
-            Step::TapAtPoint { nx, ny } => {
+            Step::TapAtPoint(crate::TapAtPointArgs { nx, ny }) => {
                 let at = self.app.tap_at_coord(*nx, *ny).await?;
                 warnings.extend(at.caveat().map(|c| format!("tapOn point: {c}")));
                 Ok(RunStepReport::Ok)
             }
-            Step::DoubleTapOn { selector } => {
+            Step::DoubleTapOn(crate::DoubleTapOnArgs { selector }) => {
                 let desugared = self.desugar_localized_text(selector);
                 if let Some((nx, ny)) = self.point_for_unreadable(&desugared, IMPLICIT_WAIT).await?
                 {
@@ -194,12 +194,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::RepeatTap {
+            Step::RepeatTap(crate::RepeatTapArgs {
                 selector,
                 times,
                 interval_ms,
                 hold_ms,
-            } => {
+            }) => {
                 self.app
                     .tap_burst(
                         &self.desugar_localized_text(selector),
@@ -210,11 +210,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::LongPressOn {
+            Step::LongPressOn(crate::LongPressOnArgs {
                 selector,
                 duration_ms,
                 capture_during,
-            } => {
+            }) => {
                 let duration = Duration::from_millis(*duration_ms);
                 if !*capture_during {
                     let desugared = self.desugar_localized_text(selector);
@@ -245,12 +245,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         step: &Step,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::ScrollUntilVisible {
+            Step::ScrollUntilVisible(crate::ScrollUntilVisibleArgs {
                 selector,
                 direction,
                 until,
                 opts,
-            } => {
+            }) => {
                 let dir = parse_swipe_direction(direction)?;
                 // One loop for every selector, `ocrText` included: it
                 // looks at the tree and then at each `ocrText` the
@@ -266,11 +266,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .map_err(RunError::Sdk);
                 block_outcome("scrollUntilVisible", opts, result)
             }
-            Step::Swipe { from, to } => {
+            Step::Swipe(crate::SwipeArgs { from, to }) => {
                 self.app.swipe_at_coord(*from, *to).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::SwipeOver { selector, from, to } => {
+            Step::SwipeOver(crate::SwipeOverArgs { selector, from, to }) => {
                 let desugared = self.desugar_localized_text(selector);
                 let tree = self.app.tree().await?;
                 // Both ends come from one reading of the tree. Resolving
@@ -309,13 +309,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.swipe_at_coord(a, b).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::Pinch {
+            Step::Pinch(crate::PinchArgs {
                 at,
                 spans,
                 duration_ms,
                 pan,
                 run_up,
-            } => {
+            }) => {
                 let at = match at {
                     crate::PinchAt::Over(selector) => {
                         crate::PinchAt::Over(self.desugar_localized_text(selector).as_ref().clone())
@@ -325,13 +325,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 crate::pinch::run(self.app, &at, *spans, *duration_ms, *pan, *run_up).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::Drag {
+            Step::Drag(crate::DragArgs {
                 from,
                 to,
                 hold_ms,
                 duration_ms,
                 release_ms,
-            } => {
+            }) => {
                 let a = self.drag_end(from, "from").await?;
                 let b = self.drag_end(to, "to").await?;
                 let drag = smix_input::Drag::new(a, b)
@@ -341,7 +341,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.drag(&drag).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::HoverOn { selector } => {
+            Step::HoverOn(crate::HoverOnArgs { selector }) => {
                 let selector = self.desugar_localized_text(selector);
                 crate::hover::run_on(self.app, &selector).await?;
                 Ok(RunStepReport::Ok)
@@ -350,22 +350,22 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 self.app.mouse(&smix_input::Mouse::Away).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::RightClickOn { selector } => {
+            Step::RightClickOn(crate::RightClickOnArgs { selector }) => {
                 let selector = self.desugar_localized_text(selector);
                 crate::mouse::run_right_click(self.app, &selector).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::MouseWheel {
+            Step::MouseWheel(crate::MouseWheelArgs {
                 selector,
                 up,
                 notches,
                 ctrl,
-            } => {
+            }) => {
                 let selector = self.desugar_localized_text(selector);
                 crate::mouse::run_wheel(self.app, &selector, *up, *notches, *ctrl).await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::MouseDrag { from, to } => {
+            Step::MouseDrag(crate::MouseDragArgs { from, to }) => {
                 let from = self.desugar_localized_text(from).into_owned();
                 let to = match to {
                     crate::MouseDragTo::Element(sel) => {

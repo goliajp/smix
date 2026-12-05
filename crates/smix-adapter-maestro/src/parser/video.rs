@@ -27,11 +27,11 @@ pub(super) fn parse_assert_video(v: &Value, playing: bool) -> Result<Step, Parse
             reason: format!("expected milliseconds, or a number with ms or s (`10s`), got {w:?}"),
         })?,
     };
-    Ok(Step::AssertVideo {
+    Ok(Step::AssertVideo(crate::AssertVideoArgs {
         selector,
         playing,
         within_ms,
-    })
+    }))
 }
 
 /// `1500`, `"1500ms"`, `"1.5s"` → 1500; nothing for zero or anything else.
@@ -61,7 +61,7 @@ mod tests {
 
     fn within(step: Step) -> u64 {
         match step {
-            Step::AssertVideo { within_ms, .. } => within_ms,
+            Step::AssertVideo(crate::AssertVideoArgs { within_ms, .. }) => within_ms,
             other => panic!("not a video step: {other:?}"),
         }
     }

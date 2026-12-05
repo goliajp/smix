@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 
+from _android_routes import android_routes
 from _runner_sources import registered_routes
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -112,9 +113,6 @@ EXCLUDED_PREFIXES = [
 SOURCE_EXTS = (".rs", ".ts", ".tsx", ".kt", ".swift")
 SKIP_PREFIXES = ("target/", "build/", ".build/", "node_modules/")
 
-# `uri == "/tap-by-id" && session.method == Method.POST`
-KOTLIN_ROUTE = re.compile(r'uri == "(/[a-z0-9][a-z0-9/_-]*)"')
-
 # A route-shaped literal in either quote style.
 ROUTE_LITERAL = re.compile(r"""['"](/[a-z0-9][a-zA-Z0-9/_-]*)['"]""")
 
@@ -149,9 +147,8 @@ def served_routes():
     if problems:
         raise ValueError("\n".join(problems))
     routes = {route.split(" ", 1)[1] for route in registered}
-    for rel in tracked_files():
-        if rel.startswith("android-runner/app/src") and rel.endswith(".kt"):
-            routes |= set(KOTLIN_ROUTE.findall(read(rel)))
+    android = os.path.join(ROOT, "android-runner/app/src/androidTest/kotlin/dev/smix/runner")
+    routes.update(path for path, _, _, _ in android_routes(android))
     return routes
 
 

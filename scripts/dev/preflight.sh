@@ -185,6 +185,7 @@ SOURCE_GATES=(
   hygiene-scan hygiene-scan.test
   inline-python-compiles
   route-conformance
+  route-conformance.test
   _step_arms.test every-verb-reads-a-locale-map every-verb-reads-a-locale-map.test
   _rust_production.test every-cell-is-declared every-cell-is-declared.test
   fact-scan fact-scan.test

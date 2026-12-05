@@ -16,7 +16,7 @@ pub(crate) fn parse_assert_visible(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::AssertVisible { selector })
+    Ok(Step::AssertVisible(crate::AssertVisibleArgs { selector }))
 }
 
 // Three yaml forms, one meaning: wait for the screen to stop moving,
@@ -29,13 +29,17 @@ pub(crate) fn parse_assert_visible(v: &Value) -> Result<Step, ParseError> {
 // meant the verb charged for an animation whether or not one ran.
 pub(crate) fn parse_wait_for_animation_to_end(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::Null => Ok(Step::WaitForAnimationToEnd { ceiling_ms: 400 }),
+        Value::Null => Ok(Step::WaitForAnimationToEnd(
+            crate::WaitForAnimationToEndArgs { ceiling_ms: 400 },
+        )),
         Value::Number(_) => {
             let ms = v.as_u64().ok_or_else(|| ParseError::InvalidValue {
                 field: "waitForAnimationToEnd".into(),
                 reason: format!("expected u64 milliseconds, got {v:?}"),
             })?;
-            Ok(Step::WaitForAnimationToEnd { ceiling_ms: ms })
+            Ok(Step::WaitForAnimationToEnd(
+                crate::WaitForAnimationToEndArgs { ceiling_ms: ms },
+            ))
         }
         Value::Mapping(map) => {
             let ms = map
@@ -45,7 +49,9 @@ pub(crate) fn parse_wait_for_animation_to_end(v: &Value) -> Result<Step, ParseEr
                     field: "waitForAnimationToEnd".into(),
                     reason: "map form expects a `timeout` key with integer ms".into(),
                 })?;
-            Ok(Step::WaitForAnimationToEnd { ceiling_ms: ms })
+            Ok(Step::WaitForAnimationToEnd(
+                crate::WaitForAnimationToEndArgs { ceiling_ms: ms },
+            ))
         }
         other => Err(ParseError::InvalidValue {
             field: "waitForAnimationToEnd".into(),
@@ -73,14 +79,18 @@ pub(crate) fn parse_assert_not_visible(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::AssertNotVisible { selector })
+    Ok(Step::AssertNotVisible(crate::AssertNotVisibleArgs {
+        selector,
+    }))
 }
 
 pub(crate) fn parse_assert_condition(v: &Value) -> Result<Step, ParseError> {
     match v.as_str() {
-        Some(condition) if !condition.trim().is_empty() => Ok(Step::AssertCondition {
-            condition: condition.to_string(),
-        }),
+        Some(condition) if !condition.trim().is_empty() => {
+            Ok(Step::AssertCondition(crate::AssertConditionArgs {
+                condition: condition.to_string(),
+            }))
+        }
         _ => Err(ParseError::InvalidValue {
             field: "assertCondition".into(),
             reason: "expected a plain-language condition, e.g. \"a red error toast is visible\""
@@ -128,17 +138,20 @@ pub(crate) fn parse_extract_with_ai(v: &Value) -> Result<Step, ParseError> {
             reason: "expected at least one field name".into(),
         });
     }
-    Ok(Step::ExtractWithAI { into, fields })
+    Ok(Step::ExtractWithAI(crate::ExtractWithAIArgs {
+        into,
+        fields,
+    }))
 }
 
 // AssertTrue accepts a string literal (raw expression source).
 // runtime walks expand_template + expr engine + truthy check.
 pub(crate) fn parse_assert_true(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::AssertTrue { expr: s.clone() }),
-        Value::Bool(b) => Ok(Step::AssertTrue {
+        Value::String(s) => Ok(Step::AssertTrue(crate::AssertTrueArgs { expr: s.clone() })),
+        Value::Bool(b) => Ok(Step::AssertTrue(crate::AssertTrueArgs {
             expr: b.to_string(),
-        }),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "assertTrue".into(),
             reason: format!("expected string or bool, got {other:?}"),
@@ -150,7 +163,10 @@ pub(crate) fn parse_assert_true(v: &Value) -> Result<Step, ParseError> {
 pub(crate) fn parse_remember_bounds(v: &Value) -> Result<Step, ParseError> {
     let (selector, map) = split_bounds_mapping(v, "rememberBounds", &["as"])?;
     let name = required_name(map, "rememberBounds", "as")?;
-    Ok(Step::RememberBounds { selector, name })
+    Ok(Step::RememberBounds(crate::RememberBoundsArgs {
+        selector,
+        name,
+    }))
 }
 
 // `assertBoundsUnchanged: { <selector>, was: name, within?: dp }`.
@@ -173,11 +189,13 @@ pub(crate) fn parse_assert_bounds_unchanged(v: &Value) -> Result<Step, ParseErro
             }
         },
     };
-    Ok(Step::AssertBoundsUnchanged {
-        selector,
-        was,
-        within_dp,
-    })
+    Ok(Step::AssertBoundsUnchanged(
+        crate::AssertBoundsUnchangedArgs {
+            selector,
+            was,
+            within_dp,
+        },
+    ))
 }
 
 // `neverVisible: { <selector>, during: [<steps>], optional? }`. smix's
@@ -207,11 +225,11 @@ pub(crate) fn parse_never_visible(v: &Value) -> Result<Step, ParseError> {
         own.insert(Value::String("optional".into()), o.clone());
     }
     let opts = parse_block_options(&own, "neverVisible")?;
-    Ok(Step::NeverVisible {
+    Ok(Step::NeverVisible(crate::NeverVisibleArgs {
         selector,
         during,
         opts,
-    })
+    }))
 }
 
 /// `expect:` verb dispatcher. Recognizes:
@@ -246,23 +264,23 @@ pub(crate) fn parse_expect(value: &Value) -> Result<Step, ParseError> {
         if let Some(visible) = m.get(Value::String("visible".into())) {
             let selector = visible_to_selector(visible)?;
             return Ok(match timeout_ms {
-                Some(timeout_ms) => Step::ExtendedWaitUntil {
+                Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
                     selector,
                     timeout_ms,
                     expect_visible: true,
-                },
-                None => Step::AssertVisible { selector },
+                }),
+                None => Step::AssertVisible(crate::AssertVisibleArgs { selector }),
             });
         }
         if let Some(not_visible) = m.get(Value::String("notVisible".into())) {
             let selector = visible_to_selector(not_visible)?;
             return Ok(match timeout_ms {
-                Some(timeout_ms) => Step::ExtendedWaitUntil {
+                Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
                     selector,
                     timeout_ms,
                     expect_visible: false,
-                },
-                None => Step::AssertNotVisible { selector },
+                }),
+                None => Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }),
             });
         }
     }
@@ -311,12 +329,12 @@ pub(crate) fn parse_expect_signal(
         .and_then(parse_signal_window)
         .or(sig_window)
         .unwrap_or_default();
-    Ok(Step::ExpectSignal {
+    Ok(Step::ExpectSignal(crate::ExpectSignalArgs {
         regex,
         level,
         timeout_ms,
         window,
-    })
+    }))
 }
 
 pub(crate) fn parse_expect_signals(
@@ -373,22 +391,22 @@ pub(crate) fn parse_expect_signals(
         .get(Value::String("window".into()))
         .and_then(parse_signal_window)
         .unwrap_or_default();
-    Ok(Step::ExpectSignals {
+    Ok(Step::ExpectSignals(crate::ExpectSignalsArgs {
         signals: matchers,
         order,
         timeout_ms,
         window,
-    })
+    }))
 }
 
 /// `- fixture: <id>` short form OR
 /// `- fixture: {id: <>, timeoutMs: <>}` long form.
 pub(crate) fn parse_fixture(value: &Value) -> Result<Step, ParseError> {
     match value {
-        Value::String(id) => Ok(Step::Fixture {
+        Value::String(id) => Ok(Step::Fixture(crate::FixtureArgs {
             id: id.clone(),
             timeout_ms: None,
-        }),
+        })),
         Value::Mapping(m) => {
             let id = m
                 .get(Value::String("id".into()))
@@ -397,7 +415,7 @@ pub(crate) fn parse_fixture(value: &Value) -> Result<Step, ParseError> {
             let timeout_ms = m
                 .get(Value::String("timeoutMs".into()))
                 .and_then(|v| v.as_u64());
-            Ok(Step::Fixture { id, timeout_ms })
+            Ok(Step::Fixture(crate::FixtureArgs { id, timeout_ms }))
         }
         _ => Err(ParseError::InvalidValue {
             field: "fixture".into(),

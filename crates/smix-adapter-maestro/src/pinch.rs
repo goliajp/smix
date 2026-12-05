@@ -129,13 +129,13 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
                 }
             })?,
         };
-    Ok(Step::Pinch {
+    Ok(Step::Pinch(crate::PinchArgs {
         at,
         spans,
         duration_ms,
         pan,
         run_up,
-    })
+    }))
 }
 
 fn point(v: &Value) -> Result<(f64, f64), ParseError> {
@@ -278,13 +278,13 @@ mod tests {
 
     #[test]
     fn over_an_element_with_scales_and_defaults() {
-        let Step::Pinch {
+        let Step::Pinch(crate::PinchArgs {
             at,
             spans,
             duration_ms,
             pan,
             run_up,
-        } = step("over: { id: player }\nfrom: 1\nto: 3").unwrap()
+        }) = step("over: { id: player }\nfrom: 1\nto: 3").unwrap()
         else {
             panic!("not a pinch")
         };
@@ -303,19 +303,19 @@ mod tests {
         .unwrap();
         assert_eq!(
             s,
-            Step::Pinch {
+            Step::Pinch(crate::PinchArgs {
                 at: PinchAt::Point((0.5, 0.4)),
                 spans: PinchSpans::Spans { from: 0.2, to: 0.6 },
                 duration_ms: 800,
                 pan: Some(Pan::new(0.0, -0.2, 250)),
                 run_up: RunUp::Spread,
-            }
+            })
         );
     }
 
     #[test]
     fn a_pan_without_a_duration_takes_the_default() {
-        let Step::Pinch { pan, .. } =
+        let Step::Pinch(crate::PinchArgs { pan, .. }) =
             step("at: { x: 0.5, y: 0.5 }\nfrom: 3\nto: 1\npan: { x: 0.1, y: 0 }").unwrap()
         else {
             panic!("not a pinch")
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn run_up_is_read_by_name_and_a_stranger_is_refused() {
-        let Step::Pinch { run_up, .. } =
+        let Step::Pinch(crate::PinchArgs { run_up, .. }) =
             step("at: \"50%,50%\"\nfrom: 1\nto: 3\nrunUp: slide").unwrap()
         else {
             panic!("not a pinch")

@@ -24,16 +24,16 @@ appId: com.example
 ";
     match (first_step(maestro), first_step(smix)) {
         (
-            Step::TapOn {
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: s1,
                 optional: o1,
                 dispatch: None,
-            },
-            Step::TapOn {
+            }),
+            Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: s2,
                 optional: o2,
                 dispatch: None,
-            },
+            }),
         ) => {
             assert_eq!(s1, s2);
             assert_eq!(o1, o2);

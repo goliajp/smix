@@ -69,7 +69,7 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS):
         with open(p, "w", encoding="utf-8") as f:
             f.write(body)
     os.makedirs(os.path.join(d, "scripts", "dev"))
-    for n in ("every-verb-reads-a-locale-map.py", "_step_arms.py"):
+    for n in ("every-verb-reads-a-locale-map.py", "_step_arms.py", "_rust_production.py"):
         if os.path.isfile(os.path.join(HERE, n)):
             shutil.copy(os.path.join(HERE, n), os.path.join(d, "scripts", "dev", n))
     return d

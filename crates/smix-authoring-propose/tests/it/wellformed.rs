@@ -25,7 +25,7 @@ fn text(s: &str) -> Selector {
 
 fn fixture_flow() -> Vec<Step> {
     vec![
-        Step::LaunchApp {
+        Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs {
             app_id: APP_ID.to_string(),
             clear_state: false,
             clear_keychain: false,
@@ -33,28 +33,28 @@ fn fixture_flow() -> Vec<Step> {
             arguments: Vec::new(),
             stop_app: true,
             wait_for_interactive_ms: None,
-        },
-        Step::TapOn {
+        }),
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: id("old-btn"),
             optional: false,
             dispatch: None,
-        },
-        Step::InputTextInto {
+        }),
+        Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),
             text: "x".to_string(),
-        },
-        Step::AssertVisible {
+        }),
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
             selector: text("Done"),
-        },
+        }),
     ]
 }
 
 fn wait_step() -> Step {
-    Step::ExtendedWaitUntil {
+    Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
         selector: id("spinner"),
         timeout_ms: 4000,
         expect_visible: false,
-    }
+    })
 }
 
 fn round_trips(amended: &[Step]) {
@@ -86,9 +86,9 @@ fn amended_flow_round_trips_to_legal_flow() {
             },
             ProposalEdit::ReplaceStep {
                 step_index: 3,
-                new_step: Step::AssertVisible {
+                new_step: Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
                     selector: id("hero"),
-                },
+                }),
             },
         ],
     };

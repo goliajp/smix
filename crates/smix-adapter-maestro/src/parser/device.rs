@@ -15,7 +15,7 @@ pub(super) fn parse_set_posture(v: &Value) -> Result<Step, ParseError> {
         field: "setPosture".into(),
         reason,
     })?;
-    Ok(Step::SetPosture { posture })
+    Ok(Step::SetPosture(crate::SetPostureArgs { posture }))
 }
 
 // `rotateCrown: <turns>` or `rotateCrown: { rotations: <turns>, velocity: <turns a second> }`.
@@ -64,10 +64,10 @@ pub(super) fn parse_rotate_crown(v: &Value) -> Result<Step, ParseError> {
             "velocity is turns a second and must be positive, got {v}"
         )));
     }
-    Ok(Step::RotateCrown {
+    Ok(Step::RotateCrown(crate::RotateCrownArgs {
         rotations,
         velocity,
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -92,17 +92,17 @@ mod tests {
     fn a_bare_number_and_a_mapping_both_read() {
         assert_eq!(
             crown("0.25").unwrap(),
-            Step::RotateCrown {
+            Step::RotateCrown(crate::RotateCrownArgs {
                 rotations: 0.25,
                 velocity: None
-            }
+            })
         );
         assert_eq!(
             crown("{ rotations: -3, velocity: 2 }").unwrap(),
-            Step::RotateCrown {
+            Step::RotateCrown(crate::RotateCrownArgs {
                 rotations: -3.0,
                 velocity: Some(2.0)
-            }
+            })
         );
     }
 

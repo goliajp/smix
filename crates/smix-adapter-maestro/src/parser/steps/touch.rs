@@ -51,7 +51,7 @@ pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> 
         Some(t) => std::time::Duration::from_millis(millis(t, "scrollUntilVisible.timeout")?),
         None => defaults.timeout,
     };
-    Ok(Step::ScrollUntilVisible {
+    Ok(Step::ScrollUntilVisible(crate::ScrollUntilVisibleArgs {
         selector,
         direction,
         until: smix_driver::ScrollUntil {
@@ -62,7 +62,7 @@ pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> 
             timeout,
         },
         opts: parse_block_options(map, "scrollUntilVisible")?,
-    })
+    }))
 }
 
 pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
@@ -91,7 +91,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
                 });
             }
         };
-        return Ok(Step::Swipe { from, to });
+        return Ok(Step::Swipe(crate::SwipeArgs { from, to }));
     }
     // `over:` — the swipe happens inside one element's box, and the
     // numbers are shares of THAT box rather than of the screen. Checked
@@ -115,7 +115,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
                 .ok_or_else(|| ParseError::MissingField("swipe.to".into()))?,
             "swipe.to",
         )?;
-        return Ok(Step::SwipeOver { selector, from, to });
+        return Ok(Step::SwipeOver(crate::SwipeOverArgs { selector, from, to }));
     }
     // `start`/`end` are the spelling the yaml reference documents;
     // `from`/`to` is what the parser has always accepted. Both work —
@@ -133,7 +133,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
             .ok_or_else(|| ParseError::MissingField("swipe.to".into()))?,
         "swipe.to",
     )?;
-    Ok(Step::Swipe { from, to })
+    Ok(Step::Swipe(crate::SwipeArgs { from, to }))
 }
 
 // Default duration (ms) for maestro `longPressOn`. The maestro CLI
@@ -159,7 +159,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
             });
         }
     };
-    Ok(Step::DoubleTapOn { selector })
+    Ok(Step::DoubleTapOn(crate::DoubleTapOnArgs { selector }))
 }
 
 /// `repeatTap: { <selector>, times, intervalMs?, holdMs? }`.
@@ -181,12 +181,12 @@ pub(crate) fn parse_repeat_tap(v: &Value) -> Result<Step, ParseError> {
             field: "repeatTap.times".into(),
             reason: "required: how many touches to send".into(),
         })?;
-    Ok(Step::RepeatTap {
+    Ok(Step::RepeatTap(crate::RepeatTapArgs {
         selector,
         times,
         interval_ms: whole_count(map, "repeatTap", "intervalMs", 0)?,
         hold_ms: whole_count(map, "repeatTap", "holdMs", 0)?,
-    })
+    }))
 }
 
 // LongPressOn has two forms: scalar (default duration) or mapping
@@ -205,14 +205,14 @@ pub(crate) const CAPTURE_DURING_MIN_MS: u64 = 800;
 
 pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::LongPressOn {
+        Value::String(s) => Ok(Step::LongPressOn(crate::LongPressOnArgs {
             selector: Selector::Text {
                 text: text_to_pattern(s),
                 modifiers: Modifiers::default(),
             },
             duration_ms: LONG_PRESS_DEFAULT_MS,
             capture_during: false,
-        }),
+        })),
         Value::Mapping(m) => {
             // A place with nothing nameable — an empty spot on a home
             // screen — is pressed by point.
@@ -262,11 +262,11 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                     ),
                 });
             }
-            Ok(Step::LongPressOn {
+            Ok(Step::LongPressOn(crate::LongPressOnArgs {
                 selector,
                 duration_ms,
                 capture_during,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "longPressOn".into(),

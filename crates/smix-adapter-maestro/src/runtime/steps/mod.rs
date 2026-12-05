@@ -20,85 +20,85 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     ) -> Result<RunStepReport, RunError> {
         refuse_what_this_verb_cannot_read(step)?;
         match step {
-            Step::TapOn { .. }
-            | Step::TapAtPoint { .. }
-            | Step::DoubleTapOn { .. }
-            | Step::RepeatTap { .. }
-            | Step::LongPressOn { .. } => self.run_tap_step(step, warnings).await,
-            Step::ScrollUntilVisible { .. }
-            | Step::Swipe { .. }
-            | Step::SwipeOver { .. }
-            | Step::Pinch { .. }
-            | Step::Drag { .. }
-            | Step::HoverOn { .. }
+            Step::TapOn(..)
+            | Step::TapAtPoint(..)
+            | Step::DoubleTapOn(..)
+            | Step::RepeatTap(..)
+            | Step::LongPressOn(..) => self.run_tap_step(step, warnings).await,
+            Step::ScrollUntilVisible(..)
+            | Step::Swipe(..)
+            | Step::SwipeOver(..)
+            | Step::Pinch(..)
+            | Step::Drag(..)
+            | Step::HoverOn(..)
             | Step::HoverAway
-            | Step::RightClickOn { .. }
-            | Step::MouseWheel { .. }
-            | Step::MouseDrag { .. }
+            | Step::RightClickOn(..)
+            | Step::MouseWheel(..)
+            | Step::MouseDrag(..)
             | Step::Scroll => self.run_gesture_step(step).await,
-            Step::InputSecret { .. }
+            Step::InputSecret(..)
             | Step::InputText(..)
-            | Step::InputTextInto { .. }
-            | Step::SetText { .. }
+            | Step::InputTextInto(..)
+            | Step::SetText(..)
             | Step::Back(..)
             | Step::PressKeyCombo(..)
             | Step::PressKey(..)
             | Step::EraseText(..)
             | Step::HideKeyboard
             | Step::SetClipboard(..)
-            | Step::PasteText { .. }
-            | Step::CopyTextFrom { .. } => self.run_input_step(step).await,
-            Step::WaitForAnimationToEnd { .. }
-            | Step::ExtendedWaitUntil { .. }
-            | Step::AssertVisible { .. }
-            | Step::AssertNotVisible { .. }
-            | Step::NeverVisible { .. }
-            | Step::Stays { .. }
-            | Step::ExtendedWaitUntilShown { .. }
-            | Step::RememberBounds { .. }
-            | Step::AssertBoundsUnchanged { .. } => self.run_wait_step(step, warnings).await,
-            Step::WebViewEval { .. }
-            | Step::AssertTrue { .. }
-            | Step::AssertCondition { .. }
-            | Step::ExtractWithAI { .. }
-            | Step::ExpectSignal { .. }
-            | Step::ExpectSignals { .. }
+            | Step::PasteText(..)
+            | Step::CopyTextFrom(..) => self.run_input_step(step).await,
+            Step::WaitForAnimationToEnd(..)
+            | Step::ExtendedWaitUntil(..)
+            | Step::AssertVisible(..)
+            | Step::AssertNotVisible(..)
+            | Step::NeverVisible(..)
+            | Step::Stays(..)
+            | Step::ExtendedWaitUntilShown(..)
+            | Step::RememberBounds(..)
+            | Step::AssertBoundsUnchanged(..) => self.run_wait_step(step, warnings).await,
+            Step::WebViewEval(..)
+            | Step::AssertTrue(..)
+            | Step::AssertCondition(..)
+            | Step::ExtractWithAI(..)
+            | Step::ExpectSignal(..)
+            | Step::ExpectSignals(..)
             | Step::ExpectLogClean => self.run_check_step(step, warnings).await,
-            Step::KillApp { .. }
-            | Step::LaunchApp { .. }
+            Step::KillApp(..)
+            | Step::LaunchApp(..)
             | Step::OpenLink(..)
             | Step::SendPush(..)
             | Step::StopApp => self.run_lifecycle_step(step, warnings).await,
-            Step::ClearAppData { .. }
-            | Step::ClearUserDefaults { .. }
-            | Step::ResetAppData { .. }
-            | Step::ClearState { .. }
+            Step::ClearAppData(..)
+            | Step::ClearUserDefaults(..)
+            | Step::ResetAppData(..)
+            | Step::ClearState(..)
             | Step::ClearKeychain
-            | Step::SetPermissions { .. } => self.run_app_data_step(step, warnings).await,
-            Step::SetWindowSize { .. }
-            | Step::SetLocation { .. }
+            | Step::SetPermissions(..) => self.run_app_data_step(step, warnings).await,
+            Step::SetWindowSize(..)
+            | Step::SetLocation(..)
             | Step::ClearLocation
-            | Step::Travel { .. }
-            | Step::AddMedia { .. }
-            | Step::SetOrientation { .. }
-            | Step::SetEnvironment { .. }
-            | Step::SetPosture { .. }
-            | Step::RotateCrown { .. } => self.run_device_step(step).await,
+            | Step::Travel(..)
+            | Step::AddMedia(..)
+            | Step::SetOrientation(..)
+            | Step::SetEnvironment(..)
+            | Step::SetPosture(..)
+            | Step::RotateCrown(..) => self.run_device_step(step).await,
             Step::Optional(..)
-            | Step::UntilEffect { .. }
-            | Step::Repeat { .. }
-            | Step::Retry { .. }
-            | Step::RunScript { .. }
-            | Step::EvalScript { .. }
-            | Step::Fixture { .. }
+            | Step::UntilEffect(..)
+            | Step::Repeat(..)
+            | Step::Retry(..)
+            | Step::RunScript(..)
+            | Step::EvalScript(..)
+            | Step::Fixture(..)
             | Step::RunFlow(..)
-            | Step::RunFlowInline { .. }
-            | Step::RunFlowConditional { .. } => self.run_control_step(step, warnings).await,
-            Step::TakeScreenshot { .. }
-            | Step::AssertVideo { .. }
-            | Step::StartRecording { .. }
+            | Step::RunFlowInline(..)
+            | Step::RunFlowConditional(..) => self.run_control_step(step, warnings).await,
+            Step::TakeScreenshot(..)
+            | Step::AssertVideo(..)
+            | Step::StartRecording(..)
             | Step::StopRecording
-            | Step::AssertScreenshot { .. } => self.run_media_step(step, warnings).await,
+            | Step::AssertScreenshot(..) => self.run_media_step(step, warnings).await,
         }
     }
 

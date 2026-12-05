@@ -29,7 +29,7 @@ fn label(s: &str) -> Selector {
 }
 
 fn launch(app_id: &str) -> Step {
-    Step::LaunchApp {
+    Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs {
         app_id: app_id.to_string(),
         clear_state: false,
         clear_keychain: false,
@@ -37,59 +37,65 @@ fn launch(app_id: &str) -> Step {
         arguments: Vec::new(),
         stop_app: true,
         wait_for_interactive_ms: None,
-    }
+    })
 }
 
 #[test]
 fn emit_core_steps_round_trip() {
     let steps = vec![
         launch("com.x"),
-        Step::TapOn {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: id("submit-btn"),
             optional: false,
             dispatch: None,
-        },
-        Step::TapOn {
+        }),
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: text("Login"),
             optional: false,
             dispatch: None,
-        },
-        Step::TapOn {
+        }),
+        Step::TapOn(smix_adapter_maestro::TapOnArgs {
             selector: label("Settings"),
             optional: false,
             dispatch: None,
-        },
-        Step::InputTextInto {
+        }),
+        Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs {
             selector: id("email"),
             text: "a@b.com".to_string(),
-        },
+        }),
         Step::InputText("hello world".to_string()),
-        Step::AssertVisible {
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
             selector: text("Welcome"),
-        },
-        Step::AssertVisible {
+        }),
+        Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
             selector: id("hero"),
-        },
-        Step::AssertNotVisible {
+        }),
+        Step::AssertNotVisible(smix_adapter_maestro::AssertNotVisibleArgs {
             selector: text("Error"),
-        },
-        Step::Optional(Box::new(Step::AssertVisible {
-            selector: text("Maybe"),
-        })),
-        Step::Optional(Box::new(Step::AssertNotVisible {
-            selector: id("spinner"),
-        })),
-        Step::ExtendedWaitUntil {
+        }),
+        Step::Optional(Box::new(Step::AssertVisible(
+            smix_adapter_maestro::AssertVisibleArgs {
+                selector: text("Maybe"),
+            },
+        ))),
+        Step::Optional(Box::new(Step::AssertNotVisible(
+            smix_adapter_maestro::AssertNotVisibleArgs {
+                selector: id("spinner"),
+            },
+        ))),
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector: id("spinner"),
             timeout_ms: 5000,
             expect_visible: true,
-        },
-        Step::ExtendedWaitUntil {
+        }),
+        Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
             selector: id("spinner"),
             timeout_ms: 3000,
             expect_visible: false,
-        },
-        Step::WaitForAnimationToEnd { ceiling_ms: 400 },
+        }),
+        Step::WaitForAnimationToEnd(smix_adapter_maestro::WaitForAnimationToEndArgs {
+            ceiling_ms: 400,
+        }),
         Step::Back(Default::default()),
         Step::Back(smix_adapter_maestro::BlockOptions {
             label: Some("close the detail".into()),
@@ -97,19 +103,19 @@ fn emit_core_steps_round_trip() {
         }),
         Step::PressKey(smix_sdk::KeyName::Return),
         Step::EraseText(10),
-        Step::Swipe {
+        Step::Swipe(smix_adapter_maestro::SwipeArgs {
             from: (0.5, 0.7),
             to: (0.5, 0.3),
-        },
-        Step::ScrollUntilVisible {
+        }),
+        Step::ScrollUntilVisible(smix_adapter_maestro::ScrollUntilVisibleArgs {
             selector: id("target"),
             direction: "down".to_string(),
             until: smix_driver::ScrollUntil::default(),
             opts: smix_adapter_maestro::BlockOptions::default(),
-        },
+        }),
         // Every key the verb reads, away from its default, so a key the
         // emitter forgets comes back as the default and fails the compare.
-        Step::ScrollUntilVisible {
+        Step::ScrollUntilVisible(smix_adapter_maestro::ScrollUntilVisibleArgs {
             selector: id("row"),
             direction: "up".to_string(),
             until: smix_driver::ScrollUntil {
@@ -123,7 +129,7 @@ fn emit_core_steps_round_trip() {
                 label: Some("find the row".into()),
                 optional: true,
             },
-        },
+        }),
         Step::StopApp,
         Step::HideKeyboard,
         Step::Scroll,
@@ -137,22 +143,24 @@ fn emit_core_steps_round_trip() {
 
 #[test]
 fn emit_refuses_out_of_core_variant() {
-    let steps = vec![Step::AssertCondition {
-        condition: "the banner is red".to_string(),
-    }];
+    let steps = vec![Step::AssertCondition(
+        smix_adapter_maestro::AssertConditionArgs {
+            condition: "the banner is red".to_string(),
+        },
+    )];
     let err = emit_flow_yaml(&steps, "com.x").expect_err("out-of-core variant refused");
     assert!(matches!(err, EmitError::Unsupported { .. }), "got {err:?}");
 }
 
 #[test]
 fn emit_refuses_unsupported_selector() {
-    let steps = vec![Step::TapOn {
+    let steps = vec![Step::TapOn(smix_adapter_maestro::TapOnArgs {
         selector: Selector::Focused {
             focused: True(true),
         },
         optional: false,
         dispatch: None,
-    }];
+    })];
     let err = emit_flow_yaml(&steps, "com.x").expect_err("focused selector refused");
     assert!(matches!(err, EmitError::Unsupported { .. }), "got {err:?}");
 }
@@ -163,20 +171,20 @@ fn emit_refuses_unsupported_selector() {
 fn bounds_verbs_round_trip() {
     let steps = vec![
         launch("com.x"),
-        Step::RememberBounds {
+        Step::RememberBounds(smix_adapter_maestro::RememberBoundsArgs {
             selector: id("btn-stop"),
             name: "stop".into(),
-        },
-        Step::AssertBoundsUnchanged {
+        }),
+        Step::AssertBoundsUnchanged(smix_adapter_maestro::AssertBoundsUnchangedArgs {
             selector: id("btn-stop"),
             was: "stop".into(),
             within_dp: 0.0,
-        },
-        Step::AssertBoundsUnchanged {
+        }),
+        Step::AssertBoundsUnchanged(smix_adapter_maestro::AssertBoundsUnchangedArgs {
             selector: text("Stop"),
             was: "stop".into(),
             within_dp: 1.5,
-        },
+        }),
     ];
     let yaml = emit_flow_yaml(&steps, "com.x").expect("bounds verbs emit");
     let flow =
@@ -195,32 +203,32 @@ fn stays_and_a_shown_wait_round_trip() {
     };
     let steps = vec![
         launch("com.x"),
-        Step::Stays {
+        Step::Stays(smix_adapter_maestro::StaysArgs {
             condition: Condition::Shown(shown(ShownBound::AtLeast(0.9))),
             span: Span::For(3500),
             opts: smix_adapter_maestro::BlockOptions::default(),
-        },
-        Step::ExtendedWaitUntilShown {
+        }),
+        Step::ExtendedWaitUntilShown(smix_adapter_maestro::ExtendedWaitUntilShownArgs {
             shown: shown(ShownBound::Below(0.7)),
             timeout_ms: 1500,
-        },
-        Step::Stays {
+        }),
+        Step::Stays(smix_adapter_maestro::StaysArgs {
             condition: Condition::Visible(id("fab")),
-            span: Span::During(vec![Step::TapOn {
+            span: Span::During(vec![Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: id("row"),
                 optional: false,
                 dispatch: None,
-            }]),
+            })]),
             opts: smix_adapter_maestro::BlockOptions {
                 label: Some("held".into()),
                 optional: true,
             },
-        },
-        Step::Stays {
+        }),
+        Step::Stays(smix_adapter_maestro::StaysArgs {
             condition: Condition::NotVisible(text("Loading")),
             span: Span::For(500),
             opts: smix_adapter_maestro::BlockOptions::default(),
-        },
+        }),
     ];
     let yaml = emit_flow_yaml(&steps, "com.x").expect("stays emits");
     let flow =
@@ -234,32 +242,32 @@ fn stays_and_a_shown_wait_round_trip() {
 fn never_visible_round_trips() {
     let steps = vec![
         launch("com.x"),
-        Step::NeverVisible {
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs {
             selector: id("loading-overlay"),
             during: vec![
-                Step::TapOn {
+                Step::TapOn(smix_adapter_maestro::TapOnArgs {
                     selector: id("row-alert-1"),
                     optional: false,
                     dispatch: None,
-                },
-                Step::AssertVisible {
+                }),
+                Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs {
                     selector: id("player-surface"),
-                },
+                }),
             ],
             opts: smix_adapter_maestro::BlockOptions::default(),
-        },
-        Step::NeverVisible {
+        }),
+        Step::NeverVisible(smix_adapter_maestro::NeverVisibleArgs {
             selector: text("Loading"),
-            during: vec![Step::TapOn {
+            during: vec![Step::TapOn(smix_adapter_maestro::TapOnArgs {
                 selector: id("go"),
                 optional: false,
                 dispatch: None,
-            }],
+            })],
             opts: smix_adapter_maestro::BlockOptions {
                 label: None,
                 optional: true,
             },
-        },
+        }),
     ];
     let yaml = emit_flow_yaml(&steps, "com.x").expect("neverVisible emits");
     let flow =
@@ -271,10 +279,10 @@ fn never_visible_round_trips() {
 /// would write a flow that does something else, so it is refused by name.
 #[test]
 fn emit_refuses_set_text_by_name() {
-    let steps = vec![Step::SetText {
+    let steps = vec![Step::SetText(smix_adapter_maestro::SetTextArgs {
         selector: Some(id("field")),
         text: "x".to_string(),
-    }];
+    })];
     let err = emit_flow_yaml(&steps, "com.x").expect_err("setText refused");
     assert!(
         matches!(err, EmitError::Unsupported { verb: "inputText" }),
@@ -300,7 +308,10 @@ fn a_launch_that_does_not_say_stop_app_stops_it() {
     fields.remove(&key);
     let step: Step = serde_json::from_value(value).unwrap();
     assert!(
-        matches!(step, Step::LaunchApp { stop_app: true, .. }),
+        matches!(
+            step,
+            Step::LaunchApp(smix_adapter_maestro::LaunchAppArgs { stop_app: true, .. })
+        ),
         "got {step:?}"
     );
 }

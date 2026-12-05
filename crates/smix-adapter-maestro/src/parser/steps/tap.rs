@@ -38,32 +38,32 @@ pub(crate) fn parse_tap_on_repeated(map: &serde_norway::Mapping) -> Result<Step,
     if times == 1 {
         return Ok(tap);
     }
-    let Step::TapOn { selector, .. } = tap else {
+    let Step::TapOn(crate::TapOnArgs { selector, .. }) = tap else {
         unreachable!("a tapOn map without `point` is a selector tap");
     };
-    Ok(Step::RepeatTap {
+    Ok(Step::RepeatTap(crate::RepeatTapArgs {
         selector,
         times,
         interval_ms: Some(delay.unwrap_or(TAP_ON_REPEAT_DELAY_MS)),
         hold_ms: None,
-    })
+    }))
 }
 
 pub(crate) fn parse_tap_on(v: &Value) -> Result<Step, ParseError> {
     match v {
         // short form: `tapOn: "Counting"`
-        Value::String(s) => Ok(Step::TapOn {
+        Value::String(s) => Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Text {
                 text: text_to_pattern(s),
                 modifiers: Modifiers::default(),
             },
             optional: false,
             dispatch: None,
-        }),
+        })),
         // full form: `tapOn: { id|text|point, index?, optional?, dispatch? }`
         Value::Mapping(map) if crate::until_effect::asks_for_effect(map) => {
             let action = parse_tap_on(&Value::Mapping(crate::until_effect::action_part(map)))?;
-            if !matches!(action, Step::TapOn { .. }) {
+            if !matches!(action, Step::TapOn(..)) {
                 return Err(ParseError::InvalidValue {
                     field: "tapOn.until".into(),
                     reason: "an effect is waited for after a tap on an element; a point or a \
@@ -126,7 +126,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         .and_then(Value::as_str)
     {
         let (nx, ny) = parse_point(point)?;
-        return Ok(Step::TapAtPoint { nx, ny });
+        return Ok(Step::TapAtPoint(crate::TapAtPointArgs { nx, ny }));
     }
 
     let mut modifiers = modifiers_from(map, "tapOn")?;
@@ -139,14 +139,14 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         if base == "id"
             && let Some(id) = map.get(Value::String("id".into())).and_then(Value::as_str)
         {
-            return Ok(Step::TapOn {
+            return Ok(Step::TapOn(crate::TapOnArgs {
                 selector: Selector::Id {
                     id: id.to_string(),
                     modifiers,
                 },
                 optional,
                 dispatch,
-            });
+            }));
         }
     }
     let modifiers = modifiers;
@@ -154,24 +154,24 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
     if let Some(raw) = map.get(Value::String("text".into()))
         && let Some(pattern) = text_pattern_from(raw, "tapOn.text")
     {
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Text {
                 text: pattern?,
                 modifiers,
             },
             optional,
             dispatch,
-        });
+        }));
     }
     if let Some(id) = map.get(Value::String("id".into())).and_then(Value::as_str) {
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Id {
                 id: id.to_string(),
                 modifiers,
             },
             optional,
             dispatch,
-        });
+        }));
     }
     // `localized_text: { en: "...", ja: "...", es: "..." }`
     // per-locale text table. Adapter desugars to Selector::Text
@@ -182,14 +182,14 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         .and_then(Value::as_mapping)
     {
         let table = parse_localized_table(loc_map, "tapOn.localized_text")?;
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::LocalizedText {
                 localized_text: table,
                 modifiers,
             },
             optional,
             dispatch,
-        });
+        }));
     }
     // `ocrText: "Submit"` (short) or
     // `ocrText: { text: "送信", locales: ["ja"] }` (full). Apple Vision
@@ -197,7 +197,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
     // App::find_by_text_ocr + tap_at_norm_coord, bypassing resolver.
     if let Some(raw) = map.get(Value::String("ocrText".into())) {
         let (text, locales) = parse_ocr_text(raw, "tapOn.ocrText")?;
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::OcrText {
                 ocr_text: text,
                 locales,
@@ -205,7 +205,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
             },
             optional,
             dispatch,
-        });
+        }));
     }
     // `anchored: { anchor: {<selector>}, dx: <f>, dy: <f> }`
     // (escape hatch). Resolve anchor centroid + (dx, dy)
@@ -217,7 +217,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         .or_else(|| map.get(Value::String("anchorRelative".into())))
     {
         let (anchor, dx, dy) = parse_anchored(raw, "tapOn.anchored")?;
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::AnchorRelative {
                 anchor: Box::new(anchor),
                 dx,
@@ -225,17 +225,17 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
             },
             optional,
             dispatch,
-        });
+        }));
     }
     // `fallback: [<selector1>, <selector2>, ...]` (sequential
     // chain). Adapter iterates the chain, first hit wins.
     if let Some(raw) = map.get(Value::String("fallback".into())) {
         let chain = parse_fallback_chain(raw, "tapOn.fallback")?;
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Fallback { fallback: chain },
             optional,
             dispatch,
-        });
+        }));
     }
     // `role: <role>` (+ optional `name:` pattern).
     // Wire type `Selector::Role` has existed since v5.x for the
@@ -244,7 +244,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
     if let Some(role_raw) = map.get(Value::String("role".into())) {
         let role = parse_role_yaml(role_raw, "tapOn")?;
         let name = parse_role_name_yaml(map, "tapOn")?;
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Role {
                 role,
                 name,
@@ -252,7 +252,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
             },
             optional,
             dispatch,
-        });
+        }));
     }
     // `label: <string>` for accessibilityLabel (iOS)
     // / contentDescription (Android) strict equal. Same
@@ -261,14 +261,14 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         .get(Value::String("label".into()))
         .and_then(Value::as_str)
     {
-        return Ok(Step::TapOn {
+        return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::Label {
                 label: label.to_string(),
                 modifiers,
             },
             optional,
             dispatch,
-        });
+        }));
     }
 
     Err(ParseError::InvalidValue {

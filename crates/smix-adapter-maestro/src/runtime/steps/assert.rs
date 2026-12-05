@@ -9,7 +9,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::WaitForAnimationToEnd { ceiling_ms } => {
+            Step::WaitForAnimationToEnd(crate::WaitForAnimationToEndArgs { ceiling_ms }) => {
                 match crate::stillness::until_still(self.app, &self.quiescence, *ceiling_ms).await? {
                     crate::stillness::Stillness::Settled => {}
                     // Not a failure. A screen that never settles is usually
@@ -30,11 +30,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::ExtendedWaitUntil {
+            Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
                 selector,
                 timeout_ms,
                 expect_visible,
-            } => {
+            }) => {
                 // Desugar LocalizedText by current locale.
                 let desugared = self.desugar_localized_text(selector);
                 let timeout = Duration::from_millis(*timeout_ms);
@@ -78,7 +78,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     }
                 }
             }
-            Step::AssertVisible { selector } => {
+            Step::AssertVisible(crate::AssertVisibleArgs { selector }) => {
                 // Desugar LocalizedText by current locale.
                 let desugared = self.desugar_localized_text(selector);
                 if matches!(&*desugared, Selector::OcrText { .. }) {
@@ -105,7 +105,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertNotVisible { selector } => {
+            Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }) => {
                 let desugared = self.desugar_localized_text(selector);
                 // Match maestro CLI implicit retry semantics: wait up
                 // to 5s for the element to disappear. SwiftUI sheet/alert/
@@ -116,38 +116,41 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     .await?;
                 Ok(RunStepReport::Ok)
             }
-            Step::NeverVisible {
+            Step::NeverVisible(crate::NeverVisibleArgs {
                 selector,
                 during,
                 opts,
-            } => {
+            }) => {
                 let target = self.desugar_localized_text(selector).into_owned();
                 let result = self.run_never_visible(&target, during, warnings).await;
                 block_outcome("neverVisible", opts, result)
             }
-            Step::Stays {
+            Step::Stays(crate::StaysArgs {
                 condition,
                 span,
                 opts,
-            } => {
+            }) => {
                 let result = self.run_stays(condition, span, warnings).await;
                 block_outcome("stays", opts, result)
             }
-            Step::ExtendedWaitUntilShown { shown, timeout_ms } => {
+            Step::ExtendedWaitUntilShown(crate::ExtendedWaitUntilShownArgs {
+                shown,
+                timeout_ms,
+            }) => {
                 self.wait_until_shown(shown, Duration::from_millis(*timeout_ms))
                     .await
             }
-            Step::RememberBounds { selector, name } => {
+            Step::RememberBounds(crate::RememberBoundsArgs { selector, name }) => {
                 let desugared = self.desugar_localized_text(selector);
                 let box_now = self.bounds_in_points(&desugared).await?;
                 self.remembered_bounds.insert(name.clone(), box_now);
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertBoundsUnchanged {
+            Step::AssertBoundsUnchanged(crate::AssertBoundsUnchangedArgs {
                 selector,
                 was,
                 within_dp,
-            } => {
+            }) => {
                 let Some(kept) = self.remembered_bounds.get(was).copied() else {
                     let known: Vec<String> = self
                         .remembered_bounds
@@ -202,7 +205,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         warnings: &mut Vec<String>,
     ) -> Result<RunStepReport, RunError> {
         match step {
-            Step::WebViewEval { js, assert_eq } => {
+            Step::WebViewEval(crate::WebViewEvalArgs { js, assert_eq }) => {
                 let result = self.app.webview_eval(js).await?;
                 if let Some(expected) = assert_eq
                     && &result != expected
@@ -221,7 +224,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertTrue { expr } => {
+            Step::AssertTrue(crate::AssertTrueArgs { expr }) => {
                 let value = self.eval_expr_or_driver(expr)?;
                 if !value.is_truthy() {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
@@ -239,7 +242,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::AssertCondition { condition } => {
+            Step::AssertCondition(crate::AssertConditionArgs { condition }) => {
                 let png = self.app.screenshot().await?;
                 let verdict = smix_ai_tier::judge(&png, condition, &self.ai_cfg).await?;
                 if !verdict.pass {
@@ -258,7 +261,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::ExtractWithAI { into, fields } => {
+            Step::ExtractWithAI(crate::ExtractWithAIArgs { into, fields }) => {
                 let png = self.app.screenshot().await?;
                 let extracted = smix_ai_tier::extract(&png, fields, &self.ai_cfg).await?;
                 for (field, value) in extracted {
@@ -270,21 +273,21 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 }
                 Ok(RunStepReport::Ok)
             }
-            Step::ExpectSignal {
+            Step::ExpectSignal(crate::ExpectSignalArgs {
                 regex,
                 level,
                 timeout_ms,
                 window,
-            } => {
+            }) => {
                 self.run_expect_signal(regex, level.as_deref(), *timeout_ms, *window)
                     .await
             }
-            Step::ExpectSignals {
+            Step::ExpectSignals(crate::ExpectSignalsArgs {
                 signals,
                 order,
                 timeout_ms,
                 window,
-            } => {
+            }) => {
                 self.run_expect_signals(signals, *order, *timeout_ms, *window)
                     .await
             }

@@ -116,7 +116,7 @@ impl Proposal {
                         });
                     }
                     match step {
-                        Step::ExtendedWaitUntil { .. } | Step::WaitForAnimationToEnd { .. } => {}
+                        Step::ExtendedWaitUntil(..) | Step::WaitForAnimationToEnd(..) => {}
                         other => {
                             return Err(ProposalError::InsertNotWait {
                                 verb: step_verb(other),
@@ -297,16 +297,20 @@ pub fn apply(proposal: &Proposal, steps: &[Step]) -> Result<Vec<Step>, ApplyErro
 
 fn set_step_selector(step: &mut Step, new_selector: Selector) -> Result<(), &'static str> {
     match step {
-        Step::TapOn { selector, .. }
-        | Step::ExtendedWaitUntil { selector, .. }
-        | Step::AssertVisible { selector }
-        | Step::AssertNotVisible { selector }
-        | Step::InputTextInto { selector, .. }
-        | Step::ScrollUntilVisible { selector, .. }
-        | Step::CopyTextFrom { selector }
-        | Step::DoubleTapOn { selector }
-        | Step::RepeatTap { selector, .. }
-        | Step::LongPressOn { selector, .. } => {
+        Step::TapOn(smix_adapter_maestro::TapOnArgs { selector, .. })
+        | Step::ExtendedWaitUntil(smix_adapter_maestro::ExtendedWaitUntilArgs {
+            selector, ..
+        })
+        | Step::AssertVisible(smix_adapter_maestro::AssertVisibleArgs { selector })
+        | Step::AssertNotVisible(smix_adapter_maestro::AssertNotVisibleArgs { selector })
+        | Step::InputTextInto(smix_adapter_maestro::InputTextIntoArgs { selector, .. })
+        | Step::ScrollUntilVisible(smix_adapter_maestro::ScrollUntilVisibleArgs {
+            selector, ..
+        })
+        | Step::CopyTextFrom(smix_adapter_maestro::CopyTextFromArgs { selector })
+        | Step::DoubleTapOn(smix_adapter_maestro::DoubleTapOnArgs { selector })
+        | Step::RepeatTap(smix_adapter_maestro::RepeatTapArgs { selector, .. })
+        | Step::LongPressOn(smix_adapter_maestro::LongPressOnArgs { selector, .. }) => {
             *selector = new_selector;
             Ok(())
         }
@@ -369,23 +373,23 @@ pub async fn propose_and_amend(
 
 fn step_verb(step: &Step) -> &'static str {
     match step {
-        Step::TapOn { .. } => "tapOn",
-        Step::TapAtPoint { .. } => "tapAtPoint",
-        Step::WebViewEval { .. } => "webViewEval",
-        Step::WaitForAnimationToEnd { .. } => "waitForAnimationToEnd",
-        Step::ExtendedWaitUntil { .. } => "extendedWaitUntil",
-        Step::AssertVisible { .. } => "assertVisible",
+        Step::TapOn(..) => "tapOn",
+        Step::TapAtPoint(..) => "tapAtPoint",
+        Step::WebViewEval(..) => "webViewEval",
+        Step::WaitForAnimationToEnd(..) => "waitForAnimationToEnd",
+        Step::ExtendedWaitUntil(..) => "extendedWaitUntil",
+        Step::AssertVisible(..) => "assertVisible",
         Step::InputText(_) => "inputText",
-        Step::InputTextInto { .. } => "inputTextInto",
+        Step::InputTextInto(..) => "inputTextInto",
         Step::PressKey(_) => "pressKey",
         Step::Back(_) => "back",
         Step::RunFlow(_) => "runFlow",
-        Step::RunFlowConditional { .. } => "runFlowConditional",
-        Step::RunFlowInline { .. } => "runFlowInline",
-        Step::ScrollUntilVisible { .. } => "scrollUntilVisible",
+        Step::RunFlowConditional(..) => "runFlowConditional",
+        Step::RunFlowInline(..) => "runFlowInline",
+        Step::ScrollUntilVisible(..) => "scrollUntilVisible",
         Step::EraseText(_) => "eraseText",
-        Step::Swipe { .. } => "swipe",
-        Step::LaunchApp { .. } => "launchApp",
+        Step::Swipe(..) => "swipe",
+        Step::LaunchApp(..) => "launchApp",
         _ => "step",
     }
 }

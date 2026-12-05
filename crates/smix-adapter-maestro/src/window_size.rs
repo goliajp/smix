@@ -47,7 +47,7 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
             )));
         }
     };
-    Ok(Step::SetWindowSize { size })
+    Ok(Step::SetWindowSize(crate::SetWindowSizeArgs { size }))
 }
 
 #[cfg(test)]
@@ -59,12 +59,12 @@ mod tests {
     }
 
     fn size(w: u32, h: u32) -> Step {
-        Step::SetWindowSize {
+        Step::SetWindowSize(crate::SetWindowSizeArgs {
             size: WindowSize {
                 width_dp: w,
                 height_dp: h,
             },
-        }
+        })
     }
 
     #[test]

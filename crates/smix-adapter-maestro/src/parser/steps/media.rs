@@ -8,12 +8,12 @@ use crate::parser::*;
 // are left out of the comparison on both frames.
 pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::AssertScreenshot {
+        Value::String(s) => Ok(Step::AssertScreenshot(crate::AssertScreenshotArgs {
             path: s.clone(),
             threshold: crate::ScreenshotThreshold::Hash(None),
             mask: Vec::new(),
             crop_on: None,
-        }),
+        })),
         Value::Mapping(map) => {
             reject_unknown_keys(
                 map,
@@ -116,12 +116,12 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
                 None => None,
                 Some(v) => Some(selector_under(v, "assertScreenshot.cropOn")?),
             };
-            Ok(Step::AssertScreenshot {
+            Ok(Step::AssertScreenshot(crate::AssertScreenshotArgs {
                 path,
                 threshold,
                 mask,
                 crop_on,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "assertScreenshot".into(),
@@ -133,7 +133,9 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
 // `startRecording: <path>` scalar string only.
 pub(crate) fn parse_start_recording(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::String(s) => Ok(Step::StartRecording { path: s.clone() }),
+        Value::String(s) => Ok(Step::StartRecording(crate::StartRecordingArgs {
+            path: s.clone(),
+        })),
         other => Err(ParseError::InvalidValue {
             field: "startRecording".into(),
             reason: format!("expected output file path string, got {other:?}"),
@@ -147,18 +149,18 @@ pub(crate) fn parse_start_recording(v: &Value) -> Result<Step, ParseError> {
 //   `takeScreenshot: { name, annotate }` — long form with annotations
 pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
     match v {
-        Value::Null => Ok(Step::TakeScreenshot {
+        Value::Null => Ok(Step::TakeScreenshot(crate::TakeScreenshotArgs {
             path: None,
             annotations: Vec::new(),
             crop_on: None,
             window: false,
-        }),
-        Value::String(s) => Ok(Step::TakeScreenshot {
+        })),
+        Value::String(s) => Ok(Step::TakeScreenshot(crate::TakeScreenshotArgs {
             path: Some(s.clone()),
             annotations: Vec::new(),
             crop_on: None,
             window: false,
-        }),
+        })),
         Value::Mapping(m) => {
             // Long form: { name? | path?, annotate?, cropOn? }. It used to
             // read those and walk past every other key.
@@ -245,12 +247,12 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                 }
                 None => Vec::new(),
             };
-            Ok(Step::TakeScreenshot {
+            Ok(Step::TakeScreenshot(crate::TakeScreenshotArgs {
                 path,
                 annotations,
                 crop_on,
                 window,
-            })
+            }))
         }
         other => Err(ParseError::InvalidValue {
             field: "takeScreenshot".into(),

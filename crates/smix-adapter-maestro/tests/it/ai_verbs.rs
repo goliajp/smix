@@ -36,7 +36,7 @@ fn assert_condition_parses_when_enabled() {
     let _gate = AiGate::on();
     let f = parse_flow_yaml(&flow("- assertCondition: 'a red error toast is visible'\n")).unwrap();
     match &f.steps[0] {
-        Step::AssertCondition { condition } => {
+        Step::AssertCondition(smix_adapter_maestro::AssertConditionArgs { condition }) => {
             assert_eq!(condition, "a red error toast is visible");
         }
         other => panic!("expected AssertCondition, got {other:?}"),
@@ -51,7 +51,7 @@ fn extract_with_ai_parses_when_enabled() {
     ))
     .unwrap();
     match &f.steps[0] {
-        Step::ExtractWithAI { into, fields } => {
+        Step::ExtractWithAI(smix_adapter_maestro::ExtractWithAIArgs { into, fields }) => {
             assert_eq!(into, "order");
             assert_eq!(fields, &["total".to_string(), "currency".to_string()]);
         }

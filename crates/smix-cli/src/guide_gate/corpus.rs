@@ -228,8 +228,12 @@ pub(super) fn run_example(page: &str, block: &str) -> Verdict {
 fn remove_artifacts(flow: &smix_adapter_maestro::Flow) {
     for step in &flow.steps {
         let path = match step {
-            smix_adapter_maestro::Step::TakeScreenshot { path: Some(p), .. } => p,
-            smix_adapter_maestro::Step::StartRecording { path } => path,
+            smix_adapter_maestro::Step::TakeScreenshot(
+                smix_adapter_maestro::TakeScreenshotArgs { path: Some(p), .. },
+            ) => p,
+            smix_adapter_maestro::Step::StartRecording(
+                smix_adapter_maestro::StartRecordingArgs { path },
+            ) => path,
             _ => continue,
         };
         let _ = std::fs::remove_file(path);

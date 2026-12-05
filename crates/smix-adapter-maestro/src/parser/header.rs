@@ -163,22 +163,22 @@ pub(crate) fn parse_flow_file_body(
             // resolve it regardless of which outer flow has expanded us
             // (`flow_a` runFlow-ing `flow_b` would otherwise leak its
             // own base dir into `flow_b`'s conditional paths).
-            Step::RunFlowConditional {
+            Step::RunFlowConditional(crate::RunFlowConditionalArgs {
                 file,
                 when,
                 as_name,
                 env,
                 opts,
-            } => {
+            }) => {
                 let resolved = dir.join(&file);
                 let resolved_str = resolved.to_string_lossy().to_string();
-                expanded.push(Step::RunFlowConditional {
+                expanded.push(Step::RunFlowConditional(crate::RunFlowConditionalArgs {
                     file: resolved_str,
                     when,
                     as_name,
                     env,
                     opts,
-                });
+                }));
             }
             other => expanded.push(other),
         }

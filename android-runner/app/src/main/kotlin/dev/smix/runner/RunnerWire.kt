@@ -298,33 +298,12 @@ object RunnerWire {
     fun terminateAppCommand(bundleId: String): String =
         "am force-stop $bundleId"
 
-    // ---- response encode ----
+    fun displayBody(width: Int, height: Int, pixelsPerPoint: Float): String =
+        GestureWire.displayBody(width, height, pixelsPerPoint)
 
-    // `ok` + `runnerVersion` are what the Rust HealthResponse reads;
-    // `status`/`runner`/`version` stay for existing shell probes.
-    /// `GET /display` — the screen's size in pixels and how many pixels
-    /// make a device-independent point. The host turns every box into
-    /// points with the second, so a tolerance means the same on every
-    /// phone.
-    fun displayBody(width: Int, height: Int, pixelsPerPoint: Float): String = JSONObject()
-        .put("width", width)
-        .put("height", height)
-        .put("pixelsPerPoint", pixelsPerPoint.toDouble())
-        .toString()
+    fun healthBody(version: String): String =
+        GestureWire.healthBody(version)
 
-    fun healthBody(version: String): String = JSONObject()
-        .put("ok", true)
-        .put("status", "ok")
-        .put("runner", "smix-android-runner")
-        .put("version", version)
-        .put("runnerVersion", version)
-        .toString()
-
-    // `ok` AND `status`, and the first of those is new. These bodies
-    // carried the injection result in a `status` string that nothing on
-    // the host reads — `OkEnvelope` looks for `ok` and takes its absence
-    // for success, so a touch that was never injected arrived as a
-    // passing tap. `status` stays for shell probes.
     fun tapAtNormCoordBody(
         ok: Boolean,
         displayWidth: Int,
@@ -333,80 +312,32 @@ object RunnerWire {
         y: Int,
         landing: HitChain.Reading,
     ): String =
-        JSONObject()
-            .put("ok", ok)
-            .put("status", if (ok) "ok" else "click_returned_false")
-            .put("displayWidth", displayWidth)
-            .put("displayHeight", displayHeight)
-            .put("x", x)
-            .put("y", y)
-            .withChain(landing)
-            .toString()
+        GestureWire.tapAtNormCoordBody(ok, displayWidth, displayHeight, x, y, landing)
 
-    /// The reader a tap was aimed from: `aimedBy` in its body.
     fun decodeAimedBy(payload: String): HitChain.Reader =
-        HitChain.Reader.named(JSONObject(payload).optString("aimedBy").ifEmpty { null })
+        GestureWire.decodeAimedBy(payload)
 
-    /// `/drag-at-norm-coord`: whether every event of the touch went in.
-    fun dragBody(ok: Boolean): String = JSONObject().put("ok", ok).toString()
+    fun dragBody(ok: Boolean): String =
+        GestureWire.dragBody(ok)
 
-    /// `/pinch-at-norm-coord`: `ok` and where both fingers started and ended.
-    fun pinchBody(ok: Boolean, plan: PinchGesture.Plan): String = JSONObject()
-        .put("ok", ok)
-        .put("fingers", JSONObject().put("from", fingerPair(plan.start)).put("to", fingerPair(plan.end)))
-        .toString()
+    fun pinchBody(ok: Boolean, plan: PinchGesture.Plan): String =
+        GestureWire.pinchBody(ok, plan)
 
-    private fun fingerPair(f: PinchGesture.Fingers): JSONArray = JSONArray()
-        .put(JSONObject().put("x", Math.round(f.first.x)).put("y", Math.round(f.first.y)))
-        .put(JSONObject().put("x", Math.round(f.second.x)).put("y", Math.round(f.second.y)))
+    fun mouseBody(ok: Boolean, kind: MouseGesture.Kind, injected: Boolean): String =
+        GestureWire.mouseBody(ok, kind, injected)
 
-    fun mouseBody(ok: Boolean, kind: MouseGesture.Kind, injected: Boolean): String = JSONObject()
-        .put("ok", ok)
-        .put("kind", kind.wire)
-        .put("injected", injected)
-        .toString()
+    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String =
+        GestureWire.windowSizeBody(ok, widthDp, heightDp, pkg)
 
-    fun windowSizeBody(ok: Boolean, widthDp: Int, heightDp: Int, pkg: String): String = JSONObject()
-        .put("ok", ok)
-        .put("widthDp", widthDp)
-        .put("heightDp", heightDp)
-        .put("package", pkg)
-        .toString()
+    fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String =
+        GestureWire.windowBoundsBody(pkg, window, display)
 
-    fun windowBoundsBody(pkg: String, window: WindowResize.Box, display: WindowResize.Box): String = JSONObject()
-        .put("ok", true)
-        .put("package", pkg)
-        .put("left", window.left)
-        .put("top", window.top)
-        .put("right", window.right)
-        .put("bottom", window.bottom)
-        .put("displayWidth", display.width)
-        .put("displayHeight", display.height)
-        .toString()
+    fun swipeAtNormCoordBody(ok: Boolean, q: SwipeQuad): String =
+        GestureWire.swipeAtNormCoordBody(ok, q)
 
-    fun swipeAtNormCoordBody(ok: Boolean, q: SwipeQuad): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "swipe_returned_false")
-        .put("from", JSONObject().put("x", q.x1).put("y", q.y1))
-        .put("to", JSONObject().put("x", q.x2).put("y", q.y2))
-        .toString()
+    fun swipeOnceBody(ok: Boolean, direction: String, q: SwipeQuad): String =
+        GestureWire.swipeOnceBody(ok, direction, q)
 
-    fun swipeOnceBody(ok: Boolean, direction: String, q: SwipeQuad): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "swipe_returned_false")
-        .put("direction", direction)
-        .put("from", JSONObject().put("x", q.x1).put("y", q.y1))
-        .put("to", JSONObject().put("x", q.x2).put("y", q.y2))
-        .toString()
-
-    /// `app` is the package the probe answered for — the one the caller
-    /// named, or the one holding the focus when it named none. The host
-    /// needs it to tell the app's windows from everyone else's.
-    /// `library` is the smix release the app's probe was built from; null
-    /// for a probe too old to say.
-    /// `sampleLateMs` is how long ago the probe's sampler last looked, and
-    /// `framesPending` whether a Compose root has work waiting for a frame;
-    /// each null for a probe too old to say.
     fun probePresentBody(
         app: String,
         version: String,
@@ -416,61 +347,22 @@ object RunnerWire {
         sampleLateMs: Long? = null,
         framesPending: Boolean? = null,
     ): String =
-        JSONObject()
-            .put("present", true)
-            .put("app", app)
-            .put("version", version)
-            .put("roots", roots)
-            .put("quietMs", quietMs)
-            .apply { if (library != null) put("library", library) }
-            .apply { if (sampleLateMs != null) put("sampleLateMs", sampleLateMs) }
-            .apply { if (framesPending != null) put("framesPending", framesPending) }
-            .toString()
+        GestureWire.probePresentBody(app, version, roots, quietMs, library, sampleLateMs, framesPending)
 
-    fun pressKeyBody(ok: Boolean, key: String, keyCode: Int): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "key_not_injected")
-        .put("key", key)
-        .put("keyCode", keyCode)
-        .toString()
+    fun pressKeyBody(ok: Boolean, key: String, keyCode: Int): String =
+        GestureWire.pressKeyBody(ok, key, keyCode)
 
-    // `ok` is the field the Rust client reads on every act route
-    // (OkEnvelope) and the shape the iOS runner emits. These two used to
-    // answer with a `status` string, so their success and failure looked
-    // identical to the host. `status` stays alongside for shell probes.
-    // `settledBy` and `saw` are the fields the iOS runner's /back
-    // already emits and the host already reads (HttpRunnerClient::back
-    // prints them beside the failure they explain), so answering in the
-    // same words costs the Rust side nothing. `injected` is the
-    // UiAutomator boolean this route used to answer with: kept, because
-    // "the key never went in" and "it went in and nothing moved" are
-    // different problems, and demoted, because neither of them is what
-    // `ok` was being asked.
     fun backBody(ok: Boolean, settledBy: String, saw: String, injected: Boolean): String =
-        JSONObject()
-            .put("ok", ok)
-            .put("status", if (ok) "ok" else settledBy)
-            .put("settledBy", settledBy)
-            .put("saw", saw)
-            .put("injected", injected)
-            .toString()
+        GestureWire.backBody(ok, settledBy, saw, injected)
 
-    fun hideKeyboardBody(ok: Boolean): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "press_back_returned_false")
-        .toString()
+    fun hideKeyboardBody(ok: Boolean): String =
+        GestureWire.hideKeyboardBody(ok)
 
-    fun statusOkBody(): String = JSONObject().put("status", "ok").toString()
+    fun statusOkBody(): String =
+        GestureWire.statusOkBody()
 
-    // the rotation the display was left in, and whether it is the one
-    // asked for; the rotation rules are in [Orientation]
-    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "rotation_did_not_take")
-        .put("orientation", orientation)
-        .put("rotation", rotation)
-        .apply { if (!ok) put("error", "rotation_did_not_take").put("saw", saw ?: "no detail given") }
-        .toString()
+    fun setOrientationBody(ok: Boolean, orientation: String, rotation: Int, saw: String? = null): String =
+        GestureWire.setOrientationBody(ok, orientation, rotation, saw)
 
     fun tapByIdBody(
         ok: Boolean,
@@ -478,34 +370,15 @@ object RunnerWire {
         path: String,
         sawNode: Boolean,
         sawActionClick: Boolean,
-    ): String = JSONObject()
-        .put("ok", ok)
-        .put("id", id)
-        .put("path", path)
-        .put("saw_node", sawNode)
-        .put("saw_action_click", sawActionClick)
-        .toString()
+    ): String =
+        GestureWire.tapByIdBody(ok, id, path, sawNode, sawActionClick)
 
-    fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "tap_not_injected")
-        .put("x", x)
-        .put("y", y)
-        .withChain(landing)
-        .toString()
+    fun doubleTapBody(ok: Boolean, x: Int, y: Int, landing: HitChain.Reading): String =
+        GestureWire.doubleTapBody(ok, x, y, landing)
 
-    fun longPressBody(ok: Boolean, x: Int, y: Int, durationMs: Long, landing: HitChain.Reading): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "press_not_injected")
-        .put("x", x)
-        .put("y", y)
-        .put("durationMs", durationMs)
-        .withChain(landing)
-        .toString()
+    fun longPressBody(ok: Boolean, x: Int, y: Int, durationMs: Long, landing: HitChain.Reading): String =
+        GestureWire.longPressBody(ok, x, y, durationMs, landing)
 
-    /// What the field held before and after, beside the verdict. A masked
-    /// field is reported by length only: its node shows bullets, and the
-    /// wire is no place to start carrying what a password field holds.
     fun inputTextBody(
         ok: Boolean,
         text: String,
@@ -515,639 +388,86 @@ object RunnerWire {
         chunks: Int = 1,
         retyped: Int = 0,
         method: String = "type",
-    ): String {
-        val obj = JSONObject()
-            .put("ok", ok)
-            .put("status", if (ok) "ok" else "text_did_not_land")
-            .put("method", method)
-            .put("chunks", chunks)
-            .put("retyped", retyped)
-        if (masked) {
-            obj.put("textLength", text.length).put("beforeLength", before.length).put("heldLength", held.length)
-        } else {
-            obj.put("text", text).put("before", before).put("held", held)
-        }
-        return obj.toString()
-    }
+    ): String =
+        GestureWire.inputTextBody(ok, text, before, held, masked, chunks, retyped, method)
 
-    // `input keyevent` takes any number of keycodes in one invocation,
-    // so a fallback clear costs one shell exec rather than one per
-    // character. 67 is KEYCODE_DEL.
     fun deleteKeysCommand(count: Int): String =
-        "input keyevent" + " 67".repeat(maxOf(count, 1))
+        SessionWire.deleteKeysCommand(count)
 
-    // `method` says how the field was emptied, because the two are not
-    // equally trustworthy: `set-text` is exact, `key-events` deletes a
-    // bounded number of characters and can leave a longer field
-    // partly filled. A caller that cannot tell them apart cannot know
-    // which it got.
-    // `ok` is whether the field is empty when the route looks again,
-    // not whether the clear was attempted. The two used to be the same
-    // answer here, and the fallback path attempts fifty deletes with
-    // nothing checking what they did.
-    fun clearTextBody(ok: Boolean, method: String, deletes: Int, held: Int): String = JSONObject()
-        .put("ok", ok)
-        .put(
-            "status",
-            when {
-                ok -> "ok"
-                // No focused field was found to ask: that is not a field
-                // with something left in it.
-                held < 0 -> "no_focused_field"
-                else -> "field_not_empty"
-            },
-        )
-        .put("method", method)
-        .put("deletes", deletes)
-        .put("held", held)
-        .toString()
+    fun clearTextBody(ok: Boolean, method: String, deletes: Int, held: Int): String =
+        SessionWire.clearTextBody(ok, method, deletes, held)
 
-    /// The route's own limit ran out before it could read the field back.
-    /// Not a field with text left in it and not a field it could not find:
-    /// `saw` says which stage it stopped before and what each one took.
-    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String = JSONObject()
-        .put("ok", ok)
-        .put("status", "route_limit_spent")
-        .put("method", method)
-        .put("deletes", deletes)
-        .put("saw", saw)
-        .toString()
+    fun clearTextSpentBody(ok: Boolean, method: String, deletes: Int, saw: String): String =
+        SessionWire.clearTextSpentBody(ok, method, deletes, saw)
 
-    fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String = JSONObject()
-        .put("ok", ok)
-        .put("status", if (ok) "ok" else "not_in_foreground")
-        .put("error", error ?: JSONObject.NULL)
-        .put("bundleId", bundleId)
-        .put("saw", saw)
-        .toString()
+    fun foregroundBody(ok: Boolean, bundleId: String, saw: String, error: String? = null): String =
+        SessionWire.foregroundBody(ok, bundleId, saw, error)
 
-    // Wire shape matches iOS swift /find-text-by-ocr response:
-    // {found: bool, frame: [nx, ny, w, h]} per HttpRunnerClient
-    // deserialization.
-    fun ocrFoundBody(left: Int, top: Int, right: Int, bottom: Int, imageWidth: Int, imageHeight: Int): String {
-        val nx = left.toDouble() / imageWidth
-        val ny = top.toDouble() / imageHeight
-        val w = (right - left).toDouble() / imageWidth
-        val h = (bottom - top).toDouble() / imageHeight
-        return JSONObject()
-            .put("found", true)
-            .put("frame", JSONArray().put(nx).put(ny).put(w).put(h))
-            .toString()
-    }
+    fun ocrFoundBody(left: Int, top: Int, right: Int, bottom: Int, imageWidth: Int, imageHeight: Int): String =
+        SessionWire.ocrFoundBody(left, top, right, bottom, imageWidth, imageHeight)
 
-    fun ocrNotFoundBody(): String = JSONObject().put("found", false).toString()
+    fun ocrNotFoundBody(): String =
+        SessionWire.ocrNotFoundBody()
 
     fun popupsBody(popups: JSONArray): String =
-        JSONObject().put("popups", popups).toString()
+        SessionWire.popupsBody(popups)
 
-    fun popupActionBody(ok: Boolean, popupId: String, buttonId: String): String = JSONObject()
-        .put("ok", ok)
-        .put("popupId", popupId)
-        .put("buttonId", buttonId)
-        .toString()
+    fun popupActionBody(ok: Boolean, popupId: String, buttonId: String): String =
+        SessionWire.popupActionBody(ok, popupId, buttonId)
 
-    // ---- /session/* response encode ----
-    //
-    // Key names lock to the Rust smix-runner-wire structs
-    // (SessionOpenResponse / SessionCloseResponse /
-    // SessionCloseAllResponse / SessionRenewActivationResponse /
-    // SessionListResponse+SessionSummary / SessionAppLifecycleResponse /
-    // SessionRelaunchAppResponse — all camelCase), same contract the iOS
-    // SessionRoute emitters are gated against in SessionRouteTests.
-
-    // `ok` is not in the Rust SessionOpenResponse (serde ignores it);
-    // kept for shell-probe symmetry with the other Android bodies.
     fun sessionOpenBody(sessionId: String, activatedOnce: Boolean, serverTimeMs: Long): String =
-        JSONObject()
-            .put("ok", true)
-            .put("sessionId", sessionId)
-            .put("activatedOnce", activatedOnce)
-            .put("serverTimeMs", serverTimeMs)
-            .toString()
+        SessionWire.sessionOpenBody(sessionId, activatedOnce, serverTimeMs)
 
-    // Idempotent — closing an unknown/already-closed session is
-    // `ok:true`, per the SessionCloseRequest contract. NOT the
-    // not-found envelope (that's renew/lifecycle/relaunch only).
-    fun sessionCloseBody(): String = JSONObject().put("ok", true).toString()
+    fun sessionCloseBody(): String =
+        SessionWire.sessionCloseBody()
 
-    fun sessionCloseAllBody(closed: Int): String = JSONObject()
-        .put("ok", true)
-        .put("closed", closed)
-        .toString()
+    fun sessionCloseAllBody(closed: Int): String =
+        SessionWire.sessionCloseAllBody(closed)
 
-    fun sessionRenewBody(activated: Boolean): String = JSONObject()
-        .put("ok", true)
-        .put("activated", activated)
-        .toString()
+    fun sessionRenewBody(activated: Boolean): String =
+        SessionWire.sessionRenewBody(activated)
 
-    fun sessionListBody(sessions: List<SessionTable.Entry>): String {
-        val arr = JSONArray()
-        for (e in sessions) {
-            arr.put(
-                JSONObject()
-                    .put("sessionId", e.sessionId)
-                    .put("bundleId", e.bundleId)
-                    .put("openedAtMs", e.openedAtMs)
-                    .put("lastActivatedAtMs", e.lastActivatedAtMs)
-                    // Interactive-probe is XCUITest-side machinery the
-                    // Android runner doesn't implement; empty array is
-                    // the contract-legal "no sample" value.
-                    .put("interactiveNamedIds", JSONArray()),
-            )
-        }
-        return JSONObject().put("sessions", arr).toString()
-    }
+    fun sessionListBody(sessions: List<SessionTable.Entry>): String =
+        SessionWire.sessionListBody(sessions)
 
-    // /session/terminate-app + /session/launch-app. waitedMs /
-    // terminalState / terminatedCooperatively / reachedInteractive are
-    // XCUIApplication.state semantics with no `am` equivalent — emitted
-    // as their Rust serde-default values for byte-shape parity with the
-    // iOS appLifecycleResponse.
-    fun sessionLifecycleBody(ok: Boolean, wallMs: Long): String = JSONObject()
-        .put("ok", ok)
-        .put("wallMs", wallMs)
-        .put("waitedMs", 0)
-        .put("terminalState", 0)
-        .put("terminatedCooperatively", false)
-        .put("reachedInteractive", false)
-        .put("interactiveNamedIds", JSONArray())
-        .toString()
+    fun sessionLifecycleBody(ok: Boolean, wallMs: Long): String =
+        SessionWire.sessionLifecycleBody(ok, wallMs)
 
-    fun sessionRelaunchBody(ok: Boolean, wallMs: Long): String = JSONObject()
-        .put("ok", ok)
-        .put("wallMs", wallMs)
-        .toString()
+    fun sessionRelaunchBody(ok: Boolean, wallMs: Long): String =
+        SessionWire.sessionRelaunchBody(ok, wallMs)
 
-    // 404/400 envelopes — same shape the iOS SessionRoute.notFound /
-    // .badRequest emit: {"ok":false,"error":kind,"reason":reason}.
-    fun sessionNotFoundBody(reason: String): String = JSONObject()
-        .put("ok", false)
-        .put("error", "not_found")
-        .put("reason", reason)
-        .toString()
+    fun sessionNotFoundBody(reason: String): String =
+        SessionWire.sessionNotFoundBody(reason)
 
-    fun sessionBadRequestBody(reason: String): String = JSONObject()
-        .put("ok", false)
-        .put("error", "bad_request")
-        .put("reason", reason)
-        .toString()
+    fun sessionBadRequestBody(reason: String): String =
+        SessionWire.sessionBadRequestBody(reason)
 
-    /// `no_focused_field`, with the window stack that explains it.
-    ///
-    /// The sentence is for the reader and `windows` is for a machine,
-    /// and they come from one walk so they cannot disagree.
-    ///
-    /// Not named `…Body`: in this file that suffix means the answer a
-    /// route decided, and `an-act-route-says-what-ok-means` requires
-    /// every one of them to carry an `ok` the handler computed. This is
-    /// a refusal envelope, the shape `errorBody` already has, and it
-    /// carries no `ok` because nothing was done.
-    fun noFocusedFieldEnvelope(message: String, rows: List<WindowRules.Row>): String {
-        val arr = JSONArray()
-        for (r in rows) {
-            arr.put(
-                JSONObject()
-                    .put("package", r.pkg ?: JSONObject.NULL)
-                    .put("type", r.type)
-                    .put("kind", WindowRules.kindOf(r.type))
-                    .put("layer", r.layer),
-            )
-        }
-        return JSONObject()
-            .put("error", "no_focused_field")
-            .put("message", message)
-            .put("windows", arr)
-            .toString()
-    }
+    fun noFocusedFieldEnvelope(message: String, rows: List<WindowRules.Row>): String =
+        SessionWire.noFocusedFieldEnvelope(message, rows)
 
-    fun errorBody(kind: String, message: String): String = JSONObject()
-        .put("error", kind)
-        .put("message", message)
-        .toString()
+    fun errorBody(kind: String, message: String): String =
+        SessionWire.errorBody(kind, message)
 
-    fun internalErrorBody(message: String, className: String): String = JSONObject()
-        .put("error", "internal_error")
-        .put("message", message)
-        .put("class", className)
-        .toString()
+    fun internalErrorBody(message: String, className: String): String =
+        SessionWire.internalErrorBody(message, className)
 
-    fun notImplementedBody(route: String, method: String): String = JSONObject()
-        .put("error", "not_implemented")
-        .put("route", route)
-        .put("method", method)
-        .toString()
+    fun notImplementedBody(route: String, method: String): String =
+        SessionWire.notImplementedBody(route, method)
 
-    fun proxyFailedBody(message: String): String = JSONObject()
-        .put("error", "proxy_failed")
-        .put("message", message)
-        .put("hint", "ensure the app's WebViewEvalServer is up on :28081")
-        .toString()
+    fun proxyFailedBody(message: String): String =
+        SessionWire.proxyFailedBody(message)
 
-    /// Resource-id spellings to try for a short id, most likely first.
-    /// Compose with `testTagsAsResourceId = true` emits the bare string on
-    /// some layouts (FlowRow) and `<pkg>:id/<short>` on others (older
-    /// LazyRow); the package comes from the `App-Bundle-Id` header. The
-    /// runner's own test package stays for the self-tests' fixtures.
-    fun viewIdCandidates(shortId: String, targetPackage: String?): List<String> = buildList {
-        add(shortId)
-        if (!targetPackage.isNullOrBlank()) {
-            add("$targetPackage:id/$shortId")
-        }
-        add("dev.smix.runner.test:id/$shortId")
-    }
+    fun viewIdCandidates(shortId: String, targetPackage: String?): List<String> =
+        FieldWire.viewIdCandidates(shortId, targetPackage)
 
-    /// Which spelling found the node: `matched` is the candidate the
-    /// framework lookup hit, null when the walk took over. The strict
-    /// lookup and the walk return the same node, so without this a
-    /// spelling that never matches goes unnoticed.
     fun viewIdMatchKind(matched: String?, shortId: String, targetPackage: String?): String =
-        when {
-            matched == null -> "walk"
-            matched == shortId -> "bare"
-            !targetPackage.isNullOrBlank() && matched == "$targetPackage:id/$shortId" -> "qualified"
-            matched == "dev.smix.runner.test:id/$shortId" -> "runner-test"
-            else -> "other-package"
-        }
+        FieldWire.viewIdMatchKind(matched, shortId, targetPackage)
 
-    /// Did the characters reach the field?
-    ///
-    /// A plain field can be asked directly: its accessibility node
-    /// carries what it holds, so the honest evidence is that the node now
-    /// holds what it held before with what was typed put in once.
-    ///
-    /// A masked field cannot answer that question at all. Its node
-    /// reports one bullet per character and never the characters, so
-    /// `contains` is false for every fill that ever worked — the
-    /// verdict 6.4.0 shipped, and the one that stopped a consumer's
-    /// twenty-flow suite at the flow that signs in. What a mask can
-    /// still tell you is how much longer it got, so that is what is
-    /// asked of it.
-    ///
-    /// `isPassword` comes from the node saying so
-    /// (`AccessibilityNodeInfo.isPassword`), never from the text
-    /// looking like a mask. A field holding `aaaa` is not masked, and a
-    /// predicate that guessed would quietly stop checking content for
-    /// anyone whose password repeats a character.
     fun textLanded(
         before: String,
         after: String,
         dispatched: String,
         isPassword: Boolean,
     ): Boolean =
-        if (isPassword) {
-            after.length - before.length == dispatched.length
-        } else {
-            // What was there, with what was typed put in once, at one
-            // place — the caret need not be at the end. It was
-            // `after.contains(dispatched)`, which also holds for a field
-            // with characters beside the typed ones: `mocmock@…`
-            // passed as `mock@…` landing (2026-09-25, under load).
-            (0..before.length).any { at ->
-                after.length == before.length + dispatched.length &&
-                    after.regionMatches(0, before, 0, at) &&
-                    after.regionMatches(at, dispatched, 0, dispatched.length) &&
-                    after.regionMatches(at + dispatched.length, before, at, before.length - at)
-            }
-        }
-}
-
-/// Map smix KeyName camelCase (per `smix_input::KeyName` serde rename) →
-/// Android KeyEvent.KEYCODE_*. Returns null when no clean mapping.
-///
-/// Literal keycodes instead of android.view.KeyEvent constants keep this
-/// file android.*-free; KeyMapTest cross-checks every literal against the
-/// real KeyEvent constants.
-object KeyMap {
-    fun androidKeyCode(name: String): Int? = when (name) {
-        "return" -> 66 // KeyEvent.KEYCODE_ENTER
-        "delete" -> 67 // KeyEvent.KEYCODE_DEL
-        "tab" -> 61 // KeyEvent.KEYCODE_TAB
-        "space" -> 62 // KeyEvent.KEYCODE_SPACE
-        "escape" -> 111 // KeyEvent.KEYCODE_ESCAPE
-        "arrowUp" -> 19 // KeyEvent.KEYCODE_DPAD_UP
-        "arrowDown" -> 20 // KeyEvent.KEYCODE_DPAD_DOWN
-        "arrowLeft" -> 21 // KeyEvent.KEYCODE_DPAD_LEFT
-        "arrowRight" -> 22 // KeyEvent.KEYCODE_DPAD_RIGHT
-        "home" -> 3 // KeyEvent.KEYCODE_HOME
-        "lock" -> 26 // KeyEvent.KEYCODE_POWER
-        "volumeUp" -> 24 // KeyEvent.KEYCODE_VOLUME_UP
-        "volumeDown" -> 25 // KeyEvent.KEYCODE_VOLUME_DOWN
-        else -> null
-    }
-}
-
-/// Pure JSON assembly for /system-popups + /system-popup-action.
-/// The a11y-tree walking stays in PopupClassifier (androidTest).
-object PopupWire {
-    fun buttonId(shortId: String, label: String): String =
-        shortId.takeIf { it.isNotEmpty() } ?: label.lowercase()
-
-    fun buttonRole(id: String, label: String): String = when {
-        id.contains("cancel", ignoreCase = true) -> "cancel"
-        id.contains("destruct", ignoreCase = true) ||
-            label.equals("Delete", ignoreCase = true) -> "destructive"
-        else -> "default"
-    }
-
-    // Known wire mismatch, kept byte-identical during extraction: the
-    // `dangerous` is the key both the Rust SystemPopupButton struct and
-    // the iOS runner use; this emitted `destructive` for as long as the
-    // route existed, so the flag was silently dropped by every client.
-    fun buttonEntry(id: String, label: String, role: String): JSONObject = JSONObject()
-        .put("id", id)
-        .put("label", label)
-        .put("role", role)
-        .put("dangerous", role == "destructive")
-
-    fun popupEntry(
-        id: String,
-        source: String,
-        title: String?,
-        body: String?,
-        buttons: JSONArray,
-    ): JSONObject = JSONObject()
-        .put("id", id)
-        .put("type", "alert")
-        .put("source", source)
-        .put("title", title ?: "")
-        .put("body", body ?: "")
-        .put("buttons", buttons)
-}
-
-/// Pure JSON assembly for /tree A11yNode payloads. The
-/// AccessibilityNodeInfo walking stays in TreeBuilder (androidTest).
-object TreeWire {
-    /// Strip "<pkg>:id/" prefix so consumers match short ids literally.
-    fun shortResourceId(vid: String): String = vid.substringAfter(":id/", vid)
-
-    /// The role a window's own type decides, regardless of what class
-    /// its root node happens to be.
-    ///
-    /// Only one so far, and it is the one that was missing: an
-    /// input-method window is the software keyboard. `keyboardIsUp()`
-    /// and `hide-keyboard` have read this window type for releases; the
-    /// tree never carried it, so `role:keyboard` — which answers on iOS,
-    /// where Apple types the keyboard 19 — timed out here while the
-    /// keyboard was on screen. A form that works on one platform and
-    /// silently does not on the other is the shape this project keeps
-    /// finding, and the fix is always to make the quiet side answer.
-    ///
-    /// `AccessibilityWindowInfo.TYPE_INPUT_METHOD` is 2.
-    fun roleForWindowType(windowType: Int): String? =
-        if (windowType == 2) "keyboard" else null
-
-    /// Whether `/tree?hollow=<app>` reports this window without walking it.
-    ///
-    /// The host reads the app through its probe and this tree for every
-    /// window that is not the app's — the keyboard, the system bars,
-    /// another app's dialog. The app's own window is then replaced by the
-    /// probe's view of it, so walking it here was work thrown away — on
-    /// the fixture's watch screen, 30 ms of reading became 19. The
-    /// window itself is still reported — where it sits in
-    /// the stack and whether it has the focus are what the host places
-    /// the probe's tree by. Only an application window (type 1) of that
-    /// package is ever hollow.
-    fun leavesHollow(windowType: Int, pkg: String?, hollow: String?): Boolean =
-        hollow != null && windowType == 1 && pkg == hollow
-
-    /// Whether a window is the hollow app's by the ids its probe gave, so
-    /// that its root need not be read at all.
-    ///
-    /// Reading an app window's root — even to learn whose it is — is
-    /// answered by that app's main thread. While the app was busy every
-    /// look waited for it: 3.5 s, measured on the fixture with its main
-    /// thread held, for a window whose contents the host throws away.
-    /// Only an application window is ever matched; an id the probe did
-    /// not give is read the ordinary way.
-    fun hollowById(windowType: Int, windowId: Int, appWindowIds: Set<Int>): Boolean =
-        windowType == 1 && windowId in appWindowIds
-
-    /// `touchable` is where the window takes touches, each rectangle as
-    /// `[left, top, width, height]` in screen pixels — not its bounds: the
-    /// keyboard's window spans the screen below the status bar and takes
-    /// touches only on the keys. The area can be in pieces: in handwriting
-    /// mode the keyboard takes touches on a toolbar by the field and a
-    /// strip at the bottom, and a touch between them goes to the app. The
-    /// wire carries each piece, and the one rectangle around them for a
-    /// host that reads only that — all zero for a window that takes none.
-    fun windowJson(windowType: Int, pkg: String?, focused: Boolean, layer: Int, touchable: List<IntArray>): JSONObject {
-        val kind = when (windowType) {
-            1 -> "application"
-            2 -> "inputMethod"
-            3 -> "system"
-            else -> "other"
-        }
-        // The layer, because the list is not in screen order: the host
-        // aims a touch at the part of an element no higher window covers.
-        val around = if (touchable.isEmpty()) {
-            intArrayOf(0, 0, 0, 0)
-        } else {
-            val left = touchable.minOf { it[0] }
-            val top = touchable.minOf { it[1] }
-            intArrayOf(left, top, touchable.maxOf { it[0] + it[2] } - left, touchable.maxOf { it[1] + it[3] } - top)
-        }
-        val o = JSONObject().put("kind", kind).put("focused", focused).put("layer", layer)
-            .put("touchable", rectJson(around))
-            .put("touchableRects", JSONArray(touchable.map(::rectJson)))
-        if (pkg != null) o.put("package", pkg)
-        return o
-    }
-
-    private fun rectJson(r: IntArray): JSONObject =
-        JSONObject().put("x", r[0]).put("y", r[1]).put("w", r[2]).put("h", r[3])
-
-    fun deriveRole(cls: String): String? {
-        val tail = cls.substringAfterLast('.')
-        return when {
-            // Specific *Button subclasses must precede the endsWith
-            // catch-all: with the order reversed, RadioButton (and
-            // Toggle/CompoundButton) matched "button" and the radio
-            // branch was dead — Selector::Role(radio) never matched on
-            // Android.
-            tail == "RadioButton" -> "radio"
-            tail == "ToggleButton" || tail == "CompoundButton" -> "switch"
-            tail == "Button" || tail == "ImageButton" || tail.endsWith("Button") -> "button"
-            tail == "EditText" || tail.endsWith("EditText") -> "textField"
-            tail == "ImageView" -> "image"
-            tail == "Switch" || tail == "SwitchCompat" -> "switch"
-            tail == "CheckBox" -> "checkBox"
-            tail == "TextView" || tail.endsWith("TextView") -> "staticText"
-            tail.contains("RecyclerView") || tail.contains("ListView") -> "scrollView"
-            tail.contains("TabLayout") || tail == "TabHost" -> "tabBar"
-            tail.contains("Toolbar") || tail.contains("ActionBar") -> "navigationBar"
-            tail == "WebView" -> "webView"
-            else -> null
-        }
-    }
-
-    fun nodeJson(
-        rawType: String,
-        identifier: String?,
-        label: String?,
-        text: String?,
-        placeholder: String?,
-        x: Int,
-        y: Int,
-        w: Int,
-        h: Int,
-        enabled: Boolean = true,
-        selected: Boolean = false,
-        hasFocus: Boolean,
-        visible: Boolean = true,
-        children: JSONArray,
-        touch: IntArray? = null,
-        checked: Boolean? = null,
-    ): JSONObject {
-        val obj = JSONObject()
-        obj.put("rawType", rawType)
-        deriveRole(rawType)?.let { obj.put("role", it) }
-        identifier?.takeIf { it.isNotEmpty() }?.let { obj.put("identifier", shortResourceId(it)) }
-        label?.takeIf { it.isNotEmpty() }?.let { obj.put("label", it) }
-        text?.takeIf { it.isNotEmpty() }?.let { obj.put("text", it) }
-        placeholder?.takeIf { it.isNotEmpty() }?.let { obj.put("placeholderValue", it) }
-        obj.put(
-            "bounds",
-            JSONObject()
-                .put("x", x)
-                .put("y", y)
-                .put("w", w.coerceAtLeast(0))
-                .put("h", h.coerceAtLeast(0)),
-        )
-        // where a TouchDelegate on another view sends touches to this one
-        touch?.let {
-            obj.put(
-                "touchBounds",
-                JSONObject().put("x", it[0]).put("y", it[1]).put("w", it[2] - it[0]).put("h", it[3] - it[1]),
-            )
-        }
-        obj.put("enabled", enabled)
-        obj.put("selected", selected)
-        checked?.let { obj.put("checked", it) }
-        obj.put("hasFocus", hasFocus)
-        obj.put("visible", visible)
-        obj.put("children", children)
-        return obj
-    }
-
-    /// Virtual root merging all attached windows into a single dump.
-    // `unreadableWindows` is how many attached windows the walk could
-    // not read a root out of. They used to be skipped in silence, and a
-    // window missing from the tree looks exactly like an app with no
-    // accessibility nodes — which is what a consumer concluded, after
-    // several rounds of driving by pixel because of it.
-    //
-    // The root's rectangle is the DISPLAY, the same size a tap is turned
-    // back into pixels with. Every selector tap divides a node's centre by
-    // this rectangle and the runner multiplies it by the display, so the
-    // two have to be one number. It used to be the union of the windows
-    // that could be read, and with gesture navigation and a dialog in
-    // front nothing reached the bottom of the screen: 1080x1396 on a
-    // 1080x2340 display, and a dialog's confirm pressed at y=2122, below
-    // a dialog ending at 1341 — which dismissed it, and was reported as a
-    // tap.
-    fun windowRootJson(
-        displayWidth: Int,
-        displayHeight: Int,
-        children: JSONArray,
-        unreadableWindows: Int = 0,
-    ): JSONObject = JSONObject()
-        .put("rawType", "android.view.WindowRoot")
-        .put("bounds", JSONObject().put("x", 0).put("y", 0).put("w", displayWidth).put("h", displayHeight))
-        .put("enabled", true)
-        .put("selected", false)
-        .put("hasFocus", false)
-        .put("visible", true)
-        .put("unreadableWindows", unreadableWindows)
-        .put("children", children)
-}
-
-/// Which windows are above the app under test, and which of them a
-/// caller can do something about.
-///
-/// The old rule asked whether a window was `TYPE_APPLICATION` and then
-/// compared a height against a number computed from one window's right
-/// edge minus another's left — neither a width nor a height, and true
-/// for almost everything it ever saw. It answered `[]` for a crash
-/// dialog covering the whole screen, because that dialog is
-/// `TYPE_SYSTEM`.
-///
-/// So the question is asked directly instead: does this window belong
-/// to somebody other than the app under test, and is there anything in
-/// it to press. A window with nothing to press is reported in the
-/// sentence (it still explains a failure) but is not offered as a
-/// popup, because `system-popup-action` would have no button to take.
-object WindowRules {
-    /// `AccessibilityWindowInfo` types, by their platform values.
-    const val TYPE_APPLICATION = 1
-    const val TYPE_INPUT_METHOD = 2
-    const val TYPE_SYSTEM = 3
-
-    /// One window, as `/windows` already reports it.
-    data class Row(
-        val type: Int,
-        val pkg: String?,
-        val layer: Int,
-        val takesFocus: Boolean = false,
-    )
-
-    fun isForeignPopup(
-        type: Int,
-        pkg: String?,
-        hasButton: Boolean,
-        takesFocus: Boolean,
-        app: String?,
-    ): Boolean {
-        // The keyboard is not a popup however many pressable things are
-        // drawn on it. Its verb is `hideKeyboard`, and offering its keys
-        // as popup buttons would answer a question nobody asked.
-        if (type == TYPE_INPUT_METHOD) return false
-        if (!hasButton) return false
-        // Furniture is not a popup. The navigation bar carries four
-        // clickable, named buttons (Back, Overview, Switch input method,
-        // Home — read on emulator-5554), so "has something to press" on
-        // its own offered the bars as popups every time the keyboard
-        // came up. What separates them is not what they carry: a popup
-        // came up over the app and took the focus, and the bars never
-        // do. A foreign window that takes no focus is still named in
-        // the sentence a failure carries — it is only not offered as
-        // something to press a button on.
-        if (!takesFocus) return false
-        val owner = pkg ?: return false
-        return owner != app
-    }
-
-    /// What kind of window this is, in the words a reader needs.
-    fun kindOf(type: Int): String = when (type) {
-        TYPE_APPLICATION -> "an app window"
-        TYPE_INPUT_METHOD -> "an input method"
-        TYPE_SYSTEM -> "a system window"
-        else -> "a window of type $type"
-    }
-
-    /// One sentence naming who is over the app, or an empty string.
-    ///
-    /// Empty rather than "nothing is above the app": the two readings
-    /// this can produce are "the app owns the stack" and "this was not
-    /// looked at", and a sentence that reads the same in both cases is
-    /// the failure this whole route exists against.
-    fun windowStackSentence(rows: List<Row>, app: String?): String {
-        // Only what took the focus gets named.
-        //
-        // The status and navigation bars are over every app at all
-        // times; naming them in every failure is a sentence a reader
-        // learns to skip, and the one time it matters it reads the
-        // same. The full stack is on the wire beside this for anything
-        // that wants to look.
-        val foreign = rows
-            .filter { it.pkg != null && it.pkg != app && it.takesFocus }
-            .sortedByDescending { it.layer }
-        val mine = if (rows.any { it.pkg == app }) {
-            ""
-        } else {
-            " The app under test has no window in the stack at all."
-        }
-        if (foreign.isEmpty()) return mine.trim()
-        val named = foreign.joinToString(", ") { "${it.pkg} (${kindOf(it.type)})" }
-        return "Above ${app ?: "the app"}, and holding the focus: $named.$mine"
-    }
+        FieldWire.textLanded(before, after, dispatched, isPassword)
 }
