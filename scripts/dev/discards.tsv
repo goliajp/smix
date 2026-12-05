@@ -270,7 +270,7 @@ crates/smix-runner-client/src/screen_read/one_look.rs	.and_then(|v| v.to_str().o
 crates/smix-runner-client/src/screen_read/one_look.rs	let app_tree = app_tree.ok().flatten();	best-effort	a probe tree that cannot be had this time leaves the look on the accessibility reader, as the serial path does; the screen read from the same runner already succeeded
 crates/smix-runner-client/src/screen_read/probe_answer.rs	.ok()	optional	a body that is not JSON is shown whole instead of its "why"; nothing is lost
 crates/smix-runner-client/src/screen_read/probe_source.rs	let mut it = v.split('.').map(|p| p.parse::<u64>().ok());	optional	a version that is not major.minor.patch is never at least the required one, as documented
-crates/smix-runner-sources/src/lib.rs	let _ = std::fs::remove_dir_all(&self.path);	best-effort	a failed install's scratch; the install error is already on its way to the caller, and a leftover is only a dot-directory
+crates/smix-runner-sources/src/extract.rs	let _ = std::fs::remove_dir_all(&self.path);	best-effort	a failed install's scratch; the install error is already on its way to the caller, and a leftover is only a dot-directory
 crates/smix-runner-sources/src/tree.rs	let _ = std::fs::remove_dir_all(&aside);	best-effort	the old tree was already moved aside; a leftover is only a dot-directory beside the install, as the comment says
 crates/smix-screen/src/probe_wire.rs	.and_then(|r| serde_json::from_value(serde_json::Value::String(r.to_string())).ok());	optional	a role string this binary does not know is left unset rather than guessed
 crates/smix-screen/src/probe_wire.rs	Err(_) => (None, serde_json::from_str(json).ok()?),	optional	text that is neither the envelope nor a bare array is not a probe tree, documented as None
