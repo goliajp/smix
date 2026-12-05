@@ -1,7 +1,4 @@
 # file	source line, trimmed	category	reason (checked by scripts/dev/discard-ledger.py)
-crates/smix-adapter-maestro/src/app_log.rs	.ok()?	best-effort	an adb failure here reads as no uid, and entry.rs then prints a WARN that --app-log has no log to read, so any expect.signal on the app log times out and fails visibly
-crates/smix-adapter-maestro/src/app_log.rs	.ok()?;	best-effort	an adb failure here reads as no uid, and entry.rs then prints a WARN that --app-log has no log to read, so any expect.signal on the app log times out and fails visibly
-crates/smix-adapter-maestro/src/app_log.rs	.then(|| uid.trim().parse().ok())	optional	a listing line whose uid field is not a number is not the package's row
 crates/smix-adapter-maestro/src/entry.rs	let cwd = std::env::current_dir().ok()?;	optional	the working directory only picks the project registry; when it cannot be read the device counts as unregistered, which refuses it rather than permitting it
 crates/smix-adapter-maestro/src/entry/run.rs	tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();	best-effort	without a SIGTERM handler the run still ends; the runner-side session is closed by the runner's own idle-close timer
 crates/smix-adapter-maestro/src/parser/args.rs	.and_then(|n| u32::try_from(n).ok())	optional	the None is turned into a ParseError naming the field on the next lines, so no error is lost
@@ -36,6 +33,7 @@ crates/smix-adb/src/device_state.rs	max_latency_ms: u32::try_from(field("maximum
 crates/smix-adb/src/device_state.rs	min_latency_ms: u32::try_from(field("minimum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
 crates/smix-adb/src/launch.rs	total_ms: field("TotalTime:").and_then(|t| t.parse().ok()),	optional	am start -W omits TotalTime on some launches; the launch time is then reported as unknown
 crates/smix-adb/src/lib.rs	.and_then(|p| p.parse::<u16>().ok())	optional	the None becomes the AdbError::Malformed on the next line naming the serial
+crates/smix-adb/src/logcat.rs	.and_then(|s| s.parse::<u32>().ok())	optional	the package row is included in a malformed-output error when its UID cannot be parsed
 crates/smix-adb/src/parse.rs	.filter_map(|p| p.parse::<u16>().ok());	optional	tokens without a numeric tcp port are not part of a reverse route
 crates/smix-adb/src/parse.rs	let _ = saw_header;	optional	marks a variable kept only as documentation of well-formed input; no value or error is discarded
 crates/smix-adb/src/parse.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
@@ -181,8 +179,7 @@ crates/smix-cli/src/sim_delete.rs	crate::sim_create::sdk_root_opts(&sdk, std::en
 crates/smix-cli/src/sim_list/form_factor.rs	.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))?;	optional	wm size output without two numbers has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_list/form_factor.rs	.ok()	optional	a device adb cannot ask has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_list/form_factor.rs	let density: u32 = last_value(parts.next()?, "density:")?.parse().ok()?;	optional	wm density output without a number has no form factor, which the device list shows as unknown
-crates/smix-cli/src/sim_log.rs	(pkg == package).then(|| uid.trim().parse().ok()).flatten()	optional	a listing line whose uid field is not a number is not the package's row
-crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().map(|n| n * unit);	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
+crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().and_then(|n| n.checked_mul(unit));	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
 crates/smix-cli/src/sim_shutdown.rs	let devices = simctl.list_devices().await.ok()?;	optional	is_running answers None when simctl will not say; shutdown then goes on to the ownership check and the shutdown, which report their own errors
 crates/smix-cli/src/sim_shutdown.rs	let devices = smix_adb::AdbClient::new().devices().await.ok()?;	optional	is_running answers None when adb will not say; shutdown then goes on to the ownership check and the stop, which report their own errors
 crates/smix-cli/src/status_cmd.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
