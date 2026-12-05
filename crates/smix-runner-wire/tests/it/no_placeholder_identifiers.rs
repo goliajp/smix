@@ -77,9 +77,12 @@ fn whole_file_test_modules(sources: &[PathBuf]) -> Vec<PathBuf> {
         let Ok(text) = std::fs::read_to_string(path) else {
             continue;
         };
-        let dir = match path.parent() {
-            Some(d) => d,
-            None => continue,
+        // `lib.rs`, `main.rs` and `mod.rs` keep their submodules beside
+        // them; any other `x.rs` keeps them in `x/`.
+        let dir = match (path.parent(), path.file_stem().and_then(|s| s.to_str())) {
+            (Some(d), Some("lib" | "main" | "mod")) => d.to_path_buf(),
+            (Some(d), Some(stem)) => d.join(stem),
+            _ => continue,
         };
         let mut armed = false;
         for line in text.lines() {
