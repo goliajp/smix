@@ -57,6 +57,7 @@ KNOWS_PRIOR_STATE = re.compile(
 SHUTS_DOWN_SCRIPTS = {
     "v2.14-c1-fill-replaces-e2e.sh",
     "v27.0-c4-sim-create-delete-e2e.sh",
+    "v27.0-c8a-a-failed-foreground-closes-the-session-e2e.sh",
     "v27.0-c4-the-watcher-leaves-with-the-device-e2e.sh",
     "v27.0-c1-a-an-unreadable-holder-stops-the-teardown-e2e.sh",
     "v27.0-c1-b-a-held-device-is-not-locked-e2e.sh",
