@@ -10,8 +10,8 @@ use std::fs;
 
 /// The `.rs` file under `src/` that defines `smix_use`; exactly one does.
 fn use_body() -> String {
-    let src_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-    let files: Vec<String> = fs::read_dir(src_dir)
+    let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let files: Vec<String> = fs::read_dir(&src_dir)
         .expect("src/")
         .flatten()
         .map(|e| e.path())
