@@ -100,6 +100,14 @@ INFRASTRUCTURE = {
 
 problems: list[str] = []
 
+TABLE_ACTIONS = {
+    "POST /select/resolve": ".resolve",
+    "POST /select/resolve-count": ".count",
+    "POST /select/resolve-labels": ".labels",
+    "POST /session/terminate-app": "true",
+    "POST /session/launch-app": "false",
+}
+
 
 def closing_brace(code, opening):
     depth = 0
@@ -159,7 +167,13 @@ def loop_routes(source, code, call):
         names = []
         for row in re.finditer(r'\(\s*"([A-Z]+ /[^"]+)"\s*,', source[start:end]):
             if code[start + row.start()] == "(":
-                names.append(row[1])
+                name = row[1]
+                action = re.match(r"\s*(\.?\w+)\s*\)", code[start + row.end():end])
+                actual = action[1] if action else "<unrecognized expression>"
+                expected = TABLE_ACTIONS.get(name)
+                if actual != expected:
+                    problems.append(f"{name} maps to {actual}, expected {expected}")
+                names.append(name)
         if names:
             return names
     raise ValueError("cannot resolve HTTPRoute(path) from its enclosing tuple array")
