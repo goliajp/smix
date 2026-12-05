@@ -103,6 +103,10 @@ out="$(SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 180 "$SMIX_RUN" --device "$UDI
 out="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
   || link_failed ios "runner down" "$out"
 IOS_UPPED=0
+if [ "$IOS_WE_BOOTED" = 1 ]; then
+  out="$("$SMIX" sim shutdown "$UDID" 2>&1)" || link_failed ios "sim shutdown $UDID" "$out"
+  IOS_WE_BOOTED=0
+fi
 log "ios: sim boot → runner up → run → runner down, each answered"
 
 log "SMOKE-CHAIN-PASS (the ordinary path answered on both platforms)"
