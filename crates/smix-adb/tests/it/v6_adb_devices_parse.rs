@@ -55,3 +55,18 @@ fn ignores_header_only() {
     let devices: Vec<AdbDevice> = parse_devices_stdout("\n\n").expect("parse ok");
     assert_eq!(devices.len(), 0);
 }
+
+/// A row with a serial and nothing after it is not a device in some state
+/// this parser does not know; it is output this parser cannot read, and
+/// skipping it would report the device as not attached.
+#[test]
+fn a_row_without_a_state_is_an_error_not_a_missing_device() {
+    let stdout = "List of devices attached\nemulator-5554\n";
+    match parse_devices_stdout(stdout) {
+        Err(smix_adb::AdbError::Malformed { detail, .. }) => {
+            assert!(detail.contains("missing state"), "{detail}");
+            assert!(detail.contains("emulator-5554"), "{detail}");
+        }
+        other => panic!("expected Malformed, got {other:?}"),
+    }
+}
