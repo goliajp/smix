@@ -24,13 +24,20 @@
 # and reporting "no diff" for that reason is how a gate certifies air.
 #
 # Usage:
-#   scripts/dev/napi-dts-fresh.sh [--verbose]
+#   scripts/dev/napi-dts-fresh.sh [--verbose] [--test-operations]
 
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VERBOSE=0
-[[ "${1:-}" == "--verbose" ]] && VERBOSE=1
+TEST_OPERATIONS=0
+for flag in "$@"; do
+  case "$flag" in
+    --verbose) VERBOSE=1 ;;
+    --test-operations) TEST_OPERATIONS=1 ;;
+    *) echo "napi-dts-fresh: unknown argument $flag" >&2; exit 2 ;;
+  esac
+done
 
 NODE_DIR="$ROOT/crates/smix-node"
 DTS_CHECKED="$NODE_DIR/index.d.ts"
@@ -73,5 +80,10 @@ done
 
 if (( status == 0 )); then
   echo "napi-dts-fresh: clean — index.d.ts and index.js are what napi generates"
+fi
+if (( status == 0 && TEST_OPERATIONS )); then
+  mkdir "$TMP/__test__" || exit 1
+  cp "$NODE_DIR"/__test__/{resolve,act,load,port,sense,session}.test.mjs "$TMP/__test__/" || exit 1
+  node --test "$TMP"/__test__/*.test.mjs || exit 1
 fi
 exit "$status"

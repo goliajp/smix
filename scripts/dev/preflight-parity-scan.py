@@ -56,6 +56,7 @@ LOCAL = {
     "clippy": "cargo clippy",
     "rustdoc": "cargo doc",
     "cargo test": "cargo test",
+    "test native binding operations": "napi-dts-fresh.sh --test-operations",
     # preflight reaches this crate through the embedder rule near the
     # top of the file — a change under `swift-bridge/` or
     # `android-runner/` selects `smix-runner-sources` into $CRATES.
