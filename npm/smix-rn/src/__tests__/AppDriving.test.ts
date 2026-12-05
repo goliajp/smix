@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { App } from '../App.js'
 import { MockNodeDriver, MockNodeSession } from '../NodeDriver.js'
 import { MockSelectorResolver } from '../SelectorResolver.js'
@@ -22,6 +22,17 @@ describe('App live sense (C3)', () => {
     const tree = await app.snapshotTree()
     expect(tree.identifier).toBe('root')
     expect((await app.tree()).identifier).toBe('root')
+  })
+
+  it('uses the native perception root for snapshots and selector resolution', async () => {
+    const { app, driver, resolver } = makeApp()
+    const root = JSON.parse(driver.treeJson)
+    driver.treeJson = JSON.stringify({ source: 'a11y', root })
+    const selector = Selector.id('button')
+    resolver.registerHit(encodeSelectorJson(selector), 'button')
+    expect(await app.snapshotTree()).toEqual(root)
+    await app.tap(selector)
+    expect(driver.calls.at(-1)?.args).toEqual(['button'])
   })
 
   it('systemPopups returns the wire SystemPopup list', async () => {
@@ -83,6 +94,14 @@ describe('App act verbs (C3)', () => {
     )
     await app.tapAtCoord(0.5, 0.5)
     expect(driver.calls.find((c) => c.verb === 'tapAtCoord')?.args).toEqual([0.5, 0.5])
+  })
+
+  it('taps through the bound session when available', async () => {
+    const tapAtCoord = vi.fn(async () => '{}')
+    const driver = new MockNodeDriver(Object.assign(new MockNodeSession(), { tapAtCoord }))
+    await makeApp(driver).app.tapAtCoord(0.25, 0.75)
+    expect(tapAtCoord).toHaveBeenCalledExactlyOnceWith(0.25, 0.75)
+    expect(driver.calls).toHaveLength(0)
   })
 
   it('terminate and relaunch fire on the session', async () => {

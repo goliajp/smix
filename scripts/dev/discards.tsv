@@ -199,12 +199,11 @@ crates/smix-contract/src/render.rs	let _ = writeln!(out, "claimed by some and no
 crates/smix-contract/src/render.rs	let _ = writeln!(out, "lost since the baseline:");	fmt	writeln! into a String
 crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string())	optional	perf bench: the result is unwrapped by expect on the next line and only its time is measured
 crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string());	optional	perf warmup: the result is discarded on purpose; the measured loop below checks it with expect
-crates/smix-driver/src/android_point.rs	|| async { self.runner().screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
-crates/smix-driver/src/ios_point.rs	|| async { self.runner.screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
 crates/smix-driver/src/landing/miss_cause.rs	.ok()	optional	an unreadable screen after a miss is reported as unread inside the TAP_MISSED failure being returned
 crates/smix-driver/src/landing/miss_cause.rs	let now = self.tree(None).await.ok();	optional	an unreadable tree after a miss is reported as Since::Unread inside the TAP_MISSED failure being returned
 crates/smix-driver/src/lib.rs	let _ = summarize_node;	optional	touches a symbol to silence an unused-import warning; no value or error is discarded
 crates/smix-driver/src/phases.rs	let _ = LOG.try_with(|l| {	optional	outside a phase-log scope there is no log to record into; the smix_timing mark above still records the phase
+crates/smix-driver/src/point_tap.rs	|| async { runner.screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
 crates/smix-lease/src/beat.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	a timestamp that does not parse gives no idle time, documented as None, and callers then do not judge the lease idle
 crates/smix-lease/src/beat.rs	u64::try_from((at(now)? - at(heartbeat_at)?).num_seconds()).ok()	optional	a heartbeat in the future gives a negative span, documented as None, and callers then do not judge the lease idle
 crates/smix-lease/src/holder.rs	ledger: store::lease_path(dir, device).ok(),	optional	only names the ledger file inside the HolderUnreadable error being built; an id that cannot form a path leaves the name out

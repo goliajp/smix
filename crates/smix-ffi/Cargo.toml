@@ -52,10 +52,7 @@ smix-selector-resolver = { workspace = true, features = ["json"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 uniffi = { workspace = true, features = ["tokio"] }
-# The one implementation of the wire. This crate wraps it rather than
-# restating it: three SDKs each wrote their own and three drifted into
-# calling routes no runner serves.
-smix-runner-client.workspace = true
+smix-driver.workspace = true
 smix-input.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 tokio-util.workspace = true

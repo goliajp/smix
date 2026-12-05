@@ -1,19 +1,12 @@
 //! napi-rs binding of the smix wire client for the TypeScript/Node SDK.
 //!
-//! The peer of `smix-ffi`'s UniFFI surface: `smix-ffi/src/driving.rs` wraps
-//! one `HttpRunnerClient` and exposes it to Swift/Kotlin through UniFFI; this
-//! crate wraps the same client and exposes it to Node through napi. Two
-//! binding models, one wire client — kept in separate crates so a change to
-//! either binding never drags the other's consumers.
+//! Shares the session and drive operations with the UniFFI bindings.
 
 use std::sync::Arc;
 
 use napi_derive::napi;
+use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
 use smix_input::{KeyName, SwipeDirection};
-use smix_runner_client::{
-    HttpRunnerClient, RunnerTransportError, SessionAppLifecycleRequest, SessionOpenRequest,
-    SessionRelaunchAppRequest,
-};
 use smix_selector_resolver::json::{Query, QueryError};
 
 /// A wire transport failure is a cross-language contract report, not a
@@ -30,9 +23,17 @@ fn json_err(e: serde_json::Error) -> napi::Error {
     napi::Error::from_reason(e.to_string())
 }
 
+async fn tap_json(driver: &BindingDriver, nx: f64, ny: f64) -> napi::Result<String> {
+    let (_, hit) = driver
+        .tap_at_norm_coord(nx, ny)
+        .await
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    serde_json::to_string(&hit).map_err(json_err)
+}
+
 #[napi]
 pub struct SmixNodeDriver {
-    client: Arc<HttpRunnerClient>,
+    client: Arc<BindingDriver>,
 }
 
 #[napi]
@@ -48,7 +49,7 @@ impl SmixNodeDriver {
             napi::Error::from_reason(format!("port {port} is not a TCP port (0..=65535)"))
         })?;
         Ok(Self {
-            client: Arc::new(HttpRunnerClient::new(port)),
+            client: Arc::new(BindingDriver::new(port)),
         })
     }
 
@@ -56,16 +57,10 @@ impl SmixNodeDriver {
     /// chain as JSON — the named elements containing the point, innermost
     /// first, the same `TapAtCoordResult` the wire returns. JSON string
     /// rather than a marshaled struct keeps C1's boundary minimal; the Node
-    /// side reads `.chain`. The Arc is cloned before the await so the future
-    /// owns its client and never borrows `&self` across napi's runtime.
+    /// side reads `.chain`.
     #[napi]
     pub async fn tap_at_coord(&self, nx: f64, ny: f64) -> napi::Result<String> {
-        let client = Arc::clone(&self.client);
-        let result = client
-            .tap_at_norm_coord(nx, ny)
-            .await
-            .map_err(transport_err)?;
-        serde_json::to_string(&result).map_err(json_err)
+        tap_json(&self.client, nx, ny).await
     }
 
     /// Swipe between two normalised points, the authorised coordinate
@@ -131,7 +126,7 @@ impl SmixNodeDriver {
     #[napi]
     pub async fn snapshot_tree(&self) -> napi::Result<String> {
         let client = Arc::clone(&self.client);
-        let tree = client.get_tree(None).await.map_err(transport_err)?;
+        let tree = client.tree().await.map_err(transport_err)?;
         serde_json::to_string(&tree).map_err(json_err)
     }
 
@@ -139,82 +134,53 @@ impl SmixNodeDriver {
     #[napi]
     pub async fn system_popups(&self) -> napi::Result<String> {
         let client = Arc::clone(&self.client);
-        let popups = client.system_popups(None).await.map_err(transport_err)?;
+        let popups = client.system_popups().await.map_err(transport_err)?;
         serde_json::to_string(&popups).map_err(json_err)
     }
 
     /// Open a session bound to `bundle_id` and return a handle for the
-    /// lifecycle verbs. The session shares this driver's client (connection
-    /// pool). `activate: false` mirrors the UniFFI surface — the caller
-    /// foregrounds explicitly.
+    /// lifecycle verbs. Opening leaves foreground activation to the caller.
     #[napi]
     pub async fn open_session(&self, bundle_id: String) -> napi::Result<SmixNodeSession> {
-        let client = Arc::clone(&self.client);
-        let req = SessionOpenRequest {
-            bundle_id,
-            activate: false,
-        };
-        let resp = client.open_session(&req).await.map_err(transport_err)?;
-        Ok(SmixNodeSession {
-            client,
-            session_id: resp.session_id,
-        })
+        let session = self
+            .client
+            .open_session(bundle_id)
+            .await
+            .map_err(transport_err)?;
+        Ok(SmixNodeSession { session })
     }
 }
 
-/// A handle to an open runner session. Only the lifecycle verbs need the
-/// session id, so they live here; the stateless act/sense verbs stay on the
-/// driver.
+/// A handle to an open runner session for app lifecycle and scoped touches.
 #[napi]
 pub struct SmixNodeSession {
-    client: Arc<HttpRunnerClient>,
-    session_id: String,
+    session: BindingSession,
 }
 
 #[napi]
 impl SmixNodeSession {
+    /// Tap a normalized point using this session for the screen reads and touch.
+    #[napi]
+    pub async fn tap_at_coord(&self, nx: f64, ny: f64) -> napi::Result<String> {
+        tap_json(self.session.driver(), nx, ny).await
+    }
+
     /// Launch (or relaunch fresh) the session's app.
     #[napi]
     pub async fn launch_app(&self) -> napi::Result<()> {
-        let client = Arc::clone(&self.client);
-        let req = SessionAppLifecycleRequest {
-            session_id: self.session_id.clone(),
-            ..Default::default()
-        };
-        client
-            .launch_session_app(&req)
-            .await
-            .map_err(transport_err)?;
-        Ok(())
+        self.session.launch().await.map_err(transport_err)
     }
 
     /// Terminate the session's app.
     #[napi]
     pub async fn terminate_app(&self) -> napi::Result<()> {
-        let client = Arc::clone(&self.client);
-        let req = SessionAppLifecycleRequest {
-            session_id: self.session_id.clone(),
-            ..Default::default()
-        };
-        client
-            .terminate_session_app(&req)
-            .await
-            .map_err(transport_err)?;
-        Ok(())
+        self.session.terminate().await.map_err(transport_err)
     }
 
     /// Terminate and relaunch the session's app in one cycle.
     #[napi]
     pub async fn relaunch_app(&self) -> napi::Result<()> {
-        let client = Arc::clone(&self.client);
-        let req = SessionRelaunchAppRequest {
-            session_id: self.session_id.clone(),
-        };
-        client
-            .relaunch_session_app(&req)
-            .await
-            .map_err(transport_err)?;
-        Ok(())
+        self.session.relaunch().await.map_err(transport_err)
     }
 }
 

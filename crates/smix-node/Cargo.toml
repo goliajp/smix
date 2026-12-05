@@ -18,7 +18,7 @@ crate-type = ["cdylib"]
 [dependencies]
 napi = { workspace = true, features = ["napi9", "tokio_rt"] }
 napi-derive.workspace = true
-smix-runner-client.workspace = true
+smix-driver.workspace = true
 smix-input.workspace = true
 smix-selector-resolver = { workspace = true, features = ["json"] }
 serde_json = { workspace = true }

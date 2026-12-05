@@ -1,11 +1,3 @@
-// A handle to a running app. Live driving (tap/fill/swipe/...) and live
-// sense (snapshotTree) are pending the napi axis: the TS SDK has no FFI
-// path, so with the fictional HTTP wire deleted there is no way to reach a
-// simulator from here yet. These methods throw SmixNotImplementedError
-// rather than posting to a route the runner never served. What does work is
-// the resolver seam: given a treeJson, `resolver` / `labelsResolver` resolve
-// selectors against the runner's served /select/resolve* routes.
-
 import { type A11yNode, flatten } from './A11yNode.js'
 import { ExpectationFailure } from './ExpectationFailure.js'
 import { Locator, SmixNotImplementedError } from './Locator.js'
@@ -48,12 +40,11 @@ export class App {
    * elements so the failure is AI-readable.
    */
   private async resolveFirstOrThrow(selector: Selector): Promise<string> {
-    const treeJson = await this.driver.snapshotTree()
+    const tree = await this.snapshotTree()
     const selectorJson = encodeSelectorJson(selector)
-    const ids = await this.resolver(treeJson, selectorJson)
+    const ids = await this.resolver(JSON.stringify(tree), selectorJson)
     const first = ids[0]
     if (first === undefined) {
-      const tree = JSON.parse(treeJson) as A11yNode
       throw new ExpectationFailure({
         code: 'ELEMENT_NOT_FOUND',
         message: `no element matched selector ${selectorJson}`,
@@ -95,6 +86,10 @@ export class App {
         code: 'ASSERTION_FAILED',
         message: `tapAtCoord expects normalized 0..1 coordinates, got (${nx}, ${ny})`,
       })
+    }
+    if (this.session.tapAtCoord) {
+      await this.session.tapAtCoord(nx, ny)
+      return
     }
     await this.driver.tapAtCoord(nx, ny)
   }
@@ -142,12 +137,10 @@ export class App {
     return new Locator(this, selector)
   }
 
-  /**
-   * The tree seam Locator polls. Pending napi: without an FFI path there is
-   * no live simulator to snapshot. Lands with the napi axis.
-   */
+  /** Read the root from the native perception result or an injected bare tree. */
   async snapshotTree(): Promise<A11yNode> {
-    return JSON.parse(await this.driver.snapshotTree()) as A11yNode
+    const tree: A11yNode | { root: A11yNode } = JSON.parse(await this.driver.snapshotTree())
+    return 'root' in tree ? tree.root : tree
   }
 
   async tree(): Promise<A11yNode> {
