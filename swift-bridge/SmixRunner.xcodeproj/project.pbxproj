@@ -34,6 +34,7 @@
 		826D4235E44CF76204CE5F73 /* Gestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C69C75F795D8AE23B9BE25 /* Gestures.swift */; };
 		8AF80A0A6F69ABE46A696301 /* SmixQuiescenceSwizzle.m in Sources */ = {isa = PBXBuildFile; fileRef = 94825BA36EF4900D803BEB6C /* SmixQuiescenceSwizzle.m */; };
 		9439E0D2CC0D2C8D00CF5957 /* SnapshotConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D4FF9E8E5063F27381930F /* SnapshotConversion.swift */; };
+		944E3B724309BDB9B2940A3F /* SystemPopupCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644079D7B591AD71BDD6A6EF /* SystemPopupCollection.swift */; };
 		9B526DC876A13222EF1F513D /* PlatformShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */; };
 		9D7FF655C95CE0D1F6D09DAE /* EventRecorderPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = BACF6A61B541968AED65F65E /* EventRecorderPayload.swift */; };
 		AA058FC272D4A4E7FCEA2B45 /* SmixExceptionTrampoline.m in Sources */ = {isa = PBXBuildFile; fileRef = BCD3DBB82831D19910E77B87 /* SmixExceptionTrampoline.m */; };
@@ -45,6 +46,7 @@
 		EA1AFF5C3E59629B35203D66 /* AppsInFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AEABF27D53DA49BE5EB192B /* AppsInFront.swift */; };
 		EE18A4A0F3A72F3DD5D79B5F /* Crown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA88300F9885A0FEBAF397F /* Crown.swift */; };
 		F3E4AD8A09C1C8BA9450BF64 /* CoordinateSpaceNow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 156064BFCAB52636C83044ED /* CoordinateSpaceNow.swift */; };
+		F8398A45144B06D4CF8D7EFD /* SystemPopupCollection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644079D7B591AD71BDD6A6EF /* SystemPopupCollection.swift */; };
 		FA5DBD8CE11D2E5321326EF9 /* SmixA11ySwizzle.m in Sources */ = {isa = PBXBuildFile; fileRef = 77E941BAAFA086830E4BCA33 /* SmixA11ySwizzle.m */; };
 		FB2971E3FCA8356DD639970C /* SmixRunnerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91F97A8EE7187D90CC587D0 /* SmixRunnerApp.swift */; };
 /* End PBXBuildFile section */
@@ -76,6 +78,7 @@
 		2CA88300F9885A0FEBAF397F /* Crown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Crown.swift; sourceTree = "<group>"; };
 		43066DF5775A7FCC7E12F5A5 /* SmixRunnerUITests-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "SmixRunnerUITests-Bridging-Header.h"; sourceTree = "<group>"; };
 		60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HideKeyboard.swift; sourceTree = "<group>"; };
+		644079D7B591AD71BDD6A6EF /* SystemPopupCollection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemPopupCollection.swift; sourceTree = "<group>"; };
 		6D7F1BC6C2D760366FE5F543 /* SmixRunnerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmixRunnerUITests.swift; sourceTree = "<group>"; };
 		71D4FF9E8E5063F27381930F /* SnapshotConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotConversion.swift; sourceTree = "<group>"; };
 		72197983C53848D29C050471 /* EventSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventSynthesizer.swift; sourceTree = "<group>"; };
@@ -169,6 +172,7 @@
 				43066DF5775A7FCC7E12F5A5 /* SmixRunnerUITests-Bridging-Header.h */,
 				6D7F1BC6C2D760366FE5F543 /* SmixRunnerUITests.swift */,
 				71D4FF9E8E5063F27381930F /* SnapshotConversion.swift */,
+				644079D7B591AD71BDD6A6EF /* SystemPopupCollection.swift */,
 			);
 			path = SmixRunnerUITests;
 			sourceTree = "<group>";
@@ -333,6 +337,7 @@
 				8AF80A0A6F69ABE46A696301 /* SmixQuiescenceSwizzle.m in Sources */,
 				AAF36372D48A36A10E012894 /* SmixRunnerUITests.swift in Sources */,
 				9439E0D2CC0D2C8D00CF5957 /* SnapshotConversion.swift in Sources */,
+				944E3B724309BDB9B2940A3F /* SystemPopupCollection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -358,6 +363,7 @@
 				7744A4808C0F9E0E2608C8A6 /* SmixQuiescenceSwizzle.m in Sources */,
 				7D800097302AA44BD0C96BB9 /* SmixRunnerUITests.swift in Sources */,
 				19A5E507B109CA9F898C87A5 /* SnapshotConversion.swift in Sources */,
+				F8398A45144B06D4CF8D7EFD /* SystemPopupCollection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
