@@ -14,8 +14,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use smix_adapter_maestro::Step;
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 /// Re-exported so a CLI wire needs only this crate as a dependency, not
 /// `smix-ai-tier` directly — keeping the authoring-propose fence's allowlist

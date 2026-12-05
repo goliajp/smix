@@ -11,8 +11,9 @@
 //! Run: `cargo bench --bench perf_gate -p smix-error`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use smix_error::{build_suggestions, edit_distance, similarity};
+use smix_error::{edit_distance, similarity};
 use smix_screen::{ElementSummary, Rect, Role};
+use smix_selector_resolver::failure::build_suggestions;
 use std::hint::black_box;
 
 fn mk_summary(name: &str, role: Option<Role>) -> ElementSummary {

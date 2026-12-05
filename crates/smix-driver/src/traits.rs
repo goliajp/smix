@@ -17,14 +17,15 @@
 //! - `App::mark_fixture_action()` — pure ledger record, no platform dispatch
 
 use async_trait::async_trait;
-use smix_error::{FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::FailureInit;
 use std::time::Duration;
 
-use smix_error::ExpectationFailure;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
 use smix_runner_client::{IncludeScope, OcrFrame, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::Orientation;
 
@@ -194,16 +195,18 @@ pub trait Driver: Send + Sync {
                 return Ok(());
             }
             if budget.spent_by(look) {
-                return Err(ExpectationFailure::new(smix_error::FailureInit {
-                    code: Some(smix_error::FailureCode::AssertionFailed),
-                    message: format!(
-                        "wait_for_not_visible: element still visible after {}ms — {}",
-                        timeout.as_millis(),
-                        smix_selector::describe_selector(selector)
-                    ),
-                    selector: Some(selector.clone()),
-                    ..Default::default()
-                }));
+                return Err(ExpectationFailure::new(
+                    smix_selector_resolver::failure::FailureInit {
+                        code: Some(smix_error::FailureCode::AssertionFailed),
+                        message: format!(
+                            "wait_for_not_visible: element still visible after {}ms — {}",
+                            timeout.as_millis(),
+                            smix_selector::describe_selector(selector)
+                        ),
+                        selector: Some(selector.clone()),
+                        ..Default::default()
+                    },
+                ));
             }
             tokio::time::sleep(budget.pause()).await;
         }

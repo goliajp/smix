@@ -17,7 +17,8 @@
 //! which aim through the same resolve — go through one copy.
 
 use crate::HitElement;
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use std::future::Future;
 use std::time::Duration;
 

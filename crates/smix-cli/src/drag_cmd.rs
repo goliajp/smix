@@ -67,7 +67,7 @@ fn target(s: &str) -> Result<Selector, ActError> {
     parse_selector(s).map_err(|e| ActError::BadSelector(s.to_string(), e))
 }
 
-fn failed(e: smix_error::ExpectationFailure) -> ActError {
+fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> ActError {
     ActError::Transport(e.to_prompt())
 }
 

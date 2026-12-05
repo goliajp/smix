@@ -1,10 +1,9 @@
 //! Unit tests for smix-error.
 
-use smix_error::{
-    ExpectationFailure, FailureCode, FailureInit, build_suggestions, edit_distance, similarity,
-};
+use smix_error::{FailureCode, edit_distance, similarity};
 use smix_screen::{ElementSummary, Rect, Role};
 use smix_selector::{Modifiers, Pattern, Selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
     Rect { x, y, w, h }

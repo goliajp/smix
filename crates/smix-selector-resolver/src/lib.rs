@@ -44,6 +44,8 @@ use std::collections::HashMap;
 #[cfg(feature = "json")]
 pub mod json;
 
+pub mod failure;
+
 mod collect;
 mod off_screen;
 mod reachable;

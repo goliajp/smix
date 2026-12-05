@@ -1,5 +1,4 @@
-use crate::ExpectationFailure;
-use crate::codes::format_code;
+use super::ExpectationFailure;
 use smix_screen::{ElementSummary, WindowInfo, WindowKind};
 use smix_selector::describe_selector;
 use std::fmt;
@@ -10,11 +9,7 @@ impl ExpectationFailure {
     #[must_use]
     pub fn to_prompt(&self) -> String {
         let mut lines: Vec<String> = Vec::new();
-        lines.push(format!(
-            "FAIL [{}]: {}",
-            format_code(self.code),
-            self.message
-        ));
+        lines.push(format!("FAIL [{}]: {}", self.code.as_str(), self.message));
         // The version, on every failure, because the reader's next
         // question after "what went wrong" is often "is my smix old".
         // A consumer once wrote up two defects that had been fixed

@@ -1,8 +1,9 @@
 //! Where a selector is on the screen, for a gesture that needs a place
 //! rather than an element: a long press at a point, the two ends of a drag.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_selector::{Selector, describe_selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{Driver, OCR_RECOGNITION_LEVEL, element_not_found, ocr_locales};
 

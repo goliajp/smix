@@ -21,6 +21,7 @@ smix-screen.workspace = true
 smix-selector.workspace = true
 smix-input.workspace = true
 smix-error.workspace = true
+smix-selector-resolver.workspace = true
 smix-runner-client.workspace = true
 smix-driver.workspace = true
 thiserror.workspace = true

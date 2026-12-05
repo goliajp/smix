@@ -1,4 +1,4 @@
-//! dhat-heap mem profile for `smix_error::build_suggestions` +
+//! dhat-heap mem profile for `smix_selector_resolver::failure::build_suggestions` +
 //! `ExpectationFailure::to_prompt`.
 //!
 //! Exercises the cold-path failure render × 10,000 iterations. Per-call
@@ -7,8 +7,9 @@
 //!
 //! Run: `cargo run --example dhat_profile -p smix-error --release`
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit, build_suggestions};
+use smix_error::FailureCode;
 use smix_screen::{ElementSummary, Rect, Role};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
 use std::hint::black_box;
 
 #[global_allocator]

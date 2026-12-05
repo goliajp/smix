@@ -5,8 +5,8 @@
 //! Compose screen is still coming in lands on whatever is passing under
 //! it.
 
-use smix_error::ExpectationFailure;
 use smix_runner_wire::TapAtCoordResult;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::android::runner_failure;
 use crate::{AndroidDriver, ScreenAtTouch, point_tap};

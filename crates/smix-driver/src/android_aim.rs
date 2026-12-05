@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_runner_client::IncludeScope;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use super::AndroidDriver;
 use crate::Driver;

@@ -1,6 +1,5 @@
 //! Driver operations shared by the Node and UniFFI language bindings.
 use crate::{ScreenAtTouch, point_tap, settle::Settle, transport_to_failure};
-use smix_error::ExpectationFailure;
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
@@ -8,6 +7,7 @@ use smix_runner_wire::{
     SessionAppLifecycleRequest, SessionCloseRequest, SessionListResponse, SessionOpenRequest,
     SessionRelaunchAppRequest, SessionRenewActivationRequest, SystemPopup, TapAtCoordResult,
 };
+use smix_selector_resolver::failure::ExpectationFailure;
 
 /// A runner connection for the operations exposed by the language SDKs.
 pub struct BindingDriver {

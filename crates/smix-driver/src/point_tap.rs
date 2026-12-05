@@ -1,9 +1,9 @@
 //! Shared runner reads and dispatch for touches at normalized coordinates.
 use crate::{ScreenAtTouch, phases, point_settle, settle};
-use smix_error::ExpectationFailure;
 use smix_runner_client::{HttpRunnerClient, RunnerTransportError};
 use smix_runner_wire::TapAtCoordResult;
 use smix_screen::A11yNode;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 pub(crate) async fn wait<F: Future<Output = Result<A11yNode, ExpectationFailure>>>(
     runner: &HttpRunnerClient,

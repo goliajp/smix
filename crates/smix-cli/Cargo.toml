@@ -27,6 +27,7 @@ smix-lease.workspace = true
 smix-capsule.workspace = true
 smix-store.workspace = true
 smix-error.workspace = true
+smix-selector-resolver.workspace = true
 smix-simctl.workspace = true
 smix-adb.workspace = true
 smix-sdk.workspace = true

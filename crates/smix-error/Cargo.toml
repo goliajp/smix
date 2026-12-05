@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "smix-error — ExpectationFailure + FailureCode + AI-readable to_prompt + buildSuggestions (stone, cold path)."
+description = "smix-error — Shared failure codes, wire discriminators and text diagnostics."
 documentation = "https://docs.rs/smix-error"
 readme = "README.md"
 keywords = ["error", "ai-readable", "ios", "testing"]
@@ -17,10 +17,11 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-smix-screen.workspace = true
-smix-selector.workspace = true
 
 [dev-dependencies]
+smix-screen.workspace = true
+smix-selector.workspace = true
+smix-selector-resolver.workspace = true
 serde_json.workspace = true
 criterion.workspace = true
 dhat.workspace = true

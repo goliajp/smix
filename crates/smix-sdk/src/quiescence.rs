@@ -11,7 +11,7 @@
 //! in the corner is invisible. Using it here would report "idle" over exactly
 //! the animations this is meant to wait out.
 
-use smix_error::ExpectationFailure;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::png_gray::sampler_for;
 use smix_simctl::surface_capture::CapturedFrame;

@@ -1,7 +1,7 @@
 //! Touches aimed at a place rather than an element.
 
 use smix_driver::ScreenAtTouch;
-use smix_error::ExpectationFailure;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::{App, now_ms};
 

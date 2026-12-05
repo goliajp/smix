@@ -15,7 +15,8 @@ use smix_driver::HitElement;
 use smix_driver::settle::{
     Aim, Reading, Settle, frames_agree, until_aim_settles, until_settled, with_runner_check,
 };
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use std::cell::RefCell;
 use std::time::Duration;
 

@@ -1,9 +1,10 @@
 //! One reading of where to touch a target.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_host_coord_resolver::{Cover, Covering, Touchable, touch_point};
 use smix_screen::{A11yNode, WindowKind, screen_facts};
 use smix_selector::{Selector, describe_selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::resolve_selector;
 
 use crate::{HitElement, settle};
@@ -170,7 +171,10 @@ fn not_found_hint(tree: &A11yNode, selector: &Selector) -> String {
 /// the first few a failure lists: a row further down was never offered.
 pub(crate) fn suggestions_for(tree: &A11yNode, selector: &Selector) -> Vec<String> {
     let pool = smix_screen::collect_visible_summaries(tree, usize::MAX);
-    smix_error::build_suggestions(crate::base_text_or_id(selector).as_deref(), &pool)
+    smix_selector_resolver::failure::build_suggestions(
+        crate::base_text_or_id(selector).as_deref(),
+        &pool,
+    )
 }
 
 #[cfg(test)]

@@ -5,11 +5,12 @@
 use async_trait::async_trait;
 use std::time::Duration;
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_input::{Drag, KeyCombo, KeyName, Mouse, Pinch, SwipeDirection, WindowBounds, WindowSize};
 use smix_runner_client::{IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::traits::{Driver, Platform};
 use crate::{IosDriver, Orientation};

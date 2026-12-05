@@ -1,6 +1,7 @@
 //! Whether a tap's tree and its touch agree on where things are.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{IosDriver, TapSpaceVerdict, decide_tap_outcome};
 

@@ -45,9 +45,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use smix_adapter_maestro::AppLike;
-use smix_error::ExpectationFailure;
 use smix_input::{KeyName, SwipeDirection};
 use smix_selector::Selector;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 mod mock;
 use mock::*;

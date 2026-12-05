@@ -4,8 +4,8 @@
 //! These bypass selector resolution, but not the wait: each first waits
 //! for the screen to stop moving (see [`crate::point_settle`]).
 
-use smix_error::ExpectationFailure;
 use smix_runner_wire::TapAtCoordResult;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::{IosDriver, ScreenAtTouch, point_tap, transport_to_failure};
 

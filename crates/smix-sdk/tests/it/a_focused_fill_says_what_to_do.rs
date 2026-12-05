@@ -13,8 +13,9 @@
 //! reason this is not written into each of them — two copies of one
 //! sentence is how the two Android gates' refusals drifted apart.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_sdk::focused_fill_refusal;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 fn not_found() -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {

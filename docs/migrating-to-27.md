@@ -62,3 +62,12 @@ the error still gives the device, ledger path and recovery advice.
 `App::simctl()` returns `Option<&SimctlClient>`. Use `if let Some(simctl) = app.simctl()`
 for Apple simulator operations. On Android and on physical Apple devices the
 accessor returns `None`. Use `app.device()` for shared device operations.
+
+## Rust errors that describe a screen
+
+SDK users can continue importing `ExpectationFailure`, `FailureInit`,
+`FailureCode` and `build_suggestions` from `smix_sdk`. If you imported the
+structured failure directly from `smix_error`, import `ExpectationFailure`,
+`FailureInit` and `build_suggestions` from `smix_selector_resolver::failure`
+and add the matching `smix-selector-resolver` dependency. `FailureCode`,
+`False`, text masking and string similarity remain in `smix_error`.

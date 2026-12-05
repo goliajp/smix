@@ -11,7 +11,7 @@
 //! Threshold: hamming distance ≤ 5 = visually identical (hard-coded at
 //! the adapter runtime layer; the SDK pub fn exposes `max_hamming`).
 
-use smix_error::ExpectationFailure;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 /// The flat value a masked sample reads, in both frames.
 const MASKED: u8 = 0;
@@ -51,14 +51,16 @@ pub(crate) fn compute_dhash_masked(
     // Every sample masked means both frames hash to the same flat value
     // whatever is on the screen — a comparison of nothing, which passed.
     if sampled == 0 {
-        return Err(ExpectationFailure::new(smix_error::FailureInit {
-            code: Some(smix_error::FailureCode::AssertionFailed),
-            message: "assertScreenshot: the masks cover every point the hash reads, so \
+        return Err(ExpectationFailure::new(
+            smix_selector_resolver::failure::FailureInit {
+                code: Some(smix_error::FailureCode::AssertionFailed),
+                message: "assertScreenshot: the masks cover every point the hash reads, so \
                       nothing is left to compare — a comparison of nothing would pass \
                       whatever was on the screen"
-                .into(),
-            ..Default::default()
-        }));
+                    .into(),
+                ..Default::default()
+            },
+        ));
     }
 
     // Step 2: row-wise left/right diff → 64-bit MSB-first.

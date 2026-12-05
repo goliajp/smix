@@ -18,6 +18,7 @@ workspace = true
 smix-selector.workspace = true
 smix-adapter-maestro.workspace = true
 smix-error.workspace = true
+smix-selector-resolver.workspace = true
 smix-ai-tier.workspace = true
 serde.workspace = true
 

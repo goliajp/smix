@@ -1,6 +1,7 @@
 //! A device-control failure in the shape a flow author reads.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_simctl::DeviceControlError;
 
 /// Map a device-control failure into the AI-readable failure shape.

@@ -1,7 +1,12 @@
-use crate::FailureCode;
+//! Structured automation failures built from selectors and the observed screen.
+mod redact;
+mod render;
+mod suggest;
 use serde::{Deserialize, Serialize};
+use smix_error::{FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
 use smix_selector::Selector;
+pub use suggest::build_suggestions;
 
 /// Structured failure thrown by SDK matchers and driver calls. Shape
 /// is AI-feed-back-ready.
@@ -72,12 +77,6 @@ pub struct ExpectationFailure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_windows: Option<u32>,
 }
-
-/// Newtype around `false` — used as the [`ExpectationFailure::ok`]
-/// discriminator. Serializes/deserializes as the JSON literal `false`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct False(pub bool);
 
 /// Builder/Init form for ergonomic construction.
 #[derive(Default)]

@@ -19,13 +19,14 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-driver")]
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_input::{KeyName, Pinch, SwipeDirection};
 use smix_screen::{
     A11yNode, DEFAULT_VISIBLE_LIMIT, ScreenDescription, collect_visible_summaries, screen_facts,
 };
 use smix_selector::{Pattern, Selector, True, describe_selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{
     ResolverContext, resolve_selector, resolve_selector_all, resolve_selector_compiled,
 };

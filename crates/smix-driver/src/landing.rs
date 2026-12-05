@@ -1,7 +1,8 @@
 //! Where a selector act landed, judged from the tree it was aimed from.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{ActOutcome, ActVerdict, HitElement, tap_mismatch_is_fatal};
 

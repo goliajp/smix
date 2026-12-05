@@ -1034,8 +1034,6 @@ name = "smix-error"
 version = "27.0.0"
 dependencies = [
  "serde",
- "smix-screen",
- "smix-selector",
 ]
 
 [[package]]
@@ -1117,6 +1115,8 @@ dependencies = [
 name = "smix-selector-resolver"
 version = "27.0.0"
 dependencies = [
+ "serde",
+ "smix-error",
  "smix-screen",
  "smix-selector",
 ]

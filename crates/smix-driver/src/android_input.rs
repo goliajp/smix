@@ -1,8 +1,9 @@
 //! Typing on Android: into the field that holds focus, and emptying it.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_runner_client::{IncludeScope, RunnerTransportError};
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::android::AndroidDriver;
 use crate::android_aim::resolve_rect_with_implicit_wait;

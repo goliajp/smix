@@ -5,10 +5,9 @@
 //! AI-readable failure rendering doesn't dominate the failure window.
 //! Numbers come from `cargo bench --bench error` + 3-5× headroom.
 
-use smix_error::{
-    ExpectationFailure, FailureCode, FailureInit, build_suggestions, edit_distance, similarity,
-};
+use smix_error::{FailureCode, edit_distance, similarity};
 use smix_screen::{ElementSummary, Rect, Role};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
 use std::hint::black_box;
 use std::time::Instant;
 
