@@ -4,11 +4,8 @@ file	android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt	1153
 file	android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt	2922
 file	crates/smix-adapter-maestro/src/lib.rs	1014
 file	crates/smix-annotate/src/lib.rs	624
-file	crates/smix-capsule/src/runner.rs	2741
-file	crates/smix-capsule/src/runner_android.rs	1055
 file	crates/smix-error/src/lib.rs	559
 file	crates/smix-fixture/src/lib.rs	511
-file	crates/smix-mcp/src/main.rs	941
 file	crates/smix-metro-log/src/lib.rs	514
 file	crates/smix-migrate/src/lib.rs	761
 file	crates/smix-runner-sources/src/lib.rs	629
@@ -30,9 +27,6 @@ file	swift-bridge/Sources/SmixRunnerCore/SmixRunnerServer.swift	2381
 file	swift-bridge/Tests/SmixRunnerCoreTests/SystemPopupsRouteTests.swift	641
 file	test-fixtures/demo-app/main.swift	729
 fn	crates/smix-annotate/src/lib.rs::render	202
-fn	crates/smix-capsule/src/runner.rs::one_bring_up	277
-fn	crates/smix-capsule/src/runner.rs::supervise	248
-fn	crates/smix-capsule/src/runner_android.rs::up_with_options	332
 fn	swift-bridge/SmixRunnerUITests/HideKeyboard.swift::smixHideKeyboard	250
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::collectSystemPopups	233
 fn	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift::test_runForever	2460
