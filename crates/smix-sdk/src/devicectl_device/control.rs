@@ -234,16 +234,11 @@ impl DeviceControl for DevicectlClient {
         let stderr = std::fs::File::create(&complaints)?;
         // Spawned, not `run`: `run` waits for the exit, and this one does
         // not exit until `stop_recording` interrupts it.
-        let child = tokio::process::Command::new("xcrun")
-            .arg("devicectl")
-            .args(self.argv(DevicectlVerb::ScreenRecord {
-                destination: &output_path.to_string_lossy(),
-            }))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(stderr)
-            .spawn()?;
-        let mut child = child;
+        let mut child = smix_simctl::devicectl::spawn_recording(
+            &self.udid,
+            &output_path.to_string_lossy(),
+            stderr,
+        )?;
         let mut said = tokio::io::BufReader::new(
             child
                 .stdout

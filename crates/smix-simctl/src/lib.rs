@@ -36,6 +36,7 @@ mod child_env;
 mod client_apps;
 mod client_media;
 pub mod crash_report;
+pub mod devicectl;
 pub mod devices;
 /// Which of a simulator's screens is lit.
 pub mod displays;

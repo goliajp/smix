@@ -152,98 +152,8 @@ pub(crate) fn refused(action: &str) -> DeviceControlError {
     }
 }
 
-/// The `devicectl` operations smix uses.
-///
-/// A closed set, and no count written beside it — a count is a list with
-/// one entry, and this one went stale the day Xcode 27's devicectl grew
-/// `capture`. Naming them as a closed set keeps the argv builder honest:
-/// a new one has to be added here, and adding it means finding it in
-/// `devicectl --help` first.
-#[derive(Debug, Clone, Copy)]
-pub enum DevicectlVerb<'a> {
-    /// Start an app.
-    Launch {
-        /// Bundle id.
-        bundle_id: &'a str,
-        /// Process arguments.
-        args: &'a [String],
-    },
-    /// Start an app on a URL. The only deeplink path a phone has.
-    OpenUrl {
-        /// Bundle id.
-        bundle_id: &'a str,
-        /// The URL to hand it.
-        url: &'a str,
-    },
-    /// Stop a process by pid.
-    Terminate {
-        /// Process id on the device.
-        pid: u32,
-    },
-    /// Install a `.app` bundle.
-    Install {
-        /// Path on the host.
-        app_path: &'a str,
-    },
-    /// Remove an app.
-    Uninstall {
-        /// Bundle id.
-        bundle_id: &'a str,
-    },
-    /// List what is installed.
-    ListApps,
-    /// Write the screen to a file. `devicectl` refuses without a
-    /// destination, and says what it captured only in the JSON.
-    Screenshot {
-        /// Where the PNG goes, on this machine.
-        destination: &'a str,
-        /// Where devicectl writes what it did.
-        json_output: &'a str,
-    },
-    /// Every device devicectl knows, with what each can do.
-    ListDevices {
-        /// Where devicectl writes the list.
-        json_output: &'a str,
-    },
-    /// Record the screen to a file until interrupted.
-    ScreenRecord {
-        /// Where the movie goes, on this machine.
-        destination: &'a str,
-    },
-    /// Hold the device at one coordinate until cleared.
-    LocationCoordinate {
-        /// Degrees north.
-        latitude: f64,
-        /// Degrees east.
-        longitude: f64,
-        /// Where devicectl writes what it set.
-        json_output: &'a str,
-    },
-    /// Move the device along the route a file describes. Returns at once;
-    /// the device keeps travelling.
-    LocationRoute {
-        /// The route, in devicectl's own JSON.
-        route_file: &'a str,
-        /// Where devicectl writes what it started.
-        json_output: &'a str,
-    },
-    /// Stop simulating, and give the device its own location back.
-    LocationClear {
-        /// Where devicectl writes what it did.
-        json_output: &'a str,
-    },
-    /// Put text on the device's pasteboard. The text arrives on stdin.
-    PasteboardCopy {
-        /// Where devicectl writes what it did.
-        json_output: &'a str,
-    },
-    /// Read text off the device's pasteboard. The text is stdout, which
-    /// is why the JSON can only go to a file.
-    PasteboardPaste {
-        /// Where devicectl writes what it read.
-        json_output: &'a str,
-    },
-}
+pub use smix_simctl::devicectl::DevicectlVerb;
+use smix_simctl::devicectl::{run, run_feeding};
 
 /// The simulated-location capability, as a device lists it.
 pub const CAPABILITY_SIMULATE_LOCATION: &str = "com.apple.coredevice.feature.simulatelocation";
@@ -267,57 +177,6 @@ fn capture_scratch(extension: &str) -> (std::path::PathBuf, std::path::PathBuf) 
         dir.join(format!("{stem}.{extension}")),
         dir.join(format!("{stem}.json")),
     )
-}
-
-/// Run `xcrun devicectl` and return stdout.
-///
-/// One funnel, like `simctl_capture_env` — so there is one place that
-/// knows how the tool is invoked, and one place to record it.
-async fn run(args: &[String]) -> Result<String, DeviceControlError> {
-    let mut cmd = tokio::process::Command::new("xcrun");
-    cmd.arg("devicectl");
-    for a in args {
-        cmd.arg(a);
-    }
-    let out = succeeded(args, cmd.output().await?)?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// `run` for the verbs whose stdin or stdout is the user's data: the
-/// bytes go in and come back as they are, never through a lossy string.
-async fn run_feeding(args: &[String], stdin: &[u8]) -> Result<Vec<u8>, DeviceControlError> {
-    use tokio::io::AsyncWriteExt;
-
-    let mut child = tokio::process::Command::new("xcrun")
-        .arg("devicectl")
-        .args(args)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()?;
-    let mut pipe = child.stdin.take().expect("stdin was piped two lines up");
-    let written = pipe.write_all(stdin).await;
-    // devicectl reads to end of input; the pipe has to close for it to go on.
-    drop(pipe);
-    // A devicectl that refuses before reading closes the pipe, and its
-    // stderr says why — a broken pipe does not. Its exit is asked first.
-    let out = succeeded(args, child.wait_with_output().await?)?;
-    written?;
-    Ok(out.stdout)
-}
-
-fn succeeded(
-    args: &[String],
-    out: std::process::Output,
-) -> Result<std::process::Output, DeviceControlError> {
-    if out.status.success() {
-        return Ok(out);
-    }
-    Err(DeviceControlError::non_zero_exit(
-        args.first().map_or("devicectl", String::as_str),
-        out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stderr).as_ref(),
-    ))
 }
 
 /// Pull a pid out of `devicectl process launch` output.
