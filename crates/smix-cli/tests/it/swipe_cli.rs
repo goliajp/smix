@@ -79,7 +79,9 @@ fn swipe_help_says_the_direction_is_what_you_want_to_see() {
 /// thing, so this reads what the refusal says.
 #[test]
 fn an_unknown_direction_is_refused_as_a_direction() {
+    let machine = tempfile::tempdir().expect("isolated device ledger");
     let out = smix()
+        .env("SMIX_MACHINE_DIR", machine.path())
         .args(["swipe", "sideways"])
         .output()
         .expect("run smix");

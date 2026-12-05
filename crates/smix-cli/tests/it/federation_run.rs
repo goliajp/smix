@@ -11,9 +11,11 @@
 
 use std::process::Command;
 
-fn smix() -> Command {
+fn smix(dir: &std::path::Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_smix"));
-    cmd.env_remove("SMIX_UDID").env_remove("SMIX_RUNNER_PORT");
+    cmd.env("SMIX_MACHINE_DIR", dir.join("machine"))
+        .env_remove("SMIX_UDID")
+        .env_remove("SMIX_RUNNER_PORT");
     cmd
 }
 
@@ -33,7 +35,7 @@ fn nodes_conflicts_with_parallel() {
     let flow = write_flow(dir.path(), "f.yaml");
     let roster = write_file(dir.path(), "n.yaml", "nodes: []\n");
 
-    let out = smix()
+    let out = smix(dir.path())
         .arg("run")
         .arg(&flow)
         .arg("--nodes")
@@ -56,7 +58,7 @@ fn nodes_conflicts_with_device() {
     let flow = write_flow(dir.path(), "f.yaml");
     let roster = write_file(dir.path(), "n.yaml", "nodes: []\n");
 
-    let out = smix()
+    let out = smix(dir.path())
         .arg("run")
         .arg(&flow)
         .arg("--nodes")
@@ -79,7 +81,7 @@ fn a_malformed_roster_is_named_and_exits_one() {
     let flow = write_flow(dir.path(), "f.yaml");
     let roster = write_file(dir.path(), "n.yaml", "nodes: []\n");
 
-    let out = smix()
+    let out = smix(dir.path())
         .arg("run")
         .arg(&flow)
         .arg("--nodes")
@@ -107,7 +109,7 @@ fn a_flow_missing_locally_fails_before_any_ssh() {
     );
     let missing = dir.path().join("no-such-flow.yaml");
 
-    let out = smix()
+    let out = smix(dir.path())
         .arg("run")
         .arg(&missing)
         .arg("--nodes")
