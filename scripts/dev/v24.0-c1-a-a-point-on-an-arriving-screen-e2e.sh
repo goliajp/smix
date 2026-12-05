@@ -101,7 +101,19 @@ with_deadline 120 "$SMIX_RUN" --device "$UDID" --runner-port "$IOS_PORT" "$WORK/
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$IOS_PORT/health" || true)"
 [ "$code" = 200 ] || fail "2: the runner answers /health with '$code' after the touch"
 
+# The Android leg has no dependency on the iOS runner. Release the
+# simulator this gate booted before asking for the emulator's budget.
+"$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >"$WORK/ios-down.log" 2>&1 \
+  || fail "iOS runner down: $(tail -3 "$WORK/ios-down.log")"
+IOS_UP=0
+if [ "$WE_BOOTED_IOS" = 1 ]; then
+  "$SMIX" sim shutdown "$UDID" >"$WORK/ios-shutdown.log" 2>&1 \
+    || fail "iOS shutdown: $(tail -3 "$WORK/ios-shutdown.log")"
+  WE_BOOTED_IOS=0
+fi
+
 # --- Android
+unset SMIX_RUNNER_PROJECT
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
 if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_AND=1
