@@ -9,6 +9,8 @@ that line, and every gate reported clean about code it had not read.
 import os
 import sys
 import types
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 READER = os.path.join(HERE, "_rust_production.py")
@@ -52,11 +54,39 @@ CASES = [
 ]
 
 
+def check_declaration_source(reader):
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        entry = root / "lib.rs"
+        declaration = "pub enum Selector {\n    /// Original spelling.\n    Text,\n}\n"
+        pattern = r"pub enum Selector\b"
+        entry.write_text(declaration)
+        assert reader(entry, pattern) == declaration
+        entry.write_text("mod model;\n#[cfg(test)]\nmod test_copy;\n")
+        (root / "test_copy.rs").write_text(declaration)
+        (root / "detached.rs").write_text(declaration)
+        (root / "model.rs").write_text("mod nested;\n")
+        (root / "model").mkdir()
+        nested = root / "model/nested.rs"
+        nested.write_text("// file header\n" + declaration)
+        assert reader(entry, pattern) == declaration
+        for expected, body in [(0, ""), (2, declaration + declaration)]:
+            nested.write_text(body)
+            try:
+                reader(entry, pattern)
+            except ValueError as error:
+                assert f"found {expected}" in str(error)
+            else:
+                raise AssertionError(f"accepted {expected} production declarations")
+    print("  ok   declarations follow production modules and retain original text")
+
+
 def main() -> int:
     if not os.path.isfile(READER):
         print("RED: _rust_production.py does not exist")
         return 1
     m = load()
+    check_declaration_source(m.declaration_source)
     ok = True
     for name, src, keep, gone in CASES:
         out = m.without_test_items(src)

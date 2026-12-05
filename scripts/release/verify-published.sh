@@ -190,8 +190,8 @@ else
   # that goes stale, and here the stale half is the half that verifies.
   ARTIFACTS=()
   while IFS= read -r a; do ARTIFACTS+=("$a"); done < <(
-    grep -oE '^GRADLE_PUB_TASKS=\(.*\)' "$(dirname "${BASH_SOURCE[0]}")/ship.sh" \
-      | head -1 | grep -oE ':[a-z-]+:publish' | sed 's/^://; s/:publish$//' \
+    python3 "$ROOT/scripts/dev/_gradle_publish_tasks.py" "$ROOT/scripts/release/ship.sh" \
+      | sed -nE 's/^:([a-z-]+):publish$/\1/p' \
       | sed 's/^sdk$/smix-sdk/; s/^probe$/smix-probe/'
   )
   if [ ${#ARTIFACTS[@]} -eq 0 ]; then

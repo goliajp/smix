@@ -88,13 +88,8 @@ fn the_bare_string_form_matches_a_real_tree() {
 
 /// This gate is only worth having where it actually runs.
 ///
-/// CI and ship both run `cargo test --workspace`, so they pick it up
-/// with nothing added. Preflight does not: its crate list comes from
-/// `git diff crates/*`, and this gate's input is `docs/`. Editing only
-/// a guide — the exact change it guards — skipped it entirely. The
-/// three assertions are deliberately different shapes because the three
-/// places are different; a uniform "mentions guide_gate" check would
-/// have demanded two redundant lines to satisfy itself.
+/// CI runs the workspace tests, and ship requires that CI run to pass.
+/// Preflight maps edited guides back to the crates that read them.
 #[test]
 fn this_gate_runs_where_it_must() {
     let preflight = include_str!("../../../scripts/dev/preflight.sh");
@@ -104,14 +99,24 @@ fn this_gate_runs_where_it_must() {
          whose tests read it — edit only a guide and this gate is \
          skipped by the one script meant to predict CI"
     );
-    for (name, text) in [
-        ("ci.yml", include_str!("../../../.github/workflows/ci.yml")),
-        ("ship.sh", include_str!("../../../scripts/release/ship.sh")),
-    ] {
-        assert!(
-            text.contains("cargo test --workspace"),
-            "{name} no longer runs the whole workspace, so nothing there \
-             runs this gate"
-        );
-    }
+    let ci = include_str!("../../../.github/workflows/ci.yml");
+    assert!(
+        ci.lines()
+            .any(|line| line.trim() == "run: cargo test --workspace"),
+        "CI no longer runs the workspace tests that judge the guides"
+    );
+    let ship = include_str!("../../../scripts/release/ship.sh");
+    let check =
+        r#"CI_GREEN_OUT="$(python3 "$ROOT/scripts/dev/ci-is-green-on-this-commit.py" 2>&1)" || {"#;
+    let mut lines = ship.lines().map(str::trim);
+    assert!(
+        lines.any(|line| line == check),
+        "ship no longer checks CI for the commit being released"
+    );
+    assert!(
+        lines
+            .take_while(|line| *line != "}")
+            .any(|line| line.starts_with("fail ")),
+        "ship continues after the commit's CI check fails"
+    );
 }

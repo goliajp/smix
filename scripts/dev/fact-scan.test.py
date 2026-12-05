@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import traceback
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "fact-scan.py")
@@ -44,9 +45,17 @@ def load(files):
     copy = os.path.join(d, "scripts", "dev", "fact-scan.py")
     os.makedirs(os.path.dirname(copy))
     shutil.copy(GATE, copy)
-    spec = importlib.util.spec_from_file_location("fact_scan_copy", copy)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    dependencies = {}
+    for name in ("_rust_production", "_fact_sources"):
+        local = shutil.copy(os.path.join(HERE, name + ".py"), os.path.dirname(copy))
+        spec = importlib.util.spec_from_file_location(name, local)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        dependencies[name] = helper
+    with patch.dict(sys.modules, dependencies):
+        spec = importlib.util.spec_from_file_location("fact_scan_copy", copy)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
     return mod, sorted(files)
 
 

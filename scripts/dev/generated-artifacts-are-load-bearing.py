@@ -29,6 +29,8 @@ import re
 import subprocess
 import sys
 
+from _shell_lines import release_text
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCAN_ROOT = os.environ.get("SMIX_GENARTIFACT_ROOT", ROOT)
 IS_FIXTURE = os.path.abspath(SCAN_ROOT) != ROOT
@@ -92,7 +94,11 @@ def read(path):
 def wired_gate_texts():
     """Basenames of gate scripts invoked by preflight or ship, mapped to
     the gate's own body text."""
-    wiring_text = "".join(read(os.path.join(SCAN_ROOT, w)) for w in WIRING_FILES)
+    wiring = []
+    for rel in WIRING_FILES:
+        path = os.path.join(SCAN_ROOT, rel)
+        wiring.append(release_text(path) if rel.endswith("/ship.sh") and os.path.isfile(path) else read(path))
+    wiring_text = "\n".join(wiring)
     # The orchestrators themselves are not freshness gates — they invoke
     # gates. Excluding them stops a mere comment mention of an artifact in
     # preflight/ship from counting as coverage (it would have mapped

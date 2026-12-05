@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "no-script-picks-a-device-by-accident.py")
@@ -144,7 +145,27 @@ def run_files(files):
         return subprocess.run([sys.executable, GATE], capture_output=True, text=True, env=env)
 
 
+def check_release_stage():
+    with tempfile.TemporaryDirectory() as tmp:
+        release = Path(tmp) / "scripts/release"
+        stage = release / "android-behaviour/cases.sh"
+        stage.parent.mkdir(parents=True)
+        entry = release / "android-behaviour-gate.sh"
+        source = '. "$SCRIPT_DIR/android-behaviour/cases.sh"\n'
+        entry.write_text(DELIBERATE_SCRIPT + source)
+        stage.write_text('SERIAL="${ANDROID_SERIAL:-emulator-5554}"\n')
+        for reachable in (True, False):
+            if not reachable:
+                entry.write_text(DELIBERATE_SCRIPT)
+            run = subprocess.run([sys.executable, GATE], capture_output=True, text=True,
+                                 env=dict(os.environ, SMIX_GATE_ROOT=tmp))
+            assert run.returncode == int(reachable), run.stdout + run.stderr
+            if reachable:
+                assert "android-behaviour/cases.sh:1 falls back" in run.stdout, run.stdout
+
+
 def main() -> int:
+    check_release_stage()
     failures = []
     for name, body, must_refuse in CASES:
         r = run_with(body)

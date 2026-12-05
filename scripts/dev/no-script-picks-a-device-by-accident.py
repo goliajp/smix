@@ -24,10 +24,11 @@ import ast
 import os
 import re
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _shell_lines import code_lines  # noqa: E402
+from _shell_lines import code_lines, release_lines  # noqa: E402
 # `SMIX_GATE_ROOT` lets the harness point this at a fixture tree. Without
 # it the only tree this gate has ever judged is the one it lives in, and
 # every accident it exists to catch has been removed from that tree.
@@ -192,8 +193,19 @@ def main() -> int:
             if name in NOT_A_SUBJECT:
                 continue
             path = os.path.join(base, name)
-            with open(path, encoding="utf-8") as fh:
-                body = fh.read()
+            locations = {}
+            if d == "scripts/release" and name in {"ship.sh", "android-behaviour-gate.sh"}:
+                lines = list(release_lines(Path(path)))
+                body = "".join(line for _, _, line in lines)
+                for source, number, line in lines:
+                    if line.lstrip().startswith("#"):
+                        continue
+                    for pattern, why in ACCIDENTS:
+                        if pattern.search(line):
+                            locations.setdefault(why, f"{source.relative_to(REPO)}:{number}")
+            else:
+                with open(path, encoding="utf-8") as fh:
+                    body = fh.read()
             code = "\n".join(l for l in body.splitlines() if not l.lstrip().startswith("#"))
             imported = {m for m in IMPORTS_A_TOUCHER.findall(code)
                         if os.path.exists(os.path.join(base, m + ".py"))
@@ -207,19 +219,19 @@ def main() -> int:
             # caller. On 2026-09-24 that slot held a consumer's emulator.
             # The accident lives in whoever chose, so it is looked for in
             # every file, not only in the ones that go on to use it.
-            handed_down = [why for pat, why in ACCIDENTS if pat.search(code)]
+            handed_down = [why for pat, why in ACCIDENTS if why in locations or pat.search(code)]
             if not touches(name, body) and not imported:
                 # Only a written-down serial is handed on. Listing what adb
                 # sees is how the picker itself works before it asks the
                 # ledger, and a file that does not drive a device is not
                 # choosing one by reading that list.
                 for why in (w for w in handed_down if w in HANDED_ON):
-                    problems.append(f"{rel} {why}, and hands it to whatever it runs — a default serial is a slot, and a slot belongs to whoever booted into it")
+                    problems.append(f"{locations.get(why, rel)} {why}, and hands it to whatever it runs — a default serial is a slot, and a slot belongs to whoever booted into it")
                 continue
             touched += 1
             hits = handed_down
             for why in hits:
-                problems.append(f"{rel} {why} — a device is either the ledger's answer or the caller's, never the first one adb lists")
+                problems.append(f"{locations.get(why, rel)} {why} — a device is either the ledger's answer or the caller's, never the first one adb lists")
             if not hits and name.endswith(".py") and not IS_A_LIBRARY.search(code):
                 careful += 1
             elif not hits and not any(p.search(code) for p in DELIBERATE):

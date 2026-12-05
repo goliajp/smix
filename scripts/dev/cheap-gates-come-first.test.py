@@ -11,6 +11,10 @@ import subprocess
 import sys
 import tempfile
 
+from pathlib import Path
+
+from _shell_lines import release_lines, release_text
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "cheap-gates-come-first.py")
 SHIP = os.path.join(os.path.dirname(os.path.dirname(HERE)), "scripts", "release", "ship.sh")
@@ -45,7 +49,7 @@ def _gate():
 # each of them, so a fixture without them is not the file it reads — every
 # case would be judging a profile the ship cannot write. They go in front at
 # zero seconds, so they cost nothing any case measures.
-ALWAYS = _gate().always_logged(open(SHIP, encoding="utf-8").read())
+ALWAYS = _gate().always_logged(release_text(SHIP))
 
 
 def profile(rows, publishing=True, always=True):
@@ -88,7 +92,7 @@ def ship_without_device_steps():
     out of — while reading, from outside, as a stricter check.
     """
     real = os.path.join(os.path.dirname(HERE), "release", "ship.sh")
-    src = open(real, encoding="utf-8").read()
+    src = release_text(real)
     for token in ("cargo ", "./gradlew", "xcrun simctl", "adb ", "SMIX_BIN",
                   "target/release", "xcodebuild", "swift test", "--device",
                   "--serial", "_DEVICE", "_SERIAL", "_SIM"):
@@ -107,7 +111,7 @@ def ship_without_publishing():
     the verification that must come last as a gate in the wrong place.
     """
     real = os.path.join(os.path.dirname(HERE), "release", "ship.sh")
-    src = open(real, encoding="utf-8").read().replace("cargo publish -p", "REDACTED")
+    src = release_text(real).replace("cargo publish -p", "REDACTED")
     fd, path = tempfile.mkstemp(suffix=".sh")
     with os.fdopen(fd, "w") as fh:
         fh.write(src)
@@ -129,7 +133,48 @@ def case(name, rows, want_code, must_say, publishing=True, ship=None, costs=None
     return True
 
 
+def check_stage_sources():
+    with tempfile.TemporaryDirectory() as tmp:
+        release = Path(tmp)
+        entry = release / "ship.sh"
+        stages = release / "ship"
+        stages.mkdir()
+        verify = stages / "verify.sh"
+        publish = stages / "publish.sh"
+        verify.write_text('log "verify"\n')
+        publish.write_text('log "publish"\n')
+        load_verify = '. "$ROOT/scripts/release/ship/verify.sh"\n'
+        load_publish = '. "$ROOT/scripts/release/ship/publish.sh"\n'
+        literal = "# " + load_verify + "cat <<'DOC'\n" + load_publish + "DOC\n"
+        literal += "printf '%s' 'example:\n" + load_verify + "'\n"
+        for first, second in ((load_verify, load_publish), (load_publish, load_verify)):
+            entry.write_text(literal + first + second)
+            files = [path for path, _, _ in release_lines(entry) if path != entry]
+            assert files == ([verify, publish] if first == load_verify else [publish, verify])
+            assert release_text(entry).startswith(literal)
+        entry.write_text(load_verify)
+        assert release_text(entry) == verify.read_text()
+        entry.write_text(load_verify * 2)
+        for body in ('log "verify"\n', load_verify):
+            verify.write_text(body)
+            try:
+                release_text(entry)
+            except ValueError as error:
+                assert str(verify) in str(error)
+            else:
+                raise AssertionError("duplicate or recursive release stage passed")
+        verify.unlink()
+        try:
+            release_text(entry)
+        except FileNotFoundError as error:
+            assert error.filename == str(verify)
+        else:
+            raise AssertionError("missing release stage passed")
+    print("  ok   release stages retain order, source locations and reachability")
+
+
 def main():
+    check_stage_sources()
     ok = True
     cheap = [(1, f"scan {i}") for i in range(20)]
     dear = [(240, "cargo test"), (600, "corpus gate")]
@@ -306,7 +351,7 @@ def main():
 
     # A reader that stopped matching asks for nothing and would agree with
     # any profile.
-    real = open(SHIP, encoding="utf-8").read().replace('log "', 'say "')
+    real = release_text(SHIP).replace('log "', 'say "')
     fd, blind = tempfile.mkstemp(suffix=".sh")
     with os.fdopen(fd, "w") as fh:
         fh.write(real)

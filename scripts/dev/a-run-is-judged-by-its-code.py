@@ -37,6 +37,8 @@ import os
 import re
 import sys
 
+from _shell_lines import release_inputs
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 RAW = re.compile(r'(?:"\$\{?SMIX(?:_BIN)?\}?"|\$\{?SMIX(?:_BIN)?\}?)\s+run(?=\s|$|;|\))')
@@ -144,8 +146,16 @@ def calls_raw(code: str) -> bool:
     return False
 
 
-def scan_file(path: str, rel: str) -> tuple[list[str], int, int]:
-    src = open(path, encoding="utf-8", errors="replace").read()
+def scan_file(path: str, rel: str, entry=None) -> tuple[list[str], int, int]:
+    if entry is None:
+        src, locations = open(path, encoding="utf-8", errors="replace").read(), []
+    else:
+        src, locations = entry
+
+    def location(n):
+        file, number = locations[n - 1] if locations else (rel, n)
+        return f"{file}:{number}"
+
     lines = logical_lines(src)
     problems: list[str] = []
     wrapper_calls = raw_ok = 0
@@ -158,7 +168,7 @@ def scan_file(path: str, rel: str) -> tuple[list[str], int, int]:
         if not code.strip():
             if note:
                 if pending_note:
-                    problems.append(f"{rel}:{pending_note[0]}: a `# raw run:` note with no raw run under it")
+                    problems.append(f"{location(pending_note[0])}: a `# raw run:` note with no raw run under it")
                 pending_note = (n, note.group(1).strip())
             continue
         if any(WRAPPER_CALL.search(strip_quoted(p)) for p in [code] + substitutions(code)):
@@ -169,19 +179,19 @@ def scan_file(path: str, rel: str) -> tuple[list[str], int, int]:
         if is_raw:
             if reason is None:
                 problems.append(
-                    f"{rel}:{n}: `smix run` called directly — a failure it reports is read by "
+                    f"{location(n)}: `smix run` called directly — a failure it reports is read by "
                     f'this script\'s rule, whatever smix said. Use "$SMIX_RUN", or add '
                     f"`# raw run: <why>`: {code.strip()[:120]}"
                 )
             elif len(reason.split()) < 3:
-                problems.append(f"{rel}:{where}: `# raw run:` says no reason: {reason!r}")
+                problems.append(f"{location(where)}: `# raw run:` says no reason: {reason!r}")
             else:
                 raw_ok += 1
         elif note or pending_note:
-            problems.append(f"{rel}:{where}: a `# raw run:` note with no raw run under it")
+            problems.append(f"{location(where)}: a `# raw run:` note with no raw run under it")
         pending_note = None
     if pending_note:
-        problems.append(f"{rel}:{pending_note[0]}: a `# raw run:` note with no raw run under it")
+        problems.append(f"{location(pending_note[0])}: a `# raw run:` note with no raw run under it")
     if wrapper_calls and not SOURCES.search(src):
         problems.append(
             f"{rel}: calls \"$SMIX_RUN\" without sourcing judged-run.sh (or e2e-binary.sh) — "
@@ -195,6 +205,7 @@ def main() -> int:
     ap.add_argument("--root", default=REPO)
     root = ap.parse_args().root
     scripts_dir = os.path.join(root, "scripts")
+    entries, stages = release_inputs(root)
     subjects: list[tuple[str, str]] = []
     for dirpath, _, files in os.walk(scripts_dir):
         for f in sorted(files):
@@ -202,7 +213,7 @@ def main() -> int:
                 continue
             path = os.path.join(dirpath, f)
             rel = os.path.relpath(path, root)
-            if rel == os.path.join("scripts", "lib", "smix-run"):
+            if rel in stages:
                 continue
             subjects.append((path, rel))
     if not subjects:
@@ -211,7 +222,7 @@ def main() -> int:
     problems: list[str] = []
     calls = raw = 0
     for path, rel in sorted(subjects, key=lambda s: s[1]):
-        p, c, r = scan_file(path, rel)
+        p, c, r = scan_file(path, rel, entries.get(rel))
         problems += p
         calls += c
         raw += r

@@ -29,6 +29,8 @@ import os
 import re
 import sys
 
+from _shell_lines import code_lines, release_text
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CORPUS = os.path.join(ROOT, "scripts", "release", "stress-corpus")
 ANDROID_GATE = os.path.join(ROOT, "scripts", "release", "android-behaviour-gate.sh")
@@ -76,14 +78,21 @@ def android_gate_packages() -> list[str]:
     if not os.path.isfile(ANDROID_GATE):
         problems.append(f"no Android behaviour gate at {ANDROID_GATE}")
         return []
-    text = open(ANDROID_GATE).read()
+    names = {}
     found = set()
-    # Assignments (APP="com.android.settings") and anything named on an
-    # `am start -n <pkg>/<activity>` line.
-    for m in re.finditer(r'^\s*[A-Z_]*APP[A-Z_]*="([a-z][a-z0-9_.]+)"', text, re.M):
-        found.add(m.group(1))
-    for m in re.finditer(r"am start\s+-n\s+([a-z][a-z0-9_.]+)/", text):
-        found.add(m.group(1))
+    for _, line in code_lines(release_text(ANDROID_GATE)):
+        assignment = re.fullmatch(r'\s*(\w+)="([a-z][a-z0-9_.]+)"\s*', line)
+        if assignment:
+            names[assignment[1]] = assignment[2]
+        launch = re.match(
+            r'^\s*adb\s+(?:-s\s+\S+\s+)?shell\s+am\s+start\s+'
+            r'(?:[^#;|&]*?\s)?-n\s+"?(\$\{?\w+\}?|[a-z][a-z0-9_.]+)/', line)
+        if launch:
+            package = launch[1]
+            if package.startswith("$"):
+                package = names.get(package[1:].strip("{}"))
+            if package:
+                found.add(package)
     return sorted(found)
 
 
@@ -110,10 +119,10 @@ if flows and not corpus_ordinary:
 
 android_pkgs = android_gate_packages()
 android_ordinary = [p for p in android_pkgs if ordinary(p)]
-if android_pkgs and not android_ordinary:
+if not android_ordinary:
     problems.append(
-        "the Android behaviour gate drives only the platform's own apps: "
-        f"{', '.join(android_pkgs)}. A fixture is in test-fixtures/android-app; "
+        "the Android behaviour gate launches no ordinary package by component: "
+        f"{', '.join(android_pkgs) or 'no package resolved'}. A fixture is in test-fixtures/android-app; "
         "drive it alongside Settings rather than instead of it — the Settings "
         "assertions cover the system window layer, which the fixture cannot."
     )

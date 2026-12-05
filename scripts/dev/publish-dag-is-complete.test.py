@@ -10,7 +10,10 @@ been verified, and a red that is a traceback has not been read.
 import os
 import subprocess
 import sys
+
 import tempfile
+
+from _shell_lines import release_text
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "publish-dag-is-complete.py")
@@ -49,9 +52,7 @@ def tree_with_ship(ship_text: str) -> str:
     return d
 
 
-REAL_SHIP = open(
-    os.path.join(ROOT, "scripts", "release", "ship.sh"), encoding="utf-8"
-).read()
+REAL_SHIP = release_text(os.path.join(ROOT, "scripts", "release", "ship.sh"))
 
 
 def case(name: str, ship_text: str, must_say: str) -> bool:

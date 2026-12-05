@@ -44,6 +44,8 @@ import os
 import re
 import sys
 
+from _shell_lines import release_text
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ANDROID = os.path.join(ROOT, "android-runner")
 SETTINGS = "android-runner/settings.gradle.kts"
@@ -126,8 +128,12 @@ def read(rel):
     command is not issuing one; sim-guard learned the same distinction
     about heredoc bodies the same day.
     """
-    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-        lines = f.read().splitlines()
+    path = os.path.join(ROOT, rel)
+    if rel == SHIP:
+        lines = release_text(path).splitlines()
+    else:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
     return "\n".join(line for line in lines if not line.lstrip().startswith("#"))
 
 

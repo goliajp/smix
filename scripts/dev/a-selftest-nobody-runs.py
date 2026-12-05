@@ -29,6 +29,8 @@ import os
 import re
 import sys
 
+from _shell_lines import release_text
+
 ROOT = (
     sys.argv[1]
     if len(sys.argv) > 1
@@ -100,7 +102,10 @@ def callers_text(root: str) -> str:
     for rel in CALLERS:
         path = os.path.join(root, rel)
         if os.path.isfile(path):
-            out.append(open(path, encoding="utf-8").read())
+            if rel == "scripts/release/ship.sh":
+                out.append(release_text(path))
+            else:
+                out.append(open(path, encoding="utf-8").read())
     # Plus any e2e script, which may drive a self-test as a step.
     dev = os.path.join(root, DEV)
     for name in sorted(os.listdir(dev)):

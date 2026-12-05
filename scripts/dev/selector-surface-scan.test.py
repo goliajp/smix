@@ -22,6 +22,7 @@ raising.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -119,6 +120,7 @@ def scan_in(tmp: str) -> tuple[int, str]:
     """Run the scan against a fake tree by copying it in beside a shim."""
     shim = os.path.join(tmp, "scripts", "dev", "selector-surface-scan.py")
     os.makedirs(os.path.dirname(shim), exist_ok=True)
+    shutil.copy(os.path.join(os.path.dirname(SCAN), "_rust_production.py"), os.path.dirname(shim))
     with open(SCAN, encoding="utf-8") as fh:
         src = fh.read()
     write(shim, src)
@@ -234,6 +236,7 @@ with tempfile.TemporaryDirectory() as tmp:
     tree(tmp)
     shim = os.path.join(tmp, "scripts", "dev", "selector-surface-scan.py")
     os.makedirs(os.path.dirname(shim), exist_ok=True)
+    shutil.copy(os.path.join(os.path.dirname(SCAN), "_rust_production.py"), os.path.dirname(shim))
     src = open(SCAN, encoding="utf-8").read()
     import re as _re
     emptied = _re.sub(r"SURFACES = \{.*?\n\}", "SURFACES = {}", src, count=1, flags=_re.S)

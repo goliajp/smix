@@ -31,6 +31,8 @@ import re
 import subprocess
 import sys
 
+from _shell_lines import release_text
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 # Where the device guards live.
@@ -97,8 +99,12 @@ def read_without_comments(rel):
     6 — ship.sh mentions hygiene-scan twice in prose while calling it
     never.
     """
-    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-        body = f.read()
+    path = os.path.join(ROOT, rel)
+    if rel == SHIP:
+        body = release_text(path)
+    else:
+        with open(path, encoding="utf-8") as f:
+            body = f.read()
     if rel.endswith(".py"):
         # Python prose does not start with `#`. This checker's own
         # docstring names a script while running it never, and a first
