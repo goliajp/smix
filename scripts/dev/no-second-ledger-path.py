@@ -51,7 +51,7 @@ CRATES = os.path.join(ROOT, "crates")
 # `smix_capsule::runner::machine_leases()`, which is why it is not here.
 MACHINE_LEDGER_CALLERS = {
     "crates/smix-capsule/src/runner.rs": "the one helper the CLI and the capsule both call",
-    "crates/smix-mcp/src/main.rs": "the server takes a lease per session; it has no capsule",
+    "crates/smix-mcp/src/device_tools.rs": "the server takes a lease per session; it has no capsule",
     "crates/smix-adapter-maestro/src/runtime/environment.rs": "a flow's setEnvironment keeps the "
     "values from before in the device's ledger; the flow runtime has no capsule",
     "crates/smix-target/src/host.rs": "the host view every front end resolves devices through "
