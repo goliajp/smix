@@ -118,6 +118,8 @@ jobs:
       - name: build napi addon
         working-directory: crates/smix-node
         run: bunx napi build --platform --release
+      - name: test native selector queries
+        run: node --test crates/smix-node/__test__/resolve.test.mjs
       # The loader the release publishes. It is generated from this
       # commit's `#[napi]` annotations, so taking it from here rather than
       # rebuilding it at ship time means the loader and the three .node

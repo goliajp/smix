@@ -20,9 +20,7 @@ napi = { workspace = true, features = ["napi9", "tokio_rt"] }
 napi-derive.workspace = true
 smix-runner-client.workspace = true
 smix-input.workspace = true
-smix-screen.workspace = true
-smix-selector.workspace = true
-smix-selector-resolver.workspace = true
+smix-selector-resolver = { workspace = true, features = ["json"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 

@@ -48,9 +48,7 @@ default = []
 bindgen-cli = ["uniffi/cli"]
 
 [dependencies]
-smix-screen.workspace = true
-smix-selector.workspace = true
-smix-selector-resolver.workspace = true
+smix-selector-resolver = { workspace = true, features = ["json"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

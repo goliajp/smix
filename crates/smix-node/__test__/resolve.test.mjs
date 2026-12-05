@@ -31,3 +31,11 @@ test('invalid JSON throws a clear error', () => {
 test('an invalid selector throws a clear error', () => {
   assert.throws(() => resolveSelector(TREE, '{bad'), /invalid selector JSON/)
 })
+
+test('index picks one identifier and preserves the full count and label set', () => {
+  const selector = '{"role":"button","nth":1}'
+  assert.deepStrictEqual(resolveSelector(TREE, selector), ['btn-cancel'])
+  assert.strictEqual(resolveSelectorCount(TREE, selector), 2)
+  assert.deepStrictEqual(resolveSelectorLabels(TREE, selector), ['OK', 'Cancel'])
+  assert.deepStrictEqual(resolveSelector(TREE, '{"role":"button","nth":5}'), [])
+})
