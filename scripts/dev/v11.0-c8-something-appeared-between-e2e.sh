@@ -82,7 +82,7 @@ DENSITY=""
 source "$ROOT/scripts/lib/flash-verdict.sh"
 AND_FLASH_MS="$(fixture_flash_ms kotlin "$ROOT/test-fixtures/android-app/app/src/main/kotlin/dev/smix/fixture/WatchActivity.kt")" \
   || fail "could not read how long the Android fixture's overlay stands"
-IOS_FLASH_MS="$(fixture_flash_ms swift "$ROOT/test-fixtures/demo-app/main.swift")" \
+IOS_FLASH_MS="$(fixture_flash_ms swift <(python3 "$ROOT/scripts/dev/fixture-view.py" "$ROOT/test-fixtures/demo-app" WatchView))" \
   || fail "could not read how long the iOS fixture's overlay stands"
 
 # One flow. $1 platform, $2 device, $3 port, $4 label, $5 flow file.

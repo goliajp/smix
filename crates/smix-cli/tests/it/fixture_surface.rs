@@ -20,11 +20,27 @@
 //! fixture entirely, and a gate whose comment named the very string it
 //! forbade.
 
-const FIXTURE: &str = include_str!("../../../../test-fixtures/demo-app/main.swift");
+use std::fs;
+use std::path::Path;
+
+fn fixture() -> String {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../test-fixtures/demo-app");
+    let mut files: Vec<_> = fs::read_dir(directory)
+        .expect("read demo app sources")
+        .map(|entry| entry.expect("read fixture entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "swift"))
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|path| fs::read_to_string(path).expect("read Swift fixture source"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 /// Identifiers the fixture declares, in source order.
 fn identifiers() -> Vec<String> {
-    FIXTURE
+    fixture()
         .lines()
         .filter_map(|l| {
             let at = l.find("accessibilityIdentifier(\"")?;
@@ -61,7 +77,7 @@ fn there_is_a_list_deeper_than_one_screen() {
     // bound rather than N literals. Read it from there; a fixture that
     // stopped generating them would leave this at zero rather than
     // quietly passing on a hand-written handful.
-    let count = FIXTURE
+    let count = fixture()
         .lines()
         .find_map(|l| {
             let at = l.find("let fixtureRowCount = ")?;
@@ -87,7 +103,9 @@ fn there_is_a_list_deeper_than_one_screen() {
 #[test]
 fn there_is_a_navigation_stack_with_a_detail_screen() {
     assert!(
-        FIXTURE.contains("NavigationStack"),
+        fixture()
+            .lines()
+            .any(|line| line.trim() == "NavigationStack {"),
         "the fixture has no NavigationStack, so a ported `nav-and-back` flow \
          would not be driving the same thing the Settings one does."
     );

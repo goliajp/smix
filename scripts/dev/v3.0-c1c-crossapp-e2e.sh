@@ -63,9 +63,8 @@ FIXTURE_BUNDLE="$(grep -m1 '^BUNDLE_ID=' "$ROOT/scripts/dev/build-fixture-app.sh
 # said 125 candidates, which is the fixture's count). The second
 # self-inflicted break of this shape today; the first moved a port out
 # from under an Android health probe.
-FIXTURE_SRC="$ROOT/test-fixtures/demo-app/main.swift"
-FIXTURE_TEXT="$(sed -n '/struct ContentView/,$p' "$FIXTURE_SRC" 2>/dev/null \
-  | grep -m1 -oE 'Text\("[^"]+"\)' | sed 's/Text("//; s/")//')"
+FIXTURE_SRC="$ROOT/test-fixtures/demo-app"
+FIXTURE_TEXT="$(python3 "$ROOT/scripts/dev/fixture-view.py" "$FIXTURE_SRC" ContentView --first-text)"
 WORK="$(mktemp -d)"
 
 log()  { printf '[c1c] %s\n' "$*" >&2; }
