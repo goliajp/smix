@@ -173,15 +173,10 @@ log "iOS: a simulator of this run's own"
   || cannot_judge "sim create --ios: $(tail -3 "$WORK/create.err" | tr '\n' ' ')"
 UDID="$(tail -1 "$WORK/create.log")"
 [ -n "$UDID" ] || fail "sim create --ios printed no UDID"
+source "$ROOT/scripts/lib/e2e-devices.sh"
 # Read the runtime of the device actually created; other installed runtimes
 # need not be the one simctl selected for this device type.
-IOS_RUNTIME="$(xcrun simctl list devices -j | python3 -c '
-import json, sys
-matches = [runtime for runtime, devices in json.load(sys.stdin)["devices"].items()
-           for device in devices if device["udid"] == sys.argv[1]]
-if len(matches) != 1:
-    sys.exit(f"expected one runtime for {sys.argv[1]}, found {matches}")
-print(matches[0])' "$UDID")" || cannot_judge "could not read the runtime of $UDID"
+IOS_RUNTIME="$(simulator_runtime "$UDID")" || cannot_judge "could not read the runtime of $UDID"
 "$SMIX" sim register "$IOS_ALIAS" --udid "$UDID" >"$WORK/reg.log" 2>&1 || fail "sim register $IOS_ALIAS: $(tail -2 "$WORK/reg.log")"
 IOS_ON=1
 "$SMIX" sim boot "$IOS_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot $IOS_ALIAS: $(tail -3 "$WORK/boot.log")"

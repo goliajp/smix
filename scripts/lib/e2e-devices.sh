@@ -188,6 +188,17 @@ u = sys.argv[1]
 print(next((d["state"] for v in json.load(sys.stdin)["devices"].values() for d in v if d["udid"] == u), "absent"))' "$udid"
 }
 
+# The runtime identifier containing this particular device.
+simulator_runtime() {
+  xcrun simctl list devices -j | python3 -c '
+import json, sys
+matches = [runtime for runtime, devices in json.load(sys.stdin)["devices"].items()
+           for device in devices if device["udid"] == sys.argv[1]]
+if len(matches) != 1:
+    sys.exit(f"expected one runtime for {sys.argv[1]}, found {matches}")
+print(matches[0])' "$1"
+}
+
 # simulator_name <UDID> → the name simctl lists it under, or nothing.
 # Whose a simulator is is read from its name (smix's own are `sim-smix-*`);
 # asked here for the same reason its state is.
