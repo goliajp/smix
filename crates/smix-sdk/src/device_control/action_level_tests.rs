@@ -1,4 +1,3 @@
-
 use super::*;
 
 /// The trait's method names, read out of this file's own source.

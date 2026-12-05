@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::device_control::{ACTION_LEVELS, ActionLevel};
 

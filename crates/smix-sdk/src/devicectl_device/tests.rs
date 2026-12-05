@@ -1,4 +1,3 @@
-
 #[test]
 fn every_refusal_this_backend_makes_comes_from_the_table() {
     // Walks the table rather than a list of method names: a list
