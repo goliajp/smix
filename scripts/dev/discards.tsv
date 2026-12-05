@@ -289,7 +289,7 @@ crates/smix-sdk/src/screenshot_shrink.rs	let h = u32::from_be_bytes(png[20..24].
 crates/smix-sdk/src/screenshot_shrink.rs	let w = u32::from_be_bytes(png[16..20].try_into().ok()?);	optional	the slice is exactly four bytes after the length check above, so the conversion cannot fail
 crates/smix-server/src/capture/hls.rs	Some((w.parse().ok()?, h.parse().ok()?))	optional	a header that is not WxH becomes the invalid header error at the caller, so no error is lost
 crates/smix-server/src/capture.rs	let _ = (&mut rolling).await;	reaped	awaits the task just aborted; its cancellation result is expected and the writer and child are dropped with it
-crates/smix-server/src/capture/record_video.rs	let _ = child.wait().await;	reaped	waits for recordVideo after SIGINT; mov_valid on the next line decides whether the recording exists
+crates/smix-server/src/capture/record_video.rs	let _ = segment.finish().await;	reaped	waits for recordVideo after SIGINT; mov_valid on the next line decides whether the recording exists
 crates/smix-server/src/capture/record_video.rs	let _ = encoder.kill().await;	reaped	kills the encoder on an error path; the error returned right after is the verdict
 crates/smix-server/src/capture/record_video.rs	let _ = encoder.kill().await;	reaped	kills the encoder on an error path; the error returned right after is the verdict
 crates/smix-server/src/capture/hls.rs	let _ = host.kill().await;	reaped	kills the capture host on an error path; the error returned right after is the verdict

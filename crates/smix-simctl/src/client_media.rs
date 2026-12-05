@@ -158,9 +158,8 @@ impl SimctlClient {
         let log_path = format!("{path}.log");
         let log = std::fs::File::create(&log_path)?;
         let log_err = log.try_clone()?;
-        let child = tokio::process::Command::new("xcrun")
-            .args(["simctl", "io", udid, "recordVideo", path])
-            .stdin(std::process::Stdio::null())
+        let child = crate::record_video::command(udid)
+            .arg(path)
             .stdout(std::process::Stdio::from(log))
             .stderr(std::process::Stdio::from(log_err))
             .spawn()?;

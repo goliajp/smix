@@ -50,6 +50,7 @@ pub mod poster_store;
 pub mod posture;
 #[cfg(target_os = "macos")]
 mod posture_sys;
+pub mod record_video;
 pub mod registry;
 /// Adaptive `xcrun simctl io screenshot` pacer. See
 /// [`screenshot_pacer::ScreenshotPacer`].

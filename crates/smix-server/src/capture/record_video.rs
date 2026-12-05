@@ -223,25 +223,7 @@ async fn record_mov(
     stop_rx: &mut watch::Receiver<bool>,
 ) -> (Result<()>, bool) {
     let _ = tokio::fs::remove_file(mov).await;
-    let spawn = Command::new("xcrun")
-        .args([
-            "simctl",
-            "io",
-            udid,
-            "recordVideo",
-            "--codec=h264",
-            "--force",
-        ])
-        .arg(mov)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        // kill_on_drop is a safety net only (SIGKILL loses output) — the normal
-        // path below always SIGINTs first. It guards against a panic unwinding
-        // past this point leaving an orphan that holds the host recording lock.
-        .kill_on_drop(true)
-        .spawn();
-    let mut child = match spawn {
+    let segment = match smix_simctl::record_video::VideoSegment::start(udid, mov) {
         Ok(c) => c,
         Err(e) => {
             return (
@@ -258,14 +240,7 @@ async fn record_mov(
         _ = stop_rx.changed() => true,
     };
 
-    if let Some(pid) = child.id() {
-        // SAFETY: send SIGINT to the recordVideo pid so AVAssetWriter finalizes
-        // the file. `child.kill()` would SIGKILL and lose all output.
-        unsafe {
-            libc::kill(pid as libc::pid_t, libc::SIGINT);
-        }
-    }
-    let _ = child.wait().await;
+    let _ = segment.finish().await;
 
     (mov_valid(mov).await, stopped)
 }
