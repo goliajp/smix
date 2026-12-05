@@ -23,7 +23,7 @@ ROUTES = ROOT / "android-runner/app/src/androidTest/kotlin/dev/smix/runner/Runne
 WIRE = ROOT / "android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt"
 
 
-def run(routes_text, wire_text, beside=None):
+def run(routes_text, wire_text, beside=None, wire_files=None):
     """The routes go in a directory of their own, with `beside` as more files in it."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / "routes").mkdir()
@@ -32,6 +32,15 @@ def run(routes_text, wire_text, beside=None):
             (Path(d) / "routes" / name).write_text(text)
         w = Path(d) / "RunnerWire.kt"
         w.write_text(wire_text)
+        if wire_files is not None:
+            for name, content in wire_files.items():
+                file = Path(d) / "wire" / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content)
+            dest = Path(d) / "wire"
+            dest.mkdir(exist_ok=True)
+            w.rename(dest / w.name)
+            w = dest
         p = subprocess.run(
             [sys.executable, str(GATE), str(Path(d) / "routes"), str(w)],
             capture_output=True,
@@ -52,8 +61,8 @@ def main():
     wire = WIRE.read_text()
     failures = []
 
-    def case(name, routes_text, wire_text, expect_clean, expect_phrase=None, beside=None):
-        code, out = run(routes_text, wire_text, beside)
+    def case(name, routes_text, wire_text, expect_clean, expect_phrase=None, beside=None, wire_files=None):
+        code, out = run(routes_text, wire_text, beside, wire_files)
         clean = code == 0
         if clean != expect_clean:
             failures.append(f"{name}: expected {'clean' if expect_clean else 'red'}, got:\n{out}")
@@ -119,9 +128,25 @@ def main():
         expect_phrase="takes no `ok: Boolean`",
     )
 
+    case("a builder that ignores the supplied ok",
+         routes, wire.replace('.put("ok", ok)', '.put("ok", true)'),
+         expect_clean=False, expect_phrase="computed and thrown away")
+
+    original = 'fun dragBody(ok: Boolean): String = JSONObject().put("ok", ok).toString()'
+    assert wire.count(original) == 1
+    forwarded = wire.replace(original, "fun dragBody(ok: Boolean): String = GestureWire.dragBody(ok)")
+    helper = {"builders/GestureWire.kt": "object GestureWire {\n    " + original + "\n}\n"}
+    case("a forwarded builder in a source subdirectory", routes, forwarded, True, wire_files=helper)
+    case("a disconnected builder that still contains the correct JSON write", routes,
+         forwarded.replace("GestureWire.dragBody(ok)", "WrongObject.dragBody(ok)"),
+         False, "thrown away", wire_files=helper)
+    case("a forwarding method that drops its argument", routes,
+         forwarded.replace("GestureWire.dragBody(ok)", "GestureWire.dragBody(true)"),
+         False, "thrown away", wire_files=helper)
+
     # The instrument's own blindness: a file it cannot parse must be
     # red, not quietly clean.
-    case("a routes file with nothing in it", "", wire, expect_clean=False, expect_phrase="read no routes")
+    case("a routes file with nothing in it", "", wire, expect_clean=False, expect_phrase="expected one SmixHttpServer")
 
     # Two readings of one file that no longer agree.
     case(
@@ -162,15 +187,15 @@ def main():
         routes.replace(back, "", 1),
         wire,
         expect_clean=True,
-        beside={"Moved.kt": back},
+        beside={"Moved.kt": back.replace("private fun serveBack", "internal fun SmixHttpServer.serveBack")},
     )
     case(
         "one handler defined in two files",
         routes,
         wire,
         expect_clean=False,
-        expect_phrase="`serveBack` is defined twice",
-        beside={"Moved.kt": back},
+        expect_phrase="expected one serveBack, found 2",
+        beside={"Moved.kt": back.replace("private fun serveBack", "internal fun SmixHttpServer.serveBack")},
     )
 
     if failures:

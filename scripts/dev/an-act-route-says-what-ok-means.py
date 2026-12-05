@@ -50,13 +50,14 @@ import re
 import sys
 from pathlib import Path
 
-from _runner_sources import source_texts
+from _android_routes import android_routes
+from _runner_sources import blank, closing_brace, source_texts
 
 ROOT = Path(__file__).resolve().parents[2]
 # routes and handlers are read from every file of a directory, so one
 # moved to another file is still judged
 DEFAULT_ROUTES = ROOT / "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
-DEFAULT_WIRE = ROOT / "android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt"
+DEFAULT_WIRE = ROOT / "android-runner/app/src/main/kotlin/dev/smix/runner"
 DEFAULT_SWIFT = ROOT / "swift-bridge/Sources/SmixRunnerCore"
 
 KINDS = ("injected", "outcome", "action-performed", "reading", "bookkeeping")
@@ -64,12 +65,7 @@ KINDS = ("injected", "outcome", "action-performed", "reading", "bookkeeping")
 # reach the host rather than stopping at a `status` string.
 KINDS_NEEDING_OK = ("injected", "outcome")
 
-TABLE = re.compile(
-    r'uri == "(?P<uri>[^"]+)"\s*&&\s*session\.method == Method\.(?P<method>GET|POST)'
-    r"\s*->\s*(?P<fn>serve\w+)"
-)
-DEFN = re.compile(r"private fun (serve\w+)\s*\(")
-ELSE_BRANCH = re.compile(r"else -> (serve\w+)")
+DEFN = re.compile(r"(?:private|internal) fun (?:SmixHttpServer\.)?(serve\w+)\s*\(")
 DECL = re.compile(r"//\s*OK MEANS:\s*(?P<kind>[a-z-]+)\s*(?P<sep>[—-])\s*(?P<why>.+)")
 BODY_CALL = re.compile(r"RunnerWire\.(\w*Body)\s*\(")
 
@@ -117,14 +113,39 @@ def function_bodies(source):
     return bodies
 
 
-def wire_builders(source):
-    """Each `fun nameBody(...)` in RunnerWire mapped to its text."""
-    out = {}
-    starts = [(m.start(), m.group(1)) for m in re.finditer(r"fun (\w+)\s*\(", source)]
-    for i, (pos, name) in enumerate(starts):
-        end = starts[i + 1][0] if i + 1 < len(starts) else len(source)
-        out[name] = source[pos:end]
-    return out
+def wire_builders(path):
+    """Index methods by the Kotlin object that owns them, including split builders."""
+    methods = {}
+    for text in source_texts(path, ".kt"):
+        if "Body(" not in text:
+            continue
+        code = blank(text, ".kt")
+        for obj in re.finditer(r"^([a-z ]*)object (\w+)\s*\{", code, re.M):
+            end = closing_brace(code, obj.end() - 1)
+            starts = list(re.compile(r"\bfun (\w+)\s*\(").finditer(code, obj.end(), end))
+            for i, method in enumerate(starts):
+                key = (obj[2], method[1])
+                if not method[1].endswith("Body"):
+                    continue
+                if key in methods:
+                    raise ValueError(f"ambiguous Kotlin wire method {obj[2]}.{method[1]}")
+                stop = starts[i + 1].start() if i + 1 < len(starts) else end
+                methods[key] = text[method.start():stop]
+    return methods
+
+
+def puts_computed_ok(text, builders):
+    """Follow a direct forwarding method and read the executable JSON write."""
+    forward = re.search(r"\)\s*:\s*String\s*=\s*(\w+)\.(\w+Body)\(([^()]*)\)", blank(text, ".kt"))
+    if forward:
+        if "ok" not in [arg.strip() for arg in forward[3].split(",")]:
+            return False
+        text = builders.get((forward[1], forward[2]), "")
+    code = blank(text, ".kt")
+    for call in re.finditer(r'\.put\(\s*"ok"\s*,\s*ok\s*\)', text):
+        if code.startswith(".put(", call.start()):
+            return True
+    return False
 
 
 SWIFT_ROUTE = re.compile(r'appendRoute\(\s*"(?P<method>GET|POST) (?P<uri>/[^"]*)"')
@@ -214,15 +235,16 @@ def main(argv):
     wire = Path(argv[1]) if len(argv) > 1 else DEFAULT_WIRE
     problems = []
     texts = source_texts(routes, ".kt")
-    routes_src = "\n".join(texts)
-    wire_src = wire.read_text()
-
-    table = [(m.group("uri"), m.group("method"), m.group("fn")) for m in TABLE.finditer(routes_src)]
-    names = [m.group(1) for m in DEFN.finditer(routes_src)]
+    try:
+        table = [(path, method, fn) for path, method, fn, _ in android_routes(routes)]
+        builders = wire_builders(wire)
+    except (ValueError, OSError) as error:
+        return fail([str(error)])
+    names = [m[1] for text in texts for m in DEFN.finditer(blank(text, ".kt"))]
     defined = set(names)
     for fn in sorted({n for n in names if names.count(n) > 1}):
         problems.append(f"`{fn}` is defined twice under {routes} — which one serves the route?")
-    fallback = {m.group(1) for m in ELSE_BRANCH.finditer(routes_src)}
+    fallback = {"serveNotImplemented"}
 
     # each reader must have read something: an empty parse looks clean
     if not table:
@@ -240,7 +262,6 @@ def main(argv):
         problems.append(f"the route table names `{fn}`, which is not defined here")
 
     bodies = {k: v for text in texts for k, v in function_bodies(text).items()}
-    builders = wire_builders(wire_src)
 
     post = [(uri, fn) for uri, method, fn in table if method == "POST"]
     declared_kinds = {}
@@ -278,7 +299,7 @@ def main(argv):
                 )
                 continue
             for builder in sorted(called):
-                text = builders.get(builder)
+                text = builders.get(("RunnerWire", builder))
                 if text is None:
                     problems.append(f"POST {uri} → {fn}: `RunnerWire.{builder}` is not defined")
                     continue
@@ -291,7 +312,7 @@ def main(argv):
                         f"something this route decided"
                     )
                     continue
-                if '.put("ok"' not in text:
+                if not puts_computed_ok(text, builders):
                     problems.append(
                         f"POST {uri} → {fn}: declares `{kind}`, but `RunnerWire.{builder}` "
                         f'never puts `ok` on the wire — the host reads `ok` and nothing reads '

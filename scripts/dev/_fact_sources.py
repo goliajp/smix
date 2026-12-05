@@ -183,7 +183,7 @@ PINS = [
         "apart",
         "ms",
         "android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt",
-        r"(\d+)ms is below most",
+        r"Thread\.sleep\((\d+)\)\s+val second = input\.press\(px, py\)",
     ),
     # iOS double tap: a two-touch burst on the tap route, spaced by the
     # timeline's default interval.
