@@ -149,6 +149,9 @@ echo "--- ffi bindings are what smix-ffi generates"
 # exported method, and nothing about that edit looks like an SDK change.
 bash scripts/dev/ffi-bindings-fresh.sh || exit 1
 
+echo "--- runner ports match the wire contract"
+python3 scripts/dev/gen-runner-ports.py --check || exit 1
+python3 scripts/dev/gen-runner-ports.test.py || exit 1
 echo "--- selector matrix in the guide"
 python3 scripts/dev/gen-selector-matrix.py --check || exit 1
 

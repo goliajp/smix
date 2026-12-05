@@ -88,6 +88,7 @@ LOCAL = {
     "the platform locale-map gate can still go red": "every-verb-reads-a-locale-map.test",
     "every cell is declared": "every-cell-is-declared",
     "the cell-dispatch gate can still go red": "every-cell-is-declared.test",
+    "runner ports match the wire contract": "gen-runner-ports",
     "selector matrix in the guide": "gen-selector-matrix",
     "fact scan": "fact-scan",
     "the published swift package builds what the repo builds": "two-swift-manifests-agree",
