@@ -13,7 +13,7 @@
 # to settle, then `perf-actions.sh` measures; load1 is read before and
 # after, and a reading over the ceiling at either end means no verdict.
 #
-#   perf-baseline-on-temp-devices.sh [--reps N] [--out FILE]
+#   perf-baseline-on-temp-devices.sh [--reps N] [--out FILE] [--samples JSON]
 #   perf-baseline-on-temp-devices.sh --selftest
 #
 # Exit: 0 measured; 1 a command failed or the instrument disagreed;
@@ -50,10 +50,11 @@ if [ "${1:-}" = "--selftest" ]; then
   exit $?
 fi
 
-REPS=5 OUT="$ROOT/target/perf-baseline/device-baseline.md"
+REPS=5 SAMPLES="" OUT="$ROOT/target/perf-baseline/device-baseline.md"
 while [ $# -gt 0 ]; do
   case "$1" in
     --reps) REPS="$2"; shift 2 ;;
+    --samples) SAMPLES="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     *) printf 'perf-baseline: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -156,12 +157,13 @@ measure_platform() {
   [ "$rc" = 0 ] || { why "$WORK/$plat-warm.log"; log "$plat warm-up exited $rc"; return "$rc"; }
   before="$(settle_load 300)"
   log "$plat before: $before"
-  bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" >"$WORK/$plat.log" 2>&1 || rc=$?
+  bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" --samples "$WORK/$plat.jsonl" >"$WORK/$plat.log" 2>&1 || rc=$?
   after="$(uptime)"
   log "$plat after:  $after"
   [ "$rc" = 0 ] || { why "$WORK/$plat.log"; log "$plat measurement exited $rc"; return "$rc"; }
   judge_load "$(load1_of "$before")" "$(load1_of "$after")" >"$WORK/$plat.load" || lrc=$?
   cat "$WORK/$plat.load" >&2
+  printf '%s %s\n' "$(load1_of "$before")" "$(load1_of "$after")" > "$WORK/$plat.load1" || return 1
   LOADS="$LOADS- $plat: $(cat "$WORK/$plat.load")"$'\n'
   return "$lrc"
 }
@@ -171,11 +173,15 @@ log "iOS: a simulator of this run's own"
   || cannot_judge "sim create --ios: $(tail -3 "$WORK/create.err" | tr '\n' ' ')"
 UDID="$(tail -1 "$WORK/create.log")"
 [ -n "$UDID" ] || fail "sim create --ios printed no UDID"
-# sim create takes the newest available iOS runtime when none is named
-IOS_RUNTIME="$(xcrun simctl list runtimes -j | python3 -c '
+# Read the runtime of the device actually created; other installed runtimes
+# need not be the one simctl selected for this device type.
+IOS_RUNTIME="$(xcrun simctl list devices -j | python3 -c '
 import json, sys
-rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and r.get("platform") == "iOS"]
-print(max(rs, key=lambda r: [int(x) for x in r["version"].split(".")])["name"])')"
+matches = [runtime for runtime, devices in json.load(sys.stdin)["devices"].items()
+           for device in devices if device["udid"] == sys.argv[1]]
+if len(matches) != 1:
+    sys.exit(f"expected one runtime for {sys.argv[1]}, found {matches}")
+print(matches[0])' "$UDID")" || cannot_judge "could not read the runtime of $UDID"
 "$SMIX" sim register "$IOS_ALIAS" --udid "$UDID" >"$WORK/reg.log" 2>&1 || fail "sim register $IOS_ALIAS: $(tail -2 "$WORK/reg.log")"
 IOS_ON=1
 "$SMIX" sim boot "$IOS_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot $IOS_ALIAS: $(tail -3 "$WORK/boot.log")"
@@ -217,3 +223,9 @@ mkdir -p "$(dirname "$OUT")"
   printf '\n## Android\n\n'; sed '1,2d' "$WORK/android.md"
 } >"$OUT"
 log "wrote $OUT"
+
+
+if [ -n "$SAMPLES" ]; then
+  python3 "$ROOT/scripts/dev/perf-device-samples.py" "$WORK" "$SAMPLES" "$SMIX" "$REPS" \
+    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$LOAD_CEILING" || fail "could not save device samples"
+fi
