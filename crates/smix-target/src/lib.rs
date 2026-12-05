@@ -13,7 +13,7 @@ mod host;
 mod port;
 pub mod port_owner;
 
-pub use address::{Addressed, TargetError};
+pub use address::{Addressed, PortReadError, TargetError};
 pub use env_port::{BadEnvPort, RUNNER_PORT_ENV, env_port, env_port_here};
 pub use host::{Host, ScopeNames, Sources, SystemSources};
 pub use port::{Ask, NoPlatform, Platform, PortFrom, Target};

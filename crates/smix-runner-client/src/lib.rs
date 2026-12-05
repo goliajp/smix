@@ -82,13 +82,15 @@ mod client {
     mod transport;
 }
 
+type SharedError = Arc<dyn std::error::Error + Send + Sync>;
+
 /// A deferred check supplied by the caller. Its result explains a refusal.
 pub type PortOwnerCheck = for<'a> fn(
     &'a reqwest::Client,
     &'a str,
     Option<&'a str>,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>,
+    Box<dyn std::future::Future<Output = Option<SharedError>> + Send + 'a>,
 >;
 
 use serde::{Deserialize, Serialize};
@@ -268,7 +270,7 @@ pub struct HttpRunnerClient {
     /// eager path uses because it has already judged before connecting.
     owner_probe: Option<PortOwnerCheck>,
     /// The refusal, or its absence, computed once.
-    port_verdict: tokio::sync::OnceCell<Option<String>>,
+    port_verdict: tokio::sync::OnceCell<Option<SharedError>>,
     /// What the runner said it checks before a touch.
     aim_checks: Arc<std::sync::atomic::AtomicU8>,
     /// Rolling-window state for liveness observability. `None` when

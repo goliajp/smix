@@ -7,6 +7,6 @@ impl HttpRunnerClient {
             .get_or_init(|| check(&self.client, &self.base, self.expected_device.as_deref()))
             .await
             .clone()
-            .map(|reason| RunnerTransportError::WrongDevice { reason })
+            .map(|source| RunnerTransportError::Preflight { source })
     }
 }

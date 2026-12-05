@@ -43,3 +43,16 @@ fn client(port: u16, device: String) -> HttpRunnerClient {
 
 For the iOS runner, use `OwnerProbe::Ios.checker()`. Consumers that call
 `App::connect_to_runner_lazy` continue to use the existing SDK entry point.
+
+When handling a refused request, replace a match on
+`RunnerTransportError::WrongDevice { reason }` with
+`RunnerTransportError::Preflight { source }`. With the platform checker,
+`source.downcast_ref::<smix_target::TargetError>()` gives the target diagnosis.
+`PortOwner` includes the requested device, the port and the ownership
+observations. A custom check can supply its own shared error type. The
+transport caches a refusal for subsequent requests on the same client.
+
+In `TargetError::PortUnreadable`, the former text field `why` becomes
+`source: PortReadError`. Match `Lease` for a ledger read failure or
+`Process` for the recorded PID, port and process-table failure. Displaying
+the error still gives the device, ledger path and recovery advice.

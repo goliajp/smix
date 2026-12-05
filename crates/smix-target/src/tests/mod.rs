@@ -509,7 +509,12 @@ fn a_ledger_that_cannot_be_read_is_not_a_device_without_a_runner() {
         device: Some("iphone"),
         ..Ask::default()
     });
-    let Err(TargetError::PortUnreadable { device, ledger, .. }) = &got else {
+    let Err(TargetError::PortUnreadable {
+        device,
+        ledger,
+        source: crate::PortReadError::Lease(smix_lease::store::LeaseError::Malformed { .. }),
+    }) = &got
+    else {
         panic!("expected PortUnreadable, got {got:?}");
     };
     assert_eq!(device, "iphone");
@@ -535,10 +540,16 @@ fn a_runner_whose_process_cannot_be_read_is_not_gone() {
         device: Some("iphone"),
         ..Ask::default()
     });
-    assert!(
-        matches!(&got, Err(TargetError::PortUnreadable { why, .. }) if why.contains("ps: EIO")),
-        "expected PortUnreadable naming the ps failure, got {got:?}"
-    );
+    let Err(TargetError::PortUnreadable {
+        source: crate::PortReadError::Process { source, port, pid },
+        ..
+    }) = got
+    else {
+        panic!("expected process table failure: {got:?}");
+    };
+    assert_eq!(pid, std::process::id());
+    assert_eq!(port, 22400);
+    assert!(source.0.contains("ps: EIO"));
 }
 
 #[test]

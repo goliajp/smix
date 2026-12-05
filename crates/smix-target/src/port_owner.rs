@@ -202,7 +202,7 @@ impl OwnerProbe {
         client: &reqwest::Client,
         base: &str,
         named: Option<&str>,
-    ) -> Option<String> {
+    ) -> Option<SharedError> {
         let port = base
             .trim_end_matches('/')
             .rsplit(':')
@@ -212,10 +212,9 @@ impl OwnerProbe {
         // only runs because a caller asked for the check, and answering
         // "fine" to a question that could not be put is the empty predicate.
         let Some(port) = port else {
-            return Some(format!(
-                "{} carries no port, so there is nothing to ask who it reaches",
-                base
-            ));
+            return Some(std::sync::Arc::new(crate::TargetError::MissingPort {
+                endpoint: base.to_owned(),
+            }));
         };
         let authority = match self {
             Self::Android => ask_android(port),
@@ -231,10 +230,19 @@ impl OwnerProbe {
                 }
                 None
             }
-            Verdict::Refuse { reason } => Some(reason),
+            Verdict::Refuse { reason } => {
+                Some(std::sync::Arc::new(crate::TargetError::PortOwner {
+                    port,
+                    device: named.map(str::to_owned),
+                    authority,
+                    reason,
+                }))
+            }
         }
     }
 }
+
+type SharedError = std::sync::Arc<dyn std::error::Error + Send + Sync>;
 
 /// A platform ownership check, suitable for deferring until the first request.
 pub type PortOwnerCheck = for<'a> fn(
@@ -242,7 +250,7 @@ pub type PortOwnerCheck = for<'a> fn(
     &'a str,
     Option<&'a str>,
 ) -> std::pin::Pin<
-    Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>,
+    Box<dyn std::future::Future<Output = Option<SharedError>> + Send + 'a>,
 >;
 
 #[cfg(test)]

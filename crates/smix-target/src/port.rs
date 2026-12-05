@@ -138,14 +138,14 @@ impl<S: Sources> Host<S> {
             Some(sim) => sim.udid.clone(),
             None => device.to_string(),
         };
-        let unreadable = |why: String| TargetError::PortUnreadable {
+        let unreadable = |source| TargetError::PortUnreadable {
             device: device.to_string(),
             ledger: smix_lease::store::lease_path(leases, &id)
                 .map_or_else(|_| id.clone(), |p| p.display().to_string()),
-            why,
+            source,
         };
-        let Some(lease) =
-            smix_lease::store::read(leases, &id).map_err(|e| unreadable(e.to_string()))?
+        let Some(lease) = smix_lease::store::read(leases, &id)
+            .map_err(|e| unreadable(crate::PortReadError::Lease(e)))?
         else {
             return Ok(None);
         };
@@ -154,10 +154,11 @@ impl<S: Sources> Host<S> {
             | Resource::AndroidRunner { port, proc, .. } = r
             {
                 let probe = self.probe(proc).map_err(|e| {
-                    unreadable(format!(
-                        "whether the runner pid {} still runs: {e}",
-                        proc.pid
-                    ))
+                    unreadable(crate::PortReadError::Process {
+                        pid: proc.pid,
+                        port: *port,
+                        source: e,
+                    })
                 })?;
                 if probe.identity_matches {
                     return Ok(Some(*port));
