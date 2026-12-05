@@ -29,7 +29,8 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
     // 2. Boot sim. `boot_and_wait` returns once the sim is fully ready,
     // and answers the same whether it was already running — which is why
     // who turned it on is read before it.
-    crate::boot_record::boot_and_record(&simctl, opts.udid, std::time::Duration::from_secs(120))
+    smix_capsule::bring_up::SimulatorBoot::admit(crate::host::host(), opts.udid)?
+        .boot(&simctl)
         .await
         .map_err(|e| format!("simctl boot {}: {e}", opts.udid))?;
 

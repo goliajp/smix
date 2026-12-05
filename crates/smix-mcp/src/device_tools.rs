@@ -93,24 +93,25 @@ impl SmixMcpService {
         // boot is recorded, by the rule `smix sim boot` uses — ours only if
         // it was off — so `smix down` turns off what this turned on and
         // nothing else.
-        let simctl = smix_simctl::SimctlClient::new();
-        let was_up = simctl.booted_now(&udid).await.map_err(|e| {
-            let why = format!("whether {udid} was on could not be read ({e}); not booted");
-            McpError::internal_error(format!("{why} — see `xcrun simctl list devices`"), None)
-        })?;
-        simctl
-            .boot_and_wait(&udid, std::time::Duration::from_secs(120))
-            .await
-            .map_err(|e| McpError::internal_error(format!("boot {}: {e}", udid), None))?;
-        let recorded = smix_capsule::runner::machine_leases().and_then(|leases| {
-            smix_lease::store::record_boot(&leases, &udid, !was_up).map_err(|e| e.to_string())
-        });
-        if let Err(e) = recorded {
-            eprintln!("warning: boot not recorded in the device ledger: {e}");
-        }
-
         let root = std::env::current_dir()
             .map_err(|e| McpError::internal_error(format!("cwd: {e}"), None))?;
+        let budget_root = root.clone();
+        let budget_device = udid.clone();
+        let admitted = tokio::task::spawn_blocking(move || {
+            smix_capsule::bring_up::SimulatorBoot::admit(
+                &smix_target::Host::open(&budget_root),
+                &budget_device,
+            )
+        })
+        .await
+        .map_err(|e| McpError::internal_error(format!("device budget task: {e}"), None))?
+        .map_err(|e| McpError::internal_error(e, None))?;
+        let simctl = smix_simctl::SimctlClient::new();
+        admitted
+            .boot(&simctl)
+            .await
+            .map_err(|e| McpError::internal_error(format!("boot {udid}: {e}"), None))?;
+
         // Blocking: `up` spawns xcodebuild and waits on /health, and the
         // rmcp handler is async, so it goes to a blocking thread rather
         // than stalling the runtime for the length of a build.

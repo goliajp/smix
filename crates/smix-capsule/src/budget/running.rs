@@ -5,17 +5,10 @@ use super::{Class, Running, avd_class};
 /// Every simulator and emulator running here, with its owner and since
 /// when, as the ledgers say; an error when the simulators could not be
 /// listed on a Mac, which would count the machine as empty.
-pub(crate) async fn running() -> Result<Vec<Running>, String> {
-    let devices = crate::host_view::simulators().await.map(<[_]>::to_vec);
-    Ok(running_beside(&listed(devices.map_err(|e| e.to_string()))?))
-}
-
-/// [`running`] as it is now, not as this command first looked: what a wait
-/// asks again, since what it waits for is a device going away.
-pub(super) async fn running_now() -> Result<Vec<Running>, String> {
-    let devices = tokio::task::spawn_blocking(smix_simctl::devices::list_blocking).await;
-    let devices = devices
-        .map_err(|e| e.to_string())?
+pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, String> {
+    let devices = host
+        .simulators()
+        .map(<[_]>::to_vec)
         .map_err(|e| e.to_string());
     Ok(running_beside(&listed(devices)?))
 }
@@ -65,7 +58,7 @@ fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
             });
         }
     }
-    if let Ok(leases) = smix_capsule::runner::machine_leases() {
+    if let Ok(leases) = crate::runner::machine_leases() {
         for r in &mut out {
             r.owner = match smix_lease::owners::read(&leases, &r.id) {
                 Ok(o) => o.names().first().map(|n| (*n).to_string()),

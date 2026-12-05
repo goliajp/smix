@@ -1,18 +1,6 @@
 //! Who turned a device on, and whether this process may turn it off.
 
-/// Whether this process is the one that turned an emulator on.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum EmulatorState {
-    WasOff,
-    AlreadyRunning,
-}
-
-/// What to write to the ledger after a boot.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum BootClaim {
-    ClaimAsOurs,
-    LeaveUnclaimed,
-}
+pub(crate) use smix_capsule::simulator_boot::{BootClaim, EmulatorState, boot_claim};
 
 /// What the ledger says about who holds a device.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,34 +15,6 @@ pub(crate) enum Ownership {
 pub(crate) enum ShutdownVerdict {
     Proceed,
     Refuse { message: String },
-}
-
-/// A device that was already up was turned on by somebody else, and
-/// claiming it is how a later teardown comes to stop their work.
-pub(crate) fn boot_claim(state: EmulatorState) -> BootClaim {
-    match state {
-        EmulatorState::WasOff => BootClaim::ClaimAsOurs,
-        EmulatorState::AlreadyRunning => BootClaim::LeaveUnclaimed,
-    }
-}
-
-/// What a boot about to be issued would make of `udid`, from whether it
-/// was listed as booted. A listing that could not be read stops the boot:
-/// claimed as ours, a device somebody else had on is later shut down by
-/// our teardown.
-pub(crate) fn claim_from(udid: &str, listed: Result<bool, String>) -> Result<BootClaim, String> {
-    match listed {
-        Ok(was_up) => Ok(boot_claim(if was_up {
-            EmulatorState::AlreadyRunning
-        } else {
-            EmulatorState::WasOff
-        })),
-        Err(why) => Err(format!(
-            "whether {udid} was already on could not be read ({why}), so it was not booted: \
-             booted now it would be recorded as smix's, and a later teardown would shut down \
-             a device somebody else turned on. `xcrun simctl list devices` shows its state"
-        )),
-    }
 }
 
 /// What this machine's ledger says about a device, in the shape the
@@ -125,49 +85,6 @@ pub(crate) fn shutdown_verdict(owner: Ownership, serial: &str) -> ShutdownVerdic
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // Who turned this device on, and may this process turn it off.
-    //
-    // The iOS path has answered both since the ledger moved to the
-    // machine: `record_boot(.., !was_up)` declines to claim a device
-    // that was already running, and teardown reads that claim back.
-    // Android had neither, and the day this was written another
-    // person's smix stopped this machine's emulator a dozen times
-    // while a release was using it — nobody was doing anything wrong,
-    // because nothing could be asked.
-
-    #[test]
-    fn a_device_already_running_is_not_claimed() {
-        assert_eq!(
-            boot_claim(EmulatorState::AlreadyRunning),
-            BootClaim::LeaveUnclaimed,
-            "smix did not turn this one on, and saying otherwise is how a \
-             teardown later stops somebody else's work"
-        );
-    }
-
-    #[test]
-    fn a_device_whose_state_cannot_be_read_is_not_booted() {
-        let udid = "5A1B2C3D-0000-4000-8000-00000000C1B0";
-        match claim_from(udid, Err("simctl list devices exited 1".into())) {
-            Err(why) => assert!(
-                why.contains(udid)
-                    && why.contains("simctl list devices exited 1")
-                    && why.contains("xcrun simctl list devices"),
-                "{why}"
-            ),
-            Ok(claim) => panic!(
-                "a device whose state could not be read was booted and recorded as {claim:?}"
-            ),
-        }
-        assert_eq!(claim_from(udid, Ok(false)), Ok(BootClaim::ClaimAsOurs));
-        assert_eq!(claim_from(udid, Ok(true)), Ok(BootClaim::LeaveUnclaimed));
-    }
-
-    #[test]
-    fn a_device_this_process_started_is_claimed() {
-        assert_eq!(boot_claim(EmulatorState::WasOff), BootClaim::ClaimAsOurs);
-    }
 
     /// The seed of the whole version. Everything else in v6.1 is this
     /// sentence applied in another place.

@@ -2,7 +2,6 @@
 
 use crate::CliError;
 use crate::SimAction;
-use crate::boot_record;
 use crate::budget;
 use crate::host;
 use crate::init;
@@ -130,7 +129,7 @@ pub(crate) async fn cmd_init(
             budget::check_boot(&plan.udid, 0)
                 .await
                 .map_err(CliError::Other)?;
-            let claim = boot_record::claim_before_boot(simctl, &plan.udid)
+            let claim = smix_capsule::simulator_boot::claim_before_boot(simctl, &plan.udid)
                 .await
                 .map_err(CliError::Other)?;
             if let Err(e) = simctl.boot(&plan.udid).await
@@ -138,7 +137,7 @@ pub(crate) async fn cmd_init(
             {
                 return Err(CliError::Other(format!("boot {}: {e}", plan.udid)));
             }
-            boot_record::record_simulator_boot(&plan.udid, claim);
+            smix_capsule::simulator_boot::record_simulator_boot(&plan.udid, claim);
             let id = bundle_id_of(app_path)?;
             simctl
                 .install(&plan.udid, &app_path.display().to_string())

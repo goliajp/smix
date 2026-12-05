@@ -7,17 +7,9 @@
 //! smix could start it. `--avd` names the AVD outright, checked against the
 //! AVD directory, and the serial's port is where `smix sim boot` puts it.
 
-use std::path::PathBuf;
+pub(crate) use smix_capsule::budget::avd_home;
 
 use crate::CliError;
-
-/// Where the emulator keeps its AVDs: `ANDROID_AVD_HOME`, else
-/// `~/.android/avd`.
-pub(crate) fn avd_home() -> Option<PathBuf> {
-    std::env::var_os("ANDROID_AVD_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".android/avd")))
-}
 
 /// What is known about the serial when it is registered.
 #[derive(Debug, Clone, PartialEq, Eq)]

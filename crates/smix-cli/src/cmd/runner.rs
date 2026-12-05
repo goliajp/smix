@@ -3,8 +3,6 @@
 use crate::CliError;
 use crate::RunnerAction;
 use crate::act;
-use crate::boot_record;
-use crate::budget;
 use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
 use crate::platform::RunPlatform;
@@ -385,16 +383,11 @@ pub(crate) async fn up(
     // without recording it is the same as not having it.
     if physical_team.is_none() {
         let simctl = SimctlClient::new();
-        // the same room a `sim boot` needs; a device already up needs none
-        budget::check_boot(&udid, 0).await.map_err(|e| {
-            CliError::Other(format!(
-                "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
-            ))
-        })?;
-        let claim =
-            boot_record::boot_and_record(&simctl, &udid, std::time::Duration::from_secs(120))
-                .await
-                .map_err(CliError::Other)?;
+        let claim = smix_capsule::bring_up::SimulatorBoot::admit(crate::host::host(), &udid)
+            .map_err(CliError::Other)?
+            .boot(&simctl)
+            .await
+            .map_err(CliError::Other)?;
         if claim == BootClaim::ClaimAsOurs {
             settings_cmd::defaults::apply_at_boot(&simctl, &udid, &udid).await?;
         }
