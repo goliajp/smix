@@ -28,6 +28,8 @@ import pathlib
 import re
 import sys
 
+from _shell_lines import code_lines, release_text
+
 DRIVES_ANDROID = re.compile(r"--platform android\b|\bE2E_ANDROID\b")
 SOURCES = re.compile(r'^\s*(?:\.|source)\s+"?\$[A-Z_]*ROOT[A-Z_]*"?/scripts/lib/android-runner-log\.sh', re.M)
 READS_THE_CLOCK = re.compile(r"\bandroid_device_now\b")
@@ -41,7 +43,7 @@ def main() -> int:
     root = pathlib.Path(ap.parse_args().root)
     found, missing = [], []
     for path in sorted((root / "scripts" / "release").glob("*.sh")):
-        text = path.read_text(encoding="utf-8")
+        text = "\n".join(line for _, line in code_lines(release_text(path)))
         if not DRIVES_ANDROID.search(text):
             continue
         found.append(path.name)
