@@ -46,6 +46,8 @@ import os
 import re
 import sys
 
+from _shell_lines import release_text
+
 PROFILE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/smix-ship-profile.tsv"
 # argv[2] is how the self-test hands this gate a ship.sh it has falsified.
 SHIP_ARG = sys.argv[2] if len(sys.argv) > 2 else None
@@ -349,7 +351,11 @@ def main() -> int:
         print("    device gate as a misplaced one.")
         return 2
     if True:
-        ship_src = open(ship, encoding="utf-8").read()
+        try:
+            ship_src = release_text(ship)
+        except (OSError, ValueError) as error:
+            print(f"cheap-gates-come-first: CANNOT RUN — {error}")
+            return 2
         for name, why in {**PRODUCES, **PERMISSION}.items():
             if name not in ship_src:
                 problems.append(

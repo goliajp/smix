@@ -8,6 +8,7 @@ read scripts/ so they agree on what a command is.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 
 def code_lines(text: str) -> list[tuple[int, str]]:
@@ -46,3 +47,39 @@ def code_lines(text: str) -> list[tuple[int, str]]:
                 heredoc_end = m.group(1)
             out.append((n, line))
     return out
+
+# Only release stages run inline in the entry point. Common shell libraries
+# remain source commands: their definitions are not stages of the release.
+_RELEASE_STAGE = {
+    '. "$ROOT/scripts/release/ship/verify.sh"': "ship/verify.sh",
+    '. "$ROOT/scripts/release/ship/publish.sh"': "ship/publish.sh",
+    '. "$SCRIPT_DIR/android-behaviour/cases.sh"': "android-behaviour/cases.sh",
+}
+
+
+def release_lines(entry: Path):
+    """Yield (file, line number, original line) in release execution order."""
+    seen = set()
+
+    def expand(path):
+        if path in seen:
+            raise ValueError(f"{path}: release stage sourced more than once")
+        seen.add(path)
+        src = path.read_text(encoding="utf-8")
+        stages = {
+            n: _RELEASE_STAGE[line.strip()]
+            for n, line in code_lines(src)
+            if line.strip() in _RELEASE_STAGE
+        }
+        for n, line in enumerate(src.splitlines(keepends=True), 1):
+            if n in stages:
+                yield from expand(entry.parent / stages[n])
+            else:
+                yield path, n, line
+
+    yield from expand(entry)
+
+
+def release_text(entry):
+    """Read a release entry point with the stages it sources in place."""
+    return "".join(line for _, _, line in release_lines(Path(entry)))
