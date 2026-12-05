@@ -1,3 +1,4 @@
+mod a_device_lease_is_held_and_given_back;
 mod a_focused_fill_says_what_to_do;
 mod a_minimized_keyboard_is_named;
 mod a_stop_that_did_not_happen;
