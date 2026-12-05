@@ -8,7 +8,6 @@ file	crates/smix-migrate/src/lib.rs	761
 file	crates/smix-runner-sources/src/lib.rs	629
 file	crates/smix-screen/src/lib.rs	1258
 file	crates/smix-selector-resolver/src/lib.rs	841
-file	crates/smix-selector/src/lib.rs	895
 file	crates/smix-server/src/capture.rs	885
 file	crates/smix-store/src/lib.rs	712
 file	scripts/dev/cheap-gates-come-first.py	505
