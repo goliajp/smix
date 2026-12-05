@@ -1,4 +1,4 @@
-/// Atomic op in the [`App::launch_fresh`] orchestration plan. Exposed
+/// Atomic op in the [`App::launch_fresh`](crate::App::launch_fresh) orchestration plan. Exposed
 /// so the plan is testable as a pure function (no `SimctlClient` stub
 /// — and a stub wouldn't help much since `SimctlClient` is a ZST).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub enum LaunchFreshOp {
     Launch,
 }
 
-/// Pure planner for [`App::launch_fresh`] — computes the simctl op
+/// Pure planner for [`App::launch_fresh`](crate::App::launch_fresh) — computes the simctl op
 /// sequence + warnings from `(clear_state, clear_keychain, app_path)`.
 ///
 /// Maestro `launchApp.clearState` semantic is "wipe app data without

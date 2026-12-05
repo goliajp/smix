@@ -24,7 +24,7 @@ pub enum ActionLevel {
     Destructive,
 }
 
-/// Every [`DeviceControl`] method, and what it is allowed to do.
+/// Every [`DeviceControl`](super::DeviceControl) method, and what it is allowed to do.
 ///
 /// Kept beside the trait deliberately. A table in a document drifts from
 /// the code silently; this one is compared against the trait's own source
