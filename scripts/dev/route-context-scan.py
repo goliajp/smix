@@ -23,9 +23,13 @@ the point: the decision is made once, in writing, instead of being
 whatever each registration happened to do.
 """
 
+from importlib import import_module
 import os
 import re
 import sys
+from pathlib import Path
+
+blank = import_module("sizes-only-shrink").blank
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVER = os.path.join(
@@ -51,7 +55,6 @@ DRIVES_THE_APP = {
     "POST /drag-at-norm-coord",
     "POST /hide-keyboard",
     "POST /input-text",
-    "POST /session/relaunch-app",
     "GET /system-popups",
     "POST /system-popup-action",
     "POST /set-orientation",
@@ -84,6 +87,8 @@ INFRASTRUCTURE = {
     "POST /session/close",
     "POST /session/close-all",
     "POST /session/list",
+    # Relaunch targets the cached application bound to the session ID in the body.
+    "POST /session/relaunch-app",
     "POST /session/renew-activation",
     "POST /diagnostic/dump",
 }
@@ -91,27 +96,63 @@ INFRASTRUCTURE = {
 problems: list[str] = []
 
 
-def routes_with_their_wrapper() -> dict[str, bool]:
-    """Each registered route, and whether its body reaches the wrapper."""
-    if not os.path.isfile(SERVER):
-        problems.append(f"no runner server at {SERVER}")
-        return {}
-    out: dict[str, bool] = {}
-    current: str | None = None
-    for line in open(SERVER):
-        m = re.search(r'appendRoute\("([A-Z]+ [^"]+)"', line)
-        if m:
-            current = m.group(1)
-            if current in out:
-                problems.append(f"{current} is registered more than once")
-            out[current] = False
+def closing_brace(code, opening):
+    depth = 0
+    for brace in re.compile(r"[{}]").finditer(code, opening):
+        depth += 1 if brace[0] == "{" else -1
+        if not depth:
+            return brace.start()
+    raise ValueError("unclosed Swift declaration or closure")
+
+
+def active_registrations():
+    """Walk the registration helpers actually invoked by the runner entry point."""
+    functions = {}
+    for path in sorted(Path(SERVER).parent.rglob("*.swift")):
+        source = path.read_text()
+        if "SmixRunnerServer" not in source:
             continue
-        if current and "contextGuardedResponse" in line:
-            out[current] = True
-    return out
+        code = blank(source, ".swift")
+        for owner in re.finditer(r"\b(?:actor|extension)\s+SmixRunnerServer\s*\{", code):
+            end = closing_brace(code, owner.end() - 1)
+            for method in re.compile(r"\bfunc\s+(runForever|register\w*)\s*\(").finditer(code, owner.end(), end):
+                name = method[1]
+                if name in functions:
+                    raise ValueError(f"ambiguous Swift registration method {name} in {path}")
+                opening = code.index("{", method.end(), end)
+                closing = closing_brace(code, opening)
+                functions[name] = source[opening:closing], code[opening:closing]
+
+    def walk(name, callers):
+        if name in callers or name not in functions:
+            raise ValueError(f"cannot resolve registration call {' -> '.join((*callers, name))}")
+        source, code = functions[name]
+        yield source, code
+        for call in re.finditer(r"\b(?:Self\.|self\.)?(register\w*)\s*\(", code):
+            yield from walk(call[1], (*callers, name))
+
+    yield from walk("runForever", ())
 
 
-found = routes_with_their_wrapper()
+def collect_literal_routes(source, code, out):
+    for call in re.finditer(r'\bappendRoute\s*\(', code):
+        route = re.match(r'\s*"([A-Z]+ /[^"]*)"\s*\)\s*\{', source[call.end():])
+        if not route:
+            continue  # The dynamic HTTPRoute(path) registrations have no literal here.
+        name = route[1]
+        if name in out:
+            problems.append(f"{name} is registered more than once")
+        start = call.end() + route.end()
+        end = closing_brace(code, start - 1)
+        out[name] = bool(re.search(r"\bcontextGuardedResponse\s*\(", code[start:end]))
+
+
+found: dict[str, bool] = {}
+try:
+    for source, code in active_registrations():
+        collect_literal_routes(source, code, found)
+except (OSError, ValueError) as error:
+    problems.append(str(error))
 
 # A parser that finds nothing agrees with any server at all.
 if len(found) < 20:
@@ -149,6 +190,6 @@ if problems:
 
 drives = sum(1 for r in found if r in DRIVES_THE_APP)
 print(
-    f"route-context-scan: clean — {drives} app-driving routes read `App-Bundle-Id`, "
+    f"route-context-scan: clean — among literal registrations, {drives} app-driving routes read `App-Bundle-Id`, "
     f"{len(found) - drives} infrastructure routes deliberately do not"
 )
