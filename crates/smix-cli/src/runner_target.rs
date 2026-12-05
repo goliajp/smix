@@ -54,6 +54,17 @@ pub(crate) fn runner_dial_port(
     Ok(port)
 }
 
+/// Resolve the port a command without a device name will contact.
+pub(crate) fn unnamed_port(
+    flag: Option<u16>,
+    platform: Option<RunPlatform>,
+) -> Result<u16, crate::CliError> {
+    crate::host::host()
+        .port(&ask(flag, None, platform)?)
+        .map(|(port, _)| port)
+        .map_err(|e| crate::CliError::Other(e.to_string()))
+}
+
 fn ask(
     flag: Option<u16>,
     device: Option<&str>,
