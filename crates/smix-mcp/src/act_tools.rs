@@ -1,0 +1,188 @@
+use crate::*;
+
+#[tool_router(router = act_router, vis = "pub(crate)")]
+impl SmixMcpService {
+    #[tool(
+        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Needs smix_use, then the session smix_launch_app opens."
+    )]
+    /// CLI: smix tap
+    async fn smix_tap(
+        &self,
+        Parameters(params): Parameters<SelectorParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let sel = params.to_selector()?;
+        let app = self.bound_app().await?;
+        // OcrText bypasses the tree resolver: find the text's frame via
+        // Apple Vision OCR and tap its normalized center (IOHID
+        // synthesize), the same dispatch the maestro adapter uses.
+        // A chain is tried a layer at a time, first hit wins — the shape
+        // `fallback:` has in a flow. Handing the whole chain to the
+        // resolver is one no instead of several tries.
+        if let Some(layers) = chain_of(&sel) {
+            for (i, layer) in layers.iter().enumerate() {
+                let hit = match (point_of(layer), ocr_text_of(layer)) {
+                    (Some((nx, ny)), _) => app.tap_at_coord(nx, ny).await.map(|_| true),
+                    (_, Some(needle)) => match app
+                        .find_by_text_ocr(needle, ocr_locales_of(layer))
+                        .await
+                    {
+                        Ok(Some(f)) => app.tap_at_coord(f.mid_x(), f.mid_y()).await.map(|_| true),
+                        Ok(None) => Ok(false),
+                        Err(e) => Err(e),
+                    },
+                    _ => match app.find(layer).await {
+                        Ok(true) => app.tap(layer).await.map(|_| true),
+                        Ok(false) => Ok(false),
+                        Err(e) => Err(e),
+                    },
+                }
+                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+                if hit {
+                    return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+                        "tapped: fallback[{i}] {} — not verified: a chain reports \
+                         which layer answered, not what the touch landed on",
+                        smix_selector::describe_selector(layer)
+                    ))]));
+                }
+            }
+            return Err(McpError::internal_error(
+                format!("all {} fallback layers missed", layers.len()),
+                None,
+            ));
+        }
+        let mut screen = None;
+        let outcome = match (point_of(&sel), ocr_text_of(&sel)) {
+            // A place, not a thing: the resolver has nothing to match, so
+            // the touch is synthesised straight at the coordinate — the
+            // same dispatch `tapOn: { point: … }` takes in a flow.
+            (Some((nx, ny)), _) => app.tap_at_coord(nx, ny).await.map(|at| {
+                screen = Some(at);
+                smix_sdk::ActOutcome::unjudged()
+            }),
+            // An OCR hit is a text frame, not a resolved element, so
+            // there is nothing to have missed.
+            (_, Some(needle)) => app
+                .tap_by_text_ocr(needle, ocr_locales_of(&sel))
+                .await
+                .map(|()| smix_sdk::ActOutcome::unjudged()),
+            _ => app.tap(&sel).await,
+        }
+        .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        let report = tap_report::tapped(&sel, &outcome, screen);
+        Ok(CallToolResult::success(vec![ContentBlock::text(report)]))
+    }
+
+    #[tool(
+        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Needs smix_use, then the session smix_launch_app opens."
+    )]
+    /// CLI: smix fill
+    async fn smix_fill(
+        &self,
+        Parameters(params): Parameters<FillParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let sel = params.target.to_selector()?;
+        if chain_of(&sel).is_some() {
+            return Err(McpError::invalid_params(
+                "typing needs one field, and a chain is several ways to name one thing. Find it with smix_find first, then fill what you found",
+                None,
+            ));
+        }
+        if point_of(&sel).is_some() {
+            return Err(McpError::invalid_params(
+                "a point names a place, not a field with a value — the schema says so and now this does too. Name the \
+                 element with id / text / label / role / ocrText, or tap the \
+                 point and act on what the tap put on screen.",
+                None,
+            ));
+        }
+        if ocr_text_of(&sel).is_some() {
+            return Err(McpError::invalid_params(
+                "ocrText cannot name a fill target — an OCR hit is a text frame on \
+                 the screen, not a focusable accessibility element, so there is \
+                 nothing to type into. Name the field with id / text / label / role; \
+                 if the field is invisible to the accessibility tree, smix_tap it via \
+                 ocrText to focus it, then smix_fill the field the tree does expose",
+                None,
+            ));
+        }
+        let app = self.bound_app().await?;
+        app.fill(&sel, &params.text)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        // The value never comes back out — see `cmd_fill` in smix-cli
+        // for why the length is the whole confirmation. This surface is
+        // the more exposed of the two: an MCP result is written into the
+        // conversation by construction.
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "filled {} ({} chars)",
+            smix_selector::describe_selector(&sel),
+            params.text.chars().count()
+        ))]))
+    }
+
+    #[tool(
+        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Needs a device bound with smix_use."
+    )]
+    /// CLI: smix sim launch
+    async fn smix_launch_app(
+        &self,
+        Parameters(params): Parameters<BundleParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let mut app = self.bound_app_mut().await?;
+        app.launch(&params.bundle_id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        // iOS driving requires a live runner session (v2 break #1). Bind
+        // one to the launched bundle so the sense/act tools below drive
+        // through it instead of the removed legacy per-request path.
+        app.open_session_in_place(&params.bundle_id, true)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "launched: {}",
+            params.bundle_id
+        ))]))
+    }
+
+    #[tool(
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Needs a device bound with smix_use."
+    )]
+    /// CLI: smix sim terminate
+    async fn smix_stop_app(
+        &self,
+        Parameters(params): Parameters<BundleParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let app = self.bound_app().await?;
+        if app.udid().is_none() {
+            return Err(missing_udid_error());
+        }
+        // an app that was not running comes back Ok; an error is a stop that did not happen
+        app.terminate(&params.bundle_id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "stopped: {}",
+            params.bundle_id
+        ))]))
+    }
+
+    #[tool(
+        description = "Press a named key (return, delete, back, home, volume up, the arrows, maestro's spellings). `back` is navigation back and fails when nothing went back. Needs smix_use, then the session smix_launch_app opens."
+    )]
+    /// CLI: smix press-key
+    async fn smix_press_key(
+        &self,
+        Parameters(params): Parameters<PressKeyParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let k = KeyName::from_name(&params.key)
+            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let app = self.bound_app().await?;
+        app.press_key(k)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "pressed: {}",
+            params.key
+        ))]))
+    }
+}
