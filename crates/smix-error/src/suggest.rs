@@ -1,6 +1,6 @@
 //! "Did you mean …?" for a selector that matched nothing.
 
-use crate::ElementSummary;
+use smix_screen::ElementSummary;
 
 const SUGGESTION_THRESHOLD: f64 = 0.5;
 const SUGGESTION_TOP_N: usize = 3;
