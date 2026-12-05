@@ -1,0 +1,169 @@
+use super::*;
+
+/// Failure variants for a device-control invocation.
+///
+/// `DeviceControl` is one trait across iOS and Android, and this is its error
+/// type — `AndroidDeviceControl` raises it as much as the simctl path does.
+/// The messages name the command that actually ran rather than assuming
+/// simctl, so an Android failure does not send the reader to the wrong
+/// toolchain by claiming to come from `xcrun simctl`.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum DeviceControlError {
+    /// Failed to spawn the device-control process (PATH lookup / fork failure).
+    #[error("spawn failed: {0}")]
+    Spawn(#[from] io::Error),
+    /// The bundle is not installed on the device. `simctl
+    /// get_app_container` exiting non-zero is the canonical signal —
+    /// surfaced as its own variant because "run a flow whose appId
+    /// names an app you have not installed yet" is the single most
+    /// common first-run mistake, and it used to read as a bare
+    /// subprocess error.
+    #[error(
+        "app {bundle_id} is not installed on {udid} — install it \
+         (`smix sim install <device> /path/to/YourApp.app`) or check the \
+         flow's `appId:` matches what is actually installed"
+    )]
+    AppNotInstalled {
+        /// The bundle the caller asked about.
+        bundle_id: String,
+        /// The device it is missing from.
+        udid: String,
+    },
+    /// An Android device whose user is still locked: a PIN, pattern or
+    /// password is set and has not been entered since it booted, and until
+    /// it is, an app that is not direct-boot aware cannot start.
+    #[error(
+        "{udid} is locked — its PIN, pattern or password has not been entered \
+         since it booted, and {bundle_id} cannot start until it is"
+    )]
+    DeviceLocked {
+        /// The app that was to start.
+        bundle_id: String,
+        /// The locked device.
+        udid: String,
+    },
+    /// The package has no activity a launcher starts.
+    #[error(
+        "{bundle_id} on {udid} has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER \
+         — name the one to start with `activity:` in the flow's apps config"
+    )]
+    NoLauncher {
+        /// The package.
+        bundle_id: String,
+        /// The device it is installed on.
+        udid: String,
+    },
+    /// The device-control command exited non-zero.
+    ///
+    /// Carries the full `argv` and `wall_ms` so the `Display` impl
+    /// surfaces every argument needed to reproduce the failure or file
+    /// a precise upstream bug — the subcommand name alone (e.g.
+    /// `"spawn"`) does not say which binary or paths were touched.
+    #[error("{} exited {code} ({wall_ms}ms): {stderr}", .argv.join(" "))]
+    NonZeroExit {
+        /// Subcommand name (e.g. `"boot"`, `"launch"`).
+        subcommand: String,
+        /// The full command as invoked, binary first — `["xcrun", "simctl",
+        /// "boot", …]` or `["adb", …]`: the type serves both platforms, so
+        /// the binary is data, not part of the message. Since smix 1.0.7.
+        argv: Vec<String>,
+        /// Exit code from `xcrun simctl`.
+        code: i32,
+        /// Captured stderr (truncated for log-friendliness).
+        stderr: String,
+        /// Wall-clock milliseconds the invocation ran before failing.
+        ///
+        /// Since smix 1.0.7.
+        #[allow(dead_code)]
+        wall_ms: u64,
+    },
+    /// `xcrun simctl <sub>` exited 0 but stdout didn't match the expected shape.
+    #[error("{subcommand} returned malformed output: {detail}")]
+    Malformed {
+        /// Subcommand name.
+        subcommand: String,
+        /// Parser-side detail.
+        detail: String,
+    },
+    /// The command exited 0, and reading the device back shows it did not
+    /// do what it was asked to.
+    #[error("{subcommand} exited 0, but {detail}")]
+    NotApplied {
+        /// The command, as a reader would retype it.
+        subcommand: String,
+        /// What the device says instead, in its own words.
+        detail: String,
+    },
+    /// `xcrun simctl <sub>` did not complete within the deadline.
+    #[error("{subcommand} timed out after {ms}ms")]
+    Timeout {
+        /// Subcommand name.
+        subcommand: String,
+        /// Deadline that was exceeded (milliseconds).
+        ms: u64,
+    },
+    /// A fold was refused or did not show: the device cannot fold, the
+    /// simulator's HID service could not be reached, or the panel the
+    /// posture lights did not light.
+    ///
+    /// Since smix 20.1.0.
+    #[error("{udid} could not be put {posture}: {detail}")]
+    Posture {
+        /// The simulator.
+        udid: String,
+        /// The posture asked for, by name.
+        posture: &'static str,
+        /// What went wrong, and what was seen.
+        detail: String,
+    },
+    /// PosterBoard's store on the simulator could not be loaded and could
+    /// not be removed for PosterBoard to write a new one, so booting would
+    /// start PosterBoard crashing at every start.
+    ///
+    /// Since smix 20.2.0.
+    #[error(
+        "PosterBoard on {udid} cannot load its store ({broken}), and removing it failed: {source}"
+    )]
+    PosterStore {
+        /// The simulator.
+        udid: String,
+        /// The configurations PosterBoard cannot load.
+        broken: String,
+        /// Why the removal failed.
+        source: io::Error,
+    },
+    /// The screenshot pacer's circuit is open — a recent screenshot
+    /// wall time exceeded the circuit threshold, or a screenshot
+    /// failed. Callers should back off for `retry_after` and try
+    /// again. See [`screenshot_pacer::ScreenshotPacer`].
+    ///
+    /// Since smix 1.0.4.
+    #[error("screenshot pacer circuit open; retry after {retry_after:?}")]
+    CaptureBackpressure {
+        /// Suggested minimum delay before the next attempt.
+        retry_after: Duration,
+    },
+}
+
+impl DeviceControlError {
+    /// Synthetic `NonZeroExit` for callers translating a foreign
+    /// subprocess error into `DeviceControlError` (e.g.
+    /// AndroidDeviceControl adapting adb failures). Fills
+    /// `argv = [subcommand]` + `wall_ms = 0`; when the caller has a
+    /// real argv, prefer the struct literal.
+    pub fn non_zero_exit(
+        subcommand: impl Into<String>,
+        code: i32,
+        stderr: impl Into<String>,
+    ) -> Self {
+        let sub = subcommand.into();
+        Self::NonZeroExit {
+            argv: vec![sub.clone()],
+            subcommand: sub,
+            code,
+            stderr: stderr.into(),
+            wall_ms: 0,
+        }
+    }
+}
