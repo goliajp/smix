@@ -56,3 +56,9 @@ In `TargetError::PortUnreadable`, the former text field `why` becomes
 `source: PortReadError`. Match `Lease` for a ledger read failure or
 `Process` for the recorded PID, port and process-table failure. Displaying
 the error still gives the device, ledger path and recovery advice.
+
+## Rust access to simctl
+
+`App::simctl()` returns `Option<&SimctlClient>`. Use `if let Some(simctl) = app.simctl()`
+for Apple simulator operations. On Android and on physical Apple devices the
+accessor returns `None`. Use `app.device()` for shared device operations.

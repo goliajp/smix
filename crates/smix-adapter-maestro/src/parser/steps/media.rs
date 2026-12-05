@@ -215,7 +215,9 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                                 field: field_prefix.clone(),
                                 reason: format!("expected single-key mapping, got {item:?}"),
                             })?;
-                        if item_map.len() != 1 {
+                        let mut entries = item_map.iter();
+                        let (Some((kind_key, body)), None) = (entries.next(), entries.next())
+                        else {
                             return Err(ParseError::InvalidValue {
                                 field: field_prefix.clone(),
                                 reason: format!(
@@ -223,8 +225,7 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                                     item_map.len()
                                 ),
                             });
-                        }
-                        let (kind_key, body) = item_map.iter().next().unwrap();
+                        };
                         let kind = kind_key.as_str().ok_or_else(|| ParseError::InvalidValue {
                             field: field_prefix.clone(),
                             reason: "annotation kind must be a string".into(),

@@ -451,12 +451,10 @@ impl App {
         self.driver.as_ref()
     }
 
-    /// Back-compat `&SimctlClient` accessor. **iOS-only.**
-    /// Panics on Android (use `app.device()` instead).
-    pub fn simctl(&self) -> &SimctlClient {
-        self.device.as_ios_simctl().expect(
-            "App::simctl() called on non-iOS App; use app.device() for cross-platform access",
-        )
+    /// Access simctl when this app is controlled by an Apple simulator.
+    /// Physical devices and Android targets expose their own device controls.
+    pub fn simctl(&self) -> Option<&SimctlClient> {
+        self.device.as_ios_simctl()
     }
 
     /// Cross-platform sim/host control trait object.
