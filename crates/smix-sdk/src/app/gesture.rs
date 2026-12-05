@@ -1,0 +1,242 @@
+use crate::*;
+
+impl App {
+    /// Assert that the selector is NOT visible. Dual of
+    /// [`Self::assert_visible`]. Maps to maestro yaml `assertNotVisible:`.
+    ///
+    /// Assertion is a core sense+assertion primitive, not an
+    /// adapter-only synthesis. Uses a single non-waiting
+    /// [`Self::find`] probe; if the selector matches, raise
+    /// `AssertionFailed`.
+    /// Wait until the selector is NOT visible. Dual of [`Self::wait_for`].
+    /// Polls [`Self::find`] at 250ms intervals; returns Ok the first instant
+    /// the element is absent. Returns `AssertionFailed` if the element is
+    /// still visible after `timeout` elapses.
+    ///
+    /// The assertion+sense composite is a core platform capability,
+    /// not adapter-only synthesis. Maps to maestro yaml
+    /// `extendedWaitUntil: { notVisible: ... , timeout: N }`.
+    pub async fn wait_for_not_visible(
+        &self,
+        selector: &Selector,
+        timeout: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        absence_must_be_looked_for("waitForNotVisible", selector)?;
+        // Delegated rather than looped here. `App::find` is already a
+        // pass-through to the driver's, so this held a second copy of
+        // the same poll — and it was the only copy, which is why the
+        // CLI could wait for an element to appear and not for one to
+        // leave.
+        self.driving()?
+            .wait_for_not_visible(selector, timeout)
+            .await
+    }
+
+    /// Assert the current screenshot matches a recorded baseline PNG.
+    /// Maestro `assertScreenshot: <baseline-path>`.
+    ///
+    /// The capture is cropped to `check.crop` first, when there is one;
+    /// everything after judges the cropped image.
+    ///
+    /// **Baseline lifecycle**:
+    /// - Baseline missing → write the (cropped) capture + return
+    ///   `Recorded { path }` (auto-record default).
+    /// - `SMIX_ASSERT_SCREENSHOT_NO_AUTORECORD=1` env → strict mode:
+    ///   missing baseline = `DriverError`.
+    /// - Baseline present → [`ScreenshotCompare::Hash`] passes as
+    ///   `Matched { hamming }`, [`ScreenshotCompare::Pixels`] as
+    ///   `MatchedPixels { percent }`; otherwise `AssertionFailed`.
+    pub async fn assert_screenshot(
+        &self,
+        check: &ScreenshotCheck<'_>,
+    ) -> Result<AssertScreenshotOutcome, ExpectationFailure> {
+        let png = self.screenshot().await?;
+        // CLI-injected config wins; a non-CLI caller with no injection
+        // falls back to the SMIX_ASSERT_SCREENSHOT_NO_AUTORECORD env
+        // presence check.
+        let strict = self
+            .assert_screenshot_strict
+            .unwrap_or_else(|| std::env::var_os("SMIX_ASSERT_SCREENSHOT_NO_AUTORECORD").is_some());
+        assert_screenshot_inner(&png, check, strict)
+    }
+
+    pub async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+        absence_must_be_looked_for("expect.toNotBeVisible", selector)?;
+        if self.find(selector).await? {
+            Err(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::AssertionFailed),
+                message: format!(
+                    "expect.toNotBeVisible: element is visible — {}",
+                    describe_selector(selector)
+                ),
+                selector: Some(selector.clone()),
+                ..Default::default()
+            }))
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Write `text` to the device's general pasteboard. Maps to maestro
+    /// yaml `setClipboard: "literal"`.
+    ///
+    /// Goes through the device backend, host side and with an explicit
+    /// UDID — `simctl pbcopy` for a simulator, `devicectl device
+    /// pasteboard copy` for a registered iPhone — rather than a runner
+    /// route. Android refuses by name: its clipboard serves only the
+    /// focused app.
+    pub async fn set_clipboard(&self, text: &str) -> Result<(), ExpectationFailure> {
+        let udid = self.require_udid()?;
+        self.device
+            .pasteboard_set(udid, text)
+            .await
+            .map_err(simctl_to_failure)
+    }
+
+    /// Read the device's general pasteboard through the device backend
+    /// (`simctl pbpaste`, or `devicectl device pasteboard paste` for a
+    /// registered iPhone). The raw string; empty when it holds no text.
+    pub async fn get_clipboard(&self) -> Result<String, ExpectationFailure> {
+        let udid = self.require_udid()?;
+        self.device
+            .pasteboard_get(udid)
+            .await
+            .map_err(simctl_to_failure)
+    }
+
+    /// Paste `text` into the currently-focused input field.
+    /// Maps maestro yaml `pasteText: "literal"` (text-bearing form) and
+    /// bare `- pasteText` (None form, reads current clipboard first).
+    ///
+    /// Both forms preserve the clipboard side-effect maestro yaml users
+    /// implicitly rely on (literal form writes clipboard so the post-flow
+    /// pasteboard mirrors the typed text — same as native "paste from
+    /// clipboard" UX).
+    pub async fn paste_text(&self, text: Option<&str>) -> Result<(), ExpectationFailure> {
+        let to_type = match text {
+            Some(t) => {
+                self.set_clipboard(t).await?;
+                t.to_string()
+            }
+            None => self.get_clipboard().await?,
+        };
+        self.fill(&focused(), &to_type).await
+    }
+
+    /// Double-tap an element. Maps to maestro yaml
+    /// `doubleTapOn: <selector>`. Backed by XCUIElement.doubleTap() on
+    /// the swift sim side.
+    pub async fn double_tap(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
+        self.ledger.record_tap(
+            now_ms(),
+            Some(format!("double:{}", describe_selector(selector))),
+        );
+        self.driving()?.double_tap(selector, None).await
+    }
+
+    /// Long-press an element for `duration`. Maps to maestro yaml
+    /// `longPressOn` (optional `duration:` ms, default 500 on the
+    /// adapter side). Backed by XCUIElement.press(forDuration:) on
+    /// the swift sim side.
+    pub async fn long_press(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+    ) -> Result<(), ExpectationFailure> {
+        self.ledger.record_tap(
+            now_ms(),
+            Some(format!(
+                "longpress({}ms):{}",
+                duration.as_millis(),
+                describe_selector(selector)
+            )),
+        );
+        // The driver reports when the touch was held; on its own that
+        // is not something a caller can act on, so it is surfaced
+        // where it becomes usable — paired with frames, in
+        // `long_press_capturing`.
+        self.driving()?
+            .long_press(selector, duration, None)
+            .await
+            .map(|_timing| ())
+    }
+
+    /// Long-press an element while capturing frames of the held state.
+    ///
+    /// The two halves run on different transports on purpose. The press
+    /// goes to the runner, and every runner route that touches
+    /// XCUITest queues behind an in-flight gesture — a `/tree` sent one
+    /// second into a four-second press was measured returning only
+    /// after the press ended. So the frames come from `simctl`, which
+    /// does not go through XCUITest and answers while the runner is
+    /// occupied.
+    ///
+    /// Each frame is judged against the interval the touch was
+    /// provably down for, and frames that cannot be placed inside it
+    /// say so. Handing back an unjudged frame is what this exists to
+    /// stop: a consumer who screenshotted alongside a press got the
+    /// resting screen and read it as "the animation never fired".
+    pub async fn long_press_capturing(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+    ) -> Result<PressCapture, ExpectationFailure> {
+        let udid = self.require_udid()?.to_string();
+        self.ledger.record_tap(
+            now_ms(),
+            Some(format!(
+                "longpress-capturing({}ms):{}",
+                duration.as_millis(),
+                describe_selector(selector)
+            )),
+        );
+        let driver = self.driving()?;
+
+        // Capture past the press rather than racing its completion: a
+        // frame taken after lift-up is labelled and costs one
+        // screenshot, whereas cancelling a capture mid-flight leaves a
+        // `simctl` child behind.
+        let deadline_ms =
+            smix_driver::host_now_ms() + duration.as_millis() as u64 + CAPTURE_OVERRUN_MS;
+        let capturing = async {
+            let mut frames = Vec::new();
+            let mut stopped = None;
+            while frames.len() < MAX_PRESS_FRAMES && smix_driver::host_now_ms() < deadline_ms {
+                let start_ms = smix_driver::host_now_ms();
+                match self.device.screenshot(&udid).await {
+                    Ok(png) => frames.push((
+                        smix_driver::CaptureSpan {
+                            start_ms,
+                            end_ms: smix_driver::host_now_ms(),
+                        },
+                        png,
+                    )),
+                    // One failing capture will fail identically for the
+                    // rest of the window; stop rather than burn it.
+                    Err(e) => {
+                        stopped = Some(e.to_string());
+                        break;
+                    }
+                }
+            }
+            (frames, stopped)
+        };
+
+        let (pressed, captured) =
+            tokio::join!(driver.long_press(selector, duration, None), capturing);
+        let timing = pressed?;
+        let (captured, capture_stopped) = captured;
+        Ok(PressCapture {
+            timing,
+            capture_stopped,
+            frames: captured
+                .into_iter()
+                .map(|(span, png)| PressFrame {
+                    placement: smix_driver::press_frame_placement(&timing, &span),
+                    span,
+                    png,
+                })
+                .collect(),
+        })
+    }
+}
