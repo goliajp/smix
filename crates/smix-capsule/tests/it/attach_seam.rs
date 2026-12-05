@@ -64,3 +64,39 @@ fn up_on_with_drives_the_attempter_and_returns_on_up() {
         "the first bring-up is asked with attach=false (relaunch, not attach)"
     );
 }
+
+/// Without `--bundle` the runner would latch to the Settings app and report
+/// it as the app under test, so `up` refuses before any bring-up starts.
+#[test]
+fn no_bundle_is_refused_before_any_attempt() {
+    assert!(
+        std::env::var_os("SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE").is_none(),
+        "this test reads the default; the bypass variable must be unset"
+    );
+    let root = tempfile::tempdir().expect("tempdir");
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
+        l.local_addr().expect("addr").port()
+    };
+    let mut fake = FakeUp {
+        attach_flags: Vec::new(),
+    };
+    let result = up_on_with(
+        &mut fake,
+        &smix_lease::store::LeaseDir::at(root.path().join("leases")),
+        root.path(),
+        "C8C-TEST-UDID",
+        port,
+        None,
+        None,
+        UpOptions::default(),
+        RunnerTarget::Simulator,
+    );
+    let err = result.expect_err("no bundle is refused");
+    assert!(err.contains("no --bundle passed"), "{err}");
+    assert!(
+        fake.attach_flags.is_empty(),
+        "no bring-up was attempted: {:?}",
+        fake.attach_flags
+    );
+}
