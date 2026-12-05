@@ -68,33 +68,31 @@ crates/smix-capsule/src/android_screen_state.rs	.ok()	optional	a pidof that cann
 crates/smix-capsule/src/holder_gate.rs	ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),	optional	only names the ledger file inside a HolderUnreadable error that is already being returned; an id that cannot form a path leaves the name out
 crates/smix-capsule/src/launch_crash.rs	.filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))	optional	a crash report whose mtime cannot be read is skipped; the explanation is an optional addition to a launch failure already reported
 crates/smix-capsule/src/launch_crash.rs	.ok()?	optional	the crash reports directory may not exist; the launch failure is reported without the extra sentence
-crates/smix-capsule/src/runner.rs	.and_then(|code| code.parse::<u16>().ok())	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
-crates/smix-capsule/src/runner.rs	.and_then(|start| serde_json::from_slice::<serde_json::Value>(&body[start..]).ok());	optional	a non-200 body that is not JSON just has no detail fields; the status itself is already the verdict
-crates/smix-capsule/src/runner.rs	.filter_map(|n| u32::try_from(n).ok())	optional	a wireSchema entry that is not a u32 is not a supported version
+crates/smix-capsule/src/runner/health.rs	.and_then(|code| code.parse::<u16>().ok())	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
+crates/smix-capsule/src/runner/health.rs	.and_then(|start| serde_json::from_slice::<serde_json::Value>(&body[start..]).ok());	optional	a non-200 body that is not JSON just has no detail fields; the status itself is already the verdict
+crates/smix-capsule/src/runner/health.rs	.filter_map(|n| u32::try_from(n).ok())	optional	a wireSchema entry that is not a u32 is not a supported version
 crates/smix-capsule/src/runner.rs	.ok()	optional	.smix/config.yaml is optional; an unreadable working directory means no workspace and all-None switches
-crates/smix-capsule/src/runner.rs	.ok()	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
-crates/smix-capsule/src/runner.rs	let (ok, body) = read_health_bytes(port, 4096).ok()?;	optional	older runners and unreadable bodies give None, documented as too old to tell and never treated as a mismatch
-crates/smix-capsule/src/runner.rs	let _ = fs::remove_dir_all(&outside);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
-crates/smix-capsule/src/runner.rs	let _ = fs::remove_dir_all(&root);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
-crates/smix-capsule/src/runner.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
-crates/smix-capsule/src/runner.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
-crates/smix-capsule/src/runner.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
-crates/smix-capsule/src/runner.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
-crates/smix-capsule/src/runner.rs	let _ = stream.set_read_timeout(Some(timeout));	best-effort	set_read_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
-crates/smix-capsule/src/runner.rs	let _ = stream.set_write_timeout(Some(timeout));	best-effort	set_write_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
-crates/smix-capsule/src/runner.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
-crates/smix-capsule/src/runner.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
-crates/smix-capsule/src/runner.rs	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	optional	a status line that is not UTF-8 has no status, and the caller reports no status
+crates/smix-capsule/src/runner/health.rs	.ok()	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
+crates/smix-capsule/src/runner/health.rs	let (ok, body) = read_health_bytes(port, 4096).ok()?;	optional	older runners and unreadable bodies give None, documented as too old to tell and never treated as a mismatch
+crates/smix-capsule/src/runner/supervise.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
+crates/smix-capsule/src/runner/supervise.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
+crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
+crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
+crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_read_timeout(Some(timeout));	best-effort	set_read_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
+crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_write_timeout(Some(timeout));	best-effort	set_write_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
+crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
+crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
+crates/smix-capsule/src/runner/screenshot.rs	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	optional	a status line that is not UTF-8 has no status, and the caller reports no status
 crates/smix-capsule/src/runner.rs	let root = workspace_root(&std::env::current_dir().ok()?)?;	optional	.smix/config.yaml is optional; with no working directory the runner uses its bundled defaults
-crates/smix-capsule/src/runner.rs	let text = std::fs::read_to_string(log).ok()?;	optional	the xcodebuild log may not exist yet while the build starts; the poll reads it again next round
+crates/smix-capsule/src/runner/bring_up.rs	let text = std::fs::read_to_string(log).ok()?;	optional	the xcodebuild log may not exist yet while the build starts; the poll reads it again next round
 crates/smix-capsule/src/runner.rs	let text = std::fs::read_to_string(root.join(".smix/config.yaml")).ok()?;	optional	.smix/config.yaml is optional, documented as None when absent or unreadable
-crates/smix-capsule/src/runner.rs	let value: serde_json::Value = serde_json::from_slice(json_bytes).ok()?;	optional	a health body that is not JSON is the legacy runner shape, documented as too old to tell
-crates/smix-capsule/src/runner.rs	line.split_whitespace().nth(1)?.parse::<u16>().ok()	optional	a status token that is not a number means no status, and the caller reports no status
+crates/smix-capsule/src/runner/health.rs	let value: serde_json::Value = serde_json::from_slice(json_bytes).ok()?;	optional	a health body that is not JSON is the legacy runner shape, documented as too old to tell
+crates/smix-capsule/src/runner/screenshot.rs	line.split_whitespace().nth(1)?.parse::<u16>().ok()	optional	a status token that is not a number means no status, and the caller reports no status
 crates/smix-capsule/src/runner.rs	serde_json::to_string(probe).ok()	optional	interactiveProbe is optional config; a value that cannot be re-encoded leaves the runner on its bundled defaults, as documented
 crates/smix-capsule/src/runner.rs	serde_norway::from_str(&text).ok()	optional	.smix/config.yaml is optional, documented as None when not valid yaml
 crates/smix-capsule/src/runner_android.rs	.and_then(|(_, v)| v.trim().parse::<usize>().ok())	optional	a Content-Length that is not a number is treated as absent, and the body is then read to EOF
 crates/smix-capsule/src/runner_android.rs	.ok()?;	optional	resumed_package answers None when dumpsys cannot run; callers treat it as not knowing what is in front, and the runner's /windows read is the primary source
-crates/smix-capsule/src/runner_android.rs	.ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
+crates/smix-capsule/src/runner_android/apk.rs	.ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
 crates/smix-capsule/src/runner_android.rs	let text = std::str::from_utf8(head).ok()?;	optional	a header block that is not UTF-8 has no Content-Length, and the body is then read to EOF
 crates/smix-capsule/src/runner_android/forwards.rs	.then(|| host.strip_prefix("tcp:")?.parse().ok())	optional	adb forward --list also lists localabstract and other non-tcp forwards; a host side that is not a tcp port is not one of the runner's forwards
 crates/smix-capsule/src/runner_scheme.rs	.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());	optional	a simctl listing that cannot be parsed means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone

@@ -63,7 +63,7 @@ fn booted_by_us(dir: &LeaseDir, device: &str) -> bool {
     })
 }
 
-/// Candidate (c) — `smix-capsule/src/runner.rs:2096` via
+/// Candidate (c) — `smix_capsule::runner::down` via
 /// `store::drop_process_rows`.
 ///
 /// `runner down` drops the runner, supervisor and forwarder rows and
