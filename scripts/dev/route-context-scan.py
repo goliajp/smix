@@ -43,6 +43,9 @@ DRIVES_THE_APP = {
     "POST /fill",
     "POST /clear",
     "POST /find",
+    "POST /select/resolve",
+    "POST /select/resolve-count",
+    "POST /select/resolve-labels",
     "POST /foreground",
     "POST /back",
     "POST /swipe-once",
@@ -89,6 +92,8 @@ INFRASTRUCTURE = {
     "POST /session/list",
     # Relaunch targets the cached application bound to the session ID in the body.
     "POST /session/relaunch-app",
+    "POST /session/launch-app",
+    "POST /session/terminate-app",
     "POST /session/renew-activation",
     "POST /diagnostic/dump",
 }
@@ -134,23 +139,55 @@ def active_registrations():
     yield from walk("runForever", ())
 
 
-def collect_literal_routes(source, code, out):
+def loop_routes(source, code, call):
+    """Resolve the tuple array iterated by the enclosing registration loop."""
+    loops = re.finditer(r"\bfor\s+\(\s*path\s*,\s*\w+\s*\)\s+in\s*", code[:call])
+    for loop in reversed(list(loops)):
+        opening = code.index("{", loop.end())
+        if not opening < call < closing_brace(code, opening):
+            continue
+        start = loop.end()
+        if code[start] != "[":
+            variable = code[start:opening].strip()
+            if not variable.isidentifier():
+                break
+            table = re.search(rf"\blet\s+{variable}\s*(?::[^=]+)?=\s*(?=\[)", code[:start])
+            if not table:
+                break
+            start = table.end()
+        end = code.index("]", start)
+        names = []
+        for row in re.finditer(r'\(\s*"([A-Z]+ /[^"]+)"\s*,', source[start:end]):
+            if code[start + row.start()] == "(":
+                names.append(row[1])
+        if names:
+            return names
+    raise ValueError("cannot resolve HTTPRoute(path) from its enclosing tuple array")
+
+
+def collect_routes(source, code, out):
     for call in re.finditer(r'\bappendRoute\s*\(', code):
         route = re.match(r'\s*"([A-Z]+ /[^"]*)"\s*\)\s*\{', source[call.end():])
-        if not route:
-            continue  # The dynamic HTTPRoute(path) registrations have no literal here.
-        name = route[1]
-        if name in out:
-            problems.append(f"{name} is registered more than once")
+        if route:
+            names = [route[1]]
+        else:
+            route = re.match(r"\s*HTTPRoute\(\s*(?:stringLiteral:\s*)?path\s*\)\s*\)\s*\{", code[call.end():])
+            if not route:
+                raise ValueError("unrecognized Swift appendRoute registration")
+            names = loop_routes(source, code, call.start())
         start = call.end() + route.end()
         end = closing_brace(code, start - 1)
-        out[name] = bool(re.search(r"\bcontextGuardedResponse\s*\(", code[start:end]))
+        wrapped = bool(re.search(r"\bcontextGuardedResponse\s*\(", code[start:end]))
+        for name in names:
+            if name in out:
+                problems.append(f"{name} is registered more than once")
+            out[name] = wrapped
 
 
 found: dict[str, bool] = {}
 try:
     for source, code in active_registrations():
-        collect_literal_routes(source, code, found)
+        collect_routes(source, code, found)
 except (OSError, ValueError) as error:
     problems.append(str(error))
 
@@ -190,6 +227,6 @@ if problems:
 
 drives = sum(1 for r in found if r in DRIVES_THE_APP)
 print(
-    f"route-context-scan: clean — among literal registrations, {drives} app-driving routes read `App-Bundle-Id`, "
+    f"route-context-scan: clean — {drives} app-driving routes read `App-Bundle-Id`, "
     f"{len(found) - drives} infrastructure routes deliberately do not"
 )
