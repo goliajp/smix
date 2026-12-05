@@ -2,7 +2,7 @@
 // SmixHttpServer.serve. Assertions parse the emitted string back through
 // JSONObject — key order is not part of the wire contract.
 //
-// Contract cross-checks (crates/smix-runner-wire/src/lib.rs, all
+// Contract cross-checks (smix-runner-wire, all
 // camelCase via serde rename_all):
 // - /session/open            → SessionOpenRequest {bundleId, activate}
 //                              / SessionOpenResponse {sessionId,

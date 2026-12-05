@@ -36,11 +36,11 @@ crates/smix-adb/src/device_state.rs	max_latency_ms: u32::try_from(field("maximum
 crates/smix-adb/src/device_state.rs	min_latency_ms: u32::try_from(field("minimum latency")?).ok()?,	optional	an out-of-range latency means the answer is not a network status, which the caller turns into AdbError::Malformed
 crates/smix-adb/src/launch.rs	total_ms: field("TotalTime:").and_then(|t| t.parse().ok()),	optional	am start -W omits TotalTime on some launches; the launch time is then reported as unknown
 crates/smix-adb/src/lib.rs	.and_then(|p| p.parse::<u16>().ok())	optional	the None becomes the AdbError::Malformed on the next line naming the serial
-crates/smix-adb/src/lib.rs	.filter_map(|p| p.parse::<u16>().ok());	optional	tokens without a numeric tcp port are not part of a reverse route
-crates/smix-adb/src/lib.rs	let _ = saw_header;	optional	marks a variable kept only as documentation of well-formed input; no value or error is discarded
-crates/smix-adb/src/lib.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
-crates/smix-adb/src/lib.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose tid column is not a number is not a threadtime log line
-crates/smix-adb/src/lib.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
+crates/smix-adb/src/parse.rs	.filter_map(|p| p.parse::<u16>().ok());	optional	tokens without a numeric tcp port are not part of a reverse route
+crates/smix-adb/src/parse.rs	let _ = saw_header;	optional	marks a variable kept only as documentation of well-formed input; no value or error is discarded
+crates/smix-adb/src/parse.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
+crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose tid column is not a number is not a threadtime log line
+crates/smix-adb/src/parse.rs	raw.parse::<u32>().ok().map(|mask| mask != 0)	optional	a stay-awake value that is not a number is unknown, never read as off
 crates/smix-adb/src/live.rs	.and_then(|p| crate::server::console_avd_name(p).ok())	optional	a console that will not answer falls back to adb emu avd name on the next lines
 crates/smix-adb/src/live.rs	.ok()	optional	a serial whose suffix is not a port skips the console and falls back to adb emu avd name
 crates/smix-adb/src/live.rs	.ok()	optional	an emulator that will not name its AVD is listed with avd None, which vanish::presence reads as present, never as gone
@@ -252,10 +252,10 @@ crates/smix-metro-log/src/subscriber.rs	let _ = self.shutdown_tx.send(true);	bes
 crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
 crates/smix-runner-client/src/acts.rs	let v: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a 409 body that is not JSON is not the structured refusal, and the original transport error stands
 crates/smix-runner-client/src/acts.rs	serde_json::from_value(v.get("space")?.clone()).ok()	optional	a mismatch body without a readable space field is not the structured refusal, and the original transport error stands
-crates/smix-runner-client/src/lib.rs	.and_then(|r| r.ok())	optional	a /health request that fails within 1 s is the answer: the runner is not alive
-crates/smix-runner-client/src/lib.rs	.ok()	optional	a /health request that does not finish within 1 s is the answer: the runner is not alive
+crates/smix-runner-client/src/client/transport.rs	.and_then(|r| r.ok())	optional	a /health request that fails within 1 s is the answer: the runner is not alive
+crates/smix-runner-client/src/client/transport.rs	.ok()	optional	a /health request that does not finish within 1 s is the answer: the runner is not alive
 crates/smix-runner-client/src/lib.rs	raw.and_then(|s| s.trim().parse::<u16>().ok())	optional	SMIX_WEBVIEW_BRIDGE_PORT is optional; documented fallback to the default port, same as SMIX_RUNNER_PORT
-crates/smix-runner-client/src/lib.rs	std::env::var("SMIX_WEBVIEW_BRIDGE_PORT").ok().as_deref(),	optional	SMIX_WEBVIEW_BRIDGE_PORT is usually unset; the default port applies
+crates/smix-runner-client/src/client/config.rs	std::env::var("SMIX_WEBVIEW_BRIDGE_PORT").ok().as_deref(),	optional	SMIX_WEBVIEW_BRIDGE_PORT is usually unset; the default port applies
 crates/smix-runner-client/src/popups.rs	let said: RateLimited = serde_json::from_str(body).ok()?;	optional	a 429 body that is not the rate_limited shape carries no retry hint, and the status itself is reported
 crates/smix-runner-client/src/port_owner.rs	.and_then(|s| s.parse::<u16>().ok());	optional	a base URL without a port gives None, which the next lines turn into a refusal, as the comment says
 crates/smix-runner-client/src/port_owner.rs	.filter_map(|l| l.trim().parse::<u32>().ok())	optional	lsof lines that are not pids are not listeners
