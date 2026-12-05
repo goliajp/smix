@@ -18,10 +18,6 @@ file	crates/smix-runner-client/src/lib.rs	2559
 file	crates/smix-runner-sources/src/lib.rs	629
 file	crates/smix-runner-wire/src/lib.rs	1117
 file	crates/smix-screen/src/lib.rs	1258
-file	crates/smix-sdk/src/android_device.rs	811
-file	crates/smix-sdk/src/device_control.rs	1316
-file	crates/smix-sdk/src/devicectl_device.rs	1511
-file	crates/smix-sdk/src/lib.rs	3119
 file	crates/smix-selector-resolver/src/lib.rs	841
 file	crates/smix-selector/src/lib.rs	895
 file	crates/smix-server/src/capture.rs	885
