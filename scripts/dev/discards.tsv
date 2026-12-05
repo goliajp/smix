@@ -201,7 +201,6 @@ crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_
 crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string());	optional	perf warmup: the result is discarded on purpose; the measured loop below checks it with expect
 crates/smix-driver/src/landing/miss_cause.rs	.ok()	optional	an unreadable screen after a miss is reported as unread inside the TAP_MISSED failure being returned
 crates/smix-driver/src/landing/miss_cause.rs	let now = self.tree(None).await.ok();	optional	an unreadable tree after a miss is reported as Since::Unread inside the TAP_MISSED failure being returned
-crates/smix-driver/src/lib.rs	let _ = summarize_node;	optional	touches a symbol to silence an unused-import warning; no value or error is discarded
 crates/smix-driver/src/phases.rs	let _ = LOG.try_with(|l| {	optional	outside a phase-log scope there is no log to record into; the smix_timing mark above still records the phase
 crates/smix-driver/src/point_tap.rs	|| async { runner.screenshot().await.ok() },	best-effort	a screenshot that fails only drops the pixel comparison from the settle wait; the tree poll still runs and the touch result is judged afterwards
 crates/smix-lease/src/beat.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	a timestamp that does not parse gives no idle time, documented as None, and callers then do not judge the lease idle
