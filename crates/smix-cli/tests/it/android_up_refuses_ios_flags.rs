@@ -35,10 +35,10 @@ use std::path::Path;
 /// holds the Android bring-up.
 fn android_up_branch() -> String {
     let src = files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "rs");
-    let found = one_file_with(&src, "runner_android::up_with_options(");
+    let found = one_file_with(&src, "RunnerRequest::Android(opts)");
     assert!(found.is_ok(), "{}", found.unwrap_err());
     let (path, text) = found.unwrap();
-    let bring_up = text.find("runner_android::up_with_options(").unwrap();
+    let bring_up = text.find("RunnerRequest::Android(opts)").unwrap();
     let start = text[..bring_up].rfind("if platform == RunPlatform::Android {");
     assert!(
         start.is_some(),
@@ -65,13 +65,37 @@ fn the_branch_refuses_ios_only_flags_before_touching_adb() {
                  and --supervise would be accepted and silently dropped again",
     );
 
+    let resolve = branch
+        .find("resolve_android_serial(")
+        .expect("Android serial lookup");
+    assert!(
+        call < resolve,
+        "flag refusal must precede adb serial lookup"
+    );
+    let lifecycle = files(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../smix-capsule/src"),
+        "rs",
+    );
+    let (_, shared) = one_file_with(&lifecycle, "RunnerRequest::Android(options) =>")
+        .expect("the shared Android startup branch");
+    let android = shared
+        .split_once("RunnerRequest::Android(options) =>")
+        .unwrap()
+        .1
+        .split("RunnerRequest::Apple")
+        .next()
+        .unwrap();
+    assert!(
+        android.contains("runner_android::up_with_options(root, device, port, &options)"),
+        "shared Android startup must forward the supplied options to instrumentation"
+    );
     let up = branch
-        .find("runner_android::up_with_options(")
+        .find("RunnerRequest::Android(opts)")
         .expect("the Android branch no longer brings the runner up — re-read it");
 
     assert!(
         call < up,
-        "the refusal must come before runner_android::up_with_options, which starts with adb install: \
+        "the refusal must come before handing Android options to shared runner startup: \
          refusing after the install has already happened protects nothing"
     );
 }

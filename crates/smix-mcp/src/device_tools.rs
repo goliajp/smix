@@ -95,42 +95,24 @@ impl SmixMcpService {
         // nothing else.
         let root = std::env::current_dir()
             .map_err(|e| McpError::internal_error(format!("cwd: {e}"), None))?;
-        let budget_root = root.clone();
-        let budget_device = udid.clone();
-        let admitted = tokio::task::spawn_blocking(move || {
-            smix_capsule::bring_up::SimulatorBoot::admit(
-                &smix_target::Host::open(&budget_root),
-                &budget_device,
-            )
-        })
-        .await
-        .map_err(|e| McpError::internal_error(format!("device budget task: {e}"), None))?
-        .map_err(|e| McpError::internal_error(e, None))?;
-        let simctl = smix_simctl::SimctlClient::new();
-        admitted
-            .boot(&simctl)
-            .await
-            .map_err(|e| McpError::internal_error(format!("boot {udid}: {e}"), None))?;
-
-        // Blocking: `up` spawns xcodebuild and waits on /health, and the
-        // rmcp handler is async, so it goes to a blocking thread rather
-        // than stalling the runtime for the length of a build.
         let udid_up = udid.clone();
         let bundle = params.bundle_id.clone();
+        let runtime = tokio::runtime::Handle::current();
         tokio::task::spawn_blocking(move || {
-            smix_capsule::runner::up(
+            let request = smix_capsule::bring_up::RunnerRequest::Apple {
+                target: smix_capsule::runner::RunnerTarget::Simulator,
+                bundle: bundle.as_deref(),
+                project: None,
+                options: Default::default(),
+            };
+            runtime.block_on(smix_capsule::bring_up::bring_up(
+                &smix_target::Host::open(&root),
                 &root,
                 &udid_up,
                 port,
-                bundle.as_deref(),
-                None,
-                smix_capsule::runner::UpOptions {
-                    record_enabled: false,
-                    supervise: false,
-                    attach_without_relaunch: false,
-                    force_recover: false,
-                },
-            )
+                request,
+                |_| async { Ok(()) },
+            ))
         })
         .await
         .map_err(|e| McpError::internal_error(format!("runner up panicked: {e}"), None))?

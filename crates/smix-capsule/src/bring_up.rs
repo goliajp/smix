@@ -6,14 +6,63 @@ use smix_simctl::SimctlClient;
 use smix_target::Host;
 use std::time::Duration;
 
+/// Platform-specific runner inputs after CLI or MCP device selection.
+pub enum RunnerRequest<'a> {
+    /// XCUITest runner configuration and signing destination.
+    Apple {
+        /// Simulator or signed physical device.
+        target: crate::runner::RunnerTarget<'a>,
+        /// App the runner should open or attach to.
+        bundle: Option<&'a str>,
+        /// Explicit Xcode runner project, when supplied.
+        project: Option<&'a std::path::Path>,
+        /// Recording, attach, supervision and recovery settings.
+        options: crate::runner::UpOptions,
+    },
+    /// Instrumentation runner on an already connected Android serial.
+    Android(crate::runner_android::UpOptions),
+}
+
+/// Admit, prepare and start the selected runner. Simulator preparation runs
+/// after the boot is recorded and ownership checked, before the runner starts.
+pub async fn bring_up<F: Future<Output = Result<(), String>>>(
+    host: &Host,
+    root: &std::path::Path,
+    device: &str,
+    port: u16,
+    request: RunnerRequest<'_>,
+    prepare_simulator: impl FnOnce(BootClaim) -> F,
+) -> Result<(), String> {
+    match request {
+        RunnerRequest::Android(options) => {
+            crate::runner_android::up_with_options(root, device, port, &options)
+        }
+        RunnerRequest::Apple {
+            target,
+            bundle,
+            project,
+            options,
+        } => {
+            if matches!(target, crate::runner::RunnerTarget::Simulator) {
+                let claim = SimulatorBoot::admit(host, device)?
+                    .boot(&SimctlClient::new())
+                    .await?;
+                crate::device_fence::check(device)?;
+                prepare_simulator(claim).await?;
+            }
+            crate::runner::up_on(root, device, port, bundle, project, options, target)
+        }
+    }
+}
+
 /// A simulator admitted for runner startup. The boot consumes admission for this UDID.
-pub struct SimulatorBoot {
+struct SimulatorBoot {
     udid: String,
 }
 
 impl SimulatorBoot {
     /// Check the device holder and available memory before boot or capture can start.
-    pub fn admit(host: &Host, udid: &str) -> Result<Self, String> {
+    fn admit(host: &Host, udid: &str) -> Result<Self, String> {
         let leases = crate::runner::machine_leases()?;
         Self::after_checks(udid, holder::foreign_holder(&leases, udid), || {
             crate::budget::require_room(host, udid)
@@ -40,7 +89,7 @@ impl SimulatorBoot {
     }
 
     /// Wait for the admitted simulator and record who started it.
-    pub async fn boot(self, simctl: &SimctlClient) -> Result<BootClaim, String> {
+    async fn boot(self, simctl: &SimctlClient) -> Result<BootClaim, String> {
         boot_and_record(simctl, &self.udid, Duration::from_secs(120)).await
     }
 }
