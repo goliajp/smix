@@ -1,4 +1,2 @@
 # kind	key	lines (may only go down; see sizes-only-shrink.py)
-file	android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt	2912
-file	android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt	1153
 file	crates/smix-adapter-maestro/src/lib.rs	1014

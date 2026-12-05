@@ -182,7 +182,7 @@ PINS = [
     (
         "apart",
         "ms",
-        "android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt",
+        "android-runner/app/src/androidTest/kotlin/dev/smix/runner/TapRoutes.kt",
         r"Thread\.sleep\((\d+)\)\s+val second = input\.press\(px, py\)",
     ),
     # iOS double tap: a two-touch burst on the tap route, spaced by the
