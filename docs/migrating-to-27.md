@@ -24,3 +24,22 @@ To match any payload, use `Step::TapAtPoint(..)`. When matching
 because the argument struct is non-exhaustive. Existing unit variants and
 variants that already had tuple payloads keep their Rust syntax. Flow authors
 can continue using their existing YAML and serialized steps.
+
+## Rust clients that check the identity of a runner
+
+Callers constructing an HTTP runner client directly can import
+`OwnerProbe` from `smix_target::port_owner`. Pass the platform's check
+to the client when constructing it. The check runs on the first request.
+
+```rust
+use smix_runner_client::HttpRunnerClient;
+use smix_target::port_owner::OwnerProbe;
+
+fn client(port: u16, device: String) -> HttpRunnerClient {
+    HttpRunnerClient::new(port)
+        .with_port_owner_check(Some(device), OwnerProbe::Android.checker())
+}
+```
+
+For the iOS runner, use `OwnerProbe::Ios.checker()`. Consumers that call
+`App::connect_to_runner_lazy` continue to use the existing SDK entry point.

@@ -1,7 +1,8 @@
 //! An iOS runner names the simulator it runs on, and the host takes that
 //! as who the port reaches instead of listing the machine's sockets.
 
-use smix_runner_client::{HttpRunnerClient, OwnerProbe, RunnerTransportError};
+use smix_runner_client::{HttpRunnerClient, RunnerTransportError};
+use smix_target::port_owner::OwnerProbe;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -29,7 +30,7 @@ async fn runner_saying(device: Option<&str>) -> MockServer {
 
 fn client(server: &MockServer, expected: &str) -> HttpRunnerClient {
     HttpRunnerClient::with_base(server.uri())
-        .with_port_owner_check(Some(expected.to_owned()), OwnerProbe::Ios)
+        .with_port_owner_check(Some(expected.to_owned()), OwnerProbe::Ios.checker())
 }
 
 #[tokio::test]

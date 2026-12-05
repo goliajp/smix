@@ -544,3 +544,19 @@ fn a_live_runner_in_a_readable_ledger_is_dialled() {
     });
     assert!(matches!(got, Ok((22400, PortFrom::Ledger))), "{got:?}");
 }
+
+#[test]
+fn an_explicit_platform_selects_its_default_port_without_a_device() {
+    let fake = Fake::default();
+    let host = host(&fake);
+    for platform in [Platform::Ios, Platform::Android] {
+        let ask = Ask {
+            platform: Some(platform),
+            ..Ask::default()
+        };
+        let resolved = host.target(&ask).unwrap();
+        assert_eq!(resolved.platform, platform);
+        assert_eq!(resolved.port_from, PortFrom::Default);
+        assert_eq!(resolved.port, platform.default_port());
+    }
+}

@@ -306,7 +306,7 @@ impl App {
     pub fn connect_to_runner_lazy(port: u16, named_device: Option<&str>) -> Self {
         let client = HttpRunnerClient::new(port).with_port_owner_check(
             named_device.map(str::to_string),
-            smix_driver::OwnerProbe::Ios,
+            smix_driver::OwnerProbe::Ios.checker(),
         );
         App {
             driver: Box::new(SimctlDriver::new(client)),

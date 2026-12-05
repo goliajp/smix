@@ -6,7 +6,6 @@ use crate::fence;
 use crate::hold_run_lease;
 use crate::log_sources;
 use crate::platform::RunPlatform;
-use crate::platform::resolve_run_platform;
 use crate::registry_path;
 use crate::resolve_device;
 use crate::run_device;
@@ -88,28 +87,12 @@ pub(crate) async fn run_sequential(
     // undriveable. `attribution_bundle` below is best-effort for
     // .ips crash attribution only.
     let bundle = bundle_id.clone();
-    // flag/env → the device's live runner → its registered
-    // runnerPort → its platform's default
-    let port = run_device::run_port(runner_port, || {
-        device
-            .as_deref()
-            .map_or(Ok(None), runner_target::device_port)
-    })
-    .map_err(CliError::Other)?;
-    // Read the platform from the device rather than an argument
-    // that defaulted to iOS. A run with no --device has no kind
-    // to read and keeps the old default; a --device the registry
-    // classifies decides; a --device it cannot classify, with no
-    // --platform, is an error rather than a silent iOS guess —
-    // which is what sent an Android launchApp to simctl.
-    let plat = match device.as_deref() {
-        None => platform.unwrap_or(RunPlatform::Ios),
-        Some(d) => match resolve_run_platform(platform, runner_target::known_device_kind(d)) {
-            Ok(p) => p,
-            Err(e) => return Err(CliError::Other(e)),
-        },
-    }
-    .to_flow();
+    let (port, platform) =
+        runner_target::runner_dial_target(runner_port, device.as_deref(), platform)?;
+    let plat = match platform {
+        smix_driver::Platform::Ios => smix_adapter_maestro::FlowPlatform::Ios,
+        smix_driver::Platform::Android => smix_adapter_maestro::FlowPlatform::Android,
+    };
     let out_fmt = format.to_adapter();
     // The run path consumes all four switches. Warn once for any
     // sourced from a deprecated env var, then inject Some(value)

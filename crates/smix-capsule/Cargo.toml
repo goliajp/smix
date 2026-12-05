@@ -9,6 +9,7 @@ homepage.workspace = true
 description = "Runner lifecycle for smix: bring an XCUITest runner up on a simulator, watch it, take it down."
 
 [dependencies]
+smix-target = { path = "../smix-target", version = "27.0.0" }
 thiserror.workspace = true
 smix-usbmux = { path = "../smix-usbmux", version = "27.0.0" }
 smix-adb = { path = "../smix-adb", version = "27.0.0" }

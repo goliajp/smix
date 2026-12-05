@@ -16,6 +16,8 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
+reqwest.workspace = true
+tokio.workspace = true
 smix-adb = { path = "../smix-adb", version = "27.0.0" }
 smix-lease = { path = "../smix-lease", version = "27.0.0" }
 smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }

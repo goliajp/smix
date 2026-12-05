@@ -255,12 +255,11 @@ crates/smix-runner-client/src/client/transport.rs	.ok()	optional	a /health reque
 crates/smix-runner-client/src/lib.rs	raw.and_then(|s| s.trim().parse::<u16>().ok())	optional	SMIX_WEBVIEW_BRIDGE_PORT is optional; documented fallback to the default port, same as SMIX_RUNNER_PORT
 crates/smix-runner-client/src/client/config.rs	std::env::var("SMIX_WEBVIEW_BRIDGE_PORT").ok().as_deref(),	optional	SMIX_WEBVIEW_BRIDGE_PORT is usually unset; the default port applies
 crates/smix-runner-client/src/popups.rs	let said: RateLimited = serde_json::from_str(body).ok()?;	optional	a 429 body that is not the rate_limited shape carries no retry hint, and the status itself is reported
-crates/smix-runner-client/src/port_owner.rs	.and_then(|s| s.parse::<u16>().ok());	optional	a base URL without a port gives None, which the next lines turn into a refusal, as the comment says
-crates/smix-runner-client/src/port_owner.rs	.filter_map(|l| l.trim().parse::<u32>().ok())	optional	lsof lines that are not pids are not listeners
-crates/smix-runner-client/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead
-crates/smix-runner-client/src/port_owner.rs	.ok()?;	optional	documented None when /health fails; the caller then asks lsof instead
-crates/smix-runner-client/src/port_owner.rs	let _ = self.port_verdict.set(verdict);	best-effort	another task set the verdict first; the get below reads that one
-crates/smix-runner-client/src/port_owner.rs	let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;	optional	documented None when the runner names no device (older runner, phone); the caller then asks lsof instead
+crates/smix-target/src/port_owner.rs	.and_then(|s| s.parse::<u16>().ok());	optional	a base URL without a port gives None, which the next lines turn into a refusal, as the comment says
+crates/smix-target/src/port_owner/host.rs	.filter_map(|l| l.trim().parse::<u32>().ok())	optional	lsof lines that are not pids are not listeners
+crates/smix-target/src/port_owner.rs	.ok()?	optional	documented None when the runner does not answer in time; the caller then asks lsof instead
+crates/smix-target/src/port_owner.rs	.ok()?;	optional	documented None when /health fails; the caller then asks lsof instead
+crates/smix-target/src/port_owner.rs	let udid = res.headers().get("X-Smix-Device")?.to_str().ok()?;	optional	documented None when the runner names no device (older runner, phone); the caller then asks lsof instead
 crates/smix-runner-client/src/response_body.rs	let parsed: Option<Unavailable> = serde_json::from_str(body).ok();	optional	an unavailable body that is not JSON comes from an older runner; the body is then reported as free text
 crates/smix-runner-client/src/response_headers.rs	.and_then(|v| v.to_str().ok())	optional	X-Smix-Aim is absent on older runners and must be ASCII; a missing or non-ASCII value means no checks are claimed
 crates/smix-runner-client/src/response_headers.rs	.filter_map(|(n, ms)| Some((n, ms.parse().ok()?)))	optional	a stage pair whose ms is not a number is left out of the timing report, as documented

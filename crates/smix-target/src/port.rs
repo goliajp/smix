@@ -193,7 +193,8 @@ impl<S: Sources> Host<S> {
             return Ok((p, PortFrom::Env));
         }
         let Some(device) = ask.device else {
-            return Ok((DEFAULT_IOS_RUNNER_PORT, PortFrom::Default));
+            let platform = ask.platform.unwrap_or(Platform::Ios);
+            return Ok((platform.default_port(), PortFrom::Default));
         };
         if let Some(p) = self.recorded_runner_port(device)? {
             return Ok((p, PortFrom::Ledger));

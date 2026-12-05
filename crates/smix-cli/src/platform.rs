@@ -51,15 +51,6 @@ pub(crate) fn runner_up_platform(
     }
 }
 
-impl RunPlatform {
-    pub(crate) fn to_flow(self) -> smix_adapter_maestro::FlowPlatform {
-        match self {
-            Self::Ios => smix_adapter_maestro::FlowPlatform::Ios,
-            Self::Android => smix_adapter_maestro::FlowPlatform::Android,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

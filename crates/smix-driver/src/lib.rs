@@ -36,13 +36,12 @@ use tokio::time::sleep;
 mod orientation;
 pub use orientation::Orientation;
 
+pub use smix_runner_client::{
+    HttpRunnerClient, IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode,
+};
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.
-pub use smix_runner_client::port_owner;
-pub use smix_runner_client::{
-    HttpRunnerClient, IncludeScope, OcrFrame, OwnerProbe, RunnerTransportError, SystemPopup,
-    TapMode,
-};
+pub use smix_target::port_owner::{self, OwnerProbe};
 
 use smix_runner_client::TouchVerdict;
 

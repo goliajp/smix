@@ -2850,6 +2850,7 @@ dependencies = [
  "smix-runner-wire",
  "smix-simctl",
  "smix-store",
+ "smix-target",
  "smix-usbmux",
  "tempfile",
  "thiserror",
@@ -2939,6 +2940,7 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",
+ "smix-target",
  "smix-timing",
  "tokio",
  "tracing",
@@ -3108,14 +3110,13 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "smix-adb",
  "smix-error",
  "smix-input",
- "smix-lease",
  "smix-runner-wire",
  "smix-screen",
  "smix-selector",
  "smix-sim-health",
+ "smix-target",
  "smix-timing",
  "thiserror",
  "tokio",
@@ -3275,6 +3276,7 @@ dependencies = [
 name = "smix-target"
 version = "27.0.0"
 dependencies = [
+ "reqwest",
  "serde_json",
  "smix-adb",
  "smix-lease",
@@ -3283,6 +3285,7 @@ dependencies = [
  "smix-timing",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

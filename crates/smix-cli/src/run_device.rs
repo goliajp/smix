@@ -1,17 +1,5 @@
 //! Which device and port a `smix run` drives, decided before it starts.
 
-/// The port a `run` dials: the flag (clap folds `SMIX_RUNNER_PORT` into
-/// it), else the device's recorded or registered port, else 22087.
-pub(crate) fn run_port(
-    flag: Option<u16>,
-    registered: impl FnOnce() -> Result<Option<u16>, String>,
-) -> Result<u16, String> {
-    match flag {
-        Some(p) => Ok(p),
-        None => Ok(registered()?.unwrap_or(crate::act::DEFAULT_RUNNER_PORT)),
-    }
-}
-
 /// The device a `run` should drive, given what the caller named and
 /// what the project defaults to. Explicit `--device` always wins and the
 /// pointer is not read; with none, the project's recorded pointer stands
@@ -112,42 +100,5 @@ mod tests {
             "/tmp/p",
         );
         assert!(got.as_ref().is_err_and(|e| e.contains("HOME")), "{got:?}");
-    }
-
-    #[test]
-    fn run_port_flag_wins() {
-        assert_eq!(run_port(Some(22099), || Ok(Some(23000))), Ok(22099));
-    }
-
-    #[test]
-    fn run_port_falls_back_to_registry() {
-        assert_eq!(run_port(None, || Ok(Some(22099))), Ok(22099));
-    }
-
-    #[test]
-    fn run_port_defaults_to_22087() {
-        assert_eq!(run_port(None, || Ok(None)), Ok(22087));
-    }
-
-    #[test]
-    fn a_port_the_ledger_could_not_tell_stops_the_run() {
-        let got = run_port(None, || Err("ledger malformed".into()));
-        assert_eq!(got, Err("ledger malformed".into()));
-    }
-
-    /// Laziness is behaviour, not an implementation detail: with an
-    /// explicit port there is no reason to read the registry off disk.
-    #[test]
-    fn run_port_skips_registry_lookup_when_flag_present() {
-        let consulted = std::cell::Cell::new(false);
-        let port = run_port(Some(22099), || {
-            consulted.set(true);
-            Ok(Some(23000))
-        });
-        assert_eq!(port, Ok(22099));
-        assert!(
-            !consulted.get(),
-            "registry was read despite an explicit port"
-        );
     }
 }

@@ -5,7 +5,7 @@
 //! in c-final capstone alongside swift-bridge build verification.
 
 use smix_input::{KeyName, SwipeDirection};
-use smix_runner_client::{HttpRunnerClient, IncludeScope, OwnerProbe, TapMode};
+use smix_runner_client::{HttpRunnerClient, IncludeScope, TapMode};
 use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Pattern, Selector};
 use wiremock::matchers::{body_json, header, method, path, query_param};
@@ -539,6 +539,7 @@ async fn non_2xx_returns_non_success_status_error() {
 // -------------------- session lifecycle --------------------------------
 
 use smix_runner_client::{SessionCloseRequest, SessionOpenRequest, SessionRenewActivationRequest};
+use smix_target::port_owner::OwnerProbe;
 
 #[tokio::test]
 async fn open_session_sends_bundle_id_and_returns_session_id() {
@@ -894,7 +895,7 @@ async fn a_port_that_reaches_nobody_is_left_to_the_connection() {
     // DIFFERENT device" here would mean standing up a process whose
     // command line names a simulator.
     let client = HttpRunnerClient::with_base("http://127.0.0.1:1")
-        .with_port_owner_check(Some("emulator-9999".into()), OwnerProbe::Android);
+        .with_port_owner_check(Some("emulator-9999".into()), OwnerProbe::Android.checker());
 
     let err = client.get_tree(None).await.expect_err("nothing is there");
     let said = format!("{err}");
@@ -920,7 +921,7 @@ async fn a_relay_that_cannot_name_its_device_is_driven_and_said_out_loud() {
         .await;
 
     let client = HttpRunnerClient::with_base(server.uri())
-        .with_port_owner_check(Some("emulator-5554".into()), OwnerProbe::Android);
+        .with_port_owner_check(Some("emulator-5554".into()), OwnerProbe::Android.checker());
 
     client
         .get_tree(None)
