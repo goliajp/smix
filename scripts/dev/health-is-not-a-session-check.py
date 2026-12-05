@@ -133,6 +133,20 @@ def guarded_block(lines, index):
     return "\n".join(out)
 
 
+def session_check(lines, index):
+    block = guarded_block(lines, index)
+    if PROBE_CALL.search(block):
+        return True
+    # A guarded return can delegate its readiness decision to a local function.
+    code = "\n".join(line for line in block.splitlines() if not COMMENT_OR_BLANK.match(line))
+    tail = re.fullmatch(r"[^{]*\{\s*return (\w+)\([^;{}]*\);\s*\}\s*$", code)
+    if not tail:
+        return False
+    definition = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?fn\s+" + re.escape(tail[1]) + r"\(")
+    matches = [i for i, line in enumerate(lines) if definition.match(line)]
+    return len(matches) == 1 and bool(PROBE_CALL.search(guarded_block(lines, matches[0])))
+
+
 problems = []
 sites = []
 probe_users = set()
@@ -150,7 +164,7 @@ for path in rust_files(CRATES):
         probe_users.add(rel)
     for number, line in enumerate(lines):
         if CALL.search(line) and not DEFINITION.search(line):
-            sites.append((rel, number + 1, declaration_above(lines, number), guarded_block(lines, number)))
+            sites.append((rel, number + 1, declaration_above(lines, number), session_check(lines, number)))
 
 # --- the scan is looking at something ------------------------------------
 
@@ -179,7 +193,7 @@ if len(probe_users) < 2:
 # --- every site is claimed, and every decider asks ------------------------
 
 deciders = deferred = non_deciders = 0
-for rel, number, declaration, block in sites:
+for rel, number, declaration, asks_session in sites:
     if declaration is None:
         problems.append(
             f"{rel}:{number} reads /health and says nothing about what it does "
@@ -209,7 +223,7 @@ for rel, number, declaration, block in sites:
         else:
             deferred += 1
         continue
-    if not PROBE_CALL.search(block):
+    if not asks_session:
         problems.append(
             f"{rel}:{number} concludes from /health and the block it guards "
             f"never asks {' or '.join(PROBES)}. /health says the server is "

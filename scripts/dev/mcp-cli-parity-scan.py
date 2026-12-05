@@ -34,6 +34,7 @@ nothing is not an option; that is how the two above stayed missing.
 from __future__ import annotations
 
 
+from pathlib import Path
 import os
 import re
 import subprocess
@@ -43,7 +44,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _e2e_binary  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MCP = os.path.join(ROOT, "crates", "smix-mcp", "src", "main.rs")
+MCP = os.path.join(ROOT, "crates", "smix-mcp", "src")
 
 problems: list[str] = []
 
@@ -67,27 +68,25 @@ def smix_binary() -> str | None:
 
 def declarations() -> dict[str, str]:
     """Each `async fn smix_*` and the `/// CLI:` line above it."""
-    if not os.path.isfile(MCP):
-        problems.append(f"no MCP server source at {MCP}")
-        return {}
     out: dict[str, str] = {}
-    pending: str | None = None
-    for line in open(MCP, encoding="utf-8"):
-        m = re.match(r"\s*///\s*CLI:\s*(.+?)\s*$", line)
-        if m:
-            pending = m.group(1)
-            continue
-        fn = re.match(r"\s*async fn (smix_[a-z_0-9]+)\s*\(", line)
-        if fn:
-            out[fn.group(1)] = pending or ""
-            pending = None
+    for path in sorted(Path(MCP).rglob("*.rs")):
+        pending: str | None = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"\s*///\s*CLI:\s*(.+?)\s*$", line)
+            if m:
+                pending = m.group(1)
+                continue
+            fn = re.match(r"\s*async fn (smix_[a-z_0-9]+)\s*\(", line)
+            if fn:
+                out[fn.group(1)] = pending or ""
+                pending = None
     return out
 
 
 tools = declarations()
 
 # A parser that finds nothing agrees with any server at all.
-if tools and len(tools) < 10:
+if len(tools) < 10:
     problems.append(
         f"only {len(tools)} MCP tools parsed — the tool shape changed and this "
         "scan is now reading air"

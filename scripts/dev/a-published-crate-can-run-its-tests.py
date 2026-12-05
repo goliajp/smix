@@ -47,7 +47,7 @@ ROOT = (
 # (or shallower) either escapes unseen or is counted for a path that stays
 # inside the package.
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
-MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\("\.\.')
+MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\(\s*(?:format!\(\s*)?"\.\.(?:/|")')
 
 # Crates whose test suites are known to reach outside the package, with
 # the reason. Being on this list is not permission to be careless — it

@@ -220,6 +220,18 @@ CASES = [
     ("the complete tree", {}, True, "clean"),
 ]
 
+for decision, should_pass in [("probe_session(port).usable()", True), ("true", False)]:
+    edits = [
+        ("let probe = probe_session(port);\n        return Ok(());", "return ready(port);"),
+        ("fn wait_health_back(", f"fn ready(port: u16) -> bool {{\n    {decision}\n}}\n\nfn wait_health_back("),
+    ]
+    CASES.append((
+        f"a delegated readiness decision returning {decision}",
+        {"smix-capsule/src/runner.rs": edits},
+        should_pass,
+        "clean" if should_pass else "never asks",
+    ))
+
 failures = []
 for name, edits, want_clean, marker in CASES:
     result = run(edits)
