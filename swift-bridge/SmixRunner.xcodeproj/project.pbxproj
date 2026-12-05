@@ -15,6 +15,7 @@
 		19A5E507B109CA9F898C87A5 /* SnapshotConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D4FF9E8E5063F27381930F /* SnapshotConversion.swift */; };
 		1CB5D5E731634D61D9EE489A /* EventSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72197983C53848D29C050471 /* EventSynthesizer.swift */; };
 		28355C4CCD66E2EABFD68852 /* AccessibilityActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92B12EB0A4ACC83BC59076EF /* AccessibilityActions.swift */; };
+		324470487EA2ED93829D4AAB /* SessionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */; };
 		32E371D74A4C235CBBF55B47 /* HideKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */; };
 		38551559BE341B9D475B8D15 /* KeyboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */; };
 		387527245AEC6B69BBA0C480 /* TapDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DC15107E9B8D4AEF477A02 /* TapDelivery.swift */; };
@@ -31,6 +32,7 @@
 		55BE0426E74C56855DCE98DF /* Headset.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC78B183001B5FA692E54B3 /* Headset.swift */; };
 		5871D72A8325B2F2161A96B9 /* Banners.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D2BB4CF0E98637789C98F1 /* Banners.swift */; };
 		58EEED923C9F292381626FC5 /* Gestures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C69C75F795D8AE23B9BE25 /* Gestures.swift */; };
+		5A57C9D7FB269A45EFE6BB69 /* SessionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */; };
 		5C28A1EFB4FFACB2067D1EFB /* SmixExceptionTrampoline.m in Sources */ = {isa = PBXBuildFile; fileRef = BCD3DBB82831D19910E77B87 /* SmixExceptionTrampoline.m */; };
 		5E015D3A3868CE7120BF534D /* Crown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA88300F9885A0FEBAF397F /* Crown.swift */; };
 		622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C71A1E8597BE7D8463688E9 /* ReachableById.swift */; };
@@ -114,6 +116,7 @@
 		BACF6A61B541968AED65F65E /* EventRecorderPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventRecorderPayload.swift; sourceTree = "<group>"; };
 		BCD3DBB82831D19910E77B87 /* SmixExceptionTrampoline.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SmixExceptionTrampoline.m; sourceTree = "<group>"; };
 		BD613BFD398D2DB067A345C9 /* SmixRunnerWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmixRunnerWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDiagnostics.swift; sourceTree = "<group>"; };
 		C06792F2836DA1E905CD5EE2 /* Info-watchOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Info-watchOS.plist"; sourceTree = "<group>"; };
 		C216AAC0D648FE4B6D4EC9EC /* swift-bridge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "swift-bridge"; path = .; sourceTree = SOURCE_ROOT; };
 		CBE545DCBDBD7B19B5102374 /* SmixQuiescenceSwizzle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SmixQuiescenceSwizzle.h; sourceTree = "<group>"; };
@@ -189,6 +192,7 @@
 				7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */,
 				7C71A1E8597BE7D8463688E9 /* ReachableById.swift */,
 				5D0FB1426062B5146E43C115 /* ScreenCapture.swift */,
+				BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */,
 				5B40B99F0A5221E40EBF7A29 /* SessionLaunch.swift */,
 				29E63C356CE3614778CA640B /* SmixA11ySwizzle.h */,
 				77E941BAAFA086830E4BCA33 /* SmixA11ySwizzle.m */,
@@ -365,6 +369,7 @@
 				9B526DC876A13222EF1F513D /* PlatformShims.swift in Sources */,
 				B72F94C34A67467BAFAD1E31 /* ReachableById.swift in Sources */,
 				164184064A0914EA198E7FA1 /* ScreenCapture.swift in Sources */,
+				5A57C9D7FB269A45EFE6BB69 /* SessionDiagnostics.swift in Sources */,
 				41D57D23991B3062603E2F4E /* SessionLaunch.swift in Sources */,
 				FA5DBD8CE11D2E5321326EF9 /* SmixA11ySwizzle.m in Sources */,
 				AA058FC272D4A4E7FCEA2B45 /* SmixExceptionTrampoline.m in Sources */,
@@ -398,6 +403,7 @@
 				6FD0DE64FFB94BD90A52ACB5 /* PlatformShims.swift in Sources */,
 				622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */,
 				507745352987DDAEA8C7333A /* ScreenCapture.swift in Sources */,
+				324470487EA2ED93829D4AAB /* SessionDiagnostics.swift in Sources */,
 				07337E2B53C1A78FBBF5B9F1 /* SessionLaunch.swift in Sources */,
 				53169F0AFCECEB57F00B6D2F /* SmixA11ySwizzle.m in Sources */,
 				5C28A1EFB4FFACB2067D1EFB /* SmixExceptionTrampoline.m in Sources */,
