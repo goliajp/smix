@@ -1,3 +1,5 @@
+#[cfg(doc)]
+use crate::Annotator;
 use crate::Color;
 
 /// Position of an annotation on the image.
@@ -6,7 +8,7 @@ pub enum Position {
     /// Absolute pixel coordinates, top-left origin.
     Pixel { x: i32, y: i32 },
     /// Normalized 0..1 in each dimension. Resolved against the image
-    /// size at [`crate::Annotator::render`] time.
+    /// size at [`Annotator::render`] time.
     Normalized { nx: f32, ny: f32 },
 }
 
