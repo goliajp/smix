@@ -1,4 +1,3 @@
-
 use super::redacted;
 
 #[test]
