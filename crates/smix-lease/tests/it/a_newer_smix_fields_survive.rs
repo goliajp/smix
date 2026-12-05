@@ -138,3 +138,28 @@ fn a_ledger_this_binary_fully_reads_is_written_in_its_own_order() {
         "struct order, not alphabetical:\n{text}"
     );
 }
+
+/// A row this binary cannot name keeps the device occupied after its holder
+/// has gone: "I cannot read this row" is not "this row is dead", and reading
+/// it as dead would let a reconcile reclaim a newer smix's session.
+#[test]
+fn a_row_this_binary_cannot_name_counts_as_alive_when_the_holder_is_gone() {
+    let tmp = tempfile::tempdir().expect("tmpdir");
+    let dir = LeaseDir::at(tmp.path());
+    let ledger = r#"{
+      "deviceId": "UDID-UNNAMED",
+      "holder": {"pid": 4294967294, "startedAt": "Tue Aug 12 00:00:00 2026", "cmd": "smix run"},
+      "acquiredAt": "2026-09-27T00:00:00+00:00",
+      "heartbeatAt": "2026-09-27T00:00:00+00:00",
+      "resources": [{"kind": "somethingFromTheFuture", "port": 9}]
+    }"#;
+    std::fs::write(tmp.path().join("UDID-UNNAMED.json"), ledger).expect("seed");
+
+    let facts = store::collect_facts(&dir, "UDID-UNNAMED").expect("facts");
+    let held = facts.existing.expect("the ledger was read");
+    assert!(!held.holder.pid_exists, "the holder fixture must be gone");
+    assert!(
+        held.any_resource_alive,
+        "a row this binary cannot name was read as dead"
+    );
+}
