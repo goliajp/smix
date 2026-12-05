@@ -70,8 +70,11 @@ def writer_body(text):
 
 def main():
     problems = []
+    # the module and its tree: the writer may live under `registry/`
+    tree = os.path.splitext(TARGET)[0]
+    below = sorted(os.path.join(d, n) for d, _, ns in os.walk(tree) for n in ns if n.endswith(".rs"))
     try:
-        raw = open(TARGET, encoding="utf-8").read()
+        raw = "\n".join(open(f, encoding="utf-8").read() for f in [TARGET] + below)
     except OSError as e:
         print(f"project-pointer-holds-no-facts: FAIL\n  - cannot read {TARGET}: {e}")
         return 1
@@ -82,7 +85,7 @@ def main():
     # presence: the writer must exist, or the scan is reading air.
     if body is None:
         problems.append(
-            f"no `{WRITER}` in {os.path.relpath(TARGET, ROOT)} — the pointer's "
+            f"no `{WRITER}` in {os.path.relpath(TARGET, ROOT)} or its tree — the pointer's "
             f"writer moved or was renamed, so this scan is certifying air. "
             f"Point it at the writer."
         )

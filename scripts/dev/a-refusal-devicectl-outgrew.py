@@ -164,14 +164,16 @@ def main() -> int:
         print(f"  - {TABLE} is not in this tree")
         return 2
 
-    with open(path, encoding="utf-8") as fh:
-        refusals = physical_ios_refusals(fh.read())
+    # the module and its tree: the table may live in `device_control/table.rs`, its consts at the root
+    tree = os.path.splitext(path)[0]
+    below = sorted(os.path.join(d, n) for d, _, ns in os.walk(tree) for n in ns if n.endswith(".rs"))
+    refusals = physical_ios_refusals("\n".join(open(f, encoding="utf-8").read() for f in [path] + below))
 
     problems = []
     if len(refusals) < MIN_REFUSALS:
         problems.append(
             f"read nothing: {len(refusals)} refusal(s) on PhysicalIos in {TABLE}, fewer than "
-            f"{MIN_REFUSALS} — this gate is not reading the table it names"
+            f"{MIN_REFUSALS} (with device_control/) — this gate is not reading the table it names"
         )
         print("a-refusal-devicectl-outgrew: FAIL")
         for p in problems:

@@ -75,8 +75,16 @@ TREE = {
 }
 
 
-def build(root, edits):
-    for rel, body in TREE.items():
+# the entry split: the combined action in `tap_capture.rs`, its answer type and `impl App` in `lib.rs`
+_CORE_AT = SDK_RS.index("pub async fn tap_then_capture_with(")
+_CORE_END = SDK_RS.index("impl App {")
+SPLIT_TREE = dict(TREE)
+SPLIT_TREE["smix-sdk/src/lib.rs"] = "mod tap_capture;\n" + SDK_RS[:_CORE_AT] + SDK_RS[_CORE_END:]
+SPLIT_TREE["smix-sdk/src/tap_capture.rs"] = SDK_RS[_CORE_AT:_CORE_END]
+
+
+def build(root, edits, tree=None):
+    for rel, body in (tree or TREE).items():
         for before, after in edits.get(rel, []):
             assert before in body, f"fixture edit no longer applies: {before!r}"
             body = body.replace(before, after, 1)
@@ -86,9 +94,9 @@ def build(root, edits):
             fh.write(body)
 
 
-def run(edits):
+def run(edits, tree=None):
     with tempfile.TemporaryDirectory() as root:
-        build(root, edits)
+        build(root, edits, tree)
         return subprocess.run(
             [sys.executable, GATE, root], capture_output=True, text=True
         )
@@ -163,11 +171,14 @@ CASES = [
         "surface(s) reach the combined action",
     ),
     ("the complete tree", {}, True, "clean"),
+    ("the combined action in tap_capture.rs, its answer type in lib.rs", {}, True, "clean — 2 surfaces", SPLIT_TREE),
+    ("the split tree loses tap_capture.rs", {}, False, "is not defined in",
+     {k: v for k, v in SPLIT_TREE.items() if k != "smix-sdk/src/tap_capture.rs"}),
 ]
 
 failures = []
-for name, edits, want_clean, marker in CASES:
-    result = run(edits)
+for name, edits, want_clean, marker, *tree in CASES:
+    result = run(edits, *tree)
     clean = result.returncode == 0
     output = result.stdout + result.stderr
     if clean != want_clean:

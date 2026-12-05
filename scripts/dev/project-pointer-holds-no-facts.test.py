@@ -74,9 +74,32 @@ expect("set_project_alias" not in NO_WRITER, "M2 fixture unexpectedly has the wr
 expect(r.returncode == 1, f"M2: expected exit 1, got {r.returncode}")
 expect("reading" in r.stdout.lower() or "certifying air" in r.stdout, f"M2: wrong verdict: {r.stdout}")
 
+
+
+def run_tree(writer):
+    """The registry as a module tree: `registry.rs` declares `mod write;`, the writer is in `registry/write.rs`."""
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "registry"))
+        with open(os.path.join(d, "registry.rs"), "w") as fh:
+            fh.write("mod write;\npub fn open_store() {}\n")
+        with open(os.path.join(d, "registry", "write.rs"), "w") as fh:
+            fh.write(writer)
+        env = dict(os.environ, SMIX_POINTER_FILE=os.path.join(d, "registry.rs"))
+        return subprocess.run([sys.executable, SCANNER], env=env, capture_output=True, text=True)
+
+
+# T1 the writer only in registry/write.rs, clean -> green
+r = run_tree(CLEAN)
+expect(r.returncode == 0, f"T1 writer in registry/write.rs: expected exit 0, got {r.returncode}: {r.stdout}")
+
+# T2 the same file with a device fact -> red
+r = run_tree(WITH_FACT)
+expect(r.returncode == 1 and "second place" in r.stdout,
+       f"T2 fact in registry/write.rs: expected exit 1 naming the fact, got {r.returncode}: {r.stdout}")
+
 if fails:
     print("project-pointer-holds-no-facts.test: FAIL")
     for f in fails:
         print(f"  - {f}")
     sys.exit(1)
-print("project-pointer-holds-no-facts.test: clean — 3 cases (present-clean + M1 fact-smuggled + M2 reading-air), each verdict is the scanner's own")
+print("project-pointer-holds-no-facts.test: clean — 5 cases (present-clean + M1 fact-smuggled + M2 reading-air + T1/T2 the writer under registry/), each verdict is the scanner's own")
