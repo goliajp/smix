@@ -25,6 +25,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+python3 "$REPO_ROOT/scripts/dev/gen-runner-ports.py" --check
 SRC="$REPO_ROOT/android-runner"
 DST_DIR="$REPO_ROOT/crates/smix-runner-sources/data"
 DST_TAR="$DST_DIR/android-runner-sources.tar.gz"
