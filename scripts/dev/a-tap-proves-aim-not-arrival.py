@@ -42,6 +42,21 @@ SURFACES = [
     "docs/ai-guide/12-authoring.md",
 ]
 
+# The files split out of a surface that is a crate root: a root's own
+# directory is not where its modules live, so they are named, not walked.
+# Named rather than the whole `src/` so the gate reads no more than before.
+PARTS = {
+    "crates/smix-driver/src/lib.rs": [
+        "crates/smix-driver/src/act_outcome.rs",
+        "crates/smix-driver/src/press_timing.rs",
+        "crates/smix-driver/src/transport_failure.rs",
+        "crates/smix-driver/src/ios_driver/input.rs",
+        "crates/smix-driver/src/ios_driver/read.rs",
+        "crates/smix-driver/src/ios_driver/touch.rs",
+        "crates/smix-driver/src/ios_driver/wait.rs",
+    ],
+}
+
 # Phrasings that assert arrival. Each is a claim C10 refuted by
 # measurement, not a style preference.
 FORBIDDEN = [
@@ -77,7 +92,7 @@ REQUIRED = [
 def module_tree(rel: str) -> list[str]:
     """`rel`, and for a `.rs` module every `.rs` under its directory: a sentence moves with its function."""
     sub = os.path.join(REPO, rel[: -len(".rs")]) if rel.endswith(".rs") else None
-    return [rel] + sorted(os.path.relpath(os.path.join(d, n), REPO) for d, _, ns in os.walk(sub or "/nonexistent")
+    return [rel] + PARTS.get(rel, []) + sorted(os.path.relpath(os.path.join(d, n), REPO) for d, _, ns in os.walk(sub or "/nonexistent")
                           for n in ns if n.endswith(".rs"))
 
 
@@ -91,7 +106,9 @@ def main() -> int:
             problems.append(f"{rel} is listed here and does not exist — the list has gone stale")
             continue
         read += 1
-        for part in module_tree(rel):
+        problems += [f"{p} is listed as part of {rel} and does not exist" for p in PARTS.get(rel, [])
+                     if not os.path.exists(os.path.join(REPO, p))]
+        for part in [p for p in module_tree(rel) if os.path.exists(os.path.join(REPO, p))]:
             with open(os.path.join(REPO, part), encoding="utf-8") as fh:
                 text = fh.read()
             for pattern, why in FORBIDDEN:
