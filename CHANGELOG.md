@@ -6,6 +6,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- Rust callers importing screen-aware errors directly from `smix_error` now
+  import `ExpectationFailure`, `FailureInit`, and `build_suggestions` from
+  `smix_selector_resolver::failure`. The SDK retains its existing imports.
+  Failure JSON and rendered prompts retain their format.
+
 - Rust callers constructing or matching a named-field Maestro step now use its
   exported argument struct. See [Migrating to smix 27](docs/migrating-to-27.md)
   for the old and new syntax. Existing Maestro YAML and serialized steps retain
