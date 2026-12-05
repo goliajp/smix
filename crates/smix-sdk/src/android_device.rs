@@ -17,6 +17,8 @@ use crate::android_refusal::refused_here;
 
 #[path = "android_launch.rs"]
 mod launch;
+mod location;
+mod recording;
 use crate::device_control::{CrashReport, DeviceControl, Frontmost, Permission};
 
 /// What `simctl location start` uses when `--speed` is absent, per its own
@@ -455,16 +457,7 @@ impl DeviceControl for AndroidDeviceControl {
         lat: f64,
         lon: f64,
     ) -> Result<(), DeviceControlError> {
-        // The emulator console, not the device shell. This called
-        // `shell(["emu", …])` and so ran `adb shell emu geo fix`, which asks
-        // the device for a program named `emu` — `sh: emu: inaccessible or
-        // not found`, exit 127. The verb never worked. Note the argument
-        // order: longitude first.
-        self.client
-            .emu(serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
-            .await
-            .map(|_| ())
-            .map_err(|e| adb_to_simctl_err(e, "emu geo fix"))
+        self.location_set_inner(serial, lat, lon).await
     }
 
     async fn location_start(
@@ -473,84 +466,11 @@ impl DeviceControl for AndroidDeviceControl {
         points: &[(f64, f64)],
         speed_mps: Option<f64>,
     ) -> Result<(), DeviceControlError> {
-        // The emulator console has no route: `geo` takes one position
-        // (`fix`), an NMEA sentence, or a GNSS sentence — no waypoint list,
-        // whatever a comment here once claimed about `geo gpx`. `automation
-        // play` replays a macro, but only one the emulator itself recorded.
-        //
-        // So the interpolation simctl does inside CoreSimulator happens here
-        // instead, one `geo fix` per tick. Same contract as iOS: the route
-        // starts and the call returns, so the loop outlives it.
-        if points.len() < 2 {
-            return Err(DeviceControlError::Malformed {
-                subcommand: "location_start".into(),
-                detail: format!("requires ≥2 waypoints, got {}", points.len()),
-            });
-        }
-        let speed = speed_mps.unwrap_or(SIMCTL_DEFAULT_SPEED_MPS);
-        if !(speed.is_finite() && speed > 0.0) {
-            return Err(DeviceControlError::Malformed {
-                subcommand: "location_start".into(),
-                detail: format!("speed must be finite and positive, got {speed}"),
-            });
-        }
-
-        let route: Vec<(f64, f64)> = points.to_vec();
-        let client = self.client.clone();
-        let serial = serial.to_string();
-
-        // Whoever asked last is where the device is going: stop the old walk
-        // before starting the new one, or the two take turns pointing the
-        // device at their own routes.
-        let mut slot = self.travel.lock().await;
-        if let Some(previous) = slot.take() {
-            previous.abort();
-        }
-        let handle = tokio::spawn(async move {
-            for pair in route.windows(2) {
-                let (from, to) = (pair[0], pair[1]);
-                let seconds = haversine_metres(from, to) / speed;
-                let ticks = (seconds / GEO_FIX_INTERVAL.as_secs_f64()).round() as u64;
-                for tick in 1..=ticks.max(1) {
-                    #[expect(
-                        clippy::cast_precision_loss,
-                        reason = "a route long enough to lose f64 precision here would \
-                                  take longer to walk than the emulator stays up"
-                    )]
-                    let t = tick as f64 / ticks.max(1) as f64;
-                    let lat = from.0 + (to.0 - from.0) * t;
-                    let lon = from.1 + (to.1 - from.1) * t;
-                    if client
-                        .emu(&serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
-                        .await
-                        .is_err()
-                    {
-                        // The device is gone, or the console closed. There is
-                        // no one to tell — the caller returned long ago.
-                        return;
-                    }
-                    tokio::time::sleep(GEO_FIX_INTERVAL).await;
-                }
-            }
-        });
-
-        *slot = Some(handle);
-        Ok(())
+        self.location_start_inner(serial, points, speed_mps).await
     }
 
     async fn location_clear(&self, _serial: &str) -> Result<(), DeviceControlError> {
-        // Stopping the walk is the whole of what is available here.
-        //
-        // `geo fix` has no inverse in the emulator console, and an
-        // emulator has no satellite to fall back on — its position is
-        // whatever was last fixed, so there is nothing to restore. What
-        // there IS to undo is the loop above, which outlives the call
-        // that started it and would otherwise walk into the next flow.
-        let mut slot = self.travel.lock().await;
-        if let Some(previous) = slot.take() {
-            previous.abort();
-        }
-        Ok(())
+        self.location_clear_inner(_serial).await
     }
 
     // === Permissions ===
@@ -587,33 +507,7 @@ impl DeviceControl for AndroidDeviceControl {
         serial: &str,
         output_path: &Path,
     ) -> Result<(), DeviceControlError> {
-        let mut guard = self.recording.lock().await;
-        if guard.is_some() {
-            return Err(DeviceControlError::non_zero_exit(
-                "screenrecord",
-                -1,
-                "a recording is already in progress (call stop_recording first)",
-            ));
-        }
-        let name = output_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("smix-recording.mp4");
-        let remote_path = format!("/sdcard/{name}");
-        // A leftover from a previous run would be pulled instead of this one
-        // if screenrecord failed to start.
-        let _ = self.client.shell(serial, &["rm", "-f", &remote_path]).await;
-        let child = self
-            .client
-            .spawn_shell(serial, &["screenrecord", &remote_path])
-            .map_err(|e| adb_to_simctl_err(e, "screenrecord"))?;
-        *guard = Some(AndroidRecording {
-            child,
-            serial: serial.to_string(),
-            remote_path,
-            local_path: output_path.to_path_buf(),
-        });
-        Ok(())
+        self.start_recording_inner(serial, output_path).await
     }
 
     async fn reverse_port(
@@ -748,39 +642,7 @@ impl DeviceControl for AndroidDeviceControl {
     }
 
     async fn stop_recording(&self) -> Result<(), DeviceControlError> {
-        let mut guard = self.recording.lock().await;
-        let mut rec = guard.take().ok_or_else(|| {
-            DeviceControlError::non_zero_exit(
-                "screenrecord",
-                -1,
-                "no recording in progress (call start_recording first)",
-            )
-        })?;
-
-        // SIGINT, not kill: screenrecord writes the mp4's moov atom on
-        // interrupt, and without it the file is unplayable. Same reason
-        // simctl's recordVideo stop signals rather than terminates.
-        if let Some(pid) = rec.child.id() {
-            // SAFETY: a thin POSIX syscall wrapper. The pid belongs to this
-            // Child, so it cannot have been recycled, and SIGINT is
-            // signal-safe.
-            unsafe { libc::kill(pid as i32, libc::SIGINT) };
-        }
-        let _ = rec.child.wait().await;
-        // The device-side recorder receives the signal through adb and needs
-        // a moment to finish writing before the file is worth pulling.
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-        self.client
-            .pull(&rec.serial, &rec.remote_path, &rec.local_path)
-            .await
-            .map_err(|e| adb_to_simctl_err(e, "pull recording"))?;
-        // Best-effort: a leftover on the device must not fail the stop.
-        let _ = self
-            .client
-            .shell(&rec.serial, &["rm", "-f", &rec.remote_path])
-            .await;
-        Ok(())
+        self.stop_recording_inner().await
     }
 }
 
