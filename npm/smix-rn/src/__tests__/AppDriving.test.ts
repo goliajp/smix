@@ -25,13 +25,15 @@ describe('App live sense (C3)', () => {
   })
 
   it('uses the native perception root for snapshots and selector resolution', async () => {
-    const { app, driver, resolver } = makeApp()
+    const driver = new MockNodeDriver()
+    const resolve = vi.fn(async () => ['button'])
+    const app = new App('bid', driver, driver.session, resolve)
     const root = JSON.parse(driver.treeJson)
     driver.treeJson = JSON.stringify({ source: 'a11y', root })
     const selector = Selector.id('button')
-    resolver.registerHit(encodeSelectorJson(selector), 'button')
     expect(await app.snapshotTree()).toEqual(root)
     await app.tap(selector)
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(JSON.stringify(root), encodeSelectorJson(selector))
     expect(driver.calls.at(-1)?.args).toEqual(['button'])
   })
 
