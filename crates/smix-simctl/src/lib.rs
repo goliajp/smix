@@ -58,6 +58,7 @@ pub mod settings;
 /// `smix-capture-host`. See [`surface_capture::SurfaceCaptureHost`].
 pub mod surface_capture;
 pub mod tcc;
+pub mod unified_log;
 pub use child_env::compose_child_env;
 use child_env::*;
 pub use client_media::*;

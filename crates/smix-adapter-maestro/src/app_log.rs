@@ -30,22 +30,7 @@ fn command(
     uid: Option<u32>,
 ) -> Option<(String, Vec<String>)> {
     match platform {
-        FlowPlatform::Ios => Some((
-            "xcrun".into(),
-            vec![
-                "simctl".into(),
-                "spawn".into(),
-                device.into(),
-                "log".into(),
-                "stream".into(),
-                "--level".into(),
-                "debug".into(),
-                "--style".into(),
-                "compact".into(),
-                "--predicate".into(),
-                format!("subsystem == \"{}\"", bundle_id.replace('"', "")),
-            ],
-        )),
+        FlowPlatform::Ios => Some(smix_simctl::unified_log::app_stream(device, bundle_id)),
         FlowPlatform::Android => uid.map(|uid| {
             (
                 smix_adb::adb_path().0.display().to_string(),
