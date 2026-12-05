@@ -6,8 +6,6 @@ file	crates/smix-adapter-maestro/src/lib.rs	1014
 file	scripts/dev/cheap-gates-come-first.py	505
 file	scripts/dev/fact-scan.py	681
 file	scripts/dev/two-paths-agree.py	749
-file	scripts/release/android-behaviour-gate.sh	745
-file	scripts/release/ship.sh	1139
 file	swift-bridge/SmixRunnerUITests/EventRecorder.swift	786
 file	swift-bridge/SmixRunnerUITests/SmixRunnerUITests.swift	3395
 file	swift-bridge/Sources/SmixCoreFFIBindings/Generated/smix.swift	1800
