@@ -5,6 +5,8 @@ mod a_runner_not_found_is_not_a_driver_error;
 mod a_runner_that_went_away_says_so;
 mod a_tap_nothing_reports_on;
 mod a_tap_waits_for_its_target_to_stop;
+mod an_android_tap_is_judged_by_where_it_landed;
+mod an_android_wait_ends_when_the_app_is_gone;
 mod an_app_that_is_gone_is_not_a_driver_error;
 mod driver;
 mod driver_method_count;
