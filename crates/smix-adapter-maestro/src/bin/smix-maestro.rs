@@ -50,8 +50,8 @@ pub(crate) enum Cmd {
         /// `appId:` header.
         #[arg(long, env = "SMIX_BUNDLE_ID")]
         bundle_id: Option<String>,
-        /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        /// Runner HTTP port. Defaults to SMIX_RUNNER_PORT, the live or registered port, then the platform default.
+        #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
         runner_port: Option<u16>,
         /// Skip the initial foreground call.
         #[arg(long, default_value_t = false)]
@@ -106,6 +106,13 @@ async fn main() -> ExitCode {
                 port: runner_port,
                 env_port: None,
                 platform: platform.map(CliPlatform::to_target),
+            };
+            let ask = match ask.with_process_env() {
+                Ok(ask) => ask,
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::from(2);
+                }
             };
             let target = match host.target(&ask) {
                 Ok(target) => target,

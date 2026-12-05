@@ -325,6 +325,34 @@ fn a_registered_name_is_answered_without_asking_any_tool() {
 }
 
 #[test]
+fn an_emulator_alias_reads_the_runner_from_its_current_serial() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    for (serial, port) in [("emulator-5554", 22400), ("emulator-5556", 22600)] {
+        let runner = smix_lease::Resource::Runner {
+            port,
+            proc: smix_lease::store::identify_self(),
+            bundle: None,
+            log: None,
+        };
+        smix_lease::store::add_resource(&leases, serial, runner).expect("live runner");
+    }
+    let fake = Fake {
+        live: vec![
+            ("emulator-5554", "another_avd"),
+            ("emulator-5556", "pixel_avd"),
+        ],
+        ..Default::default()
+    };
+    let h = Host::with(registry(), Some(leases), &fake);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), Some(22600));
+    assert_eq!(
+        h.recorded_runner_port("emulator-5554").unwrap(),
+        Some(22400)
+    );
+}
+
+#[test]
 fn a_live_runner_in_the_ledger_comes_before_the_registered_port_and_a_gone_one_does_not() {
     let t = tempfile::tempdir().expect("tempdir");
     let leases = smix_lease::store::LeaseDir::at(t.path());

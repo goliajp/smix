@@ -82,14 +82,14 @@ pub(crate) struct RunArgs {
     /// yaml header.
     #[arg(long)]
     pub(crate) bundle_id: Option<String>,
-    /// Runner port. iOS default 22087, Android 28080 by convention.
+    /// Runner port. Defaults to SMIX_RUNNER_PORT, the live or registered port, then the platform default.
     ///
     /// `--port` is accepted too: the act verbs (`tap`, `find`, `fill`)
     /// spell the same thing that way, and a caller moving between
     /// them met `error: unexpected argument '--port'` with a
     /// suggestion of `--format`. One concept, two spellings, and
     /// nothing said which belonged where.
-    #[arg(long, alias = "port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long, alias = "port", env = "SMIX_RUNNER_PORT", value_parser = clap::value_parser!(u16).range(1..))]
     pub(crate) runner_port: Option<u16>,
     /// Skip the initial foreground call. Use when the app is
     /// already on screen (e.g. launched via `smix sim launch` or

@@ -65,6 +65,16 @@ pub struct Ask<'a> {
     pub platform: Option<Platform>,
 }
 
+impl Ask<'_> {
+    /// Read the environment only when a flag did not already select a port.
+    pub fn with_process_env(mut self) -> Result<Self, crate::BadEnvPort> {
+        if self.port.is_none() {
+            self.env_port = crate::env_port_here()?;
+        }
+        Ok(self)
+    }
+}
+
 /// The runner a command should reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
@@ -111,11 +121,22 @@ impl<S: Sources> Host<S> {
     /// runner still runs, could not be read: falling through to the
     /// registry or the default would dial a runner nobody chose.
     pub fn recorded_runner_port(&self, device: &str) -> Result<Option<u16>, TargetError> {
-        let id = self
-            .registered(device)
-            .map_or_else(|| device.to_string(), |s| s.udid.clone());
         let Some(leases) = self.leases() else {
             return Ok(None);
+        };
+        let id = match self.registered(device) {
+            Some(sim) if sim.kind == DeviceKind::Emulator && sim.udid != device => {
+                use smix_simctl::registry::EmulatorAddress;
+                match self.emulator_address(sim) {
+                    EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => {
+                        serial
+                    }
+                    EmulatorAddress::NotRunning { .. }
+                    | EmulatorAddress::NoIdentityRecorded { .. } => return Ok(None),
+                }
+            }
+            Some(sim) => sim.udid.clone(),
+            None => device.to_string(),
         };
         let unreadable = |why: String| TargetError::PortUnreadable {
             device: device.to_string(),

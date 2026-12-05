@@ -59,19 +59,17 @@ fn ask(
     device: Option<&str>,
     platform: Option<RunPlatform>,
 ) -> Result<smix_target::Ask<'_>, crate::CliError> {
-    Ok(smix_target::Ask {
+    smix_target::Ask {
         device,
         port: flag,
-        env_port: if flag.is_some() {
-            None
-        } else {
-            crate::act::runner_port_from_env_opt()?
-        },
+        env_port: None,
         platform: platform.map(|p| match p {
             RunPlatform::Ios => smix_target::Platform::Ios,
             RunPlatform::Android => smix_target::Platform::Android,
         }),
-    })
+    }
+    .with_process_env()
+    .map_err(|e| crate::CliError::Other(e.to_string()))
 }
 
 /// Dial both the port and the platform a CLI verb should drive, so
