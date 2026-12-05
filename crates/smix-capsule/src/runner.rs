@@ -461,8 +461,8 @@ pub fn machine_leases() -> Result<smix_lease::store::LeaseDir, String> {
     })
 }
 
-#[cfg(test)]
 #[allow(unsafe_code)] // env mutation: the thing under test
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
