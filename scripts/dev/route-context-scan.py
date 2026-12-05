@@ -102,6 +102,8 @@ def routes_with_their_wrapper() -> dict[str, bool]:
         m = re.search(r'appendRoute\("([A-Z]+ [^"]+)"', line)
         if m:
             current = m.group(1)
+            if current in out:
+                problems.append(f"{current} is registered more than once")
             out[current] = False
             continue
         if current and "contextGuardedResponse" in line:
@@ -112,7 +114,7 @@ def routes_with_their_wrapper() -> dict[str, bool]:
 found = routes_with_their_wrapper()
 
 # A parser that finds nothing agrees with any server at all.
-if found and len(found) < 20:
+if len(found) < 20:
     problems.append(
         f"only {len(found)} routes parsed out of the server — the registration "
         "shape changed and this scan is now reading air"
