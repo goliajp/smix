@@ -20,6 +20,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dev"))
+from _rust_production import declaration_source
+
 SOURCE = Path(__file__).resolve().parents[2] / "crates/smix-error/src/lib.rs"
 
 
@@ -52,9 +55,12 @@ def main() -> int:
     if len(sys.argv) != 2 or sys.argv[1] not in ("verdicts", "others"):
         print(__doc__, file=sys.stderr)
         return 2
-    src = SOURCE.read_text()
-    verdicts, others = sides(src)
-    variants = enum_variants(src)
+    try:
+        verdicts, others = sides(declaration_source(SOURCE, r"pub fn judges_the_screen\("))
+        variants = enum_variants(declaration_source(SOURCE, r"pub enum FailureCode\b"))
+    except ValueError as error:
+        print(f"failure-codes: {error}", file=sys.stderr)
+        return 1
     if not verdicts or not others:
         print(f"failure-codes: one side is empty (verdicts={verdicts}, others={others})", file=sys.stderr)
         return 1

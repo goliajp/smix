@@ -26,6 +26,8 @@ import os
 import re
 import sys
 
+from _rust_production import declaration_source
+
 ROOT = (
     sys.argv[1]
     if len(sys.argv) > 1
@@ -57,8 +59,8 @@ def real_count(root: str) -> int | None:
     path = os.path.join(root, TABLE)
     if not os.path.isfile(path):
         return None
-    s = open(path, encoding="utf-8").read()
     try:
+        s = declaration_source(path, r"pub static VERB_TABLE\b")
         i = s.index("pub static VERB_TABLE: &[VerbEntry] = &[")
         j = s.index("\n];", i)
     except ValueError:

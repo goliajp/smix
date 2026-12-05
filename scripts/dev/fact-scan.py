@@ -44,6 +44,8 @@ import re
 import subprocess
 import sys
 
+from _rust_production import declaration_source
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
@@ -342,7 +344,10 @@ def verb_table_count():
     is generated. A number written beside the thing it counts is the one that
     goes stale, so it is derived here instead of trusted there.
     """
-    src = read("crates/smix-verbs/src/lib.rs")
+    try:
+        src = declaration_source(os.path.join(ROOT, "crates/smix-verbs/src/lib.rs"), r"pub static VERB_TABLE\b")
+    except ValueError:
+        return 0
     marker = "pub static VERB_TABLE: &[VerbEntry] = &["
     if marker not in src:
         return 0

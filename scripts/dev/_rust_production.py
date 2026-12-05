@@ -9,6 +9,7 @@ number.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 
 def strip_comments(src: str) -> str:
@@ -59,3 +60,28 @@ def without_test_items(src: str) -> str:
         out += [src[at : m.start()], re.sub(r"[^\n]", " ", src[m.start() : end])]
         at = end
     return "".join(out + [src[at:]])
+
+def declaration_source(entry, declaration):
+    """Original source from the unique matching declaration in a crate's modules."""
+    entry = Path(entry)
+    pending = [(entry, entry.parent)]
+    matches = []
+    while pending:
+        path, module_dir = pending.pop()
+        source = path.read_text(encoding="utf-8")
+        original = source.splitlines(keepends=True)
+        production = without_test_items(strip_comments(source)).splitlines()
+        for index, line in enumerate(production):
+            if re.match(declaration, line.lstrip()):
+                matches.append((path, index, original))
+            module = re.fullmatch(r"(?:pub(?:\([^)]*\))? )?mod (\w+);\s*", line)
+            if module:
+                name = module[1]
+                for child in (module_dir / (name + ".rs"), module_dir / name / "mod.rs"):
+                    if child.is_file():
+                        pending.append((child, module_dir / name))
+    if len(matches) != 1:
+        places = ", ".join(f"{p}:{i + 1}" for p, i, _ in matches)
+        raise ValueError(f"{entry}: expected one {declaration}, found {len(matches)} ({places})")
+    _, index, original = matches[0]
+    return "".join(original[index:])

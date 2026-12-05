@@ -43,6 +43,8 @@ import os
 import re
 import sys
 
+from _rust_production import declaration_source
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 CANONICAL = os.path.join("crates", "smix-selector", "src", "lib.rs")
@@ -163,8 +165,13 @@ def canonical_variants(src: str) -> list[str]:
 def main() -> int:
     problems: list[str] = []
 
-    variants = canonical_variants(read(CANONICAL))
-    fields = optional_fields(read(CANONICAL))
+    try:
+        source = declaration_source(os.path.join(ROOT, CANONICAL), r"pub enum Selector\b")
+    except ValueError as error:
+        print(f"selector-surface-scan: FAIL — reading air: {error}")
+        return 1
+    variants = canonical_variants(source)
+    fields = optional_fields(source)
     air = [
         len(variants) < MIN_VARIANTS
         and f"{len(variants)} variant(s) parsed out of {CANONICAL} — this scan is reading air. "

@@ -27,6 +27,8 @@ import os
 import re
 import sys
 
+from _rust_production import declaration_source
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 VERBS_RS = "crates/smix-verbs/src/lib.rs"
@@ -98,7 +100,7 @@ def workspace_version():
 
 def read_verbs():
     """Every (maestro, smix, category, arg_shape) row in VERB_TABLE order."""
-    src = read(VERBS_RS)
+    src = declaration_source(os.path.join(ROOT, VERBS_RS), r"pub static VERB_TABLE\b")
     start = src.index("pub static VERB_TABLE")
     end = src.index("];", start)
     rows = VERB_ROW.findall(src[start:end])
@@ -113,7 +115,7 @@ def read_verbs():
 
 def read_selectors():
     """Every Selector variant + its first doc line, in enum order."""
-    src = read(SELECTOR_RS)
+    src = declaration_source(os.path.join(ROOT, SELECTOR_RS), r"pub enum Selector\b")
     start = src.index("pub enum Selector {")
     body = src[start:]
     variants = []
