@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use smix_lease::environment::{self, EnvChange, commands};
+use smix_lease::environment::{self as ledger_environment, EnvChange};
+use smix_target::environment::{self, commands};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
 use crate::AppLike;
@@ -92,9 +93,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 before,
                 app: app.clone(),
             };
-            environment::record(&ledger().map_err(fail)?, &device, change.clone())
+            ledger_environment::record(&ledger().map_err(fail)?, &device, change.clone())
                 .map_err(|e| fail(e.to_string()))?;
-            self.environment.changed = environment::with_change(&self.environment.changed, change);
+            self.environment.changed =
+                ledger_environment::with_change(&self.environment.changed, change);
             let (d, s) = (device.clone(), setting.clone());
             blocking(move || {
                 environment::put(&d, &s, &wanted, app.as_deref(), &smix_adb::std_command)
@@ -146,8 +148,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         .await
         .unwrap_or_else(|e| vec![format!("putting the settings back panicked: {e}")]);
         if failed.is_empty()
-            && let Err(e) =
-                ledger().and_then(|l| environment::forget(&l, &device).map_err(|e| e.to_string()))
+            && let Err(e) = ledger()
+                .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
         {
             return vec![format!(
                 "settings put back, but the ledger still lists them: {e}"

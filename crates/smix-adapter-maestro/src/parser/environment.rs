@@ -9,7 +9,7 @@ pub(super) fn parse_set_environment(v: &Value) -> Result<Step, ParseError> {
         field: "setEnvironment".into(),
         reason,
     };
-    let names = smix_lease::environment::commands::SETTINGS;
+    let names = smix_target::environment::commands::SETTINGS;
     let map = v.as_mapping().ok_or_else(|| {
         bad(format!(
             "expected a mapping of {}, got {v:?}",

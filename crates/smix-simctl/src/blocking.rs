@@ -3,12 +3,17 @@
 use crate::DeviceControlError;
 use std::{process::Command, time::Instant};
 
+/// A blocking simctl command for a caller that needs the original output.
+#[must_use]
+pub fn command() -> Command {
+    let mut command = Command::new("xcrun");
+    command.arg("simctl");
+    command
+}
+
 pub(crate) fn run(subcommand: &str, args: &[&str]) -> Result<(), DeviceControlError> {
     let started = Instant::now();
-    let output = Command::new("xcrun")
-        .args(["simctl", subcommand])
-        .args(args)
-        .output()?;
+    let output = command().arg(subcommand).args(args).output()?;
     if output.status.success() {
         return Ok(());
     }

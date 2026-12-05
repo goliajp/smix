@@ -9,6 +9,7 @@
 
 mod address;
 mod env_port;
+pub mod environment;
 mod host;
 mod port;
 pub mod port_owner;

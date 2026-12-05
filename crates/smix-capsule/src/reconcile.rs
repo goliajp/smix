@@ -306,7 +306,7 @@ fn close(action: &CleanupAction) -> Outcome {
             device_port,
         } => crate::reconcile_android::remove_reverse_port(serial, *device_port),
         CleanupAction::RestoreEnvironment { device_id, changes } => {
-            match smix_lease::environment::restore(device_id, changes, &smix_adb::std_command)
+            match smix_target::environment::restore(device_id, changes, &smix_adb::std_command)
                 .as_slice()
             {
                 [] => match crate::runner::machine_leases().and_then(|leases| {

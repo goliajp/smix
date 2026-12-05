@@ -79,3 +79,11 @@ Use `smix_store::telemetry` in place of `smix_simctl` when importing
 their record types, or the corresponding writers and path setters.
 For example, `smix_store::telemetry::recent_flow_attempts()` returns
 the stored flow attempts, including records written by the previous version.
+
+## Device environment settings in Rust
+
+Import `Adb`, `commands`, `current`, `put`, `restore` and `run` from
+`smix_target::environment` when executing device settings operations. Their
+arguments and results are unchanged. Ledger consumers continue to import
+`EnvChange`, `record`, `recorded`, `with_change` and `forget` from
+`smix_lease::environment`. Existing environment records remain readable.
