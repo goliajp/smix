@@ -91,7 +91,7 @@ pub async fn down(root: &Path, udid: &str) -> Result<(), String> {
         let body = format!("{{\"udid\":\"{}\"}}", state.udid);
         if let Err(e) = post_json(&capture_stop_url, &body) {
             // 404 / 410 treated as normal (capture is already gone).
-            if !e.contains("status=404") && !e.contains("status=410") {
+            if !e.already_gone() {
                 eprintln!("capsule down: capture stop failed: {e}");
                 errors.push(format!("capture: {e}"));
             }

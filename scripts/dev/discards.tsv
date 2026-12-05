@@ -118,7 +118,7 @@ crates/smix-capsule/src/budget.rs	let devices = host.simulators().ok()?;	best-ef
 crates/smix-capsule/src/budget.rs	let out = Command::new("sysctl").args(["-n", name]).output().ok()?;	optional	sysctl that cannot run leaves the machine figure unknown; limits() then requires SMIX_DEVICE_BUDGET_GIB
 crates/smix-capsule/src/budget.rs	let pressure = Command::new("memory_pressure").output().ok();	optional	memory_pressure is absent on some hosts; free memory is then unknown and the free-memory check does not apply
 crates/smix-capsule/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_pressure_level").and_then(|v| v.parse().ok()),	optional	a pressure level that is not a number is unknown and is not used to refuse
-crates/smix-cli/src/capsule/state.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
+crates/smix-cli/src/capsule/capture_http.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
 crates/smix-cli/src/capsule.rs	let _ = std::fs::remove_dir_all(&dir);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
 crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
 crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it

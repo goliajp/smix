@@ -20,6 +20,8 @@ pub use crate::capsule_down::down;
 
 mod up;
 pub use up::*;
+mod capture_http;
+pub(crate) use capture_http::post_json;
 mod state;
 pub(crate) use state::*;
 
@@ -229,8 +231,6 @@ pub fn capsule_supports(
          \n    {instead}\n"
     ))
 }
-
-use std::net::ToSocketAddrs;
 
 #[cfg(test)]
 mod tests;
