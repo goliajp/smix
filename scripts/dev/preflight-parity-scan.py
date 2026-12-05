@@ -82,6 +82,7 @@ LOCAL = {
     "the platform-verb gate can still go red": "a-verb-does-not-assume-a-platform.test",
     "a hand-copied table says a number": "a-hand-copied-table-says-a-number",
     "route conformance": "route-conformance",
+    "Check that Android route regressions are detected": "route-conformance.test",
     "the step-arm reader can still go red": "_step_arms.test",
     "every verb reads a locale map": "every-verb-reads-a-locale-map",
     "the platform locale-map gate can still go red": "every-verb-reads-a-locale-map.test",
