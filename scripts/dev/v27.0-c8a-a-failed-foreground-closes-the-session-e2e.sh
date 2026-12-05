@@ -39,11 +39,12 @@ cannot_judge() { printf '[v27.0-c8a] cannot judge: %s\n' "$*" >&2; exit 2; }
 UDID="" UP=0 WE_BOOTED=0
 cleanup() {
   local said
-  if [ "$UP" = 1 ] && ! said="$("$SMIX" runner down --device "$UDID" --runner-port "$PORT" 2>&1)"; then
+  # the runner and the boot were recorded before the ledger was isolated
+  if [ "$UP" = 1 ] && ! said="$(env -u SMIX_MACHINE_DIR "$SMIX" runner down --device "$UDID" --runner-port "$PORT" 2>&1)"; then
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then env -u SMIX_MACHINE_DIR "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -92,6 +93,16 @@ left = [s for s in snap["sessions"] if s.get("bundleId") == sys.argv[2]]
 print(c["openedTotal"], c["closedTotal"], len(left))
 PY
 }
+# The runner keeps its sessions in the simulator, so one an earlier run
+# left open for this app is still there for a new runner. Close it first.
+dump "$WORK/left.json" || cannot_judge "the runner on $PORT did not answer /diagnostic/dump"
+for sid in $(python3 -c 'import json, sys
+for s in json.load(open(sys.argv[1])).get("sessions", []):
+    if s.get("bundleId") == sys.argv[2]: print(s["sessionId"])' "$WORK/left.json" "$ABSENT"); do
+  curl -s -m 10 -X POST -H 'content-type: application/json' -d "{\"sessionId\":\"$sid\"}" \
+    "http://127.0.0.1:$PORT/session/close" >/dev/null || cannot_judge "could not close session $sid left by an earlier run"
+  log "closed session $sid an earlier run left for $ABSENT"
+done
 dump "$WORK/before.json" || cannot_judge "the runner on $PORT did not answer /diagnostic/dump"
 before="$(read_counts "$WORK/before.json")" || cannot_judge "the snapshot before the run cannot be read"
 read -r opened0 closed0 left0 <<<"$before"
