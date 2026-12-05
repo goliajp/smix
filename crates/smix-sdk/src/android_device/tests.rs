@@ -116,3 +116,28 @@ async fn a_route_walked_at_zero_speed_never_arrives() {
         .expect_err("zero speed would divide by zero and tick forever");
     assert!(err.to_string().contains("positive"), "{err}");
 }
+
+/// Android has no keychain to clear, and saying so is the call's answer:
+/// a reset that succeeds without doing anything hands the next step a
+/// signed-in app and blames that step.
+#[tokio::test]
+async fn a_keychain_reset_is_refused_on_both_kinds_of_android_device() {
+    let device = AndroidDeviceControl::new();
+    for (serial, kind) in [
+        ("emulator-5554", smix_simctl::registry::DeviceKind::Emulator),
+        (
+            "R5CT52DF07D",
+            smix_simctl::registry::DeviceKind::PhysicalAndroid,
+        ),
+    ] {
+        let err = device
+            .keychain_reset(serial)
+            .await
+            .expect_err("a keychain reset on Android must be refused");
+        assert_eq!(
+            err.to_string(),
+            refused_here("keychain_reset", kind).to_string(),
+            "{serial}"
+        );
+    }
+}
