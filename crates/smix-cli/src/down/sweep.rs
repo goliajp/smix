@@ -214,7 +214,7 @@ pub(super) fn residue_report(
 }
 
 #[cfg(test)]
-mod shutdown_tests {
+mod c9_shutdown {
     use super::*;
 
     #[test]

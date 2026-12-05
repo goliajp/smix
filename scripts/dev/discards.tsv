@@ -75,12 +75,10 @@ crates/smix-capsule/src/runner.rs	.ok()	optional	.smix/config.yaml is optional; 
 crates/smix-capsule/src/runner/health.rs	.ok()	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
 crates/smix-capsule/src/runner/health.rs	let (ok, body) = read_health_bytes(port, 4096).ok()?;	optional	older runners and unreadable bodies give None, documented as too old to tell and never treated as a mismatch
 crates/smix-capsule/src/runner/supervise.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
-crates/smix-capsule/src/runner/supervise.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
 crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
 crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
 crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_read_timeout(Some(timeout));	best-effort	set_read_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
 crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_write_timeout(Some(timeout));	best-effort	set_write_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
-crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
 crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
 crates/smix-capsule/src/runner/screenshot.rs	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	optional	a status line that is not UTF-8 has no status, and the caller reports no status
 crates/smix-capsule/src/runner.rs	let root = workspace_root(&std::env::current_dir().ok()?)?;	optional	.smix/config.yaml is optional; with no working directory the runner uses its bundled defaults
