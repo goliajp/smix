@@ -1,4 +1,3 @@
-
 use super::*;
 
 fn m(re: &str) -> SignalMatcher {
