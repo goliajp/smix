@@ -6,6 +6,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- The Rust subprocess history, flow attempt history and app-data reset
+  counters now live in `smix_store::telemetry`. Callers using these APIs
+  directly should update their imports. Existing telemetry data remains readable.
 - Runner identity checks now live in `smix_target::port_owner`. Pass
   `OwnerProbe::Ios.checker()` or `OwnerProbe::Android.checker()` to
   `HttpRunnerClient::with_port_owner_check`. A rejected check yields

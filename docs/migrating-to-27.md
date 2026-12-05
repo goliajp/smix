@@ -71,3 +71,11 @@ structured failure directly from `smix_error`, import `ExpectationFailure`,
 `FailureInit` and `build_suggestions` from `smix_selector_resolver::failure`
 and add the matching `smix-selector-resolver` dependency. `FailureCode`,
 `False`, text masking and string similarity remain in `smix_error`.
+
+## Rust telemetry readers and writers
+
+Use `smix_store::telemetry` in place of `smix_simctl` when importing
+`recent_subprocesses`, `recent_flow_attempts`, `reset_app_data_counters_snapshot`,
+their record types, or the corresponding writers and path setters.
+For example, `smix_store::telemetry::recent_flow_attempts()` returns
+the stored flow attempts, including records written by the previous version.
