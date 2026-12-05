@@ -195,19 +195,15 @@ pub fn up_on_with(
                         // was waiting on — so the retry has to do it out
                         // here, where a failure is visible, rather than
                         // ask the runner to try the same thing again.
-                        let out = std::process::Command::new("xcrun")
-                            .args(["simctl", "launch", udid])
-                            .arg(bundle.unwrap_or_default())
-                            .output()
-                            .map_err(|e| format!("run simctl launch: {e}"))?;
-                        if !out.status.success() {
-                            return Err(format!(
-                                "the first attempt timed out and the second one \
-                                 could not start {} on {udid}: {}",
-                                bundle.unwrap_or("<id>"),
-                                String::from_utf8_lossy(&out.stderr).trim()
-                            ));
-                        }
+                        smix_simctl::blocking::launch_app(udid, bundle.unwrap_or_default())
+                            .map_err(|error| match error {
+                                smix_simctl::DeviceControlError::NonZeroExit { stderr, .. } => format!(
+                                    "the first attempt timed out and the second one could not start {} on {udid}: {stderr}",
+                                    bundle.unwrap_or("<id>")
+                                ),
+                                smix_simctl::DeviceControlError::Spawn(error) => format!("run simctl launch: {error}"),
+                                other => other.to_string(),
+                            })?;
                         attach = true;
                         attach_already_tried = true;
                     }

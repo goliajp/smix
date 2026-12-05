@@ -16,6 +16,7 @@
 #![doc(html_root_url = "https://docs.smix.dev/smix-simctl")]
 
 mod app_data;
+pub mod blocking;
 mod locale;
 pub use app_data::sandbox_paths;
 pub use locale::LocaleWritten;

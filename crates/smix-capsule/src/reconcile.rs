@@ -232,21 +232,19 @@ fn shutdown_sim(udid: &str) -> Outcome {
     if smix_simctl::registry::is_emulator_serial(udid) {
         return crate::reconcile_android::shutdown_emulator(udid);
     }
-    let out = std::process::Command::new("xcrun")
-        .args(["simctl", "shutdown", udid])
-        .output();
-    match out {
-        Ok(o) if o.status.success() => Outcome::Closed(format!("simulator {udid} shut down")),
-        Ok(o) => {
-            let stderr = String::from_utf8_lossy(&o.stderr);
-            // Already off is the state we wanted.
-            if stderr.contains("Unable to shutdown device in current state: Shutdown") {
-                Outcome::AlreadyGone(format!("simulator {udid} was already shut down"))
-            } else {
-                Outcome::Failed(format!("simctl shutdown {udid} failed: {}", stderr.trim()))
-            }
+    use smix_simctl::blocking::ShutdownOutcome;
+    match smix_simctl::blocking::shutdown(udid) {
+        Ok(ShutdownOutcome::Closed) => Outcome::Closed(format!("simulator {udid} shut down")),
+        Ok(ShutdownOutcome::AlreadyOff) => {
+            Outcome::AlreadyGone(format!("simulator {udid} was already shut down"))
         }
-        Err(e) => Outcome::Failed(format!("could not run simctl shutdown {udid}: {e}")),
+        Err(smix_simctl::DeviceControlError::NonZeroExit { stderr, .. }) => {
+            Outcome::Failed(format!("simctl shutdown {udid} failed: {stderr}"))
+        }
+        Err(smix_simctl::DeviceControlError::Spawn(error)) => {
+            Outcome::Failed(format!("could not run simctl shutdown {udid}: {error}"))
+        }
+        Err(error) => Outcome::Failed(error.to_string()),
     }
 }
 
