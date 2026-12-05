@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 import re
 
+
 SRC = os.path.join("crates", "smix-adapter-maestro", "src")
 SIGNATURE = ["&mut self", "step: &Step", "warnings: &mut Vec<String>"]
 FN = re.compile(r"^    (?:pub(?:\([a-z]+\))? )?async fn ([a-z_]\w*)\(", re.M)
@@ -151,10 +152,12 @@ def read(root: str, src: str = SRC):
 
 
 def enum_variants(root: str) -> list[str]:
-    """The variants of `pub enum Step` in lib.rs, or [] when it cannot be read."""
+    """The variants of `pub enum Step` in the production module tree, or [] when it cannot be read."""
+    from _rust_production import declaration_source
+
     try:
-        src = open(os.path.join(root, SRC, "lib.rs"), encoding="utf-8").read()
-    except OSError:
+        src = declaration_source(os.path.join(root, SRC, "lib.rs"), r"pub enum Step\s*\{")
+    except (OSError, ValueError):
         return []
     m = re.search(r"^pub enum Step \{\n(.*?)^\}", src, re.M | re.S)
     return re.findall(r"^    ([A-Z][A-Za-z]+)(?: \{|\(|,)", m.group(1), re.M) if m else []

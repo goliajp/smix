@@ -70,6 +70,16 @@ def main():
         print(f"  {'ok  ' if cond else 'FAIL'} {name}" + ("" if cond else f": {detail}"))
         ok &= bool(cond)
 
+    files = {
+        f"{SRC}/lib.rs": "mod steps;\npub use steps::Step;\n",
+        f"{SRC}/steps.rs": "pub enum Step {\n    TapOn(TapOnArgs),\n    Scroll,\n}\n",
+        f"{SRC}/orphan.rs": "pub enum Step {\n    Stale,\n}\n",
+    }
+    names = m.enum_variants(tree(files))
+    check("only the declared Step module supplies the variants", names == ["TapOn", "Scroll"], names)
+    files[f"{SRC}/lib.rs"] = "// mod steps;\n"
+    names = m.enum_variants(tree(files))
+    check("a disconnected enum is not read", not names, names)
     base_arms, base_held, base_p = m.arms(tree(BASE_SHAPE))
     check("the base shape reads every arm", not base_p and sorted(base_arms) == ["HoverAway", "Swipe", "TapOn"],
           (sorted(base_arms), base_p))
