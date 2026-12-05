@@ -81,9 +81,9 @@ def workspace_crates(root: str) -> dict[str, set[str]]:
         graph[name] = {
             d["name"]
             for d in pkg.get("dependencies", [])
-            # Dev-dependencies do not have to be on crates.io for a
-            # publish to resolve, so they do not constrain the order.
-            if d.get("kind") != "dev" and d["name"] in all_names and d["name"] != name
+            # Cargo includes versioned dev-dependencies in the packaged manifest.
+            if d["name"] in all_names and d["name"] != name
+            and (d.get("kind") != "dev" or d["req"] != "*" or not d.get("path"))
         }
     return graph
 

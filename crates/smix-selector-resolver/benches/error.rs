@@ -4,7 +4,7 @@
 //! to_prompt go to AI-readable output which the user reads — needs to be
 //! fast enough that adding it to a failure path doesn't dominate.
 //!
-//! Run: `cargo bench --bench error -p smix-error`
+//! Run: `cargo bench --bench error -p smix-selector-resolver`
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use smix_error::{FailureCode, edit_distance, similarity};

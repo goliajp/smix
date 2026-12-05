@@ -5,7 +5,7 @@
 //! allocation count + bytes show how much the AI-readable failure prompt
 //! costs the failure window.
 //!
-//! Run: `cargo run --example dhat_profile -p smix-error --release`
+//! Run: `cargo run --example failure_dhat -p smix-selector-resolver --release`
 
 use smix_error::FailureCode;
 use smix_screen::{ElementSummary, Rect, Role};

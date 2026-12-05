@@ -19,21 +19,9 @@ workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-smix-screen.workspace = true
-smix-selector.workspace = true
-smix-selector-resolver.workspace = true
 serde_json.workspace = true
 criterion.workspace = true
-dhat.workspace = true
-
-[[bench]]
-name = "error"
-harness = false
 
 [[bench]]
 name = "perf_gate"
 harness = false
-
-[[example]]
-name = "dhat_profile"
-path = "examples/dhat_profile.rs"

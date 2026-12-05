@@ -42,3 +42,7 @@ harness = false
 [[example]]
 name = "dhat_profile"
 path = "examples/dhat_profile.rs"
+
+[[bench]]
+name = "error"
+harness = false

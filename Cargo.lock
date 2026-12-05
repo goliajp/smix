@@ -2899,12 +2899,8 @@ name = "smix-error"
 version = "27.0.0"
 dependencies = [
  "criterion",
- "dhat",
  "serde",
  "serde_json",
- "smix-screen",
- "smix-selector",
- "smix-selector-resolver",
 ]
 
 [[package]]
