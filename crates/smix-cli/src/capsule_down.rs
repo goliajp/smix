@@ -69,7 +69,7 @@ pub async fn down(root: &Path, udid: &str) -> Result<(), String> {
     // cannot be read is an error rather than a noop — tearing down as
     // if nothing were running would leave the runner and the capture
     // behind.
-    let Some(state) = read_state(root, udid)? else {
+    let Some(state) = read_state(root, udid).map_err(|error| error.to_string())? else {
         eprintln!("capsule down: {udid} not active");
         return Ok(());
     };
@@ -111,7 +111,7 @@ pub async fn down(root: &Path, udid: &str) -> Result<(), String> {
     }
 
     if clear_after(&errors) {
-        clear_state(root, udid)?;
+        clear_state(root, udid).map_err(|error| error.to_string())?;
         Ok(())
     } else {
         Err(format!(

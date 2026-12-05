@@ -70,7 +70,7 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
     };
-    write_state(opts.root, opts.udid, &state)?;
+    write_state(opts.root, opts.udid, &state).map_err(|error| error.to_string())?;
     Ok(())
 }
 
