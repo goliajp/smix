@@ -54,7 +54,6 @@ smix-host-coord-resolver.workspace = true
 
 [dev-dependencies]
 smix-migrate.workspace = true
-serde_json.workspace = true
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
 criterion.workspace = true

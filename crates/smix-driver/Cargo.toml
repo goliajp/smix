@@ -37,7 +37,6 @@ wiremock.workspace = true
 # refused connection from a slow one means constructing both.
 reqwest.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
-serde_json.workspace = true
 criterion.workspace = true
 
 [[bench]]

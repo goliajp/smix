@@ -23,7 +23,6 @@ serde_json = { workspace = true }
 serde.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 criterion.workspace = true
 dhat.workspace = true
 proptest.workspace = true

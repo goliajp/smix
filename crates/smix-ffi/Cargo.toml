@@ -35,7 +35,6 @@ required-features = ["bindgen-cli"]
 
 [dev-dependencies]
 wiremock.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 
 [features]
 default = []
