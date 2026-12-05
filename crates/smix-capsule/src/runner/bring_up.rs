@@ -20,6 +20,111 @@ pub(crate) fn one_bring_up(
     attach_without_relaunch: bool,
     timeout_secs: u64,
 ) -> Result<Attempt, String> {
+    let (mut child, pid, log, is_cold) = spawn_xcodebuild(
+        ledger,
+        root,
+        udid,
+        port,
+        bundle,
+        runner_project,
+        target,
+        record_enabled,
+        attach_without_relaunch,
+        timeout_secs,
+    )?;
+    let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
+    // Heartbeat every 30 s during a cold rebuild so anyone watching
+    // stdout sees progress instead of a stall.
+    let started_at = std::time::Instant::now();
+    let launched_after = std::time::SystemTime::now();
+    let mut last_heartbeat = started_at;
+    // Said once, the moment it is known — not saved for the timeout.
+    // Whoever is watching can act on it while the wait is still running,
+    // and xcodebuild picks up where it left off once they do.
+    let mut announced_block = false;
+    // Why the last otherwise-healthy poll was not good enough. Kept so
+    // the timeout can say "the server came up and the session never did"
+    // instead of "never became healthy", which would be false.
+    let mut last_session_gap: Option<String> = None;
+    loop {
+        let look = deadline.look();
+        if !announced_block && let Some(blocked) = device_preflight_block(&log) {
+            println!("runner up: waiting on the device — {blocked}");
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            announced_block = true;
+        }
+        if is_cold && last_heartbeat.elapsed() >= std::time::Duration::from_secs(30) {
+            let elapsed_s = started_at.elapsed().as_secs();
+            println!("runner up: xcodebuild still working ({elapsed_s}s elapsed)");
+            use std::io::Write;
+            let _ = std::io::stdout().flush();
+            last_heartbeat = std::time::Instant::now();
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            forget_runner_row(ledger, udid);
+            let app = bundle
+                .zip(crate::launch_crash::reports_dir())
+                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after))
+                .map(|why| format!("{why}\n\n"))
+                .unwrap_or_default();
+            return Err(format!(
+                "{app}xcodebuild exited early ({status}) — {}",
+                crate::runner_log::early_exit(&log, 25)
+            ));
+        }
+        // health-decider: whether the bring-up is finished — which has to
+        // mean a flow can run, not that a socket answers. The Android
+        // runner has asked its own version of this since the round a
+        // crashed instrumentation answered /health perfectly and every
+        // tree came back with nothing in it.
+        let ready = health_ok(port)
+            && match probe_session_for(port, bundle).unusable_because() {
+                None => true,
+                Some(why) => {
+                    // The server answers before the app is bound. Waiting
+                    // is the right thing here — the loop is already a
+                    // wait — and returning would hand back a runner that
+                    // answers 200 and drives nothing.
+                    last_session_gap = Some(why.to_string());
+                    false
+                }
+            };
+        if ready {
+            return confirm_ready(ledger, root, udid, port, pid, runner_project, supervise);
+        }
+        if deadline.passed_by(look) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    stop_unhealthy(ledger, udid, &mut child, timeout_secs)?;
+    // Lead with the reason when the device itself said one. A timeout
+    // whose log ends in "Unlock panda's iphone to Continue" is not a
+    // timeout anyone needs 25 lines of build transcript to understand.
+    if let Some(blocked) = device_preflight_block(&log) {
+        return Err(format!(
+            "the device never became ready, so the runner never started: {blocked}\n\
+             xcodebuild waits for this rather than failing, so it sat for \
+             {timeout_secs}s — sent SIGINT. Clear it and run the same command again."
+        ));
+    }
+    Ok(Attempt::TimedOut { last_session_gap })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_xcodebuild(
+    ledger: &smix_lease::store::LeaseDir,
+    root: &Path,
+    udid: &str,
+    port: u16,
+    bundle: Option<&str>,
+    runner_project: Option<&Path>,
+    target: RunnerTarget<'_>,
+    record_enabled: bool,
+    attach_without_relaunch: bool,
+    timeout_secs: u64,
+) -> Result<(std::process::Child, u32, PathBuf, bool), String> {
     let project = resolve_runner_project(root, runner_project)?;
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
@@ -94,195 +199,130 @@ pub(crate) fn one_bring_up(
             log.display()
         );
     }
-    let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
-    // Heartbeat every 30 s during a cold rebuild so anyone watching
-    // stdout sees progress instead of a stall.
-    let started_at = std::time::Instant::now();
-    let launched_after = std::time::SystemTime::now();
-    let mut last_heartbeat = started_at;
-    // Said once, the moment it is known — not saved for the timeout.
-    // Whoever is watching can act on it while the wait is still running,
-    // and xcodebuild picks up where it left off once they do.
-    let mut announced_block = false;
-    // Why the last otherwise-healthy poll was not good enough. Kept so
-    // the timeout can say "the server came up and the session never did"
-    // instead of "never became healthy", which would be false.
-    let mut last_session_gap: Option<String> = None;
-    loop {
-        let look = deadline.look();
-        if !announced_block && let Some(blocked) = device_preflight_block(&log) {
-            println!("runner up: waiting on the device — {blocked}");
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
-            announced_block = true;
+    Ok((child, pid, log, is_cold))
+}
+
+fn confirm_ready(
+    ledger: &smix_lease::store::LeaseDir,
+    root: &Path,
+    udid: &str,
+    port: u16,
+    pid: u32,
+    runner_project: Option<&Path>,
+    supervise: bool,
+) -> Result<Attempt, String> {
+    // Version-mismatch gate. Ask the runner what version it
+    // thinks it is; if it disagrees with the CLI, refuse boot
+    // with an actionable message. This is the last line of
+    // defense against CLI-vs-runner drift silently no-oping CLI
+    // patches — if `ensure_installed_runner_synced` failed for
+    // any reason (unwritable XDG dir, custom
+    // SMIX_RUNNER_PROJECT, stale supervisor cache), this check
+    // catches it before the user runs into a mysterious 404.
+    let cli_version = env!("CARGO_PKG_VERSION");
+    // Set when the wire-schema branch has already announced the
+    // runner, so the version branch below does not say it twice.
+    let mut wire_reported = false;
+    // Ask about the wire before asking about the version. A runner
+    // that has been up across a CLI upgrade is not a problem unless
+    // the shape between them moved, and demanding identical semvers
+    // called every such runner broken.
+    let theirs = health_wire_schemas(port);
+    if !theirs.is_empty() {
+        match smix_runner_wire::negotiate_wire_schema(
+            smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
+            &theirs,
+        ) {
+            Some(schema) => {
+                let v = health_runner_version(port).unwrap_or_default();
+                println!(
+                    "runner up: http://localhost:{port}/health = 200 \
+                     (runner v{v}, wire schema {schema})"
+                );
+                // Deliberately not returning here.
+                //
+                // It used to, and that quietly disabled
+                // `--supervise` for every runner new enough to
+                // report a wire schema — which is all of them. The
+                // sidecar block lives at the end of this branch,
+                // and returning from the middle skipped it: the
+                // flag was accepted, nothing was spawned, and
+                // nothing said so.
+                wire_reported = true;
+            }
+            None => {
+                crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+                forget_runner_row(ledger, udid);
+                let ours = smix_runner_wire::WIRE_SCHEMA_SUPPORTED;
+                return Err(format!(
+                    "no wire schema in common: this CLI speaks {ours:?} and the \
+                     running SmixRunner speaks {theirs:?}. Nothing they could say \
+                     to each other would mean the same thing. Fix: \
+                     `smix runner install --force` to re-extract the runner \
+                     sources this CLI ships with, then retry `smix runner up`."
+                ));
+            }
         }
-        if is_cold && last_heartbeat.elapsed() >= std::time::Duration::from_secs(30) {
-            let elapsed_s = started_at.elapsed().as_secs();
-            println!("runner up: xcodebuild still working ({elapsed_s}s elapsed)");
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
-            last_heartbeat = std::time::Instant::now();
+    }
+    match health_runner_version(port) {
+        Some(v) if v == cli_version => {
+            if !wire_reported {
+                println!("runner up: http://localhost:{port}/health = 200 (runner v{v})");
+            }
         }
-        if let Ok(Some(status)) = child.try_wait() {
+        Some(v) => {
+            crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
             forget_runner_row(ledger, udid);
-            let app = bundle
-                .zip(crate::launch_crash::reports_dir())
-                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after))
-                .map(|why| format!("{why}\n\n"))
-                .unwrap_or_default();
             return Err(format!(
-                "{app}xcodebuild exited early ({status}) — {}",
-                crate::runner_log::early_exit(&log, 25)
+                "runner version mismatch: CLI is v{cli_version} but the \
+                 running SmixRunner reports v{v}. This means the on-disk \
+                 runner project used by xcodebuild is out of sync with the \
+                 installed CLI — the v1.0.4-v1.0.9 distribution gap the \
+                 v1.0.10 auto-sync closes. Fix: `smix runner install --force` \
+                 to re-extract the embedded runner sources, then retry \
+                 `smix runner up`. If you're using an explicit \
+                 --runner-project / $SMIX_RUNNER_PROJECT, either update \
+                 that path to a v{cli_version} runner or drop the override."
             ));
         }
-        // health-decider: whether the bring-up is finished — which has to
-        // mean a flow can run, not that a socket answers. The Android
-        // runner has asked its own version of this since the round a
-        // crashed instrumentation answered /health perfectly and every
-        // tree came back with nothing in it.
-        let ready = health_ok(port)
-            && match probe_session_for(port, bundle).unusable_because() {
-                None => true,
-                Some(why) => {
-                    // The server answers before the app is bound. Waiting
-                    // is the right thing here — the loop is already a
-                    // wait — and returning would hand back a runner that
-                    // answers 200 and drives nothing.
-                    last_session_gap = Some(why.to_string());
-                    false
-                }
-            };
-        if ready {
-            // Version-mismatch gate. Ask the runner what version it
-            // thinks it is; if it disagrees with the CLI, refuse boot
-            // with an actionable message. This is the last line of
-            // defense against CLI-vs-runner drift silently no-oping CLI
-            // patches — if `ensure_installed_runner_synced` failed for
-            // any reason (unwritable XDG dir, custom
-            // SMIX_RUNNER_PROJECT, stale supervisor cache), this check
-            // catches it before the user runs into a mysterious 404.
-            let cli_version = env!("CARGO_PKG_VERSION");
-            // Set when the wire-schema branch has already announced the
-            // runner, so the version branch below does not say it twice.
-            let mut wire_reported = false;
-            // Ask about the wire before asking about the version. A runner
-            // that has been up across a CLI upgrade is not a problem unless
-            // the shape between them moved, and demanding identical semvers
-            // called every such runner broken.
-            let theirs = health_wire_schemas(port);
-            if !theirs.is_empty() {
-                match smix_runner_wire::negotiate_wire_schema(
-                    smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
-                    &theirs,
-                ) {
-                    Some(schema) => {
-                        let v = health_runner_version(port).unwrap_or_default();
-                        println!(
-                            "runner up: http://localhost:{port}/health = 200 \
-                             (runner v{v}, wire schema {schema})"
-                        );
-                        // Deliberately not returning here.
-                        //
-                        // It used to, and that quietly disabled
-                        // `--supervise` for every runner new enough to
-                        // report a wire schema — which is all of them. The
-                        // sidecar block lives at the end of this branch,
-                        // and returning from the middle skipped it: the
-                        // flag was accepted, nothing was spawned, and
-                        // nothing said so.
-                        wire_reported = true;
-                    }
-                    None => {
-                        crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
-                        forget_runner_row(ledger, udid);
-                        let ours = smix_runner_wire::WIRE_SCHEMA_SUPPORTED;
-                        return Err(format!(
-                            "no wire schema in common: this CLI speaks {ours:?} and the \
-                             running SmixRunner speaks {theirs:?}. Nothing they could say \
-                             to each other would mean the same thing. Fix: \
-                             `smix runner install --force` to re-extract the runner \
-                             sources this CLI ships with, then retry `smix runner up`."
-                        ));
-                    }
-                }
-            }
-            match health_runner_version(port) {
-                Some(v) if v == cli_version => {
-                    if !wire_reported {
-                        println!("runner up: http://localhost:{port}/health = 200 (runner v{v})");
-                    }
-                }
-                Some(v) => {
-                    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
-                    forget_runner_row(ledger, udid);
-                    return Err(format!(
-                        "runner version mismatch: CLI is v{cli_version} but the \
-                         running SmixRunner reports v{v}. This means the on-disk \
-                         runner project used by xcodebuild is out of sync with the \
-                         installed CLI — the v1.0.4-v1.0.9 distribution gap the \
-                         v1.0.10 auto-sync closes. Fix: `smix runner install --force` \
-                         to re-extract the embedded runner sources, then retry \
-                         `smix runner up`. If you're using an explicit \
-                         --runner-project / $SMIX_RUNNER_PROJECT, either update \
-                         that path to a v{cli_version} runner or drop the override."
-                    ));
-                }
-                None => {
-                    // Older runner (legacy `{\"ok\":true}` body).
-                    // Don't refuse boot — that would break every user
-                    // who has an older runner they haven't re-installed.
-                    // Warn instead. On next `runner install`/upgrade the
-                    // warning goes away.
-                    eprintln!(
-                        "runner up: warning — runner /health returned legacy body \
-                         (no `runnerVersion` field). This runner predates v1.0.10 \
-                         and cannot self-report its version. If you see missing \
-                         routes (e.g. `/session/open` 404), run \
-                         `smix runner install --force` to sync sources to v{cli_version}."
-                    );
-                    println!("runner up: http://localhost:{port}/health = 200 (legacy body)");
-                }
-            }
-            // Sidecar mode.
-            if supervise {
-                match spawn_supervisor(root, udid, port, runner_project) {
-                    Ok(sup_pid) => {
-                        // The supervisor row sits beside the runner row in
-                        // this device's lease; `runner down` reads it from
-                        // there and stops the sidecar first.
-                        record_supervisor_lease(ledger, udid, sup_pid)?;
-                        println!(
-                            "runner supervise: spawned pid={sup_pid} \
-                             (log: .smix/runner/supervise-{udid}.log)"
-                        );
-                    }
-                    Err(e) => {
-                        eprintln!(
-                            "runner supervise: spawn failed: {e} — runner \
-                             is up but no sidecar attached"
-                        );
-                    }
-                }
-            }
-            return Ok(Attempt::Up);
+        None => {
+            // Older runner (legacy `{\"ok\":true}` body).
+            // Don't refuse boot — that would break every user
+            // who has an older runner they haven't re-installed.
+            // Warn instead. On next `runner install`/upgrade the
+            // warning goes away.
+            eprintln!(
+                "runner up: warning — runner /health returned legacy body \
+                 (no `runnerVersion` field). This runner predates v1.0.10 \
+                 and cannot self-report its version. If you see missing \
+                 routes (e.g. `/session/open` 404), run \
+                 `smix runner install --force` to sync sources to v{cli_version}."
+            );
+            println!("runner up: http://localhost:{port}/health = 200 (legacy body)");
         }
-        if deadline.passed_by(look) {
-            break;
+    }
+    // Sidecar mode.
+    if supervise {
+        match spawn_supervisor(root, udid, port, runner_project) {
+            Ok(sup_pid) => {
+                // The supervisor row sits beside the runner row in
+                // this device's lease; `runner down` reads it from
+                // there and stops the sidecar first.
+                record_supervisor_lease(ledger, udid, sup_pid)?;
+                println!(
+                    "runner supervise: spawned pid={sup_pid} \
+                     (log: .smix/runner/supervise-{udid}.log)"
+                );
+            }
+            Err(e) => {
+                eprintln!(
+                    "runner supervise: spawn failed: {e} — runner \
+                     is up but no sidecar attached"
+                );
+            }
         }
-        std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    stop_unhealthy(ledger, udid, &mut child, timeout_secs)?;
-    // Lead with the reason when the device itself said one. A timeout
-    // whose log ends in "Unlock panda's iphone to Continue" is not a
-    // timeout anyone needs 25 lines of build transcript to understand.
-    if let Some(blocked) = device_preflight_block(&log) {
-        return Err(format!(
-            "the device never became ready, so the runner never started: {blocked}\n\
-             xcodebuild waits for this rather than failing, so it sat for \
-             {timeout_secs}s — sent SIGINT. Clear it and run the same command again."
-        ));
-    }
-    Ok(Attempt::TimedOut { last_session_gap })
+    Ok(Attempt::Up)
 }
 
 /// What the device is waiting for, if `xcodebuild` said so.

@@ -75,22 +75,8 @@ pub(crate) fn spawn_supervisor(
 /// it down. `smix runner down` invoked separately still tears the
 /// runner itself down.
 pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), String> {
-    let st =
-        crate::runner_state::find(&machine_leases()?, crate::runner_state::Lookup::Port(port))?
-            .ok_or_else(|| {
-                format!(
-                    "no runner recorded on port {port} — supervise attaches to a known runner; \
-             run `smix runner up <device> --bundle <id>` first"
-                )
-            })?;
-    let log_path = crate::runner_log::runner_output(&st)?;
+    let (st, log_path) = supervise_attach(port)?;
     let port = st.port;
-    println!(
-        "smix runner supervise: attached\n  udid={} port={} log={}",
-        st.udid,
-        st.port,
-        log_path.display()
-    );
 
     let mut position: u64 = std::fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
     let mut last_cycle_at: Option<std::time::Instant> = None;
@@ -114,38 +100,6 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
     let health_fail_threshold = 3;
     let mut loop_ticks: u64 = 0;
     let mut health_consecutive_fails: u32 = 0;
-
-    fn probe_health(port: u16) -> bool {
-        use std::io::{Read, Write};
-        let addr = format!("127.0.0.1:{port}");
-        let timeout = std::time::Duration::from_secs(3);
-        let Ok(mut stream) = std::net::TcpStream::connect_timeout(
-            &match addr.parse() {
-                Ok(a) => a,
-                Err(_) => return false,
-            },
-            timeout,
-        ) else {
-            return false;
-        };
-        let _ = stream.set_read_timeout(Some(timeout));
-        let _ = stream.set_write_timeout(Some(timeout));
-        if stream
-            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
-            .is_err()
-        {
-            return false;
-        }
-        let mut buf = [0u8; 64];
-        match stream.read(&mut buf) {
-            Ok(n) if n > 0 => {
-                // Any HTTP response line counts as alive; /health
-                // never legitimately errors on a healthy runner.
-                buf[..n].starts_with(b"HTTP/1.1 200") || buf[..n].starts_with(b"HTTP/1.0 200")
-            }
-            _ => false,
-        }
-    }
 
     let mut carry = String::new();
     loop {
@@ -286,24 +240,7 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
             // between the trigger and the read we still emit the event
             // with an empty context.
             let context: Vec<String> = collect_log_context(&log_path, line, 5);
-            use std::io::Write;
-            let mut out = std::io::stdout().lock();
-            let context_json = context
-                .iter()
-                .map(|l| format!("{:?}", l))
-                .collect::<Vec<_>>()
-                .join(",");
-            let _ = writeln!(
-                out,
-                r#"{{"event":"RunnerCycled","reasonMatched":{:?},"context":[{}],"atMs":{}}}"#,
-                line.trim(),
-                context_json,
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_millis())
-                    .unwrap_or(0)
-            );
-            let _ = out.flush();
+            print_cycled_event(line, &context);
             match cycle(root, port, runner_project) {
                 Ok(()) => {
                     cycle_times.push(now);
@@ -321,4 +258,76 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
         }
         carry = tail;
     }
+}
+
+fn probe_health(port: u16) -> bool {
+    use std::io::{Read, Write};
+    let addr = format!("127.0.0.1:{port}");
+    let timeout = std::time::Duration::from_secs(3);
+    let Ok(mut stream) = std::net::TcpStream::connect_timeout(
+        &match addr.parse() {
+            Ok(a) => a,
+            Err(_) => return false,
+        },
+        timeout,
+    ) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(timeout));
+    let _ = stream.set_write_timeout(Some(timeout));
+    if stream
+        .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .is_err()
+    {
+        return false;
+    }
+    let mut buf = [0u8; 64];
+    match stream.read(&mut buf) {
+        Ok(n) if n > 0 => {
+            // Any HTTP response line counts as alive; /health
+            // never legitimately errors on a healthy runner.
+            buf[..n].starts_with(b"HTTP/1.1 200") || buf[..n].starts_with(b"HTTP/1.0 200")
+        }
+        _ => false,
+    }
+}
+
+fn supervise_attach(port: u16) -> Result<(RunnerState, PathBuf), String> {
+    let st =
+        crate::runner_state::find(&machine_leases()?, crate::runner_state::Lookup::Port(port))?
+            .ok_or_else(|| {
+                format!(
+                    "no runner recorded on port {port} — supervise attaches to a known runner; \
+             run `smix runner up <device> --bundle <id>` first"
+                )
+            })?;
+    let log_path = crate::runner_log::runner_output(&st)?;
+    println!(
+        "smix runner supervise: attached\n  udid={} port={} log={}",
+        st.udid,
+        st.port,
+        log_path.display()
+    );
+    Ok((st, log_path))
+}
+
+fn print_cycled_event(line: &str, context: &[String]) {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    let context_json = context
+        .iter()
+        .map(|l| format!("{:?}", l))
+        .collect::<Vec<_>>()
+        .join(",");
+    let _ = writeln!(
+        out,
+        r#"{{"event":"RunnerCycled","reasonMatched":{:?},"context":[{}],"atMs":{}}}"#,
+        line.trim(),
+        context_json,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    );
+    let _ = out.flush();
 }
