@@ -91,7 +91,6 @@ crates/smix-capsule/src/runner_android.rs	.ok()?;	optional	resumed_package answe
 crates/smix-capsule/src/runner_android/apk.rs	.ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;	optional	ANDROID_HOME / ANDROID_SDK_ROOT may be unset; this only lists the candidates in the no-SDK error being returned
 crates/smix-capsule/src/runner_android.rs	let text = std::str::from_utf8(head).ok()?;	optional	a header block that is not UTF-8 has no Content-Length, and the body is then read to EOF
 crates/smix-capsule/src/runner_android/forwards.rs	.then(|| host.strip_prefix("tcp:")?.parse().ok())	optional	adb forward --list also lists localabstract and other non-tcp forwards; a host side that is not a tcp port is not one of the runner's forwards
-crates/smix-capsule/src/runner_scheme.rs	.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());	optional	a simctl listing that cannot be parsed means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone
 crates/smix-capsule/src/runner_scheme.rs	.ok()	optional	simctl that cannot run means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone
 crates/smix-capsule/src/runner_view.rs	&& let Some(port) = line.rsplit(':').next().and_then(|s| s.parse::<u16>().ok())	optional	an lsof n-line without a numeric port is not a listening socket
 crates/smix-capsule/src/runner_view.rs	.filter_map(|l| l.trim().parse().ok())	optional	a pgrep line that is not a pid is not a match
