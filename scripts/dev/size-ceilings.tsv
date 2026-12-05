@@ -3,7 +3,6 @@ file	android-runner/app/src/androidTest/kotlin/dev/smix/runner/RunnerTest.kt	291
 file	android-runner/app/src/main/kotlin/dev/smix/runner/RunnerWire.kt	1153
 file	android-runner/sdk/src/main/kotlin/uniffi/smix/smix.kt	2922
 file	crates/smix-adapter-maestro/src/lib.rs	1014
-file	crates/smix-migrate/src/lib.rs	761
 file	crates/smix-server/src/capture.rs	885
 file	scripts/dev/cheap-gates-come-first.py	505
 file	scripts/dev/fact-scan.py	681

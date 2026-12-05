@@ -30,7 +30,7 @@ println!("{} renames, {} unknown verbs", report.renamed.len(), report.unknown_ve
 
 ## Rules
 
-See `DEFAULT_RULES` in `src/lib.rs` for the current 20-rule table.
+The migration rules in [src/verbs.rs](src/verbs.rs) read the verb names from `smix_verbs::VERB_TABLE`.
 
 ## Non-goals
 
