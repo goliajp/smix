@@ -18,6 +18,7 @@ mod list_sessions_no_nested_runtime;
 mod ocr_dispatch;
 mod one_alias_one_answer;
 mod parallel_run;
+mod runner_down_asks_who_holds_it;
 mod sim_list_writes_nothing;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;

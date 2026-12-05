@@ -235,7 +235,7 @@ def host_calls(root: str) -> dict[str, str]:
     """Each path the host sends to → the text of the file that sends it."""
     calls: dict[str, str] = {}
     d = os.path.join(root, HOST_DIR)
-    for name in sorted(os.listdir(d)):
+    for name in sorted(os.path.relpath(os.path.join(p, n), d) for p, _, ns in os.walk(d) for n in ns):
         if not name.endswith(".rs") or name == os.path.basename(TABLE):
             continue
         text = code_only(without_test_items(read(root, os.path.join(HOST_DIR, name))))

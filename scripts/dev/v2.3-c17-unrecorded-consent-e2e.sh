@@ -61,9 +61,9 @@ step "1. the two commands must not contradict each other in the source"
 # A source-level check, because the contradiction was never visible from
 # either command alone — you had to read both to see it. `up` refuses;
 # `down` must not do the opposite silently.
-grep -q "not killing blindly" crates/smix-capsule/src/runner.rs \
+grep -rq "not killing blindly" crates/smix-capsule/src/runner.rs crates/smix-capsule/src/runner/ \
   || fail "up's refusal is gone — this checkpoint assumes it exists"
-grep -q "decide_unrecorded(unrecorded_sessions_on(port), consent)" crates/smix-capsule/src/runner.rs \
+grep -rq "decide_unrecorded(unrecorded_sessions_on(port), consent)" crates/smix-capsule/src/runner.rs crates/smix-capsule/src/runner/ \
   || fail "down no longer routes unrecorded sessions through the decision"
 # Every call site but the CLI flag must decline. If a new one appears
 # saying `true`, this fails and asks why.
@@ -120,7 +120,7 @@ grep -qi "another session" "$OUT" \
 log "the flag exists, and its help says why it is not the default"
 
 step "4. up points at the command that resolves it, not at one that does not"
-grep -q "smix runner down --include-unrecorded" crates/smix-capsule/src/runner.rs \
+grep -rq "smix runner down --include-unrecorded" crates/smix-capsule/src/runner.rs crates/smix-capsule/src/runner/ \
   || fail "up's advice still points at a bare 'runner down', which now reports and stops"
 log "up's advice and down's behaviour agree"
 

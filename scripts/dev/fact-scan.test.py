@@ -80,6 +80,20 @@ def case(name, files, pins_of, must_say):
     return True
 
 
+def tool_case(name, claimed, want_agree):
+    """smix-mcp's tools are counted in every file of its src, not in main.rs alone."""
+    mod, _ = load({"crates/smix-mcp/src/main.rs": "#[tool(description = \"a\")]\n",
+                   "crates/smix-mcp/src/device_tools.rs": "#[tool(description = \"b\")]\n#[tool(description = \"c\")]\n",
+                   "crates/smix-mcp/README.md": f"The server offers {claimed} tools.\n"})
+    claims = [int(m.group(1)) for m in mod.TOOL_COUNT_CLAIM.finditer(mod.read("crates/smix-mcp/README.md"))]
+    agree = claims == [mod.mcp_tool_count()]
+    if agree != want_agree:
+        print(f"  FAIL {name}: README claims {claims}, fact-scan counts {mod.mcp_tool_count()}")
+        return False
+    print(f"  ok   {name}")
+    return True
+
+
 def main():
     ok = True
     good_src = 'let p = std::env::var("SMIX_TAP_OCR_POLL_MS").ok().unwrap_or(3000);\n'
@@ -101,6 +115,8 @@ def main():
                {DOC: CLAIM, RUNTIME: moved},
                lambda m: [runtime_pin(m)],
                [f"{DOC}:1", "default 3000 ms", "4000"])
+    ok &= tool_case("tools split across the server's files, counted whole", 3, True)
+    ok &= tool_case("a claim that counts only main.rs", 1, False)
     print("=== fact-scan.test:", "PASS" if ok else "FAIL", "===")
     return 0 if ok else 1
 

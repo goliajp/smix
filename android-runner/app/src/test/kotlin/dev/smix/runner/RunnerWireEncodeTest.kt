@@ -2,7 +2,7 @@
 // Assertions parse the emitted string back through JSONObject — key
 // order is not part of the wire contract.
 //
-// Contract cross-checks (crates/smix-runner-client/src/lib.rs):
+// Contract cross-checks (smix-runner-client):
 // - /tap-by-id       → client reads `ok: bool`
 // - /find-text-by-ocr → client reads `{found: bool, frame: [f64; 4]?}`
 // - /system-popups   → client reads `{popups: [SystemPopup]}`

@@ -151,7 +151,7 @@ fn the_wait_that_failed_is_still_described_when_there_is_no_gap() {
 /// was left — which is the same as designing the fallback to fail.
 #[test]
 fn each_attempt_starts_its_own_clock() {
-    let src = include_str!("../../src/runner.rs");
+    let src = file_defining("fn one_bring_up(");
     let helper = src
         .split("fn one_bring_up(")
         .nth(1)
@@ -175,4 +175,33 @@ fn each_attempt_starts_its_own_clock() {
         "the attempt no longer starts its own clock: it has to, or the two \
          attempts share one"
     );
+}
+
+/// The one file of `src/runner.rs` and `src/runner/` that holds `needle`.
+fn file_defining(needle: &str) -> String {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![src.join("runner.rs")];
+    if let Ok(entries) = std::fs::read_dir(src.join("runner")) {
+        files.extend(
+            entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "rs")),
+        );
+    }
+    let texts: Vec<String> = files
+        .iter()
+        .map(|f| std::fs::read_to_string(f).unwrap_or_default())
+        .collect();
+    assert!(
+        texts.iter().any(|t| !t.trim().is_empty()),
+        "src/runner.rs and src/runner/ read as nothing"
+    );
+    let holding: Vec<String> = texts.into_iter().filter(|t| t.contains(needle)).collect();
+    assert_eq!(
+        holding.len(),
+        1,
+        "expected exactly one file of the runner module to hold {needle}"
+    );
+    holding.into_iter().next().unwrap()
 }

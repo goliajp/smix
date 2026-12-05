@@ -330,7 +330,7 @@ UNRELEASED_MARKERS = ("not published yet", "unreleased", "pre-release")
 
 
 def mcp_tool_count():
-    return read("crates/smix-mcp/src/main.rs").count("#[tool(")
+    return sum(read(os.path.relpath(os.path.join(d, n), ROOT)).count("#[tool(") for d, _, ns in os.walk(os.path.join(ROOT, "crates/smix-mcp/src")) for n in ns if n.endswith(".rs"))
 
 
 def verb_table_count():
@@ -522,7 +522,7 @@ def main():
 
     tools = mcp_tool_count()
     if tools == 0:
-        failures.append("crates/smix-mcp/src/main.rs: zero #[tool(] found — extraction broke")
+        failures.append("crates/smix-mcp/src/: zero #[tool(] found — extraction broke")
     for rel in TOOL_CLAIM_SURFACES + [f for f in iter_surface_files()]:
         path = os.path.join(ROOT, rel)
         if not os.path.isfile(path):

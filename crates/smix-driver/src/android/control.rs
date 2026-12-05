@@ -1,0 +1,489 @@
+use super::*;
+
+#[async_trait]
+impl Driver for AndroidDriver {
+    fn platform(&self) -> Platform {
+        Platform::Android
+    }
+
+    fn runner_client(&self) -> Option<&smix_runner_client::HttpRunnerClient> {
+        Some(self.runner())
+    }
+
+    // No as_ios_driver override — uses default `None` from trait.
+
+    /// Android impl: send the package of the app under test as
+    /// `App-Bundle-Id` on every request.
+    ///
+    /// It does not pin the runner to one app: `/tree` walks every window.
+    /// Id lookup needs it (Compose emits `<pkg>:id/<tag>` on some layouts),
+    /// and so does telling that the app has no window on screen.
+    fn set_target_bundle_id(&mut self, bundle: &str) {
+        self.runner.set_target_bundle_id(bundle);
+    }
+
+    /// Android impl: attach / clear the `Session-Id` header on every
+    /// subsequent request. The runner keeps a session table, but sessions
+    /// are optional there: every action route resolves without it.
+    fn set_session_id(&mut self, id: Option<String>) {
+        match id {
+            Some(sid) => self.runner.set_session_id(sid),
+            None => self.runner.clear_session_id(),
+        }
+    }
+
+    // === Sense ===
+
+    async fn tree(&self, include: Option<IncludeScope>) -> Result<A11yNode, ExpectationFailure> {
+        // Delegates to Kotlin runner GET /tree (UiAutomator2
+        // dumpWindowHierarchy → A11yNode JSON shape). HttpRunnerClient
+        // is platform-agnostic; same wire as iOS.
+        self.runner
+            .get_tree(include)
+            .await
+            .map(|t| t.root)
+            .map_err(|e| runner_failure("tree", e))
+    }
+
+    async fn find(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<bool, ExpectationFailure> {
+        // Host-resolve over tree (the Kotlin runner /find route is not
+        // needed; the tree dump already contains the whole tree).
+        let tree = self.tree(include).await?;
+        Ok(resolve_selector(&tree, selector).is_some())
+    }
+
+    async fn find_one(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<Option<A11yNode>, ExpectationFailure> {
+        let tree = self.tree(include).await?;
+        Ok(resolve_selector(&tree, selector).cloned())
+    }
+
+    async fn find_all(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<Vec<A11yNode>, ExpectationFailure> {
+        let tree = self.tree(include).await?;
+        Ok(resolve_selector_all(&tree, selector)
+            .into_iter()
+            .cloned()
+            .collect())
+    }
+
+    async fn find_norm_coord(
+        &self,
+        selector: &Selector,
+    ) -> Result<Option<(f64, f64)>, ExpectationFailure> {
+        let tree = self.tree(None).await?;
+        match resolve_to_norm_coord(&tree, selector) {
+            Ok(coord) => Ok(Some(coord)),
+            Err(HostResolveError::NotFound | HostResolveError::EmptyMatchedFrame) => Ok(None),
+            Err(HostResolveError::UnknownAppFrame) => Err(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: "AndroidDriver::find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)"
+                    .into(),
+                ..Default::default()
+            })),
+            Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
+        }
+    }
+
+    async fn find_text_by_ocr(
+        &self,
+        text: &str,
+        locales: &[String],
+        recognition_level: &str,
+    ) -> Result<Option<OcrFrame>, ExpectationFailure> {
+        // Google ML Kit Text Recognition, Latin script package. The
+        // Kotlin route reads `locales` and ignores it, which is fine
+        // while every caller sends none and wrong the moment one can
+        // send some: a Chinese needle would be read by a Latin
+        // recogniser and come back "no matching text" — a sentence
+        // about the screen when the truth is about the recogniser.
+        if let Some(tag) = crate::latin_script_only(locales) {
+            return Err(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!(
+                    "ocrText locale `{tag}` needs a script this Android runner \
+                     cannot read: it ships ML Kit's Latin package, so Chinese, \
+                     Japanese, Korean and Cyrillic are not available here. Name \
+                     the element from the accessibility tree instead — Android's \
+                     is usually richer than iOS's — or drive this check on iOS"
+                ),
+                ..Default::default()
+            }));
+        }
+        self.runner
+            .find_text_by_ocr(text, locales, recognition_level)
+            .await
+            .map_err(|e| runner_failure("find_text_by_ocr", e))
+    }
+
+    async fn system_popups(
+        &self,
+        include: Option<IncludeScope>,
+    ) -> Result<Vec<SystemPopup>, ExpectationFailure> {
+        // Kotlin /system-popups walks UiAutomation.windows and
+        // classifies dialog-shaped TYPE_APPLICATION windows. Returns
+        // envelope {popups: [...]} per HttpRunnerClient deserialization.
+        self.runner
+            .system_popups(include)
+            .await
+            .map_err(|e| runner_failure("system_popups", e))
+    }
+
+    async fn system_popup_action(
+        &self,
+        popup_id: &str,
+        button_id: &str,
+    ) -> Result<bool, ExpectationFailure> {
+        // Kotlin /system-popup-action re-walks windows + finds
+        // popup by id + button by testTag-derived id + UiDevice.click on
+        // its bounding box center.
+        self.runner
+            .system_popup_action(popup_id, button_id)
+            .await
+            .map_err(|e| runner_failure("system_popup_action", e))
+    }
+
+    async fn wait_for(
+        &self,
+        selector: &Selector,
+        timeout: Duration,
+        include: Option<IncludeScope>,
+    ) -> Result<A11yNode, ExpectationFailure> {
+        self.wait_for_inner(selector, timeout, include).await
+    }
+
+    // === Act ===
+
+    async fn tap(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<crate::ActOutcome, ExpectationFailure> {
+        self.tap_inner(selector, include).await
+    }
+
+    /// Found once — read and held still, as a tap is — then touched
+    /// `times` times in one request, `interval_ms` apart. One resolve per
+    /// touch, the default, read the screen and waited for the target to
+    /// hold still before every one, and the gaps ran past what a gesture
+    /// gated on "ten taps, each within 1.5 s" allows. What the first touch
+    /// is delivered to is judged as a tap is; after it the screen may
+    /// change, so the later ones are not.
+    async fn tap_burst(
+        &self,
+        selector: &Selector,
+        times: u32,
+        interval_ms: Option<u32>,
+        hold_ms: Option<u32>,
+        include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        self.tap_burst_inner(selector, times, interval_ms, hold_ms, include)
+            .await
+    }
+
+    async fn tap_with_mode(
+        &self,
+        _selector: &Selector,
+        _mode: TapMode,
+        _include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        Err(dispatch_unsupported_err())
+    }
+
+    async fn double_tap_at_norm_coord(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
+        self.double_tap_at_point(nx, ny).await
+    }
+
+    async fn long_press_at_norm_coord(
+        &self,
+        nx: f64,
+        ny: f64,
+        duration_ms: u64,
+    ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
+        self.long_press_at_point(nx, ny, duration_ms).await
+    }
+
+    async fn tap_at_norm_coord(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<crate::ScreenAtTouch, ExpectationFailure> {
+        self.tap_at_point(nx, ny).await
+    }
+
+    async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
+        // POST /tap-by-id with {id}. Kotlin side finds
+        // UiObject2 via By.res(short or fully-qualified) and clicks.
+        let ok = self
+            .runner
+            .tap_by_id(id)
+            .await
+            .map_err(|e| runner_failure("tap_by_id", e))?;
+        if !ok {
+            return Err(ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::ElementNotFound),
+                message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
+                ..Default::default()
+            }));
+        }
+        Ok(())
+    }
+
+    async fn double_tap(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        // Host-resolve + /double-tap-at-norm-coord (Kotlin
+        // side dispatches 2 clicks 150ms apart), judged like a tap. The
+        // trait has no outcome to return here, so a miss is the error.
+        let aim = resolve_aimed(self, selector, include).await?;
+        let landed = crate::phases::time(
+            "touch",
+            self.runner
+                .double_tap_at_norm_coord_aimed(aim.0, aim.1, Some(aim.3)),
+        )
+        .await
+        .map_err(|e| runner_failure("double_tap", e))?;
+        self.landed(selector, aim, &landed).await.map(drop)
+    }
+
+    async fn long_press(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+    ) -> Result<crate::PressTiming, ExpectationFailure> {
+        self.long_press_inner(selector, duration, include).await
+    }
+
+    /// Android honours `key-events` by skipping focus resolution.
+    ///
+    /// The iOS driver sends `Input-Dispatch-Mode` to its runner; there
+    /// is nothing to send here, because `/input-text` types into the
+    /// focused field either way. What the mode changes is whether this
+    /// driver resolves and taps the field first — and resolving is
+    /// exactly what fails for the callers who ask for this mode.
+    fn set_settle(&mut self, settle: crate::settle::Settle) {
+        self.settle = settle;
+    }
+
+    fn set_give_up_when_still(&mut self, limit: Option<Duration>) {
+        self.give_up_when_still = limit;
+    }
+
+    fn set_force_key_events(&mut self, force: bool) {
+        self.force_key_events = force;
+    }
+
+    async fn fill(
+        &self,
+        selector: &Selector,
+        text: &str,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+    ) -> Result<(), ExpectationFailure> {
+        self.enter_text(selector, text, include, clear_first, Entry::Type)
+            .await
+    }
+
+    async fn set_text(
+        &self,
+        selector: &Selector,
+        text: &str,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+    ) -> Result<(), ExpectationFailure> {
+        self.enter_text(selector, text, include, clear_first, Entry::Set)
+            .await
+    }
+
+    async fn clear(
+        &self,
+        selector: &Selector,
+        include: Option<IncludeScope>,
+    ) -> Result<(), ExpectationFailure> {
+        // Host-resolve → tap to focus → the runner's one-request clear,
+        // the same one `fill` reaches once it already holds focus.
+        let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
+        self.runner.tap_at_norm_coord(nx, ny).await.map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!("AndroidDriver::clear: focus tap failed: {e}"),
+                ..Default::default()
+            })
+        })?;
+        self.clear_focused_field("AndroidDriver::clear", Some(rect))
+            .await
+    }
+
+    async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
+        // Kotlin /press-key maps smix KeyName → KeyEvent.KEYCODE_*.
+        self.runner
+            .press_key(key)
+            .await
+            .map(|_| ())
+            .map_err(|e| runner_failure("press_key", e))
+    }
+
+    /// `true`: there is no stale frame here to check.
+    ///
+    /// UiAutomator's bounds are the node's live, clipped on-screen
+    /// rectangle, and the probe's semantics tree is read from the app at
+    /// the moment it is asked. The probe reports layout rather than what
+    /// is visible — a row below the screen edge carries its full box —
+    /// and that is what the scroll's visible-share rule reads, so it
+    /// needs no live query to be told.
+    async fn confirm_on_screen(&self, _matched: &[&A11yNode]) -> Result<bool, ExpectationFailure> {
+        Ok(true)
+    }
+
+    async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
+        // Both readers here — accessibility and the semantics probe —
+        // report physical pixels. The runner says how many make a point.
+        let d = self.runner.display().await.map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!(
+                    "AndroidDriver::pixels_per_point: {e} — a runner older than this \
+                     host has no `/display`; `smix runner up --force` installs this one"
+                ),
+                ..Default::default()
+            })
+        })?;
+        Ok(d.pixels_per_point)
+    }
+
+    async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
+        self.runner
+            .swipe_once(direction)
+            .await
+            .map_err(|e| runner_failure("swipe_once", e))
+    }
+
+    async fn swipe_at_norm_coord(
+        &self,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Result<(), ExpectationFailure> {
+        self.runner
+            .swipe_at_norm_coord(from, to)
+            .await
+            .map_err(|e| runner_failure("swipe_at_norm_coord", e))
+    }
+
+    async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure> {
+        self.runner
+            .pinch_at_norm_coord(pinch)
+            .await
+            .map_err(|e| runner_failure("pinch", e))
+    }
+
+    async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
+        self.runner
+            .drag_at_norm_coord(drag)
+            .await
+            .map_err(|e| runner_failure("drag", e))
+    }
+
+    async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
+        self.runner.mouse_at_norm_coord(mouse).await.map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!("AndroidDriver::mouse {}: {e}", mouse.kind()),
+                ..Default::default()
+            })
+        })
+    }
+
+    async fn set_window_size(
+        &self,
+        app: Option<&str>,
+        size: WindowSize,
+    ) -> Result<WindowSize, ExpectationFailure> {
+        self.runner.window_size(app, size).await.map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!("AndroidDriver::set_window_size {size}: {e}"),
+                ..Default::default()
+            })
+        })
+    }
+
+    async fn window_bounds(&self, app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
+        self.runner
+            .window_bounds(app)
+            .await
+            .map_err(|e| runner_failure("window_bounds", e))
+    }
+
+    async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
+        self.runner.press_key_combo(combo).await.map_err(|e| {
+            ExpectationFailure::new(FailureInit {
+                code: Some(FailureCode::DriverError),
+                message: format!("AndroidDriver::press_key_combo {combo}: {e}"),
+                ..Default::default()
+            })
+        })
+    }
+
+    async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
+        self.runner
+            .hide_keyboard()
+            .await
+            .map(|_| ())
+            .map_err(|e| runner_failure("hide_keyboard", e))
+    }
+
+    async fn back(&self) -> Result<(), ExpectationFailure> {
+        // Kotlin /back injects KEYCODE_BACK and reads whether the screen
+        // moved. Its refusal keeps its branch, as it does on iOS.
+        self.runner.back().await.map_err(|e| {
+            let mut f = crate::transport_to_failure(e);
+            f.message = format!("AndroidDriver::back: {}", f.message);
+            f
+        })
+    }
+
+    async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
+        self.runner
+            .set_orientation(orientation.as_wire())
+            .await
+            .map_err(|e| runner_failure("set_orientation", e))
+    }
+
+    async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
+        // the runner starts the package's launcher activity with
+        // `--activity-single-top`, the iOS activate semantic
+        self.runner
+            .foreground(bundle_id)
+            .await
+            .map_err(|e| foreground_failure(&e))
+    }
+
+    async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
+        // The Kotlin runner's /webview-eval proxies to the app's shim on
+        // :28081 — the emulator's loopback is not the host's, so the
+        // direct-bridge method (which dials 127.0.0.1:28080 on the HOST)
+        // could never reach an Android app. This comment used to claim
+        // the proxy while the code dialed the host port.
+        self.runner
+            .webview_eval_via_runner(js)
+            .await
+            .map_err(|e| runner_failure("webview_eval", e))
+    }
+}

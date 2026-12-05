@@ -47,13 +47,11 @@ mcp = read_json(os.path.join(PLUGIN, ".mcp.json"))
 # Rust. Nothing pointed at it, so nothing caught it; but anyone adding
 # this repository to Claude Code directly loads that file and not the
 # real one, and gets a plugin that cannot start.
-manifests = sorted(
-    os.path.relpath(os.path.join(d, "plugin.json"), ROOT)
-    for d, _s, f in os.walk(ROOT)
-    if "plugin.json" in f
-    and os.path.basename(d) == ".claude-plugin"
-    and "node_modules" not in d
+manifest_paths = subprocess.check_output(
+    ["git", "ls-files", "-co", "--exclude-standard", "-z", "--", ":(glob)**/.claude-plugin/plugin.json"],
+    cwd=ROOT,
 )
+manifests = sorted(os.fsdecode(path) for path in manifest_paths.split(b"\0") if path)
 if manifests != ["plugin/.claude-plugin/plugin.json"]:
     problems.append(
         "there should be exactly one plugin manifest, at "

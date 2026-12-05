@@ -37,6 +37,9 @@ CRATES = os.path.join(ROOT, "crates")
 # that finds its subject wherever it happens to be cannot tell "renamed"
 # from "gone".
 HOME = os.path.join(CRATES, "smix-capsule", "src", "runner.rs")
+# runner.rs and the product modules split out of it into runner/
+HOME_FILES = [HOME] + sorted(os.path.join(d, n) for d, _, ns in os.walk(HOME[:-3])
+                             for n in ns if n.endswith(".rs") and not n.endswith("tests.rs"))
 REQUIRED = ("probe_session_for", "decide_after_timeout")
 
 # Below either of these the scan is describing a codebase that is not this
@@ -142,11 +145,11 @@ if len(sites) < MIN_SITES:
         "reading air, or the floor needs lowering on purpose"
     )
 
-home = "\n".join(read(HOME)) if os.path.isfile(HOME) else ""
+home = "\n".join("\n".join(read(f)) for f in HOME_FILES if os.path.isfile(f))
 for symbol in REQUIRED:
     if f"fn {symbol}" not in home:
         problems.append(
-            f"{symbol} is not defined in {os.path.relpath(HOME, CRATES)}. The "
+            f"{symbol} is not defined in {os.path.relpath(HOME, CRATES)} or under {os.path.relpath(HOME[:-3], CRATES)}/. The "
             "rules below are phrased in terms of it, so without it this scan "
             "goes quiet rather than red — which is the failure it exists to "
             "prevent"

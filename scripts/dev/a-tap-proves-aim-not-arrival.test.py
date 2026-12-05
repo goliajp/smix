@@ -19,7 +19,7 @@ import sys
 GATE = ["python3", "scripts/dev/a-tap-proves-aim-not-arrival.py"]
 
 CLI = pathlib.Path("crates/smix-cli/src/act.rs")
-DRIVER = pathlib.Path("crates/smix-driver/src/lib.rs")
+DRIVER = pathlib.Path("crates/smix-driver/src/act_outcome.rs")
 ACTIONS = pathlib.Path("docs/ai-guide/04-actions.md")
 AUTHORING = pathlib.Path("docs/ai-guide/12-authoring.md")
 
@@ -112,11 +112,37 @@ def moved_into_the_tree() -> "str | None":
     return None
 
 
+def driver_files_split_from_lib() -> "str | None":
+    """An arrival claim in a file split out of the driver's lib.rs is read; one in aim.rs,
+    which the list does not name, is not. None when both hold."""
+    said = "    /// landed inside the element\n"
+    for rel, must_refuse in (("crates/smix-driver/src/ios_driver/touch.rs", True),
+                             ("crates/smix-driver/src/aim.rs", False)):
+        path = pathlib.Path(rel)
+        if not path.exists():
+            return f"{rel} does not exist — this case tested nothing"
+        original = path.read_text(encoding="utf-8")
+        try:
+            path.write_text(said + original, encoding="utf-8")
+            result = subprocess.run(GATE, capture_output=True, text=True)
+        finally:
+            path.write_text(original, encoding="utf-8")
+        if must_refuse and (result.returncode == 0 or rel not in result.stdout):
+            return f"'landed inside' in {rel} was not named:\n{result.stdout}"
+        if not must_refuse and result.returncode != 0:
+            return f"'landed inside' in {rel}, a file the list does not name, was refused:\n{result.stdout}"
+        print(f"  'landed inside' in {rel} → {'refused' if must_refuse else 'allowed'}")
+    return None
+
+
 def main() -> int:
     failures = []
     moved = moved_into_the_tree()
     if moved:
         failures.append(f"the aim sentence in a file under act/: {moved}")
+    split = driver_files_split_from_lib()
+    if split:
+        failures.append(f"the driver's lib.rs split into files: {split}")
 
     for name, path, before, after, must_refuse in CASES:
         path = holder(path, before)
@@ -145,7 +171,7 @@ def main() -> int:
             print(f"  - {f}")
         return 1
 
-    print(f"a-tap-proves-aim-not-arrival.test: {len(CASES) + 1} cases pass")
+    print(f"a-tap-proves-aim-not-arrival.test: {len(CASES) + 3} cases pass")
     return 0
 
 

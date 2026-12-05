@@ -59,6 +59,9 @@ PROBE_CALL = re.compile(r"\b(?:" + "|".join(PROBES) + r")\w*\s*\(")
 # Where the iOS one lives. A renamed probe has to make this go red, not
 # quiet.
 PROBE_HOME = os.path.join(CRATES, "smix-capsule", "src", "runner.rs")
+# runner.rs and the product modules split out of it into runner/
+HOME_FILES = [PROBE_HOME] + sorted(os.path.join(d, n) for d, _, ns in os.walk(PROBE_HOME[:-3])
+                                   for n in ns if n.endswith(".rs") and not n.endswith("tests.rs"))
 
 # Below either of these the scan is describing a codebase that is not
 # this one, and a clean verdict would mean nothing.
@@ -130,6 +133,20 @@ def guarded_block(lines, index):
     return "\n".join(out)
 
 
+def session_check(lines, index):
+    block = guarded_block(lines, index)
+    if PROBE_CALL.search(block):
+        return True
+    # A guarded return can delegate its readiness decision to a local function.
+    code = "\n".join(line for line in block.splitlines() if not COMMENT_OR_BLANK.match(line))
+    tail = re.fullmatch(r"[^{]*\{\s*return (\w+)\([^;{}]*\);\s*\}\s*$", code)
+    if not tail:
+        return False
+    definition = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?fn\s+" + re.escape(tail[1]) + r"\(")
+    matches = [i for i, line in enumerate(lines) if definition.match(line)]
+    return len(matches) == 1 and bool(PROBE_CALL.search(guarded_block(lines, matches[0])))
+
+
 problems = []
 sites = []
 probe_users = set()
@@ -147,7 +164,7 @@ for path in rust_files(CRATES):
         probe_users.add(rel)
     for number, line in enumerate(lines):
         if CALL.search(line) and not DEFINITION.search(line):
-            sites.append((rel, number + 1, declaration_above(lines, number), guarded_block(lines, number)))
+            sites.append((rel, number + 1, declaration_above(lines, number), session_check(lines, number)))
 
 # --- the scan is looking at something ------------------------------------
 
@@ -158,10 +175,10 @@ if len(sites) < MIN_SITES:
         "reading air, or the floor needs lowering on purpose"
     )
 
-home = "\n".join(read(PROBE_HOME)) if os.path.isfile(PROBE_HOME) else ""
+home = "\n".join("\n".join(read(f)) for f in HOME_FILES if os.path.isfile(f))
 if "fn probe_session" not in home:
     problems.append(
-        f"probe_session is not defined in {os.path.relpath(PROBE_HOME, CRATES)}. "
+        f"probe_session is not defined in {os.path.relpath(PROBE_HOME, CRATES)} or under {os.path.relpath(PROBE_HOME[:-3], CRATES)}/. "
         "Every rule below is phrased in terms of asking the session, so without "
         "it this scan goes quiet rather than red — which is the failure it "
         "exists to prevent"
@@ -176,7 +193,7 @@ if len(probe_users) < 2:
 # --- every site is claimed, and every decider asks ------------------------
 
 deciders = deferred = non_deciders = 0
-for rel, number, declaration, block in sites:
+for rel, number, declaration, asks_session in sites:
     if declaration is None:
         problems.append(
             f"{rel}:{number} reads /health and says nothing about what it does "
@@ -206,7 +223,7 @@ for rel, number, declaration, block in sites:
         else:
             deferred += 1
         continue
-    if not PROBE_CALL.search(block):
+    if not asks_session:
         problems.append(
             f"{rel}:{number} concludes from /health and the block it guards "
             f"never asks {' or '.join(PROBES)}. /health says the server is "

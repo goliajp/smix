@@ -122,7 +122,8 @@ TREE = {
 
 
 def build(root, edits):
-    for rel, body in TREE.items():
+    # a path in `edits` that is not in TREE is a new file: edit `("", text)` writes it
+    for rel, body in {**TREE, **{rel: "" for rel in edits if rel not in TREE}}.items():
         for before, after in edits.get(rel, []):
             assert before in body, f"fixture edit no longer applies: {before!r}"
             body = body.replace(before, after, 1)
@@ -193,8 +194,43 @@ CASES = [
         False,
         "reading air",
     ),
+    (
+        "the probe split out into runner/health.rs",
+        {
+            "smix-capsule/src/runner.rs": [
+                ("pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n", "")
+            ],
+            "smix-capsule/src/runner/health.rs": [
+                ("", "pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n")
+            ],
+        },
+        True,
+        "clean",
+    ),
+    (
+        "the probe defined in neither runner.rs nor runner/",
+        {
+            "smix-capsule/src/runner.rs": [
+                ("pub fn probe_session(port: u16) -> SessionProbe {\n    read_get(port, \"/tree\")\n}\n", "")
+            ],
+        },
+        False,
+        "is not defined in",
+    ),
     ("the complete tree", {}, True, "clean"),
 ]
+
+for decision, should_pass in [("probe_session(port).usable()", True), ("true", False)]:
+    edits = [
+        ("let probe = probe_session(port);\n        return Ok(());", "return ready(port);"),
+        ("fn wait_health_back(", f"fn ready(port: u16) -> bool {{\n    {decision}\n}}\n\nfn wait_health_back("),
+    ]
+    CASES.append((
+        f"a delegated readiness decision returning {decision}",
+        {"smix-capsule/src/runner.rs": edits},
+        should_pass,
+        "clean" if should_pass else "never asks",
+    ))
 
 failures = []
 for name, edits, want_clean, marker in CASES:

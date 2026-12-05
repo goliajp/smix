@@ -28,13 +28,10 @@ fn no_surface_echoes_a_value_the_caller_supplied() {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut cli = vec![crates.join("smix-cli/src/act.rs")];
     rs_under(&crates.join("smix-cli/src/act"), &mut cli);
-    let surfaces = [
-        ("smix-cli/act", cli),
-        (
-            "smix-mcp/main.rs",
-            vec![crates.join("smix-mcp/src/main.rs")],
-        ),
-    ];
+    let mut mcp = Vec::new();
+    rs_under(&crates.join("smix-mcp/src"), &mut mcp);
+    assert!(!mcp.is_empty(), "smix-mcp/src read as no files");
+    let surfaces = [("smix-cli/act", cli), ("smix-mcp/src", mcp)];
     for (name, files) in surfaces {
         let mut seen = 0;
         for f in files {

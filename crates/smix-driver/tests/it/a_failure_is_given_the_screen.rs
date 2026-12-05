@@ -9,21 +9,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const DRIVER: &[(&str, &str)] = &[
-    ("smix-driver/src/lib.rs", include_str!("../../src/lib.rs")),
-    ("smix-driver/src/aim.rs", include_str!("../../src/aim.rs")),
-    (
-        "smix-driver/src/android.rs",
-        include_str!("../../src/android.rs"),
-    ),
-    (
-        "smix-driver/src/scroll_until.rs",
-        include_str!("../../src/scroll_until.rs"),
-    ),
-];
-
-/// The driver files above, and every `.rs` under `smix-sdk/src`: a site
-/// moved into another file of the sdk is still read.
+/// Every `.rs` under `smix-driver/src` and `smix-sdk/src`: a site moved into
+/// another file of either crate is still read.
 fn sources() -> Vec<(String, String)> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -38,27 +25,27 @@ fn sources() -> Vec<(String, String)> {
             }
         }
     }
-    let sdk = Path::new(env!("CARGO_MANIFEST_DIR")).join("../smix-sdk/src");
-    let mut files = Vec::new();
-    walk(&sdk, &mut files);
-    files.sort();
-    let sdk_files: Vec<(String, String)> = files
-        .iter()
-        .map(|f| {
-            let name = format!("smix-sdk/src/{}", f.strip_prefix(&sdk).unwrap().display());
-            (name, fs::read_to_string(f).expect("a file of smix-sdk/src"))
-        })
-        .collect();
-    assert!(
-        !sdk_files.is_empty() && sdk_files.iter().any(|(_, t)| !t.trim().is_empty()),
-        "smix-sdk/src read as nothing from {}",
-        sdk.display()
-    );
-    DRIVER
-        .iter()
-        .map(|(n, s)| (n.to_string(), s.to_string()))
-        .chain(sdk_files)
-        .collect()
+    let mut all = Vec::new();
+    for krate in ["smix-driver", "smix-sdk"] {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{krate}/src"));
+        let mut files = Vec::new();
+        walk(&src, &mut files);
+        files.sort();
+        let read: Vec<(String, String)> = files
+            .iter()
+            .map(|f| {
+                let name = format!("{krate}/src/{}", f.strip_prefix(&src).unwrap().display());
+                (name, fs::read_to_string(f).expect("a source file"))
+            })
+            .collect();
+        assert!(
+            !read.is_empty() && read.iter().any(|(_, t)| !t.trim().is_empty()),
+            "{krate}/src read as nothing from {}",
+            src.display()
+        );
+        all.extend(read);
+    }
+    all
 }
 
 #[test]

@@ -1,0 +1,94 @@
+//! `smix runner down` asks whose run is on the device before stopping it.
+//!
+//! The holder check has its own tests; this one pins that `down` still
+//! asks it. The ledger is fabricated in a disposable machine directory,
+//! the holder is a `sleep` this test starts, and the runner row names a
+//! pid nothing has.
+
+use std::process::{Command, Output};
+
+use smix_lease::store::LeaseDir;
+use smix_lease::{ProcIdentity, Resource};
+
+const UDID: &str = "0F0F0F0F-5555-6666-7777-888888888888";
+
+fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
+    let child = Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .expect("spawn sleep");
+    // between fork and exec the child's command line is still this test's
+    let started = std::time::Instant::now();
+    let identity = loop {
+        let id = smix_lease::holder::identify_checked(child.id())
+            .expect("the table answers")
+            .expect("identify the stranger");
+        if id.cmd.contains("sleep") || started.elapsed() > std::time::Duration::from_secs(5) {
+            break id;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    (child, identity)
+}
+
+fn down(machine: &std::path::Path, port: u16) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_smix"))
+        .args(["runner", "down", "--runner-port", &port.to_string()])
+        .env("SMIX_MACHINE_DIR", machine)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("run smix")
+}
+
+#[test]
+fn down_refuses_while_another_live_process_holds_the_device() {
+    let machine = tempfile::tempdir().expect("tempdir");
+    let leases = LeaseDir::at(machine.path().join("leases"));
+    // a port nothing listens on: the refusal is read from the ledger alone
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
+        l.local_addr().expect("addr").port()
+    };
+    let runner = ProcIdentity {
+        pid: 999_999,
+        started_at: "Thu Sep 24 10:00:00 2026".into(),
+        cmd: "xcodebuild test".into(),
+    };
+    smix_lease::store::add_resource(
+        &leases,
+        UDID,
+        Resource::Runner {
+            port,
+            proc: runner,
+            bundle: None,
+            log: None,
+        },
+    )
+    .expect("record the runner");
+    let (mut child, stranger) = a_live_stranger();
+    smix_lease::store::set_holder(&leases, UDID, stranger.clone()).expect("record the holder");
+
+    let out = down(machine.path(), port);
+    let alive = child.try_wait().expect("poll the stranger").is_none();
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "down did not refuse:\n{said}");
+    assert!(
+        said.contains(&format!("pid {}", stranger.pid)),
+        "the refusal names the holder:\n{said}"
+    );
+    assert!(alive, "the holder's process was left running");
+    let st =
+        smix_capsule::runner_state::find(&leases, smix_capsule::runner_state::Lookup::Port(port))
+            .expect("read the ledger");
+    assert!(
+        st.is_some(),
+        "the runner row is still recorded after a refused down"
+    );
+}
