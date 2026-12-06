@@ -6,9 +6,13 @@
 
 ## Frozen crates
 
+The table uses the v27 crate paths. In earlier majors, the structured failure
+types lived in `smix_error`. See the [v27 migration guide](../migrating-to-27.md).
+
 | crate | primary types | wire? | Notes |
 |---|---|---|---|
-| `smix-error` | `ExpectationFailure`, `FailureCode`, `FailureInit` | yes (RunReport JSON) | AI-readable failure surface |
+| `smix-error` | `FailureCode` | yes (RunReport JSON) | Failure code vocabulary |
+| `smix-selector-resolver` | `ExpectationFailure`, `FailureInit` | yes (serialized failure) | Structured failure types in the `failure` module |
 | `smix-selector` | `Selector`, `Modifiers`, `Anchor` | yes (all routes) | Central selector algebra |
 | `smix-screen` | `A11yNode`, `Rect`, `Bounds`, `Role`, `ElementSummary` | yes (`/tree` route) | A11y tree wire shape |
 | `smix-runner-wire` | HTTP schemas | yes | Wire schema types |
