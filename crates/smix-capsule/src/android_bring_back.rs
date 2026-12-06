@@ -12,7 +12,7 @@ use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
 use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
-use crate::runner_android::{adb, get_body, resumed_package};
+use crate::runner_android::{get_body, resumed_package};
 
 /// Why the screen could not be put right, split by what the caller can
 /// do about it.
@@ -92,14 +92,15 @@ pub(crate) fn settle(
         match step {
             Step::Ready => return Ok(()),
             Step::CollapseShade => {
-                let _ = adb(serial)
-                    .args(["shell", "cmd", "statusbar", "collapse"])
-                    .output();
+                match smix_adb::screen_state::collapse_shade(serial) {
+                    Ok(()) => {
+                        println!("[runner] asked System UI to collapse the notification shade")
+                    }
+                    Err(error) => {
+                        eprintln!("[runner] could not collapse the notification shade: {error}")
+                    }
+                }
                 collapsed = true;
-                println!(
-                    "[runner] the notification shade was over the screen (system UI held \
-                     the focus) — put it away"
-                );
                 // Whether that was enough is the planner's next answer,
                 // not this wait's: it looks until an app window can be
                 // read or the deadline passes, and either way asks again.

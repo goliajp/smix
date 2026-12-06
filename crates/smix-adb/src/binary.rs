@@ -98,6 +98,21 @@ pub fn device_command(serial: &str) -> std::process::Command {
     c
 }
 
+/// Run a blocking device shell query and keep its exit code and diagnostic.
+pub(crate) fn shell_output(serial: &str, args: &[&str]) -> Result<String, crate::AdbError> {
+    let out = device_command(serial).arg("shell").args(args).output()?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(crate::AdbError::NonZeroExit {
+            subcommand: format!("shell {}", args.join(" ")),
+            serial: Some(serial.to_owned()),
+            code: out.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    }
+}
+
 /// A blocking `adb` command, for callers outside an async runtime. Fails
 /// when this adb cannot start (see [`adb_usable`]).
 pub fn std_command() -> Result<std::process::Command, String> {

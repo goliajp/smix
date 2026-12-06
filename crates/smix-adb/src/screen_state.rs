@@ -80,6 +80,13 @@ pub fn parse_not_responding(dump: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Ask System UI to collapse the notification shade. The caller observes the
+/// foreground windows to establish whether the shade actually disappeared.
+pub fn collapse_shade(serial: &str) -> Result<(), crate::AdbError> {
+    crate::binary::shell_output(serial, &["cmd", "statusbar", "collapse"])?;
+    Ok(())
+}
+
 /// Read the screen state of `serial` through adb.
 pub fn read(serial: &str) -> ScreenState {
     let dump = |args: &[&str]| {

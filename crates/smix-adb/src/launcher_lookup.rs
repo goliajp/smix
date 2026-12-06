@@ -88,20 +88,7 @@ pub fn lookup_launcher(serial: &str, package: &str) -> Result<Launcher, AdbError
     let mut query = Query::Resolve;
     loop {
         let args = query.args(package);
-        let out = crate::device_command(serial)
-            .arg("shell")
-            .args(&args)
-            .output()?;
-        let answer = if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(AdbError::NonZeroExit {
-                subcommand: format!("shell {}", args.join(" ")),
-                serial: Some(serial.to_owned()),
-                code: out.status.code().unwrap_or(-1),
-                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
-            })
-        };
+        let answer = crate::binary::shell_output(serial, &args);
         match query.answer(package, answer)? {
             ControlFlow::Break(result) => return Ok(result),
             ControlFlow::Continue(next) => query = next,

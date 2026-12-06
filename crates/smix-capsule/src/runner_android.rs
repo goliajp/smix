@@ -44,8 +44,6 @@ const TEST_PACKAGE: &str = "dev.smix.runner.test";
 const TEST_RUNNER: &str = "androidx.test.runner.AndroidJUnitRunner";
 const SERVER_ENTRY: &str = "dev.smix.runner.RunnerTest#runServerForever";
 
-pub(crate) use smix_adb::device_command as adb;
-
 /// Application-window type, as `AccessibilityWindowInfo.TYPE_APPLICATION`
 /// reports it. The launcher owns one on the home screen, so there is
 /// always at least one on a working device.
