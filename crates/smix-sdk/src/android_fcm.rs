@@ -137,10 +137,6 @@ pub fn extras(payload: &str) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
-fn quoted(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
-
 /// Whether `dumpsys package` says the app was force-stopped for user 0.
 fn stopped(dump: &str) -> bool {
     dump.lines()
@@ -176,45 +172,26 @@ pub async fn push(
 ) -> Result<Vec<String>, PushRefused> {
     let extras = extras(payload).map_err(PushRefused::Payload)?;
     let device = |e: smix_adb::AdbError| PushRefused::Device(e.to_string());
-    // `pm path` exits 1 with no output for a package that is not there
-    let installed = adb
-        .shell(serial, &["pm", "list", "packages", bundle])
+    if !adb
+        .package_installed(serial, bundle)
         .await
-        .map_err(device)?;
-    if !installed
-        .lines()
-        .any(|l| l.trim() == format!("package:{bundle}"))
+        .map_err(device)?
     {
         return Err(PushRefused::NotInstalled(format!(
             "{bundle} is not installed on {serial}"
         )));
     }
-    let receivers = adb
-        .shell(
-            serial,
-            &[
-                "cmd",
-                "package",
-                "query-receivers",
-                "--brief",
-                "-a",
-                ACTION,
-                "-p",
-                bundle,
-            ],
-        )
+    if !adb
+        .has_broadcast_receiver(serial, bundle, ACTION)
         .await
-        .map_err(device)?;
-    if !receivers.lines().any(|l| l.contains('/')) {
+        .map_err(device)?
+    {
         return Err(PushRefused::Device(format!(
             "{bundle} has no receiver for {ACTION}, so it takes no FCM messages (the Firebase \
              Messaging SDK adds one)"
         )));
     }
-    let dump = adb
-        .shell(serial, &["dumpsys", "package", bundle])
-        .await
-        .map_err(device)?;
+    let dump = adb.package_dump(serial, bundle).await.map_err(device)?;
     let shows = extras.iter().any(|(k, _)| k == "gcm.n.e");
     let mut notes = Vec::new();
     if granted(&dump, POST) == Some(false) {
@@ -236,42 +213,37 @@ pub async fn push(
              stopping it: send it to the background, then `smix sim terminate {serial} {bundle} --reclaim`"
         )));
     }
-    let id = adb
-        .shell(serial, &["su", "0", "id", "-u"])
+    let hint = format!(
+        "{serial} requires a root shell for FCM. Use an emulator image with Google APIs and without the Play Store, or `sendPush` in a flow with its debug receiver"
+    );
+    let uid = adb
+        .root_shell_uid(serial)
         .await
-        .unwrap_or_default();
-    if id.trim() != "0" {
+        .map_err(|e| PushRefused::Device(format!("{e}; {hint}")))?;
+    if uid != 0 {
         return Err(PushRefused::Device(format!(
-            "{serial} gives no root shell, and only Google Play services or root may send an FCM \
-             broadcast. Use an emulator image with Google APIs and without the Play Store, or \
-             `sendPush` in a flow with the receiver it describes"
+            "su returned UID {uid}; {hint}"
         )));
     }
-    let mut argv: Vec<String> = ["su", "0", "am", "broadcast", "-a", ACTION, "-p", bundle]
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect();
     let sent = [
         ("google.message_id", message_id),
         ("from", "smix"),
         ("google.delivered_priority", "high"),
         ("google.original_priority", "high"),
     ];
-    let all = sent
-        .iter()
-        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
-        .chain(extras);
-    for (k, v) in all {
-        argv.extend(["--es".to_string(), quoted(&k), quoted(&v)]);
-    }
-    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-    let said = adb.shell(serial, &argv).await.map_err(device)?;
-    if !said.contains("Broadcast completed") {
-        return Err(PushRefused::Device(format!(
-            "am broadcast said: {}",
-            said.trim()
-        )));
-    }
+    let all: Vec<_> = sent
+        .into_iter()
+        .chain(extras.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .collect();
+    adb.broadcast_strings(
+        serial,
+        bundle,
+        ACTION,
+        smix_adb::broadcast::BroadcastSender::Root,
+        &all,
+    )
+    .await
+    .map_err(device)?;
     Ok(notes)
 }
 

@@ -9,6 +9,37 @@ pub(crate) fn shell_quoted(s: &str) -> String {
 }
 
 impl crate::AdbClient {
+    /// Check the package manager's filtered list for this exact package.
+    pub async fn package_installed(
+        &self,
+        serial: &str,
+        package: &str,
+    ) -> Result<bool, crate::AdbError> {
+        let out = self
+            .shell(serial, &["pm", "list", "packages", &shell_quoted(package)])
+            .await?;
+        if out
+            .lines()
+            .any(|line| !line.trim().is_empty() && !line.trim().starts_with("package:"))
+        {
+            return Err(crate::AdbError::Malformed {
+                subcommand: "shell pm list packages".into(),
+                detail: format!("{serial}: {out:?}"),
+            });
+        }
+        Ok(lists_package(&out, package))
+    }
+
+    /// Read the package manager's detailed state for one installed package.
+    pub async fn package_dump(
+        &self,
+        serial: &str,
+        package: &str,
+    ) -> Result<String, crate::AdbError> {
+        self.shell(serial, &["dumpsys", "package", &shell_quoted(package)])
+            .await
+    }
+
     /// Whether pidof found a live process with this exact name.
     pub async fn process_running(&self, serial: &str, app: &str) -> Result<bool, crate::AdbError> {
         let out = self
@@ -135,9 +166,16 @@ fn installed_from(
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&out.stdout)
+    Ok(lists_package(
+        &String::from_utf8_lossy(&out.stdout),
+        package,
+    ))
+}
+
+fn lists_package(listing: &str, package: &str) -> bool {
+    listing
         .lines()
-        .any(|l| l.trim() == format!("package:{package}")))
+        .any(|l| l.trim().strip_prefix("package:") == Some(package))
 }
 
 /// Uninstall a package, checking both adb's status and its failure response.

@@ -21,6 +21,7 @@ pub mod accessibility;
 mod animation_scales;
 mod binary;
 mod boot_wait;
+pub mod broadcast;
 mod crash;
 pub mod device_state;
 pub mod forwarding;

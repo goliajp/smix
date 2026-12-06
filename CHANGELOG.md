@@ -303,6 +303,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- Android `smix sim push` and Maestro `sendPush` verify that the target package
+  registers a receiver for the requested action and that Android completes the
+  broadcast. Receiver lookup errors now reach the caller.
+
 - Android runs check all three animation scales before changing them. A partial
   change triggers rollback. Overlapping runs serialize the device reads and
   writes, and a failed restore keeps the saved settings available for retry.
