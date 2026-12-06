@@ -265,9 +265,6 @@ crates/smix-runner-sources/src/tree.rs	let _ = std::fs::remove_dir_all(&aside);	
 crates/smix-screen/src/probe_wire.rs	.and_then(|r| serde_json::from_value(serde_json::Value::String(r.to_string())).ok());	optional	a role string this binary does not know is left unset rather than guessed
 crates/smix-screen/src/probe_wire.rs	Err(_) => (None, serde_json::from_str(json).ok()?),	optional	text that is neither the envelope nor a bare array is not a probe tree, documented as None
 crates/smix-screen/src/summaries.rs	.and_then(|r| serde_json::to_value(r).ok())	optional	serializing a Role enum cannot fail; a missing role is shown as -
-crates/smix-sdk/src/android_device/recording.rs	let _ = rec.child.wait().await;	reaped	waits for the local adb screenrecord after SIGINT; the pull that follows decides whether the recording exists
-crates/smix-sdk/src/android_device/recording.rs	let _ = self	best-effort	removes the pulled recording from the device; the next recording's rm before screenrecord clears a leftover
-crates/smix-sdk/src/android_device/recording.rs	let _ = self.client.shell(serial, &["rm", "-f", &remote_path]).await;	best-effort	the file usually does not exist; a device that cannot be reached fails the screenrecord spawn right after
 crates/smix-sdk/src/android_notifications.rs	n.at_ms = ms.trim().parse().ok();	optional	a notification whose mCreationTimeMs is not a number has no time, shown as unknown
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = child.kill().await; // already gone in the ended case; ending it is the point in the timed-out one	reaped	ends a devicectl recording that did not start; the complaint read next is the reported error
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&complaints).await; // scratch	best-effort	removes a scratch file in the temp directory after its content was read; the OS temp cleanup removes a leftover

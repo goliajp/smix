@@ -31,6 +31,7 @@ mod live;
 pub mod logcat;
 pub mod packages;
 mod parse;
+pub mod recording;
 mod runtime_permission;
 pub mod screen_state;
 pub mod server;

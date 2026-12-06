@@ -29,8 +29,7 @@ smix-lease.workspace = true
 smix-simctl.workspace = true
 smix-adb.workspace = true
 tokio = { workspace = true, features = ["time", "macros", "fs"] }
-# SIGINT to the Android recorder — screenrecord only finalizes a playable mp4
-# on interrupt, so stopping it means signalling rather than killing.
+# SIGINT lets devicectl finalize a recording before it is read.
 libc.workspace = true
 chrono = { workspace = true }
 serde.workspace = true

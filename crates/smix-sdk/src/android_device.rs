@@ -41,23 +41,6 @@ const WAKE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
 use crate::great_circle::haversine_metres;
 
-/// An `adb shell screenrecord` in flight.
-///
-/// `stop_recording` takes no serial and no path — the trait shape assumes the
-/// implementation remembers. iOS remembers a child process; here the child is
-/// on the *device*, writing to the device's filesystem, so stopping also means
-/// knowing where to pull the file from and where the caller wanted it.
-struct AndroidRecording {
-    /// The local `adb` child. Killing it sends SIGINT down to screenrecord,
-    /// which is what makes it flush a playable mp4.
-    child: tokio::process::Child,
-    serial: String,
-    /// Where screenrecord is writing, on the device.
-    remote_path: String,
-    /// Where the caller asked for the file, on this machine.
-    local_path: std::path::PathBuf,
-}
-
 /// Android `DeviceControl`, over `adb`.
 ///
 /// Where a capability has no Android primitive, the method says so and
@@ -66,7 +49,7 @@ struct AndroidRecording {
 pub struct AndroidDeviceControl {
     client: AdbClient,
     /// The `adb shell screenrecord` in flight, if any.
-    recording: Mutex<Option<AndroidRecording>>,
+    recording: Mutex<Option<smix_adb::recording::Recording>>,
     /// The waypoint loop in flight, if any. iOS hands the route to
     /// CoreSimulator and forgets it; here nothing on the device walks a
     /// route, so this process does the walking.
