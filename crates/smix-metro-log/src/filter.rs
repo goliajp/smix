@@ -10,9 +10,10 @@ use tokio::time;
 /// translates `SinceStep(n)` to a specific `ms_since_start` cutoff
 /// (captured at the moment step n's outcome was recorded), so the
 /// runtime doesn't need step tracking here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Window {
     /// Everything since `MetroLogTail::start` (runner boot).
+    #[default]
     SinceRun,
     /// After a specific `ms_since_start` cutoff. The adapter converts
     /// its `sinceStep: N` yaml field to this variant using the
@@ -20,13 +21,6 @@ pub enum Window {
     SinceMs(u64),
     /// Trailing window: only entries whose `ms_since_start >= now - X`.
     LastMs(u64),
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for Window {
-    fn default() -> Self {
-        Window::SinceRun
-    }
 }
 
 /// Order semantics for [`MetroLogTail::await_signals`].
@@ -235,20 +229,17 @@ impl MetroLogTail {
                     }
                     let earliest = buf.iter().enumerate().find(|(_, e)| m.matches(e));
                     if let Some((earliest_idx, earliest_entry)) = earliest {
-                        #[allow(clippy::needless_range_loop)]
-                        for j in (i + 1)..matchers.len() {
-                            if let Some(later) = &chosen[j] {
-                                // Find the later's buffer index.
-                                let later_idx =
-                                    buf.iter().position(|e| e == later).unwrap_or(usize::MAX);
-                                if earliest_idx < later_idx {
-                                    return Err(AwaitError::OrderViolation {
-                                        index: i,
-                                        regex: m.regex.as_str().to_string(),
-                                        found_ms: earliest_entry.ms_since_start,
-                                        prev_ms: later.ms_since_start,
-                                    });
-                                }
+                        for later in chosen.iter().skip(i + 1).flatten() {
+                            // Find the later's buffer index.
+                            let later_idx =
+                                buf.iter().position(|e| e == later).unwrap_or(usize::MAX);
+                            if earliest_idx < later_idx {
+                                return Err(AwaitError::OrderViolation {
+                                    index: i,
+                                    regex: m.regex.as_str().to_string(),
+                                    found_ms: earliest_entry.ms_since_start,
+                                    prev_ms: later.ms_since_start,
+                                });
                             }
                         }
                     }

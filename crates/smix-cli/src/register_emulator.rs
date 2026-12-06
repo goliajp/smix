@@ -53,7 +53,10 @@ pub(crate) fn avd_to_record(
 }
 
 /// Register an emulator under `alias`.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "These are the emulator registration flags and the registry entry they describe"
+)]
 pub(crate) async fn register(
     alias: &str,
     serial: &str,

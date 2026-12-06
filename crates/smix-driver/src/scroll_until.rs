@@ -375,7 +375,10 @@ fn ocr_texts(selector: &Selector) -> Vec<(&str, &[String])> {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // one failure, built from everything the loop knew
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The failure reports the selector, observed screen, elapsed time and final scroll state"
+)] // one failure, built from everything the loop knew
 fn not_reached(
     selector: &Selector,
     direction: SwipeDirection,

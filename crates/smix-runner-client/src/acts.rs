@@ -76,7 +76,10 @@ impl HttpRunnerClient {
     /// longer there, and answers with [`target_gone_before_touch`]'s error.
     /// A consumer's player took its "go live" pill away by itself between
     /// the aim and the touch, and the touch went to the overlay under it.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The existing tap API names the target coordinates and carries the original aim and timing to the runner"
+    )]
     pub async fn tap_at_norm_coord_aimed_at(
         &self,
         nx: f64,
@@ -104,7 +107,10 @@ impl HttpRunnerClient {
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "This wire request preserves the tap coordinates, timing and optional aim as separate fields"
+    )]
     async fn tap_request(
         &self,
         nx: f64,

@@ -74,7 +74,10 @@ pub struct RunReport {
 // would buy lint compliance at the cost of an extra allocation per
 // graceful path; matches the workspace-level rationale for
 // `result_large_err = "allow"` in `Cargo.toml`.
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "The SDK variant preserves the structured expectation failure and its screen evidence"
+)]
 #[derive(Debug, thiserror::Error)]
 pub enum RunError {
     /// An underlying smix-sdk call failed (and was not graceful-swallowed).

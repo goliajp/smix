@@ -64,7 +64,10 @@ pub(crate) struct SmixMcpService {
     activity: Arc<smix_mcp::idle::Activity>,
     /// Tool router populated by #[tool_router] macro; read by the
     /// macro-generated `serve` plumbing, not by hand-written code.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "The MCP tool router is consumed by the macro-generated service implementation"
+    )]
     tool_router: ToolRouter<Self>,
 }
 

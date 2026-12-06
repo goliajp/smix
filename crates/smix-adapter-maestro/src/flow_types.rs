@@ -53,10 +53,11 @@ pub struct SignalMatch {
 /// scans against. Mirrors `smix_metro_log::Window` at the yaml level;
 /// the runtime translates `SinceStep` to `Window::SinceMs` using the
 /// tail's ms cursor captured at each step-end.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SignalWindow {
     /// Everything since the tail was constructed (runner boot).
+    #[default]
     SinceRun,
     /// After step N ended.
     SinceStep {
@@ -70,29 +71,16 @@ pub enum SignalWindow {
     },
 }
 
-#[allow(clippy::derivable_impls)]
-impl Default for SignalWindow {
-    fn default() -> Self {
-        SignalWindow::SinceRun
-    }
-}
-
 /// Ordering semantics for [`Step::ExpectSignals`].
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SignalOrderKind {
     /// Every signal must be matched at some point in the window;
     /// order in the yaml is documentation-only.
+    #[default]
     Any,
     /// Signals must appear in the exact listed sequence.
     Strict,
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for SignalOrderKind {
-    fn default() -> Self {
-        SignalOrderKind::Any
-    }
 }
 
 /// The bar an `assertScreenshot` is held to, and so which comparison

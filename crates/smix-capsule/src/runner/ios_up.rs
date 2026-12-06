@@ -33,7 +33,10 @@ pub fn up(
 /// signing team, which only the physical path has). Production comes
 /// through here with the real bring-up, and here a simulator smix did not
 /// boot or claim is refused ([`crate::device_fence`]).
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The public runner entry point accepts the project and selected target separately from the launch options"
+)]
 pub fn up_on(
     root: &Path,
     udid: &str,
@@ -70,7 +73,10 @@ pub fn up_on(
 /// attempt time out deterministically (so "really timed out, really
 /// retried, really attached" can be watched on a device) without a
 /// fragile clock race or a hidden switch on the production path.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "This entry point additionally injects the attempt implementation and lease directory"
+)]
 pub fn up_on_with(
     attempter: &mut dyn BringUpAttempter,
     ledger: &smix_lease::store::LeaseDir,
@@ -218,7 +224,10 @@ pub fn up_on_with(
 pub trait BringUpAttempter {
     /// Run one bring-up and report whether the runner came up or the
     /// deadline passed.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The attempt interface passes the launch inputs and the selected target through to each attempt"
+    )]
     fn attempt(
         &mut self,
         ledger: &smix_lease::store::LeaseDir,
@@ -239,7 +248,10 @@ pub trait BringUpAttempter {
 pub struct RealBringUp;
 
 impl BringUpAttempter for RealBringUp {
-    #[allow(clippy::too_many_arguments)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The real attempt implements the same injectable launch interface"
+    )]
     fn attempt(
         &mut self,
         ledger: &smix_lease::store::LeaseDir,

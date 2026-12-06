@@ -141,12 +141,18 @@ impl Reader<'_> {
                 let b = self.slice(at + 1, 1usize << low.min(4))?;
                 // 1, 2 and 4 bytes are unsigned; 8 are signed, and 16 hold
                 // an unsigned 8 in their low half
-                #[allow(clippy::cast_possible_wrap)]
+                #[allow(
+                    clippy::cast_possible_wrap,
+                    reason = "Binary plist integers encode the signed bit pattern in big-endian bytes"
+                )]
                 Value::Int(be(&b[b.len().saturating_sub(8)..]) as i64)
             }
             0x2 | 0x3 => {
                 let b = self.slice(at + 1, 1usize << low.min(3))?;
-                #[allow(clippy::cast_possible_truncation)]
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    reason = "The four-byte branch reads exactly 32 bits of IEEE 754 data"
+                )]
                 let real = if b.len() == 4 {
                     f64::from(f32::from_bits(be(b) as u32))
                 } else {

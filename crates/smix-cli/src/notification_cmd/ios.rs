@@ -28,7 +28,7 @@ pub(super) async fn delivered(
             title: d.title,
             subtitle: d.subtitle,
             body: d.body,
-            #[allow(clippy::cast_possible_truncation)]
+            #[allow(clippy::cast_possible_truncation, reason = "The notification timestamp uses floating-point seconds; chrono takes whole milliseconds")]
             at: d
                 .at
                 .and_then(|t| chrono::DateTime::from_timestamp_millis((t * 1000.0) as i64)),
