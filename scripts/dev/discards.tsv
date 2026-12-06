@@ -58,7 +58,6 @@ crates/smix-adb/src/starts_cache.rs	let m = std::fs::metadata(located(path)?).ok
 crates/smix-ai-tier/src/lib.rs	let _ = tokio::fs::remove_file(&image).await;	best-effort	removes the staged screenshot after the reply is in hand; a leftover temp png is collected by the OS temp cleanup
 crates/smix-ai-tier/src/lib.rs	serde_json::from_str(&reply[start..=end]).ok()	optional	a model reply that carries no object of the wanted shape yields None, as the doc comment states, and the caller reports it
 crates/smix-capsule/src/android_bring_back.rs	let _ = adb(serial)	best-effort	collapsing the shade; the loop reads the screen again and reports Covered at the deadline if it is still down
-crates/smix-capsule/src/android_bring_back.rs	let _ = adb(serial)	best-effort	force-stop before relaunch; the wait right below fails with Unsettled::App if the stopped window is still listed
 crates/smix-capsule/src/android_bring_back.rs	let windows = parse_windows(&get_body(port, "/windows").ok()?)?;	best-effort	when the runner cannot be asked the bring-back pass is skipped, and the action that follows talks to the same runner and reports its failure
 crates/smix-capsule/src/android_foreground.rs	let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not the /windows JSON yields None, as the doc comment states
 crates/smix-adb/src/screen_state.rs	.ok()	optional	a dumpsys that cannot run leaves that screen-state field None, which is reported as unknown rather than as a value

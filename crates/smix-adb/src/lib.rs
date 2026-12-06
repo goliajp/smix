@@ -52,7 +52,7 @@ pub use binary::{
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
-pub use launch::{LAUNCH_DRAWS_WITHIN, Launched};
+pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
 pub use live::ready_serials;
 pub use split_screen::{

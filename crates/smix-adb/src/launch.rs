@@ -26,6 +26,43 @@ pub enum Launched {
     StillWaiting,
 }
 
+/// Deliver the launcher's MAIN intent to an already resolved component.
+/// The runner reads its foreground windows to establish when the app arrives.
+pub fn start_launcher_activity(serial: &str, name: &str, activity: &str) -> Result<(), String> {
+    let component = format!("{name}/{activity}");
+    let out = crate::device_command(serial)
+        .args([
+            "shell",
+            "am",
+            "start",
+            "-a",
+            "android.intent.action.MAIN",
+            "-c",
+            "android.intent.category.LAUNCHER",
+            "-n",
+            &component,
+        ])
+        .output()
+        .map_err(|e| format!("adb shell am start {component}: {e}"))?;
+    let said = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success()
+        || said.contains("Error")
+        || stderr.lines().any(|line| line.starts_with("Error:"))
+    {
+        let detail = if stderr.trim().is_empty() {
+            &said
+        } else {
+            &stderr
+        };
+        return Err(format!(
+            "am start {component} was refused: {}",
+            detail.trim()
+        ));
+    }
+    Ok(())
+}
+
 impl AdbClient {
     /// `adb -s <serial> shell am start -n <pkg>/<activity> [args]` — launch
     /// app's activity. Returns once the intent is delivered.

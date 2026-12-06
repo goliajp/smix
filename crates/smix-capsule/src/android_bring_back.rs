@@ -208,11 +208,7 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// rather than stacking a new activity on it — the same thing a tap on
 /// the app's icon does.
 fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
-    let installed = adb(serial)
-        .args(["shell", "pm", "path", name])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains("package:"))
-        .unwrap_or(false);
+    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
     if !installed {
         return Err(Unsettled::App(format!(
             "{name} is not installed on {serial}. Install it first: smix sim install \
@@ -253,9 +249,7 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             })?,
     };
     if relaunch {
-        let _ = adb(serial)
-            .args(["shell", "am", "force-stop", name])
-            .output();
+        smix_adb::packages::force_stop(serial, name).map_err(Unsettled::App)?;
         // Until the stopped instance's window has left the runner's list,
         // that window is what "in front" would be read from. Measured: a
         // relaunch answered while the old window was still listed, and the
@@ -270,27 +264,5 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             )));
         }
     }
-    let component = format!("{name}/{activity}");
-    let out = adb(serial)
-        .args([
-            "shell",
-            "am",
-            "start",
-            "-a",
-            "android.intent.action.MAIN",
-            "-c",
-            "android.intent.category.LAUNCHER",
-            "-n",
-            &component,
-        ])
-        .output()
-        .map_err(|e| Unsettled::App(format!("adb shell am start {component}: {e}")))?;
-    let said = String::from_utf8_lossy(&out.stdout);
-    if !out.status.success() || said.contains("Error") {
-        return Err(Unsettled::App(format!(
-            "am start {component} was refused: {}",
-            said.trim()
-        )));
-    }
-    Ok(())
+    smix_adb::start_launcher_activity(serial, name, &activity).map_err(Unsettled::App)
 }
