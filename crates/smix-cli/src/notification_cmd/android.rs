@@ -4,7 +4,6 @@
 use super::{Notice, Row, middle, other, row_of, until, walk, words};
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
-use smix_sdk::android_notifications::parse;
 use smix_sdk::device_control::DeviceControl;
 use std::time::Duration;
 
@@ -12,20 +11,15 @@ const ROW: &str = "expandableNotificationRow";
 /// Looks before giving up; each does one thing towards the row.
 const LOOKS: usize = 12;
 
-async fn shell(serial: &str, argv: &[&str]) -> Result<String, crate::CliError> {
-    smix_adb::AdbClient::new()
-        .shell(serial, argv)
-        .await
-        .map_err(other)
-}
-
 /// The app's, newest first, without the headings of its groups.
 pub(super) async fn posted(serial: &str, bundle: &str) -> Result<Vec<Notice>, crate::CliError> {
-    let dump = shell(serial, &["dumpsys", "notification", "--noredact"]).await?;
-    let mut all: Vec<_> = parse(&dump)
-        .into_iter()
-        .filter(|n| n.package == bundle && !n.group_summary)
-        .collect();
+    let mut all: Vec<_> =
+        smix_sdk::android_notifications::read(&smix_adb::AdbClient::new(), serial)
+            .await
+            .map_err(other)?
+            .into_iter()
+            .filter(|n| n.package == bundle && !n.group_summary)
+            .collect();
     all.sort_by_key(|n| std::cmp::Reverse(n.at_ms));
     Ok(all
         .into_iter()
@@ -104,10 +98,10 @@ impl Screen {
 
     /// The shade or the lock screen is what is in front.
     async fn shade(&self) -> Result<bool, crate::CliError> {
-        let dump = shell(&self.serial, &["dumpsys", "window"]).await?;
-        Ok(dump
-            .lines()
-            .any(|l| l.contains("mCurrentFocus=") && l.contains("NotificationShade")))
+        smix_adb::AdbClient::new()
+            .notification_shade_focused(&self.serial)
+            .await
+            .map_err(other)
     }
 
     pub(super) async fn rows(&self) -> Result<Vec<Row>, crate::CliError> {
@@ -147,7 +141,10 @@ pub(super) async fn tap(
         let rows = screen.rows().await?;
         let Some(row) = row_of(all, i, &rows) else {
             if !screen.shade().await? {
-                shell(serial, &["cmd", "statusbar", "expand-notifications"]).await?;
+                smix_adb::AdbClient::new()
+                    .expand_notifications(serial)
+                    .await
+                    .map_err(other)?;
             } else if scrolls < 4 {
                 scrolls += 1;
                 screen
@@ -185,9 +182,11 @@ pub(super) async fn tap(
             return Ok(n.title.clone());
         }
     }
-    let locked = shell(serial, &["dumpsys", "window"])
-        .await?
-        .contains("isKeyguardShowing=true");
+    let locked = smix_adb::AdbClient::new()
+        .keyguard_showing(serial)
+        .await
+        .map_err(other)?
+        == Some(true);
     let why = if locked {
         "the screen is locked, and one that asks for a PIN has to be unlocked first"
     } else {

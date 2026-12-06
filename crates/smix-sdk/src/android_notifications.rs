@@ -38,6 +38,25 @@ fn next_extra(line: &str) -> bool {
             .is_some_and(|(k, _)| k.contains('.') && !k.contains(' '))
 }
 
+/// Read the posted notifications, distinguishing an empty list from an unreadable one.
+pub async fn read(
+    adb: &smix_adb::AdbClient,
+    serial: &str,
+) -> Result<Vec<Posted>, smix_adb::AdbError> {
+    let dump = adb.notification_dump(serial).await?;
+    if !dump.lines().any(list_header) {
+        return Err(smix_adb::AdbError::Malformed {
+            subcommand: "shell dumpsys notification --noredact".into(),
+            detail: format!("{serial}: missing Notification List section"),
+        });
+    }
+    Ok(parse(&dump))
+}
+
+fn list_header(line: &str) -> bool {
+    line.len() - line.trim_start().len() <= 2 && line.trim() == "Notification List:"
+}
+
 /// Every notification in `dumpsys notification --noredact`, in the order
 /// the shade shows them.
 #[must_use]
@@ -48,7 +67,7 @@ pub fn parse(dump: &str) -> Vec<Posted> {
     while let Some(line) = lines.next() {
         let indent = line.len() - line.trim_start().len();
         if indent <= 2 && !line.trim().is_empty() {
-            inside = line.trim() == "Notification List:";
+            inside = list_header(line);
             continue;
         }
         if !inside {

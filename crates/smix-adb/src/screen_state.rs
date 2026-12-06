@@ -80,6 +80,43 @@ pub fn parse_not_responding(dump: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+impl crate::AdbClient {
+    /// Read the posted notification list, including its title and body extras.
+    pub async fn notification_dump(&self, serial: &str) -> Result<String, crate::AdbError> {
+        self.shell(serial, &["dumpsys", "notification", "--noredact"])
+            .await
+    }
+
+    /// Open the notification shade. The caller can observe focus to verify it opened.
+    pub async fn expand_notifications(&self, serial: &str) -> Result<(), crate::AdbError> {
+        self.shell(serial, &["cmd", "statusbar", "expand-notifications"])
+            .await?;
+        Ok(())
+    }
+
+    /// Whether a focused window is the System UI notification shade.
+    pub async fn notification_shade_focused(&self, serial: &str) -> Result<bool, crate::AdbError> {
+        use std::time::Duration;
+
+        let deadline = crate::wait::Deadline::after(Duration::from_secs(3));
+        loop {
+            let look = deadline.look();
+            let dump = self.shell(serial, &["dumpsys", "window"]).await?;
+            let mut focused = dump.lines().filter_map(parse_current_focus).peekable();
+            if focused.peek().is_some() {
+                return Ok(focused.any(|title| title == "NotificationShade"));
+            }
+            if deadline.passed_by(look) {
+                return Err(crate::AdbError::Malformed {
+                    subcommand: "shell dumpsys window".into(),
+                    detail: format!("{serial}: could not read a focused window within 3 s"),
+                });
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+}
+
 /// Ask System UI to collapse the notification shade. The caller observes the
 /// foreground windows to establish whether the shade actually disappeared.
 pub fn collapse_shade(serial: &str) -> Result<(), crate::AdbError> {
