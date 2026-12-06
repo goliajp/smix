@@ -101,40 +101,20 @@ impl AndroidDeviceControl {
         serial: &str,
         bundle_id: &str,
     ) -> Result<String, DeviceControlError> {
-        let shell = |argv: &'static [&'static str]| {
-            let mut argv = argv.to_vec();
-            argv.push(bundle_id);
-            async move { self.client.shell(serial, &argv).await.unwrap_or_default() }
-        };
-        let brief = shell(&[
-            "cmd",
-            "package",
-            "resolve-activity",
-            "--brief",
-            "-c",
-            "android.intent.category.LAUNCHER",
-        ])
-        .await;
-        if let Some(activity) = parse_resolved_activity(&brief, bundle_id) {
-            return Ok(activity);
-        }
-        let named =
-            smix_adb::launcher_from_dumpsys(&shell(&["dumpsys", "package"]).await, bundle_id);
-        let user = self
+        match self
             .client
-            .shell(serial, &["dumpsys", "user"])
+            .lookup_launcher(serial, bundle_id)
             .await
-            .unwrap_or_default();
-        let ids = || (bundle_id.to_string(), serial.to_string());
-        match (smix_adb::user_is_locked(&user), named) {
-            (Some(true), _) => Err(DeviceControlError::DeviceLocked {
-                bundle_id: ids().0,
-                udid: ids().1,
+            .map_err(|err| adb_to_simctl_err(err, "launcher lookup"))?
+        {
+            smix_adb::Launcher::Activity(activity) => Ok(activity),
+            smix_adb::Launcher::UserLocked => Err(DeviceControlError::DeviceLocked {
+                bundle_id: bundle_id.into(),
+                udid: serial.into(),
             }),
-            (_, Some(activity)) => Ok(activity),
-            (_, None) => Err(DeviceControlError::NoLauncher {
-                bundle_id: ids().0,
-                udid: ids().1,
+            smix_adb::Launcher::Missing => Err(DeviceControlError::NoLauncher {
+                bundle_id: bundle_id.into(),
+                udid: serial.into(),
             }),
         }
     }

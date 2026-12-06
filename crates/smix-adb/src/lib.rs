@@ -25,6 +25,7 @@ pub mod device_state;
 pub mod forwarding;
 mod launch;
 mod launcher;
+mod launcher_lookup;
 pub mod listing;
 mod live;
 pub mod logcat;
@@ -55,6 +56,7 @@ pub use crash::{
 };
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
+pub use launcher_lookup::{Launcher, lookup_launcher};
 pub use live::ready_serials;
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
