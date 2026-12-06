@@ -7,15 +7,9 @@ impl AndroidDeviceControl {
         lat: f64,
         lon: f64,
     ) -> Result<(), DeviceControlError> {
-        // The emulator console, not the device shell. This called
-        // `shell(["emu", …])` and so ran `adb shell emu geo fix`, which asks
-        // the device for a program named `emu` — `sh: emu: inaccessible or
-        // not found`, exit 127. The verb never worked. Note the argument
-        // order: longitude first.
         self.client
-            .emu(serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
+            .set_location(serial, lat, lon)
             .await
-            .map(|_| ())
             .map_err(|e| adb_to_simctl_err(e, "emu geo fix"))
     }
 
@@ -72,11 +66,7 @@ impl AndroidDeviceControl {
                     let t = tick as f64 / ticks.max(1) as f64;
                     let lat = from.0 + (to.0 - from.0) * t;
                     let lon = from.1 + (to.1 - from.1) * t;
-                    if client
-                        .emu(&serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
-                        .await
-                        .is_err()
-                    {
+                    if client.set_location(&serial, lat, lon).await.is_err() {
                         // The device is gone, or the console closed. There is
                         // no one to tell — the caller returned long ago.
                         return;

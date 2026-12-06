@@ -115,6 +115,13 @@ impl AdbClient {
         Ok(stdout)
     }
 
+    /// Set the emulator's GPS position. The console expects longitude first.
+    pub async fn set_location(&self, serial: &str, lat: f64, lon: f64) -> Result<(), AdbError> {
+        self.emu(serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
+            .await?;
+        Ok(())
+    }
+
     /// `adb -s <serial> shell input keyevent KEYCODE_WAKEUP`.
     ///
     /// Turns the screen on. It does **not** dismiss the keyguard: on a

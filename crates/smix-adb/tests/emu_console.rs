@@ -53,7 +53,7 @@ async fn emu_goes_to_the_console_not_the_device_shell() {
     let _exec = EXEC.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let c = stub_adb(dir.path(), "echo OK");
-    c.emu("emulator-5554", &["geo", "fix", "139.6917", "35.6895"])
+    c.set_location("emulator-5554", 35.6895, 139.6917)
         .await
         .unwrap();
 
@@ -83,12 +83,9 @@ async fn a_console_refusal_is_not_success() {
     // Measured against a real emulator: the console answers `KO: <reason>`
     // and exits 0. Reading stdout is the only way a caller ever finds out.
     let dir = tempfile::tempdir().unwrap();
-    let c = stub_adb(
-        dir.path(),
-        "echo \"KO: argument 'notanumber' is not a number\"",
-    );
+    let c = stub_adb(dir.path(), "echo \"KO: argument 'NaN' is not a number\"");
     let err = c
-        .emu("emulator-5554", &["geo", "fix", "notanumber"])
+        .set_location("emulator-5554", f64::NAN, 0.0)
         .await
         .expect_err("KO must surface");
     assert!(
