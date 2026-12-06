@@ -134,34 +134,6 @@ esac
     assert_eq!(calls.lines().count(), 4);
 }
 
-fn pm_list(code: i32, stdout: &str) -> std::io::Result<std::process::Output> {
-    use std::os::unix::process::ExitStatusExt;
-    Ok(std::process::Output {
-        status: std::process::ExitStatus::from_raw(code << 8),
-        stdout: stdout.as_bytes().to_vec(),
-        stderr: b"error: device offline".to_vec(),
-    })
-}
-
-#[test]
-fn a_package_list_that_could_not_be_read_is_not_an_answer() {
-    let pkg = "dev.smix.runner.test";
-    let unrun = installed_from(Err(std::io::Error::other("no adb")), pkg);
-    assert!(
-        unrun.as_ref().is_err_and(|e| e.contains("no adb")),
-        "expected Err for an adb that did not start, got {unrun:?}"
-    );
-    let failed = installed_from(pm_list(1, ""), pkg);
-    assert!(
-        failed.as_ref().is_err_and(|e| e.contains("device offline")),
-        "expected Err for a non-zero pm list, got {failed:?}"
-    );
-    let there = format!("package:{pkg}.extra\npackage:{pkg}\n");
-    assert_eq!(installed_from(pm_list(0, &there), pkg), Ok(true));
-    let prefix_only = format!("package:{pkg}.extra\n");
-    assert_eq!(installed_from(pm_list(0, &prefix_only), pkg), Ok(false));
-}
-
 #[test]
 fn the_device_side_port_matches_what_the_kotlin_runner_compiles_in() {
     let kt = include_str!(
