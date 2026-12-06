@@ -336,9 +336,14 @@ mod store_tests {
         }
         let err = read_state(&root, "BAD").expect_err("corrupt must not read as absent");
         assert!(matches!(&err, CapsuleStateError::Record {
-            operation: "read", device, source: smix_store::StoreError::Corrupt { .. },
+            operation: "read", device, ..
         } if device == "BAD"));
-        assert!(std::error::Error::source(&err).is_some());
+        let cause = std::error::Error::source(&err)
+            .and_then(|cause| cause.downcast_ref::<smix_store::StoreError>());
+        assert!(matches!(
+            cause,
+            Some(smix_store::StoreError::Corrupt { .. })
+        ));
         assert!(err.to_string().starts_with("read capsule BAD: smix store:"));
     }
 }

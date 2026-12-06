@@ -17,8 +17,7 @@
 //! "cannot tell", never "no".
 
 /// One Device Hub window as the accessibility tree shows it.
-// Only the macOS probe builds these; elsewhere Device Hub does not exist.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubWindow {
     /// The window title: the shown device's name in the compact
@@ -32,8 +31,13 @@ pub struct HubWindow {
 }
 
 /// What was found about Device Hub and one simulator.
-// Only the macOS probe builds these; elsewhere Device Hub does not exist.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(
+        dead_code,
+        reason = "only the macOS probe constructs all Device Hub outcomes"
+    )
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HubShows {
     NotRunning,
@@ -49,8 +53,7 @@ pub enum HubShows {
 /// Whether a window title names the device `name`. Device Hub titles a
 /// window `<name> – <OS> <version>` (read 2026-09-29: `sim-smix-03 – iOS
 /// 27.0`); the separator keeps `iPhone 17` from matching `iPhone 17 Pro`.
-// Only the macOS probe builds these; elsewhere Device Hub does not exist.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 fn titles(title: &str, name: &str) -> bool {
     !name.is_empty()
         && (title == name
@@ -65,8 +68,7 @@ fn titles(title: &str, name: &str) -> bool {
 /// A compact window has no sidebar, only a title, and titles are names —
 /// which two simulators can share. A title that matches a name another
 /// simulator also has is not an answer.
-// Only the macOS probe builds these; elsewhere Device Hub does not exist.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg(any(target_os = "macos", test))]
 pub fn decide(udid: &str, name: &str, name_is_unique: bool, windows: &[HubWindow]) -> HubShows {
     if windows.is_empty() {
         return HubShows::CannotTell(
