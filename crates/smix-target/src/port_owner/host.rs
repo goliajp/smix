@@ -2,23 +2,7 @@
 
 use super::Authority;
 
-/// Serials holding the local `port`, read off `adb forward --list`.
-///
-/// Its rows are `<serial> tcp:<local> tcp:<remote>`, and the local port
-/// is the one being asked about — not the remote, which is the same
-/// `28080` on every device and is exactly what makes these easy to
-/// misread.
-pub fn parse_adb_forwards(text: &str, port: u16) -> Vec<String> {
-    let want = format!("tcp:{port}");
-    text.lines()
-        .filter_map(|l| {
-            let mut f = l.split_whitespace();
-            let serial = f.next()?;
-            let local = f.next()?;
-            (local == want).then(|| serial.to_string())
-        })
-        .collect()
-}
+pub use smix_adb::forwarding::parse_adb_forwards;
 
 /// The device a runner process is bound to, read off its command line.
 ///
@@ -61,9 +45,8 @@ fn is_apple_device_id(s: &str) -> bool {
 /// Ask adb which device holds `port`.
 pub fn ask_android(port: u16) -> Authority {
     let _span = smix_timing::span("port owner: adb forward --list");
-    match adb_forwards() {
-        Ok(text) => {
-            let held = parse_adb_forwards(&text, port);
+    match smix_adb::forwarding::owners(port) {
+        Ok(held) => {
             if !held.is_empty() {
                 return Authority::Consulted(held);
             }
@@ -85,25 +68,6 @@ pub fn ask_android(port: u16) -> Authority {
         }
         Err(why) => Authority::Unavailable { why },
     }
-}
-
-/// What `adb forward --list` prints, asked of the adb server's socket;
-/// with no server up, of the client, which starts one.
-fn adb_forwards() -> Result<String, String> {
-    if let Ok(text) = smix_adb::server::host_query("host:list-forward") {
-        return Ok(text);
-    }
-    let out = smix_adb::std_command()?
-        .args(["forward", "--list"])
-        .output()
-        .map_err(|e| format!("`adb` could not be run: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "`adb forward --list` exited {}",
-            out.status.code().unwrap_or(-1)
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// The arguments every `lsof` question about sockets starts with.

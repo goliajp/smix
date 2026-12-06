@@ -52,6 +52,48 @@ pub fn remove(serial: &str, port: u16) -> Result<(), String> {
     ))
 }
 
+/// Serials with a forward listening on this TCP port on the host.
+pub fn owners(port: u16) -> Result<Vec<String>, String> {
+    Ok(parse_adb_forwards(&all_forwards()?, port))
+}
+
+/// Serials holding the local `port`, read off `adb forward --list`.
+///
+/// Its rows are `<serial> tcp:<local> tcp:<remote>`, and the local port
+/// is the one being asked about — not the remote, which is the same
+/// `28080` on every device and is exactly what makes these easy to
+/// misread.
+pub fn parse_adb_forwards(text: &str, port: u16) -> Vec<String> {
+    let want = format!("tcp:{port}");
+    text.lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let serial = f.next()?;
+            let local = f.next()?;
+            (local == want).then(|| serial.to_string())
+        })
+        .collect()
+}
+
+/// What `adb forward --list` prints, asked of the adb server's socket;
+/// with no server up, of the client, which starts one.
+fn all_forwards() -> Result<String, String> {
+    if let Ok(text) = crate::server::host_query("host:list-forward") {
+        return Ok(text);
+    }
+    let out = crate::std_command()?
+        .args(["forward", "--list"])
+        .output()
+        .map_err(|e| format!("`adb` could not be run: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "`adb forward --list` exited {}",
+            out.status.code().unwrap_or(-1)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// The outcome of removing a reverse TCP route.
 pub enum ReverseRemoval {
     /// adb acknowledged removal of the route.
