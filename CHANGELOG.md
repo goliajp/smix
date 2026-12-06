@@ -303,6 +303,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- Android runs check all three animation scales before changing them. A partial
+  change triggers rollback. Overlapping runs serialize the device reads and
+  writes, and a failed restore keeps the saved settings available for retry.
+- The Android SDK records into a fresh device file for each capture. An
+  encoder or transfer failure preserves the previous host recording and
+  reports the error to the caller.
+- On Android, `smix sim terminate --reclaim` propagates process-query
+  errors. A silent `pidof` miss still reports that the app is not running.
 - `smix sim list` no longer creates the machine's device registry when
   there is none (`smix_store::Store::open_existing` opens a store only if
   it is there).

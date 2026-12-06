@@ -4,7 +4,7 @@ use std::path::Path;
 
 /// `s` as one word for the device's `sh`: single-quoted, with any single
 /// quote inside closed, escaped and reopened.
-fn shell_quoted(s: &str) -> String {
+pub(crate) fn shell_quoted(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 

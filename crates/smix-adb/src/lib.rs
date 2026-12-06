@@ -18,6 +18,7 @@
 use serde::{Deserialize, Serialize};
 use std::io;
 pub mod accessibility;
+mod animation_scales;
 mod binary;
 mod boot_wait;
 mod crash;
