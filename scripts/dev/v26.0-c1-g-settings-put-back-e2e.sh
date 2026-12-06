@@ -146,6 +146,12 @@ grep -q "environment changed by $OWNER: appearance (was \"no\"), textSize (was \
 "$SMIX" cleanup --owner "$OWNER" >"$WORK/cleanup.log" 2>&1 || fail "cleanup --owner: $(tail -3 "$WORK/cleanup.log")"
 [ "$(android_state)" = "$before" ] || fail "after cleanup --owner the device reads $(android_state), not $before"
 log "ok    Android: a killed run's settings are named by smix status and put back by cleanup --owner"
+"$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$ANDROID_PORT"
+ANDROID_UP=0
+if [ "$WE_BOOTED_ANDROID" = 1 ]; then
+  "$SMIX" sim shutdown "$SERIAL"
+  WE_BOOTED_ANDROID=0
+fi
 
 # 3. iOS
 UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
@@ -165,11 +171,16 @@ xcrun simctl install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app
 IOS_UP=1
 ios_state() { printf '%s|%s' "$(xcrun simctl ui "$UDID" appearance)" "$(xcrun simctl ui "$UDID" content_size)"; }
 ibefore="$(ios_state)"
+case "${ibefore%%|*}" in
+  dark) appearance=light ;;
+  light) appearance=dark ;;
+  *) cannot_judge "unknown simulator appearance: $ibefore" ;;
+esac
 cat >"$WORK/ios.yaml" <<FLOW
 appId: jp.golia.smix.fixture
 ---
 - setEnvironment:
-    appearance: $([ "${ibefore%%|*}" = dark ] && echo light || echo dark)
+    appearance: $appearance
     textSize: extraExtraLarge
     locale: ja-JP
     timeZone: America/New_York
@@ -191,10 +202,12 @@ iduring="$(ios_state)"
 app="$(pgrep -f "Devices/$UDID/.*/SmixFixture.app/SmixFixture" | head -1 || true)"
 args="$(ps -o args= -p "${app:-0}" 2>/dev/null || true)"
 tz="$(ps -Eww -o command= -p "${app:-0}" 2>/dev/null | tr ' ' '\n' | grep '^TZ=' || true)"
-wait "$RUN_PID" || true
+rc=0
+wait "$RUN_PID" || rc=$?
 RUN_PID=""
+[ "$rc" = 3 ] || fail "the iOS flow was arranged to fail (exit 3), got $rc: $(tail -3 "$WORK/ios.log")"
 log "iOS before: $ibefore  during: $iduring"
-[ "$iduring" != "$ibefore" ] && [ "${iduring#*|}" = extra-extra-large ] || fail "the simulator was not set while the flow ran: $iduring"
+[ "$iduring" = "$appearance|extra-extra-large" ] || fail "the simulator was not set while the flow ran: $iduring"
 case "$args" in
   *"-AppleLanguages (ja-JP) -AppleLocale ja_JP"*) ;;
   *) fail "the app was not launched with the language: ${args:-no process found}" ;;
