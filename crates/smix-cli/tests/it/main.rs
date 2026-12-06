@@ -8,6 +8,7 @@ mod config_json_hints;
 mod cycle_softcycle_dispatch;
 mod destructive_verbs_are_governed;
 mod device_migration;
+mod emulator_shutdown;
 mod documented_flags_exist;
 mod federation_run;
 mod fixture_surface;

@@ -185,11 +185,7 @@ impl AdbClient {
         let deadline = wait::Deadline::after(within);
         loop {
             let look = deadline.look();
-            let (listed, _) = self.run_capture(None, "devices", &[]).await?;
-            let still = parse_devices_stdout(&listed)?
-                .iter()
-                .any(|d| d.serial == serial);
-            if !still {
+            if !self.serial_is_listed(serial).await? {
                 return Ok(());
             }
             if deadline.passed_by(look) {

@@ -5,6 +5,7 @@ use std::process::Output;
 use std::time::Duration;
 
 use crate::wait::Deadline;
+use crate::{AdbClient, AdbError};
 
 /// Whether a stop request was necessary.
 #[derive(Debug, PartialEq, Eq)]
@@ -63,11 +64,44 @@ fn emulator_listed(serial: &str, out: io::Result<Output>) -> Result<bool, String
     }
     let text =
         std::str::from_utf8(&out.stdout).map_err(|e| format!("invalid adb inventory: {e}"))?;
+    inventory_contains(serial, text).map_err(|e| e.to_string())
+}
+
+fn inventory_contains(serial: &str, text: &str) -> Result<bool, AdbError> {
     if text.lines().next().map(str::trim) != Some("List of devices attached") {
-        return Err("adb inventory is missing its device list header".into());
+        return Err(AdbError::Malformed {
+            subcommand: "devices".into(),
+            detail: "adb inventory is missing its device list header".into(),
+        });
     }
-    let devices = crate::parse_devices_stdout(text).map_err(|e| e.to_string())?;
-    Ok(devices.iter().any(|device| device.serial == serial))
+    Ok(crate::parse_devices_stdout(text)?
+        .iter()
+        .any(|device| device.serial == serial))
+}
+
+impl AdbClient {
+    /// Is this exact serial listed, including offline devices?
+    pub async fn serial_is_listed(&self, serial: &str) -> Result<bool, AdbError> {
+        let (text, _) = self.run_capture(None, "devices", &[]).await?;
+        inventory_contains(serial, &text)
+    }
+
+    /// Stop the emulator. Accept a rejected stop only if a fresh inventory
+    /// confirms that the device disappeared before the request reached it.
+    pub async fn ensure_emulator_stopped(&self, serial: &str) -> Result<(), AdbError> {
+        match self.stop_emulator(serial).await {
+            Err(error @ AdbError::NonZeroExit { .. }) => {
+                if matches!(&error, AdbError::NonZeroExit { subcommand, .. } if subcommand == "emu kill")
+                    && matches!(self.serial_is_listed(serial).await, Ok(false))
+                {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            }
+            result => result,
+        }
+    }
 }
 
 #[cfg(all(test, unix))]
