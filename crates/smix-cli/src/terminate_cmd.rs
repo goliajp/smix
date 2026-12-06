@@ -44,18 +44,13 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     Ok(())
 }
 
-async fn running(adb: &smix_adb::AdbClient, serial: &str, app: &str) -> Result<bool, String> {
-    // `pidof` exits 1 for none, which is an answer rather than a failure
-    let said = adb
-        .shell(serial, &["pidof", app, "||", "true"])
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(!said.trim().is_empty())
-}
-
 async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
     let adb = smix_adb::AdbClient::new();
-    if !running(&adb, serial, app).await? {
+    if !adb
+        .process_running(serial, app)
+        .await
+        .map_err(|e| e.to_string())?
+    {
         return Ok("not running");
     }
     let front = smix_sdk::android_device::AndroidDeviceControl::new()
@@ -74,11 +69,15 @@ async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
     loop {
         // a look that began before the deadline still counts
         let looked = Instant::now();
-        adb.shell(serial, &["am", "kill", app])
+        adb.kill_background(serial, app)
             .await
             .map_err(|e| e.to_string())?;
         tokio::time::sleep(Duration::from_millis(300)).await;
-        if !running(&adb, serial, app).await? {
+        if !adb
+            .process_running(serial, app)
+            .await
+            .map_err(|e| e.to_string())?
+        {
             return Ok("reclaimed");
         }
         if looked >= deadline {

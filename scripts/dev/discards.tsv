@@ -61,6 +61,7 @@ crates/smix-capsule/src/android_bring_back.rs	let windows = parse_windows(&get_b
 crates/smix-capsule/src/android_foreground.rs	let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;	optional	a body that is not the /windows JSON yields None, as the doc comment states
 crates/smix-adb/src/screen_state.rs	.ok()	optional	a dumpsys that cannot run leaves that screen-state field None, which is reported as unknown rather than as a value
 crates/smix-adb/src/screen_state.rs	.ok()	optional	a pidof that cannot run leaves system_ui_running None, which is reported as unknown rather than as a value
+crates/smix-adb/src/screen_state.rs	let text = std::str::from_utf8(&out.stdout).ok()?;	optional	invalid pidof output leaves process state unknown and makes reclaim report a malformed response
 crates/smix-capsule/src/holder_gate.rs	ledger: broken.and_then(|id| smix_lease::store::lease_path(leases, &id).ok()),	optional	only names the ledger file inside a HolderUnreadable error that is already being returned; an id that cannot form a path leaves the name out
 crates/smix-capsule/src/launch_crash.rs	.filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))	optional	a crash report whose mtime cannot be read is skipped; the explanation is an optional addition to a launch failure already reported
 crates/smix-capsule/src/launch_crash.rs	.ok()?	optional	the crash reports directory may not exist; the launch failure is reported without the extra sentence

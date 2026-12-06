@@ -144,7 +144,7 @@ pub fn read(serial: &str) -> ScreenState {
             .args(["shell", "pidof", SYSTEM_UI])
             .output()
             .ok()
-            .and_then(pidof_result),
+            .and_then(|out| pidof_result(&out)),
         not_responding: dump(&["shell", "dumpsys", "window", "windows"])
             .and_then(|d| parse_not_responding(&d)),
     }
@@ -152,9 +152,14 @@ pub fn read(serial: &str) -> ScreenState {
 
 // pidof exits 1 silently when the process is absent. adb can also exit 1
 // when the device is offline, in which case it has observed no process state.
-fn pidof_result(out: std::process::Output) -> Option<bool> {
+pub(crate) fn pidof_result(out: &std::process::Output) -> Option<bool> {
     match out.status.code() {
-        Some(0) => Some(!out.stdout.trim_ascii().is_empty()),
+        Some(0) => {
+            let text = std::str::from_utf8(&out.stdout).ok()?;
+            let mut pids = text.split_whitespace().peekable();
+            (pids.peek().is_some() && pids.all(|pid| pid.parse::<u32>().is_ok_and(|n| n > 0)))
+                .then_some(true)
+        }
         Some(1) if out.stderr.trim_ascii().is_empty() && out.stdout.trim_ascii().is_empty() => {
             Some(false)
         }
@@ -171,13 +176,16 @@ mod tests {
     #[test]
     fn an_offline_device_does_not_report_a_missing_system_ui_process() {
         for (code, stdout, stderr, expected) in [
-            (0, "412\n", "", Some(true)),
+            (0, "412 413\n", "", Some(true)),
+            (0, "", "", None),
+            (0, "unknown", "", None),
+            (1, "412", "", None),
             (1, "", "", Some(false)),
             (1, "", "adb: device offline", None),
             (127, "", "pidof: not found", None),
         ] {
             assert_eq!(
-                pidof_result(Output {
+                pidof_result(&Output {
                     status: ExitStatus::from_raw(code << 8),
                     stdout: stdout.as_bytes().to_vec(),
                     stderr: stderr.as_bytes().to_vec(),

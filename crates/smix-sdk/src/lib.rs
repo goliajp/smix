@@ -71,7 +71,6 @@ pub mod android_notifications;
 mod android_permission;
 pub mod android_push;
 mod android_refusal;
-mod android_words;
 mod great_circle;
 mod ios_permission;
 pub use android_device::{

@@ -10,6 +10,7 @@ mod destructive_verbs_are_governed;
 mod device_migration;
 mod documented_flags_exist;
 mod emulator_lock;
+mod emulator_reclaim;
 mod emulator_shutdown;
 mod federation_run;
 mod fixture_surface;

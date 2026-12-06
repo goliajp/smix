@@ -42,9 +42,3 @@ esac
         assert_eq!(expanded, class);
     }
 }
-
-#[test]
-fn a_link_is_one_word_for_the_device_shell() {
-    assert_eq!(shell_quoted("x://h?a=1&b=2"), "'x://h?a=1&b=2'");
-    assert_eq!(shell_quoted("it's"), "'it'\\''s'");
-}

@@ -1,6 +1,66 @@
-//! Blocking package operations used by Android runner lifecycle commands.
+//! Android package, process and intent operations.
 
 use std::path::Path;
+
+/// `s` as one word for the device's `sh`: single-quoted, with any single
+/// quote inside closed, escaped and reopened.
+fn shell_quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+impl crate::AdbClient {
+    /// Whether pidof found a live process with this exact name.
+    pub async fn process_running(&self, serial: &str, app: &str) -> Result<bool, crate::AdbError> {
+        let out = self
+            .run_output(Some(serial), "shell", &["pidof", &shell_quoted(app)])
+            .await?;
+        if let Some(running) = crate::screen_state::pidof_result(&out) {
+            return Ok(running);
+        }
+        let subcommand = format!("shell pidof {app}");
+        if out.status.success() {
+            return Err(crate::AdbError::Malformed {
+                subcommand,
+                detail: format!("{serial}: pidof did not return process IDs"),
+            });
+        }
+        let detail = if out.stderr.trim_ascii().is_empty() {
+            &out.stdout
+        } else {
+            &out.stderr
+        };
+        Err(crate::AdbError::NonZeroExit {
+            subcommand,
+            serial: Some(serial.into()),
+            code: out.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(detail).into_owned(),
+        })
+    }
+
+    /// Ask the activity manager to reclaim a background package.
+    pub async fn kill_background(&self, serial: &str, app: &str) -> Result<(), crate::AdbError> {
+        self.shell(serial, &["am", "kill", &shell_quoted(app)])
+            .await?;
+        Ok(())
+    }
+
+    /// Open a VIEW intent with the complete URL as one device-shell argument.
+    pub async fn open_url(&self, serial: &str, url: &str) -> Result<(), crate::AdbError> {
+        self.shell(
+            serial,
+            &[
+                "am",
+                "start",
+                "-a",
+                "android.intent.action.VIEW",
+                "-d",
+                &shell_quoted(url),
+            ],
+        )
+        .await?;
+        Ok(())
+    }
+}
 
 /// Install a test APK, replacing any existing version on the named device.
 pub fn install_test_apk(serial: &str, apk: &Path) -> Result<(), String> {
@@ -104,6 +164,12 @@ pub fn uninstall(serial: &str, package: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_link_is_one_word_for_the_device_shell() {
+        assert_eq!(shell_quoted("x://h?a=1&b=2"), "'x://h?a=1&b=2'");
+        assert_eq!(shell_quoted("it's"), "'it'\\''s'");
+    }
+
     fn pm_list(code: i32, stdout: &str) -> std::io::Result<std::process::Output> {
         use std::os::unix::process::ExitStatusExt;
         Ok(std::process::Output {
