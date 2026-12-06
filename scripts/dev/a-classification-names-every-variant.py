@@ -26,6 +26,7 @@ import argparse
 import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _rust_production import balanced, strip_comments, without_test_items  # noqa: E402
@@ -35,12 +36,8 @@ ENUM_DEF = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?enum\s+(\w+)", re.M)
 
 
 def sources(root: str) -> list[str]:
-    out = []
-    for d, _, files in os.walk(os.path.join(root, "crates")):
-        if f"{os.sep}src" not in d and not d.endswith("src"):
-            continue
-        out += [os.path.join(d, f) for f in files if f.endswith(".rs")]
-    return sorted(out)
+    return sorted(str(path) for path in (Path(root) / "crates").glob("*/src/**/*.rs")
+                  if path.is_file())
 
 
 def top_level_split(pat: str, sep: str) -> list[str]:
