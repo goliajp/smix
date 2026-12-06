@@ -31,6 +31,7 @@ pub mod logcat;
 pub mod packages;
 mod parse;
 mod runtime_permission;
+pub mod screen_state;
 pub mod server;
 pub mod settings;
 mod split_screen;
