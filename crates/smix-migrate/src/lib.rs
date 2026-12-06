@@ -223,11 +223,6 @@ impl Migrator {
     ///   `max` → `maxRetries`) run against the arg mapping only when
     ///   the arg is inline on the same step line — for multi-line
     ///   mappings we scan following-indented lines
-    ///
-    /// The prior serde_norway::Value roundtrip is retained as a
-    /// fallback for edge cases: when the line-based rewriter can't
-    /// confidently identify a step (deeply nested / complex flow-
-    /// style), fall back to the AST path for that yaml doc.
     pub fn migrate(&self, yaml: &str) -> Result<(String, MigrateReport), MigrateError> {
         // Light upfront parse gate: use serde_norway as a syntactic
         // sanity check. If yaml is malformed, surface Parse error early
@@ -243,161 +238,12 @@ impl Migrator {
         scan_selector_keys(yaml, &mut report);
         Ok((out, report))
     }
-
-    #[allow(dead_code)]
-    fn transform_value(
-        &self,
-        value: &mut Value,
-        report: &mut MigrateReport,
-        step_counter: &mut usize,
-    ) {
-        // Legacy AST-based walker — retained as reference / potential
-        // future fallback for edge cases the line-based rewriter can't
-        // handle (deeply nested / flow-style yaml). Currently unused.
-        walk(value, |step| {
-            *step_counter += 1;
-            report.step_count += 1;
-            let idx = *step_counter;
-            if let Value::Mapping(map) = step {
-                self.apply_step_transform(map, report, idx);
-            }
-        });
-    }
-
-    #[allow(dead_code)]
-    fn apply_step_transform(
-        &self,
-        map: &mut serde_norway::Mapping,
-        report: &mut MigrateReport,
-        idx: usize,
-    ) {
-        // A step is a single-key mapping in the canonical form. We look
-        // at each rule's `from` verb; when present, apply.
-        let mut applicable: Vec<&Rule> = Vec::new();
-        for rule in &self.rules {
-            let key = Value::String(rule.from.to_string());
-            if map.contains_key(&key) {
-                applicable.push(rule);
-            }
-        }
-        for rule in applicable {
-            let from_key = Value::String(rule.from.to_string());
-            let to_key = Value::String(rule.to.to_string());
-            // Remove-then-insert preserves original value; apply
-            // rule-specific argument transform if any.
-            if let Some(mut arg_val) = map.remove(&from_key) {
-                (rule.transform)(&mut arg_val);
-                map.insert(to_key, arg_val);
-                report.renamed.push(Rename {
-                    from: rule.from,
-                    to: rule.to,
-                    step_index: idx,
-                });
-                if rule.from == "runFlow" || rule.to == "runFlow" {
-                    report.subflow_refs += 1;
-                }
-            }
-        }
-        // Unknown-verb tracking: any single-key top-level map whose key
-        // is NOT in a rules `from` set + NOT in the smix-native known
-        // list is reported.
-        if map.len() == 1
-            && let Some((Value::String(key), _)) = map.iter().next()
-            && !smix_verbs::is_known_verb(key)
-            && !is_ignored_key(key)
-            && !report.unknown_verbs.iter().any(|v| v == key)
-        {
-            report.unknown_verbs.push(key.clone());
-        }
-    }
 }
 
-/// Walk a Value tree, invoking `visit` on every Mapping node that
-/// looks like a "step" (single-key mapping with a string key).
-#[allow(dead_code)]
-fn walk<F: FnMut(&mut Value)>(value: &mut Value, mut visit: F) {
-    walk_inner(value, &mut visit);
-}
-
-#[allow(dead_code)]
-fn walk_inner<F: FnMut(&mut Value)>(value: &mut Value, visit: &mut F) {
-    match value {
-        Value::Sequence(seq) => {
-            for item in seq {
-                // A step can be:
-                //   (a) `Value::Mapping` with a single verb-key (canonical)
-                //   (b) `Value::String("verb")` bare-string form (maestro
-                //       accepts `- back`, `- scroll`, `- hideKeyboard`,
-                //       `- waitForAnimationToEnd` etc.)
-                //
-                // Both need canonicalization. For (b), we visit a
-                // temporary single-key mapping shim so all rules apply
-                // uniformly. If the visitor renames the verb, we keep
-                // bare-string shape (bare-in, bare-out — more idiomatic).
-                if let Value::String(s) = item {
-                    let name = s.clone();
-                    // Temporarily promote to `{name: null}` so
-                    // `apply_step_transform` matches rules by key.
-                    let mut shim = Value::Mapping(
-                        [(Value::String(name.clone()), Value::Null)]
-                            .into_iter()
-                            .collect(),
-                    );
-                    visit(&mut shim);
-                    // Detect whether the visit renamed the key. If so,
-                    // reproject back to bare-string.
-                    if let Value::Mapping(m) = &shim
-                        && m.len() == 1
-                    {
-                        if let Some((Value::String(new_key), Value::Null)) = m.iter().next() {
-                            if new_key != &name {
-                                *item = Value::String(new_key.clone());
-                            }
-                        } else if let Some((Value::String(_new_key), _)) = m.iter().next() {
-                            // Value became non-null (unlikely for
-                            // string-shape input); reproject as mapping.
-                            *item = Value::Mapping(m.clone());
-                        }
-                    }
-                    continue;
-                }
-                if let Value::Mapping(m) = item
-                    && m.len() == 1
-                {
-                    visit(item);
-                    // After the step visitor ran, walk the inner
-                    // value in case it's a `runFlow` etc. that
-                    // contains `commands: [...]`.
-                    if let Value::Mapping(m) = item {
-                        for (_, v) in m.iter_mut() {
-                            walk_inner(v, visit);
-                        }
-                    }
-                    continue;
-                }
-                walk_inner(item, visit);
-            }
-        }
-        Value::Mapping(m) => {
-            for (_, v) in m.iter_mut() {
-                walk_inner(v, visit);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Top-20 verb rename + argument transform rules.
-///
-/// Each rule = (maestro verb name, smix verb name, arg transform fn).
-/// Argument transform runs on the value BEFORE re-insertion under the
-/// new key. Identity transform = arg carried verbatim.
 #[derive(Clone, Debug)]
 struct Rule {
     from: &'static str,
     to: &'static str,
-    #[allow(dead_code)]
-    transform: fn(&mut Value),
     /// What to write after the new verb when the old one carried its
     /// meaning in its name.
     ///
@@ -406,10 +252,6 @@ struct Rule {
     /// a key to press. The argument is not in the source line to carry
     /// over; it was the verb.
     supplies_arg: Option<&'static str>,
-}
-
-fn is_ignored_key(v: &str) -> bool {
-    matches!(v, "when" | "file" | "commands" | "label" | "config")
 }
 
 #[cfg(test)]
