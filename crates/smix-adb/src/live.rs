@@ -2,6 +2,18 @@
 
 use crate::{AdbClient, adb_path, parse_devices_stdout};
 
+/// Ready serials in server order, or `None` when the listing is unavailable
+/// or malformed. This query does not contact any of the devices it lists.
+pub fn ready_serials() -> Option<Vec<String>> {
+    let mut adb = crate::std_command().ok()?;
+    let out = adb.arg("devices").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let ready = kept(&String::from_utf8_lossy(&out.stdout), READY)?;
+    Some(ready.into_iter().map(|device| device.serial).collect())
+}
+
 impl AdbClient {
     /// Every running emulator paired with the AVD it is running.
     ///

@@ -319,9 +319,8 @@ crates/smix-simctl/src/poster_store.rs	.ok()	optional	a poster directory without
 crates/smix-simctl/src/settings.rs	.and_then(|n| unquote(n).parse().ok())	optional	AppleFirstWeekday may be unset; a value that is not a number leaves the first weekday unknown
 crates/smix-simctl/src/surface_capture.rs	Some((w.parse().ok()?, h.parse().ok()?))	optional	a geometry line that is not WxH yields None, and the caller reports the bad header
 crates/smix-simctl/src/surface_capture.rs	let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;	reaped	best-effort reap after closing stdin, as documented; kill_on_drop is the backstop
-crates/smix-target/src/host.rs	let listed = smix_adb::parse_devices_stdout(&String::from_utf8_lossy(&out.stdout)).ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
-crates/smix-target/src/host.rs	let mut adb = smix_adb::std_command().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
-crates/smix-target/src/host.rs	let out = adb.arg("devices").output().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-adb/src/live.rs	let mut adb = crate::std_command().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-adb/src/live.rs	let out = adb.arg("devices").output().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
 crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
 crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
