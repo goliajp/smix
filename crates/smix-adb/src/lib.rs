@@ -25,6 +25,7 @@ pub mod device_state;
 mod launch;
 mod launcher;
 mod live;
+pub mod listing;
 pub mod logcat;
 mod parse;
 mod runtime_permission;

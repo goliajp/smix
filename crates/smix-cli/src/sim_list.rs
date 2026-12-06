@@ -72,7 +72,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             // only a device smix may ask, and only while adb can reach it
             if may_ask_release(&a.serial, a.registered)
                 && a.state == "device"
-                && let Some(form) = form_factor::of_android(&a.serial)
+                && let Some(form) = smix_adb::listing::form_factor(&a.serial)
             {
                 row["formFactor"] = form.into();
             }
