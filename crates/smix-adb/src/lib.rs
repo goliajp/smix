@@ -34,6 +34,7 @@ mod runtime_permission;
 pub mod screen_state;
 pub mod server;
 pub mod settings;
+pub mod shutdown;
 mod split_screen;
 mod starts_cache;
 mod unlock;
