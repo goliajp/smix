@@ -280,12 +280,9 @@ fn forward_argv(host_port: u16) -> Vec<String> {
 
 /// Is this serial actually attached and ready?
 fn device_present(serial: &str) -> bool {
-    let Ok(Ok(out)) = smix_adb::std_command().map(|mut adb| adb.args(["devices"]).output()) else {
-        return false;
-    };
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .any(|l| l.starts_with(serial) && l.split_whitespace().nth(1) == Some("device"))
+    smix_adb::listing::devices()
+        .iter()
+        .any(|(listed, state, _)| listed == serial && state == "device")
 }
 
 #[cfg(test)]

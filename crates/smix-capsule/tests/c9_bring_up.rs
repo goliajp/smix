@@ -177,3 +177,61 @@ async fn check(case: &str) {
         assert_eq!(fs::read(path).ok(), before);
     }
 }
+
+#[test]
+fn android_admission_requires_the_exact_ready_serial() {
+    const SERIAL: &str = "emulator-5554";
+    if env::var_os("C9_ANDROID_ADMISSION").is_some() {
+        for (rows, ready) in [
+            ("emulator-55540 device", false),
+            ("emulator-5554 offline\nemulator-55540 device", false),
+            ("emulator-5554 unauthorized", false),
+            ("emulator-5554 device", true),
+        ] {
+            fs::write("devices", rows).unwrap();
+            let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1).unwrap_err();
+            // A ready, unclaimed emulator reaches the ownership check.
+            let expected = if ready {
+                "nobody has claimed it"
+            } else {
+                "adb has no ready device"
+            };
+            assert!(error.contains(expected), "{rows}: {error}");
+        }
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let sdk = dir.path().join("platform-tools");
+    fs::create_dir(&sdk).unwrap();
+    executable(
+        &sdk,
+        "adb",
+        r#"case "$*" in
+  version) echo 'Android Debug Bridge version 1.0.41' ;;
+  devices|'devices -l') cat devices ;;
+  *) exit 64 ;;
+esac"#,
+    );
+    let run = Command::new(env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "android_admission_requires_the_exact_ready_serial",
+            "--nocapture",
+        ])
+        .current_dir(dir.path())
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", dir.path())
+        .env("TMPDIR", dir.path())
+        .env("ANDROID_HOME", dir.path())
+        .env("SMIX_MACHINE_DIR", dir.path())
+        .env("C9_ANDROID_ADMISSION", "1")
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
