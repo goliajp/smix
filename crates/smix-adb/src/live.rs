@@ -51,6 +51,24 @@ impl AdbClient {
         self.listed(HERE)
     }
 
+    /// Whether a particular AVD is present, including offline emulators.
+    /// An unidentified emulator may be the requested AVD.
+    pub fn avd_is_running(&self, name: &str) -> Result<bool, String> {
+        let live = self
+            .live_devices()
+            .ok_or("adb could not be asked which emulators are running")?;
+        if live.iter().any(|(_, avd)| avd.as_deref() == Some(name)) {
+            return Ok(true);
+        }
+        if let Some((serial, _)) = live
+            .iter()
+            .find(|(serial, avd)| serial.starts_with("emulator-") && avd.is_none())
+        {
+            return Err(format!("adb lists {serial} but its AVD name is unknown"));
+        }
+        Ok(false)
+    }
+
     fn listed(&self, keep: fn(&str) -> bool) -> Option<Vec<(String, Option<String>)>> {
         let bin = self
             .binary
@@ -116,8 +134,23 @@ fn avd_name_of(bin: &std::path::Path, serial: &str, port: &str) -> Option<String
         .args(["-s", serial, "emu", "avd", "name"])
         .output()
         .ok()
-        .map(|out| crate::parse_avd_name(&String::from_utf8_lossy(&out.stdout)))
-        .filter(|name| !name.is_empty())
+        .filter(|out| out.status.success())
+        .and_then(|out| {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+            let name = lines.next()?;
+            if name == "OK"
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            {
+                return None;
+            }
+            match (lines.next(), lines.next()) {
+                (None | Some("OK"), None) => Some(name.to_owned()),
+                _ => None,
+            }
+        })
 }
 
 #[cfg(test)]

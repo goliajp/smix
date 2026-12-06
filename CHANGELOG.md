@@ -303,6 +303,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- Android `sim delete` refuses deletion when a listed emulator has an unknown
+  AVD name. It keeps the ownership record if avdmanager leaves the AVD index
+  or device directory behind.
+
 - Android `smix sim push` and Maestro `sendPush` verify that the target package
   registers a receiver for the requested action and that Android completes the
   broadcast. Receiver lookup errors now reach the caller.
