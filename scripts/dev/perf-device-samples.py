@@ -10,12 +10,12 @@ import sys
 import tempfile
 
 
-def measured(work, name, device, image, reps, ceiling):
-    loads = [float(x) for x in (work / f"{name}.load1").read_text().split()]
-    if len(loads) != 2 or any(not math.isfinite(x) or not 0 <= x <= ceiling for x in loads):
+def check_round(name, rows, reps, loads, ceiling):
+    if len(loads) != 2 or any(type(x) not in (int, float) or not math.isfinite(x) or not 0 <= x <= ceiling for x in loads):
         raise ValueError(f"{name}: load outside the measurement budget: {loads}")
-    rows = [json.loads(line) for line in (work / f"{name}.jsonl").read_text().splitlines()]
     expected = {(f"{name}.{action}", i) for action in ("tap", "tree", "flow5") for i in range(1, reps + 1)}
+    if any(type(row["iteration"]) is not int for row in rows):
+        raise ValueError(f"{name}: invalid iteration number")
     actual = {(row["label"], row["iteration"]) for row in rows}
     if reps < 1 or len(rows) != len(actual) or actual != expected:
         raise ValueError(f"{name}: missing, unexpected or duplicate sample iteration")
@@ -24,6 +24,12 @@ def measured(work, name, device, image, reps, ceiling):
             raise ValueError(f"{row['label']}: missing or invalid timing")
         if not row["spans"] or not all(type(v) is int and v >= 0 for v in row["spans"].values()):
             raise ValueError(f"{row['label']}: missing or invalid span measurements")
+
+
+def measured(work, name, device, image, reps, ceiling):
+    loads = [float(x) for x in (work / f"{name}.load1").read_text().split()]
+    rows = [json.loads(line) for line in (work / f"{name}.jsonl").read_text().splitlines()]
+    check_round(name, rows, reps, loads, ceiling)
     return dict(device=device, image=image, load1_before=loads[0], load1_after=loads[1], samples=rows)
 
 
