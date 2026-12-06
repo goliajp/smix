@@ -7,9 +7,7 @@
 //! So the screen is read before the runner is blamed.
 
 use smix_adb::Wakefulness;
-pub use smix_adb::screen_state::{
-    ScreenState, parse_current_focus, parse_keyguard_showing, parse_not_responding, read,
-};
+pub(crate) use smix_adb::screen_state::{ScreenState, read};
 
 /// The refusal `runner up` gives when a runner already answering finds a
 /// screen that will not settle: only system UI on it. With the lock screen
@@ -120,6 +118,9 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_adb::screen_state::{
+        parse_current_focus, parse_keyguard_showing, parse_not_responding,
+    };
 
     #[test]
     fn a_runner_behind_the_lock_screen_is_told_how_to_open_it() {
