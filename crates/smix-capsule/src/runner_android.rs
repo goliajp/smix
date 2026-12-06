@@ -44,11 +44,7 @@ const TEST_PACKAGE: &str = "dev.smix.runner.test";
 const TEST_RUNNER: &str = "androidx.test.runner.AndroidJUnitRunner";
 const SERVER_ENTRY: &str = "dev.smix.runner.RunnerTest#runServerForever";
 
-pub(crate) fn adb(serial: &str) -> Command {
-    let mut c = Command::new(&smix_adb::adb_path().0);
-    c.args(["-s", serial]);
-    c
-}
+pub(crate) use smix_adb::device_command as adb;
 
 /// Application-window type, as `AccessibilityWindowInfo.TYPE_APPLICATION`
 /// reports it. The launcher owns one on the home screen, so there is
@@ -146,14 +142,7 @@ fn content_length(head: &[u8]) -> Option<usize> {
 /// line is the one that names the same activity as the window manager's
 /// `mFocusedApp`; `topResumedActivity=` is printed once per task.
 pub(crate) fn resumed_package(serial: &str) -> Option<String> {
-    let out = adb(serial)
-        .args(["shell", "dumpsys", "activity", "activities"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    smix_adb::parse_resumed_activity(&String::from_utf8_lossy(&out.stdout)).map(|(pkg, _)| pkg)
+    smix_adb::listing::resumed_activity(serial).map(|(package, _)| package)
 }
 
 /// Is the runner's view of the device the device's current one?

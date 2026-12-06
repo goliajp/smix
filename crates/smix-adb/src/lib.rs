@@ -28,6 +28,7 @@ mod launcher;
 pub mod listing;
 mod live;
 pub mod logcat;
+pub mod packages;
 mod parse;
 mod runtime_permission;
 pub mod server;
@@ -44,8 +45,8 @@ mod client {
 }
 
 pub use binary::{
-    AdbSource, adb_path, adb_usable, did_not_start, resolve_adb, sdk_candidates, sdk_root,
-    std_command,
+    AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
+    sdk_root, std_command,
 };
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,

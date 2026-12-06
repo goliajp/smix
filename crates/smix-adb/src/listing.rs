@@ -38,6 +38,18 @@ fn parse_adb_devices(list: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
+/// The resumed package and activity when dumpsys can identify them.
+pub fn resumed_activity(serial: &str) -> Option<(String, String)> {
+    let out = crate::device_command(serial)
+        .args(["shell", "dumpsys", "activity", "activities"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    crate::parse_resumed_activity(&String::from_utf8_lossy(&out.stdout))
+}
+
 /// OS release reported by a device the caller is allowed to query.
 pub fn os_release(serial: &str) -> Option<String> {
     let out = std::process::Command::new(&crate::adb_path().0)

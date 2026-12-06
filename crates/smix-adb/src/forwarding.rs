@@ -8,8 +8,8 @@ pub(crate) fn endpoints(host: u16, device: u16) -> [String; 2] {
 }
 
 fn command(serial: &str) -> Command {
-    let mut cmd = Command::new(&crate::adb_path().0);
-    cmd.args(["-s", serial, "forward"]);
+    let mut cmd = crate::device_command(serial);
+    cmd.arg("forward");
     cmd
 }
 

@@ -295,17 +295,7 @@ fn judge_running_runner(
 
 pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
     println!("[runner] android device: {serial}");
-    let install = adb(serial)
-        .args(["install", "-r", "-t"])
-        .arg(apk)
-        .output()
-        .map_err(|e| format!("adb install: {e}"))?;
-    if !install.status.success() {
-        return Err(format!(
-            "adb install failed: {}",
-            String::from_utf8_lossy(&install.stderr).trim()
-        ));
-    }
+    smix_adb::packages::install_test_apk(serial, apk)?;
 
     // Host:device port forward. Re-running is harmless; adb replaces.
     //

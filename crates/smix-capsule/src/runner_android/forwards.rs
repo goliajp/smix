@@ -11,7 +11,7 @@ use std::process::Output;
 
 use smix_lease::store::{LeaseDir, LeaseError};
 
-use super::{DEFAULT_ANDROID_PORT, TEST_PACKAGE, adb};
+use super::{DEFAULT_ANDROID_PORT, TEST_PACKAGE};
 use crate::holder_gate::DownError;
 
 /// The forwards onto the runner's device port, after an attempt to
@@ -94,20 +94,7 @@ pub(crate) fn remove_our_forwards(serial: &str) -> ForwardReceipt {
 
 /// `am force-stop` on the instrumentation package, read back.
 pub(crate) fn force_stop(serial: &str) -> Result<(), String> {
-    let out = adb(serial)
-        .args(["shell", "am", "force-stop", TEST_PACKAGE])
-        .output()
-        .map_err(|e| {
-            format!("could not run `adb -s {serial} shell am force-stop {TEST_PACKAGE}`: {e}")
-        })?;
-    if out.status.success() {
-        return Ok(());
-    }
-    Err(format!(
-        "`adb -s {serial} shell am force-stop {TEST_PACKAGE}` exited {}: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    smix_adb::packages::force_stop(serial, TEST_PACKAGE)
 }
 
 /// What `down` says: the closed ports when everything stopped, every
