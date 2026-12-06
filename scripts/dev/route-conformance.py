@@ -103,6 +103,7 @@ EXCLUDED_PREFIXES = [
     # an Android device's own filesystem: the directory app_process is
     # given, where the system's binaries live
     ("/system/", "filesystem"),
+    ("/data/local/tmp/", "Android device temporary files"),
     ("/dev/", "filesystem"),
     ("/tmp/", "filesystem"),
     # Apple's own usbmux daemon listens here. A socket path, not a route
