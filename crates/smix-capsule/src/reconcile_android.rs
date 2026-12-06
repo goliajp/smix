@@ -16,57 +16,16 @@ use smix_lease::ProcIdentity;
 /// this close wanted. Nothing else is read that way: an adb that is
 /// missing, or a route that refuses to go, is reported.
 pub(crate) fn remove_reverse_port(serial: &str, device_port: u16) -> Outcome {
-    let mut adb = match smix_adb::std_command() {
-        Ok(c) => c,
-        Err(why) => return Outcome::Failed(why),
-    };
-    let out = adb
-        .args([
-            "-s",
-            serial,
-            "reverse",
-            "--remove",
-            &format!("tcp:{device_port}"),
-        ])
-        .output();
-    match out {
-        Ok(o) if o.status.success() => {
+    use smix_adb::forwarding::{ReverseRemoval, remove_reverse};
+    match remove_reverse(serial, device_port) {
+        Ok(ReverseRemoval::Removed) => {
             Outcome::Closed(format!("route {serial} tcp:{device_port} removed"))
         }
-        Ok(o) => {
-            let stderr = String::from_utf8_lossy(&o.stderr);
-            if device_is_gone(&stderr) {
-                Outcome::AlreadyGone(format!(
-                    "route {serial} tcp:{device_port} went with the device"
-                ))
-            } else {
-                Outcome::Failed(format!(
-                    "adb -s {serial} reverse --remove tcp:{device_port} failed: {}",
-                    stderr.trim()
-                ))
-            }
-        }
-        Err(e) => Outcome::Failed(format!(
-            "could not run adb -s {serial} reverse --remove tcp:{device_port}: {e}"
+        Ok(ReverseRemoval::DeviceGone) => Outcome::AlreadyGone(format!(
+            "route {serial} tcp:{device_port} went with the device"
         )),
+        Err(why) => Outcome::Failed(why),
     }
-}
-
-/// Does adb's complaint mean the device itself is no longer there?
-///
-/// Read from stderr because adb exits 1 for both "no such device" and
-/// "that route is not open", and only the first is a close that already
-/// happened.
-fn device_is_gone(stderr: &str) -> bool {
-    let s = stderr.to_ascii_lowercase();
-    // Measured 2026-09-23: `adb -s emulator-9999 reverse --remove
-    // tcp:8080` answers `adb: error: device 'emulator-9999' not found`.
-    // The serial sits between the two words, so a match on "device not
-    // found" never fires — the first draft here had exactly that, and
-    // the test caught it.
-    (s.contains("device ") && s.contains(" not found"))
-        || s.contains("device offline")
-        || s.contains("no devices")
 }
 
 /// An emulator is stopped the one way that lets it quit cleanly, `emu
@@ -233,21 +192,5 @@ mod tests {
             Ok(false)
         );
         assert_eq!(emulator_listed("emulator-5556", devices(0, list)), Ok(true));
-    }
-
-    /// Verbatim from adb, 2026-09-23, `-s emulator-5554` with nothing
-    /// attached and with a route that was never opened.
-    #[test]
-    fn only_a_missing_device_reads_as_a_close_that_already_happened() {
-        assert!(device_is_gone("adb: device 'emulator-5554' not found\n"));
-        assert!(device_is_gone("error: device offline\n"));
-        // A route that is not open is a failure to close, not a device
-        // that went away: something opened it and this could not shut
-        // it. Reading it as gone would report a clean teardown while
-        // the device still holds the route.
-        assert!(!device_is_gone("error: listener 'tcp:8080' not found\n"));
-        // The empty case is the one that matters: a close that produced
-        // no complaint at all must not be read as "the device left".
-        assert!(!device_is_gone(""));
     }
 }

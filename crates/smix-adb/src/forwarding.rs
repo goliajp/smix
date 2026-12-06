@@ -51,3 +51,69 @@ pub fn remove(serial: &str, port: u16) -> Result<(), String> {
         String::from_utf8_lossy(&out.stderr).trim()
     ))
 }
+
+/// The outcome of removing a reverse TCP route.
+pub enum ReverseRemoval {
+    /// adb acknowledged removal of the route.
+    Removed,
+    /// adb reported that the device carrying the route is gone.
+    DeviceGone,
+}
+
+/// Remove the device-side TCP listener, preserving other adb errors.
+pub fn remove_reverse(serial: &str, device_port: u16) -> Result<ReverseRemoval, String> {
+    let port = format!("tcp:{device_port}");
+    let out = crate::std_command()?
+        .args(["-s", serial, "reverse", "--remove", &port])
+        .output()
+        .map_err(|e| format!("could not run adb -s {serial} reverse --remove {port}: {e}"))?;
+    if out.status.success() {
+        return Ok(ReverseRemoval::Removed);
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if device_is_gone(&stderr) {
+        return Ok(ReverseRemoval::DeviceGone);
+    }
+    Err(format!(
+        "adb -s {serial} reverse --remove {port} failed: {}",
+        stderr.trim()
+    ))
+}
+
+/// Does adb's complaint mean the device itself is no longer there?
+///
+/// Read from stderr because adb exits 1 for both "no such device" and
+/// "that route is not open", and only the first is a close that already
+/// happened.
+fn device_is_gone(stderr: &str) -> bool {
+    let s = stderr.to_ascii_lowercase();
+    // Measured 2026-09-23: `adb -s emulator-9999 reverse --remove
+    // tcp:8080` answers `adb: error: device 'emulator-9999' not found`.
+    // The serial sits between the two words, so a match on "device not
+    // found" never fires — the first draft here had exactly that, and
+    // the test caught it.
+    (s.contains("device ") && s.contains(" not found"))
+        || s.contains("device offline")
+        || s.contains("no devices")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::device_is_gone;
+
+    /// Verbatim from adb, 2026-09-23, `-s emulator-5554` with nothing
+    /// attached and with a route that was never opened.
+    #[test]
+    fn only_a_missing_device_reads_as_a_close_that_already_happened() {
+        assert!(device_is_gone("adb: device 'emulator-5554' not found\n"));
+        assert!(device_is_gone("error: device offline\n"));
+        // A route that is not open is a failure to close, not a device
+        // that went away: something opened it and this could not shut
+        // it. Reading it as gone would report a clean teardown while
+        // the device still holds the route.
+        assert!(!device_is_gone("error: listener 'tcp:8080' not found\n"));
+        // The empty case is the one that matters: a close that produced
+        // no complaint at all must not be read as "the device left".
+        assert!(!device_is_gone(""));
+    }
+}
