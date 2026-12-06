@@ -29,6 +29,13 @@ pub struct Logcat<'a> {
 }
 
 impl Logcat<'_> {
+    /// Prepare a device log command after checking that the selected adb starts.
+    pub fn command(&self, serial: &str) -> Result<std::process::Command, String> {
+        let mut command = crate::std_command()?;
+        command.args(self.args(serial));
+        Ok(command)
+    }
+
     /// Arguments following the adb executable, including the selected serial.
     pub fn args(&self, serial: &str) -> Vec<String> {
         let layout = match self.format {
@@ -55,6 +62,17 @@ impl Logcat<'_> {
         }
         args
     }
+}
+
+/// Live log source for a flow after the package UID has been resolved.
+pub fn app_stream(serial: &str, uid: u32) -> (String, Vec<String>) {
+    let log = Logcat {
+        format: LogFormat::Brief,
+        uid: Some(uid),
+        follow: true,
+        ..Default::default()
+    };
+    (crate::adb_path().0.display().to_string(), log.args(serial))
 }
 
 const LIST: &str = "shell pm list packages --user current -U";

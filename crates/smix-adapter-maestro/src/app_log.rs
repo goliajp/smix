@@ -31,18 +31,7 @@ fn command(
 ) -> Option<(String, Vec<String>)> {
     match platform {
         FlowPlatform::Ios => Some(smix_simctl::unified_log::app_stream(device, bundle_id)),
-        FlowPlatform::Android => uid.map(|uid| {
-            (
-                smix_adb::adb_path().0.display().to_string(),
-                smix_adb::logcat::Logcat {
-                    format: smix_adb::logcat::LogFormat::Brief,
-                    uid: Some(uid),
-                    follow: true,
-                    ..Default::default()
-                }
-                .args(device),
-            )
-        }),
+        FlowPlatform::Android => uid.map(|uid| smix_adb::logcat::app_stream(device, uid)),
     }
 }
 

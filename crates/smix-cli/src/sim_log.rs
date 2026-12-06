@@ -106,17 +106,16 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
             })?)
         }
     };
-    let argv = smix_adb::logcat::Logcat {
+    let log = smix_adb::logcat::Logcat {
         since: since.as_deref(),
         uid,
         grep: args.grep.as_deref(),
         level: args.level,
         follow: args.follow,
         ..Default::default()
-    }
-    .args(&serial);
-    let mut cmd: tokio::process::Command = smix_adb::std_command().map_err(fail)?.into();
-    cmd.args(&argv).kill_on_drop(true);
+    };
+    let mut cmd: tokio::process::Command = log.command(&serial).map_err(fail)?.into();
+    cmd.kill_on_drop(true);
     let mut child = cmd
         .spawn()
         .map_err(|e| fail(format!("could not run adb: {e}")))?;
@@ -135,7 +134,10 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
     if status.success() {
         Ok(())
     } else {
-        Err(fail(format!("adb {} exited {status}", argv.join(" "))))
+        Err(fail(format!(
+            "adb {} exited {status}",
+            log.args(&serial).join(" ")
+        )))
     }
 }
 
