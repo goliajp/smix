@@ -18,6 +18,19 @@ pub fn install_test_apk(serial: &str, apk: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Prepare a blocking instrumentation invocation for a single test method.
+pub fn instrumentation(
+    serial: &str,
+    package: &str,
+    runner: &str,
+    entry: &str,
+) -> std::process::Command {
+    let mut cmd = crate::device_command(serial);
+    cmd.args(["shell", "am", "instrument", "-w", "-e", "class", entry])
+        .arg(format!("{package}/{runner}"));
+    cmd
+}
+
 /// Stop the named package and report a failed adb invocation to the caller.
 pub fn force_stop(serial: &str, package: &str) -> Result<(), String> {
     let out = crate::device_command(serial)

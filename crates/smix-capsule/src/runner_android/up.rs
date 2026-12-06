@@ -323,23 +323,14 @@ fn spawn_instrumentation(
     // `am instrument -w` blocks for the life of the server, so it is
     // spawned rather than awaited. Its stdout is the JUnit stream; the
     // useful signal is /health, not this log.
-    let mut child = adb(serial)
-        .args([
-            "shell",
-            "am",
-            "instrument",
-            "-w",
-            "-e",
-            "class",
-            SERVER_ENTRY,
-            &format!("{TEST_PACKAGE}/{TEST_RUNNER}"),
-        ])
-        .stdout(Stdio::from(
-            log_file.try_clone().map_err(|e| e.to_string())?,
-        ))
-        .stderr(Stdio::from(log_file))
-        .spawn()
-        .map_err(|e| format!("adb shell am instrument: {e}"))?;
+    let mut child =
+        smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
+            .stdout(Stdio::from(
+                log_file.try_clone().map_err(|e| e.to_string())?,
+            ))
+            .stderr(Stdio::from(log_file))
+            .spawn()
+            .map_err(|e| format!("adb shell am instrument: {e}"))?;
     let pid = child.id();
     record_or_abandon(serial, port, &mut child, opts.app.clone())?;
 
