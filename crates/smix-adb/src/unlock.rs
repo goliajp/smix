@@ -271,7 +271,8 @@ impl AdbClient {
         ))
     }
 
-    async fn keyguard_showing(&self, serial: &str) -> Result<Option<bool>, AdbError> {
+    /// Whether Android reports that the keyguard is showing.
+    pub async fn keyguard_showing(&self, serial: &str) -> Result<Option<bool>, AdbError> {
         Ok(keyguard_showing(
             &self.shell(serial, &["dumpsys", "window"]).await?,
         ))
