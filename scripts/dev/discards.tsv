@@ -152,8 +152,8 @@ crates/smix-cli/src/cmd/sim_app.rs	let before = control.frontmost_app(&udid).awa
 crates/smix-cli/src/cmd/sim_registry.rs	let resolved = view.resolve_ref(&device).ok();	optional	resolve_device above already succeeded; this second resolve only names where the answer came from
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
 crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes the migrated flow printed to stdout
-crates/smix-cli/src/navigation_cmd.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
-crates/smix-cli/src/navigation_cmd.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
+crates/smix-adb/src/system_ui.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
+crates/smix-adb/src/system_ui.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-cli/src/parallel.rs	.ok()	reaped	a child whose wait fails counts as exit 1, so the parallel run fails rather than passes
 crates/smix-cli/src/runner_list.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
 crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder

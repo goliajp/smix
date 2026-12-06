@@ -38,6 +38,7 @@ pub mod settings;
 pub mod shutdown;
 mod split_screen;
 mod starts_cache;
+pub mod system_ui;
 mod unlock;
 pub mod wait;
 pub use parse::*;
