@@ -26,11 +26,17 @@ pub struct Command {
     pub args: Vec<String>,
 }
 
-fn cmd(tool: Tool, args: &[&str]) -> Command {
-    Command {
-        tool,
-        args: args.iter().map(|a| (*a).to_string()).collect(),
-    }
+fn android_commands(ops: Vec<smix_adb::environment::Operation>) -> Vec<Command> {
+    use smix_adb::environment::Channel;
+    ops.into_iter()
+        .map(|op| Command {
+            tool: match op.channel {
+                Channel::Shell => Tool::AdbShell,
+                Channel::Console => Tool::AdbEmu,
+            },
+            args: op.args,
+        })
+        .collect()
 }
 
 /// Whether `device_id` is an iOS simulator: a UDID, `8-4-4-4-12` hex.
@@ -136,33 +142,14 @@ pub fn device_value(device_id: &str, setting: &str, value: &str) -> Result<Strin
 ///
 /// A setting this device does not keep: language and time zone on iOS.
 pub fn read(device_id: &str, setting: &str, app: Option<&str>) -> Result<Vec<Command>, String> {
-    let ios = is_ios(device_id);
-    Ok(match (setting, ios) {
-        ("appearance", true) => vec![cmd(Tool::Simctl, &["ui", device_id, "appearance"])],
-        ("textSize", true) => vec![cmd(Tool::Simctl, &["ui", device_id, "content_size"])],
-        ("appearance", false) => vec![cmd(Tool::AdbShell, &["cmd", "uimode", "night"])],
-        ("textSize", false) => vec![cmd(
-            Tool::AdbShell,
-            &["settings", "get", "system", "font_scale"],
-        )],
-        ("timeZone", false) => vec![cmd(Tool::AdbShell, &["getprop", "persist.sys.timezone"])],
-        ("locale", false) => {
-            let app = app.ok_or("an app's language needs the app")?;
-            vec![cmd(
-                Tool::AdbShell,
-                &["cmd", "locale", "get-app-locales", app],
-            )]
-        }
-        ("network", false) => vec![
-            cmd(Tool::AdbShell, &["cmd", "connectivity", "airplane-mode"]),
-            cmd(Tool::AdbEmu, &["network", "status"]),
-        ],
-        _ => {
-            return Err(format!(
-                "{setting} is not kept by an iOS simulator; it is set on the app at launch"
-            ));
-        }
-    })
+    if is_ios(device_id) {
+        let args = smix_simctl::environment::arguments(device_id, setting, None)?;
+        return Ok(vec![Command {
+            tool: Tool::Simctl,
+            args,
+        }]);
+    }
+    smix_adb::environment::read(setting, app).map(android_commands)
 }
 
 /// The value the answers of [`read`]'s commands say, in the device's
@@ -218,56 +205,14 @@ pub fn set(
     value: &str,
     app: Option<&str>,
 ) -> Result<Vec<Command>, String> {
-    let ios = is_ios(device_id);
-    Ok(match (setting, ios) {
-        ("appearance", true) => vec![cmd(Tool::Simctl, &["ui", device_id, "appearance", value])],
-        ("textSize", true) => vec![cmd(Tool::Simctl, &["ui", device_id, "content_size", value])],
-        ("appearance", false) => vec![cmd(Tool::AdbShell, &["cmd", "uimode", "night", value])],
-        ("textSize", false) => vec![cmd(
-            Tool::AdbShell,
-            &["settings", "put", "system", "font_scale", value],
-        )],
-        ("timeZone", false) => vec![cmd(
-            Tool::AdbShell,
-            &["cmd", "alarm", "set-timezone", value],
-        )],
-        ("locale", false) => {
-            let app = app.ok_or("an app's language needs the app")?;
-            // no `--locales` sets the empty list: the app follows the device again
-            let mut c = cmd(Tool::AdbShell, &["cmd", "locale", "set-app-locales", app]);
-            if !value.is_empty() {
-                c.args.extend(["--locales".into(), value.into()]);
-            }
-            vec![c]
-        }
-        ("network", false) => match value {
-            "offline" => vec![cmd(
-                Tool::AdbShell,
-                &["cmd", "connectivity", "airplane-mode", "enable"],
-            )],
-            "slow" => vec![
-                cmd(
-                    Tool::AdbShell,
-                    &["cmd", "connectivity", "airplane-mode", "disable"],
-                ),
-                cmd(Tool::AdbEmu, &["network", "speed", "edge"]),
-                cmd(Tool::AdbEmu, &["network", "delay", "edge"]),
-            ],
-            _ => vec![
-                cmd(
-                    Tool::AdbShell,
-                    &["cmd", "connectivity", "airplane-mode", "disable"],
-                ),
-                cmd(Tool::AdbEmu, &["network", "speed", "full"]),
-                cmd(Tool::AdbEmu, &["network", "delay", "none"]),
-            ],
-        },
-        _ => {
-            return Err(format!(
-                "{setting} is not kept by an iOS simulator; it is set on the app at launch"
-            ));
-        }
-    })
+    if is_ios(device_id) {
+        let args = smix_simctl::environment::arguments(device_id, setting, Some(value))?;
+        return Ok(vec![Command {
+            tool: Tool::Simctl,
+            args,
+        }]);
+    }
+    smix_adb::environment::set(setting, value, app).map(android_commands)
 }
 
 #[cfg(test)]

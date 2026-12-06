@@ -24,6 +24,7 @@ mod boot_wait;
 pub mod broadcast;
 mod crash;
 pub mod device_state;
+pub mod environment;
 pub mod forwarding;
 mod launch;
 mod launcher;

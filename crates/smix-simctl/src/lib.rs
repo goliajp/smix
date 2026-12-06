@@ -40,6 +40,7 @@ pub mod devicectl;
 pub mod devices;
 /// Which of a simulator's screens is lit.
 pub mod displays;
+pub mod environment;
 mod error;
 /// Folding a foldable simulator.
 pub mod keyboard;

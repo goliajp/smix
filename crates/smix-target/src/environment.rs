@@ -16,16 +16,8 @@ pub type Adb<'a> = &'a dyn Fn() -> Result<std::process::Command, String>;
 pub fn run(device_id: &str, c: &Command, adb: Adb<'_>) -> Result<String, String> {
     let mut p = match c.tool {
         Tool::Simctl => smix_simctl::blocking::command(),
-        Tool::AdbShell => {
-            let mut p = adb()?;
-            p.args(["-s", device_id, "shell"]);
-            p
-        }
-        Tool::AdbEmu => {
-            let mut p = adb()?;
-            p.args(["-s", device_id, "emu"]);
-            p
-        }
+        Tool::AdbShell => smix_adb::environment::Channel::Shell.command(device_id, adb)?,
+        Tool::AdbEmu => smix_adb::environment::Channel::Console.command(device_id, adb)?,
     };
     let out = p
         .args(&c.args)
