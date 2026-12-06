@@ -87,27 +87,9 @@ pub fn forward_receipt(
 }
 
 pub(crate) fn remove_our_forwards(serial: &str) -> ForwardReceipt {
-    forward_receipt(
-        serial,
-        adb(serial).args(["forward", "--list"]).output(),
-        |port| remove_forward(serial, port),
-    )
-}
-
-/// `adb forward --remove tcp:<port>` on this serial, read back.
-fn remove_forward(serial: &str, port: u16) -> Result<(), String> {
-    let out = adb(serial)
-        .args(["forward", "--remove", &format!("tcp:{port}")])
-        .output()
-        .map_err(|e| format!("could not run `adb -s {serial} forward --remove tcp:{port}`: {e}"))?;
-    if out.status.success() {
-        return Ok(());
-    }
-    Err(format!(
-        "`adb -s {serial} forward --remove tcp:{port}` exited {}: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    forward_receipt(serial, smix_adb::forwarding::list(serial), |port| {
+        smix_adb::forwarding::remove(serial, port)
+    })
 }
 
 /// `am force-stop` on the instrumentation package, read back.

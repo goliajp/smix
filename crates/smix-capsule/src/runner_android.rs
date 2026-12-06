@@ -268,16 +268,6 @@ struct NoApp {
     in_front: Option<String>,
 }
 
-/// `adb forward` argv mapping a host port onto the runner's fixed
-/// device port.
-fn forward_argv(host_port: u16) -> Vec<String> {
-    vec![
-        "forward".into(),
-        format!("tcp:{host_port}"),
-        format!("tcp:{DEFAULT_ANDROID_PORT}"),
-    ]
-}
-
 /// Is this serial actually attached and ready?
 fn device_present(serial: &str) -> bool {
     smix_adb::listing::devices()

@@ -62,8 +62,7 @@ impl AdbClient {
         host_port: u16,
         device_port: u16,
     ) -> Result<(), AdbError> {
-        let host = format!("tcp:{host_port}");
-        let dev = format!("tcp:{device_port}");
+        let [host, dev] = crate::forwarding::endpoints(host_port, device_port);
         self.run_capture(Some(serial), "forward", &[&host, &dev])
             .await?;
         Ok(())

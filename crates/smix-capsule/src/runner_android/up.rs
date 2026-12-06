@@ -293,7 +293,7 @@ fn judge_running_runner(
     Ok((settled, verdict))
 }
 
-fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
+pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
     println!("[runner] android device: {serial}");
     let install = adb(serial)
         .args(["install", "-r", "-t"])
@@ -316,19 +316,7 @@ fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String
     // Android caller in this repo passed 28080 — `--runner-port 22093`
     // forwarded to a device port nothing was listening on, and the wait
     // for /health then timed out with the runner running perfectly.
-    let forward_argv = forward_argv(port);
-    let fwd = adb(serial)
-        .args(&forward_argv)
-        .output()
-        .map_err(|e| format!("adb forward: {e}"))?;
-    if !fwd.status.success() {
-        return Err(format!(
-            "adb {} failed: {}",
-            forward_argv.join(" "),
-            String::from_utf8_lossy(&fwd.stderr).trim()
-        ));
-    }
-    Ok(())
+    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT)
 }
 
 fn spawn_instrumentation(
