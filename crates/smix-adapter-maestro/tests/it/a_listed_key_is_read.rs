@@ -589,3 +589,41 @@ fn a_form_a_verb_lists_parses() {
     assert_eq!(cells, listed);
     assert!(cells > 50, "walked {cells} cells");
 }
+
+/// Every sample step, written on one line and as a block, means after
+/// `smix migrate` what it meant before.
+#[test]
+fn a_step_with_any_listed_key_means_the_same_after_the_codemod() {
+    let migrator = smix_migrate::Migrator::default();
+    let mut bad = Vec::new();
+    let mut steps = 0;
+    for (verb, bodies) in SAMPLES {
+        for body in *bodies {
+            let inline = format!("- {verb}: {body}\n");
+            let block = step(verb, &Value::Mapping(mapping(body)));
+            for yaml in [inline, block] {
+                let before = format!("appId: com.t\n---\n{yaml}");
+                let (after, _) = migrator.migrate(&before).expect("codemod ran");
+                set_ai_assertions_override(Some(true));
+                let pair = (parse_flow_yaml(&before), parse_flow_yaml(&after));
+                set_ai_assertions_override(None);
+                match pair {
+                    (Ok(meant), Ok(means)) if meant == means => {}
+                    (Ok(_), Ok(_)) => bad.push(format!("`{}` means something else", yaml.trim())),
+                    (Err(e), _) => bad.push(format!("`{}` before: {e}", yaml.trim())),
+                    (_, Err(e)) => bad.push(format!("`{}` after: {e}", yaml.trim())),
+                }
+                steps += 1;
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} of {steps}: {}",
+        bad.len(),
+        bad.join("; ")
+    );
+    let samples: usize = SAMPLES.iter().map(|(_, bodies)| bodies.len()).sum();
+    assert_eq!(steps, 2 * samples);
+    assert!(steps > 120, "walked {steps} steps");
+}
