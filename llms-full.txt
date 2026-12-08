@@ -2902,15 +2902,24 @@ Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
 ### Exit codes
 
+A code means the same thing from every `smix` command:
+
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 2 | YAML parse error (`RunError::Parse`) |
-| 3 | runtime SDK failure (`RunError::Sdk`) — sim crashed, app died, etc. |
-| 4 | unknown direction (`RunError::UnknownDirection`); an unknown key name is a parse error (2) |
-| 5 | runFlow cycle / file IO (`RunError::RunFlowCycle` / `RunError::Io`) |
-| 6 | runner unreachable (runner not up / port wrong) |
-| 7 | another live session holds the device: the message names it and how long since it last wrote the device's ledger. A script running flow after flow can stop at the first 7 |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read |
+| 2 | usage error: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime (`smix run` only) |
+| 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
+| 6 | no runner answered on the runner port `smix run` resolved (runner not up / port wrong) |
+| 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine |
+
+`smix run` over several flows exits with the largest code any of them
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143. Two commands keep
+codes of their own in this release: `smix lease owner` (0 somebody here
+booted or claimed it, 3 nobody did, 4 a scope somebody else holds covers
+it) and `smix sim push` (below).
 
 ### Output formats
 
@@ -3527,7 +3536,7 @@ keeps who booted each one, who may shut it down and its PIN. In two places:
   `adb … emu kill`, `avdmanager create|delete`. Reading passes (`simctl list`,
   `adb devices`, `emulator -list-avds`), and so does text that only names
   them. The judgement is the binary's, `smix guard lifecycle` (the command on
-  stdin; exit 3 refused), so it updates with smix rather than with the plugin.
+  stdin; exit 7 refused), so it updates with smix rather than with the plugin.
 - `smix runner up`, `smix run` and the MCP server's `smix_use` refuse a
   running simulator or emulator that smix neither booted nor was told to take
   on, which also catches a device a script started where no hook could see
@@ -4105,18 +4114,19 @@ smix lease release --scope qa --holder agent-3
 smix lease status --scope qa                                 # holder, queue, recent automatic releases
 smix lease status --scope                                    # every scope on this machine
 smix lease status --scope qa --json                          # the same for a script
-smix lease scope qa --remove                                 # delete it; exits 3 while held or waited for
+smix lease scope qa --remove                                 # delete it; exits 7 while held or waited for
 ```
 
 - **In turn.** `--wait` queues and returns when it is this holder's turn,
   in the order holders asked, however often each one asks. Without
-  `--wait`, a scope somebody else holds exits 75 at once and names them.
-  `--max-wait-ms <ms>` gives up with exit 75, naming the holder and the queue.
+  `--wait`, a scope somebody else holds exits 7 at once and names them.
+  `--max-wait-ms <ms>` gives up with exit 7, naming the holder and the queue.
 - **`--until` is for the others.** A relative `+40m` (also `+SECS`, `+Nh`)
   counts from when the scope is granted, not from when the holder started
   waiting: the queue shows it as written, the holder's line as a clock time.
   `lease renew --until` replaces it; anything not starting with `+` is kept
-  as written.
+  as written. `lease renew` from a holder that does not hold the scope
+  exits 1 and says who does.
 - **One place per holder.** Asking again as the same holder keeps the place
   it has; it does not add another.
 - **Released when the holder goes quiet.** Every device command run with
@@ -4129,7 +4139,7 @@ smix lease scope qa --remove                                 # delete it; exits 
   `--pid <pid>`: the hold then also ends when that process exits.
 - **Enforced.** While the scope is held, a device command on any of its
   devices from anyone else, or with `SMIX_LEASE_HOLDER` unset, is refused
-  with exit 3 before it touches the device, and says who holds it. That
+  with exit 7 before it touches the device, and says who holds it. That
   covers `sim` commands, every command given `--device`, `smix run`,
   `runner up`/`down`, and the MCP server's `smix_use`. A command given only
   `--runner-port` is matched to the device whose runner smix started on that
@@ -4139,7 +4149,7 @@ smix lease scope qa --remove                                 # delete it; exits 
   `emulator-5560` it is running as today. Devices in no scope are not
   affected.
 - **Open to anyone while free, unless you say otherwise.** Declared with
-  `--require-holder`, its devices are refused (exit 3) while nobody holds
+  `--require-holder`, its devices are refused (exit 7) while nobody holds
   the scope, too. Declaring a scope again replaces its devices and this
   setting, so repeat the flag to keep it.
 - **Declared first.** `acquire`, `renew`, `release` and `status --scope NAME`

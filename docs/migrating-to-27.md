@@ -4,7 +4,8 @@
 
 27 spells the same thing the same way on every command. Scripts, CI jobs
 and agent instructions written for 26 need their `smix` lines changed as
-below. `--json` output and flow YAML keep their shape.
+below, and those that branch on an exit code should read
+[Exit codes](#exit-codes). `--json` output and flow YAML keep their shape.
 
 A 26 spelling is not accepted quietly and not guessed at: the command
 exits 2 and prints one sentence naming the replacement, for example
@@ -122,6 +123,57 @@ its `.smix/leases`.
 
 `smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
 the port is not that device's runner, as `runner down` refuses it.
+
+## Exit codes
+
+In 27 an exit code means one thing, whichever command exits with it. A
+script that branches on a code needs these changes:
+
+| What happened | Command | 26 | 27 |
+|---|---|---|---|
+| the scope is held by somebody else, `--wait` not given | `smix lease acquire` | 75 | 7 |
+| `--wait --max-wait-ms` ran out | `smix lease acquire` | 75 | 7 |
+| a device in a scope somebody else holds, or in a `--require-holder` scope nobody holds | every command that acts on a device | 3 | 7 |
+| the command starts, stops, erases or creates a device outside smix | `smix guard lifecycle` | 3 | 7 |
+| the scope is held or waited for | `smix lease scope <name> --remove` | 3 | 7 |
+| a live session holds the device | `smix lease claim` | 3 | 7 |
+| the holder does not hold the scope | `smix lease renew` | 3 | 1 |
+| which device the command acts on could not be read while a scope exists | every command that acts on a device | 3 | 1 |
+| the flow is YAML that does not parse, or has an unknown key, verb or value | `smix run`, `smix run --check` | 2 | 4 |
+| a `runFlow` cycle | `smix run` | 2 or 5 | 4 |
+| a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
+| the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
+| a file a step writes could not be written | `smix run` | 5 | 1 |
+| the trees differ | `smix authoring diff-tree` | 2 | 1 |
+| a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
+| the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
+
+The whole set, with the codes that did not change:
+
+| Code | 26 | 27 |
+|---|---|---|
+| 0 | success | success |
+| 1 | general failure | the command ran and did not do what was asked |
+| 2 | usage error; also a flow that did not parse, a difference found by `authoring diff-tree`, a failure of `migrate` or `cleanup --orphans` | usage error only: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime; also a refusal by a held lease scope, by `guard lifecycle`, by `lease renew`, `lease scope --remove` and `lease claim` | a flow step failed at runtime (`smix run`) |
+| 4 | `smix run`: a direction a step does not know | the flow file is invalid, in any way (`smix run` and `run --check`) |
+| 5 | `smix run`: a `runFlow` cycle or file IO | not used by `smix run` |
+| 6 | `smix run`: no runner answered | unchanged |
+| 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
+| 75 | `smix lease acquire`: the scope is held | not used |
+| 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine | unchanged |
+
+`smix lease owner` is unchanged: 0 somebody here booted or claimed the
+device, 3 nobody did, 4 a scope somebody else holds covers it, 1 the
+question could not be asked. `smix sim push` keeps 4, 5 and 6 for an app
+that is not installed, one that may not show notifications and a payload
+the platform does not take. `smix lease status` exits as it did.
+
+A harness that stops a batch on 7 now also stops when a lease scope is
+held by somebody else; in 26 that was one failed flow. The plugin's hook
+reads both 7 and 3 from `smix guard lifecycle` as a refusal, so a plugin
+updated before the binary keeps refusing.
 
 ## Maestro steps in Rust
 
