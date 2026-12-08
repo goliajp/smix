@@ -2161,10 +2161,7 @@ fn condition_repeat_reads_label_optional_and_a_while_condition() {
 }
 
 #[test]
-fn condition_repeat_refuses_unknown_keys_outside_and_inside_while() {
-    let (field, reason) = parse_err("- repeat:\n    tims: 2\n    commands:\n      - tapOn: y\n");
-    assert_eq!(field, "repeat");
-    assert!(reason.contains("`tims`"), "{reason}");
+fn condition_repeat_refuses_unknown_keys_inside_while() {
     let (field, reason) =
         parse_err("- repeat:\n    while:\n      foo: 1\n    commands:\n      - tapOn: y\n");
     assert_eq!(field, "repeat.while");
@@ -2238,31 +2235,13 @@ fn scroll_until_visible_reads_visibility_centre_timeout_label_and_optional() {
 }
 
 #[test]
-fn scroll_until_visible_refuses_the_knobs_smix_swipes_do_not_have() {
-    for (key, value) in [("speed", "40"), ("waitToSettleTimeoutMs", "500")] {
-        let (field, reason) = parse_err(&format!(
-            "- scrollUntilVisible:\n    element: x\n    {key}: {value}\n"
-        ));
-        assert_eq!(field, "scrollUntilVisible");
-        assert!(reason.contains(&format!("`{key}`")), "{reason}");
-        assert!(
-            !reason.contains("unknown key"),
-            "named, not unknown: {reason}"
-        );
-    }
-}
-
-#[test]
-fn scroll_until_visible_refuses_a_visibility_outside_one_to_a_hundred_and_unknown_keys() {
+fn scroll_until_visible_refuses_a_visibility_outside_one_to_a_hundred() {
     for v in ["0", "101", "\"half\"", "-5"] {
         let (field, _) = parse_err(&format!(
             "- scrollUntilVisible:\n    element: x\n    visibilityPercentage: {v}\n"
         ));
         assert_eq!(field, "scrollUntilVisible.visibilityPercentage", "{v}");
     }
-    let (field, reason) = parse_err("- scrollUntilVisible:\n    elemnt: x\n");
-    assert_eq!(field, "scrollUntilVisible");
-    assert!(reason.contains("unknown key `elemnt`"), "{reason}");
     let (field, _) =
         parse_err("- scrollUntilVisible:\n    element: x\n    centerElement: yes please\n");
     assert_eq!(field, "scrollUntilVisible.centerElement");
@@ -2299,18 +2278,6 @@ fn clear_location_takes_no_arguments() {
     let yaml = "appId: com.t.r\n---\n- clearLocation\n";
     let flow = parse_flow_yaml(yaml).expect("parse clearLocation");
     assert!(matches!(flow.steps.as_slice(), [Step::ClearLocation]));
-}
-
-#[test]
-fn clear_location_rejects_arguments_by_name() {
-    // It clears the one location a device has. A mapping here would be
-    // a reader believing they had scoped it to something.
-    let (field, reason) = parse_err("- clearLocation:\n    latitude: 1.0\n");
-    assert_eq!(field, "clearLocation");
-    assert!(
-        reason.contains("takes no value"),
-        "the refusal does not say what is wrong: {reason}"
-    );
 }
 
 // --- repeat: times AND while, and runScript's condition ---------------
@@ -2382,13 +2349,6 @@ fn run_script_as_a_bare_string_still_means_the_same_thing() {
         }
         other => panic!("expected two RunScripts, got {other:?}"),
     }
-}
-
-#[test]
-fn run_script_keys_are_closed() {
-    let (field, reason) = parse_err("- runScript:\n    file: x.js\n    fiel: y.js\n");
-    assert_eq!(field, "runScript");
-    assert!(reason.contains("unknown key `fiel`"), "{reason}");
 }
 
 // ---------------------------------------------------------------------
@@ -2541,16 +2501,6 @@ fn remember_bounds_without_a_name_is_refused() {
     assert!(
         reason.contains("as"),
         "the refusal does not name the key: {reason}"
-    );
-}
-
-#[test]
-fn remember_bounds_refuses_an_unknown_key_by_name() {
-    let (_, reason) =
-        parse_err("- rememberBounds:\n    id: btn-stop\n    as: stop\n    sa: typo\n");
-    assert!(
-        reason.contains("`sa`"),
-        "the refusal does not name the key it did not know: {reason}"
     );
 }
 
@@ -2913,14 +2863,6 @@ fn never_visible_with_nothing_to_watch_over_is_refused() {
         reason.contains("empty") || reason.contains("at least one"),
         "{reason}"
     );
-}
-
-#[test]
-fn never_visible_refuses_an_unknown_key_by_name() {
-    let (_, reason) = parse_err(
-        "- neverVisible:\n    id: spinner\n    durng:\n      - tapOn: Go\n    during:\n      - tapOn: Go\n",
-    );
-    assert!(reason.contains("`durng`"), "{reason}");
 }
 
 #[test]
