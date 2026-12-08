@@ -107,7 +107,7 @@ number has to be converted, not only the flag:
 | `smix authoring tap-record` | `smix authoring capture-taps` |
 | `smix authoring record` | `smix authoring sample-tree` |
 | `smix run-script <PATH>` | a shell script of `smix` commands, or `smix run` with a flow |
-| `smix swipe up` | `smix swipe --direction up`, the spelling `scroll` already used |
+| `smix swipe up` | `smix swipe --direction down`: the flag is the spelling `scroll` already used, and the word is swapped (see the next section) |
 | `smix sim boot --no-window` | leave it out: an emulator has no window unless `--window` asks |
 
 `smix init` derived an alias from the directory name when none was given.
@@ -123,6 +123,39 @@ its `.smix/leases`.
 
 `smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
 the port is not that device's runner, as `runner down` refuses it.
+
+### A swipe direction is the way the finger moves
+
+In 26 a `swipe` direction meant two things: in a flow, the way the finger
+moves; everywhere else, the content to bring into view. In 27 it is the way
+the finger moves everywhere: `up` takes the finger up the screen, the content
+follows it, and what is below comes into view.
+
+**None of these calls is refused. A call left as it was runs and swipes the
+other way.** Swap `up` with `down` and `left` with `right` in each:
+
+| 26 | 27 |
+|---|---|
+| `smix swipe down` | `smix swipe --direction up` |
+| MCP `smix_swipe` with `"direction": "down"` | `"direction": "up"` |
+| Rust `app.swipe_once(SwipeDirection::Down)`, `app.swipe_from(SwipeDirection::Down, &row)` | `SwipeDirection::Up` |
+| Swift `app.swipe(.down)` | `app.swipe(.up)` |
+| Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.swipe(SwipeDirection.UP)` |
+| TypeScript `app.swipe('down')`, `SmixNodeDriver.swipe('down')` | `'up'` |
+| FFI session `swipeOnce("down")` | `swipeOnce("up")` |
+
+What does not change:
+
+- A flow's `swipe: { direction: DOWN }` always meant the finger.
+- `scroll`, `scrollUntilVisible`, `smix scroll --direction`, the MCP tool
+  `smix_scroll`, `App::scroll` and `App::scroll_screen`: the direction is
+  which way to look for content. `down` brings what is below into view, and
+  the finger moves up.
+
+A directional swipe is the same gesture on iOS and Android now, from 70% to
+30% of the screen along its axis. On iOS it used to be XCUITest's own swipe,
+which travels further and faster; a list that moved a screenful in 26 moves
+less in 27. Use `scroll` to stop at an element.
 
 ## Exit codes
 
@@ -287,7 +320,7 @@ What was accepted and ignored, and is refused now:
 | any selector | both spellings of one key (`nth` and `index`, `anchored` and `anchorRelative`, `localizedText` and `localized_text`); any key beside `fallback` or `anchored` | keep one spelling; put modifiers on the selectors inside |
 | any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
 | a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
-| `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction }` is `swipe: { direction }`; `scroll: { element: <selector> }` scrolls to an element |
+| `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction: UP }` is `swipe: { direction: DOWN }` — a swipe's word is the finger's, the opposite of where a scroll looks; `scroll: { element: <selector> }` scrolls to an element |
 | a verb with no mapping form (those above, `eraseText`, `pasteText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
 | any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |
 | `swipe` | `duration`; `from` / `to` beside `direction` | a swipe is a fixed gesture; the slow, held move is `drag` |

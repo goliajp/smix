@@ -166,7 +166,8 @@ public actor App {
         }
     }
 
-    /// Swipe in a cardinal direction.
+    /// Swipe once across the middle of the screen. The direction is the
+    /// way the finger moves: `.up` brings what is below into view.
     public func swipe(_ direction: SwipeDirection) async throws {
         try await session.swipeOnce(direction: direction.rawValue, cancel: nil)
     }
@@ -257,7 +258,7 @@ public enum KeyName: String, Sendable, Codable, Equatable, CaseIterable {
     }
 }
 
-/// Cardinal swipe directions (Maestro navigation convention).
+/// The way the finger moves in a swipe.
 public enum SwipeDirection: String, Sendable, Codable, Equatable, CaseIterable {
     case up, down, left, right
 }

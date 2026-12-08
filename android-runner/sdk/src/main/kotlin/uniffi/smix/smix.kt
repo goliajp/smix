@@ -2173,8 +2173,9 @@ public interface SmixSessionInterface {
     suspend fun `renewActivation`(`cancel`: CancelToken?)
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     suspend fun `swipeOnce`(`direction`: kotlin.String, `cancel`: CancelToken?)
     
@@ -2496,8 +2497,9 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

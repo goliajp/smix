@@ -82,7 +82,7 @@ Wire JSON (untagged + flatten — byte-identical to Rust smix-selector):
 try await app.tap(.id("btn-login"))                 // timeout: Duration = .seconds(5)
 try await app.fill(.id("input-username"), "alice")
 try await app.pressKey(.return)                     // .return / .delete / .space / .tab / .escape
-try await app.swipe(.up)                            // .up / .down / .left / .right
+try await app.swipe(.up)                            // the way the finger moves: .up / .down / .left / .right
 try await app.tapAtCoord(0.5, 0.8)                  // 0..1, throws if out-of-range
 try await app.terminate()
 try await app.relaunch()

@@ -1493,7 +1493,7 @@ smix press-key return                      # positional key name, read as a flow
 smix press-key back                        # navigation back — fails when nothing went back
 smix scroll "text:Row #5000" --direction down   # stops when it is wholly in view
 smix scroll "ocrText:Row #5000" --direction down # looks with OCR too
-smix swipe --direction down                            # one gesture; `down` reveals what is below
+smix swipe --direction up                              # one gesture; the finger moves up, so what is below comes into view
 smix pinch id:player --from 1 --to 3       # two fingers about the element's centre: zoom in threefold
 smix pinch point:50%,50% --from-span 0.6 --to-span 0.2   # zoom out about a point
 smix pinch id:player --from 1 --to 3 --pan 0,-0.2        # then drag up a fifth of the screen before lifting
@@ -1609,9 +1609,11 @@ takes a selector and keeps going until that element is **wholly** on
 screen and has stopped moving — the same rule and the same loop
 `scrollUntilVisible` runs, with its defaults (100% visible, 20 s). An
 `ocrText:` selector works: every look reads the tree first, then OCR.
-`smix swipe` does a single swipe and returns. In both, the direction
-names what you want to see — `down` reveals what is below — not which
-way a finger travels.
+`smix swipe` does a single swipe and returns. The two read a direction
+differently. For `scroll` it is which way to look: `down` brings what is
+below into view, and the finger moves the other way. For `swipe` it is
+the way the finger moves, as in a flow's `swipe: { direction }`: `up`
+brings what is below into view.
 
 **The software keyboard's keys are collapsed.** A key per letter plus
 `Next keyboard`, `Dictate`, shift and delete is around sixty nodes that

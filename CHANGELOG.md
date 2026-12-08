@@ -20,6 +20,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_selector_resolver::failure`. The SDK retains its existing imports.
   Failure JSON and rendered prompts retain their format.
 
+- **A `swipe` direction is the way the finger moves, on every entry — and a
+  26 call is not refused, it swipes the other way.** `smix swipe
+  --direction`, the MCP tool `smix_swipe`, `App::swipe_once` and
+  `App::swipe_from` in the Rust SDK, `swipe` in the Swift, Kotlin and
+  TypeScript SDKs and in `smix-node`, and `swipeOnce` on the FFI session
+  used to read the word as the content to bring into view, the opposite of
+  a flow's `swipe: { direction }`. They now send the flow's gesture: `up`
+  takes the finger from 70% to 30% of the screen's height, so what is below
+  comes into view. Swap `up` with `down` and `left` with `right` in each of
+  those calls; nothing reports a call that was left as it was. Flows do not
+  change. `scroll`, `scrollUntilVisible`, `smix scroll`, `smix_scroll`,
+  `App::scroll` and `App::scroll_screen` keep their meaning: the direction
+  is which way to look for content, and the finger moves the other way. A
+  directional swipe is now the same coordinate swipe on iOS and Android; on
+  iOS it used to be XCUITest's own swipe.
+
 - **Every key of a flow file is read or refused.** A header key other than
   `appId` / `app` / `steps`, a key a verb does not read, another verb's
   option on a selector, a value on a verb that takes none (`stopApp`,
@@ -152,8 +168,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
     migrate` is `smix lease migrate`. `authoring tap-record` is `authoring
     capture-taps` and `authoring record` is `authoring sample-tree`.
     `smix run-script` is gone: a shell script of `smix` commands, or a flow,
-    does the same. `smix swipe <DIRECTION>` is `smix swipe --direction
-    <DIRECTION>`. `sim boot --no-window`, which did nothing, is gone.
+    does the same. `smix swipe <DIRECTION>` is `smix swipe --direction`
+    with the opposite word, because the direction is the finger's now (see
+    the swipe entry above). `sim boot --no-window`, which did nothing, is gone.
 
 - **The binaries are built with serde_json 1.0.157**, which fixes
   RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (1.0.154 was

@@ -59,7 +59,7 @@ interface Session {
     /** Press a hardware-like key. [key] is a runner name ("return", "arrowUp"). */
     suspend fun pressKey(key: String)
 
-    /** Swipe so the named direction of content comes into view. */
+    /** Swipe once, the finger moving in the named direction. */
     suspend fun swipeOnce(direction: String)
 
     /** System alerts / permission dialogs currently on screen, as JSON. */

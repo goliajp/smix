@@ -307,6 +307,10 @@ times. The Android runner's `/double-tap-at-norm-coord` and
 Body: `{ direction: SwipeDirection }` — variants: `up`, `down`, `left`, `right`.
 Response: `{ ok: bool }`
 
+The direction is which way to look for content: `down` moves the finger up.
+Scrolling sends this route. A `swipe` with a direction is sent as
+`/swipe-at-norm-coord`, with the finger travelling the way the word says.
+
 ### `POST /scroll` — retired
 
 Gone as of 10.2. Scrolling to an element is one loop on the host: it

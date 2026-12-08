@@ -1,3 +1,2 @@
 - swipe:
-    start: "10%,50%"
-    end: "90%,50%"
+    direction: UP

@@ -69,6 +69,7 @@ export class App {
     await this.driver.pressKey(key === 'enter' ? 'return' : key)
   }
 
+  /** Swipe once; the direction is the way the finger moves: 'up' brings what is below into view. */
   async swipe(direction: SwipeDirection): Promise<void> {
     await this.driver.swipe(direction)
   }

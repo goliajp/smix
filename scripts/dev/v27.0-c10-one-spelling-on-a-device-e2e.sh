@@ -146,7 +146,8 @@ screen_walk() {
   look() { ran "$p-tree" 120 tree --json --device "$dev" --runner-port "$port"; }
   says() { look && [ "$(element_in "$WORK/$p-tree.out" scroll_result | cut -d' ' -f3-)" = "$1" ]; }
   row_drawn() { look && at="$(element_in "$WORK/$p-tree.out" scroll_row_0)" && [ -n "$at" ] && [ "$(echo "$at" | cut -d' ' -f2)" -gt 0 ]; }
-  row_moved() { look && now="$(element_in "$WORK/$p-tree.out" scroll_row_0 | cut -d' ' -f1)" && [ "$now" != "$y0" ]; }
+  # the first row is higher than it was, or has left the tree by the top
+  row_went_up() { look && now="$(element_in "$WORK/$p-tree.out" scroll_row_0 | cut -d' ' -f1)" && { [ -z "$now" ] || [ "$now" -lt "$y0" ]; }; }
 
   step "$p: find and tree --runner-port $port"
   must "$p-arrive" 60 wait-for "id:$first" --timeout-ms 30000 --device "$dev" --runner-port "$port"
@@ -177,14 +178,17 @@ screen_walk() {
     || fail "$p: system-popups --json did not print a JSON list: $(head -c 300 "$WORK/$p-popups.out")"
   log "$p: describe listed $n element(s) with scroll_result saying \"tapped 0\"; system-popups answered a list"
 
-  # `down` reveals what is below: the finger travels up and the first row leaves its place
+  # `--direction` is the way the finger moves. The list is at its top, so
+  # only a finger travelling up moves it: the content follows the finger and
+  # the first row ends higher or off the screen. `down` would pull at a list
+  # that has nowhere to go
 
-  step "$p: swipe --direction down"
+  step "$p: swipe --direction up"
   row_drawn || fail "$p: scroll_row_0 is not in the tree before the swipe"
   y0="$(echo "$at" | cut -d' ' -f1)"
-  must "$p-swipe" 60 swipe --direction down --device "$dev" --runner-port "$port"
-  until_ok 15 row_moved || fail "$p: swipe --direction down exited 0 and scroll_row_0 is still at y=$y0"
-  log "$p: scroll_row_0 went from y=$y0 to ${now:-out of the tree}"
+  must "$p-swipe" 60 swipe --direction up --device "$dev" --runner-port "$port"
+  until_ok 15 row_went_up || fail "$p: swipe --direction up exited 0 and scroll_row_0 went from y=$y0 to y=${now:-?}, which is not up"
+  log "$p: swipe --direction up took scroll_row_0 from y=$y0 to ${now:+y=}${now:-out of the tree}"
 
   step "$p: wait-for --timeout-ms 1500 on $GONE"
   python3 -c '

@@ -58,6 +58,10 @@ class App internal constructor(
         session.pressKey(key.wireName)
     }
 
+    /**
+     * Swipe once across the middle of the screen. The direction is the way
+     * the finger moves: `UP` brings what is below into view.
+     */
     suspend fun swipe(direction: SwipeDirection) {
         session.swipeOnce(direction.wireName)
     }
@@ -178,7 +182,7 @@ enum class KeyName {
 }
 
 /**
- * Cardinal swipe directions (maestro navigation convention).
+ * The way the finger moves in a swipe.
  */
 enum class SwipeDirection {
     UP, DOWN, LEFT, RIGHT,

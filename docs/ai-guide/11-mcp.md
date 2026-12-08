@@ -237,10 +237,12 @@ session.
 
 ## Directions
 
-`up` / `down` / `left` / `right` name **what you want to see**, not which way
-the finger moves. `down` reveals what is below. The MCP server drives iOS
-simulators only for now; the CLI and flows use the same convention on iOS and
-Android.
+`smix_scroll` and `smix_swipe` take `up` / `down` / `left` / `right` and read
+them differently. For `smix_scroll` the word is **which way to look**: `down`
+brings what is below into view. For `smix_swipe` it is **the way the finger
+moves**: `up` brings what is below into view. The CLI and flows read each verb
+the same way on iOS and Android; the MCP server drives iOS simulators only for
+now.
 
 ## What is deliberately absent
 

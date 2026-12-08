@@ -30,7 +30,7 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
     '/tap-by-id': (b) => ((seen.tap = b), { ok: true }),
     '/input-text': (b) => ((seen.input = b), { ok: true }),
     '/press-key': (b) => ((seen.key = b), {}),
-    '/swipe-once': (b) => ((seen.swipe = b), { ok: true }),
+    '/swipe-at-norm-coord': (b) => ((seen.swipe = b), { ok: true }),
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const { port } = server.address()
@@ -51,7 +51,8 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
 
     await assert.rejects(d.swipe('UP'), /unknown direction: "UP"/)
     await d.swipe('up')
-    assert.strictEqual(seen.swipe.direction, 'up')
+    // the finger moves up: it ends above where it started
+    assert.deepStrictEqual(seen.swipe, { fromNx: 0.5, fromNy: 0.7, toNx: 0.5, toNy: 0.3 })
   } finally {
     await new Promise((r) => server.close(r))
   }

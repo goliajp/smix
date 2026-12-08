@@ -1024,8 +1024,9 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     func renewActivation(cancel: CancelToken?) async throws 
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     func swipeOnce(direction: String, cancel: CancelToken?) async throws 
     
@@ -1248,8 +1249,9 @@ open func renewActivation(cancel: CancelToken?)async throws   {
 }
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
 open func swipeOnce(direction: String, cancel: CancelToken?)async throws   {
     return

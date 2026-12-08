@@ -553,8 +553,9 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 - Scrolls the screen down once. It takes no value: a value is refused, not
   ignored.
-- For another direction write `swipe: { direction: UP }`; to scroll until an
-  element shows, `scrollUntilVisible` below.
+- For another direction write a `swipe`, whose direction is the finger's:
+  `swipe: { direction: DOWN }` scrolls up. To scroll until an element shows,
+  `scrollUntilVisible` below.
 
 ### Scroll until visible
 
@@ -584,6 +585,8 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 ```
 
 - Swipes until the element is reached, then stops.
+- `direction` is which way to look for the element: `DOWN` brings what is
+  below into view, and the finger moves up.
 - **Reached means wholly on screen** (`visibilityPercentage: 100`, maestro's
   default). An element that merely overlaps the screen is not reached: its
   middle can be past the edge, and the `tapOn` after it would aim there.
@@ -601,6 +604,20 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   and the settling above is not a number to tune.
 - `label` and `optional` work as they do on other steps: `optional: true`
   turns "not reached" into a skip and the flow goes on.
+
+### Swipe in a direction
+
+```yaml
+- swipe:
+    direction: UP
+```
+
+- `direction` is the way the finger moves: `UP` takes it from 70% to 30% of
+  the screen's height, the content follows, and what is below comes into
+  view. `smix swipe --direction`, `smix_swipe` and the SDKs read the word
+  the same way.
+- This is the opposite of a `scrollUntilVisible` direction, which names
+  where to look.
 
 ### Custom swipe (explicit start/end)
 

@@ -130,7 +130,7 @@ legacy_rows! { ROWS:
     opt "fill" "--port" | "fill --port 1 id:legacy" | "error: --port on smix fill is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     opt "press-key" "--port" | "press-key --port 1 return" | "error: --port on smix press-key is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     opt "swipe" "--port" | "swipe --port 1 down" | "error: --port on smix swipe is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
-    pos "swipe" "DIRECTION" => "--direction" | "swipe down" | "error: smix swipe <DIRECTION> is gone in smix 27; use --direction <DIRECTION>, the spelling scroll already uses";
+    pos "swipe" "DIRECTION" => "--direction" | "swipe down" | "error: smix swipe <DIRECTION> is gone in smix 27; use --direction with the opposite word (26 `swipe down` is 27 `swipe --direction up`): the direction is the way the finger moves now";
     opt "pinch" "--port" | "pinch --port 1 id:legacy" | "error: --port on smix pinch is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     opt "rotate-crown" "--port" | "rotate-crown --port 1 1" | "error: --port on smix rotate-crown is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     opt "long-press" "--port" | "long-press --port 1 id:legacy" | "error: --port on smix long-press is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
