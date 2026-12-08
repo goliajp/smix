@@ -114,7 +114,7 @@ pub fn unrecorded_refusal(port: u16, pids: &[u32]) -> String {
          It may belong to another session — check before ending it:\n  \
          ps -o lstart=,command= -p {list}\n\
          If it should go, say so:\n  \
-         smix runner down --include-unrecorded"
+         smix runner down --runner-port {port} --include-unrecorded"
     )
 }
 

@@ -725,13 +725,13 @@ the ledger has no record of, it says so and stops rather than ending it —
 that runner may belong to another session:
 
 ```
-$ smix runner down
+$ smix runner down --runner-port 22087
 error: port 22087 is held by a runner the device ledger has no record of
 (pid 27155), and it is still running.
 It may belong to another session — check before ending it:
   ps -o lstart=,command= -p 27155
 If it should go, say so:
-  smix runner down --include-unrecorded
+  smix runner down --runner-port 22087 --include-unrecorded
 ```
 
 `smix runner up` refuses the same port for the same reason. The two commands
@@ -900,7 +900,7 @@ skipping the retry.
 smix runner up --device <ALIAS|UDID> --app com.example.app
 smix runner up --device <ALIAS|UDID> --app com.example.app --supervise
 smix runner list
-smix runner down
+smix runner down --device <ALIAS|UDID>
 ```
 
 `runner list` is the one to reach for before touching anything: it reads

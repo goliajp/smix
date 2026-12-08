@@ -120,7 +120,7 @@ grep -qi "another session" "$OUT" \
 log "the flag exists, and its help says why it is not the default"
 
 step "4. up points at the command that resolves it, not at one that does not"
-grep -rq "smix runner down --include-unrecorded" crates/smix-capsule/src/runner.rs crates/smix-capsule/src/runner/ \
+grep -rqF "smix runner down --runner-port {port} --include-unrecorded" crates/smix-capsule/src/runner.rs crates/smix-capsule/src/runner/ \
   || fail "up's advice still points at a bare 'runner down', which now reports and stops"
 log "up's advice and down's behaviour agree"
 

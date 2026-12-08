@@ -342,13 +342,13 @@ The first `smix run` on a freshly-up runner pays ~2s of XCUITest cold start. Sub
 for f in *.yaml; do
   smix runner up --device <udid> --app com.example.app
   smix run "$f"
-  smix runner down
+  smix runner down --device <udid>
 done
 
 # RIGHT (fast):
 smix runner up --device <udid> --app com.example.app
 for f in *.yaml; do smix run "$f"; done
-smix runner down
+smix runner down --device <udid>
 ```
 
 ## testid naming for a new screen

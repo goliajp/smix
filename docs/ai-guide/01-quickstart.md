@@ -93,7 +93,7 @@ smix run \
   examples/hello.yaml
 
 # 6. Teardown
-smix runner down
+smix runner down --runner-port 22087
 ```
 
 If XCUITest processes remain after teardown, kill any residual `xctrunner` / `xcodebuild` processes before starting a new run.

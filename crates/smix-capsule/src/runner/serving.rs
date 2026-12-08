@@ -152,7 +152,7 @@ pub fn decide_already_serving(
                     "port {port} already serves /health but the device ledger has \
                      no runner on that port — not killing blindly.{cited}\n\
                      See whose it is:\n  pgrep -fl xcodebuild\n\
-                     If it should go:\n  smix runner down --include-unrecorded\n\
+                     If it should go:\n  smix runner down --runner-port {port} --include-unrecorded\n\
                      If it should stay, bring this one up elsewhere:\n  \
                      SMIX_RUNNER_PORT=<other> smix runner up …"
                 ),
