@@ -756,7 +756,7 @@ jobs:
           # smix's 60 s bound). Waited for here, timed, so the step's
           # log says how long; smix keeps its bound.
           time xcrun simctl list devices -j >/dev/null
-          target/release/smix lease claim "$UDID" --reason "booted by the CI job for the portable corpus tier"
+          target/release/smix lease claim --device "$UDID" --reason "booted by the CI job for the portable corpus tier"
       - name: portable corpus tier
         run: SMIX_BIN=$PWD/target/release/smix bash scripts/release/portable-tier.sh
       - name: the logs of whatever went red
