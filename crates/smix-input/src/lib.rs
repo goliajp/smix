@@ -18,7 +18,7 @@ mod pinch;
 pub mod tv_swipe;
 mod window;
 pub use combo::{ComboKey, KeyCombo};
-pub use direction::SwipeDirection;
+pub use direction::{ScreenScroll, SwipeDirection};
 pub use drag::{
     DEFAULT_DURATION_MS as DRAG_DEFAULT_DURATION_MS, DEFAULT_HOLD_MS as DRAG_DEFAULT_HOLD_MS,
     DEFAULT_RELEASE_MS as DRAG_DEFAULT_RELEASE_MS, Drag,

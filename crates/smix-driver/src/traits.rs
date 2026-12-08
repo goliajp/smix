@@ -374,12 +374,14 @@ pub trait Driver: Send + Sync {
     async fn confirm_on_screen(&self, matched: &[&A11yNode]) -> Result<bool, ExpectationFailure>;
 
     /// How many of this platform's tree units make one device-independent
-    /// point. Every box the tree holds is divided by it before two boxes
-    /// are compared, so a tolerance means the same on every device.
+    /// point: boxes are divided by it so a tolerance means the same everywhere.
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure>;
 
     /// One step of a scroll: `direction` is where to look, the finger goes the other way.
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure>;
+
+    /// One step of a bare scroll, on its own route: no swipe is sent.
+    async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure>;
 
     /// Swipe between two viewport-normalized coords.
     async fn swipe_at_norm_coord(
@@ -394,8 +396,7 @@ pub trait Driver: Send + Sync {
     async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure>;
 
     /// One finger pressed and held, moved, rested and lifted, in one touch.
-    /// Defaulted to a refusal for the same reason as
-    /// [`Driver::double_tap_at_norm_coord`]; both drivers here override it.
+    /// Refused by default, as [`Driver::double_tap_at_norm_coord`] is.
     async fn drag(&self, _drag: &Drag) -> Result<(), ExpectationFailure> {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
@@ -404,10 +405,9 @@ pub trait Driver: Send + Sync {
         }))
     }
 
-    /// A mouse pointer resting over a point or leaving the app: mouse
-    /// events, which a desktop window's hover styles and menus answer and
-    /// a touch does not. A platform with no pointer refuses by name;
-    /// nothing is turned into a touch.
+    /// A mouse pointer resting over a point or leaving the app: events a
+    /// desktop window's hover styles and menus answer and a touch does not.
+    /// A platform with no pointer refuses by name, turning nothing into a touch.
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),

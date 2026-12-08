@@ -231,10 +231,9 @@ impl App {
     ///
     /// **Escape hatch**: companion to [`Self::tap_at_coord`]. The
     /// Selector surface still forbids xpath/coord — this method is NOT
-    /// a Selector, it is the direct Apple-native-event-chain wire
-    /// entry. Only the `tap` and `swipe` coord forms are exposed;
-    /// `fill_at_coord` / `anchor_at_coord` / `hover_at_coord` are
-    /// intentionally NOT provided.
+    /// a Selector, it is the direct wire entry. Only the `tap` and
+    /// `swipe` coord forms exist; `fill_at_coord` / `anchor_at_coord` /
+    /// `hover_at_coord` are intentionally NOT provided.
     pub async fn swipe_at_coord(
         &self,
         from: (f64, f64),
@@ -325,8 +324,7 @@ impl App {
     ///
     /// Composite of [`Self::find_norm_coord`] + [`Self::swipe_at_coord`].
     /// [`Self::swipe_once`] and [`Self::scroll_screen`] always start at
-    /// the viewport centre, so a caller holding an anchor element had no
-    /// way to express "drag this row" — that gap is what this closes.
+    /// the viewport centre; this is how a caller says "drag this row".
     ///
     /// `direction` is the way the finger travels from the anchor, as in
     /// [`Self::swipe_once`]: `Left` drags the row toward the left edge.
@@ -354,15 +352,17 @@ impl App {
             .await
     }
 
-    /// Viewport scroll one swipe in the given direction — no selector required.
-    /// Maps to maestro yaml `scroll:` (bare, no args, defaults to down).
+    /// One step of a scroll with no selector: a flow's bare `scroll`.
     ///
     /// `direction` is which way to look for content: `Down` brings what
-    /// is below into view, so the finger travels up — the opposite of
-    /// [`Self::swipe_once`] for the same word. [`Self::scroll`] is the
-    /// scroll-until-visible composite; this is one gesture.
+    /// is below into view, so on a touch screen the finger travels up —
+    /// the opposite of [`Self::swipe_once`] for the same word — and an
+    /// Apple TV presses the remote's down arrow. It is no swipe and goes
+    /// out on its own route. [`Self::scroll`] scrolls until visible.
     pub async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        let (from, to) = direction.opposite().finger_path();
-        self.swipe_at_coord(from, to).await
+        let scroll = direction.screen_scroll();
+        self.ledger
+            .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
+        self.driving()?.scroll_screen(&scroll).await
     }
 }

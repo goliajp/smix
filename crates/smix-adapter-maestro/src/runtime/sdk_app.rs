@@ -180,7 +180,7 @@ impl AppLike for App {
         App::window_bounds(self, app_id).await
     }
     async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        super::refused::scroll(App::scroll_screen(self, direction).await, direction)
+        App::scroll_screen(self, direction).await
     }
     async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         App::assert_not_visible(self, selector).await

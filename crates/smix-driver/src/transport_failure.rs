@@ -209,7 +209,7 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
             FailureCode::DriverError,
             Some(refusal_hint::hint(kind, saw)),
         ),
-        _ => (FailureCode::DriverError, None),
+        _ => (FailureCode::DriverError, older_runner::hint(&e)),
     };
     // the runner's sentence names the app, its state and what is in front
     let (message, hint) = match (&e, code) {

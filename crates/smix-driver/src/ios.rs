@@ -266,13 +266,16 @@ impl Driver for IosDriver {
     }
 
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
-        // XCUITest reports every frame in points: the tree is already in
-        // device-independent units.
-        Ok(1.0)
+        Ok(1.0) // XCUITest reports every frame in points already
     }
 
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
         IosDriver::swipe_once(self, direction).await
+    }
+
+    async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure> {
+        let sent = self.runner().scroll_screen(s).await;
+        sent.map_err(crate::transport_to_failure)
     }
 
     async fn swipe_at_norm_coord(
@@ -288,16 +291,13 @@ impl Driver for IosDriver {
     }
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
-        self.runner()
-            .drag_at_norm_coord(drag)
-            .await
-            .map_err(crate::transport_to_failure)
+        let sent = self.runner().drag_at_norm_coord(drag).await;
+        sent.map_err(crate::transport_to_failure)
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        // XCUITest's hover is macOS-only; an iOS simulator's pointer is
-        // the Mac's own, which a test cannot move without taking it from
-        // the person at the Mac.
+        // XCUITest's hover is macOS-only, and a simulator's pointer is the
+        // Mac's own: moving it takes it from the person at the Mac.
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!(

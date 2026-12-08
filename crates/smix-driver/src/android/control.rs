@@ -369,10 +369,13 @@ impl Driver for AndroidDriver {
     }
 
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        self.runner
-            .swipe_once(direction)
-            .await
-            .map_err(|e| runner_failure("swipe_once", e))
+        let sent = self.runner.swipe_once(direction).await;
+        sent.map_err(|e| runner_failure("swipe_once", e))
+    }
+
+    async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure> {
+        let sent = self.runner.scroll_screen(s).await;
+        sent.map_err(crate::transport_to_failure)
     }
 
     async fn swipe_at_norm_coord(
@@ -387,17 +390,13 @@ impl Driver for AndroidDriver {
     }
 
     async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure> {
-        self.runner
-            .pinch_at_norm_coord(pinch)
-            .await
-            .map_err(|e| runner_failure("pinch", e))
+        let sent = self.runner.pinch_at_norm_coord(pinch).await;
+        sent.map_err(|e| runner_failure("pinch", e))
     }
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
-        self.runner
-            .drag_at_norm_coord(drag)
-            .await
-            .map_err(|e| runner_failure("drag", e))
+        let sent = self.runner.drag_at_norm_coord(drag).await;
+        sent.map_err(|e| runner_failure("drag", e))
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {

@@ -26,6 +26,19 @@ pub enum SwipeDirection {
     Right,
 }
 
+/// One step of a bare scroll: which way it looks, and the path a finger
+/// takes to bring that into view on a device with a touch screen. A
+/// device without one is told where the scroll looks and uses that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScreenScroll {
+    /// Which way to look for content.
+    pub looking: SwipeDirection,
+    /// Where the finger goes down, as shares of the screen.
+    pub from: (f64, f64),
+    /// Where the finger lifts.
+    pub to: (f64, f64),
+}
+
 // where a screen-centred swipe starts and ends along its axis, as a share
 // of the screen; the other axis stays in the middle
 const SWIPE_LOW: f64 = 0.3;
@@ -72,6 +85,18 @@ impl SwipeDirection {
             SwipeDirection::Down => ((SWIPE_MID, SWIPE_LOW), (SWIPE_MID, SWIPE_HIGH)),
             SwipeDirection::Left => ((SWIPE_HIGH, SWIPE_MID), (SWIPE_LOW, SWIPE_MID)),
             SwipeDirection::Right => ((SWIPE_LOW, SWIPE_MID), (SWIPE_HIGH, SWIPE_MID)),
+        }
+    }
+
+    /// One step of a scroll that looks this way: the finger travels the
+    /// [`Self::opposite`] way along [`Self::finger_path`].
+    #[must_use]
+    pub fn screen_scroll(self) -> ScreenScroll {
+        let (from, to) = self.opposite().finger_path();
+        ScreenScroll {
+            looking: self,
+            from,
+            to,
         }
     }
 

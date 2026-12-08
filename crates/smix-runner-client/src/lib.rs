@@ -76,6 +76,7 @@ pub use transport_error::*;
 mod client {
     mod config;
     mod input;
+    pub(crate) mod scroll;
     mod session;
     mod touch;
     mod transport;
@@ -356,9 +357,8 @@ impl InputDispatchMode {
     }
 }
 
-/// 200-with-`{"ok":bool}` envelope shared by the act routes. Absent
-/// `ok` passes (shapes that never carried it stay compatible); explicit
-/// `false` is a refusal the caller must see.
+/// 200-with-`{"ok":bool}` envelope shared by the act routes: absent `ok`
+/// passes, as older shapes had none; `false` is a refusal the caller must see.
 #[derive(Deserialize)]
 struct OkEnvelope {
     #[serde(default)]

@@ -1,5 +1,5 @@
+use smix_sdk::ExpectationFailure;
 use smix_sdk::tv_swipe::{SwipeEntry, swipe_failure_for};
-use smix_sdk::{ExpectationFailure, SwipeDirection};
 
 /// A step this app driver cannot carry out, refused by name rather than
 /// passed for something it never did.
@@ -20,13 +20,4 @@ pub(super) fn swipe(
     to: Point,
 ) -> Result<(), ExpectationFailure> {
     sent.map_err(|e| swipe_failure_for(e, SwipeEntry::Flow, from, to))
-}
-
-/// A bare `scroll` is one swipe the other way from where it looks.
-pub(super) fn scroll(
-    sent: Result<(), ExpectationFailure>,
-    looking: SwipeDirection,
-) -> Result<(), ExpectationFailure> {
-    let (from, to) = looking.opposite().finger_path();
-    swipe(sent, from, to)
 }
