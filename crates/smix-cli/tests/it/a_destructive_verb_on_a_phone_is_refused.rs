@@ -97,7 +97,7 @@ fn erase_on_a_registered_phone_is_refused_by_the_rule() {
         "erase was not refused by the destructive rule: {said}"
     );
     assert!(
-        said.contains("smix sim allow-destructive c6-phone"),
+        said.contains("smix sim allow-destructive --device c6-phone"),
         "the refusal does not say how to lift it: {said}"
     );
 }
