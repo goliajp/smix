@@ -5,7 +5,7 @@ holding it, and which port a runner has on it are now facts about **the
 machine**, not about the checkout you happen to be standing in.
 
 If you drive smix by hand or from YAML flows, there is **nothing to
-undo** — run `smix lease migrate` and `smix lease migrate` once and carry
+undo** — run `smix lease migrate` once and carry
 on. Everything below is for code that calls the Rust crates.
 
 ---
@@ -31,9 +31,8 @@ Nothing is lost and nothing is moved out from under you. The old
 locations are still read; the migrations copy and never remove.
 
 ```bash
-smix lease migrate --dry-run      # say what would move
-smix lease migrate                # move it
-smix lease migrate              # the same, for who-holds-what
+smix lease migrate --dry-run    # say what would move
+smix lease migrate              # move it: device records and who-holds-what
 ```
 
 Run them from each checkout that has a `.smix/`, or name the trees with

@@ -205,7 +205,7 @@ fi
 with_deadline 30 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 \
   || cannot_judge "could not put Settings in front on $UDID"
 with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" \
-  >"$WORK/ios-up.out" 2>&1 || fail "iOS: runner up --app failed: --device $(tail -3 "$WORK/ios-up.out" | tr '\n' ' ')"
+  >"$WORK/ios-up.out" 2>&1 || fail "iOS: runner up --app failed: $(tail -3 "$WORK/ios-up.out" | tr '\n' ' ')"
 IOS_UPPED=1
 count() {
   local tree

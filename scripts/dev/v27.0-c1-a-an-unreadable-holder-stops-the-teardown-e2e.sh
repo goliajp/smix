@@ -178,15 +178,15 @@ health_answers "$AND_PORT" || fail "runner up exited 0 and nothing answers /heal
 break_ledger "$(e2e_ledger_path "$SERIAL")"
 
 for flag in "" --take-over; do
-  step "Android: runner down --device ${flag:-(no flag)} with the ledger broken stops"
+  step "Android: runner down ${flag:-(no flag)} with the ledger broken stops"
   out="$(with_deadline 120 "$SMIX" runner down --platform android --device "$SERIAL" \
     --runner-port "$AND_PORT" ${flag:+"$flag"} 2>&1)"
   rc=$?
-  [ "$rc" != 0 ] || fail "runner down --device ${flag} exited 0 with $SERIAL's ledger unreadable:
+  [ "$rc" != 0 ] || fail "runner down ${flag} exited 0 with $SERIAL's ledger unreadable:
 $out"
-  must_say "runner down --device ${flag}" "$out" "$SERIAL" "smix lease list" "$LEDGER"
+  must_say "runner down ${flag}" "$out" "$SERIAL" "smix lease list" "$LEDGER"
   health_answers "$AND_PORT" \
-    || fail "runner down --device ${flag} refused and the runner on $AND_PORT stopped answering anyway"
+    || fail "runner down ${flag} refused and the runner on $AND_PORT stopped answering anyway"
   log "refused ${flag:-without --take-over} (exit $rc), runner still answers"
 done
 

@@ -425,7 +425,7 @@ the HTTP server was up and the app binding never became drivable.
 smix has already retried by this point — once, with the app foregrounded
 and the runner attaching to it rather than launching it. The message says
 which ways were tried. If it says the retry did not happen, it names the
-reason: a physical device (no `simctl launch`), no `--bundle`, or an
+reason: a physical device (no `simctl launch`), no `--app`, or an
 attempt that was already `--no-launch`.
 
 **Fix**: the log tail is in the message; start there. A cold rebuild

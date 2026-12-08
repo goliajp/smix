@@ -123,7 +123,7 @@ judge_posture() {
   shift 3
   log "$posture: 1. fold, read back separately"
   "$SMIX" sim posture --device "$DEVICE" "$posture" >"$WORK/posture.log" 2>&1 \
-    || fail "sim posture --device $posture: $(tail -3 "$WORK/posture.log")"
+    || fail "sim posture $posture: $(tail -3 "$WORK/posture.log")"
   local id primary size
   read -r id primary size <<<"$(lit "$DEVICE")"
   [ "$primary" = "$want_primary" ] || fail "$posture: devicectl reads display $id (primary=$primary) lit"

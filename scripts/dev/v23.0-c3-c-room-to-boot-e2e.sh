@@ -8,7 +8,7 @@
 #   1. task A boots an iPhone simulator (budget wide open)
 #   2. task B's Apple TV is refused: one runs alone, and the refusal names
 #      A's iPhone and A
-#   3. task B's emulator under a 1 GiB budget, `--wait 12`: it waits, then
+#   3. task B's emulator under a 1 GiB budget, `--wait-ms 12000`: it waits, then
 #      is refused naming the same, and is not booted
 #   4. the same emulator under the open budget boots — the budget was the
 #      only thing in the way

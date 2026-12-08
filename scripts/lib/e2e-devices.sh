@@ -237,7 +237,7 @@ e2e_yield_if_held() {
   if [ $# -ge 3 ]; then
     out="$("$2" "$3 lease status --device '$device' --json" 2>"$err")" && rc=0 || rc=$?
   else
-    out="$("${SMIX:?e2e_yield_if_held needs SMIX (source scripts/lib/e2e-binary.sh)}" lease status "$device" --json 2>"$err")" && rc=0 || rc=$?
+    out="$("${SMIX:?e2e_yield_if_held needs SMIX (source scripts/lib/e2e-binary.sh)}" lease status --device "$device" --json 2>"$err")" && rc=0 || rc=$?
   fi
   [ "$rc" = 0 ] || { local why; why="$(cat "$err")"; rm -f "$err"; cannot_judge "could not ask the ledger about $device (exit $rc): $why"; }
   # Status taken with `&& rc=0 || rc=$?`: a caller under `set -e` would

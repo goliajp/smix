@@ -144,5 +144,5 @@ smix exposes an iOS simulator to an agent over MCP — launch, look, tap, type, 
 
 ## Upgrading
 
-- [To 4.0](docs/migrating-to-4.md): device records and leases moved to the machine; `smix lease migrate` and `smix lease migrate` copy the old ones over. Two Rust signatures changed.
+- [To 4.0](docs/migrating-to-4.md): device records and leases moved to the machine; `smix lease migrate` copies the old ones over. Two Rust signatures changed.
 - [To 3.0](docs/migrating-to-3.md): `fill` replaces the field it names, and two other behaviours changed.

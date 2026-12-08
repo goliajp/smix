@@ -5,12 +5,12 @@
 #
 #   1. simulator, shut down: `sim settings --json` holds only language and
 #      region (before, a shut-down simulator read as every default);
-#      `sim locale --device fr-FR` writes its preferences file and settings reads
+#      `sim locale fr-FR` writes its preferences file and settings reads
 #      fr / FR; `sim settings bold-text=on` is refused, naming the boot
 #   2. simulator, booted: it starts with the file's language (or this
 #      machine's default one, which a boot applies over it);
 #      `sim accessibility --bold-text on` reads on in
-#      `sim settings`, and `sim locale --device ja-JP` reads ja / JP there
+#      `sim settings`, and `sim locale ja-JP` reads ja / JP there
 #   3. emulator: the same two, and `--reduce-transparency` and `sim locale
 #      --reboot` are refused by name
 #
@@ -71,11 +71,11 @@ LANG0="$(setting "$WORK/off.json" language)"
 REGION0="$(setting "$WORK/off.json" region)"
 [ "$LANG0" != absent ] || cannot_judge "1: the simulator has no language in its preferences file"
 SIM_LOCALE="$LANG0"; [ "$REGION0" = default ] || SIM_LOCALE="$LANG0-$REGION0"
-with_deadline 60 "$SMIX" sim locale --device "$UDID" fr-FR >"$WORK/locale.out" || fail "1: sim locale --device fr-FR"
+with_deadline 60 "$SMIX" sim locale --device "$UDID" fr-FR >"$WORK/locale.out" || fail "1: sim locale fr-FR"
 grep -q "shut down" "$WORK/locale.out" || fail "1: sim locale did not say it wrote a shut-down simulator: $(cat "$WORK/locale.out")"
 settings_json "$UDID" "$WORK/off2.json" || fail "1: sim settings after sim locale"
 [ "$(setting "$WORK/off2.json" language)/$(setting "$WORK/off2.json" region)" = fr/FR ] \
-  || fail "1: after sim locale --device fr-FR settings reads $(setting "$WORK/off2.json" language)/$(setting "$WORK/off2.json" region)"
+  || fail "1: after sim locale fr-FR settings reads $(setting "$WORK/off2.json" language)/$(setting "$WORK/off2.json" region)"
 if "$SMIX" sim settings --device "$UDID" bold-text=on >"$WORK/refused.out" 2>&1; then
   fail "1: bold-text=on on a shut-down simulator passed"
 fi
@@ -94,7 +94,7 @@ BOOT_LANG="$("$SMIX" sim settings --default | sed -n 's/^ *language=//p')"
 with_deadline 60 "$SMIX" sim accessibility --device "$UDID" --bold-text on --json >"$WORK/a11y.json" || fail "2: sim accessibility --bold-text on"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["boldText"] is True' "$WORK/a11y.json" \
   || fail "2: sim accessibility reads bold text as $(cat "$WORK/a11y.json")"
-with_deadline 60 "$SMIX" sim locale --device "$UDID" ja-JP >/dev/null || fail "2: sim locale --device ja-JP"
+with_deadline 60 "$SMIX" sim locale --device "$UDID" ja-JP >/dev/null || fail "2: sim locale ja-JP"
 settings_json "$UDID" "$WORK/on2.json" || fail "2: sim settings after both"
 GOT="$(setting "$WORK/on2.json" bold-text) $(setting "$WORK/on2.json" language)/$(setting "$WORK/on2.json" region)"
 [ "$GOT" = "on ja/JP" ] || fail "2: settings reads $GOT, not on ja/JP"
@@ -115,7 +115,7 @@ case "$EMU_RESTORE" in *absent*|*region=default*) EMU_RESTORE="bold-text=$(setti
 with_deadline 60 "$SMIX" sim accessibility --device "$SERIAL" --bold-text on --json >"$WORK/ea11y.json" || fail "3: sim accessibility --bold-text on"
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["boldText"] is True' "$WORK/ea11y.json" \
   || fail "3: sim accessibility reads bold text as $(cat "$WORK/ea11y.json")"
-with_deadline 60 "$SMIX" sim locale --device "$SERIAL" ja-JP >/dev/null || fail "3: sim locale --device ja-JP"
+with_deadline 60 "$SMIX" sim locale --device "$SERIAL" ja-JP >/dev/null || fail "3: sim locale ja-JP"
 settings_json "$SERIAL" "$WORK/emu2.json" || fail "3: sim settings after both"
 GOT="$(setting "$WORK/emu2.json" bold-text) $(setting "$WORK/emu2.json" language)/$(setting "$WORK/emu2.json" region)"
 [ "$GOT" = "on ja/JP" ] || fail "3: settings reads $GOT, not on ja/JP"

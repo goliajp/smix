@@ -249,7 +249,7 @@ YAML
 # were given, and either conflicts with --nodes. gate-port.sh exports the
 # port for this script's own calls, and a caller may export either, so
 # the one command that must not see them is run without them.
-( cd "$ROOT" && env -u SMIX_DEVICE -u SMIX_RUNNER_PORT target/release/smix run "$FLOW_A" "$FLOW_B" \
+( cd "$ROOT" && env -u SMIX_DEVICE -u SMIX_UDID -u SMIX_RUNNER_PORT target/release/smix run "$FLOW_A" "$FLOW_B" \
     --nodes "$WORK/nodes.yaml" --debug-output "$WORK/pull" >"$WORK/merged.json" ) \
   || fail "smix run --nodes exited non-zero — the federation lane did not close"
 

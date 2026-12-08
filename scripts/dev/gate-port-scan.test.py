@@ -77,7 +77,7 @@ PORT="${SMIX_GATE_PORT:-22090}"
     ),
     (
         "a bare literal",
-        '#!/usr/bin/env bash\nPORT=28080\n"$SMIX" runner up "$UDID" --runner-port "$PORT"\n',
+        '#!/usr/bin/env bash\nPORT=28080\n"$SMIX" runner up --device "$UDID" --runner-port "$PORT"\n',
         True,
         "pins a host port to a literal",
     ),
@@ -92,7 +92,7 @@ ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android
     ),
     (
         "the default port, taken by saying nothing",
-        '#!/usr/bin/env bash\n"$SMIX" runner up "$UDID"\n',
+        '#!/usr/bin/env bash\n"$SMIX" runner up --device "$UDID"\n',
         True,
         "probe-e2e.sh:2: talks to a runner on the machine's default port",
     ),
