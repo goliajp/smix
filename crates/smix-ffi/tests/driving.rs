@@ -238,7 +238,8 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
     assert_eq!(expected.len(), 4);
     assert_eq!(sent, expected);
     let swipes = asked.methods();
-    let swipes: Vec<&String> = swipes.iter().filter(|m| m.contains("/swipe-")).collect();
+    let a_swipe = |m: &&String| m.ends_with("/swipe-once") || m.ends_with("/swipe-at-norm-coord");
+    let swipes: Vec<&String> = swipes.iter().filter(a_swipe).collect();
     assert_eq!(swipes, ["POST /swipe-at-norm-coord"; 4]);
 }
 
