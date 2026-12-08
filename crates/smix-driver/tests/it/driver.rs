@@ -384,6 +384,40 @@ async fn swipe_once_passthrough() {
     d.swipe_once(SwipeDirection::Up).await.unwrap();
 }
 
+/// The runner's direction route is what scrolling sends, and its word
+/// names where to look: looking down goes out as "down".
+#[tokio::test]
+async fn the_scroll_wire_sends_the_word_it_was_given() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/swipe-once"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ok": true
+        })))
+        .mount(&server)
+        .await;
+    let d = driver_for(&server);
+    for direction in SwipeDirection::ALL {
+        d.swipe_once(direction).await.unwrap();
+    }
+    let sent: Vec<serde_json::Value> = server
+        .received_requests()
+        .await
+        .expect("request recording is on")
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).expect("a json body"))
+        .collect();
+    assert_eq!(
+        sent,
+        vec![
+            serde_json::json!({"direction": "up"}),
+            serde_json::json!({"direction": "down"}),
+            serde_json::json!({"direction": "left"}),
+            serde_json::json!({"direction": "right"}),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn back_and_hide_keyboard_passthroughs() {
     let server = MockServer::start().await;

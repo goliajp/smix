@@ -4,5 +4,6 @@ mod point_selector;
 mod schema;
 mod selector_dispatch;
 mod selector_params;
+mod swipe_direction;
 mod use_asks_the_session;
 mod version_names_its_commit;

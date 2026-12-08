@@ -1915,21 +1915,30 @@ fn parse_clear_user_defaults_missing_keys_rejects() {
     );
 }
 
-/// maestro's directional swipe form parses and desugars to the finger
-/// coordinates maestro documents — it used to be rejected with
-/// MissingField("swipe.from").
+/// maestro's directional swipe form parses and desugars to the finger's
+/// path — the one every other swipe entry sends for the same word.
 #[test]
 fn swipe_direction_form_desugars_to_finger_coords() {
-    let flow =
-        smix_adapter_maestro::parse_flow_yaml("appId: x\n---\n- swipe:\n    direction: UP\n")
+    let mut checked = 0;
+    for direction in smix_input::SwipeDirection::ALL {
+        for word in [
+            direction.as_str().to_string(),
+            direction.as_str().to_uppercase(),
+        ] {
+            let flow = smix_adapter_maestro::parse_flow_yaml(&format!(
+                "appId: x\n---\n- swipe:\n    direction: {word}\n"
+            ))
             .expect("direction form parses");
-    match &flow.steps[0] {
-        smix_adapter_maestro::Step::Swipe(smix_adapter_maestro::SwipeArgs { from, to }) => {
-            assert_eq!(*from, (0.5, 0.7));
-            assert_eq!(*to, (0.5, 0.3));
+            match &flow.steps[0] {
+                smix_adapter_maestro::Step::Swipe(smix_adapter_maestro::SwipeArgs { from, to }) => {
+                    assert_eq!((*from, *to), direction.finger_path(), "swipe {word}");
+                }
+                other => panic!("expected Swipe, got {other:?}"),
+            }
+            checked += 1;
         }
-        other => panic!("expected Swipe, got {other:?}"),
     }
+    assert_eq!(checked, 8, "four directions, each in both cases");
     assert!(
         smix_adapter_maestro::parse_flow_yaml("appId: x\n---\n- swipe:\n    direction: sideways\n")
             .is_err(),

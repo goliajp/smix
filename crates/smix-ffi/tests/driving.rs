@@ -152,7 +152,7 @@ async fn tap_by_id_hits_the_runner() {
 #[tokio::test]
 async fn the_acting_methods_reach_their_routes() {
     let server = MockServer::start().await;
-    for route in ["/input-text", "/press-key", "/swipe-once"] {
+    for route in ["/input-text", "/press-key"] {
         Mock::given(method("POST"))
             .and(path(route))
             .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
@@ -169,6 +169,21 @@ async fn the_acting_methods_reach_their_routes() {
         .press_key("return".to_string(), None)
         .await
         .expect("press-key");
+}
+
+/// A swipe's direction is the way the finger travels: each word goes out as
+/// one coordinate swipe along the path the core function gives, never on
+/// the route scrolling uses, where the same word means the opposite.
+#[tokio::test]
+async fn a_swipe_direction_is_sent_as_the_fingers_path() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/swipe-at-norm-coord"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
+        .mount(&server)
+        .await;
+    let session = open_session(&server).await;
+
     let invalid = session
         .swipe_once("UP".to_string(), None)
         .await
@@ -176,10 +191,30 @@ async fn the_acting_methods_reach_their_routes() {
     assert!(
         matches!(invalid, DriveError::Transport { detail } if detail == r#"unknown direction: "UP""#)
     );
-    session
-        .swipe_once("up".to_string(), None)
+
+    for direction in smix_input::SwipeDirection::ALL {
+        session
+            .swipe_once(direction.as_str().to_string(), None)
+            .await
+            .unwrap_or_else(|e| panic!("swipe {direction}: {e:?}"));
+    }
+    let sent: Vec<serde_json::Value> = server
+        .received_requests()
         .await
-        .expect("swipe-once");
+        .expect("request recording is on")
+        .iter()
+        .filter(|r| r.url.path() == "/swipe-at-norm-coord")
+        .map(|r| serde_json::from_slice(&r.body).expect("a json body"))
+        .collect();
+    let expected: Vec<serde_json::Value> = smix_input::SwipeDirection::ALL
+        .iter()
+        .map(|d| {
+            let (from, to) = d.finger_path();
+            serde_json::json!({"fromNx": from.0, "fromNy": from.1, "toNx": to.0, "toNy": to.1})
+        })
+        .collect();
+    assert_eq!(expected.len(), 4);
+    assert_eq!(sent, expected);
 }
 
 /// A key name the runner does not know is rejected here, before any HTTP —

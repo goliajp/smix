@@ -2,8 +2,8 @@
 
 use smix_screen::{A11yNode, Rect};
 use smix_sdk::{
-    App, FailureCode, HttpRunnerClient, KeyName, Role, SimctlClient, SimctlDriver, SwipeDirection,
-    focused, id, label, role, role_named, text, text_regex,
+    App, FailureCode, HttpRunnerClient, KeyName, Role, SimctlClient, SimctlDriver, focused, id,
+    label, role, role_named, text, text_regex,
 };
 use std::time::Duration;
 use wiremock::matchers::{method, path};
@@ -244,20 +244,6 @@ async fn app_press_key_passthrough() {
         .await;
     let app = mk_app_for(&server);
     app.press_key(KeyName::Return).await.unwrap();
-}
-
-#[tokio::test]
-async fn app_swipe_once_passthrough() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/swipe-once"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": true
-        })))
-        .mount(&server)
-        .await;
-    let app = mk_app_for(&server);
-    app.swipe_once(SwipeDirection::Up).await.unwrap();
 }
 
 #[tokio::test]
