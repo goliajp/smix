@@ -326,6 +326,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   reports the error to the caller.
 - On Android, `smix sim terminate --reclaim` propagates process-query
   errors. A silent `pidof` miss still reports that the app is not running.
+- On iOS and Android, `sendPush` expands flow variables in string values of inline notifications and APNs payload files, including nested data.
 - `smix sim list` no longer creates the machine's device registry when
   there is none (`smix_store::Store::open_existing` opens a store only if
   it is there).
