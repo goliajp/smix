@@ -1,3 +1,4 @@
+mod a_listed_key_is_read;
 mod a_message_names_a_flag_its_binary_has;
 mod a_repeat_without_a_count_stops;
 mod a_report_a_test_framework_can_read;
