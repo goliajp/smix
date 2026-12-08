@@ -204,7 +204,7 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         assert!(
             hint.ends_with(
                 "Its `/health` says it is the Android runner (`smix-android-runner`), and this \
-                 command is driving it as an iOS device. Name the device with \
+                 command is driving it as an Apple device. Name the device with \
                  `--device <serial>`, or pass `--platform android`."
             ),
             "{hint}"

@@ -89,8 +89,8 @@ pub(crate) fn words(route: &str, driving: Option<Platform>, said: &Said, ours: &
         ),
         Said::Read(id) if id.is_android() && driving == Some(Platform::Ios) => format!(
             "Its `/health` says it is the Android runner (`{ANDROID_RUNNER_NAME}`), and this \
-             command is driving it as an iOS device. Name the device with `--device <serial>`, \
-             or pass `--platform android`."
+             command is driving it as an Apple device. Name the device with \
+             `--device <serial>`, or pass `--platform android`."
         ),
         Said::Read(id) if !id.is_android() && driving == Some(Platform::Android) => format!(
             "Its `/health` does not name it `{ANDROID_RUNNER_NAME}`, as the Android runner's \
@@ -268,12 +268,12 @@ mod tests {
     }
 
     #[test]
-    fn an_android_runner_driven_as_ios_is_told_to_name_the_device() {
+    fn an_android_runner_driven_as_an_apple_device_is_told_to_name_the_device() {
         assert_eq!(
             told(Some(Platform::Ios), &android("27.0.0")),
             format!(
                 "{OBSERVED} Its `/health` says it is the Android runner \
-                 (`smix-android-runner`), and this command is driving it as an iOS device. \
+                 (`smix-android-runner`), and this command is driving it as an Apple device. \
                  Name the device with `--device <serial>`, or pass `--platform android`."
             )
         );
