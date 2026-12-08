@@ -43,6 +43,17 @@ st_got="$(printf 'system-images/android-37.0/default/arm64-v8a\nsystem-images/an
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
 [ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 
+# st_floors: the two during floors as the script's own lines set them in the calling environment
+st_floors() {
+  eval "$(grep -E '^IDLE_FLOOR_DURING_(IOS|ANDROID)=' "$ROOT/scripts/dev/perf-baseline-on-temp-devices.sh")"
+  printf '%s %s\n' "$IDLE_FLOOR_DURING_IOS" "$IDLE_FLOOR_DURING_ANDROID"
+}
+st_got="$(unset IDLE_FLOOR_DURING_IOS IDLE_FLOOR_DURING_ANDROID; st_floors)"
+awk -v f="$st_got" 'BEGIN { n = split(f, v, " "); exit !(n == 2 && v[1] + 0 > v[2] + 0 && v[2] + 0 > 0) }' \
+  || st_red "the default during floors are '${st_got}': want two, the iOS one above the Android one, an emulator being the busier of the two"
+st_got="$(IDLE_FLOOR_DURING_IOS=12 IDLE_FLOOR_DURING_ANDROID=7 st_floors)"
+[ "$st_got" = "12 7" ] || st_red "during floors given in the environment are 12 and 7 — the script took '${st_got}'"
+
 IDLE_FLOOR=90 IDLE_FLOOR_DURING_IOS=70 IDLE_FLOOR_DURING_ANDROID=40
 st_dir="$(mktemp -d)"
 # st_idle <label> <want rc> <want text> <sed script changing an idle round>; an iOS round unless st_plat says android
@@ -60,6 +71,7 @@ st_idle "a during sample between the two floors" 0 "during 80.0 during 96.4" 's/
 st_idle "an after sample between the two floors" 2 "the after sample is under the floor" 's/^after 97.2/after 80.0/'
 st_idle "an iOS round with a during sample between the two platforms' during floors" 2 "floor 90, during 70 — 1 sample(s) during the round under the during floor" 's/^during 93.0/during 60.0/'
 st_plat=android st_idle "an Android round with a during sample between the two platforms' during floors" 0 "during 60.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 40" 's/^during 93.0/during 60.0/'
+st_plat=tvos st_idle "a round of a platform with no during floor" 2 "tvos is no platform with a during floor" ''
 st_idle "a before sample that could not be read" 2 "no before sample" 's/^before 95.1/before -/'
 st_idle "a during sample that could not be read" 2 "a sample during the round has no reading" 's/^during 93.0/during -/'
 st_idle "no after sample" 2 "no after sample" '/^after/d'

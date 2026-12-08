@@ -56,6 +56,7 @@ judge_round() {
   case "$1" in
     ios) IDLE_FLOOR_DURING="$IDLE_FLOOR_DURING_IOS" judge_idle "$2" ;;
     android) IDLE_FLOOR_DURING="$IDLE_FLOOR_DURING_ANDROID" judge_idle "$2" ;;
+    *) printf 'judge_round: %s is no platform with a during floor, the round cannot be judged\n' "$1"; return 2 ;;
   esac
 }
 
