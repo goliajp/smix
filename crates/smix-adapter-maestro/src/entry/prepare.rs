@@ -1,7 +1,20 @@
 use super::*;
 use smix_simctl::registry::DeviceKind;
 
-pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConfig>, String), u8> {
+/// What a flow with no app says, in the words of the command line it was run from.
+pub(super) fn no_app_to_open(flow: &Path, front: FrontEnd) -> String {
+    format!(
+        "error: {} declares no appId (or app:) and no {} was given — there is no app \
+         to open the session for",
+        flow.display(),
+        front.app_flag()
+    )
+}
+
+pub(super) fn read_flow(
+    args: &FlowArgs,
+    front: FrontEnd,
+) -> Result<(crate::Flow, Option<AppsConfig>, String), u8> {
     // 1. parse yaml — BEFORE any wire traffic, because the flow's own
     // `appId:` is the default app to open the session for. The session
     // used to open first, on the CLI-supplied bundle alone, which made
@@ -74,18 +87,14 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
         apps = Some(cfg);
     }
 
-    // The app under test: an explicit --app wins; otherwise the
+    // The app under test: an explicit app flag wins; otherwise the
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
     let bundle_id = match args.bundle_id.clone().filter(|b| !b.is_empty()) {
         Some(b) => b,
         None if !flow.app_id.is_empty() => flow.app_id.clone(),
         None => {
-            eprintln!(
-                "error: {} declares no appId (or app:) and no --app was \
-                 given — there is no app to open the session for",
-                args.flow.display()
-            );
+            eprintln!("{}", no_app_to_open(&args.flow, front));
             return Err(2);
         }
     };
@@ -282,4 +291,32 @@ pub(super) async fn prepare_device(
         return Err((3, holds_animations));
     }
     Ok(holds_animations)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One refusal per command line, each naming that one's flag and not the other's.
+    #[test]
+    fn a_flow_with_no_app_is_told_the_flag_of_the_command_that_ran_it() {
+        let flags = [
+            (FrontEnd::SmixRun, "--app"),
+            (FrontEnd::SmixMaestro, "--bundle-id"),
+        ];
+        for (front, flag) in flags {
+            let said = no_app_to_open(Path::new("flows/login.yaml"), front);
+            assert!(
+                said.contains(&format!("no {flag} was given")),
+                "{front:?}: {said}"
+            );
+            assert!(said.contains("flows/login.yaml"), "{front:?}: {said}");
+            for (_, other) in flags.iter().filter(|(f, _)| *f != front) {
+                assert!(
+                    !said.contains(&format!("{other} ")),
+                    "{front:?} names {other}: {said}"
+                );
+            }
+        }
+    }
 }

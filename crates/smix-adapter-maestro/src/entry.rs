@@ -190,12 +190,43 @@ pub async fn run_flow(args: FlowArgs) -> ExitCode {
     ExitCode::from(run_flow_code(args).await)
 }
 
+/// The command line a flow run was started from. A message that tells
+/// somebody which flag to pass names that command line's flag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrontEnd {
+    /// `smix run`.
+    SmixRun,
+    /// `smix-maestro test`.
+    SmixMaestro,
+}
+
+impl FrontEnd {
+    /// The flag that names the app under test.
+    pub(crate) fn app_flag(self) -> &'static str {
+        match self {
+            Self::SmixRun => "--app",
+            Self::SmixMaestro => "--bundle-id",
+        }
+    }
+}
+
+/// [`run_flow`] for a command line other than `smix run`, which is the
+/// one every other entry here speaks for.
+pub async fn run_flow_from(front: FrontEnd, args: FlowArgs) -> ExitCode {
+    let mut junit = None;
+    let code = run_flow_inner(front, args, &mut junit).await;
+    ExitCode::from(printed(FlowOutcome { code, junit }))
+}
+
 /// [`run_flow`] returning the raw exit code. `ExitCode` deliberately
 /// exposes no accessor, and the CLI needed the number for retry
 /// attribution — it used to parse the Debug string, with parse failure
 /// mapping to 0, i.e. "success".
 pub async fn run_flow_code(args: FlowArgs) -> u8 {
-    let outcome = run_flow_outcome(args).await;
+    printed(run_flow_outcome(args).await)
+}
+
+fn printed(outcome: FlowOutcome) -> u8 {
     if let Some(suite) = &outcome.junit {
         println!(
             "{}",
@@ -223,7 +254,7 @@ pub struct FlowOutcome {
 /// is printed as before.
 pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
     let mut junit = None;
-    let code = run_flow_inner(args, &mut junit).await;
+    let code = run_flow_inner(FrontEnd::SmixRun, args, &mut junit).await;
     FlowOutcome { code, junit }
 }
 

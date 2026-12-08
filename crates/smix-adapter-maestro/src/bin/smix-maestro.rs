@@ -1,16 +1,16 @@
 //! `smix-maestro` — legacy adapter binary.
 //!
-//! Backward-compat shim that exposes the lib's [`run_flow`] under the
+//! Backward-compat shim that exposes the lib's [`run_flow_from`] under the
 //! historical `smix-maestro test ...` CLI. Kept around so existing CI
 //! scripts (those that shell out to `maestro test` and aliased to
 //! `smix-maestro test`) keep working without code change.
 //!
 //! New code should use `smix run` (in the user-facing `smix` binary)
-//! instead. That command calls the same [`run_flow`] entry directly
+//! instead. That command calls the same flow entry directly
 //! — no proc spawn, no surface duplication.
 
 use clap::{Parser, Subcommand, ValueEnum};
-use smix_adapter_maestro::{FlowArgs, FlowPlatform, run_flow};
+use smix_adapter_maestro::{FlowArgs, FlowPlatform, FrontEnd, run_flow_from};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -128,44 +128,47 @@ async fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            run_flow(FlowArgs {
-                flow,
-                udid,
-                bundle_id,
-                runner_port: target.port,
-                animations: false,
-                no_launch,
-                platform: match target.platform {
-                    smix_target::Platform::Ios => FlowPlatform::Ios,
-                    smix_target::Platform::Android => FlowPlatform::Android,
+            run_flow_from(
+                FrontEnd::SmixMaestro,
+                FlowArgs {
+                    flow,
+                    udid,
+                    bundle_id,
+                    runner_port: target.port,
+                    animations: false,
+                    no_launch,
+                    platform: match target.platform {
+                        smix_target::Platform::Ios => FlowPlatform::Ios,
+                        smix_target::Platform::Android => FlowPlatform::Android,
+                    },
+                    apps_config,
+                    // The legacy smix-maestro binary uses defaults for
+                    // these fields; `smix run` in smix-cli exposes them.
+                    env_vars: Vec::new(),
+                    debug_output: None,
+                    verbose: false,
+                    format: smix_adapter_maestro::OutputFormat::Human,
+                    auto_activate: false,
+                    metro_log_url: None,
+                    app_log: false,
+                    log_files: Vec::new(),
+                    await_signal: None,
+                    gate_signal: None,
+                    gate_signal_timeout_ms: 60_000,
+                    expect_log_clean: false,
+                    fixture_registry: None,
+                    force_key_events: false,
+                    settle: None,
+                    give_up_when_still: None,
+                    no_fail_annotate: false,
+                    // The legacy binary injects no config; each switch keeps
+                    // its own `SMIX_*` env fallback.
+                    auto_ocr_fallback: None,
+                    ai_assertions: None,
+                    assert_screenshot_no_autorecord: None,
+                    launch_fresh_force_reinstall: None,
                 },
-                apps_config,
-                // The legacy smix-maestro binary uses defaults for
-                // these fields; `smix run` in smix-cli exposes them.
-                env_vars: Vec::new(),
-                debug_output: None,
-                verbose: false,
-                format: smix_adapter_maestro::OutputFormat::Human,
-                auto_activate: false,
-                metro_log_url: None,
-                app_log: false,
-                log_files: Vec::new(),
-                await_signal: None,
-                gate_signal: None,
-                gate_signal_timeout_ms: 60_000,
-                expect_log_clean: false,
-                fixture_registry: None,
-                force_key_events: false,
-                settle: None,
-                give_up_when_still: None,
-                no_fail_annotate: false,
-                // The legacy binary injects no config; each switch keeps
-                // its own `SMIX_*` env fallback.
-                auto_ocr_fallback: None,
-                ai_assertions: None,
-                assert_screenshot_no_autorecord: None,
-                launch_fresh_force_reinstall: None,
-            })
+            )
             .await
         }
     }

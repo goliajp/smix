@@ -36,7 +36,7 @@ fn flags_in(text: &str) -> Vec<String> {
 fn smix_maestro_with_no_app_names_its_own_flag() {
     let dir = tempfile::tempdir().expect("tempdir");
     let flow = dir.path().join("no-app.yaml");
-    std::fs::write(&flow, "---\n- assertTrue: ${1 == 1}\n").expect("write the flow");
+    std::fs::write(&flow, "appId: ''\n---\n- assertTrue: ${1 == 1}\n").expect("write the flow");
 
     // the port is never dialled: the flow is read before any runner is
     let out = smix_maestro(
