@@ -1,6 +1,7 @@
 mod a_failure_is_given_the_screen;
 mod a_landing_is_judged_by_the_reader_that_aimed;
 mod a_point_waits_for_the_screen;
+mod a_route_the_runner_lacks_is_asked_once;
 mod a_route_the_runner_lacks_is_explained;
 mod a_runner_not_found_is_not_a_driver_error;
 mod a_runner_that_went_away_says_so;
