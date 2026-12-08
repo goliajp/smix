@@ -45,9 +45,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   anything, and the failure names the key press to write instead, in the
   caller's spelling:
   `- pressKey: arrowDown`, `smix press-key arrowDown`, `smix_press_key`
-  with `"key": "arrowDown"`. The arrow goes where the swipe would have
-  looked: for a swipe up, which brings what is below into view, it is
-  `arrowDown`. `scrollUntilVisible` on tvOS still presses arrows.
+  with `"key": "arrowDown"`, `app.press_key(KeyName::ArrowDown)` in Rust,
+  `app.pressKey(.arrowDown)` in Swift, `app.pressKey(KeyName.ARROW_DOWN)`
+  in Kotlin, `app.pressKey('arrowDown')` in TypeScript. The arrow goes
+  where the swipe would have looked: for a swipe up, which brings what is
+  below into view, it is `arrowDown`. `scrollUntilVisible` on tvOS still
+  presses arrows.
+
+- **The Swift, Kotlin and TypeScript SDKs' `KeyName` has every key the Rust
+  one has.** It gains the four arrows, `home`, `lock`, `volumeUp`,
+  `volumeDown` and `back`: `.arrowDown` in Swift, `KeyName.ARROW_DOWN` in
+  Kotlin, `'arrowDown'` in TypeScript. A Swift or Kotlin `switch` / `when`
+  over `KeyName` without a default no longer compiles until it names them.
 
 - **Every key of a flow file is read or refused.** A header key other than
   `appId` / `app` / `steps`, a key a verb does not read, another verb's

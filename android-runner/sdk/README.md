@@ -108,7 +108,7 @@ Wire JSON (untagged + flatten — byte-identical to Rust smix-selector):
 ```kotlin
 app.tap(selector, timeout = 5.seconds)
 app.fill(selector, "alice")
-app.pressKey(KeyName.RETURN)      // RETURN / DELETE / SPACE / TAB / ESCAPE
+app.pressKey(KeyName.RETURN)      // RETURN / DELETE / SPACE / TAB / ESCAPE / ARROW_UP … ARROW_RIGHT / HOME / LOCK / VOLUME_UP / VOLUME_DOWN / BACK
 app.swipe(SwipeDirection.UP)      // the way the finger moves: UP / DOWN / LEFT / RIGHT
 app.tapAtCoord(0.5, 0.8)          // 0..1, throws if out-of-range
 app.terminate()

@@ -159,6 +159,14 @@ arrow the refusal names:
 | flow `- scroll` | `- pressKey: arrowDown` |
 | `smix swipe down` | `smix press-key arrowDown` |
 | MCP `smix_swipe` with `"direction": "down"` | `smix_press_key` with `"key": "arrowDown"` |
+| Rust `app.swipe(SwipeDirection::Down)` | `app.press_key(KeyName::ArrowDown)` |
+| Swift `app.swipe(.down)` | `app.pressKey(.arrowDown)` |
+| Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.pressKey(KeyName.ARROW_DOWN)` |
+| TypeScript `app.swipe('down')` | `app.pressKey('arrowDown')` |
+
+The Swift, Kotlin and TypeScript SDKs' `KeyName` gains the keys the Rust one
+already had: the four arrows, `home`, `lock`, `volumeUp`, `volumeDown` and
+`back`.
 
 `scrollUntilVisible` on tvOS is unchanged: it presses arrows toward what it
 looks for.

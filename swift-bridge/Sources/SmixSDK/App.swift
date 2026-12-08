@@ -244,6 +244,9 @@ public enum KeyName: String, Sendable, Codable, Equatable, CaseIterable {
     case space
     case tab
     case escape
+    case arrowUp, arrowDown, arrowLeft, arrowRight
+    case home, lock, volumeUp, volumeDown
+    case back
     case enter
 
     /// The name the runner knows this key by. All but `enter` are their own

@@ -516,7 +516,10 @@ SDKs' swipes all read this.
 
 **Fix**: press the remote's arrow. The hint names it in the caller's own
 spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
-the command line, `smix_press_key` with `"key": "arrowDown"` over MCP. The
+the command line, `smix_press_key` with `"key": "arrowDown"` over MCP,
+`app.press_key(KeyName::ArrowDown)` in Rust, `app.pressKey(.arrowDown)` in
+Swift, `app.pressKey(KeyName.ARROW_DOWN)` in Kotlin and
+`app.pressKey('arrowDown')` in TypeScript. The
 arrow is the one that goes where the swipe would have looked: a swipe up
 brings what is below into view, so its arrow is down. To look for an
 element, `scrollUntilVisible` still works there: it presses arrows itself.

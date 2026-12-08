@@ -6,7 +6,23 @@ import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 import type { SystemPopup } from './SystemPopup.js'
 
-type KeyName = 'return' | 'delete' | 'space' | 'tab' | 'escape' | 'enter'
+type KeyName =
+  | 'return'
+  | 'delete'
+  | 'space'
+  | 'tab'
+  | 'escape'
+  | 'arrowUp'
+  | 'arrowDown'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'home'
+  | 'lock'
+  | 'volumeUp'
+  | 'volumeDown'
+  | 'back'
+  | 'enter'
+
 type SwipeDirection = 'up' | 'down' | 'left' | 'right'
 
 /**
