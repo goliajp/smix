@@ -18,7 +18,8 @@ const BRING_UP: &str =
 /// The Apple runner's server answers a path, or a method on a path, that it
 /// does not serve with a 404 and no body; the Android runner's with a 501
 /// naming `not_implemented`. Neither server tells the two cases apart. An
-/// answer a route itself gave carries that route's own body.
+/// answer a route itself gave carries that route's own body. The route is
+/// the path asked, without its query.
 pub(crate) fn route(e: &RunnerTransportError) -> Option<&str> {
     let RunnerTransportError::NonSuccessStatus {
         endpoint,
@@ -33,7 +34,22 @@ pub(crate) fn route(e: &RunnerTransportError) -> Option<&str> {
         501 => body.contains(r#""error":"not_implemented""#),
         _ => false,
     };
-    absent.then_some(endpoint.as_str())
+    absent.then(|| endpoint.split('?').next().unwrap_or(endpoint))
+}
+
+/// A runner call that failed, and whether asking again can end otherwise:
+/// a runner that has no such route has none the next time either.
+pub(crate) enum Refused {
+    NoRoute(ExpectationFailure),
+    Otherwise(ExpectationFailure),
+}
+
+impl From<Refused> for ExpectationFailure {
+    fn from(refused: Refused) -> Self {
+        match refused {
+            Refused::NoRoute(failure) | Refused::Otherwise(failure) => failure,
+        }
+    }
 }
 
 /// What is known about the runner that gave the answer.
@@ -149,6 +165,17 @@ impl crate::IosDriver {
 
     pub(crate) async fn failed(&self, e: RunnerTransportError) -> ExpectationFailure {
         self.failed_as(e, crate::transport_to_failure).await
+    }
+
+    /// [`Self::failed`], kept apart by whether a poll may ask again.
+    pub(crate) async fn refused(&self, e: RunnerTransportError) -> Refused {
+        let no_route = route(&e).is_some();
+        let failure = self.failed(e).await;
+        if no_route {
+            Refused::NoRoute(failure)
+        } else {
+            Refused::Otherwise(failure)
+        }
     }
 
     /// `sent`, or the failure its error is.
@@ -330,6 +357,12 @@ mod tests {
         let not_implemented = r#"{"error":"not_implemented","route":"/fill","method":"POST"}"#;
         assert_eq!(route(&status(404, "")), Some("/fill"));
         assert_eq!(route(&status(501, not_implemented)), Some("/fill"));
+        let with_a_query = RunnerTransportError::NonSuccessStatus {
+            endpoint: "/tree?hollow=@probe".to_string(),
+            status: 404,
+            body: String::new(),
+        };
+        assert_eq!(route(&with_a_query), Some("/tree"));
         let mut checked = 0;
         for (code, body) in [
             (404, r#"{"ok":false,"error":"not_found"}"#),

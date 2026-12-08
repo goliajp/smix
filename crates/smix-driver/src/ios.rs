@@ -262,7 +262,7 @@ impl Driver for IosDriver {
     }
 
     async fn confirm_on_screen(&self, matched: &[&A11yNode]) -> Result<bool, ExpectationFailure> {
-        IosDriver::confirm_on_screen(self, matched, None).await
+        Ok(IosDriver::confirm_on_screen(self, matched, None).await?)
     }
 
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {

@@ -280,15 +280,14 @@ impl IosDriver {
             match self.runner.tap(selector, mode, include).await {
                 Ok(_result) => return Ok(()),
                 Err(e) => {
-                    // 4xx is the runner refusing the request shape — it
-                    // will refuse it identically on every retry, so the
-                    // 5s budget bought nothing but latency.
-                    let permanent = matches!(
-                        &e,
-                        smix_runner_client::RunnerTransportError::NonSuccessStatus {
-                            status, ..
-                        } if (400..500).contains(status) && *status != 404
-                    );
+                    // a 4xx refuses the request's shape and a runner without
+                    // the route has none: neither answers otherwise next time
+                    let permanent = crate::absent_route::route(&e).is_some()
+                        || matches!(
+                            &e,
+                            RunnerTransportError::NonSuccessStatus { status, .. }
+                                if (400..500).contains(status) && *status != 404
+                        );
                     if permanent || start.elapsed() > timeout {
                         return Err(self.failed(e).await);
                     }

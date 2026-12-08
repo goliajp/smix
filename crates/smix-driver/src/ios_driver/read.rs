@@ -1,3 +1,4 @@
+use crate::absent_route::Refused;
 use crate::*;
 
 impl IosDriver {
@@ -148,16 +149,15 @@ impl IosDriver {
                 // with tapOn's honest resolution on scrollable screens.
                 match self.runner.find_on_screen(selector, include).await {
                     Ok(present) => return Ok(present),
-                    Err(e) if crate::absent_route::route(&e).is_some() => {
-                        return Err(self.failed(e).await);
-                    }
-                    Err(e) => {
-                        let failure = transport_to_failure(e);
-                        if start.elapsed() >= timeout {
-                            return Err(last_transport_err.unwrap_or(failure));
+                    Err(e) => match self.refused(e).await {
+                        Refused::NoRoute(failure) => return Err(failure),
+                        Refused::Otherwise(failure) => {
+                            if start.elapsed() >= timeout {
+                                return Err(last_transport_err.unwrap_or(failure));
+                            }
+                            last_transport_err = Some(failure);
                         }
-                        last_transport_err = Some(failure);
-                    }
+                    },
                 }
                 sleep(poll::pause_after(start.elapsed())).await;
             }
@@ -170,7 +170,7 @@ impl IosDriver {
             if matched.is_empty() {
                 return Ok(false);
             }
-            self.confirm_on_screen(&matched, include).await
+            Ok(self.confirm_on_screen(&matched, include).await?)
         }
     }
 
@@ -198,12 +198,13 @@ impl IosDriver {
     /// it cannot be asked. Any other failure to ask is an error under
     /// its own code: this probe exists because tree frames go stale,
     /// and answering "could not confirm" with "confirmed on screen"
-    /// turned a sick runner into a positive verdict.
+    /// turned a sick runner into a positive verdict. The failure says
+    /// whether asking again can end otherwise, for a caller that polls.
     pub(crate) async fn confirm_on_screen(
         &self,
         matched: &[&A11yNode],
         include: Option<IncludeScope>,
-    ) -> Result<bool, ExpectationFailure> {
+    ) -> Result<bool, Refused> {
         let mut had_handle = false;
         for node in matched.iter().take(3) {
             let handle = node
@@ -225,13 +226,10 @@ impl IosDriver {
                 }) if !body.contains("\"not_found\"") => {
                     return Ok(true);
                 }
-                Err(e) => {
-                    let failure = self.failed(e).await;
-                    if failure.code.judges_the_screen() {
-                        continue;
-                    }
-                    return Err(failure);
-                }
+                Err(e) => match self.refused(e).await {
+                    Refused::Otherwise(failure) if failure.code.judges_the_screen() => continue,
+                    refused => return Err(refused),
+                },
             }
         }
         // No node carried a live handle → cannot confirm → trust tree.
@@ -258,9 +256,13 @@ impl IosDriver {
         let mut last_transport_err: Option<ExpectationFailure> = None;
         let mut in_background = app_away::Away::default();
         loop {
-            match self.told(self.runner.get_tree(include).await).await {
+            let e = match self.runner.get_tree(include).await {
                 Ok(tree) => return Ok(tree),
-                Err(e) => {
+                Err(e) => self.refused(e).await,
+            };
+            match e {
+                Refused::NoRoute(e) => return Err(e),
+                Refused::Otherwise(e) => {
                     if in_background.gives_up(&e) {
                         return Err(e);
                     }
