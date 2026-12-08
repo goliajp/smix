@@ -14,6 +14,30 @@ use smix_ffi::driving::{DriveError, SmixDriver};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+#[path = "../../smix-driver/tests/it/plain_runner.rs"]
+mod plain_runner;
+use plain_runner::{Answer, Asked};
+
+/// A runner on a plain listener that opens a session, gives each listed
+/// path its answer and any other path `otherwise`; a session on it, and
+/// what the runner was asked.
+async fn session_on(
+    paths: &[(&str, Answer)],
+    otherwise: Answer,
+) -> (Arc<smix_ffi::driving::SmixSession>, Asked) {
+    let mut all = vec![(
+        "/session/open",
+        Answer::new("200 OK", r#"{"sessionId":"s-1","ok":true}"#),
+    )];
+    all.extend(paths.iter().cloned());
+    let (port, asked) = plain_runner::runner(&all, otherwise);
+    let session = SmixDriver::new(port)
+        .open_session("com.example.app".to_string(), None)
+        .await
+        .expect("session opens");
+    (session, asked)
+}
+
 fn port_of(server: &MockServer) -> u16 {
     server.address().port()
 }
@@ -176,15 +200,9 @@ async fn the_acting_methods_reach_their_routes() {
 /// the route scrolling uses, where the same word means the opposite.
 #[tokio::test]
 async fn a_swipe_direction_is_sent_as_the_fingers_path() {
-    let server = MockServer::start().await;
-    // any swipe route answers, so a swipe sent to the wrong one is read
-    // below and not lost to a 404
-    Mock::given(method("POST"))
-        .and(wiremock::matchers::path_regex("^/swipe"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
-        .mount(&server)
-        .await;
-    let session = open_session(&server).await;
+    // every route answers, so a swipe sent to the wrong one is read below
+    // and not lost to a 404
+    let (session, asked) = session_on(&[], Answer::new("200 OK", r#"{"ok":true}"#)).await;
 
     let invalid = session
         .swipe_once("UP".to_string(), None)
@@ -200,18 +218,12 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
             .await
             .unwrap_or_else(|e| panic!("swipe {direction}: {e:?}"));
     }
-    let sent: Vec<(String, serde_json::Value)> = server
-        .received_requests()
-        .await
-        .expect("request recording is on")
+    let sent: Vec<(String, serde_json::Value)> = asked
+        .lock()
+        .expect("log")
         .iter()
-        .filter(|r| matches!(r.url.path(), "/swipe-once" | "/swipe-at-norm-coord"))
-        .map(|r| {
-            (
-                r.url.path().to_string(),
-                serde_json::from_slice(&r.body).expect("a json body"),
-            )
-        })
+        .filter(|(route, _)| matches!(route.as_str(), "/swipe-once" | "/swipe-at-norm-coord"))
+        .cloned()
         .collect();
     let expected: Vec<(String, serde_json::Value)> = smix_input::SwipeDirection::ALL
         .iter()
@@ -277,15 +289,17 @@ async fn open_session(server: &MockServer) -> Arc<smix_ffi::driving::SmixSession
 #[tokio::test]
 async fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
     use smix_input::tv_swipe::{SwipeEntry, UNSUPPORTED_ON_PLATFORM, remote_key};
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/swipe-at-norm-coord"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": false, "error": UNSUPPORTED_ON_PLATFORM, "saw": "an Apple TV has no touch screen"
-        })))
-        .mount(&server)
-        .await;
-    let session = open_session(&server).await;
+    let refusal = serde_json::json!({
+        "ok": false, "error": UNSUPPORTED_ON_PLATFORM, "saw": "an Apple TV has no touch screen"
+    });
+    let (session, _asked) = session_on(
+        &[(
+            "/swipe-at-norm-coord",
+            Answer::new("200 OK", refusal.to_string()),
+        )],
+        Answer::new("404 Not Found", ""),
+    )
+    .await;
     let mut checked = 0;
     for direction in smix_input::SwipeDirection::ALL {
         let err = session

@@ -2,41 +2,37 @@
 //! which way to look for content. Both are read off what reaches the runner.
 
 use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver, SwipeDirection};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// A runner that answers nothing yet, and an app driving it.
-async fn silent_runner() -> (MockServer, App) {
-    let server = MockServer::start().await;
-    let mut client = HttpRunnerClient::with_base(server.uri());
-    client.set_session_id("test-session");
-    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
-    (server, app)
+use crate::plain_runner::{Answer, Asked};
+
+fn yes() -> Answer {
+    Answer::new("200 OK", r#"{"ok":true}"#)
 }
 
-async fn runner() -> (MockServer, App) {
-    let (server, app) = silent_runner().await;
-    Mock::given(method("POST"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
-        .mount(&server)
-        .await;
-    (server, app)
+/// What a runner's server answers for a path it does not serve.
+fn no_such_route() -> Answer {
+    Answer::new("404 Not Found", "")
+}
+
+/// A runner that gives each listed path its answer and any other path
+/// `otherwise`, and an app driving it.
+fn app_on(paths: &[(&str, Answer)], otherwise: Answer) -> (Asked, App) {
+    let (port, asked) = crate::plain_runner::runner(paths, otherwise);
+    let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    client.set_session_id("test-session");
+    (
+        asked,
+        App::new(SimctlDriver::new(client), SimctlClient::new()),
+    )
+}
+
+async fn runner() -> (Asked, App) {
+    app_on(&[], yes())
 }
 
 /// Every request the runner got, as (route, body).
-async fn asked(server: &MockServer) -> Vec<(String, serde_json::Value)> {
-    server
-        .received_requests()
-        .await
-        .expect("request recording is on")
-        .iter()
-        .map(|r| {
-            (
-                r.url.path().to_string(),
-                serde_json::from_slice(&r.body).expect("a json body"),
-            )
-        })
-        .collect()
+async fn asked(server: &Asked) -> Vec<(String, serde_json::Value)> {
+    server.lock().expect("log").clone()
 }
 
 fn a_coordinate_swipe(path: ((f64, f64), (f64, f64))) -> (String, serde_json::Value) {
@@ -142,23 +138,22 @@ async fn a_scroll_makes_the_gesture_it_always_made() {
 
 /// A runner on an Apple TV: it refuses a swipe by name and scrolls with
 /// the remote.
-async fn television() -> (MockServer, App) {
-    let (server, app) = silent_runner().await;
-    Mock::given(method("POST"))
-        .and(path("/scroll-screen"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(smix_input::tv_swipe::SWIPE_ROUTE))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": false,
-            "error": smix_input::tv_swipe::UNSUPPORTED_ON_PLATFORM,
-            "saw": "an Apple TV has no touch screen"
-        })))
-        .mount(&server)
-        .await;
-    (server, app)
+async fn television() -> (Asked, App) {
+    let refusal = serde_json::json!({
+        "ok": false,
+        "error": smix_input::tv_swipe::UNSUPPORTED_ON_PLATFORM,
+        "saw": "an Apple TV has no touch screen"
+    });
+    app_on(
+        &[
+            ("/scroll-screen", yes()),
+            (
+                smix_input::tv_swipe::SWIPE_ROUTE,
+                Answer::new("200 OK", refusal.to_string()),
+            ),
+        ],
+        no_such_route(),
+    )
 }
 
 /// An Apple TV has no touch screen: every swipe the SDK can send is
@@ -214,26 +209,28 @@ async fn an_apple_tv_takes_a_scroll_on_the_scroll_route() {
     assert_eq!(checked, 4);
 }
 
-/// A runner built before the scroll route answers the way its server
-/// answers any path it does not know; the failure names that cause.
+/// A runner brought up by an earlier smix answers the scroll route the
+/// way its server answers any path it does not serve; the failure gives
+/// the version the runner's `/health` reports beside this one.
 #[tokio::test]
-async fn a_runner_without_the_scroll_route_is_called_older_than_this_smix() {
-    let (server, app) = silent_runner().await;
-    Mock::given(method("POST"))
-        .and(path("/scroll-screen"))
-        .respond_with(ResponseTemplate::new(404))
-        .mount(&server)
-        .await;
+async fn a_runner_without_the_scroll_route_is_asked_its_version() {
+    let health = r#"{"ok":true,"runnerVersion":"26.16.0","uptimeMs":12,"lastRequestAtMs":0,"sessionsOpen":0,"activationsTotal":0,"wireSchema":{"supports":[1,2]}}"#;
+    let (server, app) = app_on(
+        &[("/health", Answer::new("200 OK", health))],
+        no_such_route(),
+    );
     let said = app
         .scroll_screen(SwipeDirection::Down)
         .await
         .expect_err("the runner has no such route")
         .to_prompt();
     for part in [
-        "`/scroll-screen`",
-        "older than this smix",
-        "smix runner up --device",
+        "has no `/scroll-screen` route",
+        "Its `/health` says it is runner 26.16.0; this smix is ",
+        "`smix runner up --device <device>`",
     ] {
         assert!(said.contains(part), "wants {part:?}: {said}");
     }
+    let routes: Vec<String> = asked(&server).await.into_iter().map(|(r, _)| r).collect();
+    assert_eq!(routes, ["/scroll-screen", "/health"]);
 }

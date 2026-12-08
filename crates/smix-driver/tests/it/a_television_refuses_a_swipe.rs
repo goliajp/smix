@@ -6,18 +6,16 @@ use smix_driver::tv_swipe::{SwipeEntry, swipe_failure_for, swipe_refusal_for};
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, RunnerTransportError, SimctlDriver};
 use smix_input::tv_swipe::{SWIPE_ROUTE, TV_SWIPE_REFUSED, UNSUPPORTED_ON_PLATFORM, remote_key};
 use smix_input::{KeyName, SwipeDirection};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// A runner that answers a swipe with `answer`.
-async fn runner(answer: serde_json::Value) -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(SWIPE_ROUTE))
-        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
-        .mount(&server)
-        .await;
-    server
+use crate::plain_runner::{Answer, Asked};
+
+/// A runner that answers a swipe with `answer`: its port and what it was
+/// asked.
+async fn runner(answer: serde_json::Value) -> (u16, Asked) {
+    crate::plain_runner::runner(
+        &[(SWIPE_ROUTE, Answer::new("200 OK", answer.to_string()))],
+        Answer::new("404 Not Found", ""),
+    )
 }
 
 fn television() -> serde_json::Value {
@@ -26,8 +24,12 @@ fn television() -> serde_json::Value {
     })
 }
 
-fn ios(server: &MockServer) -> SimctlDriver {
-    SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+fn client(server: &(u16, Asked)) -> HttpRunnerClient {
+    HttpRunnerClient::with_base(format!("http://127.0.0.1:{}", server.0))
+}
+
+fn ios(server: &(u16, Asked)) -> SimctlDriver {
+    SimctlDriver::new(client(server))
 }
 
 /// The route and the name are the ones the runner's source answers with.
@@ -101,7 +103,7 @@ async fn a_binding_reads_the_refusal_in_its_own_spelling() {
     for entry in [SwipeEntry::Swift, SwipeEntry::Kotlin, SwipeEntry::Node] {
         let server = runner(television()).await;
         let (from, to) = SwipeDirection::Left.finger_path();
-        let e = BindingDriver::new(server.address().port())
+        let e = BindingDriver::new(server.0)
             .swipe_at_norm_coord(from, to)
             .await
             .expect_err("a television takes no swipe");
@@ -127,12 +129,12 @@ async fn a_device_with_a_touch_screen_is_not_refused() {
         .swipe_at_norm_coord(from, to)
         .await
         .expect("an Apple device with a touch screen swipes");
-    AndroidDriver::new(HttpRunnerClient::with_base(server.uri()))
+    AndroidDriver::new(client(&server))
         .swipe_at_norm_coord(from, to)
         .await
         .expect("an Android device swipes");
     assert_eq!(
-        server.received_requests().await.expect("recorded").len(),
+        server.1.lock().expect("log").len(),
         2,
         "both swipes went out"
     );

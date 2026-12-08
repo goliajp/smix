@@ -5,29 +5,28 @@
 use smix_adapter_maestro::{Adapter, RunError, parse_flow_yaml};
 use smix_input::tv_swipe::UNSUPPORTED_ON_PLATFORM;
 use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use crate::plain_runner::{Answer, Asked, runner};
 
 const SCROLL_ROUTE: &str = "/scroll-screen";
 
 /// A runner that answers a swipe with `answer` and a scroll with yes, and
 /// an app driving it.
-async fn app_on(answer: serde_json::Value) -> (MockServer, App) {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(SCROLL_ROUTE))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(smix_input::tv_swipe::SWIPE_ROUTE))
-        .respond_with(ResponseTemplate::new(200).set_body_json(answer))
-        .mount(&server)
-        .await;
-    let mut client = HttpRunnerClient::with_base(server.uri());
+async fn app_on(answer: serde_json::Value) -> (Asked, App) {
+    let (port, asked) = runner(
+        &[
+            (SCROLL_ROUTE, Answer::new("200 OK", r#"{"ok":true}"#)),
+            (
+                smix_input::tv_swipe::SWIPE_ROUTE,
+                Answer::new("200 OK", answer.to_string()),
+            ),
+        ],
+        Answer::new("404 Not Found", ""),
+    );
+    let mut client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     client.set_session_id("test-session");
     let app = App::new(SimctlDriver::new(client), SimctlClient::new());
-    (server, app)
+    (asked, app)
 }
 
 #[tokio::test]
@@ -82,18 +81,7 @@ async fn a_bare_scroll_reaches_a_television_on_the_scroll_route() {
     let flow = parse_flow_yaml("appId: com.t\n---\n- scroll\n").expect("the step parses");
     let ran = Adapter::new(&app, std::env::temp_dir()).run(&flow).await;
     assert!(ran.is_ok(), "a television takes a bare scroll: {ran:?}");
-    let asked: Vec<(String, serde_json::Value)> = server
-        .received_requests()
-        .await
-        .expect("request recording is on")
-        .iter()
-        .map(|r| {
-            (
-                r.url.path().to_string(),
-                serde_json::from_slice(&r.body).expect("a json body"),
-            )
-        })
-        .collect();
+    let asked = server.lock().expect("log").clone();
     assert_eq!(asked.len(), 1, "one request for one step: {asked:?}");
     assert_eq!(asked[0].0, SCROLL_ROUTE);
     assert_eq!(asked[0].1["direction"], "down", "a bare scroll looks down");

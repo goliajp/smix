@@ -22,6 +22,8 @@ mod guide_yaml_parses;
 mod no_key_is_dropped;
 mod parity_table_verbs_parse;
 mod parser;
+#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
+mod plain_runner;
 mod point_units;
 mod press_capture_during;
 mod real_sim_cli_bin;
