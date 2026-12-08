@@ -237,6 +237,9 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
         .collect();
     assert_eq!(expected.len(), 4);
     assert_eq!(sent, expected);
+    let swipes = asked.methods();
+    let swipes: Vec<&String> = swipes.iter().filter(|m| m.contains("/swipe-")).collect();
+    assert_eq!(swipes, ["POST /swipe-at-norm-coord"; 4]);
 }
 
 /// A key name the runner does not know is rejected here, before any HTTP —

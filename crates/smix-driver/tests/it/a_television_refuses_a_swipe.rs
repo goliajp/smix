@@ -133,11 +133,8 @@ async fn a_device_with_a_touch_screen_is_not_refused() {
         .swipe_at_norm_coord(from, to)
         .await
         .expect("an Android device swipes");
-    assert_eq!(
-        server.1.lock().expect("log").len(),
-        2,
-        "both swipes went out"
-    );
+    let swipe = format!("POST {SWIPE_ROUTE}");
+    assert_eq!(server.1.methods(), [swipe.clone(), swipe], "both went out");
 }
 
 /// Any other failure of a swipe keeps its own words.

@@ -200,6 +200,7 @@ async fn an_apple_tv_takes_a_scroll_on_the_scroll_route() {
         let (server, app) = television().await;
         let sent = app.scroll_screen(looking).await;
         assert!(sent.is_ok(), "scroll_screen({looking}): {sent:?}");
+        assert_eq!(server.methods(), ["POST /scroll-screen"]);
         assert_eq!(
             asked(&server).await,
             vec![a_screen_scroll(looking, looking.opposite().finger_path())]
@@ -233,4 +234,5 @@ async fn a_runner_without_the_scroll_route_is_asked_its_version() {
     }
     let routes: Vec<String> = asked(&server).await.into_iter().map(|(r, _)| r).collect();
     assert_eq!(routes, ["/scroll-screen", "/health"]);
+    assert_eq!(server.methods(), ["POST /scroll-screen", "GET /health"]);
 }

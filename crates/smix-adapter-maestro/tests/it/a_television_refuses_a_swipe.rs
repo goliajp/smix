@@ -81,6 +81,7 @@ async fn a_bare_scroll_reaches_a_television_on_the_scroll_route() {
     let flow = parse_flow_yaml("appId: com.t\n---\n- scroll\n").expect("the step parses");
     let ran = Adapter::new(&app, std::env::temp_dir()).run(&flow).await;
     assert!(ran.is_ok(), "a television takes a bare scroll: {ran:?}");
+    assert_eq!(server.methods(), [format!("POST {SCROLL_ROUTE}")]);
     let asked = server.lock().expect("log").clone();
     assert_eq!(asked.len(), 1, "one request for one step: {asked:?}");
     assert_eq!(asked[0].0, SCROLL_ROUTE);

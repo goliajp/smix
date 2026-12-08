@@ -3,11 +3,28 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 
-/// Every request the runner got, in order: its path and its JSON body,
-/// `Null` for a request without one.
-pub type Asked = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+/// Every request the runner got, in order.
+#[derive(Default)]
+pub struct Log {
+    requests: Mutex<Vec<(String, serde_json::Value)>>,
+    methods: Mutex<Vec<String>>,
+}
+
+impl Log {
+    /// Each request's path and its JSON body, `Null` for one without.
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, Vec<(String, serde_json::Value)>>> {
+        self.requests.lock()
+    }
+
+    /// Each request's method and path, as `POST /tap`.
+    pub fn methods(&self) -> Vec<String> {
+        self.methods.lock().expect("methods").clone()
+    }
+}
+
+pub type Asked = Arc<Log>;
 
 /// A status line's tail and a body.
 #[derive(Clone)]
@@ -56,6 +73,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
             return;
         }
+        let method = request_line.split_whitespace().next().unwrap_or_default();
         let target = request_line.split_whitespace().nth(1).unwrap_or_default();
         let path = target.split('?').next().unwrap_or_default();
         let mut length = 0usize;
@@ -76,7 +94,10 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         } else {
             serde_json::from_slice(&body).expect("a json body")
         };
+        let mut methods = log.methods.lock().expect("methods");
+        methods.push(format!("{method} {path}"));
         log.lock().expect("log").push((path.to_string(), body));
+        drop(methods);
         let answer = paths
             .iter()
             .find(|(p, _)| p == path)

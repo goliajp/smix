@@ -25,6 +25,8 @@ async fn both_drivers_send_where_the_scroll_looks_and_the_finger_s_path() {
             .await;
         assert!(sent.is_ok(), "{platform}: {sent:?}");
     }
+    let post = format!("POST {ROUTE}");
+    assert_eq!(asked.methods(), [post.clone(), post]);
     let asked = asked.lock().expect("log").clone();
     let one = (
         ROUTE.to_string(),
