@@ -5665,8 +5665,8 @@ its own way: the Apple runner with a 404 and an empty body, the Android
 runner with a 501 `not_implemented`. Neither answer says why. So the
 driver reads the runner's `/health` once and the hint goes on with what
 that read found. Nothing was done on the device, and the route is not
-asked again: a wait or a tap that meets this answer fails at once, not
-at its timeout.
+asked again: a wait, a read of the tree and a tap by selector that meet
+this answer fail at once, not at their timeout.
 
 - ``Its `/health` says it is runner X; this smix is Y`` — the runner was
   brought up by another smix. A flow's bare `scroll` meets this first:
@@ -5683,8 +5683,9 @@ at its timeout.
   and this command is driving it as an Apple device`` — the port is an
   Android runner's and the command drove it with the driver for iOS,
   tvOS and watchOS devices. For instance, a port given with
-  `--runner-port` or `SMIX_RUNNER_PORT` with no device named is taken for
-  an iOS device's.
+  `--runner-port` or `SMIX_RUNNER_PORT`, with no device named and no
+  `--platform`, is taken for an iOS device's unless a registered device
+  has it as its `runnerPort`.
   **Fix**: name the device with `--device <serial>`, or pass `--platform
   android`.
 
