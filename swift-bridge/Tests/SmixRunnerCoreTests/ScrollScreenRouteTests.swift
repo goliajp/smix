@@ -185,4 +185,42 @@ final class ScrollScreenRouteTests: XCTestCase {
     _ = try? await URLSession.shared.data(for: stop)
     _ = try? await runTask.value
   }
+
+  // the host tells a route this server does not have from a route's own
+  // refusal by this answer, so its status and body are pinned here
+  func test_server_aPathOrMethodNoRouteServes_isABare404() async throws {
+    let port = try await freePort()
+    let server = SmixRunnerServer()
+    let runTask = Task {
+      try await server.runForever(
+        port: port,
+        tapHandler: { _, _ in .notFound },
+        snapshotHandler: { _ in nil },
+        swipeAtCoordHandler: { _, _, _, _ in true }
+      )
+    }
+    defer { runTask.cancel() }
+    try await waitUp(port)
+
+    let served = "/scroll-screen"
+    let noSuchPath = try await post(port, served + "/nothing-here", Data("{}".utf8))
+    XCTAssertEqual(noSuchPath.0, 404)
+    XCTAssertEqual(noSuchPath.1, "")
+
+    // the path is served to POST only
+    let (data, resp) = try await URLSession.shared.data(
+      from: URL(string: "http://127.0.0.1:\(port)\(served)")!)
+    XCTAssertEqual((resp as? HTTPURLResponse)?.statusCode, 404)
+    XCTAssertEqual(String(decoding: data, as: UTF8.self), "")
+
+    // a route that answers 404 itself says so in a body
+    let missed = try await post(port, "/tap", Data(#"{"selector":{"text":"x"}}"#.utf8))
+    XCTAssertEqual(missed.0, 404)
+    XCTAssertTrue(missed.1.contains(#""error":"not_found""#), missed.1)
+
+    var stop = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/shutdown")!)
+    stop.httpMethod = "POST"
+    _ = try? await URLSession.shared.data(for: stop)
+    _ = try? await runTask.value
+  }
 }
