@@ -51,6 +51,21 @@ pub(crate) fn ios_down_port(
     }
 }
 
+/// The port of the iOS runner to cycle for `device`, from its record.
+pub(crate) fn ios_cycle_port(
+    device: &str,
+    recorded: Option<u16>,
+    typed: Option<u16>,
+) -> Result<u16, String> {
+    let _ = typed;
+    recorded.ok_or_else(|| {
+        format!(
+            "no runner is recorded for {device}, so there is none to cycle. \
+             `smix runner up --device {device}` starts one."
+        )
+    })
+}
+
 /// The port of the iOS runner this machine records for `device`.
 pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
     let udid = crate::resolve_device(device)?;
@@ -156,6 +171,23 @@ mod tests {
     fn a_port_that_is_not_the_device_s_runner_stops_nothing() {
         let e = ios_down_port("sim-a", Some(22091), Some(22087), true).unwrap_err();
         assert!(e.contains("22091") && e.contains("22087"), "{e}");
+    }
+
+    /// The same rule `down` has: a device and a port that disagree name
+    /// two runners, and cycling the device's while ignoring the port is a
+    /// guess about which one was meant.
+    #[test]
+    fn a_port_that_is_not_the_device_s_runner_cycles_nothing() {
+        let got = ios_cycle_port("sim-a", Some(22091), Some(22087));
+        assert!(
+            got.as_ref()
+                .is_err_and(|e| e.contains("22091") && e.contains("22087") && e.contains("sim-a")),
+            "a device on 22091 and --runner-port 22087 were both given: {got:?}"
+        );
+        assert_eq!(ios_cycle_port("sim-a", Some(22091), Some(22091)), Ok(22091));
+        assert_eq!(ios_cycle_port("sim-a", Some(22091), None), Ok(22091));
+        let none = ios_cycle_port("sim-a", None, Some(22087)).unwrap_err();
+        assert!(none.contains("no runner is recorded for sim-a"), "{none}");
     }
 
     #[test]

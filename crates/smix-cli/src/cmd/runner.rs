@@ -259,12 +259,10 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 ));
             }
             let port = match &device {
-                Some(d) => runner_down::recorded_port(d)?.ok_or_else(|| {
-                    CliError::Other(format!(
-                        "no runner is recorded for {d}, so there is none to cycle. \
-                         `smix runner up --device {d}` starts one."
-                    ))
-                })?,
+                Some(d) => {
+                    runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, port_flag)
+                        .map_err(CliError::Other)?
+                }
                 None => act::runner_port(port_flag)?,
             };
             smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
