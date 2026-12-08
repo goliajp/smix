@@ -3496,7 +3496,8 @@ asked in that order.
 ### Runner management
 
 `smix runner down` stops the runner **recorded on that port** (`--runner-port`,
-else 22087) in this machine's device ledger, and nothing else: with two
+else the port `SMIX_RUNNER_PORT` holds, and then it says the port came from
+the variable) in this machine's device ledger, and nothing else: with two
 simulators each running one, taking one down leaves the other and its record
 untouched, whichever checkout started them. If the port is held by a runner
 the ledger has no record of, it says so and stops rather than ending it —
@@ -3519,7 +3520,9 @@ away, and silent.
 `--device` names the runner instead of a port: the platform is read from the
 device, and on iOS the port is the one that device's runner is recorded on.
 A device with no recorded runner stops nothing, rather than falling back to
-22087, and a `--runner-port` that is not that device's runner is refused:
+22087, and a `--runner-port` typed beside it that is not that device's runner
+is refused, by `runner cycle` as well. A port that only `SMIX_RUNNER_PORT`
+holds is not a second runner somebody named, and is left out of that check:
 
 ```
 $ smix runner down --device sim-smix-02
@@ -3818,8 +3821,15 @@ silent no-op that reads as success.
 `smix sim register` is the bootstrap: it registers a **dedicated device for
 this project** under the alias you give it, and records that alias as the
 project's default — so later commands here need no `--device` at all. It
-creates the registry when there is none yet. Installing the app is a
-separate command, `smix sim install`.
+creates the registry when there is none yet, and, once the registration
+stood, a `.smix/` workspace in the directory it ran in when that directory
+is not inside one already. Installing the app is a separate command,
+`smix sim install`.
+
+A physical device is never a project's default: registering one records no
+default, and `smix run` stops, running nothing, when a default written by an
+earlier version names one. A phone is driven only by a command that names it
+with `--device`.
 
 ```bash
 smix sim register staging --device <UDID>               # the alias is yours to choose; recorded as this project's default
@@ -3920,7 +3930,7 @@ smix lease prune               # drop ledgers that no longer describe anything
 smix lease prune --dry-run     # ...or say what it would drop, and drop nothing
 smix lease prune --device <DEVICE>   # ...looking at that one ledger and no other
 smix lease history             # devices that left while a ledger still described them (--json)
-smix lease migrate --from <DIR>  # fold a checkout's old ledgers into this machine's
+smix lease migrate --from <DIR>  # fold a checkout's old ledgers and registry into this machine's; DIR is the checkout, its .smix or its .smix/leases
 smix runner list               # every runner here: port, device, and who knows about it
 ```
 

@@ -111,6 +111,17 @@ number has to be converted, not only the flag:
 
 `smix init` derived an alias from the directory name when none was given.
 `smix sim register` takes the alias as its argument and does not make one up.
+It records the first simulator or emulator registered from a project as that
+project's default device, and never a physical device: a phone is named with
+`--device` on every command that drives it.
+
+`smix lease migrate` moves the ledgers and the registry separately: a device
+with a ledger in two places is left alone and reported, the registry still
+moves, and the command exits 1. `--from` takes the checkout, its `.smix` or
+its `.smix/leases`.
+
+`smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
+the port is not that device's runner, as `runner down` refuses it.
 
 ## Maestro steps in Rust
 
