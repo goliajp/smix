@@ -25,7 +25,7 @@ impl AndroidDriver {
                     )
                     .await
             },
-            |e| runner_failure("tap: runner.tap_at_norm_coord", e),
+            |e| self.failed("tap: runner.tap_at_norm_coord", e),
         )
         .await?;
         self.landed(selector, aimed, &landed).await
@@ -55,7 +55,7 @@ impl AndroidDriver {
                     )
                     .await
             },
-            |e| runner_failure("tap_burst: runner.tap_at_norm_coord", e),
+            |e| self.failed("tap_burst: runner.tap_at_norm_coord", e),
         )
         .await?;
         self.landed(selector, aimed, &landed).await.map(|_| ())
@@ -76,13 +76,13 @@ impl AndroidDriver {
         // `captureDuring` refuses on Android instead of handing back a
         // frame it cannot place. Where it was delivered is known, and
         // judged like a tap.
-        let landed = crate::phases::time(
+        let sent = crate::phases::time(
             "touch",
             self.runner
                 .long_press_at_norm_coord_aimed(aim.0, aim.1, duration_ms, Some(aim.3)),
         )
-        .await
-        .map_err(|e| runner_failure("long_press", e))?;
+        .await;
+        let landed = self.told("long_press", sent).await?;
         let landing = self.landed(selector, aim, &landed).await;
         landing.map(|_| crate::PressTiming::unplaceable())
     }

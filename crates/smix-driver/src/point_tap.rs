@@ -25,17 +25,20 @@ pub(crate) async fn wait<F: Future<Output = Result<A11yNode, ExpectationFailure>
     .await
 }
 
-pub(crate) async fn tap<F: Future<Output = Result<A11yNode, ExpectationFailure>>>(
+pub(crate) async fn tap<F, X>(
     runner: &HttpRunnerClient,
     point: (f64, f64),
     read: impl FnMut() -> F,
     policy: settle::Settle,
-    failure: impl FnOnce(RunnerTransportError) -> ExpectationFailure,
-) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure> {
+    failure: impl FnOnce(RunnerTransportError) -> X,
+) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure>
+where
+    F: Future<Output = Result<A11yNode, ExpectationFailure>>,
+    X: Future<Output = ExpectationFailure>,
+{
     let screen = wait(runner, point, read, policy).await?;
-    let hit = runner
-        .tap_at_norm_coord(point.0, point.1)
-        .await
-        .map_err(failure)?;
-    Ok((screen, hit))
+    match runner.tap_at_norm_coord(point.0, point.1).await {
+        Ok(hit) => Ok((screen, hit)),
+        Err(e) => Err(failure(e).await),
+    }
 }

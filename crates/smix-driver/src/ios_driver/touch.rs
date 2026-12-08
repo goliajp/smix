@@ -37,7 +37,7 @@ impl IosDriver {
                     )
                     .await
             },
-            transport_to_failure,
+            |e| self.failed(e),
         )
         .await?;
         self.landed(selector, aimed, &landed).await
@@ -247,7 +247,7 @@ impl IosDriver {
                     )
                     .await
             },
-            transport_to_failure,
+            |e| self.failed(e),
         )
         .await?;
         self.landed(selector, aimed, &landed).await.map(|_| ())
@@ -290,7 +290,7 @@ impl IosDriver {
                         } if (400..500).contains(status) && *status != 404
                     );
                     if permanent || start.elapsed() > timeout {
-                        return Err(transport_to_failure(e));
+                        return Err(self.failed(e).await);
                     }
                     sleep(poll::pause_after(start.elapsed())).await;
                     continue;
@@ -317,8 +317,8 @@ impl IosDriver {
             self.runner
                 .double_tap_gesture_aimed(aim.0, aim.1, Some(aim.3)),
         )
-        .await
-        .map_err(transport_to_failure)?;
+        .await;
+        let landed = self.told(landed).await?;
         self.landed(selector, aim, &landed).await.map(drop)
     }
 
@@ -343,8 +343,8 @@ impl IosDriver {
             self.runner
                 .tap_at_norm_coord_aimed(aim.0, aim.1, 1, None, Some(hold_ms), Some(aim.3)),
         )
-        .await
-        .map_err(transport_to_failure)?;
+        .await;
+        let landed = self.told(landed).await?;
         let received_ms = host_now_ms();
         self.landed(selector, aim, &landed).await?;
         Ok(match landed.press() {

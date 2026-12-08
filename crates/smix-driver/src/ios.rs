@@ -275,7 +275,7 @@ impl Driver for IosDriver {
 
     async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure> {
         let sent = self.runner().scroll_screen(s).await;
-        sent.map_err(crate::transport_to_failure)
+        self.told(sent).await
     }
 
     async fn swipe_at_norm_coord(
@@ -292,7 +292,7 @@ impl Driver for IosDriver {
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
         let sent = self.runner().drag_at_norm_coord(drag).await;
-        sent.map_err(crate::transport_to_failure)
+        self.told(sent).await
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
@@ -369,21 +369,22 @@ impl Driver for IosDriver {
     ) -> Result<(), ExpectationFailure> {
         // the device says what it is when it has no crown; that sentence is
         // the whole answer
-        self.runner
-            .rotate_crown(rotations, velocity)
-            .await
-            .map_err(|e| match e {
-                RunnerTransportError::RefusedNaming { kind, saw, .. }
-                    if kind == "unsupported_on_platform" =>
-                {
-                    ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!("rotateCrown: {saw}"),
-                        ..Default::default()
-                    })
-                }
-                e => crate::transport_to_failure(e),
-            })
+        let Err(e) = self.runner.rotate_crown(rotations, velocity).await else {
+            return Ok(());
+        };
+        let failed = |e| match e {
+            RunnerTransportError::RefusedNaming { kind, saw, .. }
+                if kind == "unsupported_on_platform" =>
+            {
+                ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::DriverError),
+                    message: format!("rotateCrown: {saw}"),
+                    ..Default::default()
+                })
+            }
+            e => crate::transport_to_failure(e),
+        };
+        Err(self.failed_as(e, failed).await)
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
