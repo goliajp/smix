@@ -2,7 +2,6 @@
 """Save the measured rounds and metadata from perf-baseline-on-temp-devices.sh."""
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import platform
@@ -10,9 +9,26 @@ import sys
 import tempfile
 
 
-def check_round(name, rows, reps, loads, ceiling):
-    if len(loads) != 2 or any(type(x) not in (int, float) or not math.isfinite(x) or not 0 <= x <= ceiling for x in loads):
-        raise ValueError(f"{name}: load outside the measurement budget: {loads}")
+def check_idle(name, idle, floor):
+    samples = idle["samples"]
+    phases = [s["phase"] for s in samples]
+    if len(phases) < 2 or phases[0] != "before" or phases[-1] != "after" or any(p != "during" for p in phases[1:-1]):
+        raise ValueError(f"{name}: idle samples are not one before, those during, one after: {phases}")
+    values = [s["idle"] for s in samples]
+    # a nan or an infinity is outside the range too
+    if any(type(x) not in (int, float) or not 0 <= x <= 100 for x in values):
+        raise ValueError(f"{name}: an idle sample is missing or not a percentage: {values}")
+    secs, period = idle["round_seconds"], idle["period_seconds"]
+    if type(secs) is not int or type(period) is not int or secs < 0 or period < 1:
+        raise ValueError(f"{name}: the round was not timed: {secs} s, a sample every {period} s")
+    if len(samples) == 2 and secs > period:
+        raise ValueError(f"{name}: no idle sample during a round of {secs} s, one is due every {period} s")
+    if min(values) < floor:
+        raise ValueError(f"{name}: idle under the floor of {floor}: {values}")
+
+
+def check_round(name, rows, reps, idle, floor):
+    check_idle(name, idle, floor)
     expected = {(f"{name}.{action}", i) for action in ("tap", "tree", "flow5") for i in range(1, reps + 1)}
     if any(type(row["iteration"]) is not int for row in rows):
         raise ValueError(f"{name}: invalid iteration number")
@@ -26,19 +42,33 @@ def check_round(name, rows, reps, loads, ceiling):
             raise ValueError(f"{row['label']}: missing or invalid span measurements")
 
 
-def measured(work, name, device, image, reps, ceiling):
-    loads = [float(x) for x in (work / f"{name}.load1").read_text().split()]
+def read_idle(path):
+    """The lines scripts/lib/idle-gate.sh writes for one round."""
+    idle = {"samples": [], "round_seconds": None, "period_seconds": None}
+    for line in path.read_text().splitlines():
+        kind, a, b = line.split()
+        if kind == "round":
+            idle["round_seconds"], idle["period_seconds"] = int(a), int(b)
+        else:
+            a, b = (None if x == "-" else float(x) for x in (a, b))
+            idle["samples"].append({"phase": kind, "idle": a, "load1": b})
+    return idle
+
+
+def measured(work, name, device, image, reps, floor):
+    idle = read_idle(work / f"{name}.idle")
     rows = [json.loads(line) for line in (work / f"{name}.jsonl").read_text().splitlines()]
-    check_round(name, rows, reps, loads, ceiling)
-    return dict(device=device, image=image, load1_before=loads[0], load1_after=loads[1], samples=rows)
+    check_round(name, rows, reps, idle, floor)
+    return dict(device=device, image=image, load1_before=idle["samples"][0]["load1"],
+                load1_after=idle["samples"][-1]["load1"], idle=idle, samples=rows)
 
 
-def main(work, dest, binary, reps, ios, runtime, android, image, ceiling):
+def main(work, dest, binary, reps, ios, runtime, android, image, floor):
     work, dest = Path(work), Path(dest)
     evidence = {"machine": platform.node(), "cli_sha256": hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
-                "load_ceiling": float(ceiling),
-                "ios": measured(work, "ios", ios, runtime, int(reps), float(ceiling)),
-                "android": measured(work, "android", android, image, int(reps), float(ceiling))}
+                "idle_floor": float(floor),
+                "ios": measured(work, "ios", ios, runtime, int(reps), float(floor)),
+                "android": measured(work, "android", android, image, int(reps), float(floor))}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as f:
         json.dump(evidence, f, indent=2)

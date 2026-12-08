@@ -11,6 +11,12 @@
 # process start or exit would otherwise read as a fast command.
 #
 #   perf-actions.sh [--reps N] [--platform ios|android|both] [--out FILE] [--samples JSONL]
+#                   [--idle FILE]
+#
+# `--idle FILE` (one platform at a time) writes how idle the CPUs were
+# around the measured commands, for `judge_idle` to read: the device is
+# set up first, then the script waits for the machine to go idle, samples
+# while the commands run and once after. It judges nothing itself.
 #
 # SMIX_BIN picks the binary (a release build, for numbers worth keeping).
 # Exit: 0 measured, 1 the instrument disagreed or a command failed,
@@ -23,17 +29,23 @@ source "$ROOT/scripts/lib/gate-port.sh"
 source "$ROOT/scripts/lib/deadline.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 source "$ROOT/scripts/lib/judged-run.sh"
+source "$ROOT/scripts/lib/idle-gate.sh"
 
-REPS=5 PLATFORM=both OUT="" SAMPLES=""
+REPS=5 PLATFORM=both OUT="" SAMPLES="" IDLE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --reps) REPS="$2"; shift 2 ;;
     --platform) PLATFORM="$2"; shift 2 ;;
     --samples) SAMPLES="$2"; shift 2 ;;
+    --idle) IDLE="$2"; shift 2 ;;
     --out|--baseline) OUT="$2"; shift 2 ;;
     *) printf 'perf-actions: unknown argument %s\n' "$1" >&2; exit 2 ;;
   esac
 done
+if [ -n "$IDLE" ]; then
+  [ "$PLATFORM" != both ] || { printf 'perf-actions: --idle takes one platform, not both\n' >&2; exit 2; }
+  : >"$IDLE"
+fi
 
 AND_ALIAS="${SMIX_PERF_ANDROID:-$E2E_ANDROID}"
 IOS_ALIAS="${SMIX_PERF_IOS:-$E2E_IOS}"
@@ -169,10 +181,20 @@ run_platform() {
     || fail "$tag launch flow"
   printf 'appId: %s\n---\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n- tapOn:\n    id: %s\n- assertVisible:\n    id: %s\n' \
     "$app" "$submit" "$submit" "$input" "$submit" "$submit" > "$WORK/$tag-five.yaml"
+  if [ -n "$IDLE" ]; then
+    settle_idle "$IDLE" 3 150
+    log "$tag before: $(idle_line before "$IDLE")"
+    idle_sampler_start "$IDLE"
+  fi
   measure "$tag.tap" "$SMIX" tap --device "$dev" --port "$port" --platform "$plat" "id:$submit"
   measure "$tag.tree" "$SMIX" tree --device "$dev" --port "$port" --platform "$plat" --json
   # raw run: the binary itself is what is timed, and a wrapper would sit inside the wall time; measure fails on any non-zero exit
   measure "$tag.flow5" env SMIX_RUNNER_PORT="$port" "$SMIX" run --device "$dev" "$WORK/$tag-five.yaml"
+  if [ -n "$IDLE" ]; then
+    idle_sampler_stop "$IDLE"
+    idle_sample after "$IDLE"
+    log "$tag after:  $(idle_line after "$IDLE")"
+  fi
 }
 
 case "$PLATFORM" in both|android) up_android; run_platform android "$SERIAL" "$AND_PORT" "$AND_APPID" fixture_submit fixture_input ;; esac

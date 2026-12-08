@@ -9,21 +9,22 @@
 # from the newest installed `default` or `google_apis` arm64 image, both registered in
 # a machine directory of this run's own. One device is on at a time: iOS
 # is measured and shut down before the emulator boots. Each platform gets
-# one discarded warm-up pass (it builds the runner), then waits for load1
-# to settle, then `perf-actions.sh` measures; load1 is read before and
-# after, and a reading over the ceiling at either end means no verdict.
+# one discarded warm-up pass (it builds the runner), then `perf-actions.sh`
+# sets the device up, waits for the CPUs to go idle and measures; CPU idle
+# is sampled before, during and after the measured commands, and a sample
+# under the floor, or a missing one, means no verdict.
 #
 #   perf-baseline-on-temp-devices.sh [--reps N] [--out FILE] [--samples JSON]
 #   perf-baseline-on-temp-devices.sh --selftest
 #
 # Exit: 0 measured; 1 a command failed or the instrument disagreed;
 # 2 cannot judge (no iOS runtime, no image, a fixture that cannot be built,
-# not at nice 0, load over the ceiling).
+# not at nice 0, the CPUs not idle around the measurement).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# shellcheck source=../lib/load-gate.sh
-source "$ROOT/scripts/lib/load-gate.sh"
+# shellcheck source=../lib/idle-gate.sh
+source "$ROOT/scripts/lib/idle-gate.sh"
 
 # pick_image: image names on stdin, as sdkmanager lists them or as directories
 # under the SDK → the default or google_apis arm64-v8a image with the highest
@@ -145,27 +146,23 @@ bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fx-ios.log" 2>&1 \
 bash "$ROOT/scripts/dev/build-android-fixture.sh" >"$WORK/fx-and.log" 2>&1 \
   || cannot_judge "the Android fixture does not build here: $(tail -3 "$WORK/fx-and.log" | tr '\n' ' ')"
 
-LOADS=""
+IDLES=""
 # why <log>: a failed pass's verdict lines, which come before its timing table, then its end
 why() { grep -A6 -E 'FAIL|RED|CANNOT|error' "$1" | head -30 >&2; tail -5 "$1" >&2; }
-# measure_platform <ios|android> <alias>: warm up, settle, measure between two load readings
+# measure_platform <ios|android> <alias>: warm up, measure, judge the idle samples of the measured pass
 measure_platform() {
-  local plat="$1" alias="$2" before after rc=0 lrc=0
+  local plat="$1" alias="$2" rc=0 irc=0
   export SMIX_PERF_IOS="$IOS_ALIAS" SMIX_PERF_ANDROID="$AND_ALIAS"
   log "$plat: warm-up pass (discarded)"
   bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps 1 >"$WORK/$plat-warm.log" 2>&1 || rc=$?
   [ "$rc" = 0 ] || { why "$WORK/$plat-warm.log"; log "$plat warm-up exited $rc"; return "$rc"; }
-  before="$(settle_load 300)"
-  log "$plat before: $before"
-  bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" --samples "$WORK/$plat.jsonl" >"$WORK/$plat.log" 2>&1 || rc=$?
-  after="$(uptime)"
-  log "$plat after:  $after"
+  bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" \
+    --samples "$WORK/$plat.jsonl" --idle "$WORK/$plat.idle" >"$WORK/$plat.log" 2>&1 || rc=$?
   [ "$rc" = 0 ] || { why "$WORK/$plat.log"; log "$plat measurement exited $rc"; return "$rc"; }
-  judge_load "$(load1_of "$before")" "$(load1_of "$after")" >"$WORK/$plat.load" || lrc=$?
-  cat "$WORK/$plat.load" >&2
-  printf '%s %s\n' "$(load1_of "$before")" "$(load1_of "$after")" > "$WORK/$plat.load1" || return 1
-  LOADS="$LOADS- $plat: $(cat "$WORK/$plat.load")"$'\n'
-  return "$lrc"
+  judge_idle "$WORK/$plat.idle" >"$WORK/$plat.verdict" || irc=$?
+  cat "$WORK/$plat.verdict" >&2
+  IDLES="$IDLES- $plat: $(cat "$WORK/$plat.verdict")"$'\n'
+  return "$irc"
 }
 
 log "iOS: a simulator of this run's own"
@@ -201,6 +198,8 @@ done
   || fail "sim register $AND_ALIAS: $(tail -2 "$WORK/reg.log")"
 AND_ON=1
 "$SMIX" sim boot "$AND_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot $AND_ALIAS: $(tail -3 "$WORK/boot.log")"
+# the wait for an idle machine sits between the launch and the first measured tap, and may outlast the screen timeout
+"$SMIX" sim stay-awake "$AND_ALIAS" on >"$WORK/awake.log" 2>&1 || fail "sim stay-awake $AND_ALIAS: $(tail -2 "$WORK/awake.log")"
 and_rc=0
 measure_platform android "$AND_ALIAS" || and_rc=$?
 "$SMIX" sim shutdown "$AND_ALIAS" >"$WORK/down.log" 2>&1 || fail "sim shutdown $AND_ALIAS: $(tail -2 "$WORK/down.log")"
@@ -213,7 +212,7 @@ mkdir -p "$(dirname "$OUT")"
   printf -- '- machine: %s, %s, macOS %s\n' "$(hostname -s)" "$(sysctl -n machdep.cpu.brand_string)" "$(sw_vers -productVersion)"
   printf -- '- devices: iOS simulator `iPhone 16` (%s), AVD `pixel_8` from `%s`, both made for this run and deleted\n' \
     "$IOS_RUNTIME" "$IMAGE"
-  printf -- '- %s runs each, medians\n%s\n' "$REPS" "$LOADS"
+  printf -- '- %s runs each, medians\n%s\n' "$REPS" "$IDLES"
   printf '## iOS\n\n'; sed '1,2d' "$WORK/ios.md"
   printf '\n## Android\n\n'; sed '1,2d' "$WORK/android.md"
 } >"$OUT"
@@ -222,5 +221,5 @@ log "wrote $OUT"
 
 if [ -n "$SAMPLES" ]; then
   python3 "$ROOT/scripts/dev/perf-device-samples.py" "$WORK" "$SAMPLES" "$SMIX" "$REPS" \
-    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$LOAD_CEILING" || fail "could not save device samples"
+    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$IDLE_FLOOR" || fail "could not save device samples"
 fi

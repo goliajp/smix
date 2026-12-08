@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Sourced by `perf-baseline-on-temp-devices.sh --selftest`. Two things the
+# Sourced by `perf-baseline-on-temp-devices.sh --selftest`. What the
 # script decides without a device: which system image the temporary AVD
-# is made from, and whether a run's load readings let it be judged.
+# is made from, whether a round's idle samples let it be judged, and
+# what the sample writer refuses to save.
 
 st_fail=0
 st_red() { printf 'RED: %s\n' "$*"; st_fail=1; }
@@ -42,21 +43,79 @@ st_got="$(printf 'system-images/android-37.0/default/arm64-v8a\nsystem-images/an
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
 [ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 
-st_rc=0
-st_said="$(judge_load 3.6 1.0)" || st_rc=$?
-[ "$st_rc" = 2 ] || st_red "load1 3.6 at the start: judge_load exited $st_rc, want 2"
-case "$st_said" in *"3.6"*"1.0"*) ;; *) st_red "the readings are not both in the sentence — it said: $st_said" ;; esac
-st_rc=0
-st_said="$(judge_load 1.0 3.01)" || st_rc=$?
-[ "$st_rc" = 2 ] || st_red "load1 3.01 at the end: judge_load exited $st_rc, want 2"
-st_rc=0
-judge_load 2.5 3 >/dev/null || st_rc=$?
-[ "$st_rc" = 0 ] || st_red "load1 2.5 / 3 is within the ceiling of 3: judge_load exited $st_rc, want 0"
-st_rc=0
-judge_load "" 1.0 >/dev/null || st_rc=$?
-[ "$st_rc" = 2 ] || st_red "no start reading: judge_load exited $st_rc, want 2"
+IDLE_FLOOR=90
+st_dir="$(mktemp -d)"
+# st_idle <label> <want rc> <want text> <sed script changing an idle round>
+st_idle() {
+  local said rc=0
+  printf 'before 95.1 2.10\nduring 93.0 2.30\nduring 96.4 2.20\nround 24 12\nafter 97.2 1.90\n' | sed "$4" >"$st_dir/ios.idle"
+  said="$(judge_idle "$st_dir/ios.idle")" || rc=$?
+  [ "$rc" = "$2" ] || st_red "$1: judge_idle exited $rc, want $2 — it said: $said"
+  case "$said" in *"$3"*) ;; *) st_red "$1: judge_idle did not say '$3' — it said: $said" ;; esac
+}
+st_idle "busy before" 2 "before 80.0 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90 — 1 sample(s) under the floor" 's/^before 95.1/before 80.0/'
+st_idle "busy during" 2 "1 sample(s) under the floor" 's/^during 93.0/during 89.99/'
+st_idle "busy after" 2 "1 sample(s) under the floor" 's/^after 97.2/after 0.0/'
+st_idle "no after sample" 2 "no after sample" '/^after/d'
+st_idle "nothing during a round of 24 s" 2 "no sample during a round of 24 s" '/^during/d'
+# last, so the file the sample writer reads below is the idle round
+st_idle "an idle round" 0 "after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90" ''
+
+# the sample writer reads the same file, and refuses what judge_idle refuses
+python3 - "$ROOT/scripts/dev/perf-device-samples.py" "$st_dir" "$IDLE_FLOOR" <<'PY' || st_fail=1
+import copy, importlib.util, json, math, pathlib, sys
+spec = importlib.util.spec_from_file_location("samples", sys.argv[1])
+samples = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(samples)
+work, floor, red = pathlib.Path(sys.argv[2]), float(sys.argv[3]), []
+rows = [{"label": f"ios.{a}", "iteration": i, "wall": 120, "total": 110, "untracked": 4, "spans": {"runner request": 80}}
+        for a in ("tap", "tree", "flow5") for i in (1, 2)]
+(work / "ios.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+got = samples.measured(work, "ios", "UDID", "iOS 26", 2, floor)
+if [s["idle"] for s in got["idle"]["samples"]] != [95.1, 93.0, 96.4, 97.2] or got["idle"]["round_seconds"] != 24 \
+        or got["idle"]["period_seconds"] != 12 or (got["load1_before"], got["load1_after"]) != (2.1, 1.9):
+    red.append(f"an idle round was read as {got['idle']}, load1 {got['load1_before']} / {got['load1_after']}")
+
+
+def refused(label, want, change, rows=rows):
+    idle, rows = copy.deepcopy(got["idle"]), copy.deepcopy(rows)
+    change(idle["samples"], idle, rows)
+    try:
+        samples.check_round("ios", rows, 2, idle, floor)
+    except ValueError as e:
+        if want not in str(e):
+            red.append(f"{label}: check_round refused it for another reason: {e}")
+    else:
+        red.append(f"{label}: check_round accepted it")
+
+
+def idle_at(i, value):
+    return lambda s, idle, rows: s[i].update(idle=value)
+
+
+refused("busy before", "idle under the floor", idle_at(0, 89.9))
+refused("busy during", "idle under the floor", idle_at(1, 50.0))
+refused("busy after", "idle under the floor", idle_at(-1, 89.0))
+refused("no after sample", "not one before, those during, one after", lambda s, idle, rows: s.pop())
+refused("no before sample", "not one before, those during, one after", lambda s, idle, rows: s.pop(0))
+refused("an after sample that could not be read", "missing or not a percentage", idle_at(-1, None))
+refused("idle that is not a number", "missing or not a percentage", idle_at(1, math.nan))
+refused("idle that is infinite", "missing or not a percentage", idle_at(1, math.inf))
+refused("idle over 100", "missing or not a percentage", idle_at(1, 100.5))
+refused("idle under 0", "missing or not a percentage", idle_at(1, -1.0))
+refused("nothing during a round of 24 s", "no idle sample during a round of 24 s", lambda s, idle, rows: s.__delitem__(slice(1, -1)))
+refused("a round that was not timed", "the round was not timed", lambda s, idle, rows: idle.update(round_seconds=None))
+refused("a missing cell", "missing, unexpected or duplicate", lambda s, idle, rows: rows.pop())
+refused("a duplicate cell", "missing, unexpected or duplicate", lambda s, idle, rows: rows.append(dict(rows[0])))
+refused("a cell without its timing", "missing or invalid timing", lambda s, idle, rows: rows[0].update(total=None))
+refused("a cell without spans", "missing or invalid span", lambda s, idle, rows: rows[0].update(spans={}))
+for line in red:
+    print(f"RED: {line}")
+sys.exit(1 if red else 0)
+PY
+rm -rf "${st_dir:?}"
 
 if [ "$st_fail" = 0 ]; then
-  printf 'perf-baseline-on-temp-devices selftest: ok (image choice, load readings)\n'
+  printf 'perf-baseline-on-temp-devices selftest: ok (image choice, idle samples, sample writer)\n'
 fi
 return "$st_fail"
