@@ -76,7 +76,7 @@ async fn a_television_s_refusal_names_the_key_press_for_each_direction() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 24, "four directions told to six entries");
+    assert_eq!(checked, 28, "four directions told to seven entries");
 }
 
 // typed once: a finger going up is the remote's down arrow
