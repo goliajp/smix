@@ -79,9 +79,6 @@ All notable changes to the `smix` workspace are documented here. The format foll
   error for a `+N` span too large to count from now. `Scope::settle`,
   `Scope::acquire` and `Scope::renew` return `Result` for the same reason;
   `Scope::touch` still returns `bool`.
-- **`AdbClient::write_animation_scales` returns the scales it read back**
-  (`Result<BTreeMap<String, Option<String>>, AdbError>`, was `Result<(), AdbError>`):
-  the writes and the read-back are one shell command.
 
 ### Changed
 
@@ -93,9 +90,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   was answered in 529 ms where it took 564 ms (95th percentile 577 ms,
   was 1073 ms); every one of the 40 answers was read back correct.
 - **An Android run spends three `adb shell settings` commands on the
-  animation scales, where it spent five**: one to read them, one to set
+  animation scales, where it spent four**: one to read them, one to set
   them to zero and read them back, one to put them back and read them
-  back. Each command starts an adb process, about 20 ms.
+  back. Putting them back is now read back too, in the same command.
+  Each command starts an adb process, about 20 ms.
 - **`runner up`, `runner down`, `runner cycle`, `smix down` and `capsule
   down` stop when the holder of a device cannot be read**: a ledger that is
   not JSON or cannot be opened, or a pid the process table does not answer
