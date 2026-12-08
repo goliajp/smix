@@ -40,7 +40,7 @@ pub(crate) enum RunnerAction {
         /// (`smix sim register --runner-port`) → `SMIX_RUNNER_PORT` env →
         /// 22087 default. Two sims registered with distinct ports can run their own runner
         /// concurrently without collision.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
         /// After `/health` returns 200, spawn a detached
         /// `smix runner supervise` sidecar and record its pid in the
@@ -135,7 +135,7 @@ pub(crate) enum RunnerAction {
         /// when it took the port from there. Beside `--device` a typed
         /// port has to be that device's runner's. With neither a device
         /// nor a port nothing is stopped: the whole machine is `smix down`.
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        #[arg(long, env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
         /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
         /// typed on the command line.
@@ -192,7 +192,7 @@ pub(crate) enum RunnerAction {
         runner_project: Option<PathBuf>,
         /// The runner to cycle, by its port. Beside `--device` it has to be
         /// the port that device's runner is recorded on.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
         /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
         /// typed on the command line.
@@ -212,14 +212,14 @@ pub(crate) enum RunnerAction {
         /// The port of the runner to watch. It is how the supervisor
         /// finds its runner in the device ledger: a checkout can drive
         /// several simulators at once, each on its own port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// List every session the runner currently tracks.
     /// Reads `POST /session/list`. Useful for post-cycle diagnostics.
     ListSessions {
         /// The runner to ask, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Every smix runner on this machine: its port, its device, and

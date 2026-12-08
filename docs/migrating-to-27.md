@@ -73,6 +73,10 @@ release.
 `smix runner forward --port` was a different port, the one on the device.
 It is `--device-port`.
 
+A runner port is a number from 1 to 65535 on every command, typed or read
+from `SMIX_RUNNER_PORT`. 0 is refused when the command line is read; some
+commands used to take it and fail later, at the connection.
+
 ### Durations say their unit, and the unit is milliseconds
 
 Each of these was renamed, and all but the last also changed unit, so the

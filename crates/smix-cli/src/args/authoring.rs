@@ -40,7 +40,7 @@ pub(crate) enum AuthoringAction {
         format: authoring::GenFormat,
         /// Runner port; unset: SMIX_RUNNER_PORT, the live runner on --device,
         /// its registered runnerPort, then the Android default (28080).
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. The runner port is checked against this device.
@@ -61,7 +61,7 @@ pub(crate) enum AuthoringAction {
         /// Partial selector spec.
         partial: String,
         /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -77,7 +77,7 @@ pub(crate) enum AuthoringAction {
         /// Output path for the JSON baseline.
         output: PathBuf,
         /// Runner HTTP port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -95,7 +95,7 @@ pub(crate) enum AuthoringAction {
         /// Baseline a11y tree JSON path.
         baseline: PathBuf,
         /// Runner HTTP port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -133,7 +133,7 @@ pub(crate) enum AuthoringAction {
         #[arg(long, default_value_t = 500)]
         interval_ms: u64,
         /// Runner HTTP port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is

@@ -50,7 +50,7 @@ pub enum NotificationAction {
         #[arg(long)]
         index: Option<usize>,
         /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         port: Option<u16>,
     },
 }

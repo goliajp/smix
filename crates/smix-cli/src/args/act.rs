@@ -41,7 +41,7 @@ pub(crate) struct TapArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -82,7 +82,7 @@ pub(crate) struct WaitForArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -123,7 +123,7 @@ pub(crate) struct FillArgs {
     #[arg(long = "set-text", default_value_t = false)]
     pub(crate) set_text: bool,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -150,7 +150,7 @@ pub(crate) struct FindArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -171,7 +171,7 @@ pub(crate) struct PressKeyArgs {
     /// The key's name, read as a flow's `pressKey` reads it.
     pub(crate) key: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -198,7 +198,7 @@ pub(crate) struct ScrollArgs {
     #[arg(long)]
     pub(crate) direction: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -220,7 +220,7 @@ pub(crate) struct TreeArgs {
     #[arg(long)]
     pub(crate) json: bool,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is

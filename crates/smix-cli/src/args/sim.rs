@@ -83,7 +83,7 @@ pub(crate) enum SimAction {
         #[arg(long)]
         locale: Option<String>,
         /// Dedicated runner port for this sim. Optional.
-        #[arg(long = "runner-port")]
+        #[arg(long = "runner-port", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
         /// What kind of device this is.
         ///
@@ -170,7 +170,7 @@ pub(crate) enum SimAction {
         /// Where to write the PNG.
         out: PathBuf,
         /// The runner that photographs a phone `devicectl` cannot, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Launch an app by bundle id; prints the pid. Accepts repeatable

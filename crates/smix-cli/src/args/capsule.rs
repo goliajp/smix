@@ -45,7 +45,7 @@ pub(crate) enum CapsuleAction {
         #[arg(long)]
         no_capture: bool,
         /// The runner to start, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Reverse teardown: runner down + capture stop + sim shutdown.
@@ -54,7 +54,7 @@ pub(crate) enum CapsuleAction {
         #[arg(long)]
         device: String,
         /// The runner to stop, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
 }

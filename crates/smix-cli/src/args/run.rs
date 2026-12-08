@@ -61,7 +61,7 @@ pub(crate) struct RunArgs {
     #[arg(long)]
     pub(crate) app: Option<String>,
     /// Runner port. Defaults to SMIX_RUNNER_PORT, the live or registered port, then the platform default.
-    #[arg(long, env = "SMIX_RUNNER_PORT", value_parser = clap::value_parser!(u16).range(1..))]
+    #[arg(long, env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) runner_port: Option<u16>,
     /// Skip the initial foreground call. Use when the app is
     /// already on screen (e.g. launched via `smix sim launch` or

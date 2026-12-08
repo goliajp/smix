@@ -11,6 +11,17 @@ pub(crate) fn parse_on_off(s: &str) -> Result<bool, String> {
     }
 }
 
+/// A runner's port, typed or read from `SMIX_RUNNER_PORT`. 0 asks a socket
+/// to pick a port and names no runner.
+pub(crate) fn parse_runner_port(s: &str) -> Result<u16, String> {
+    match s.trim().parse::<u16>() {
+        Ok(port) if port != 0 => Ok(port),
+        Ok(_) | Err(_) => Err(format!(
+            "{s} is not a runner port: give one from 1 to 65535"
+        )),
+    }
+}
+
 /// Parse `KEY=VAL` clap value, or a bare `KEY` whose value is this
 /// process's own variable of that name, so a secret need not be on the
 /// command line where every process on the machine can read it. KEY is
@@ -93,9 +104,10 @@ mod tests {
             let mut line = path.clone();
             line.extend(["--runner-port", "0"]);
             let said = refusal(&line);
-            if !said.contains(
-                "'--runner-port <RUNNER_PORT>': 0 is not a runner port: give one from 1 to 65535",
-            ) {
+            // the placeholder after the flag is the field's name, which differs
+            if !(said.contains("'--runner-port <")
+                && said.contains(">': 0 is not a runner port: give one from 1 to 65535"))
+            {
                 let first = said.lines().next().unwrap_or_default();
                 wrong.push(format!("smix {}: {first}", path.join(" ")));
             }

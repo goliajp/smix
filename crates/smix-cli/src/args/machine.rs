@@ -79,7 +79,7 @@ pub(crate) enum DiagnosticAction {
         #[arg(long = "metro-log-tail-lines", default_value_t = 200)]
         metro_log_tail_lines: usize,
         /// The runner to ask, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
 }

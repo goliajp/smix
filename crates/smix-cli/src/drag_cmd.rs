@@ -20,7 +20,7 @@ pub struct LongPressArgs {
     #[arg(long, default_value_t = 500)]
     pub duration_ms: u64,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub port: Option<u16>,
     /// Device UDID, or an alias in this machine's registry.
     #[arg(long)]
@@ -52,7 +52,7 @@ pub struct DragArgs {
     #[arg(long, default_value_t = smix_input::DRAG_DEFAULT_RELEASE_MS)]
     pub release_ms: u64,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub port: Option<u16>,
     /// Device UDID, or an alias in this machine's registry.
     #[arg(long)]

@@ -15,7 +15,7 @@ pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
 pub(crate) use sim::*;
-pub(crate) use values::{parse_kv_pair, parse_on_off};
+pub(crate) use values::{parse_kv_pair, parse_on_off, parse_runner_port};
 
 use crate::crown_cmd;
 use crate::describe_cmd;
@@ -137,7 +137,7 @@ pub(crate) enum Cmd {
         #[arg(long)]
         json: bool,
         /// The runner to ask, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Perf regression gate: measure the in-process corpus, compare
@@ -191,7 +191,7 @@ pub(crate) enum Cmd {
     /// sims (per-UDID; never touches a sim the registry does not hold).
     Down {
         /// The runner this sweep stops first, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Judge a shell command before it runs; the plugin's hooks call this.
