@@ -100,10 +100,15 @@ pub fn instead(entry: SwipeEntry, from: (f64, f64), to: (f64, f64)) -> String {
     match travel(from, to) {
         Some(direction) => {
             let key = remote_key(direction);
-            let toward = direction.opposite();
+            let beyond = match direction {
+                SwipeDirection::Up => "below",
+                SwipeDirection::Down => "above",
+                SwipeDirection::Left => "to the right",
+                SwipeDirection::Right => "to the left",
+            };
             format!(
                 "the remote's arrow keys move the focus. A swipe {direction} brings into view \
-                 what is to the {toward}, and the arrow that goes there is `{}`; write `{}`",
+                 what is {beyond}, and the arrow that goes there is `{}`; write `{}`",
                 key.as_str(),
                 entry.press_key(key)
             )
