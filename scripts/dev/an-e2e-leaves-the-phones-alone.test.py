@@ -9,6 +9,7 @@ green here means "nothing to object to", not "nothing was looked at".
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -16,6 +17,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "an-e2e-leaves-the-phones-alone.py")
+_spec = importlib.util.spec_from_file_location("phones_gate", GATE)
+_gate = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_gate)
 
 # One of each rule's compliant member, so the presence check is satisfied
 # and a case isolates the one thing it varies.
@@ -38,10 +42,13 @@ e2e_yield_if_held "$UDID"
 
 
 def run(files: dict[str, str], untracked: dict[str, str] | None = None) -> tuple[int, str]:
+    """A bare name lands in scripts/dev; one that starts with scripts/ is a path from the root."""
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, "scripts", "dev"))
         for name, body in files.items():
-            with open(os.path.join(root, "scripts", "dev", name), "w") as fh:
+            rel = name if name.startswith("scripts/") else os.path.join("scripts", "dev", name)
+            os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+            with open(os.path.join(root, rel), "w") as fh:
                 fh.write(body)
         subprocess.run(["git", "init", "-q", root], check=True)
         subprocess.run(["git", "-C", root, "add", "-A"], check=True)
@@ -296,6 +303,33 @@ CASES = [
     ),
 ]
 
+UNISOLATED = "writes the device registry with no isolated machine directory"
+
+
+def exemption_cases() -> list[tuple[str, dict[str, str], int, str, str | None]]:
+    """Four cases for each registry write the gate excuses, read from its own table.
+
+    The last member of a case is a sentence the output must not carry.
+    """
+    cases = []
+    for rel, text in _gate.REGISTRY_WRITE_ON_PURPOSE:
+        excused = f'"$SMIX" {text} >/dev/null\n'
+        other = '"$SMIX" sim register another --device emulator-5554 --kind emulator\n'
+        cases += [
+            (f"the excused write in {rel} is not reported",
+             {"base.sh": BASELINE, rel: excused}, 0, "clean", None),
+            (f"the same write in a file nobody excused is reported ({rel})",
+             {"base.sh": BASELINE, "elsewhere.sh": excused}, 1,
+             f"scripts/dev/elsewhere.sh:1: {UNISOLATED}", None),
+            (f"an exemption for {rel} whose line is gone excuses nothing",
+             {"base.sh": BASELINE, rel: "echo nothing registered\n"}, 1,
+             f"{rel} is exempted from the isolated-ledger rule", None),
+            (f"a second, different write in {rel} is still reported",
+             {"base.sh": BASELINE, rel: excused + other}, 1,
+             f"{rel}:2: {UNISOLATED}", f"{rel}:1: {UNISOLATED}"),
+        ]
+    return cases
+
 
 def main() -> int:
     fails = 0
@@ -304,6 +338,16 @@ def main() -> int:
         if rc != want_rc or want not in out:
             fails += 1
             print(f"FAIL {label}: exit {rc} (wanted {want_rc}), output lacks {want!r}:\n{out}")
+    excused = exemption_cases()
+    if len(excused) != 4 * len(_gate.REGISTRY_WRITE_ON_PURPOSE) or not excused:
+        fails += 1
+        print(f"FAIL the exemption table gave {len(excused)} case(s): an empty table is tested by nothing")
+    for label, files, want_rc, want, unwanted in excused:
+        rc, out = run(files)
+        if rc != want_rc or want not in out or (unwanted is not None and unwanted in out):
+            fails += 1
+            print(f"FAIL {label}: exit {rc} (wanted {want_rc}), wanted {want!r}, "
+                  f"not {unwanted!r}:\n{out}")
     # And the subject: an emptied scripts/ is air, and a script git does
     # not know is one the two readings disagree about.
     rc, out = run({})
@@ -317,7 +361,7 @@ def main() -> int:
     if fails:
         print(f"an-e2e-leaves-the-phones-alone.test: FAIL ({fails})")
         return 1
-    print(f"an-e2e-leaves-the-phones-alone.test: {len(CASES) + 2} cases pass")
+    print(f"an-e2e-leaves-the-phones-alone.test: {len(CASES) + len(excused) + 2} cases pass")
     return 0
 
 
