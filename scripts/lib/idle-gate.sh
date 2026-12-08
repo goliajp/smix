@@ -4,8 +4,10 @@
 # Source this. A timing taken while the machine was busy with something
 # else is not a regression and not a pass: it is no reading at all. A
 # round is sampled once before it, repeatedly while it runs and once
-# after it; a sample under the floor, or one that is missing, makes the
+# after it; a sample under its floor, or one that is missing, makes the
 # run exit 2 with every reading printed so the reason is in the log.
+# There are two floors: before and after the machine should be quiet,
+# while a during sample also counts the CPU the measured work itself uses.
 # load1 is written beside each sample as a reading and decides nothing:
 # on Apple silicon it sits between 2 and 3 on a machine that is 92% idle.
 #
@@ -15,7 +17,10 @@
 #
 # macOS only: the reading is `top`'s.
 
+# before and after samples, and the wait for a quiet machine
 IDLE_FLOOR="${IDLE_FLOOR:-90}"
+# during samples
+IDLE_FLOOR_DURING="${IDLE_FLOOR_DURING:-70}"
 # seconds the sampler sleeps between two during samples
 IDLE_PERIOD="${IDLE_PERIOD:-10}"
 IDLE_SAMPLER_PID="" IDLE_ROUND_START=""
@@ -94,10 +99,10 @@ idle_sampler_stop() {
   IDLE_SAMPLER_PID=""
 }
 
-# judge_idle <file> → 0 every sample at or above the floor, 2 otherwise;
+# judge_idle <file> → 0 every sample at or above its floor, 2 otherwise;
 # every reading is printed either way
 judge_idle() {
-  awk -v floor="$IDLE_FLOOR" '
+  awk -v floor="$IDLE_FLOOR" -v during="$IDLE_FLOOR_DURING" '
     function percent(x) { return x ~ /^[0-9]+(\.[0-9]+)?$/ && x + 0 <= 100 }
     $1 == "round" { timed = 1; secs = $2; period = $3; next }
     {
@@ -105,7 +110,7 @@ judge_idle() {
       idles = idles sprintf(" %s %s", $1, $2)
       loads = loads " " $3
       if (!percent($2)) unread[$1]++
-      else if ($2 + 0 < floor + 0) low++
+      else if ($2 + 0 < ($1 == "during" ? during : floor) + 0) low[$1]++
     }
     END {
       why = ""
@@ -115,8 +120,10 @@ judge_idle() {
       else if (!timed) why = "the sampler was not running when the round ended"
       else if (!seen["during"] && secs + 0 > period + 0)
         why = sprintf("no sample during a round of %s s, one is due every %s s", secs, period)
-      else if (low) why = low " sample(s) under the floor"
-      printf "idle %%:%s; load1:%s; round %s s; floor %s", idles, loads, (timed ? secs : "?"), floor
+      else if (low["before"]) why = "the before sample is under the floor"
+      else if (low["after"]) why = "the after sample is under the floor"
+      else if (low["during"]) why = low["during"] " sample(s) during the round under the during floor"
+      printf "idle %%:%s; load1:%s; round %s s; floor %s, during %s", idles, loads, (timed ? secs : "?"), floor, during
       if (why != "") {
         printf " — %s, the timings cannot be judged\n", why
         exit 2

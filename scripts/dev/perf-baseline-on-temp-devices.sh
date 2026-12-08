@@ -12,7 +12,7 @@
 # one discarded warm-up pass (it builds the runner), then `perf-actions.sh`
 # sets the device up, waits for the CPUs to go idle and measures; CPU idle
 # is sampled before, during and after the measured commands, and a sample
-# under the floor, or a missing one, means no verdict.
+# under its floor, or a missing one, means no verdict.
 #
 #   perf-baseline-on-temp-devices.sh [--reps N] [--out FILE] [--samples JSON]
 #   perf-baseline-on-temp-devices.sh --selftest
@@ -221,5 +221,5 @@ log "wrote $OUT"
 
 if [ -n "$SAMPLES" ]; then
   python3 "$ROOT/scripts/dev/perf-device-samples.py" "$WORK" "$SAMPLES" "$SMIX" "$REPS" \
-    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$IDLE_FLOOR" || fail "could not save device samples"
+    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING" || fail "could not save device samples"
 fi

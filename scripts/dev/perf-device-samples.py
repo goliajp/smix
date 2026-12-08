@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 
-def check_idle(name, idle, floor):
+def check_idle(name, idle, floor, during_floor):
     samples = idle["samples"]
     phases = [s["phase"] for s in samples]
     if len(phases) < 2 or phases[0] != "before" or phases[-1] != "after" or any(p != "during" for p in phases[1:-1]):
@@ -23,12 +23,14 @@ def check_idle(name, idle, floor):
         raise ValueError(f"{name}: the round was not timed: {secs} s, a sample every {period} s")
     if len(samples) == 2 and secs > period:
         raise ValueError(f"{name}: no idle sample during a round of {secs} s, one is due every {period} s")
-    if min(values) < floor:
-        raise ValueError(f"{name}: idle under the floor of {floor}: {values}")
+    if values[0] < floor or values[-1] < floor:
+        raise ValueError(f"{name}: idle before or after the round under the floor of {floor}: {values}")
+    if any(x < during_floor for x in values[1:-1]):
+        raise ValueError(f"{name}: idle during the round under the during floor of {during_floor}: {values}")
 
 
-def check_round(name, rows, reps, idle, floor):
-    check_idle(name, idle, floor)
+def check_round(name, rows, reps, idle, floor, during_floor):
+    check_idle(name, idle, floor, during_floor)
     expected = {(f"{name}.{action}", i) for action in ("tap", "tree", "flow5") for i in range(1, reps + 1)}
     if any(type(row["iteration"]) is not int for row in rows):
         raise ValueError(f"{name}: invalid iteration number")
@@ -55,20 +57,21 @@ def read_idle(path):
     return idle
 
 
-def measured(work, name, device, image, reps, floor):
+def measured(work, name, device, image, reps, floor, during_floor):
     idle = read_idle(work / f"{name}.idle")
     rows = [json.loads(line) for line in (work / f"{name}.jsonl").read_text().splitlines()]
-    check_round(name, rows, reps, idle, floor)
+    check_round(name, rows, reps, idle, floor, during_floor)
     return dict(device=device, image=image, load1_before=idle["samples"][0]["load1"],
                 load1_after=idle["samples"][-1]["load1"], idle=idle, samples=rows)
 
 
-def main(work, dest, binary, reps, ios, runtime, android, image, floor):
+def main(work, dest, binary, reps, ios, runtime, android, image, floor, during_floor):
     work, dest = Path(work), Path(dest)
+    reps, floor, during_floor = int(reps), float(floor), float(during_floor)
     evidence = {"machine": platform.node(), "cli_sha256": hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
-                "idle_floor": float(floor),
-                "ios": measured(work, "ios", ios, runtime, int(reps), float(floor)),
-                "android": measured(work, "android", android, image, int(reps), float(floor))}
+                "idle_floor": floor, "idle_floor_during": during_floor,
+                "ios": measured(work, "ios", ios, runtime, reps, floor, during_floor),
+                "android": measured(work, "android", android, image, reps, floor, during_floor)}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as f:
         json.dump(evidence, f, indent=2)

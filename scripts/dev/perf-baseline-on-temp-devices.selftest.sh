@@ -43,7 +43,7 @@ st_got="$(printf 'system-images/android-37.0/default/arm64-v8a\nsystem-images/an
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
 [ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 
-IDLE_FLOOR=90
+IDLE_FLOOR=90 IDLE_FLOOR_DURING=70
 st_dir="$(mktemp -d)"
 # st_idle <label> <want rc> <want text> <sed script changing an idle round>
 st_idle() {
@@ -53,25 +53,29 @@ st_idle() {
   [ "$rc" = "$2" ] || st_red "$1: judge_idle exited $rc, want $2 — it said: $said"
   case "$said" in *"$3"*) ;; *) st_red "$1: judge_idle did not say '$3' — it said: $said" ;; esac
 }
-st_idle "busy before" 2 "before 80.0 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90 — 1 sample(s) under the floor" 's/^before 95.1/before 80.0/'
-st_idle "busy during" 2 "1 sample(s) under the floor" 's/^during 93.0/during 89.99/'
-st_idle "busy after" 2 "1 sample(s) under the floor" 's/^after 97.2/after 0.0/'
+st_idle "busy before" 2 "before 80.0 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70 — the before sample is under the floor" 's/^before 95.1/before 80.0/'
+st_idle "busy during" 2 "1 sample(s) during the round under the during floor" 's/^during 93.0/during 69.99/'
+st_idle "busy after" 2 "the after sample is under the floor" 's/^after 97.2/after 0.0/'
+st_idle "a during sample between the two floors" 0 "during 80.0 during 96.4" 's/^during 93.0/during 80.0/'
+st_idle "an after sample between the two floors" 2 "the after sample is under the floor" 's/^after 97.2/after 80.0/'
+st_idle "a before sample that could not be read" 2 "no before sample" 's/^before 95.1/before -/'
+st_idle "a during sample that could not be read" 2 "a sample during the round has no reading" 's/^during 93.0/during -/'
 st_idle "no after sample" 2 "no after sample" '/^after/d'
 st_idle "nothing during a round of 24 s" 2 "no sample during a round of 24 s" '/^during/d'
 # last, so the file the sample writer reads below is the idle round
-st_idle "an idle round" 0 "after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90" ''
+st_idle "an idle round" 0 "after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70" ''
 
 # the sample writer reads the same file, and refuses what judge_idle refuses
-python3 - "$ROOT/scripts/dev/perf-device-samples.py" "$st_dir" "$IDLE_FLOOR" <<'PY' || st_fail=1
+python3 - "$ROOT/scripts/dev/perf-device-samples.py" "$st_dir" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING" <<'PY' || st_fail=1
 import copy, importlib.util, json, math, pathlib, sys
 spec = importlib.util.spec_from_file_location("samples", sys.argv[1])
 samples = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(samples)
-work, floor, red = pathlib.Path(sys.argv[2]), float(sys.argv[3]), []
+work, floor, during_floor, red = pathlib.Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4]), []
 rows = [{"label": f"ios.{a}", "iteration": i, "wall": 120, "total": 110, "untracked": 4, "spans": {"runner request": 80}}
         for a in ("tap", "tree", "flow5") for i in (1, 2)]
 (work / "ios.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-got = samples.measured(work, "ios", "UDID", "iOS 26", 2, floor)
+got = samples.measured(work, "ios", "UDID", "iOS 26", 2, floor, during_floor)
 if [s["idle"] for s in got["idle"]["samples"]] != [95.1, 93.0, 96.4, 97.2] or got["idle"]["round_seconds"] != 24 \
         or got["idle"]["period_seconds"] != 12 or (got["load1_before"], got["load1_after"]) != (2.1, 1.9):
     red.append(f"an idle round was read as {got['idle']}, load1 {got['load1_before']} / {got['load1_after']}")
@@ -81,7 +85,7 @@ def refused(label, want, change, rows=rows):
     idle, rows = copy.deepcopy(got["idle"]), copy.deepcopy(rows)
     change(idle["samples"], idle, rows)
     try:
-        samples.check_round("ios", rows, 2, idle, floor)
+        samples.check_round("ios", rows, 2, idle, floor, during_floor)
     except ValueError as e:
         if want not in str(e):
             red.append(f"{label}: check_round refused it for another reason: {e}")
@@ -93,12 +97,36 @@ def idle_at(i, value):
     return lambda s, idle, rows: s[i].update(idle=value)
 
 
-refused("busy before", "idle under the floor", idle_at(0, 89.9))
-refused("busy during", "idle under the floor", idle_at(1, 50.0))
-refused("busy after", "idle under the floor", idle_at(-1, 89.0))
+refused("busy before", "idle before or after the round under the floor", idle_at(0, 89.9))
+refused("busy during", "idle during the round under the during floor", idle_at(1, 50.0))
+refused("busy after", "idle before or after the round under the floor", idle_at(-1, 89.0))
+refused("a before sample between the two floors", "idle before or after the round under the floor", idle_at(0, 80.0))
+refused("an after sample between the two floors", "idle before or after the round under the floor", idle_at(-1, 80.0))
+refused("a during sample just under the during floor", "idle during the round under the during floor", idle_at(2, 69.9))
+between = copy.deepcopy(got["idle"])
+between["samples"][1]["idle"] = 80.0
+try:
+    samples.check_round("ios", rows, 2, between, floor, during_floor)
+except ValueError as e:
+    red.append(f"a during sample between the two floors: check_round refused it: {e}")
+at_the_floors = copy.deepcopy(got["idle"])
+at_the_floors["samples"][0]["idle"], at_the_floors["samples"][1]["idle"] = floor, during_floor
+try:
+    samples.check_round("ios", rows, 2, at_the_floors, floor, during_floor)
+except ValueError as e:
+    red.append(f"samples exactly at their floors: check_round refused them: {e}")
+# through main, so the two floors reach the evidence under their own names
+(work / "android.idle").write_text((work / "ios.idle").read_text())
+(work / "android.jsonl").write_text("".join(json.dumps(dict(r, label=r["label"].replace("ios.", "android."))) + "\n" for r in rows))
+samples.main(work, work / "samples.json", sys.argv[1], "2", "UDID", "iOS 26", "emulator-5600", "android-36", sys.argv[3], sys.argv[4])
+written = json.loads((work / "samples.json").read_text())
+if (written["idle_floor"], written["idle_floor_during"]) != (floor, during_floor) or floor == during_floor:
+    red.append(f"the evidence carries floors {written['idle_floor']} / {written['idle_floor_during']}, want {floor} / {during_floor}")
 refused("no after sample", "not one before, those during, one after", lambda s, idle, rows: s.pop())
 refused("no before sample", "not one before, those during, one after", lambda s, idle, rows: s.pop(0))
 refused("an after sample that could not be read", "missing or not a percentage", idle_at(-1, None))
+refused("a before sample that could not be read", "missing or not a percentage", idle_at(0, None))
+refused("a during sample that could not be read", "missing or not a percentage", idle_at(1, None))
 refused("idle that is not a number", "missing or not a percentage", idle_at(1, math.nan))
 refused("idle that is infinite", "missing or not a percentage", idle_at(1, math.inf))
 refused("idle over 100", "missing or not a percentage", idle_at(1, 100.5))

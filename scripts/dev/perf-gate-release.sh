@@ -18,7 +18,7 @@
 # Run it under `bench-lock bench` on the benchmark machine, at nice 0.
 # Exit: 0 all ran and passed; 1 one is missing or failed; 2 cannot judge
 # (not at nice 0, or the CPUs were not idle before, during and after: an
-# idle sample under the floor, or one missing).
+# idle sample under its floor, or one missing).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

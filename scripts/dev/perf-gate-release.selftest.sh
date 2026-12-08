@@ -60,7 +60,7 @@ st_said="$(judge "$st_dir/none.tsv" "$st_dir/all.log" 0 2>&1)" || st_rc=$?
 [ "$st_rc" = 1 ] || st_red "no expected tests: judge exited $st_rc, want 1 — it said: $st_said"
 case "$st_said" in *"reading air"*) ;; *) st_red "no expected tests: judge did not say 'reading air' — it said: $st_said" ;; esac
 
-IDLE_FLOOR=90
+IDLE_FLOOR=90 IDLE_FLOOR_DURING=70
 # st_idle <label> <want rc> <want text> <the round's sample lines>
 st_idle() {
   local said rc=0
@@ -73,15 +73,21 @@ st_idle() {
 st_round() {
   printf 'before 95.1 2.10\nduring 93.0 2.30\nduring 96.4 2.20\nround 24 12\nafter 97.2 1.90\n' | sed "$1"
 }
-st_idle "an idle round" 0 "idle %: before 95.1 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90" "$(st_round '')"
-st_idle "a sample exactly at the floor" 0 "during 90.0" "$(st_round 's/^during 96.4/during 90.0/')"
+st_idle "an idle round" 0 "idle %: before 95.1 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70" "$(st_round '')"
+st_idle "a before sample exactly at the floor" 0 "before 90.0" "$(st_round 's/^before 95.1/before 90.0/')"
+st_idle "a during sample exactly at the during floor" 0 "during 70.0" "$(st_round 's/^during 96.4/during 70.0/')"
+st_idle "a during sample between the two floors" 0 "during 71.5 after 97.2" "$(st_round 's/^during 96.4/during 71.5/')"
 st_idle "load1 decides nothing" 0 "load1: 55.00" "$(st_round 's/2.10$/55.00/')"
-st_idle "busy before" 2 "before 89.9 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90 — 1 sample(s) under the floor" "$(st_round 's/^before 95.1/before 89.9/')"
-st_idle "busy during" 2 "during 71.5 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90 — 1 sample(s) under the floor" "$(st_round 's/^during 96.4/during 71.5/')"
-st_idle "busy after" 2 "after 12.0; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90 — 1 sample(s) under the floor" "$(st_round 's/^after 97.2/after 12.0/')"
+st_idle "busy before" 2 "before 89.9 during 93.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70 — the before sample is under the floor" "$(st_round 's/^before 95.1/before 89.9/')"
+st_idle "busy during" 2 "during 69.9 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70 — 1 sample(s) during the round under the during floor" "$(st_round 's/^during 96.4/during 69.9/')"
+st_idle "busy after" 2 "after 12.0; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70 — the after sample is under the floor" "$(st_round 's/^after 97.2/after 12.0/')"
+st_idle "a before sample between the two floors" 2 "the before sample is under the floor" "$(st_round 's/^before 95.1/before 80.0/')"
+st_idle "an after sample between the two floors" 2 "the after sample is under the floor" "$(st_round 's/^after 97.2/after 80.0/')"
 st_idle "no after sample" 2 "no after sample" "$(st_round '/^after/d')"
 st_idle "an after sample that could not be read" 2 "no after sample" "$(st_round 's/^after 97.2/after -/')"
 st_idle "no before sample" 2 "no before sample" "$(st_round '/^before/d')"
+st_idle "a before sample that could not be read" 2 "no before sample" "$(st_round 's/^before 95.1/before -/')"
+st_idle "a during sample that could not be read" 2 "a sample during the round has no reading" "$(st_round 's/^during 96.4/during -/')"
 st_idle "a during sample that is no percentage" 2 "a sample during the round has no reading" "$(st_round 's/^during 96.4/during 140/')"
 st_idle "nothing during a round of 24 s" 2 "no sample during a round of 24 s, one is due every 12 s" "$(st_round '/^during/d')"
 st_idle "nothing during a round of 2 s" 0 "round 2 s" "$(st_round '/^during/d; s/^round 24/round 2/')"
