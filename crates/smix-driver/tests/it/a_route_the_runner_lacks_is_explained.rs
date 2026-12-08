@@ -5,6 +5,7 @@
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver};
 use smix_error::FailureCode;
 use smix_input::{KeyName, SwipeDirection};
+use smix_runner_client::identity::{ANDROID_RUNNER_NAME, RunnerIdentity};
 
 use crate::a_scroll_has_its_own_route::drivers;
 use crate::plain_runner::{Answer, Asked, runner};
@@ -94,6 +95,44 @@ fn the_android_runner_answers_an_unserved_path_or_method_with_a_named_501() {
     );
 }
 
+/// What each runner's `/health` says of itself, off the source that builds
+/// it, is what the client reads it as: the Android runner a name and a
+/// version, the Apple runner a version and no name, and no version when
+/// `smix runner up` handed it none.
+#[test]
+fn each_runner_s_health_is_read_as_its_source_builds_it() {
+    let read = |rel: &str| {
+        std::fs::read_to_string(format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR")))
+            .expect("a runner's source")
+    };
+    let wire = read("android-runner/app/src/main/kotlin/dev/smix/runner/GestureWire.kt");
+    assert_eq!(
+        wire.matches(&format!(r#".put("runner", "{ANDROID_RUNNER_NAME}")"#))
+            .count(),
+        1
+    );
+    assert_eq!(wire.matches(r#".put("runnerVersion", version)"#).count(), 1);
+
+    let route = read("swift-bridge/Sources/SmixRunnerCore/HealthRoute.swift");
+    assert_eq!(
+        route
+            .matches(r#""runnerVersion":"\(escapedVersion)",\"#)
+            .count(),
+        1
+    );
+    assert_eq!(route.matches(r#""runner":"#).count(), 0);
+    let handed_none = r#"environment["SMIX_RUNNER_VERSION"] ?? ""#;
+    assert_eq!(route.matches(handed_none).count(), 1);
+    let (_, after) = route.split_once(handed_none).expect("counted above");
+    let (not_known, _) = after.split_once('"').expect("the string's end");
+    assert!(!not_known.is_empty());
+    let apple = |version: &str| {
+        RunnerIdentity::from_health(&format!(r#"{{"ok":true,"runnerVersion":"{version}"}}"#))
+    };
+    assert_eq!(apple(not_known).version, None, "{not_known}");
+    assert_eq!(apple("27.0.0").version.as_deref(), Some("27.0.0"));
+}
+
 #[tokio::test]
 async fn an_android_route_other_than_scroll_says_what_health_found() {
     let (port, asked) = runner(
@@ -123,6 +162,7 @@ async fn an_android_route_other_than_scroll_says_what_health_found() {
         )
     );
     assert_eq!(paths(&asked), ["/press-key", "/health"], "one read, after");
+    assert_eq!(asked.methods(), ["POST /press-key", "GET /health"]);
 }
 
 #[tokio::test]

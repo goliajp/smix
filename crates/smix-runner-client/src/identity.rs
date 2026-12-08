@@ -93,21 +93,9 @@ impl HttpRunnerClient {
 mod tests {
     use super::*;
 
-    fn source(rel: &str) -> String {
-        std::fs::read_to_string(format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR")))
-            .expect("a runner source file")
-    }
-
-    /// The Android runner's `/health` body as its source builds it.
+    /// The Android runner's `/health` body.
     #[test]
     fn the_android_runner_names_itself_and_its_version() {
-        let wire = source("android-runner/app/src/main/kotlin/dev/smix/runner/GestureWire.kt");
-        assert_eq!(
-            wire.matches(&format!(r#".put("runner", "{ANDROID_RUNNER_NAME}")"#))
-                .count(),
-            1
-        );
-        assert_eq!(wire.matches(r#".put("runnerVersion", version)"#).count(), 1);
         let said = RunnerIdentity::from_health(
             r#"{"ok":true,"status":"ok","runner":"smix-android-runner","version":"27.0.0","runnerVersion":"27.0.0"}"#,
         );
@@ -115,26 +103,9 @@ mod tests {
         assert!(said.is_android());
     }
 
-    /// The Apple runner's `/health` body as its source builds it: a version
-    /// and no name.
+    /// The Apple runner's `/health` body: a version and no name.
     #[test]
     fn the_apple_runner_gives_a_version_and_no_name() {
-        let route = source("swift-bridge/Sources/SmixRunnerCore/HealthRoute.swift");
-        assert_eq!(
-            route
-                .matches(r#""runnerVersion":"\(escapedVersion)",\"#)
-                .count(),
-            1
-        );
-        assert_eq!(route.matches(r#""runner":"#).count(), 0);
-        assert_eq!(
-            route
-                .matches(&format!(
-                    r#"environment["SMIX_RUNNER_VERSION"] ?? "{VERSION_NOT_KNOWN}""#
-                ))
-                .count(),
-            1
-        );
         let body = |version: &str| {
             format!(
                 r#"{{"ok":true,"runnerVersion":"{version}","uptimeMs":12,"lastRequestAtMs":0,"sessionsOpen":0,"activationsTotal":0,"wireSchema":{{"supports":[1,2]}}}}"#
@@ -149,7 +120,10 @@ mod tests {
             }
         );
         assert!(!said.is_android());
-        assert_eq!(RunnerIdentity::from_health(&body("unknown")).version, None);
+        assert_eq!(
+            RunnerIdentity::from_health(&body(VERSION_NOT_KNOWN)).version,
+            None
+        );
     }
 
     #[test]
