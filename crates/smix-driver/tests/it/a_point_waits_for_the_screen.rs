@@ -84,6 +84,14 @@ async fn a_point_on_a_screen_still_arriving_is_touched_once_it_stops() {
             .expect(1)
             .mount(&server)
             .await;
+        // a look asks the probe beside the tree, whichever driver asks
+        Mock::given(method("GET"))
+            .and(path("/probe/tree"))
+            .and(header("Session-Id", "active"))
+            .respond_with(ResponseTemplate::new(404))
+            .expect(1)
+            .mount(&server)
+            .await;
         Mock::given(method("GET"))
             .and(path("/screenshot"))
             .and(header("Session-Id", "active"))
@@ -122,7 +130,22 @@ async fn a_point_on_a_screen_still_arriving_is_touched_once_it_stops() {
         assert_eq!(result.complete, android);
         let requests = server.received_requests().await.unwrap();
         let paths: Vec<_> = requests.iter().map(|r| r.url.path()).collect();
-        assert_eq!(paths.first(), Some(&"/tree"));
+        let at = |wanted: &str| -> Vec<usize> {
+            let found = paths.iter().enumerate().filter(|(_, p)| **p == wanted);
+            found.map(|(i, _)| i).collect()
+        };
+        // the tree and the probe go out at once, so neither is first by rule
+        let reads = [at("/tree"), at("/probe/tree"), at("/screenshot")].concat();
+        assert_eq!(reads.len(), 8, "{paths:?}");
+        let touch = at("/tap-at-norm-coord")[0];
+        assert!(
+            reads.iter().all(|read| *read < touch),
+            "the touch went out before the screen was read: {paths:?}"
+        );
+        assert!(
+            at("/tree")[0] < at("/screenshot")[0],
+            "the screen was watched before the app had a frame: {paths:?}"
+        );
         assert_eq!(paths.last(), Some(&"/tap-at-norm-coord"));
         server.verify().await;
     }
