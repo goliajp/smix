@@ -82,6 +82,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **The binaries are built with serde_json 1.0.157**, which fixes
+  RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (1.0.154 was
+  locked). The library crates never pinned it.
+
 - **Clearing a text field on Android no longer waits for the device to go
   idle before reading the field back**, and the wait for a focused text
   field polls without an idle wait between looks. Both already end on what
