@@ -17,10 +17,11 @@
 #
 # macOS only: the reading is `top`'s.
 
+# both floors are the lowest sample of an undisturbed run on the perf runner, rounded down, less five points
 # before and after samples, and the wait for a quiet machine
-IDLE_FLOOR="${IDLE_FLOOR:-90}"
+IDLE_FLOOR="${IDLE_FLOOR:-89}"
 # during samples
-IDLE_FLOOR_DURING="${IDLE_FLOOR_DURING:-70}"
+IDLE_FLOOR_DURING="${IDLE_FLOOR_DURING:-54}"
 # seconds the sampler sleeps between two during samples
 IDLE_PERIOD="${IDLE_PERIOD:-10}"
 IDLE_SAMPLER_PID="" IDLE_ROUND_START=""
