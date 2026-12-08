@@ -163,6 +163,7 @@ arrow the refusal names:
 | Swift `app.swipe(.down)` | `app.pressKey(.arrowDown)` |
 | Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.pressKey(KeyName.ARROW_DOWN)` |
 | TypeScript `app.swipe('down')` | `app.pressKey('arrowDown')` |
+| `SmixNodeDriver.swipe('down')` | `pressKey('arrowDown')` on that driver; its refusal is worded for `App`, which most callers hold |
 
 The Swift, Kotlin and TypeScript SDKs' `KeyName` gains the keys the Rust one
 already had: the four arrows, `home`, `lock`, `volumeUp`, `volumeDown` and
