@@ -1,6 +1,7 @@
 mod a_26_spelling_is_refused_by_name;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_is_resolved_once;
+mod a_phone_is_never_the_default_device;
 mod a_reader_that_left;
 mod a_scope_is_taken_in_turn;
 mod android_up_refuses_ios_flags;
@@ -17,6 +18,7 @@ mod federation_run;
 mod fixture_surface;
 mod help_says_what_exists;
 mod init_leaves_a_usable_workspace;
+mod lease_migrate_runs_both_halves;
 mod lease_status_answers_in_json;
 mod list_sessions_no_nested_runtime;
 mod ocr_dispatch;
