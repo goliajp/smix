@@ -16,20 +16,32 @@ use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
 use std::process::ExitCode;
 
-/// Make this tree a workspace, before anything here can refuse: `.smix/`
-/// is what `runner up` walks up to find, and where a run's traces and
-/// runner state go. Device records live on the machine, so nothing else
-/// creates it.
-fn make_workspace() -> Result<(), CliError> {
+/// Make this tree a workspace when it is not inside one: `.smix/` is what
+/// `runner up` walks up to find, and where a run's traces and runner
+/// state go. Device records live on the machine, so nothing else creates
+/// it. Below an existing workspace a second one would capture every
+/// later command run there.
+fn make_workspace_if_none() -> Result<(), CliError> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
+    if smix_capsule::runner::workspace_root(&cwd).is_some() {
+        return Ok(());
+    }
     let workspace = cwd.join(".smix");
-    std::fs::create_dir_all(&workspace)
+    std::fs::create_dir(&workspace)
         .map_err(|e| CliError::Other(format!("create {}: {e}", workspace.display())))
 }
 
-/// The first device registered from a project is the one `smix run` there
-/// uses when no `--device` is given. A later registration leaves it alone.
+/// What follows a registration that stood: the workspace, and the
+/// project's default device. Nothing here runs for one that was refused.
+fn after_registering(alias: &str, _kind: smix_simctl::registry::DeviceKind) -> Result<(), CliError> {
+    make_workspace_if_none()?;
+    default_here_if_none(alias)
+}
+
+/// The first simulator or emulator registered from a project is the one
+/// `smix run` there uses when no `--device` is given. A later
+/// registration leaves it alone.
 fn default_here_if_none(alias: &str) -> Result<(), CliError> {
     let path = registry_path()?;
     let project = project_key();
@@ -81,7 +93,6 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             name,
             avd,
         } => {
-            make_workspace()?;
             let kind = kind.to_registry();
             let udid = registry::canonical_identifier(kind, &udid);
             registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
@@ -96,7 +107,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     kind,
                 )
                 .await?;
-                default_here_if_none(&alias)?;
+                after_registering(&alias, kind)?;
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             if avd.is_some() {
@@ -146,7 +157,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     "destructive actions are refused on it until \
                  `smix sim allow-destructive --device {alias}`"
                 );
-                default_here_if_none(&alias)?;
+                after_registering(&alias, kind)?;
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             // The shape check that used to live here now runs above
@@ -204,7 +215,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 device.name,
                 smix_simctl::registry::store_dir(&path).display()
             );
-            default_here_if_none(&alias)?;
+            after_registering(&alias, smix_simctl::registry::DeviceKind::Simulator)?;
         }
         SimAction::AllowDestructive { device } => {
             let path = registry_path()?;
