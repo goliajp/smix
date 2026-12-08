@@ -77,8 +77,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `--device <udid>` or `--platform ios` if the port is an iOS runner's;
   that the versions are the same and this runner build does not serve the
   route; or, when `/health` could not be read or gives no version, the
-  causes it may be, each with what to check. Every route of both the iOS
-  and the Android driver reports a runner without it this way; an Android
+  causes it may be, each with what to check. Every runner call of the iOS
+  and the Android driver whose failure reaches the caller reports a runner
+  without the route this way; the reads that only corroborate another
+  answer do not fail on it. An Android
   failure keeps its `AndroidDriver::<method>:` message and its
   `DRIVER_ERROR` code. Such an answer is not asked for again: a wait, a
   read of the tree and a tap by selector that meet it fail at once, where
