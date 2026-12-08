@@ -177,11 +177,13 @@ screen_walk() {
     || fail "$p: system-popups --json did not print a JSON list: $(head -c 300 "$WORK/$p-popups.out")"
   log "$p: describe listed $n element(s) with scroll_result saying \"tapped 0\"; system-popups answered a list"
 
-  step "$p: swipe --direction up"
+  # `down` reveals what is below: the finger travels up and the first row leaves its place
+
+  step "$p: swipe --direction down"
   row_drawn || fail "$p: scroll_row_0 is not in the tree before the swipe"
   y0="$(echo "$at" | cut -d' ' -f1)"
-  must "$p-swipe" 60 swipe --direction up --device "$dev" --runner-port "$port"
-  until_ok 15 row_moved || fail "$p: swipe --direction up exited 0 and scroll_row_0 is still at y=$y0"
+  must "$p-swipe" 60 swipe --direction down --device "$dev" --runner-port "$port"
+  until_ok 15 row_moved || fail "$p: swipe --direction down exited 0 and scroll_row_0 is still at y=$y0"
   log "$p: scroll_row_0 went from y=$y0 to ${now:-out of the tree}"
 
   step "$p: wait-for --timeout-ms 1500 on $GONE"
