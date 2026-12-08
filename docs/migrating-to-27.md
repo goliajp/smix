@@ -177,7 +177,8 @@ A bare `scroll` goes to the runner on a route of its own in 27,
 `/scroll-screen`, on every platform; on a phone, a tablet, a watch and
 Android the gesture is the one it always made. A runner that was brought up
 by an earlier smix does not have the route, and the step fails saying the
-runner is older than this smix. Bring it up again:
+runner answered that it has no `/scroll-screen` route, with the version the
+runner's `/health` reports beside this smix's. Bring it up again:
 `smix runner down --device <device>`, then `smix runner up --device <device>`.
 
 What does not change:

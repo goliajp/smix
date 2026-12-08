@@ -63,11 +63,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   bare `scroll` there is one press of the down arrow, and it is not
   refused the way a `swipe` is. A runner without the route answers 404
   with an empty body (iOS, watchOS, tvOS) or 501 `not_implemented`
-  (Android), and the step fails with `this runner has no /scroll-screen
-  route, so it is older than this smix`; `smix runner down --device
-  <device>`, then `smix runner up --device <device>` brings up the one
-  this smix ships. Any route a runner does not serve is reported the same
-  way. Rust: `Driver` gains the required method `scroll_screen`,
+  (Android), the answer each server gives for a path, or a method on a
+  path, that it does not serve. The driver then reads the runner's
+  `/health` once and the step fails with a hint that starts ``the runner
+  answered that it has no `/scroll-screen` route`` and goes on with what
+  that read found: the runner's version beside this smix's when they
+  differ (``Its `/health` says it is runner 26.16.0; this smix is
+  27.0.0``, and `smix runner down --device <device>`, then `smix runner up
+  --device <device>` brings up the one this smix ships); that it is the
+  Android runner being driven as an iOS device, with `--device <serial>`
+  or `--platform android` to say so; that the versions are the same and
+  this runner build does not serve the route; or, when `/health` could
+  not be read or gives no version, the causes it may be, each with what to
+  check. Every route of both the iOS and the Android driver reports a
+  runner without it this way; an Android failure keeps its
+  `AndroidDriver::<method>:` message and its `DRIVER_ERROR` code. Rust: `Driver` gains the required method `scroll_screen`,
   `smix_input` gains `ScreenScroll` and `SwipeDirection::screen_scroll`,
   and `HttpRunnerClient` gains `scroll_screen`.
 

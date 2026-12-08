@@ -5657,22 +5657,52 @@ arrow is the one that goes where the swipe would have looked: a swipe up
 brings what is below into view, so its arrow is down. To look for an
 element, `scrollUntilVisible` still works there: it presses arrows itself.
 
-### "this runner has no `/…` route, so it is older than this smix"
+### "the runner answered that it has no `/…` route"
 
-smix asked the runner for something it does not serve. Each runner answers
-an unknown path in its own way — the Apple runner with a 404 and an empty
-body, the Android runner with a 501 `not_implemented` — and both mean the
-runner on the device was built from an earlier smix than the one driving
-it. A flow's bare `scroll` meets this first: since 27 it goes out on
-`/scroll-screen`, which a runner brought up before 27 does not have.
-Nothing was done on the device.
+smix asked the runner for something it does not serve. Each runner's
+server answers a path, or a method on a path, that it does not serve in
+its own way: the Apple runner with a 404 and an empty body, the Android
+runner with a 501 `not_implemented`. Neither answer says why. So the
+driver reads the runner's `/health` once and the hint goes on with what
+that read found. Nothing was done on the device.
 
-**Fix**: bring up the runner this smix ships, then run the step again:
+- ``Its `/health` says it is runner X; this smix is Y`` — the runner was
+  brought up by another smix. A flow's bare `scroll` meets this first:
+  since 27 it goes out on `/scroll-screen`, which a runner brought up
+  before 27 does not have. **Fix**: bring up the runner this smix ships,
+  then run the step again:
 
-```bash
-smix runner down --device <device>
-smix runner up --device <device>
-```
+  ```bash
+  smix runner down --device <device>
+  smix runner up --device <device>
+  ```
+
+- ``Its `/health` says it is the Android runner (`smix-android-runner`),
+  and this command is driving it as an iOS device`` — the port given with
+  `--runner-port` or `SMIX_RUNNER_PORT` is an Android runner's and no
+  device was named, so the command took the device for an iOS one.
+  **Fix**: name the device with `--device <serial>`, or pass `--platform
+  android`.
+
+- ``Its `/health` does not name it `smix-android-runner` ... and this
+  command is driving it as an Android device`` — the other way round.
+  **Fix**: if the port is an iOS runner's, name the device with
+  `--device <udid>`, or pass `--platform ios`.
+
+- ``Its `/health` says it is runner X, the same version as this smix:
+  this runner build does not serve `/…` `` — same version, same platform,
+  and the route is still missing. The hint gives no cause because none
+  was established.
+
+- ``Asking its `/health` what it is failed (…)``, ``Its `/health` gives no
+  version`` or ``What the runner is was not read here`` — the cause is
+  not known. The hint names the two it may be, another version's runner
+  or the other platform's runner on this port, and what to check for
+  each: `smix runner list`, the `runner down` / `runner up` pair above,
+  `--device` and `--platform`.
+
+On Android the message keeps its `AndroidDriver::<method>:` prefix and the
+code stays `DRIVER_ERROR`; the hint is the same on both platforms.
 
 ## Common failure patterns + fixes
 
