@@ -83,8 +83,12 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
             RunnerAction::Forward { device, .. } | RunnerAction::Uninstall { device, .. } => {
                 Touches::Devices(vec![device])
             }
-            RunnerAction::Cycle { runner_port, .. }
-            | RunnerAction::Supervise { runner_port, .. }
+            RunnerAction::Cycle {
+                device,
+                runner_port,
+                ..
+            } => runner(device.as_ref(), *runner_port),
+            RunnerAction::Supervise { runner_port, .. }
             | RunnerAction::ListSessions { runner_port } => runner(None, *runner_port),
             RunnerAction::List { .. } | RunnerAction::Install { .. } => Touches::Nothing,
         },
@@ -368,8 +372,10 @@ mod tests {
     }
 
     /// Commands that name a device and drive nothing on it: they read or
-    /// write this machine's records about it.
+    /// write this machine's records about it, or ask whether there is
+    /// room to boot it.
     const RECORDS_ONLY: &[&str] = &[
+        "sim budget",
         "sim resolve",
         "lease status",
         "lease reconcile",
@@ -426,7 +432,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 0, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 79, "leaf commands that take a device");
     }
 
     #[test]
