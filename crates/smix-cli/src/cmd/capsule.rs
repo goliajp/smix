@@ -20,7 +20,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
     match action {
         CapsuleAction::Up {
             device,
-            bundle,
+            app: bundle,
             soft,
             require_hard,
             no_capture,

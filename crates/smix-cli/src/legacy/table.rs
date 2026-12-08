@@ -22,6 +22,10 @@ pub(crate) struct Row {
     pub(crate) old: &'static str,
     pub(crate) kind: Kind,
     /// A 26 command line (without `smix`) that this row, and no earlier row, answers.
+    #[cfg_attr(
+        not(test),
+        allow(dead_code, reason = "read by the tests, which run every row's line")
+    )]
     pub(crate) sample: &'static str,
     pub(crate) sentence: &'static str,
 }

@@ -39,7 +39,7 @@ pub(crate) fn phone_screenshot_route(offers_capture: Option<bool>) -> PhoneScree
 /// (simctl's device position for every device-taking subcommand).
 /// Catch a udid passed where the alias already implied one.
 ///
-/// `smix sim exec insight openurl <UDID> "insight://…"` shifts the URL
+/// `smix sim exec --device insight openurl <UDID> "insight://…"` shifts the URL
 /// into simctl's device slot, and simctl answers
 /// `Simulator device failed to open <UDID>. (OSStatus error -50)` —
 /// which names neither the mistake nor the fix. The device is part of
@@ -59,7 +59,7 @@ pub(crate) fn exec_arity_complaint(verb: &str, args: &[String]) -> Option<String
     Some(format!(
         "`{verb}` takes no device argument — `sim exec <ALIAS|UDID>` already named one, \
          and simctl would read `{}` as the device and everything after it shifted by one. \
-         Drop it: `smix sim exec <ALIAS> {verb} {}`",
+         Drop it: `smix sim exec --device <ALIAS> {verb} {}`",
         args[stray],
         args.iter()
             .enumerate()
@@ -208,7 +208,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     .map_err(|e| CliError::Other(e.to_string()))?;
                 println!(
                     "reverse: {serial} tcp:{port} -> 127.0.0.1:{host_port} \
-                     (stays open until `smix sim reverse {device} {port} --remove`, \
+                     (stays open until `smix sim reverse --device {device} {port} --remove`, \
                      or until the device goes away)"
                 );
             }
@@ -273,7 +273,7 @@ mod tests {
             "{complaint}"
         );
         assert!(
-            complaint.contains("smix sim exec <ALIAS> openurl insight://x"),
+            complaint.contains("smix sim exec --device <ALIAS> openurl insight://x"),
             "it has to show the corrected command: {complaint}"
         );
     }

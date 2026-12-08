@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 #[derive(clap::Args, Debug)]
 pub struct TerminateArgs {
     /// Which device, by UDID or registry alias.
+    #[arg(long)]
     pub device: String,
     /// The app to stop.
-    pub bundle_id: String,
+    #[arg(long)]
+    pub app: String,
     /// End a background app the way the system does to take its memory
     /// back. On Android that leaves its notifications and lets pushes still
     /// reach it, which stopping it does not; refused while it is in front.
@@ -22,7 +24,7 @@ pub struct TerminateArgs {
 pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let failed = |e: String| crate::CliError::Other(e);
     let kind = crate::device_kind_of(&args.device);
-    let app = args.bundle_id.as_str();
+    let app = args.app.as_str();
     if args.reclaim && kind == DeviceKind::Emulator {
         let serial = crate::resolve_android_serial(&args.device)?;
         let word = reclaim(&serial, app).await.map_err(failed)?;

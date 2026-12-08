@@ -51,7 +51,7 @@ pub(crate) async fn run_nodes(
     // remote command string verbatim.
     let mut passthrough: Vec<String> = Vec::new();
     if let Some(b) = &bundle_id {
-        passthrough.push("--bundle-id".into());
+        passthrough.push("--app".into());
         passthrough.push(b.clone());
     }
     if no_launch {
@@ -161,7 +161,7 @@ pub(crate) async fn run_parallel(
     // never recurse.
     let mut passthrough: Vec<String> = Vec::new();
     if let Some(b) = &bundle_id {
-        passthrough.push("--bundle-id".into());
+        passthrough.push("--app".into());
         passthrough.push(b.clone());
     }
     if no_launch {

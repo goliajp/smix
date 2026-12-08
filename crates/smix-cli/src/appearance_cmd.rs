@@ -1,4 +1,4 @@
-//! `smix sim appearance <device> light|dark` — a simulator through
+//! `smix sim appearance --device <device> light|dark` — a simulator through
 //! `simctl ui`, an emulator through the system night mode.
 
 use smix_simctl::registry::DeviceKind;
@@ -8,6 +8,7 @@ use smix_simctl::{Appearance, SimctlClient};
 #[derive(clap::Args, Debug)]
 pub struct AppearanceArgs {
     /// Which device, by UDID, emulator serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// `light` or `dark`.
     #[arg(value_parser = parse_appearance)]

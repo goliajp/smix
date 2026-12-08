@@ -112,7 +112,7 @@ pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), St
     Ok(())
 }
 
-/// The command line without `--wait`: the boot under the lock finds the
+/// The command line without `--wait-ms`: the boot under the lock finds the
 /// room there or says it is gone, rather than waiting with the lock held.
 pub(crate) fn without_wait(args: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut out = Vec::new();
@@ -120,9 +120,9 @@ pub(crate) fn without_wait(args: impl IntoIterator<Item = String>) -> Vec<String
     for a in args {
         if skip {
             skip = false;
-        } else if a == "--wait" {
+        } else if a == "--wait-ms" {
             skip = true;
-        } else if !a.starts_with("--wait=") {
+        } else if !a.starts_with("--wait-ms=") {
             out.push(a);
         }
     }
@@ -135,7 +135,20 @@ mod tests {
 
     #[test]
     fn the_wait_is_left_out_in_both_spellings() {
-        let args = ["sim", "boot", "x", "--wait", "600", "--cold", "--wait=5"].map(String::from);
-        assert_eq!(without_wait(args), ["sim", "boot", "x", "--cold"]);
+        let args = [
+            "sim",
+            "boot",
+            "--device",
+            "x",
+            "--wait-ms",
+            "600000",
+            "--cold",
+            "--wait-ms=5",
+        ]
+        .map(String::from);
+        assert_eq!(
+            without_wait(args),
+            ["sim", "boot", "--device", "x", "--cold"]
+        );
     }
 }

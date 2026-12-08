@@ -1,4 +1,4 @@
-//! `smix swipe <direction>` / `smix swipe --from X,Y --to X,Y` — one swipe.
+//! `smix swipe --direction <direction>` / `smix swipe --from X,Y --to X,Y` — one swipe.
 
 use smix_driver::Platform;
 
@@ -10,6 +10,7 @@ use crate::platform::RunPlatform;
 pub struct SwipeArgs {
     /// `up` / `down` / `left` / `right`. Leave it out when giving
     /// `--from` and `--to`.
+    #[arg(long)]
     pub direction: Option<String>,
     /// Where the finger starts, as `X%,Y%` or `X,Y` in 0..1 —
     /// the authorised coordinate escape hatch (§9 #3), for screens
@@ -20,8 +21,7 @@ pub struct SwipeArgs {
     #[arg(long = "to")]
     pub to_point: Option<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
     pub port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -49,14 +49,16 @@ pub async fn cmd_swipe(args: SwipeArgs, port: u16, platform: Platform) -> Result
         (None, Some(from), Some(to)) => act::cmd_swipe_between(&from, &to, port, platform)
             .await
             .map_err(|e| e.to_string()),
-        (None, None, None) => Err("swipe needs either a direction (`up` / `down` / `left` / \
+        (None, None, None) => Err(
+            "swipe needs either `--direction` (`up` / `down` / `left` / \
                                    `right`) or both `--from` and `--to`"
-            .to_string()),
+                .to_string(),
+        ),
         (None, Some(_), None) | (None, None, Some(_)) => {
             Err("a coordinate swipe needs both ends: give `--from` and `--to`".to_string())
         }
         (Some(_), _, _) => {
-            Err("swipe takes a direction or a `--from`/`--to` pair, not both".to_string())
+            Err("swipe takes `--direction` or a `--from`/`--to` pair, not both".to_string())
         }
     }
 }

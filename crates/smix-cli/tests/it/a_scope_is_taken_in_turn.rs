@@ -63,8 +63,8 @@ fn wait_in_line(m: &std::path::Path, holder: &str) -> Child {
             "--holder",
             holder,
             "--wait",
-            "--max-wait",
-            "60",
+            "--max-wait-ms",
+            "60000",
         ],
     )
     .stdout(Stdio::piped())
@@ -177,7 +177,7 @@ fn a_device_command_on_a_held_scope_is_refused_unless_it_is_the_holders() {
         Some(0)
     );
 
-    let args = ["sim", "frontmost", DEVICE];
+    let args = ["sim", "frontmost", "--device", DEVICE];
     let other = smix(&m, &args)
         .env("SMIX_LEASE_HOLDER", "b")
         .output()
@@ -206,7 +206,7 @@ fn a_device_command_on_a_held_scope_is_refused_unless_it_is_the_holders() {
     assert!(!text(&mine).contains("is in scope"), "{}", text(&mine));
 
     // a device outside the scope is not its business
-    let outside = smix(&m, &["sim", "frontmost", "emulator-5996"])
+    let outside = smix(&m, &["sim", "frontmost", "--device", "emulator-5996"])
         .output()
         .unwrap();
     assert!(!text(&outside).contains("scope"), "{}", text(&outside));
@@ -252,14 +252,14 @@ fn naming_a_device_in_a_held_scope_is_not_refused() {
     declared(&m);
     let o = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = run(&m, &["sim", "resolve", "emulator-5998"]);
+    let o = run(&m, &["sim", "resolve", "--device", "emulator-5998"]);
     assert!(
         !text(&o).contains("which a holds"),
         "refused for the scope: {}",
         text(&o)
     );
     // a command that drives it still is
-    let o = run(&m, &["sim", "shutdown", "emulator-5998"]);
+    let o = run(&m, &["sim", "shutdown", "--device", "emulator-5998"]);
     assert!(text(&o).contains("which a holds"), "{}", text(&o));
     std::fs::remove_dir_all(&m).unwrap();
 }
@@ -282,9 +282,9 @@ fn a_status_as_json_says_who_holds_it_and_null_when_nobody_does() {
 
     let took = run(
         &m,
-        &[
-            "lease", "acquire", "--scope", "s", "--holder", "a", "--idle", "7",
-        ],
+        &"lease acquire --scope s --holder a --idle-ms 420000"
+            .split(' ')
+            .collect::<Vec<_>>(),
     );
     assert_eq!(took.status.code(), Some(0), "{}", text(&took));
     let mut b = wait_in_line(&m, "b");
@@ -357,7 +357,7 @@ fn a_scope_that_requires_a_holder_refuses_while_nobody_holds_it() {
     };
     declare(&["--require-holder"]);
     let as_holder = |holder: Option<&str>| {
-        let mut c = smix(&m, &["sim", "frontmost", "emulator-5998"]);
+        let mut c = smix(&m, &["sim", "frontmost", "--device", "emulator-5998"]);
         if let Some(h) = holder {
             c.env("SMIX_LEASE_HOLDER", h);
         }
@@ -401,8 +401,8 @@ fn a_relative_until_waits_for_the_grant_and_the_holder_can_change_it() {
             "--holder",
             "b",
             "--wait",
-            "--max-wait",
-            "60",
+            "--max-wait-ms",
+            "60000",
             "--until",
             "+60m build",
         ],

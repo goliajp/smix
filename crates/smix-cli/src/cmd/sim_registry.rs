@@ -2,9 +2,7 @@
 
 use crate::CliError;
 use crate::SimAction;
-use crate::budget;
 use crate::host;
-use crate::init;
 use crate::load_registry;
 use crate::register_emulator;
 use crate::registry_path;
@@ -16,176 +14,34 @@ use crate::sim_list;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
-use std::path::Path;
 use std::process::ExitCode;
 
-pub(crate) async fn cmd_init(
-    simctl: &SimctlClient,
-    alias: Option<&str>,
-    device: Option<&str>,
-    app: Option<&Path>,
-) -> Result<(), CliError> {
-    // Make this tree a workspace first, before anything here can refuse.
-    //
-    // `.smix/` is what `runner up` walks up to find, and where a run's
-    // traces, cells and runner state go — checkout-scoped facts, which
-    // the move of device records to the machine did not touch. It used
-    // to appear as a side effect of writing the registry into it; once
-    // the registry went elsewhere, nothing created it, and on a machine
-    // that had never run smix `init` reported success while the next
-    // command answered "no .smix/ workspace found upward". CI found it
-    // on a clean runner; here every tree already had one from before.
-    //
-    // Before the device is resolved rather than after, because which
-    // simulator you name is a separate question from whether this tree
-    // is a place smix can work in. An `init` that cannot find your
-    // device should still leave you somewhere to run the next one.
+/// Make this tree a workspace, before anything here can refuse: `.smix/`
+/// is what `runner up` walks up to find, and where a run's traces and
+/// runner state go. Device records live on the machine, so nothing else
+/// creates it.
+fn make_workspace() -> Result<(), CliError> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
     let workspace = cwd.join(".smix");
     std::fs::create_dir_all(&workspace)
-        .map_err(|e| CliError::Other(format!("create {}: {e}", workspace.display())))?;
-    // Omitted --alias derives from the project directory's name.
-    let alias = alias
-        .map(str::to_string)
-        .unwrap_or_else(|| init::default_project_alias(&cwd));
-
-    let devices = simctl.list_devices().await?;
-    let candidates: Vec<init::Candidate> = devices
-        .iter()
-        .filter(|d| d.is_available)
-        .map(|d| init::Candidate {
-            udid: d.udid.clone(),
-            name: d.name.clone(),
-        })
-        .collect();
-
-    // The same resolution `smix sim register` uses. Init writing
-    // anywhere else would produce a registry the rest of smix does not
-    // read, which is worse than not writing one.
-    let path = registry_path()?;
-    // Every alias this machine already answers to, not just the ones in
-    // the book being written: an alias that collides with another
-    // checkout's is a name that means two devices depending on where you
-    // stand, which is the thing this scope move exists to end.
-    let existing: Vec<String> = load_registry().registry.sims().keys().cloned().collect();
-
-    let plan = match init::plan_init(&candidates, &alias, device, &existing) {
-        Ok(plan) => plan,
-        Err(refusal) => {
-            return Err(CliError::Other(format!(
-                "{}\n{}",
-                refusal.reason, refusal.remedy
-            )));
-        }
-    };
-
-    let sim = devices
-        .iter()
-        .find(|d| d.udid == plan.udid)
-        .map(|d| registry::RegisteredSim {
-            udid: d.udid.to_ascii_uppercase(),
-            device_name: d.name.clone(),
-            runtime: d.runtime_identifier.clone(),
-            device_type: d.device_type_identifier.clone(),
-            avd_name: None,
-            runner_port: None,
-            locale: None,
-            // Same reason as `sim register`: this came from simctl, which
-            // lists simulators and nothing else.
-            kind: registry::DeviceKind::Simulator,
-            destructive_opt_in: false,
-        })
-        .ok_or_else(|| CliError::Other(format!("device {} vanished mid-init", plan.udid)))?;
-    SimRegistry::register(&path, &plan.alias, sim)
-        .map_err(|e| CliError::Other(format!("register: {e}")))?;
-    host::forget();
-
-    // Record which device this project defaults to — a pointer (the alias
-    // string, keyed by the project path) in the machine store, so a later
-    // `smix run` here needs no --device. The alias's facts (UDID, kind)
-    // stay in the registry; only the pointer is per-project.
-    SimRegistry::set_project_alias(&path, &project_key(), &plan.alias)
-        .map_err(|e| CliError::Other(format!("record project device: {e}")))?;
-
-    println!(
-        "registered `{}` -> {} in {} (this project's default device)",
-        plan.alias,
-        plan.udid,
-        path.display()
-    );
-
-    // Registering a device is half of what someone arrives with; the other
-    // half is an app. Installing it here is what lets the next command
-    // carry a real bundle id instead of a placeholder to fill in.
-    let bundle = match app {
-        Some(app_path) => {
-            // simctl refuses to install on a shut-down device, and a device
-            // that was just registered is shut down. Booting is part of
-            // installing here, not a step to leave someone to discover from
-            // a raw CoreSimulator error code.
-            // The boot is recorded like any other; it was not, and `smix
-            // down` left running a simulator smix had turned on.
-            budget::check_boot(&plan.udid, 0)
-                .await
-                .map_err(CliError::Other)?;
-            let claim = smix_capsule::simulator_boot::claim_before_boot(simctl, &plan.udid)
-                .await
-                .map_err(CliError::Other)?;
-            if let Err(e) = simctl.boot(&plan.udid).await
-                && !e.to_string().contains("current state: Booted")
-            {
-                return Err(CliError::Other(format!("boot {}: {e}", plan.udid)));
-            }
-            smix_capsule::simulator_boot::record_simulator_boot(&plan.udid, claim);
-            let id = bundle_id_of(app_path)?;
-            simctl
-                .install(&plan.udid, &app_path.display().to_string())
-                .await
-                .map_err(|e| CliError::Other(format!("install {}: {e}", app_path.display())))?;
-            println!("installed {} ({id})", app_path.display());
-            Some(id)
-        }
-        None => None,
-    };
-
-    println!();
-    match bundle {
-        Some(id) => println!("next: smix capsule up {} --bundle {id}", plan.alias),
-        None => println!(
-            "next: smix capsule up {} --bundle <your.bundle.id>",
-            plan.alias
-        ),
-    }
-    println!("      boots the device and starts the runner that carries every tap and query");
-    Ok(())
+        .map_err(|e| CliError::Other(format!("create {}: {e}", workspace.display())))
 }
 
-/// The bundle id declared by an `.app`.
-///
-/// Read rather than asked for: it is already inside the bundle, and making
-/// someone supply it is asking them to retype something they have no
-/// reason to know by heart.
-pub(crate) fn bundle_id_of(app: &Path) -> Result<String, CliError> {
-    let plist = app.join("Info.plist");
-    if !plist.exists() {
-        return Err(CliError::Other(format!(
-            "{} has no Info.plist — is it an .app bundle?",
-            app.display()
-        )));
+/// The first device registered from a project is the one `smix run` there
+/// uses when no `--device` is given. A later registration leaves it alone.
+fn default_here_if_none(alias: &str) -> Result<(), CliError> {
+    let path = registry_path()?;
+    let project = project_key();
+    let has_one = SimRegistry::project_alias(&path, &project)
+        .map_err(|e| CliError::Other(format!("read project device: {e}")))?
+        .is_some();
+    if !has_one {
+        SimRegistry::set_project_alias(&path, &project, alias)
+            .map_err(|e| CliError::Other(format!("record project device: {e}")))?;
+        println!("{alias} is this project's default device");
     }
-    let out = std::process::Command::new("plutil")
-        .args(["-extract", "CFBundleIdentifier", "raw", "-o", "-"])
-        .arg(&plist)
-        .output()
-        .map_err(|e| CliError::Other(format!("plutil: {e}")))?;
-    if !out.status.success() {
-        return Err(CliError::Other(format!(
-            "{} declares no CFBundleIdentifier",
-            plist.display()
-        )));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    Ok(())
 }
 
 pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
@@ -218,13 +74,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         }
         SimAction::Register {
             alias,
-            udid,
+            device: udid,
             locale,
             runner_port,
             kind,
             name,
             avd,
         } => {
+            make_workspace()?;
             let kind = kind.to_registry();
             let udid = registry::canonical_identifier(kind, &udid);
             registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
@@ -239,6 +96,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     kind,
                 )
                 .await?;
+                default_here_if_none(&alias)?;
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             if avd.is_some() {
@@ -286,8 +144,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 );
                 println!(
                     "destructive actions are refused on it until \
-                 `smix sim allow-destructive {alias}`"
+                 `smix sim allow-destructive --device {alias}`"
                 );
+                default_here_if_none(&alias)?;
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             // The shape check that used to live here now runs above
@@ -345,6 +204,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 device.name,
                 smix_simctl::registry::store_dir(&path).display()
             );
+            default_here_if_none(&alias)?;
         }
         SimAction::AllowDestructive { device } => {
             let path = registry_path()?;

@@ -6,19 +6,9 @@ use std::path::PathBuf;
 pub(crate) enum RunnerAction {
     /// Start the runner on a device; blocks until /health answers.
     Up {
-        /// The device to bring the runner up on.
-        ///
-        /// `--device` names the same thing and is accepted, because
-        /// `runner down` takes it that way. One pair of commands with
-        /// two shapes for the same argument is a trip somebody takes
-        /// every time — and the guards and guides that suggested the
-        /// flag form were, until now, suggesting something this command
-        /// answered with "a similar argument exists: '--supervise'".
-        #[arg(value_name = "DEVICE", required_unless_present = "device_flag")]
-        device: Option<String>,
-        /// The device, named rather than positional. See `device`.
-        #[arg(long = "device", conflicts_with = "device")]
-        device_flag: Option<String>,
+        /// The device to bring the runner up on, by UDID, serial or registry alias.
+        #[arg(long)]
+        device: String,
         /// Which runner to bring up: `ios` (XCUITest via xcodebuild) or
         /// `android` (the instrumentation APK). A registered device's own
         /// kind decides when this is left out; an unregistered one is iOS.
@@ -38,7 +28,7 @@ pub(crate) enum RunnerAction {
         /// install` is brought back rather than leaving the first step of
         /// the next flow to find the launcher.
         #[arg(long)]
-        bundle: Option<String>,
+        app: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj`. Wins over
         /// `$SMIX_RUNNER_PROJECT` env and the install-shipped default
         /// under `~/.local/share/smix/runner-sources/ios/`. See resolve_runner_project
@@ -116,11 +106,7 @@ pub(crate) enum RunnerAction {
         #[arg(long, value_enum)]
         platform: Option<RunPlatform>,
         /// The device whose runner to stop: an adb serial, a simulator, or
-        /// an alias, positional as `runner up` takes it or as `--device`.
-        /// The port is the one this device's runner is recorded on.
-        #[arg(value_name = "DEVICE", conflicts_with = "device")]
-        device_pos: Option<String>,
-        /// The device, named rather than positional. See `device_pos`.
+        /// an alias. The port is the one this device's runner is recorded on.
         #[arg(long)]
         device: Option<String>,
         /// Also stop a runner on this port that this workspace has no
@@ -144,17 +130,10 @@ pub(crate) enum RunnerAction {
         /// the case here is one the ledger knows perfectly well and says is not yours.
         #[arg(long = "take-over", default_value_t = false)]
         take_over: bool,
-        /// Which runner's port, when it is not the default.
-        ///
-        /// `runner up` has taken this flag all along and `down` did
-        /// not, reading `SMIX_RUNNER_PORT` instead. So the obvious
-        /// pairing — up with `--runner-port N`, down with the same —
-        /// failed the argument parse, and a teardown written that way
-        /// left the runner running. Ours did, in the e2e written to
-        /// prove this very release: the check passed, the process
-        /// outlived it, and `|| true` on the cleanup line meant nothing
-        /// said so.
-        #[arg(long)]
+        /// The runner to stop, by its port, when no `--device` names it.
+        /// With neither a device nor a port nothing is stopped: the whole
+        /// machine is `smix down`.
+        #[arg(long, env = "SMIX_RUNNER_PORT")]
         runner_port: Option<u16>,
     },
     /// Hold a port forward open to a physical device. Runs in the
@@ -165,19 +144,21 @@ pub(crate) enum RunnerAction {
     /// should be findable, not a mystery.
     Forward {
         /// Device UDID.
+        #[arg(long)]
         device: String,
-        /// Port, the same on both sides.
-        #[arg(long, default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
-        port: u16,
+        /// The port on the device; the same port is opened on this machine.
+        #[arg(long = "device-port", default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
+        device_port: u16,
     },
     /// Remove the Android instrumentation package `runner up` installed.
     ///
     /// Android only: the iOS runner is not installed as a standalone
     /// package, it is launched by xcodebuild and leaves nothing behind.
     Uninstall {
-        /// Which platform. Only `android` is meaningful here.
-        #[arg(long, value_enum, default_value_t = RunPlatform::Android)]
-        platform: RunPlatform,
+        /// Which platform; read from `--device` when left out. Only
+        /// `android` is meaningful here.
+        #[arg(long, value_enum)]
+        platform: Option<RunPlatform>,
         /// Device serial. Required — an unpinned uninstall would reach
         /// whatever is attached.
         #[arg(long)]
@@ -192,10 +173,13 @@ pub(crate) enum RunnerAction {
     /// device at all until 6.6, which is how it came to read one
     /// platform's records about the other's runner.
     Cycle {
-        /// Which platform. iOS only — Android is refused by name
-        /// rather than by reading the wrong platform's records.
-        #[arg(long, value_enum, default_value_t = RunPlatform::Ios)]
-        platform: RunPlatform,
+        /// Which platform; read from `--device` when left out. iOS only —
+        /// Android is refused by name.
+        #[arg(long, value_enum)]
+        platform: Option<RunPlatform>,
+        /// The device whose runner to cycle; its recorded port is used.
+        #[arg(long)]
+        device: Option<String>,
         /// Explicit path to `SmixRunner.xcodeproj`. Same cascade as
         /// `runner up` — see `resolve_runner_project`.
         #[arg(long = "runner-project", env = "SMIX_RUNNER_PROJECT")]

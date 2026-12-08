@@ -83,20 +83,14 @@ fn send_and_run(
     let args = rewrite(argv, staged);
     let boot = match cmd {
         crate::Cmd::Sim {
-            action: crate::SimAction::Boot { device, wait, .. },
-        } => Some((device.as_str(), *wait)),
+            action: crate::SimAction::Boot {
+                device, wait_ms, ..
+            },
+        } => Some((device.as_str(), *wait_ms)),
         // `runner up` boots a simulator that is not running
         crate::Cmd::Runner {
-            action:
-                crate::RunnerAction::Up {
-                    device,
-                    device_flag,
-                    ..
-                },
-        } => device
-            .as_ref()
-            .or(device_flag.as_ref())
-            .map(|d| (d.as_str(), 0)),
+            action: crate::RunnerAction::Up { device, .. },
+        } => Some((device.as_str(), 0)),
         _ => None,
     };
     // a command that drives no device, or that only waits (for a scope,
@@ -128,7 +122,7 @@ fn send_and_run(
         &until,
         &prelude,
         drives,
-        boot.map(|(device, wait)| keep_while_up(device, wait))
+        boot.map(|(device, wait_ms)| keep_while_up(device, wait_ms.div_ceil(1000)))
             .as_deref(),
     );
     match relay(host, ssh(host).arg(script), staged) {
@@ -214,7 +208,7 @@ fn relay(
 
 /// Stop the command over there, then ssh, when this command is stopped.
 /// Without a terminal nothing tells the other end that the caller went: a
-/// `sim boot --wait` there went on waiting, holding its lock, for twenty
+/// `sim boot --wait-ms` there went on waiting, holding its lock, for twenty
 /// minutes after the caller had been stopped. The outputs are still
 /// brought back and the staging removed afterwards. A caller killed
 /// outright (SIGKILL) or a network that drops leaves the command running

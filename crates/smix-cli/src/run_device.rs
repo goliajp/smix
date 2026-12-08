@@ -5,7 +5,7 @@
 /// pointer is not read; with none, the project's recorded pointer stands
 /// in; with neither, `None` keeps the old behaviour (the iOS default).
 /// It never reaches for a device the project did not name — the pointer
-/// is a deliberate `smix init` / `smix sim register`, not "whatever is
+/// is a deliberate `smix sim register`, not "whatever is
 /// attached".
 ///
 /// A pointer that could not be read is an error: running on the iOS

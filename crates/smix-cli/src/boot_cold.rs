@@ -29,7 +29,7 @@ pub(crate) fn cold_boot_refusal(device: &str, kind: DeviceKind, running: bool) -
     match kind {
         DeviceKind::Emulator if running => Some(format!(
             "{device} is already running, so there is no boot to make cold. Stop it \
-             first — `smix sim shutdown {device}` — then `smix sim boot {device} --cold`."
+             first — `smix sim shutdown --device {device}` — then `smix sim boot --device {device} --cold`."
         )),
         DeviceKind::Emulator => None,
         DeviceKind::Simulator => Some(format!(
@@ -43,13 +43,13 @@ pub(crate) fn cold_boot_refusal(device: &str, kind: DeviceKind, running: bool) -
     }
 }
 
-/// Why a window flag (`--window` / `--no-window`) cannot be honoured, or
+/// Why `--window` cannot be honoured, or
 /// `None` when it can. A simulator `simctl` boots has no window at all.
 pub(crate) fn no_window_refusal(device: &str, kind: DeviceKind, running: bool) -> Option<String> {
     match kind {
         DeviceKind::Emulator if running => Some(format!(
             "{device} is already running, with whatever window it was started with. Stop \
-             it first — `smix sim shutdown {device}` — then boot it again with the flag."
+             it first — `smix sim shutdown --device {device}` — then boot it again with the flag."
         )),
         DeviceKind::Emulator | DeviceKind::Simulator => None,
         DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => Some(format!(
@@ -68,7 +68,7 @@ mod tests {
         assert_eq!(no_window_refusal("e", DeviceKind::Emulator, false), None);
         assert_eq!(no_window_refusal("s", DeviceKind::Simulator, false), None);
         let why = no_window_refusal("e", DeviceKind::Emulator, true).expect("refused");
-        assert!(why.contains("smix sim shutdown e"), "{why}");
+        assert!(why.contains("smix sim shutdown --device e"), "{why}");
         for kind in [DeviceKind::PhysicalIos, DeviceKind::PhysicalAndroid] {
             assert!(no_window_refusal("d", kind, false).is_some(), "{kind:?}");
         }
@@ -82,7 +82,7 @@ mod tests {
     #[test]
     fn a_running_emulator_is_told_to_stop_first() {
         let why = cold_boot_refusal("e", DeviceKind::Emulator, true).expect("refused");
-        assert!(why.contains("smix sim shutdown e"), "{why}");
+        assert!(why.contains("smix sim shutdown --device e"), "{why}");
     }
 
     #[test]

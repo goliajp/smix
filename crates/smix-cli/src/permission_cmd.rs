@@ -10,9 +10,11 @@ use smix_simctl::{SimctlClient, SimctlPermission};
 #[derive(clap::Args, Debug)]
 pub struct PermissionArgs {
     /// Which device, by UDID, serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// The app the permission belongs to.
-    pub bundle_id: String,
+    #[arg(long)]
+    pub app: String,
     /// Which permission, e.g. `camera`, `location`, `notifications`.
     pub permission: String,
     /// What to do with it: `grant` (or `allow`), `revoke` (or `deny`), or
@@ -44,7 +46,7 @@ fn word(action: PermissionAction) -> &'static str {
 
 pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crate::CliError> {
     let permission = Permission::from_name(&args.permission).map_err(crate::CliError::Other)?;
-    let app = args.bundle_id.as_str();
+    let app = args.app.as_str();
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
     let id = if ios {
         crate::resolve_device(&args.device)?
@@ -138,7 +140,7 @@ async fn change(
     permission: Permission,
     action: PermissionAction,
 ) -> Result<(), crate::CliError> {
-    let app = args.bundle_id.as_str();
+    let app = args.app.as_str();
     let failed = |e: smix_simctl::DeviceControlError| crate::CliError::Other(e.to_string());
     let device = if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;

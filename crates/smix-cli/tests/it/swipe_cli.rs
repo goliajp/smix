@@ -82,7 +82,7 @@ fn an_unknown_direction_is_refused_as_a_direction() {
     let machine = tempfile::tempdir().expect("isolated device ledger");
     let out = smix()
         .env("SMIX_MACHINE_DIR", machine.path())
-        .args(["swipe", "sideways"])
+        .args(["swipe", "--direction", "sideways"])
         .output()
         .expect("run smix");
     let said = format!(
@@ -92,12 +92,12 @@ fn an_unknown_direction_is_refused_as_a_direction() {
     );
     assert!(
         !out.status.success(),
-        "`smix swipe sideways` succeeded. A direction the driver cannot \
+        "`smix swipe --direction sideways` succeeded. A direction the driver cannot \
          express has to fail loudly, not pick something."
     );
     assert!(
         said.contains("sideways") || said.contains("direction"),
-        "`smix swipe sideways` failed without saying the direction was the \
+        "`smix swipe --direction sideways` failed without saying the direction was the \
          problem. The reader has to learn which word was wrong.\n{said}"
     );
 }

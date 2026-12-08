@@ -1,4 +1,4 @@
-//! `smix sim accessibility <device> [--<switch> on|off …] [--text-size …]`:
+//! `smix sim accessibility --device <device> [--<switch> on|off …] [--text-size …]`:
 //! the accessibility rows of `smix sim settings`, read and changed the same
 //! way, with what an app on the device reads beside them.
 
@@ -12,26 +12,27 @@ use crate::settings_cmd::key::{Key, Platform, Value};
 #[derive(clap::Args, Debug)]
 pub struct AccessibilityArgs {
     /// Which device, by UDID, emulator serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// The screen reader: VoiceOver as apps read it on a simulator (the
     /// simulator itself does not run VoiceOver), TalkBack on an emulator.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub screen_reader: Option<bool>,
     /// Switch Control as apps read it on a simulator; Switch Access on an emulator.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub switch_control: Option<bool>,
     /// Reduce Motion on a simulator; "Remove animations" (the three animator
     /// scales at 0) on an emulator.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub reduce_motion: Option<bool>,
     /// Reduce Transparency. Simulators only: Android has no such setting.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub reduce_transparency: Option<bool>,
     /// Bold Text.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub bold_text: Option<bool>,
     /// Increase Contrast on a simulator; high-contrast text on an emulator.
-    #[arg(long, value_parser = on_off)]
+    #[arg(long, value_parser = crate::parse_on_off)]
     pub increase_contrast: Option<bool>,
     /// Text size: on a simulator a size `simctl ui content_size` names
     /// (`large` is the default, up to `accessibility-extra-extra-extra-large`);
@@ -41,14 +42,6 @@ pub struct AccessibilityArgs {
     /// The settings as JSON.
     #[arg(long)]
     pub json: bool,
-}
-
-fn on_off(s: &str) -> Result<bool, String> {
-    match s.to_ascii_lowercase().as_str() {
-        "on" | "true" | "yes" => Ok(true),
-        "off" | "false" | "no" => Ok(false),
-        other => Err(format!("expected 'on' or 'off', got {other:?}")),
-    }
 }
 
 /// The switches this command shows, in its order.
@@ -240,13 +233,6 @@ mod tests {
                 (*k, Value::Bool(v))
             })
             .collect()
-    }
-
-    #[test]
-    fn on_and_off_are_read_in_their_usual_spellings() {
-        assert_eq!(on_off("ON"), Ok(true));
-        assert_eq!(on_off("no"), Ok(false));
-        assert!(on_off("maybe").is_err());
     }
 
     #[test]

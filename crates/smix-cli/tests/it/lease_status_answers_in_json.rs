@@ -55,7 +55,7 @@ fn the_ledger_comes_back_as_written() {
     .unwrap();
 
     let out = Command::new(smix())
-        .args(["lease", "status", DEVICE, "--json"])
+        .args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &m)
         .output()
         .expect("run smix");
@@ -81,7 +81,7 @@ fn the_ledger_comes_back_as_written() {
 fn a_device_with_no_ledger_answers_null_rather_than_nothing() {
     let m = machine("none");
     let out = Command::new(smix())
-        .args(["lease", "status", DEVICE, "--json"])
+        .args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &m)
         .output()
         .expect("run smix");

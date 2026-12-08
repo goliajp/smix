@@ -5,8 +5,7 @@ use crate::platform::RunPlatform;
 #[derive(clap::Args, Debug)]
 pub struct RunnerTarget {
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
     pub port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -89,7 +88,7 @@ fn ask(
 /// platform default ladder;
 /// the platform is read from the device the same way `smix run` reads it
 /// (C1) — one rule at both entrances. No `--device` lets the dialed
-/// port's registered holder decide (the consumer's `--port 22088`
+/// port's registered holder decide (the consumer's `--runner-port 22088`
 /// usage). An unclassifiable target is an error, not a silent iOS drive
 /// that would 501 on Android.
 pub(crate) fn runner_dial_target(
@@ -164,7 +163,7 @@ mod tests {
 
     fn port_helps(cmd: &clap::Command, path: &str, out: &mut Vec<(String, String)>) {
         for arg in cmd.get_arguments() {
-            if arg.get_long() == Some("port") {
+            if arg.get_long() == Some("runner-port") {
                 let help = arg
                     .get_long_help()
                     .or(arg.get_help())
@@ -179,18 +178,18 @@ mod tests {
 
     // every verb that dials a runner by device says where an unset port
     // comes from; 24.0.0 changed the order and left the old sentence on
-    // every `--port` that still read "SMIX_RUNNER_PORT env or 22087"
+    // every port flag that still read "SMIX_RUNNER_PORT env or 22087"
     #[test]
     fn a_port_left_unset_is_described_by_the_dial_order() {
         let mut helps = Vec::new();
         port_helps(&crate::Cli::command(), "smix", &mut helps);
         let dialled: Vec<_> = helps
             .iter()
-            .filter(|(_, h)| h.contains("SMIX_RUNNER_PORT"))
+            .filter(|(_, h)| h.contains("unset: SMIX_RUNNER_PORT"))
             .collect();
         assert!(
             dialled.len() >= 19,
-            "only {} `--port` helps name SMIX_RUNNER_PORT — the walk lost the verbs",
+            "only {} `--runner-port` helps name SMIX_RUNNER_PORT — the walk lost the verbs",
             dialled.len()
         );
         let stale: Vec<_> = dialled
@@ -200,7 +199,7 @@ mod tests {
             .collect();
         assert!(
             stale.is_empty(),
-            "`--port` help still says the old order: {stale:?}"
+            "`--runner-port` help still says the old order: {stale:?}"
         );
     }
 
@@ -243,7 +242,7 @@ pub(crate) fn runner_up_command(device: &str, android: bool) -> String {
 fn command_to_bring_up(device: &str, android: bool, bundle: Option<&str>) -> String {
     let platform = if android { " --platform android" } else { "" };
     let bundle = bundle.unwrap_or("<your-app>");
-    format!("smix runner up {device}{platform} --bundle {bundle}")
+    format!("smix runner up --device {device}{platform} --app {bundle}")
 }
 
 #[cfg(test)]
@@ -267,11 +266,11 @@ mod bring_up_tests {
     fn the_command_names_the_device_the_platform_and_the_app() {
         assert_eq!(
             command_to_bring_up("emulator-5560", true, Some("com.example.app")),
-            "smix runner up emulator-5560 --platform android --bundle com.example.app"
+            "smix runner up --device emulator-5560 --platform android --app com.example.app"
         );
         assert_eq!(
             command_to_bring_up("sim-a", false, None),
-            "smix runner up sim-a --bundle <your-app>"
+            "smix runner up --device sim-a --app <your-app>"
         );
     }
 }

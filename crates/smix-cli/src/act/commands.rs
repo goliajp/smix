@@ -288,7 +288,7 @@ pub async fn cmd_scroll(
     Ok(())
 }
 
-/// `smix swipe <direction>` — one swipe through the content.
+/// `smix swipe --direction <direction>` — one swipe through the content.
 ///
 /// `direction` names what the caller wants to SEE, which is the same
 /// contract `smix_swipe` states; both reach `swipe_once`, so the word

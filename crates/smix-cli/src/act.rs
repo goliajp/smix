@@ -13,12 +13,12 @@
 //!   - `role:button` → Selector::Role { role: Role::Button, ... }
 //!
 //! Examples:
-//!   $ smix capsule up ios-17 --soft --no-capture
+//!   $ smix capsule up --device ios-17 --app com.example.app --soft --no-capture
 //!   $ smix find 'id:home-tab'
 //!   exists=true
 //!   $ smix tap 'id:home-tab'
 //!   tapped id=home-tab
-//!   $ smix wait-for 'id:home-counter-label' --timeout 5
+//!   $ smix wait-for 'id:home-counter-label' --timeout-ms 5000
 //!   visible id=home-counter-label (waited 12ms)
 
 use smix_driver::{AndroidDriver, Driver, Platform, SimctlDriver};

@@ -127,7 +127,7 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
                 for a in cleanup {
                     println!("  owed: {a:?}");
                 }
-                println!("run `smix lease reconcile {device}` to close them");
+                println!("run `smix lease reconcile --device {device}` to close them");
             }
             say_divergences(Some(&udid));
         }
@@ -143,7 +143,10 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             unreachable!("clap requires a device or --scope")
         }
         LeaseAction::Owner { device } => return owner(leases, &device),
-        LeaseAction::Migrate { from, dry_run } => migrate(leases, &from, dry_run)?,
+        LeaseAction::Migrate { from, dry_run } => {
+            migrate(leases, &from, dry_run)?;
+            crate::registry_migrate::migrate(&from, dry_run)?;
+        }
         LeaseAction::Prune { dry_run, device } => prune(leases, dry_run, device.as_deref()).await?,
         LeaseAction::History { json } => crate::departures::print_history(leases, json)?,
     }
@@ -231,7 +234,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
     crate::fence::log_exception("lease claim", &udid, reason);
     println!(
         "{udid}: claimed. Yours to drive; not yours to shut down, because \
-         nothing here booted it. `smix lease release {udid}` ends it, and so \
+         nothing here booted it. `smix lease release --device {udid}` ends it, and so \
          does the device going off."
     );
     Ok(0)

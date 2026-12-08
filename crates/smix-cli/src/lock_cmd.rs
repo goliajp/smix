@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 #[derive(clap::Args, Debug)]
 pub struct LockArgs {
     /// Which simulator or emulator, by UDID, serial or registry alias.
+    #[arg(long)]
     pub device: String,
 }
 

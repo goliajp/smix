@@ -11,7 +11,7 @@ use crate::{CliError, RunPlatform};
 use smix_simctl::registry::DeviceKind;
 
 /// Which platform's runner to stop: the one said, else the device's,
-/// else iOS's, which is what `down` with neither has always stopped.
+/// else iOS's, the platform whose runners are named by port alone.
 pub(crate) fn down_platform(
     explicit: Option<RunPlatform>,
     device_kind: Option<DeviceKind>,
@@ -51,6 +51,18 @@ pub(crate) fn ios_down_port(
     }
 }
 
+/// The port of the iOS runner this machine records for `device`.
+pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
+    let udid = crate::resolve_device(device)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let found = smix_capsule::runner_state::find(
+        &leases,
+        smix_capsule::runner_state::Lookup::Device(&udid),
+    )
+    .map_err(CliError::Other)?;
+    Ok(found.map(|st| st.port))
+}
+
 pub(crate) fn run(
     platform: Option<RunPlatform>,
     device: Option<String>,
@@ -63,9 +75,8 @@ pub(crate) fn run(
     if platform == RunPlatform::Android {
         let serial = device.ok_or_else(|| {
             CliError::Other(
-                "runner down --platform android needs the device \
-                 (<adb-serial>, or --device): an adb command without one acts on \
-                 whichever device is attached"
+                "runner down --platform android needs --device <adb-serial>: \
+                 an adb command without one acts on whichever device is attached"
                     .to_string(),
             )
         })?;
@@ -73,19 +84,25 @@ pub(crate) fn run(
         return smix_capsule::runner_android::down_with(&serial, take_over)
             .map_err(|e| CliError::Other(e.to_string()));
     }
-    let port = match device {
-        Some(d) => {
-            let udid = crate::resolve_device(&d)?;
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
-            let recorded = smix_capsule::runner_state::find(
-                &leases,
-                smix_capsule::runner_state::Lookup::Device(&udid),
-            )
-            .map_err(CliError::Other)?
-            .map(|st| st.port);
-            ios_down_port(&d, recorded, port_flag, include_unrecorded).map_err(CliError::Other)?
+    let port = match (device, port_flag) {
+        (Some(d), flag) => {
+            // a port the variable gave beside a device is the shell's default,
+            // not a second runner somebody named
+            let from_env = crate::act::runner_port_from_env_opt()?;
+            let said = flag.filter(|p| from_env != Some(*p));
+            ios_down_port(&d, recorded_port(&d)?, said, include_unrecorded)
+                .map_err(CliError::Other)?
         }
-        None => crate::act::runner_port(port_flag)?,
+        (None, Some(port)) => port,
+        (None, None) => {
+            return Err(CliError::Other(
+                "runner down stops one runner: name it with --device <DEVICE> or \
+                 --runner-port <PORT>. Nothing was stopped; `smix runner list` shows \
+                 which are up, and `smix down` is the one that stops everything smix \
+                 started on this machine."
+                    .to_string(),
+            ));
+        }
     };
     if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)

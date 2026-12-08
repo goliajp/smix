@@ -34,20 +34,20 @@ pub struct AcquireArgs {
     /// 75 at once.
     #[arg(long)]
     wait: bool,
-    /// With `--wait`, give up after this many seconds: exit 75 naming who
-    /// holds it and who is ahead.
-    #[arg(long, value_name = "SECS", requires = "wait")]
-    max_wait: Option<u64>,
+    /// With `--wait`, give up after this many milliseconds: exit 75 naming
+    /// who holds it and who is ahead.
+    #[arg(long = "max-wait-ms", requires = "wait")]
+    max_wait_ms: Option<u64>,
     /// When the holder expects to be done, and what it is doing — shown to
     /// whoever waits. `+45m build` (also `+SECS`, `+Nh`) is turned into a
     /// clock time when the hold is granted, so time spent waiting does not
     /// count; anything else is kept as written.
     #[arg(long, value_name = "WHEN")]
     until: Option<String>,
-    /// Minutes without a device command or `lease renew` from the holder
-    /// before the hold is released.
-    #[arg(long, value_name = "MINUTES", default_value_t = DEFAULT_IDLE_SECS / 60)]
-    idle: u64,
+    /// Milliseconds without a device command or `lease renew` from the
+    /// holder before the hold is released.
+    #[arg(long = "idle-ms", default_value_t = DEFAULT_IDLE_SECS * 1000)]
+    idle_ms: u64,
     /// A process whose exit also ends the hold, for a caller that has one
     /// of its own.
     #[arg(long)]
@@ -121,7 +121,7 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     let req = Request {
         holder: args.holder.clone(),
         wait: args.wait,
-        idle_secs: args.idle * 60,
+        idle_secs: args.idle_ms.div_ceil(1000),
         until: args.until.clone(),
         pid,
         asking: smix_lease::store::identify_self(),
@@ -168,13 +168,13 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                     );
                     said_place = Some(place);
                 }
-                if let Some(max) = args.max_wait
-                    && started.elapsed() >= Duration::from_secs(max)
+                if let Some(max) = args.max_wait_ms
+                    && started.elapsed() >= Duration::from_millis(max)
                 {
                     dir.update(&args.scope, |s| s.give_up(&args.holder, &req.asking))
                         .map_err(fail)?;
                     eprintln!(
-                        "lease: gave up on {} after {max} s — held by {}; {}",
+                        "lease: gave up on {} after {max} ms — held by {}; {}",
                         args.scope,
                         describe_holder(&scope),
                         describe_queue(&scope)

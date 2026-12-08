@@ -11,6 +11,7 @@ use crate::CliError;
 #[derive(clap::Args, Debug)]
 pub struct LogArgs {
     /// Which emulator, by serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// Only lines the app logged: the package name, matched by the uid it
     /// runs as. The app must be installed. A system app that shares a uid
@@ -29,12 +30,12 @@ pub struct LogArgs {
     /// The lowest priority shown: V, D, I, W, E or F.
     #[arg(long, value_parser = parse_level)]
     pub level: Option<char>,
-    /// Keep printing new lines until `--timeout` runs out.
-    #[arg(long, requires = "timeout")]
+    /// Keep printing new lines until `--timeout-ms` runs out.
+    #[arg(long, requires = "timeout_ms")]
     pub follow: bool,
-    /// With `--follow`: how many seconds to keep printing.
-    #[arg(long, requires = "follow")]
-    pub timeout: Option<u64>,
+    /// With `--follow`: how many milliseconds to keep printing.
+    #[arg(long = "timeout-ms", requires = "follow")]
+    pub timeout_ms: Option<u64>,
 }
 
 fn parse_level(s: &str) -> Result<char, String> {
@@ -119,12 +120,12 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
     let mut child = cmd
         .spawn()
         .map_err(|e| fail(format!("could not run adb: {e}")))?;
-    let status = match args.timeout.filter(|_| args.follow) {
-        Some(secs) => match tokio::time::timeout(Duration::from_secs(secs), child.wait()).await {
+    let status = match args.timeout_ms.filter(|_| args.follow) {
+        Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), child.wait()).await {
             Ok(status) => status,
             Err(_) => {
                 child.kill().await.map_err(|e| fail(e.to_string()))?;
-                eprintln!("log: stopped following after {secs}s");
+                eprintln!("log: stopped following after {ms} ms");
                 return Ok(());
             }
         },

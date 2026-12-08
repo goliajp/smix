@@ -43,7 +43,7 @@ mod tests {
                 "register",
                 SimAction::Register {
                     alias: d(),
-                    udid: d(),
+                    device: d(),
                     locale: None,
                     runner_port: None,
                     kind: DeviceKindArg::Simulator,
@@ -58,13 +58,6 @@ mod tests {
                     json: false,
                 },
             ),
-            (
-                "migrate",
-                SimAction::Migrate {
-                    dry_run: false,
-                    from: Vec::new(),
-                },
-            ),
             ("unregister", SimAction::Unregister { alias: d() }),
             (
                 "allow-destructive",
@@ -75,9 +68,8 @@ mod tests {
                 SimAction::Boot {
                     device: d(),
                     cold: false,
-                    no_window: false,
                     window: false,
-                    wait: 0,
+                    wait_ms: 0,
                     unlock_pin: None,
                 },
             ),
@@ -103,7 +95,7 @@ mod tests {
                 "launch",
                 SimAction::Launch {
                     device: d(),
-                    bundle_id: d(),
+                    app: d(),
                     child_env: Vec::new(),
                     launch_args: Vec::new(),
                 },
@@ -112,7 +104,7 @@ mod tests {
                 "terminate",
                 SimAction::Terminate(terminate_cmd::TerminateArgs {
                     device: d(),
-                    bundle_id: d(),
+                    app: d(),
                     reclaim: false,
                 }),
             ),
@@ -127,14 +119,14 @@ mod tests {
                 "uninstall",
                 SimAction::Uninstall {
                     device: d(),
-                    bundle_id: d(),
+                    app: d(),
                 },
             ),
             (
                 "clear-data",
                 SimAction::ClearData(app_data_cmd::ClearDataArgs {
                     device: d(),
-                    bundle_id: d(),
+                    app: d(),
                 }),
             ),
             (
@@ -198,7 +190,7 @@ mod tests {
                     grep: None,
                     level: None,
                     follow: false,
-                    timeout: None,
+                    timeout_ms: None,
                 }),
             ),
             (
@@ -233,7 +225,7 @@ mod tests {
                 SimAction::Budget(budget_cmd::BudgetArgs {
                     need: Vec::new(),
                     device: None,
-                    wait: 0,
+                    wait_ms: 0,
                 }),
             ),
             (
@@ -248,7 +240,7 @@ mod tests {
                 "push",
                 SimAction::Push(push_cmd::PushArgs {
                     device: d(),
-                    bundle: d(),
+                    app: d(),
                     payload: d(),
                 }),
             ),
@@ -258,7 +250,7 @@ mod tests {
                 SimAction::Notification(notification_cmd::NotificationArgs {
                     action: notification_cmd::NotificationAction::List {
                         device: d(),
-                        bundle: d(),
+                        app: d(),
                         json: false,
                     },
                 }),
@@ -301,7 +293,7 @@ mod tests {
                 "permission",
                 SimAction::Permission(permission_cmd::PermissionArgs {
                     device: d(),
-                    bundle_id: d(),
+                    app: d(),
                     permission: d(),
                     action: Some(smix_sdk::PermissionAction::Grant),
                 }),

@@ -4,6 +4,7 @@ use crate::CliError;
 use crate::TreeArgs;
 use crate::act;
 use crate::describe_cmd;
+use crate::runner_target::RunnerTarget;
 use crate::runner_target::runner_dial_port;
 use crate::runner_target::runner_dial_target;
 use std::process::ExitCode;
@@ -33,20 +34,26 @@ pub(crate) async fn tree(
     Ok(ExitCode::SUCCESS)
 }
 
+/// The port a screen read dials. A platform said outright stands in for a
+/// device this machine has not registered.
+fn dial(target: &RunnerTarget) -> Result<u16, CliError> {
+    match target.platform {
+        Some(_) => runner_dial_target(target.port, target.device.as_deref(), target.platform)
+            .map(|(port, _)| port),
+        None => runner_dial_port(target.port, target.device.as_deref()),
+    }
+}
+
 pub(crate) async fn describe(args: describe_cmd::DescribeArgs) -> Result<ExitCode, CliError> {
-    let p = runner_dial_port(args.port, args.device.as_deref())?;
+    let p = dial(&args.target)?;
     describe_cmd::cmd_describe(args.json, args.compact, p)
         .await
         .map_err(|e| CliError::Other(e.to_string()))?;
     Ok(ExitCode::SUCCESS)
 }
 
-pub(crate) async fn system_popups(
-    json: bool,
-    port: Option<u16>,
-    device: Option<String>,
-) -> Result<ExitCode, CliError> {
-    let p = runner_dial_port(port, device.as_deref())?;
+pub(crate) async fn system_popups(json: bool, target: RunnerTarget) -> Result<ExitCode, CliError> {
+    let p = dial(&target)?;
     act::cmd_system_popups(json, p)
         .await
         .map_err(|e| CliError::Other(e.to_string()))?;
@@ -56,10 +63,9 @@ pub(crate) async fn system_popups(
 pub(crate) async fn system_popup_action(
     popup_id: String,
     button_id: String,
-    port: Option<u16>,
-    device: Option<String>,
+    target: RunnerTarget,
 ) -> Result<ExitCode, CliError> {
-    let p = runner_dial_port(port, device.as_deref())?;
+    let p = dial(&target)?;
     act::cmd_system_popup_action(&popup_id, &button_id, p)
         .await
         .map_err(|e| CliError::Other(e.to_string()))?;

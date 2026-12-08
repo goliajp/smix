@@ -47,7 +47,7 @@ pub(crate) fn avd_to_record(
         (Seen::Off, None) => Err(format!(
             "adb lists no running device {serial}, so nothing says which AVD it is. \
              Name it: --avd <AVD name> registers it while it is off, and \
-             `smix sim boot <alias>` then starts that AVD on {serial}'s port."
+             `smix sim boot --device <alias>` then starts that AVD on {serial}'s port."
         )),
     }
 }
@@ -105,7 +105,9 @@ pub(crate) async fn register(
     };
     let state = match (&seen, &avd) {
         (Seen::Running(_), _) => String::new(),
-        (Seen::Off, Some(a)) => format!(", AVD {a}, off — `smix sim boot {alias}` starts it"),
+        (Seen::Off, Some(a)) => {
+            format!(", AVD {a}, off — `smix sim boot --device {alias}` starts it")
+        }
         (Seen::Off, None) => String::new(),
     };
     println!(

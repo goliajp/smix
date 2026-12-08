@@ -9,8 +9,8 @@ pub(crate) async fn running() -> Result<Vec<Running>, String> {
     smix_capsule::budget::running(crate::host::host())
 }
 
-pub(crate) async fn check_boot(device_ref: &str, wait_secs: u64) -> Result<(), String> {
-    let deadline = Instant::now() + Duration::from_secs(wait_secs);
+pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + wait;
     loop {
         let look = Instant::now();
         match smix_capsule::budget::check_boot(crate::host::host(), device_ref)? {

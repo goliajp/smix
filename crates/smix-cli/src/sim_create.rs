@@ -28,7 +28,7 @@ pub struct CreateArgs {
     pub image: Option<String>,
     /// iOS: the device type, e.g. `iPhone 16`. Android: the hardware
     /// profile, as `avdmanager list device -c` names it, e.g. `pixel_8`.
-    #[arg(long = "device")]
+    #[arg(long)]
     pub profile: String,
     /// iOS: the runtime identifier; the newest available iOS runtime when
     /// left out.
@@ -150,7 +150,7 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
     })?;
     println!(
         "created: AVD {} ({}, {}) in {}\nregister it, then boot it: \
-         smix sim register <alias> --udid emulator-<port> --kind emulator --avd {}",
+         smix sim register <alias> --device emulator-<port> --kind emulator --avd {}",
         args.name,
         package,
         args.profile,
@@ -180,24 +180,24 @@ mod tests {
     #[test]
     fn exactly_one_platform_is_named() {
         use clap::error::ErrorKind;
-        let both = parse(&["--ios", "--android", "--device", "d", "--name", "n"]);
+        let both = parse(&["--ios", "--android", "--profile", "d", "--name", "n"]);
         assert_eq!(both.err(), Some(ErrorKind::ArgumentConflict));
-        let neither = parse(&["--device", "d", "--name", "n"]);
+        let neither = parse(&["--profile", "d", "--name", "n"]);
         assert_eq!(neither.err(), Some(ErrorKind::MissingRequiredArgument));
-        let ios = parse(&["--ios", "--device", "iPhone 16", "--name", "n"]).expect("--ios parses");
+        let ios = parse(&["--ios", "--profile", "iPhone 16", "--name", "n"]).expect("--ios parses");
         assert!(ios.ios && !ios.android && ios.runtime.is_none());
     }
 
     #[test]
     fn an_image_is_android_and_a_runtime_is_ios() {
         use clap::error::ErrorKind;
-        let image = parse(&["--ios", "--image", "x", "--device", "d", "--name", "n"]);
+        let image = parse(&["--ios", "--image", "x", "--profile", "d", "--name", "n"]);
         assert_eq!(image.err(), Some(ErrorKind::ArgumentConflict));
         let runtime = parse(&[
             "--android",
             "--runtime",
             "r",
-            "--device",
+            "--profile",
             "d",
             "--name",
             "n",

@@ -12,9 +12,9 @@ use crate::CliError;
 #[derive(clap::Args, Debug)]
 pub struct SplitArgs {
     /// Which emulator, by serial or registry alias.
+    #[arg(long)]
     pub device: String,
-    /// The app on the left (top when the screen is upright): its package.
-    /// It is launched if it is not running.
+    /// The app on the left (top when upright): its package, launched if needed.
     #[arg(long, required_unless_present = "exit", conflicts_with = "exit")]
     pub primary: Option<String>,
     /// The app on the other side: its package, launched if it is not
@@ -66,7 +66,7 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<(), CliError> {
     let before = stacks(&adb, serial).await?;
     if let Some((a, b)) = split_pair(&before) {
         return Err(fail(format!(
-            "{serial} is already split ({} | {}); `smix sim split {} --exit` first",
+            "{serial} is already split ({} | {}); `smix sim split --device {} --exit` first",
             a.package, b.package, args.device
         )));
     }

@@ -139,11 +139,10 @@ pub struct Readiness {
 ///   1080×2340, and a normalised tap landed. Nothing in that path
 ///   branches on emulator-versus-phone; `smix-adb` names its device on
 ///   every call.
-/// * **Physical iOS**: `runner up <phone>` brought the runner up over a
-///   self-written usbmux tunnel, `/health` answered through the port
-///   forward, the ledger carried both the runner and the forward, and
-///   `/tree` came back at 393×852 — the iPhone's own point size, not a
-///   simulator's. Teardown closed both in order.
+/// * **Physical iOS**: `runner up` brought the runner up over a self-written
+///   usbmux tunnel, `/health` answered through the port forward, the ledger
+///   carried both the runner and the forward, and `/tree` came back at
+///   393×852 — the iPhone's own point size. Teardown closed both in order.
 ///
 /// One caveat stays in the sentence rather than out of it: a locked phone
 /// parks `xcodebuild` instead of failing it, so the device has to be
@@ -157,6 +156,7 @@ pub struct Readiness {
 /// managed to build.
 pub const PLATFORM_NOTE: &str = "smix drives iOS Simulators, Android emulators, and — once \
      registered — physical iPhones and Android devices. A physical iPhone must be unlocked.";
+const REGISTER: &str = "smix sim register <alias> --device <udid>";
 
 /// Judge the facts.
 ///
@@ -309,8 +309,8 @@ fn assess_chain(facts: &Facts) -> Readiness {
             });
             return blocked(
                 checks,
-                "smix init",
-                "registers a simulator under an alias and creates the .smix registry",
+                REGISTER,
+                "registers a device under an alias and makes this directory a .smix workspace",
                 1,
             );
         }
@@ -349,7 +349,7 @@ fn assess_chain(facts: &Facts) -> Readiness {
         };
         return blocked(
             checks,
-            format!("smix capsule up {alias} --bundle <your.bundle.id>{flags}"),
+            format!("smix capsule up --device {alias} --app <your.bundle.id>{flags}"),
             format!(
                 "boots the device and starts the runner that carries every tap and query{note}"
             ),
@@ -471,7 +471,7 @@ mod tests {
         let next = r
             .next
             .expect("a blocked verdict must name the next command");
-        assert_eq!(next.command, "smix init");
+        assert_eq!(next.command, REGISTER);
         assert!(
             next.reason.contains(".smix"),
             "the reason should name what init creates: {}",
@@ -495,7 +495,7 @@ mod tests {
         assert!(!r.ready);
         let next = r.next.expect("still blocked on the runner");
         assert!(
-            next.command.starts_with("smix capsule up dev"),
+            next.command.starts_with("smix capsule up --device dev"),
             "next should drive the registered alias: {}",
             next.command
         );
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_missing_toolchain_is_reported_before_anything_it_would_break() {
-        // Telling someone with no Xcode tools to run `smix init` sends them
+        // Telling someone with no Xcode tools to register a device sends them
         // to a command that cannot succeed: init resolves a device through
         // simctl. The first broken link has to be the one reported.
         let r = assess(&Facts {
@@ -520,7 +520,7 @@ mod tests {
             "got: {}",
             next.command
         );
-        assert!(!next.command.contains("smix init"));
+        assert!(!next.command.contains("smix sim register"));
         assert_eq!(r.checks[0].status, Status::Blocked);
         assert!(
             r.checks.iter().skip(1).all(|c| c.status == Status::Skipped),
@@ -565,7 +565,7 @@ mod tests {
             adb: None,
             downgradeable: None,
         });
-        assert_eq!(r.next.expect("blocked").command, "smix init");
+        assert_eq!(r.next.expect("blocked").command, REGISTER);
     }
 
     #[test]
@@ -580,7 +580,7 @@ mod tests {
         });
         let v: serde_json::Value = serde_json::to_value(&r).expect("serialize");
         assert_eq!(v["ready"], serde_json::Value::Bool(false));
-        assert_eq!(v["next"]["command"], "smix init");
+        assert_eq!(v["next"]["command"], REGISTER);
         assert_eq!(v["checks"][0]["id"], "simctl");
         assert_eq!(v["checks"][0]["status"], "ok");
     }

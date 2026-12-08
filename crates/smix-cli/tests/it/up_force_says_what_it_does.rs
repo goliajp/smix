@@ -22,7 +22,7 @@ fn up_help() -> String {
 fn the_flag_is_on_the_command() {
     let help = up_help();
     assert!(
-        help.contains("--bundle"),
+        help.contains("--app"),
         "the help does not look like `runner up`'s — this test is reading air"
     );
     assert!(

@@ -1,19 +1,21 @@
 //! What `smix fill` types is never said back: not on success, not in a
 //! refusal, and not when its own command line is wrong.
 
-use crate::{Cli, Cmd};
+use crate::{Cli, Cmd, legacy};
 use clap::{CommandFactory, FromArgMatches, parser::ValueSource};
 
 mod selector_flags;
 
 /// Flags of `smix fill` whose value is not what is typed.
-const SAFE_VALUES: &[&str] = &["--device", "--port", "--runner-port", "--platform"];
+const SAFE_VALUES: &[&str] = &["--device", "--runner-port", "--platform"];
 
-/// Parse the command line, or print clap's refusal and exit. A mistaken
+/// Parse the command line, or print the refusal and exit. A 26 spelling
+/// is answered with its one sentence and nothing else. A mistaken
 /// `smix fill` (a forgotten `--text`) made clap print the text it took
 /// for a stray argument — a password, on 2026-11-02. For `fill` every
 /// value but the selector and the device's own flags is masked first.
 pub(crate) fn parse_or_exit() -> Cli {
+    let env = |name: &str| std::env::var(name).ok();
     let argv = match selector_flags::rewrite(std::env::args().collect()) {
         Ok(a) => a,
         Err(why) => {
@@ -34,6 +36,17 @@ pub(crate) fn parse_or_exit() -> Cli {
             }
             Ok(cli)
         });
+    let old_spelling = match &parsed {
+        Ok(cli) => {
+            legacy::refusal(&argv, &env, None).or_else(|| legacy::read_another_way(&cli.cmd))
+        }
+        Err(e) if e.use_stderr() => legacy::refusal(&argv, &env, Some(e)),
+        Err(_) => None,
+    };
+    if let Some(sentence) = old_spelling {
+        eprintln!("{sentence}");
+        std::process::exit(2);
+    }
     match parsed {
         Ok(c) => c,
         Err(e) if e.use_stderr() && argv.get(1).map(String::as_str) == Some("fill") => {

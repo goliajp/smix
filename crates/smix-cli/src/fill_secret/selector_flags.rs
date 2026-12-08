@@ -126,8 +126,8 @@ mod tests {
             argv("smix --owner t tap ocrText:Skip")
         );
         assert_eq!(
-            rewrite(argv("smix wait-for --role button --timeout 5")).unwrap(),
-            argv("smix wait-for role:button --timeout 5")
+            rewrite(argv("smix wait-for --role button --timeout-ms 5000")).unwrap(),
+            argv("smix wait-for role:button --timeout-ms 5000")
         );
     }
 

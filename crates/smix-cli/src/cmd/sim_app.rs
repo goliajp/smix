@@ -20,7 +20,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
     match action {
         SimAction::Launch {
             device,
-            bundle_id,
+            app: bundle_id,
             child_env,
             launch_args,
         } => sim_launch::run(&simctl, &device, &bundle_id, &child_env, &launch_args).await?,
@@ -51,15 +51,16 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 if after.as_ref().map(|f| &f.package) != Some(&was.package) {
                     println!(
                         "  {} was running and this reinstall stopped it — \
-                         bring it back with `smix sim launch {device} {}`",
+                         bring it back with `smix sim launch --device {device} --app {}`",
                         was.package, was.package
                     );
                 }
             }
         }
-        SimAction::Uninstall { device, bundle_id } => {
-            app_data_cmd::uninstall(&device, &bundle_id).await?
-        }
+        SimAction::Uninstall {
+            device,
+            app: bundle_id,
+        } => app_data_cmd::uninstall(&device, &bundle_id).await?,
         SimAction::ClearData(args) => app_data_cmd::clear(args).await?,
         SimAction::Permission(args) => permission_cmd::run(&simctl, args).await?,
         SimAction::Push(args) => return push_cmd::run(&simctl, args).await,

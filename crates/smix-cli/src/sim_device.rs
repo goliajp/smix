@@ -8,12 +8,12 @@ use crate::SimAction;
 /// has to say whether it takes a device before this compiles.
 pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
     match action {
-        SimAction::List { .. } | SimAction::Migrate { .. } | SimAction::Budget(_) => None,
+        SimAction::List { .. } | SimAction::Budget(_) => None,
         SimAction::Create(_) => None,
         SimAction::Unregister { .. } => None,
         SimAction::Settings(args) => args.device.as_deref().filter(|_| !args.default),
-        SimAction::Register { udid, .. } => Some(udid),
-        SimAction::Resolve { device, .. }
+        SimAction::Register { device, .. }
+        | SimAction::Resolve { device, .. }
         | SimAction::Boot { device, .. }
         | SimAction::Shutdown { device }
         | SimAction::Delete { device }

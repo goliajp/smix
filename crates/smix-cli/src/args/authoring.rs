@@ -19,27 +19,28 @@ pub(crate) enum AuthoringAction {
         output: PathBuf,
         /// App / bundle id embedded in the generated flow.
         #[arg(long, default_value = "com.example")]
-        app_id: String,
+        app: String,
         /// Test fn name (rust format only).
         #[arg(long, default_value = "recorded")]
         test_fn_name: String,
     },
-    /// Record a live session on a runner and generate a flow. Records for
-    /// `--duration` seconds while you drive the app, then generates from the
-    /// captured IRAction. Android today (its runner emits IRAction directly).
-    TapRecord {
+    /// Capture the taps of a live session on a runner and generate a flow.
+    /// Captures for `--duration-ms` while you drive the app, then generates
+    /// from the captured IRAction. Android today (its runner emits IRAction
+    /// directly).
+    CaptureTaps {
         /// Output flow file.
         #[arg(long, short)]
         output: PathBuf,
-        /// Seconds to record while you interact.
-        #[arg(long, default_value_t = 10)]
-        duration: u64,
+        /// Milliseconds to capture while you interact.
+        #[arg(long = "duration-ms", default_value_t = 10_000)]
+        duration_ms: u64,
         /// Output format.
         #[arg(long, value_enum, default_value_t = authoring::GenFormat::Maestro)]
         format: authoring::GenFormat,
         /// Runner port; unset: SMIX_RUNNER_PORT, the live runner on --device,
         /// its registered runnerPort, then the Android default (28080).
-        #[arg(long)]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. The runner port is checked against this device.
@@ -47,20 +48,20 @@ pub(crate) enum AuthoringAction {
         device: Option<String>,
         /// App / bundle id embedded in the generated flow.
         #[arg(long, default_value = "com.example")]
-        app_id: String,
+        app: String,
         /// Test fn name (rust format only).
         #[arg(long, default_value = "recorded")]
         test_fn_name: String,
     },
     /// Suggest selectors matching a partial spec against the current
-    /// sim state. Runs against a live runner on `--port`. Examples:
+    /// sim state. Runs against a live runner on `--runner-port`. Examples:
     ///   smix authoring suggest 'id: qa-*'
     ///   smix authoring suggest 'Sign In'
     Suggest {
         /// Partial selector spec.
         partial: String,
         /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -76,7 +77,7 @@ pub(crate) enum AuthoringAction {
         /// Output path for the JSON baseline.
         output: PathBuf,
         /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -94,7 +95,7 @@ pub(crate) enum AuthoringAction {
         /// Baseline a11y tree JSON path.
         baseline: PathBuf,
         /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -114,26 +115,25 @@ pub(crate) enum AuthoringAction {
         /// The failed flow yaml.
         flow: PathBuf,
         /// The on-disk bundle dir (run-summary.json + failure.json + …).
-        #[arg(long)]
-        bundle: PathBuf,
+        #[arg(long = "bundle-dir")]
+        bundle_dir: PathBuf,
         /// Output path for the amended flow yaml.
         #[arg(long, short)]
         output: PathBuf,
     },
-    /// Session recording. Sample the a11y tree at `--interval-ms`
-    /// for `--duration-secs`; write a yaml scaffold with assertVisible
-    /// steps for stable-visible IDs.
-    Record {
+    /// Sample the a11y tree at `--interval-ms` for `--duration-ms`; write
+    /// a yaml scaffold with assertVisible steps for stable-visible IDs.
+    SampleTree {
         /// Output yaml scaffold path.
         output: PathBuf,
-        /// Total recording duration in seconds. Default 10.
-        #[arg(long, default_value_t = 10)]
-        duration_secs: u64,
+        /// How long to sample, in milliseconds.
+        #[arg(long = "duration-ms", default_value_t = 10_000)]
+        duration_ms: u64,
         /// Sampling interval in milliseconds. Default 500.
         #[arg(long, default_value_t = 500)]
         interval_ms: u64,
         /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
         /// `.smix` registry. It finds the runner port that device is
@@ -148,6 +148,6 @@ pub(crate) enum AuthoringAction {
         /// does not exist fails at its first step — so a recording could
         /// not be run back without an edit.
         #[arg(long)]
-        app_id: Option<String>,
+        app: Option<String>,
     },
 }

@@ -52,7 +52,7 @@ fn every_runner_dialling_command_can_reach_the_registry() {
 
     assert!(
         checked >= 8,
-        "only {checked} commands take a `--port` — the single-shot verbs \
+        "only {checked} commands take a `--runner-port` — the single-shot verbs \
          were renamed or restructured and this would pass by knowing \
          nothing"
     );

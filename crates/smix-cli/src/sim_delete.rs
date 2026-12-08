@@ -52,7 +52,7 @@ fn may_delete(
         Err(e) => return unknown(format!("whether {device} is running"), e),
         Ok(true) => {
             return Err(format!(
-                "{device} is running; shut it down first: smix sim shutdown {device}"
+                "{device} is running; shut it down first: smix sim shutdown --device {device}"
             ));
         }
         Ok(false) => {}
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn a_running_device_is_refused_with_the_shutdown_to_run() {
         let why = refused(Ok(true), Ok(true), Ok(None));
-        assert!(why.contains("smix sim shutdown dev-1"), "{why}");
+        assert!(why.contains("smix sim shutdown --device dev-1"), "{why}");
     }
 
     #[test]

@@ -14,14 +14,8 @@ pub struct DescribeArgs {
     /// One line per element — role, name, id — without bounds.
     #[arg(long)]
     pub compact: bool,
-    /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
-    pub port: Option<u16>,
-    /// Device UDID, or an alias / deviceName in the workspace's
-    /// `.smix` registry; it finds the runner port that device is on.
-    #[arg(long)]
-    pub device: Option<String>,
+    #[command(flatten)]
+    pub target: crate::runner_target::RunnerTarget,
 }
 
 pub async fn cmd_describe(json: bool, compact: bool, port: u16) -> Result<(), ActError> {

@@ -41,7 +41,7 @@ pub(crate) enum SimAction {
     },
     /// Print the identifier a device ref resolves to, and which book said so.
     ///
-    /// The identifier goes to stdout, alone, so `$(smix sim resolve x)`
+    /// The identifier goes to stdout, alone, so `$(smix sim resolve --device x)`
     /// keeps working. Which registry answered goes to stderr: this
     /// machine's, a checkout's legacy `.smix/sims.json`, or the one
     /// `SMIX_SIMS_JSON` names. When this machine's registry and a
@@ -53,6 +53,7 @@ pub(crate) enum SimAction {
     /// legacy book smix reads and never writes.
     Resolve {
         /// The alias to look up.
+        #[arg(long)]
         device: String,
         /// One JSON object: `ref`, `id`, `alias`, `source` (`kind` and
         /// `path`), `deviceKind`, and for an emulator its `avd`.
@@ -77,7 +78,7 @@ pub(crate) enum SimAction {
         /// The device's own identifier: a CoreSimulator UDID, an
         /// `emulator-<port>` serial, or a phone's UDID.
         #[arg(long)]
-        udid: String,
+        device: String,
         /// BCP 47 locale to enforce at boot (e.g. `ja-JP`). Optional.
         #[arg(long)]
         locale: Option<String>,
@@ -106,21 +107,18 @@ pub(crate) enum SimAction {
     /// Boot a simulator or Android emulator.
     Boot {
         /// Which device to boot, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Boot an Android emulator from scratch instead of its Quick Boot
         /// snapshot, which keeps whatever state the device stopped in.
         #[arg(long)]
         cold: bool,
-        /// Accepted for older scripts: an Android emulator has no window
-        /// unless `--window` asks for one.
+        /// Show the Android emulator's window on the desktop; it has none otherwise.
         #[arg(long)]
-        no_window: bool,
-        /// Show the Android emulator's window on the desktop.
-        #[arg(long, conflicts_with = "no_window")]
         window: bool,
-        /// Wait up to this many seconds for room when the machine has none.
-        #[arg(long, default_value_t = 0)]
-        wait: u64,
+        /// Wait up to this many milliseconds for room when the machine has none.
+        #[arg(long = "wait-ms", default_value_t = 0)]
+        wait_ms: u64,
         /// An Android emulator's lock-screen PIN (or a password of letters
         /// and digits), entered with no window once it is up so that apps
         /// can start. `SMIX_UNLOCK_PIN` is the default. Never written down.
@@ -130,11 +128,13 @@ pub(crate) enum SimAction {
     /// Shut down a simulator or Android emulator.
     Shutdown {
         /// Which device to shut down, by UDID or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// Erase a simulator's data.
     Erase {
         /// Which device to wipe, by UDID or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// How much room this machine has for devices; `--need` checks it
@@ -147,6 +147,7 @@ pub(crate) enum SimAction {
     /// it. Only the wallpaper and clock face are lost.
     Repair {
         /// Which simulator, by UDID or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// Fold or unfold a foldable simulator (iPhone Duo): `closed`,
@@ -156,6 +157,7 @@ pub(crate) enum SimAction {
     /// control sends it.
     Posture {
         /// Which simulator to fold, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// `closed`, `half-open` or `open`.
         posture: smix_simctl::posture::Posture,
@@ -163,6 +165,7 @@ pub(crate) enum SimAction {
     /// Take a screenshot (PNG). Pass `-` to write raw PNG to stdout.
     Screenshot {
         /// Which device to photograph, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Where to write the PNG.
         out: PathBuf,
@@ -178,9 +181,11 @@ pub(crate) enum SimAction {
     /// (sidesteps the SpringBoard "Open in '`<App>`'?" dialog).
     Launch {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// The app to launch.
-        bundle_id: String,
+        #[arg(long)]
+        app: String,
         /// `--child-env KEY=VAL` (repeatable). KEY is the bare name the
         /// app reads; the `SIMCTL_CHILD_` prefix is added automatically.
         /// Already-prefixed keys pass through unchanged.
@@ -209,6 +214,7 @@ pub(crate) enum SimAction {
     /// one, and you get adb's words for why rather than smix's guess.
     Install {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Path to the `.app` bundle or `.apk` to install.
         app_path: PathBuf,
@@ -222,9 +228,11 @@ pub(crate) enum SimAction {
     /// removes its data with it.
     Uninstall {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// The app to remove.
-        bundle_id: String,
+        #[arg(long)]
+        app: String,
     },
     ClearData(app_data_cmd::ClearDataArgs),
     /// Let an Android device reach a service running on this machine.
@@ -244,6 +252,7 @@ pub(crate) enum SimAction {
     /// has no such channel, and both say so.
     Reverse {
         /// Which device, by serial or registry alias.
+        #[arg(long)]
         device: String,
         /// The port the app dials on the device. It also names the
         /// route later, for `--remove`.
@@ -266,6 +275,7 @@ pub(crate) enum SimAction {
     /// can read a phone's lock state but not change it.
     Wake {
         /// Which device, by serial or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// Keep the screen on while the device is charging, or stop.
@@ -277,12 +287,10 @@ pub(crate) enum SimAction {
     /// Android only, for the same reasons as `wake`.
     StayAwake {
         /// Which device, by serial or registry alias.
+        #[arg(long)]
         device: String,
         /// `on` to hold the screen awake on a charger, `off` to stop.
-        ///
-        /// `action = Set` because clap gives a `bool` field the flag
-        /// treatment by default, and a positional that takes no value
-        /// is a command that cannot be built at all.
+        // `action = Set`: clap gives a bare `bool` the flag treatment, and a positional flag cannot be built
         #[arg(value_parser = parse_on_off, action = clap::ArgAction::Set)]
         state: bool,
     },
@@ -312,6 +320,7 @@ pub(crate) enum SimAction {
     /// it read).
     Frontmost {
         /// Which device, by serial or registry alias.
+        #[arg(long)]
         device: String,
         /// Print JSON instead of a line of prose.
         #[arg(long)]
@@ -329,6 +338,7 @@ pub(crate) enum SimAction {
     /// phone.
     Crashes {
         /// Which device, by serial, UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Only reports naming this process.
         #[arg(long)]
@@ -340,6 +350,7 @@ pub(crate) enum SimAction {
     /// Open a URL on a simulator, emulator or registered device.
     Openurl {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// The URL to open — a deeplink the app registered, or any scheme the OS handles.
         url: String,
@@ -359,6 +370,7 @@ pub(crate) enum SimAction {
     /// Delete a simulator or AVD that `smix sim create` made; refused while it is running or held.
     Delete {
         /// The simulator's UDID, the AVD's name, or a registry alias for either.
+        #[arg(long)]
         device: String,
     },
     /// Print an emulator's log (logcat), narrowed by app, time, text and priority, once or followed for a set time.
@@ -374,6 +386,7 @@ pub(crate) enum SimAction {
     /// that has to be typed every time ends up pasted into a script.
     AllowDestructive {
         /// Which device this consent is recorded for, by UDID or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// Forget one alias.
@@ -385,30 +398,9 @@ pub(crate) enum SimAction {
         /// The alias to forget.
         alias: String,
     },
-    /// Fold per-checkout device registries into this machine's.
-    ///
-    /// Device records used to live in whichever `.smix/` was above the
-    /// working directory, so a machine with four checkouts had four
-    /// answers about the same simulators. This copies them into one
-    /// place. It adds and never removes: the source registries are left
-    /// exactly where they are, and running it twice does nothing the
-    /// second time.
-    Migrate {
-        /// A checkout (or its `.smix`) to read. Repeatable. Defaults to
-        /// the one above the working directory.
-        ///
-        /// There is no index of checkouts on a machine, so the ones
-        /// that are not underfoot have to be named. Better than guessing
-        /// at a list and quietly missing the tree somebody actually
-        /// cares about.
-        #[arg(long = "from", value_name = "DIR")]
-        from: Vec<PathBuf>,
-        /// Say what would move and move nothing.
-        #[arg(long)]
-        dry_run: bool,
-    },
     KeychainReset {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
     },
     /// Set the sim's locale (`AppleLanguages` + `AppleLocale`
@@ -427,12 +419,13 @@ pub(crate) enum SimAction {
     /// Press keys on a simulator's hardware keyboard, or switch Full Keyboard Access.
     Keyboard(keyboard_cmd::KeyboardArgs),
     /// Passthrough for simctl subcommands smix has not wrapped yet:
-    /// `smix sim exec <DEVICE> <VERB> [ARGS...]` runs
+    /// `smix sim exec --device <DEVICE> <VERB> [ARGS...]` runs
     /// `xcrun simctl <VERB> <UDID> [ARGS...]` with simctl's original
     /// argument shape. If any arg is the literal `{udid}`, the resolved
     /// UDID substitutes there instead of being injected after the verb.
     Exec {
         /// Which device, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// The simctl verb to run.
         verb: String,

@@ -28,7 +28,7 @@ esac
         let work = dir.path().join(setting);
         fs::create_dir(&work).unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_smix"))
-            .args(["sim", "lock", "emulator-5998"])
+            .args(["sim", "lock", "--device", "emulator-5998"])
             .env("ANDROID_HOME", dir.path())
             .env("SMIX_MACHINE_DIR", work.join("machine"))
             .env("SETTING", setting)

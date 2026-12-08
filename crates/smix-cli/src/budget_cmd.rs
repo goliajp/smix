@@ -19,12 +19,12 @@ pub(crate) struct BudgetArgs {
     pub(crate) need: Vec<Class>,
     /// Wait for room for this device, by UDID, serial or alias, as `sim
     /// boot` does before it boots; none is needed when it is already up.
-    /// Exits 0 once there is room, 1 when `--wait` runs out first.
-    #[arg(long = "for", conflicts_with = "need")]
+    /// Exits 0 once there is room, 1 when `--wait-ms` runs out first.
+    #[arg(long, conflicts_with = "need")]
     pub(crate) device: Option<String>,
-    /// How long `--for` waits for room, in seconds.
-    #[arg(long, default_value_t = 0, requires = "device")]
-    pub(crate) wait: u64,
+    /// How long `--device` waits for room, in milliseconds.
+    #[arg(long = "wait-ms", default_value_t = 0, requires = "device")]
+    pub(crate) wait_ms: u64,
 }
 
 fn parse_class(s: &str) -> Result<Class, String> {
@@ -48,7 +48,7 @@ fn parse_class(s: &str) -> Result<Class, String> {
 /// Print the room, and check it against `args.need`.
 pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
     if let Some(device) = &args.device {
-        crate::budget::check_boot(device, args.wait).await?;
+        crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await?;
         println!("room for: {device}");
         return Ok(());
     }

@@ -60,7 +60,7 @@ pub(crate) async fn wait_for(
     WaitForArgs {
         selector,
         ocr_locale,
-        timeout,
+        timeout_ms,
         port,
         device,
         platform,
@@ -68,7 +68,7 @@ pub(crate) async fn wait_for(
     }: WaitForArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
-    act::cmd_wait_for(selector, timeout, p, plat, absent, ocr_locale)
+    act::cmd_wait_for(selector, timeout_ms, p, plat, absent, ocr_locale)
         .await
         .map_err(|e| CliError::Other(e.to_string()))?;
     Ok(ExitCode::SUCCESS)

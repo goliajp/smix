@@ -15,10 +15,11 @@ const APNS_LIMIT: usize = 4096;
 #[derive(clap::Args, Debug)]
 pub struct PushArgs {
     /// Which simulator or emulator, by UDID, serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// The app it is for.
     #[arg(long)]
-    pub bundle: String,
+    pub app: String,
     /// A JSON file, or `-` for standard input. On iOS an APNs payload
     /// (`aps` and the app's own keys, nested as they are); on Android an
     /// FCM message (`notification`, `data`, `android`), with or without
@@ -47,7 +48,7 @@ fn read(from: &str) -> Result<String, PushRefused> {
 }
 
 /// The payload as `simctl push` takes it: the key that names the app is
-/// dropped, since `--bundle` says which.
+/// dropped, since `--app` says which.
 fn apns(payload: &str, bundle: &str) -> Result<String, String> {
     let root: serde_json::Value =
         serde_json::from_str(payload).map_err(|e| format!("not JSON: {e}"))?;
@@ -58,7 +59,7 @@ fn apns(payload: &str, bundle: &str) -> Result<String, String> {
         && named != bundle
     {
         return Err(format!(
-            "its `Simulator Target Bundle` is {named}, and --bundle is {bundle}"
+            "its `Simulator Target Bundle` is {named}, and --app is {bundle}"
         ));
     }
     match root.get("aps") {
@@ -106,7 +107,7 @@ async fn to_simulator(
             };
             Err(PushRefused::NotAllowed(format!(
                 "{bundle} may not show notifications on {udid} ({is}), so the simulator drops the \
-                 push; `smix sim permission {udid} {bundle} notifications allow` allows it"
+                 push; `smix sim permission --device {udid} --app {bundle} notifications allow` allows it"
             )))
         }
         Err(e) => Err(device(e)),
@@ -115,7 +116,7 @@ async fn to_simulator(
 
 pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crate::CliError> {
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
-    let bundle = args.bundle.as_str();
+    let bundle = args.app.as_str();
     let device = if ios {
         crate::resolve_device(&args.device)?
     } else {
@@ -176,7 +177,7 @@ mod tests {
         assert!(why("[]").contains("not a JSON object"));
         assert!(why("{}").contains("`aps`"));
         assert!(why(r#"{"aps":"x"}"#).contains("not an object"));
-        assert!(why(r#"{"aps":{},"Simulator Target Bundle":"c"}"#).contains("--bundle"));
+        assert!(why(r#"{"aps":{},"Simulator Target Bundle":"c"}"#).contains("--app"));
         let long = format!(r#"{{"aps":{{}},"x":"{}"}}"#, "a".repeat(5000));
         assert!(why(&long).contains("bytes"));
     }

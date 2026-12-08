@@ -56,8 +56,8 @@ fn reading_and_naming_are_not_refused() {
         "echo \"xcrun simctl boot X\"",
         "git commit -m 'refuse emulator -avd and simctl boot'",
         "# xcrun simctl boot X",
-        "smix sim boot qip-insight-01 --unlock-pin 1234",
-        "smix sim exec 0A1B2C3D-0000-4000-8000-00000000000A boot",
+        "smix sim boot --device qip-insight-01 --unlock-pin 1234",
+        "smix sim exec --device 0A1B2C3D-0000-4000-8000-00000000000A boot",
         "cat notes.md | grep 'adb emu kill'",
     ];
     for text in allowed {

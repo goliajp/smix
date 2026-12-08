@@ -95,7 +95,7 @@ pub(crate) fn emulator_address_refusal(
         } => format!(
             "{device_ref} names the AVD `{avd}`, which is not running. {} is running \
              `{other}` — a different device that happens to hold the port this alias \
-             was registered on. Start yours with `smix sim boot {device_ref}`.",
+             was registered on. Start yours with `smix sim boot --device {device_ref}`.",
             sim.udid
         ),
         EmulatorAddress::NotRunning {
@@ -103,13 +103,13 @@ pub(crate) fn emulator_address_refusal(
             slot_now: None,
         } => format!(
             "{device_ref} names the AVD `{avd}`, which is not running. \
-             Start it with `smix sim boot {device_ref}`."
+             Start it with `smix sim boot --device {device_ref}`."
         ),
         EmulatorAddress::NoIdentityRecorded { serial } => format!(
             "{device_ref} records the port {serial} and nothing else, and a port is \
              whichever emulator booted into it first — it may be somebody else's \
              today. Register it once while yours is running and the AVD name is \
-             kept: `smix sim register {device_ref} --udid {serial} --kind emulator`."
+             kept: `smix sim register {device_ref} --device {serial} --kind emulator`."
         ),
         // Both of these are answers, not refusals; the callers take them
         // before ever asking for a sentence.
@@ -273,7 +273,7 @@ pub(crate) fn note_if_unmigrated(view: &smix_simctl::registry::MergedRegistry, d
     };
     eprintln!(
         "note: `{alias}` is recorded in {} and not on this machine — another \
-         checkout cannot see it. `smix sim migrate` moves it.",
+         checkout cannot see it. `smix lease migrate` moves it.",
         from.display()
     );
 }
@@ -288,7 +288,7 @@ pub(crate) fn resolution_line(
     let book = match source {
         Source::Machine(p) => format!("this machine's registry ({})", p.display()),
         Source::Checkout(p) => format!(
-            "{} — a checkout's legacy book, read and never written; `smix sim migrate` \
+            "{} — a checkout's legacy book, read and never written; `smix lease migrate` \
              records it on this machine",
             p.display()
         ),
@@ -335,7 +335,7 @@ pub(crate) fn resolution_json(
 
 /// Best-effort `RegisteredSim` lookup. Returns `None` (not an error)
 /// when the device was given as a raw UDID with no registry entry for
-/// it — `smix sim boot <unregistered-udid>` is legitimate.
+/// it — `smix sim boot --device <unregistered-udid>` is legitimate.
 pub(crate) fn lookup_registered(device_ref: &str) -> Option<smix_simctl::registry::RegisteredSim> {
     host::host().registered(device_ref).cloned()
 }

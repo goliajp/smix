@@ -1,5 +1,4 @@
-//! `smix sim notification list|tap` — an app's notifications, and opening
-//! one the way a finger does.
+//! `smix sim notification list|tap`: an app's notifications, and opening one.
 
 mod android;
 mod ios;
@@ -22,14 +21,14 @@ pub enum NotificationAction {
     /// newest first, with where each is when a runner is up to look.
     List {
         /// Which simulator or emulator, by UDID, serial or registry alias.
+        #[arg(long)]
         device: String,
         /// The app they belong to.
         #[arg(long)]
-        bundle: String,
+        app: String,
         /// Print a JSON array of `{"index", "id", "title", "subtitle",
-        /// "body", "at", "where"}`. `where` is `banner`, `list` (in the
-        /// notification centre, the shade or the lock screen, on screen
-        /// now), `hidden`, or null without a runner.
+        /// "body", "at", "where"}`. `where` is `banner`, `list` (on screen in
+        /// the centre, shade or lock screen), `hidden`, or null without a runner.
         #[arg(long)]
         json: bool,
     },
@@ -39,18 +38,19 @@ pub enum NotificationAction {
     /// Returns once the notification is gone from the app's list.
     Tap {
         /// Which simulator or emulator, by UDID, serial or registry alias.
+        #[arg(long)]
         device: String,
         /// The app it belongs to.
         #[arg(long)]
-        bundle: String,
+        app: String,
         /// Its title, exactly; the newest when several have it.
         #[arg(long, conflicts_with = "index", required_unless_present = "index")]
         title: Option<String>,
         /// Its place in `list`, 0 being the newest.
         #[arg(long)]
         index: Option<usize>,
-        /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on DEVICE (the --device of other verbs), its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        #[arg(long, alias = "runner-port")]
+        /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         port: Option<u16>,
     },
 }
@@ -244,26 +244,26 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
         crate::resolve_android_serial(args.device())?
     };
     match &args.action {
-        NotificationAction::List { bundle, json, .. } => {
+        NotificationAction::List { app, json, .. } => {
             let up = crate::runner_target::recorded_runner_port(&device)?;
             let (all, rows) = if is_ios {
                 let rows = match up {
                     Some(p) => Some(ios::Screen::on(p).look().await?.rows),
                     None => None,
                 };
-                (ios::delivered(simctl, &device, bundle).await?, rows)
+                (ios::delivered(simctl, &device, app).await?, rows)
             } else {
                 let rows = match up {
                     Some(p) => Some(android::Screen::on(p, &device).rows().await?),
                     None => None,
                 };
-                (android::posted(&device, bundle).await?, rows)
+                (android::posted(&device, app).await?, rows)
             };
             print_list(&all, rows.as_deref(), *json);
             Ok(())
         }
         NotificationAction::Tap {
-            bundle,
+            app: bundle,
             title,
             index,
             port,

@@ -16,7 +16,7 @@ fn lease_status(timing: Option<&str>, tag: &str) -> Output {
     ));
     std::fs::create_dir_all(machine.join("leases")).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_smix"));
-    cmd.args(["lease", "status", DEVICE, "--json"])
+    cmd.args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &machine)
         .env_remove("SMIX_TIMING");
     if let Some(v) = timing {

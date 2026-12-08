@@ -10,7 +10,7 @@ pub enum LeaseAction {
     /// `--scope` instead, a scope's holder and queue (see `acquire`).
     Status {
         /// The device: an alias, a UDID or a serial.
-        #[arg(required_unless_present = "scope", conflicts_with = "scope")]
+        #[arg(long, required_unless_present = "scope", conflicts_with = "scope")]
         device: Option<String>,
         /// A scope instead of a device; `--scope` with no name lists every
         /// scope on this machine.
@@ -32,11 +32,15 @@ pub enum LeaseAction {
     },
     /// Close what a dead holder left open, by the graceful path it never
     /// got to take. A live holder is reported, never preempted.
-    Reconcile { device: String },
+    Reconcile {
+        #[arg(long)]
+        device: String,
+    },
     /// Answer for a device smix did not boot, so smix may drive it (not
     /// shut it down). Logged with its reason; refused over a live holder.
     Claim {
         /// The device to take on, by UDID, serial or registry alias.
+        #[arg(long)]
         device: String,
         /// Why this device is taken on; written to the ledger and the log.
         #[arg(long)]
@@ -48,7 +52,7 @@ pub enum LeaseAction {
     /// Removes only the claim. A device this machine really did boot
     /// keeps saying so, because that row answers a different question.
     Release {
-        #[arg(required_unless_present = "scope", conflicts_with = "scope")]
+        #[arg(long, required_unless_present = "scope", conflicts_with = "scope")]
         device: Option<String>,
         /// The scope to give up.
         #[arg(long, requires = "holder")]
@@ -67,7 +71,7 @@ pub enum LeaseAction {
     /// The hold lasts while the holder keeps working: every device command
     /// run with `SMIX_LEASE_HOLDER=<holder>` renews it, `lease renew` does
     /// for a step that does not touch a device, and a hold not renewed
-    /// within `--idle` minutes is released and the next in line gets it.
+    /// within `--idle-ms` is released and the next in line gets it.
     /// While it is held, a device command on one of the scope's devices
     /// run by anyone else is refused.
     Acquire(crate::scope_lease::AcquireArgs),

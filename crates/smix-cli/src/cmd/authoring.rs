@@ -18,21 +18,22 @@ pub(crate) async fn authoring(action: AuthoringAction) -> Result<ExitCode, CliEr
             input,
             format,
             output,
-            app_id,
+            app,
             test_fn_name,
-        } => authoring::cmd_generate(input, format, output, app_id, test_fn_name).await,
-        AuthoringAction::TapRecord {
+        } => authoring::cmd_generate(input, format, output, app, test_fn_name).await,
+        AuthoringAction::CaptureTaps {
             output,
-            duration,
+            duration_ms,
             format,
             port,
             device,
-            app_id,
+            app,
             test_fn_name,
         } => {
             let (port, _) =
                 runner_dial_target(port, device.as_deref(), Some(RunPlatform::Android))?;
-            authoring::cmd_tap_record(port, duration, format, output, app_id, test_fn_name).await
+            let duration = std::time::Duration::from_millis(duration_ms);
+            authoring::cmd_capture_taps(port, duration, format, output, app, test_fn_name).await
         }
         AuthoringAction::CaptureTree {
             output,
@@ -46,23 +47,23 @@ pub(crate) async fn authoring(action: AuthoringAction) -> Result<ExitCode, CliEr
         } => authoring::cmd_diff_tree(runner_dial_port(port, device.as_deref())?, baseline).await,
         AuthoringAction::Propose {
             flow,
-            bundle,
+            bundle_dir,
             output,
-        } => authoring::cmd_propose(flow, bundle, output).await,
-        AuthoringAction::Record {
+        } => authoring::cmd_propose(flow, bundle_dir, output).await,
+        AuthoringAction::SampleTree {
             output,
-            duration_secs,
+            duration_ms,
             interval_ms,
             port,
             device,
-            app_id,
+            app,
         } => {
-            authoring::cmd_record_session(
+            authoring::cmd_sample_tree(
                 runner_dial_port(port, device.as_deref())?,
-                duration_secs,
+                std::time::Duration::from_millis(duration_ms),
                 interval_ms,
                 output,
-                app_id,
+                app,
             )
             .await
         }

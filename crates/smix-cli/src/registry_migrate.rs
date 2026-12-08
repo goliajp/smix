@@ -1,5 +1,5 @@
-//! `smix sim migrate`: fold per-checkout device registries into this
-//! machine's.
+//! The registry half of `smix lease migrate`: fold per-checkout device
+//! registries into this machine's.
 
 use std::path::PathBuf;
 
@@ -8,7 +8,7 @@ use smix_simctl::registry::SimRegistry;
 use crate::{CliError, registry_path};
 
 /// Fold per-checkout device registries into this machine's.
-pub(crate) fn migrate(from: Vec<PathBuf>, dry_run: bool) -> Result<(), CliError> {
+pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
     let into = registry_path()?;
     let sources: Vec<PathBuf> = if from.is_empty() {
         let cwd = std::env::current_dir()
@@ -19,6 +19,8 @@ pub(crate) fn migrate(from: Vec<PathBuf>, dry_run: bool) -> Result<(), CliError>
             .map(|p| {
                 if p.ends_with(".smix") {
                     p.clone()
+                } else if let (true, Some(checkout)) = (p.ends_with("leases"), p.parent()) {
+                    checkout.to_path_buf()
                 } else {
                     p.join(".smix")
                 }

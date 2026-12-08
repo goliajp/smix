@@ -66,7 +66,7 @@ pub(super) fn migrate(
                     eprintln!(
                         "  ! {id}: this machine already has a ledger held by pid {}, \
                          and {} has one held by pid {}. Settle one of them \
-                         (`smix lease status {id}`) and run this again.",
+                         (`smix lease status --device {id}`) and run this again.",
                         existing.holder.pid,
                         src.display(),
                         incoming.holder.pid

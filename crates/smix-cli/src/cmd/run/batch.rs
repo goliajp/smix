@@ -63,7 +63,7 @@ pub(crate) async fn run_sequential(
         unsafe { std::env::set_var("SMIX_LOG", "debug") };
     }
     // No --device: fall back to this project's default device —
-    // the pointer `smix init` recorded, keyed by the project path,
+    // the pointer `smix sim register` recorded, keyed by the project path,
     // in the machine store. Explicit --device wins; with no pointer
     // the old behaviour stands. Never "whatever is attached" — only
     // a device the project deliberately registered.

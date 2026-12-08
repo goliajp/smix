@@ -58,14 +58,14 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
 /// visible element. Full XCUITest tap-event recording would need
 /// runner-side event capture; this session captures enough for
 /// authoring iteration.
-pub async fn cmd_record_session(
+pub async fn cmd_sample_tree(
     port: u16,
-    duration_secs: u64,
+    duration: std::time::Duration,
     interval_ms: u64,
     output: PathBuf,
     app_id: Option<String>,
 ) -> Result<ExitCode, CliError> {
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(duration_secs);
+    let end = std::time::Instant::now() + duration;
     let mut samples: Vec<A11yNode> = Vec::new();
     while std::time::Instant::now() < end {
         let tree_json = act::fetch_tree_json(port)
@@ -115,7 +115,8 @@ pub async fn cmd_record_session(
     std::fs::write(&output, yaml)
         .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
     eprintln!(
-        "recorded {n_samples} samples over {duration_secs}s; wrote yaml scaffold to {}",
+        "took {n_samples} samples over {} ms; wrote yaml scaffold to {}",
+        duration.as_millis(),
         output.display()
     );
     Ok(ExitCode::SUCCESS)
@@ -201,15 +202,15 @@ pub async fn cmd_propose(
     Ok(ExitCode::SUCCESS)
 }
 
-/// `smix authoring tap-record` — record a live session on a runner and generate
-/// a flow. Starts recording, waits `duration_secs` while the operator drives
+/// `smix authoring capture-taps` — capture a live session on a runner and generate
+/// a flow. Starts the capture, waits `duration` while the operator drives
 /// the app, stops and drains the IRAction the capture leg emitted, and feeds it
 /// to the same generate glue. Android today (the Android runner emits IRAction);
 /// iOS live-user-capture -> generate is a v2.11+ follow-on (its /record emits
 /// RecordedEvent, which carries no action intent).
-pub async fn cmd_tap_record(
+pub async fn cmd_capture_taps(
     port: u16,
-    duration_secs: u64,
+    duration: std::time::Duration,
     format: GenFormat,
     output: PathBuf,
     app_id: String,
@@ -220,8 +221,11 @@ pub async fn cmd_tap_record(
         .start_record()
         .await
         .map_err(|e| CliError::Other(format!("record start: {e}")))?;
-    println!("recording for {duration_secs}s on port {port} — drive the app now…");
-    tokio::time::sleep(std::time::Duration::from_secs(duration_secs)).await;
+    println!(
+        "capturing for {} ms on port {port} — drive the app now…",
+        duration.as_millis()
+    );
+    tokio::time::sleep(duration).await;
     let events = client
         .stop_record_actions()
         .await
