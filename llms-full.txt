@@ -2826,11 +2826,13 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
   the focus, `return` selects, `escape` or `back` is Menu, `space` is play/pause, `home` is home.
   Any other key is refused by name. `back` presses Menu; `scrollUntilVisible` presses arrows toward
   what it looks for.
-- `swipe` is refused by name, in every form (`direction`, `from` / `to`, `over`), and so is a bare
-  `scroll`, which is one swipe: a television has no touch screen, and nothing is sent in the swipe's
-  place. The refusal names the arrow to press instead, the one that goes where the swipe would have
-  looked: for `swipe: { direction: UP }`, which on a phone brings what is below into view, write
-  `- pressKey: arrowDown` (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
+- `swipe` is refused by name, in every form (`direction`, `from` / `to`, `over`): a television has
+  no touch screen, and nothing is sent in the swipe's place. The refusal names the arrow to press
+  instead, the one that goes where the swipe would have looked: for `swipe: { direction: UP }`,
+  which on a phone brings what is below into view, write `- pressKey: arrowDown`
+  (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
+- A bare `scroll` names no finger, only that the flow wants to see what is further down, and a
+  remote can do that: it presses the down arrow once, the same press as `- pressKey: arrowDown`.
 - The tree marks the element holding the focus (`hasFocus`).
 - An Apple TV simulator runs alone on its machine (`smix sim budget --need tv` says whether there is
   room).
@@ -5641,8 +5643,9 @@ at rather than the screen.
 
 A television has no touch screen, so the tvOS runner refuses a swipe
 instead of doing something else under its name; nothing was sent. A flow's
-`swipe` in any form, a bare `scroll`, `smix swipe`, `smix_swipe` and the
-SDKs' swipes all read this.
+`swipe` in any form, `smix swipe`, `smix_swipe` and the SDKs' swipes all
+read this. A flow's bare `scroll` does not: it is no swipe, and on a
+television it presses the remote's down arrow.
 
 **Fix**: press the remote's arrow. The hint names it in the caller's own
 spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
@@ -5653,6 +5656,23 @@ Swift, `app.pressKey(KeyName.ARROW_DOWN)` in Kotlin and
 arrow is the one that goes where the swipe would have looked: a swipe up
 brings what is below into view, so its arrow is down. To look for an
 element, `scrollUntilVisible` still works there: it presses arrows itself.
+
+### "this runner has no `/…` route, so it is older than this smix"
+
+smix asked the runner for something it does not serve. Each runner answers
+an unknown path in its own way — the Apple runner with a 404 and an empty
+body, the Android runner with a 501 `not_implemented` — and both mean the
+runner on the device was built from an earlier smix than the one driving
+it. A flow's bare `scroll` meets this first: since 27 it goes out on
+`/scroll-screen`, which a runner brought up before 27 does not have.
+Nothing was done on the device.
+
+**Fix**: bring up the runner this smix ships, then run the step again:
+
+```bash
+smix runner down --device <device>
+smix runner up --device <device>
+```
 
 ## Common failure patterns + fixes
 
@@ -7284,8 +7304,32 @@ Body: `{ direction: SwipeDirection }` — variants: `up`, `down`, `left`, `right
 Response: `{ ok: bool }`
 
 The direction is which way to look for content: `down` moves the finger up.
-Scrolling sends this route. A `swipe` with a direction is sent as
-`/swipe-at-norm-coord`, with the finger travelling the way the word says.
+Scrolling to an element sends this route. A `swipe` with a direction is
+sent as `/swipe-at-norm-coord`, with the finger travelling the way the word
+says, and a flow's bare `scroll` as `/scroll-screen`.
+
+### `POST /scroll-screen`
+
+Body: `{ direction: SwipeDirection, fromNx, fromNy, toNx, toNy }` — the four
+numbers are shares of the screen in `[0, 1]`.
+Response: `{ ok: bool }`
+
+One step of a flow's bare `scroll`. `direction` is which way to look for
+content, and the four numbers are the finger path that brings it into view;
+the host computes them, and for `down` they are `0.5, 0.7` to `0.5, 0.3`.
+The iOS, watchOS and Android runners make that path with the function
+behind `/swipe-at-norm-coord`, so the gesture is the one that route makes
+of the same numbers. The tvOS runner has no finger to move: it presses the
+remote's arrow toward `direction` (`down` is the down arrow) and answers
+`ok`. A `direction` that is none of the four, or a coordinate that is
+missing, is a 400 that says which. No swipe goes out on this route; a swipe
+on tvOS is still refused on `/swipe-at-norm-coord`.
+
+A runner built from a smix before 27 does not serve it. The Apple runner
+answers a path it does not know with a 404 and an empty body, the Android
+runner with a 501 whose body is `{"error":"not_implemented", …}`; the host
+reads either as a runner older than itself and says so (see "this runner
+has no … route" in [07-errors.md](07-errors.md)).
 
 ### `POST /scroll` — retired
 

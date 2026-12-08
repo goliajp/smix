@@ -31,6 +31,7 @@
 //! - `POST /clear` `{selector}` → [`RunnerKeyboardResult`]
 //! - `POST /press-key` `{key}` → [`RunnerKeyboardResult`]
 //! - `POST /swipe-once` `{direction}` → `{ok}`
+//! - `POST /scroll-screen` `{direction, fromNx, fromNy, toNx, toNy}` → `{ok}`
 //! - `POST /pinch-at-norm-coord` `{cx, cy, fromSpan, toSpan, durationMs, panDx?, panDy?, panMs?, runUp?}` → `{ok, fingers}`
 //! - `POST /drag-at-norm-coord` `{fromNx, fromNy, toNx, toNy, holdMs, durationMs, releaseMs}` → `{ok}`
 //! - `POST /mouse-at-norm-coord` `{kind, nx?, ny?, toNx?, toNy?, dxDp?, dyDp?, wheel?, ctrl?}` → `{ok, kind, injected}` (Android)

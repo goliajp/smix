@@ -511,8 +511,9 @@ at rather than the screen.
 
 A television has no touch screen, so the tvOS runner refuses a swipe
 instead of doing something else under its name; nothing was sent. A flow's
-`swipe` in any form, a bare `scroll`, `smix swipe`, `smix_swipe` and the
-SDKs' swipes all read this.
+`swipe` in any form, `smix swipe`, `smix_swipe` and the SDKs' swipes all
+read this. A flow's bare `scroll` does not: it is no swipe, and on a
+television it presses the remote's down arrow.
 
 **Fix**: press the remote's arrow. The hint names it in the caller's own
 spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
@@ -523,6 +524,23 @@ Swift, `app.pressKey(KeyName.ARROW_DOWN)` in Kotlin and
 arrow is the one that goes where the swipe would have looked: a swipe up
 brings what is below into view, so its arrow is down. To look for an
 element, `scrollUntilVisible` still works there: it presses arrows itself.
+
+### "this runner has no `/…` route, so it is older than this smix"
+
+smix asked the runner for something it does not serve. Each runner answers
+an unknown path in its own way — the Apple runner with a 404 and an empty
+body, the Android runner with a 501 `not_implemented` — and both mean the
+runner on the device was built from an earlier smix than the one driving
+it. A flow's bare `scroll` meets this first: since 27 it goes out on
+`/scroll-screen`, which a runner brought up before 27 does not have.
+Nothing was done on the device.
+
+**Fix**: bring up the runner this smix ships, then run the step again:
+
+```bash
+smix runner down --device <device>
+smix runner up --device <device>
+```
 
 ## Common failure patterns + fixes
 

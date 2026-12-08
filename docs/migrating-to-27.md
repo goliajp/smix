@@ -147,8 +147,8 @@ other way.** Swap `up` with `down` and `left` with `right` in each:
 On an Apple TV there is no finger, and in 27 a swipe there is refused by
 name instead of pressing an arrow in its place (as `smix swipe`,
 `smix_swipe` and the SDKs' directional swipes did in 26) or sending an
-unverified touch (as a flow's `swipe` and bare `scroll` did). Write the
-arrow the refusal names:
+unverified touch (as a flow's `swipe` did). Write the arrow the refusal
+names:
 
 | 26, on tvOS | 27 |
 |---|---|
@@ -156,7 +156,6 @@ arrow the refusal names:
 | flow `- swipe: { direction: DOWN }` | `- pressKey: arrowUp` |
 | flow `- swipe: { direction: LEFT }` | `- pressKey: arrowRight` |
 | flow `- swipe: { direction: RIGHT }` | `- pressKey: arrowLeft` |
-| flow `- scroll` | `- pressKey: arrowDown` |
 | `smix swipe down` | `smix press-key arrowDown` |
 | MCP `smix_swipe` with `"direction": "down"` | `smix_press_key` with `"key": "arrowDown"` |
 | Rust `app.swipe(SwipeDirection::Down)` | `app.press_key(KeyName::ArrowDown)` |
@@ -170,7 +169,16 @@ already had: the four arrows, `home`, `lock`, `volumeUp`, `volumeDown` and
 `back`.
 
 `scrollUntilVisible` on tvOS is unchanged: it presses arrows toward what it
-looks for.
+looks for. A flow's bare `- scroll` stays as it is written: it names no
+finger, and on tvOS it now presses the remote's down arrow once, where in 26
+it sent an unverified touch.
+
+A bare `scroll` goes to the runner on a route of its own in 27,
+`/scroll-screen`, on every platform; on a phone, a tablet, a watch and
+Android the gesture is the one it always made. A runner that was brought up
+by an earlier smix does not have the route, and the step fails saying the
+runner is older than this smix. Bring it up again:
+`smix runner down --device <device>`, then `smix runner up --device <device>`.
 
 What does not change:
 

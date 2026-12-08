@@ -39,11 +39,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **On an Apple TV a `swipe` is refused by name.** A television has no touch
   screen. In 26 `smix swipe`, `smix_swipe` and the SDKs' directional swipes
   on tvOS pressed one of the remote's arrows under the swipe's name, and a
-  flow's `swipe` and bare `scroll` sent a touch nobody had verified. Now
-  every swipe there — a flow's `swipe` in each form, a bare `scroll`,
-  `smix swipe`, `smix_swipe`, the SDKs' swipes — fails without sending
-  anything, and the failure names the key press to write instead, in the
-  caller's spelling:
+  flow's `swipe` sent a touch nobody had verified. Now every swipe there —
+  a flow's `swipe` in each form, `smix swipe`, `smix_swipe`, the SDKs'
+  swipes — fails without sending anything, and the failure names the key
+  press to write instead, in the caller's spelling:
   `- pressKey: arrowDown`, `smix press-key arrowDown`, `smix_press_key`
   with `"key": "arrowDown"`, `app.press_key(KeyName::ArrowDown)` in Rust,
   `app.pressKey(.arrowDown)` in Swift, `app.pressKey(KeyName.ARROW_DOWN)`
@@ -51,6 +50,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   where the swipe would have looked: for a swipe up, which brings what is
   below into view, it is `arrowDown`. `scrollUntilVisible` on tvOS still
   presses arrows.
+
+- **A flow's bare `scroll` goes to the runner on its own route, and a
+  runner brought up by an earlier smix has to be brought up again.** The
+  step used to be sent as a coordinate swipe. It now goes out on `POST
+  /scroll-screen`, whose body says which way the scroll looks and carries
+  the finger path the host computed: `{ direction, fromNx, fromNy, toNx,
+  toNy }`. On iOS, watchOS and Android the runner makes that path with the
+  function behind `/swipe-at-norm-coord`, so the gesture is the one a bare
+  `scroll` made in 26. On an Apple TV, where 26 sent a touch nobody had
+  verified, it presses the remote's arrow toward where the scroll looks: a
+  bare `scroll` there is one press of the down arrow, and it is not
+  refused the way a `swipe` is. A runner without the route answers 404
+  with an empty body (iOS, watchOS, tvOS) or 501 `not_implemented`
+  (Android), and the step fails with `this runner has no /scroll-screen
+  route, so it is older than this smix`; `smix runner down --device
+  <device>`, then `smix runner up --device <device>` brings up the one
+  this smix ships. Any route a runner does not serve is reported the same
+  way. Rust: `Driver` gains the required method `scroll_screen`,
+  `smix_input` gains `ScreenScroll` and `SwipeDirection::screen_scroll`,
+  and `HttpRunnerClient` gains `scroll_screen`.
 
 - **The Swift, Kotlin and TypeScript SDKs' `KeyName` has every key the Rust
   one has.** It gains the four arrows, `home`, `lock`, `volumeUp`,
