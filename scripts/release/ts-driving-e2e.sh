@@ -58,8 +58,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-log "runner up $SMIX_E2E_UDID --bundle $BUNDLE (port $PORT)"
-"$SMIX" runner up "$SMIX_E2E_UDID" --bundle "$BUNDLE" >/tmp/ts-e2e-up.log 2>&1 \
+log "runner up --device $SMIX_E2E_UDID --app $BUNDLE (port $PORT)"
+"$SMIX" runner up --device "$SMIX_E2E_UDID" --app "$BUNDLE" >/tmp/ts-e2e-up.log 2>&1 \
   || fail "runner up failed; see /tmp/ts-e2e-up.log"
 
 log "drive Preferences from the TS SDK through the real napi addon"

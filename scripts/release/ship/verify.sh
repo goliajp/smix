@@ -70,7 +70,7 @@ android_chain() {
   log "android instrumentation (device)"
   bash "$ROOT/scripts/release/android-instrumentation-gate.sh" \
     || fail "android instrumentation gate FAILED — see the verdict above. To give it an emulator it may \
-  drive, start one through the ledger: smix sim boot sim-smix-android-01 (an emulator started by hand \
+  drive, start one through the ledger: smix sim boot --device sim-smix-android-01 (an emulator started by hand \
   writes no ledger, and the picker is right to refuse it)"
 
   # --- android behaviour (device) ----------------------------------------
@@ -138,7 +138,7 @@ s.close()')"
 
     log "v10: runner up on $V10_DEVICE:$V10_PORT"
     V10_LOG_SINCE="$(android_device_now "$V10_DEVICE" || true)"
-    SMIX_RUNNER_PORT="$V10_PORT" "$ROOT/target/release/smix" runner up "$V10_DEVICE" \
+    SMIX_RUNNER_PORT="$V10_PORT" "$ROOT/target/release/smix" runner up --device "$V10_DEVICE" \
       --platform android --runner-port "$V10_PORT" > /tmp/smix-ship-v10-runner.log 2>&1 \
       || fail "v10: runner up failed on $V10_DEVICE (see /tmp/smix-ship-v10-runner.log)"
     V10_RUNNER_OURS=1

@@ -59,14 +59,14 @@ rm -rf "$OUT_DIR" && mkdir -p "$OUT_DIR"
 
 # --- 1. runner up (verifies §D8 bundle validation) --------------------
 
-log "runner up with --bundle $SMOKE_BUNDLE (§A hard-require)"
-"$SMIX" runner up "$SMOKE_UDID" --bundle "$SMOKE_BUNDLE" >"$OUT_DIR/up.log" 2>&1 \
+log "runner up with --app $SMOKE_BUNDLE (§A hard-require)"
+"$SMIX" runner up --device "$SMOKE_UDID" --app "$SMOKE_BUNDLE" >"$OUT_DIR/up.log" 2>&1 \
   || fail "runner up failed; see $OUT_DIR/up.log"
 
-# Refuse-without-bundle check: should fail loud when we omit --bundle.
-log "verify runner up refuses without --bundle"
-if "$SMIX" runner up "$SMOKE_UDID" >"$OUT_DIR/up-no-bundle.log" 2>&1; then
-  fail "runner up accepted no --bundle (regression against §D8)"
+# Refuse-without-bundle check: should fail loud when we omit --app.
+log "verify runner up refuses without --app"
+if "$SMIX" runner up --device "$SMOKE_UDID" >"$OUT_DIR/up-no-bundle.log" 2>&1; then
+  fail "runner up accepted no --app (regression against §D8)"
 fi
 grep -q "SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE" "$OUT_DIR/up-no-bundle.log" \
   || fail "no-bundle error message missing SMIX_* env hint"
@@ -77,7 +77,7 @@ log "run smoke yaml with --debug-output"
 if "$SMIX_RUN" "$SMOKE_YAML" \
     --device "$SMOKE_UDID" \
     --activate \
-    --bundle-id "$SMOKE_BUNDLE" \
+    --app "$SMOKE_BUNDLE" \
     --debug-output "$OUT_DIR/debug" >"$OUT_DIR/run.log" 2>&1; then
   fail "smoke yaml unexpectedly succeeded (expected fail on assertVisible)"
 fi

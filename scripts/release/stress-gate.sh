@@ -103,8 +103,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$SMIX_BIN" sim boot "$SIM" >"$LOG_DIR/boot.log" 2>&1 || true
-"$SMIX_BIN" runner up "$SIM" --bundle "$BUNDLE" >"$LOG_DIR/up.log" 2>&1 \
+"$SMIX_BIN" sim boot --device "$SIM" >"$LOG_DIR/boot.log" 2>&1 || true
+"$SMIX_BIN" runner up --device "$SIM" --app "$BUNDLE" >"$LOG_DIR/up.log" 2>&1 \
   || { echo "error: runner up failed"; tail -20 "$LOG_DIR/up.log" >&2; exit 3; }
 
 # Run the flows. --parallel shards them across sims when the caller

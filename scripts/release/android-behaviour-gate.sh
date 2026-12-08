@@ -193,7 +193,7 @@ adb -s "$SERIAL" shell dumpsys activity activities 2>/dev/null \
 # (22087 was once occupied by another session's runner) silently moved
 # the Android runner while the proxy kept waiting on 28080 — a 180s
 # timeout that read as "the runner is broken".
-"$SMIX_BIN" runner up "$SERIAL" --platform android --runner-port "$RUNNER_PORT" > "$WORK/runner-up.log" 2>&1 \
+"$SMIX_BIN" runner up --device "$SERIAL" --platform android --runner-port "$RUNNER_PORT" > "$WORK/runner-up.log" 2>&1 \
   || die "runner up failed. Log: $WORK/runner-up.log"
 
 : > "$WIRE"
