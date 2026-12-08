@@ -98,6 +98,14 @@ fn free_port() -> u16 {
     l.local_addr().expect("addr").port()
 }
 
+/// A disposable machine directory that is also a workspace to run in:
+/// the runner verbs look for a `.smix/` above the working directory.
+fn a_machine_to_run_in() -> tempfile::TempDir {
+    let machine = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(machine.path().join(".smix")).expect("a workspace");
+    machine
+}
+
 fn said(out: &Output) -> String {
     format!(
         "{}{}",
@@ -111,7 +119,7 @@ fn said(out: &Output) -> String {
 /// and whoever holds that runner's device is still asked first.
 #[test]
 fn a_bare_down_under_the_port_variable_says_so_and_still_asks_who_holds_it() {
-    let machine = tempfile::tempdir().expect("tempdir");
+    let machine = a_machine_to_run_in();
     let leases = LeaseDir::at(machine.path().join("leases"));
     let port = free_port();
     smix_lease::store::add_resource(
@@ -163,7 +171,7 @@ fn a_bare_down_under_the_port_variable_says_so_and_still_asks_who_holds_it() {
 /// with an instruction to type what had just been typed.
 #[test]
 fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
-    let machine = tempfile::tempdir().expect("tempdir");
+    let machine = a_machine_to_run_in();
     smix_simctl::registry::SimRegistry::register(
         &machine.path().join("devices"),
         "sim-typed-port",
