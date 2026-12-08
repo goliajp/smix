@@ -72,7 +72,7 @@ fi
 cleanup() {
   step "teardown"
   ( cd "$WORK" && "$SMIX" down >/dev/null 2>&1 ) || true
-  "$SMIX" runner down >/dev/null 2>&1 || true
+  "$SMIX" runner down --runner-port "$SMIX_RUNNER_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT

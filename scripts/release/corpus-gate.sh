@@ -178,7 +178,7 @@ cleanup() {
   # `runner unreachable`. The failure that caused it was an argument
   # error, and it had been going to /dev/null for a whole cycle.
   local down_said
-  if ! down_said="$("$SMIX_BIN" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX_BIN" runner down --runner-port "$SMIX_RUNNER_PORT" 2>&1)"; then
     echo "corpus gate: WARNING — the runner was not taken down. What it said:"
     printf '%s\n' "$down_said" | tail -3 | sed 's/^/  /'
   fi

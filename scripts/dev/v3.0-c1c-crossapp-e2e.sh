@@ -76,7 +76,7 @@ cleanup() {
   if [ "$started_runner" = 1 ]; then
     # The warning was here; what down said was not, and that is the half
     # a reader needs -- "did not exit clean" names no cause.
-    if ! down_said="$("$SMIX" runner down 2>&1)"; then
+    if ! down_said="$("$SMIX" runner down --runner-port "$PORT" 2>&1)"; then
       log "warning: runner down did not exit clean: $(printf '%s' "$down_said" | tail -2 | tr '\n' ' ')"
     fi
   fi

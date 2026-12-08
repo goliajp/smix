@@ -70,7 +70,7 @@ xcrun simctl install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install t
 WORK="$(mktemp -d)"
 cleanup() {
   step "teardown"
-  "$ROOT/target/release/smix" runner down >/dev/null 2>&1 || true
+  "$ROOT/target/release/smix" runner down --runner-port "$SMIX_RUNNER_PORT" >/dev/null 2>&1 || true
   cp "$WORK/stream.jsonl" /tmp/c8-stream.jsonl 2>/dev/null || true
   rm -rf "$WORK"
 }

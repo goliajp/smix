@@ -120,7 +120,7 @@ log "$(python3 -c "
 import json;n=json.load(open('$OUT'));b=n['bounds'];print(f\"screen {b['w']}x{b['h']}\")")"
 
 step "6. runner down closes both, in order"
-"$SMIX" runner down > "$OUT" 2>&1 || fail "runner down failed"
+"$SMIX" runner down --device "$ALIAS" --runner-port "$PORT" > "$OUT" 2>&1 || fail "runner down failed"
 [ -f "$LEDGER" ] && fail "ledger survived a clean teardown"
 curl -s -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 \
   && fail "the port still answers after teardown"

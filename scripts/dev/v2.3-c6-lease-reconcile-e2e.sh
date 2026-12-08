@@ -116,7 +116,7 @@ cleanup() {
   # Not silenced: a teardown that fails leaves a runner behind, and the
   # next thing to start one on this device fights it. The failure then
   # reads as whatever that next thing was asking about.
-  if ! down_said="$("$SMIX" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX" runner down --runner-port "$PORT" 2>&1)"; then
     printf 'warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
   fi
   # Through smix, not `xcrun simctl` — a shutdown that goes around

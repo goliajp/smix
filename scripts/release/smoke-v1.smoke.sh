@@ -95,7 +95,7 @@ log "OK: debug-output has $STEPS_COUNT steps; fail tree.json at $FAIL_TREE"
 # --- 3. cycle + session persistence check ----------------------------
 
 log "runner cycle (§D5 + §D1 persistence)"
-"$SMIX" runner cycle >"$OUT_DIR/cycle.log" 2>&1 \
+"$SMIX" runner cycle --runner-port "$SMIX_RUNNER_PORT" >"$OUT_DIR/cycle.log" 2>&1 \
   || fail "runner cycle failed; see $OUT_DIR/cycle.log"
 
 log "verify /session/list after cycle (§D1)"
@@ -125,7 +125,7 @@ log "OK: supervisor attached and shut down cleanly"
 # --- 5. tear down ----------------------------------------------------
 
 log "runner down"
-"$SMIX" runner down >"$OUT_DIR/down.log" 2>&1 \
+"$SMIX" runner down --runner-port "$SMIX_RUNNER_PORT" >"$OUT_DIR/down.log" 2>&1 \
   || fail "runner down failed; see $OUT_DIR/down.log"
 
 log "SMOKE PASSED — publish allowed"
