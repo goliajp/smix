@@ -507,6 +507,20 @@ up.**
 **Fix**: retry the step. If it repeats, the runner is the thing to look
 at rather than the screen.
 
+### "swipe is refused on an Apple TV (tvOS)"
+
+A television has no touch screen, so the tvOS runner refuses a swipe
+instead of doing something else under its name; nothing was sent. A flow's
+`swipe` in any form, a bare `scroll`, `smix swipe`, `smix_swipe` and the
+SDKs' swipes all read this.
+
+**Fix**: press the remote's arrow. The hint names it in the caller's own
+spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
+the command line, `smix_press_key` with `"key": "arrowDown"` over MCP. The
+arrow is the one that goes where the swipe would have looked: a swipe up
+brings what is below into view, so its arrow is down. To look for an
+element, `scrollUntilVisible` still works there: it presses arrows itself.
+
 ## Common failure patterns + fixes
 
 ### "Cannot find 'FooScreen' in scope" (iOS build)

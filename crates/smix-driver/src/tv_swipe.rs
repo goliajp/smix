@@ -4,7 +4,7 @@
 //! not a device — so the refusal starts there, under a name. Here it is
 //! given the sentence of the entry that sent the swipe.
 
-use crate::{ExpectationFailure, RunnerTransportError};
+use crate::{ExpectationFailure, FailureCode, FailureInit, RunnerTransportError};
 pub use smix_input::tv_swipe::SwipeEntry;
 use smix_input::tv_swipe::{
     SWIPE_ROUTE, TV_SWIPE_REFUSED, UNSUPPORTED_ON_PLATFORM, instead, refusal,
@@ -38,6 +38,19 @@ pub fn swipe_refusal_for(
         kind: UNSUPPORTED_ON_PLATFORM.to_string(),
         saw: refusal(entry, from, to),
     }
+}
+
+/// The failure a driver gives for `e`, in the Rust SDK's spelling.
+pub(crate) fn swipe_failure(e: RunnerTransportError, from: Point, to: Point) -> ExpectationFailure {
+    if !refused(&e) {
+        return crate::transport_to_failure(e);
+    }
+    ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message: TV_SWIPE_REFUSED.to_string(),
+        hint: Some(instead(SwipeEntry::Rust, from, to)),
+        ..Default::default()
+    })
 }
 
 /// `failure` as `entry` reads it: see [`swipe_refusal_for`].

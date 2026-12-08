@@ -2823,8 +2823,13 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
   tap somewhere else. A double tap presses select twice; a long press holds it.
 - `pressKey` takes the remote's buttons: `arrowUp` / `arrowDown` / `arrowLeft` / `arrowRight` move
   the focus, `return` selects, `escape` or `back` is Menu, `space` is play/pause, `home` is home.
-  Any other key is refused by name. `back` presses Menu; `swipe` and `scrollUntilVisible` press
-  arrows.
+  Any other key is refused by name. `back` presses Menu; `scrollUntilVisible` presses arrows toward
+  what it looks for.
+- `swipe` is refused by name, in every form (`direction`, `from` / `to`, `over`), and so is a bare
+  `scroll`, which is one swipe: a television has no touch screen, and nothing is sent in the swipe's
+  place. The refusal names the arrow to press instead, the one that goes where the swipe would have
+  looked: for `swipe: { direction: UP }`, which on a phone brings what is below into view, write
+  `- pressKey: arrowDown` (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
 - The tree marks the element holding the focus (`hasFocus`).
 - An Apple TV simulator runs alone on its machine (`smix sim budget --need tv` says whether there is
   room).
@@ -4490,6 +4495,10 @@ takes a selector and keeps going until that element is **wholly** on
 screen and has stopped moving — the same rule and the same loop
 `scrollUntilVisible` runs, with its defaults (100% visible, 20 s). An
 `ocrText:` selector works: every look reads the tree first, then OCR.
+On an Apple TV `smix swipe` is refused by name — a television has no touch
+screen — and the refusal names the `smix press-key` to run instead, such as
+`smix press-key arrowDown` for `smix swipe --direction up`.
+
 `smix swipe` does a single swipe and returns. The two read a direction
 differently. For `scroll` it is which way to look: `down` brings what is
 below into view, and the finger moves the other way. For `swipe` it is
@@ -5626,6 +5635,20 @@ up.**
 
 **Fix**: retry the step. If it repeats, the runner is the thing to look
 at rather than the screen.
+
+### "swipe is refused on an Apple TV (tvOS)"
+
+A television has no touch screen, so the tvOS runner refuses a swipe
+instead of doing something else under its name; nothing was sent. A flow's
+`swipe` in any form, a bare `scroll`, `smix swipe`, `smix_swipe` and the
+SDKs' swipes all read this.
+
+**Fix**: press the remote's arrow. The hint names it in the caller's own
+spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
+the command line, `smix_press_key` with `"key": "arrowDown"` over MCP. The
+arrow is the one that goes where the swipe would have looked: a swipe up
+brings what is below into view, so its arrow is down. To look for an
+element, `scrollUntilVisible` still works there: it presses arrows itself.
 
 ## Common failure patterns + fixes
 

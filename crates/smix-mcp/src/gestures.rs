@@ -88,7 +88,7 @@ fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> McpError {
 #[tool_router(router = gesture_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. Needs smix_use, then the session smix_launch_app opens."
+        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. An Apple TV has no touch screen and refuses a swipe by name: press an arrow with smix_press_key there. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix swipe
     async fn smix_swipe(

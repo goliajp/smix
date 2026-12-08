@@ -144,6 +144,25 @@ other way.** Swap `up` with `down` and `left` with `right` in each:
 | TypeScript `app.swipe('down')`, `SmixNodeDriver.swipe('down')` | `'up'` |
 | FFI session `swipeOnce("down")` | `swipeOnce("up")` |
 
+On an Apple TV there is no finger, and in 27 a swipe there is refused by
+name instead of pressing an arrow in its place (as `smix swipe`,
+`smix_swipe` and the SDKs' directional swipes did in 26) or sending an
+unverified touch (as a flow's `swipe` and bare `scroll` did). Write the
+arrow the refusal names:
+
+| 26, on tvOS | 27 |
+|---|---|
+| flow `- swipe: { direction: UP }` | `- pressKey: arrowDown` |
+| flow `- swipe: { direction: DOWN }` | `- pressKey: arrowUp` |
+| flow `- swipe: { direction: LEFT }` | `- pressKey: arrowRight` |
+| flow `- swipe: { direction: RIGHT }` | `- pressKey: arrowLeft` |
+| flow `- scroll` | `- pressKey: arrowDown` |
+| `smix swipe down` | `smix press-key arrowDown` |
+| MCP `smix_swipe` with `"direction": "down"` | `smix_press_key` with `"key": "arrowDown"` |
+
+`scrollUntilVisible` on tvOS is unchanged: it presses arrows toward what it
+looks for.
+
 What does not change:
 
 - A flow's `swipe: { direction: DOWN }` always meant the finger.

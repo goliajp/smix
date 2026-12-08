@@ -764,8 +764,13 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
   tap somewhere else. A double tap presses select twice; a long press holds it.
 - `pressKey` takes the remote's buttons: `arrowUp` / `arrowDown` / `arrowLeft` / `arrowRight` move
   the focus, `return` selects, `escape` or `back` is Menu, `space` is play/pause, `home` is home.
-  Any other key is refused by name. `back` presses Menu; `swipe` and `scrollUntilVisible` press
-  arrows.
+  Any other key is refused by name. `back` presses Menu; `scrollUntilVisible` presses arrows toward
+  what it looks for.
+- `swipe` is refused by name, in every form (`direction`, `from` / `to`, `over`), and so is a bare
+  `scroll`, which is one swipe: a television has no touch screen, and nothing is sent in the swipe's
+  place. The refusal names the arrow to press instead, the one that goes where the swipe would have
+  looked: for `swipe: { direction: UP }`, which on a phone brings what is below into view, write
+  `- pressKey: arrowDown` (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
 - The tree marks the element holding the focus (`hasFocus`).
 - An Apple TV simulator runs alone on its machine (`smix sim budget --need tv` says whether there is
   room).

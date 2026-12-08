@@ -248,8 +248,7 @@ impl IosDriver {
         self.runner
             .swipe_at_norm_coord(from, to)
             .await
-            .map_err(transport_to_failure)?;
-        Ok(())
+            .map_err(|e| crate::tv_swipe::swipe_failure(e, from, to))
     }
 
     /// `POST /pinch-at-norm-coord` passthru — two fingers in one gesture.

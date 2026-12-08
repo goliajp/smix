@@ -1609,6 +1609,10 @@ takes a selector and keeps going until that element is **wholly** on
 screen and has stopped moving — the same rule and the same loop
 `scrollUntilVisible` runs, with its defaults (100% visible, 20 s). An
 `ocrText:` selector works: every look reads the tree first, then OCR.
+On an Apple TV `smix swipe` is refused by name — a television has no touch
+screen — and the refusal names the `smix press-key` to run instead, such as
+`smix press-key arrowDown` for `smix swipe --direction up`.
+
 `smix swipe` does a single swipe and returns. The two read a direction
 differently. For `scroll` it is which way to look: `down` brings what is
 below into view, and the finger moves the other way. For `swipe` it is

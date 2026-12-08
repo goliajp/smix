@@ -96,4 +96,22 @@ final class SwipeAtCoordRouteTests: XCTestCase {
     let body = try await String(decoding: resp.bodyData, as: UTF8.self)
     XCTAssertEqual(body, #"{"ok":false,"error":"bad_request","reason":"bad json"}"#)
   }
+
+  // -- a device with no touch screen --
+
+  // these tests run on the Mac; the tvOS branch of `noTouchScreen` is read
+  // only by a runner built for tvOS
+  func test_noTouchScreen_isNilWhereAFingerCanTravel() {
+    XCTAssertNil(SwipeAtCoordRoute.noTouchScreen)
+  }
+
+  func test_unsupported_namesTheRefusalAndKeepsTheSentence() async throws {
+    let resp = SwipeAtCoordRoute.unsupported(saw: "an Apple TV has no \"touch\" screen")
+    XCTAssertEqual(resp.statusCode, .ok)
+    let data = try await resp.bodyData
+    let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    XCTAssertEqual(json["ok"] as? Bool, false)
+    XCTAssertEqual(json["error"] as? String, "unsupported_on_platform")
+    XCTAssertEqual(json["saw"] as? String, "an Apple TV has no \"touch\" screen")
+  }
 }

@@ -36,6 +36,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
   directional swipe is now the same coordinate swipe on iOS and Android; on
   iOS it used to be XCUITest's own swipe.
 
+- **On an Apple TV a `swipe` is refused by name.** A television has no touch
+  screen. In 26 `smix swipe`, `smix_swipe` and the SDKs' directional swipes
+  on tvOS pressed one of the remote's arrows under the swipe's name, and a
+  flow's `swipe` and bare `scroll` sent a touch nobody had verified. Now
+  every swipe there — a flow's `swipe` in each form, a bare `scroll`,
+  `smix swipe`, `smix_swipe`, the SDKs' swipes — fails without sending
+  anything, and the failure names the key press to write instead, in the
+  caller's spelling:
+  `- pressKey: arrowDown`, `smix press-key arrowDown`, `smix_press_key`
+  with `"key": "arrowDown"`. The arrow goes where the swipe would have
+  looked: for a swipe up, which brings what is below into view, it is
+  `arrowDown`. `scrollUntilVisible` on tvOS still presses arrows.
+
 - **Every key of a flow file is read or refused.** A header key other than
   `appId` / `app` / `steps`, a key a verb does not read, another verb's
   option on a selector, a value on a verb that takes none (`stopApp`,

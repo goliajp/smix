@@ -74,6 +74,7 @@ extension SmixRunnerServer {
     // `{"fromNx","fromNy","toNx","toNy"}` ∈ [0,1]. Normalized-coordinate
     // escape-hatch companion to /tap-at-norm-coord.
     if let swipeAtCoordHandler {
+      // An Apple TV refuses by name before anything is dispatched.
       // OK MEANS: injected — the swipe was dispatched between those two points.
       // LONGEST WAIT /swipe-at-norm-coord: 0 ms
       await server.appendRoute("POST /swipe-at-norm-coord") { request in
@@ -90,6 +91,9 @@ extension SmixRunnerServer {
           return SwipeAtCoordRoute.badRequest(reason: "\(e)")
         } catch {
           return SwipeAtCoordRoute.badRequest(reason: "\(error)")
+        }
+        if let saw = SwipeAtCoordRoute.noTouchScreen {
+          return SwipeAtCoordRoute.unsupported(saw: saw)
         }
         return await Self.contextGuardedResponse(request: request,
           fallback: SwipeAtCoordRoute.success(ok: false)

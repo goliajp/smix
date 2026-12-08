@@ -12,6 +12,8 @@
 use std::sync::Arc;
 
 use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
+use smix_driver::tv_swipe::swipe_refusal_for;
+use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
 
@@ -251,7 +253,12 @@ impl SmixSession {
                 detail: e.to_string(),
             })?;
         let (from, to) = direction.finger_path();
-        until_cancelled(cancel, self.session.driver().swipe_at_norm_coord(from, to)).await
+        let sent = self.session.driver().swipe_at_norm_coord(from, to);
+        until_cancelled(cancel, async {
+            sent.await
+                .map_err(|e| swipe_refusal_for(e, SwipeEntry::Binding, from, to))
+        })
+        .await
     }
 
     /// System alerts and permission dialogs currently on screen, as JSON.
