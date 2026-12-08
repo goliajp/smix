@@ -230,7 +230,7 @@ pub fn parse_direction(s: &str) -> Option<SwipeDirection> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 mod point_selector_tests {

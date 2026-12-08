@@ -362,6 +362,9 @@ mod tests {
     #[test]
     fn the_device_a_command_names_is_the_one_the_scope_check_sees() {
         use clap::CommandFactory;
+        let _env = crate::act::tests::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut leaves = Vec::new();
         leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
         let mut unseen = Vec::new();

@@ -216,6 +216,39 @@ fn every_runner_port_reads_the_same_variable() {
     );
 }
 
+/// Port 0 names no runner. Typed or exported, it is refused before the
+/// command starts, in the same words.
+#[test]
+fn a_runner_port_of_zero_is_refused_typed_or_exported() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let cases: [(&[&str], Option<&str>); 2] = [
+        (&["find", "id:x", "--runner-port", "0"], None),
+        (&["find", "id:x"], Some("0")),
+    ];
+    for (args, exported) in cases {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_smix"));
+        cmd.args(args)
+            .current_dir(home.path())
+            .env("SMIX_MACHINE_DIR", home.path())
+            .env("HOME", home.path())
+            .env_remove("SMIX_RUNNER_PORT");
+        if let Some(port) = exported {
+            cmd.env("SMIX_RUNNER_PORT", port);
+        }
+        let out = cmd.output().expect("run smix");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?} SMIX_RUNNER_PORT={exported:?}\n{err}"
+        );
+        assert!(
+            err.contains("0 is not a runner port: give one from 1 to 65535"),
+            "{args:?} SMIX_RUNNER_PORT={exported:?}\n{err}"
+        );
+    }
+}
+
 #[test]
 fn the_renamed_and_the_new_flags_are_there() {
     let leaves = leaves();

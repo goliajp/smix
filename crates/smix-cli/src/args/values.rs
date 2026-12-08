@@ -51,6 +51,113 @@ mod tests {
         }
     }
 
+    fn refusal(line: &[&str]) -> String {
+        use clap::CommandFactory;
+        let _env = crate::act::tests::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::Cli::command()
+            .try_get_matches_from(std::iter::once("smix").chain(line.iter().copied()))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "accepted".to_string())
+    }
+
+    fn commands_with<'a>(
+        cmd: &'a clap::Command,
+        long: &str,
+        path: &[&'a str],
+        out: &mut Vec<Vec<&'a str>>,
+    ) {
+        if cmd.get_arguments().any(|a| a.get_long() == Some(long)) {
+            out.push(path.to_vec());
+        }
+        for sub in cmd.get_subcommands() {
+            let mut next = path.to_vec();
+            next.push(sub.get_name());
+            commands_with(sub, long, &next, out);
+        }
+    }
+
+    /// Port 0 is "pick one for me" to a socket and names no runner. The
+    /// variable goes through the flag's own parser, so one refusal covers
+    /// a port typed and a port exported.
+    #[test]
+    fn every_runner_port_refuses_zero_in_the_same_words() {
+        use clap::CommandFactory;
+        let cmd = crate::Cli::command();
+        let mut paths = Vec::new();
+        commands_with(&cmd, "runner-port", &[], &mut paths);
+        let mut wrong = Vec::new();
+        for path in &paths {
+            let mut line = path.clone();
+            line.extend(["--runner-port", "0"]);
+            let said = refusal(&line);
+            if !said.contains(
+                "'--runner-port <RUNNER_PORT>': 0 is not a runner port: give one from 1 to 65535",
+            ) {
+                let first = said.lines().next().unwrap_or_default();
+                wrong.push(format!("smix {}: {first}", path.join(" ")));
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "of {} commands with --runner-port, these do not refuse 0 by name:\n{}",
+            paths.len(),
+            wrong.join("\n")
+        );
+        assert_eq!(paths.len(), 38, "commands with --runner-port");
+    }
+
+    /// `true`, `yes` and `1` were accepted by some switches in 26. Each is
+    /// refused now, by a sentence that names the flag and both states.
+    #[test]
+    fn a_switch_given_an_old_value_is_refused_naming_the_flag_and_both_states() {
+        use clap::CommandFactory;
+        let cmd = crate::Cli::command();
+        let accessibility = cmd
+            .find_subcommand("sim")
+            .and_then(|sim| sim.find_subcommand("accessibility"))
+            .expect("smix sim accessibility");
+        let switches: Vec<String> = accessibility
+            .get_arguments()
+            .filter(|a| !["device", "text_size", "json"].contains(&a.get_id().as_str()))
+            .filter_map(|a| a.get_long())
+            .map(|long| format!("--{long}"))
+            .collect();
+        assert_eq!(switches.len(), 6, "{switches:?}");
+        let mut lines: Vec<(Vec<&str>, &str)> = switches
+            .iter()
+            .map(|s| {
+                (
+                    vec!["sim", "accessibility", "--device", "d", s.as_str()],
+                    s.as_str(),
+                )
+            })
+            .collect();
+        lines.push((
+            vec!["sim", "keyboard", "--device", "d", "--full-access"],
+            "--full-access",
+        ));
+        lines.push((vec!["sim", "stay-awake", "--device", "d"], "<STATE>"));
+        let mut checked = 0usize;
+        for (line, flag) in &lines {
+            for old in ["true", "yes", "1"] {
+                let mut line = line.clone();
+                line.push(old);
+                let said = refusal(&line);
+                assert!(
+                    said.contains(flag) && said.contains("`on`") && said.contains("`off`"),
+                    "smix {}: {said}",
+                    line.join(" ")
+                );
+                assert!(said.contains(&format!("got `{old}`")), "{said}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 24);
+    }
+
     #[test]
     fn a_bare_key_takes_the_value_from_the_environment() {
         // PATH is set in every process that runs these tests

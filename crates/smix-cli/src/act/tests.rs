@@ -134,7 +134,9 @@ use std::sync::Mutex;
 /// Serialize env-touching tests. SMIX_RUNNER_PORT is a
 /// process-global, so the three `runner_port_from_env_*` tests must
 /// not race when cargo runs the test binary multi-threaded (default).
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+/// A test that parses a whole command line holds it too: clap reads the
+/// variable for every `--runner-port`.
+pub(crate) static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn parse_selector_id() {
