@@ -11,11 +11,13 @@
 use serde::{Deserialize, Serialize};
 
 mod combo;
+mod direction;
 mod drag;
 mod mouse;
 mod pinch;
 mod window;
 pub use combo::{ComboKey, KeyCombo};
+pub use direction::SwipeDirection;
 pub use drag::{
     DEFAULT_DURATION_MS as DRAG_DEFAULT_DURATION_MS, DEFAULT_HOLD_MS as DRAG_DEFAULT_HOLD_MS,
     DEFAULT_RELEASE_MS as DRAG_DEFAULT_RELEASE_MS, Drag,
@@ -27,64 +29,6 @@ pub use pinch::{
     SCALE_SPAN as PINCH_SCALE_SPAN,
 };
 pub use window::{PRESETS as WINDOW_PRESETS, WindowBounds, WindowSize};
-
-/// Maestro yaml `direction:` semantic: the direction names what
-/// content the caller wants to **see** (navigation through content),
-/// NOT the finger gesture direction. `Down` = "navigate down through
-/// content" = reveal what's BELOW the current viewport (visually content
-/// moves up, finger gestures up). Mirrors maestro CLI `direction: DOWN`
-/// semantics.
-///
-/// The name "SwipeDirection" predates this convention and now
-/// reads as a slight misnomer (the value is the *navigation* direction,
-/// not the *swipe gesture* direction). Renaming the enum would ripple
-/// across every adapter/driver/runner crate without semantic gain;
-/// instead the docstring carries the contract. Both runners (swift
-/// XCUITest + Kotlin UiAutomator) map this enum's wire string to the
-/// inverse finger gesture (e.g. `Down` → finger up via swipeUp / coord
-/// y 70→30) so the same yaml flow yields the same visual behavior on
-/// both platforms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum SwipeDirection {
-    /// Navigate up = see what's above (content moves down; finger gestures down).
-    Up,
-    /// Navigate down = see what's below (content moves up; finger gestures up).
-    Down,
-    /// Navigate left = see what's to the left (content moves right; finger gestures right).
-    Left,
-    /// Navigate right = see what's to the right (content moves left; finger gestures left).
-    Right,
-}
-
-impl SwipeDirection {
-    /// camelCase wire string (mirrors `roleSchema` style).
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            SwipeDirection::Up => "up",
-            SwipeDirection::Down => "down",
-            SwipeDirection::Left => "left",
-            SwipeDirection::Right => "right",
-        }
-    }
-}
-
-impl std::str::FromStr for SwipeDirection {
-    type Err = serde::de::value::Error;
-
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        let wire = serde::de::value::StrDeserializer::<Self::Err>::new(name);
-        Self::deserialize(wire)
-            .map_err(|_| serde::de::Error::custom(format_args!("unknown direction: {name:?}")))
-    }
-}
-
-impl std::fmt::Display for SwipeDirection {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
 
 /// Keyboard key name for `press_key` / `record` (camelCase on the wire).
 ///
