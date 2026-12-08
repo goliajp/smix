@@ -1766,7 +1766,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_renew_activation() != 14563) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 42648) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 30740) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_system_popups() != 28542) {

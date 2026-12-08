@@ -970,7 +970,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 14563) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 42648) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 30740) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 28542) {
