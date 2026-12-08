@@ -532,7 +532,9 @@ server answers a path, or a method on a path, that it does not serve in
 its own way: the Apple runner with a 404 and an empty body, the Android
 runner with a 501 `not_implemented`. Neither answer says why. So the
 driver reads the runner's `/health` once and the hint goes on with what
-that read found. Nothing was done on the device.
+that read found. Nothing was done on the device, and the route is not
+asked again: a wait or a tap that meets this answer fails at once, not
+at its timeout.
 
 - ``Its `/health` says it is runner X; this smix is Y`` — the runner was
   brought up by another smix. A flow's bare `scroll` meets this first:
@@ -546,9 +548,11 @@ that read found. Nothing was done on the device.
   ```
 
 - ``Its `/health` says it is the Android runner (`smix-android-runner`),
-  and this command is driving it as an iOS device`` — the port given with
-  `--runner-port` or `SMIX_RUNNER_PORT` is an Android runner's and no
-  device was named, so the command took the device for an iOS one.
+  and this command is driving it as an Apple device`` — the port is an
+  Android runner's and the command drove it with the driver for iOS,
+  tvOS and watchOS devices. For instance, a port given with
+  `--runner-port` or `SMIX_RUNNER_PORT` with no device named is taken for
+  an iOS device's.
   **Fix**: name the device with `--device <serial>`, or pass `--platform
   android`.
 

@@ -71,15 +71,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   differ (``Its `/health` says it is runner 26.16.0; this smix is
   27.0.0``, and `smix runner down --device <device>`, then
   `smix runner up --device <device>` brings up the one this smix ships); that it is the
-  Android runner being driven as an iOS device, with `--device <serial>`
-  or `--platform android` to say so; that the versions are the same and
-  this runner build does not serve the route; or, when `/health` could
-  not be read or gives no version, the causes it may be, each with what to
-  check. Every route of both the iOS and the Android driver reports a
-  runner without it this way; an Android failure keeps its
-  `AndroidDriver::<method>:` message and its `DRIVER_ERROR` code. Rust: `Driver` gains the required method `scroll_screen`,
-  `smix_input` gains `ScreenScroll` and `SwipeDirection::screen_scroll`,
-  and `HttpRunnerClient` gains `scroll_screen`.
+  Android runner being driven as an Apple device, with `--device <serial>`
+  or `--platform android` to say so; that its `/health` does not name it
+  the Android runner while it is being driven as an Android device, with
+  `--device <udid>` or `--platform ios` if the port is an iOS runner's;
+  that the versions are the same and this runner build does not serve the
+  route; or, when `/health` could not be read or gives no version, the
+  causes it may be, each with what to check. Every route of both the iOS
+  and the Android driver reports a runner without it this way; an Android
+  failure keeps its `AndroidDriver::<method>:` message and its
+  `DRIVER_ERROR` code. Such an answer is not asked for again: a wait, a
+  read of the tree and a tap by selector that meet it fail at once, where
+  they went on asking until their timeout. Rust: `Driver` gains the
+  required method `scroll_screen`, `smix_input` gains `ScreenScroll` and
+  `SwipeDirection::screen_scroll`, `HttpRunnerClient` gains
+  `scroll_screen` and `identity`, and `smix_runner_client` gains the
+  module `identity` with `RunnerIdentity` and `ANDROID_RUNNER_NAME`.
 
 - **The Swift, Kotlin and TypeScript SDKs' `KeyName` has every key the Rust
   one has.** It gains the four arrows, `home`, `lock`, `volumeUp`,
