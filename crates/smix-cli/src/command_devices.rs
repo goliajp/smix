@@ -268,6 +268,129 @@ mod tests {
         touches(&["sim", "list"], &Touches::Nothing);
     }
 
+    const NAMED: &str = "dev-a-walk-made-up";
+
+    /// Values to offer an argument until its own parser takes one.
+    const SAMPLES: &[&str] = &["1", "id:x", "on", "K=V"];
+
+    /// One leaf command that takes a device: its path and the arguments a
+    /// command line has to give (`device` and every required one).
+    struct Leaf {
+        path: Vec<String>,
+        args: Vec<clap::Arg>,
+    }
+
+    fn leaves_taking_a_device(cmd: &clap::Command, path: &[String], out: &mut Vec<Leaf>) {
+        for sub in cmd.get_subcommands() {
+            let mut next = path.to_vec();
+            next.push(sub.get_name().to_string());
+            leaves_taking_a_device(sub, &next, out);
+        }
+        if cmd.has_subcommands() || !cmd.get_arguments().any(|a| a.get_id() == "device") {
+            return;
+        }
+        out.push(Leaf {
+            path: path.to_vec(),
+            args: cmd
+                .get_arguments()
+                .filter(|a| a.get_id() == "device" || a.is_required_set())
+                .cloned()
+                .collect(),
+        });
+    }
+
+    fn shown(arg: &clap::Arg) -> String {
+        match arg.get_long() {
+            Some(long) => format!("--{long}"),
+            None => format!("<{}>", arg.get_id().as_str().to_uppercase()),
+        }
+    }
+
+    /// Parse the leaf with [`NAMED`] as its device, moving an argument to
+    /// its next sample each time clap refuses the value it was given.
+    fn parse_naming_a_device(leaf: &Leaf) -> crate::Cli {
+        let mut pick = vec![0usize; leaf.args.len()];
+        loop {
+            let mut line: Vec<String> = std::iter::once("smix".to_string())
+                .chain(leaf.path.iter().cloned())
+                .collect();
+            for (arg, i) in leaf.args.iter().zip(&pick) {
+                if let Some(long) = arg.get_long() {
+                    line.push(format!("--{long}"));
+                }
+                line.push(if arg.get_id() == "device" {
+                    NAMED.to_string()
+                } else if let Some(v) = arg.get_possible_values().first() {
+                    v.get_name().to_string()
+                } else {
+                    SAMPLES[*i].to_string()
+                });
+            }
+            let said = match crate::Cli::try_parse_from(&line) {
+                Ok(cli) => return cli,
+                Err(e) => e.to_string(),
+            };
+            let at = leaf
+                .args
+                .iter()
+                .position(|a| {
+                    a.get_id() != "device"
+                        && said.contains("invalid value")
+                        && said.contains(&shown(a))
+                })
+                .unwrap_or_else(|| panic!("{line:?}: {said}"));
+            pick[at] += 1;
+            assert!(pick[at] < SAMPLES.len(), "{line:?}: {said}");
+        }
+    }
+
+    /// Commands that name a device and drive nothing on it: they read or
+    /// write this machine's records about it.
+    const RECORDS_ONLY: &[&str] = &[
+        "sim resolve",
+        "lease status",
+        "lease reconcile",
+        "lease claim",
+        "lease release",
+        "lease owner",
+        "lease prune",
+    ];
+
+    /// The scope check reads the device from here. A command whose
+    /// `--device` is dropped on the way is checked against whichever
+    /// device answers on the default port instead of the one it acts on.
+    #[test]
+    fn the_device_a_command_names_is_the_one_the_scope_check_sees() {
+        use clap::CommandFactory;
+        let mut leaves = Vec::new();
+        leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
+        let mut unseen = Vec::new();
+        let mut records_only = 0usize;
+        for leaf in &leaves {
+            let cli = parse_naming_a_device(leaf);
+            let path = leaf.path.join(" ");
+            let seen = devices(&cli.cmd);
+            if RECORDS_ONLY.contains(&path.as_str()) {
+                assert_eq!(seen, Ok(vec![]), "smix {path} drives nothing");
+                records_only += 1;
+            } else if seen != Ok(vec![NAMED.to_string()]) {
+                unseen.push(format!("smix {path}: {seen:?}"));
+            }
+        }
+        assert!(
+            unseen.is_empty(),
+            "of {} commands that take a device, the scope check does not see it on:\n{}",
+            leaves.len(),
+            unseen.join("\n")
+        );
+        assert_eq!(
+            records_only,
+            RECORDS_ONLY.len(),
+            "commands that only read records"
+        );
+        assert_eq!(leaves.len(), 0, "leaf commands that take a device");
+    }
+
     #[test]
     fn a_port_names_the_device_whose_live_runner_answers_on_it() {
         let t = tempfile::tempdir().expect("tempdir");
