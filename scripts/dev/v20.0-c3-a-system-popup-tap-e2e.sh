@@ -42,29 +42,29 @@ cleanup() {
       printf '[v20.0-c3] warning: the iOS runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
-UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
 [ -d "$FIXTURE" ] || fail "no iOS fixture at $FIXTURE (bash scripts/dev/build-fixture-app.sh)"
 
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 
 # A reinstall is what forgets the app's notification answer: simctl cannot
 # reset it (that refusal is check 4).
 fresh() {
-  "$SMIX" sim uninstall "$UDID" "$APPID" >/dev/null 2>&1 || true
-  "$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+  "$SMIX" sim uninstall --device "$UDID" --app "$APPID" >/dev/null 2>&1 || true
+  "$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 }
 fresh
-SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$UDID" --bundle "$APPID" --runner-port "$IOS_PORT" \
+SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$UDID" --app "$APPID" --runner-port "$IOS_PORT" \
   --runner-project "$PROJECT" >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 WE_UPPED=1
 

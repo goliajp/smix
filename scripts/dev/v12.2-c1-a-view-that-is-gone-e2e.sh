@@ -43,7 +43,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null 2>&1 || printf '[v12.2-c1] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -53,12 +53,12 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -74,7 +74,7 @@ done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -84,7 +84,7 @@ start_screen() {
   adb -s "$SERIAL" shell am start -W -S -n "$APPID/.HiddenActivity" >/dev/null 2>&1 \
     || fail "could not start the hidden screen"
 }
-tree_of() { "$SMIX" tree --device "$SERIAL" --port "$PORT" --json --reader "$1" 2>/dev/null; }
+tree_of() { "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --json --reader "$1" 2>/dev/null; }
 # Exit 0 when the `smix tree --json` document on stdin has a node whose identifier or text
 # is $1 — the same two fields the selectors below match.
 has_node() {

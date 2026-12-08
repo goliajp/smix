@@ -35,7 +35,7 @@ APP="jp.golia.smix.fixture"
 fail() { echo "a-tap-that-cannot-land-says-so: FAIL"; echo "  - $*"; exit 1; }
 
 result() {
-  "$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null \
+  "$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null \
     | python3 -c '
 import sys, json
 d = json.load(sys.stdin); root = d.get("root", d)
@@ -50,16 +50,16 @@ w(root)'
 # it, and this used to read as "the runner would not come up" — on a
 # simulator that had just been erased.
 xcrun simctl get_app_container "$UDID" "$APP" >/dev/null 2>&1 \
-  || fail "$APP is not installed on $UDID, so there is nothing to tap — install it: smix sim install $UDID test-fixtures/demo-app/build/SmixFixture.app"
-"$SMIX" sim terminate "$UDID" "$APP" >/dev/null 2>&1
+  || fail "$APP is not installed on $UDID, so there is nothing to tap — install it: smix sim install --device $UDID test-fixtures/demo-app/build/SmixFixture.app"
+"$SMIX" sim terminate --device "$UDID" --app "$APP" >/dev/null 2>&1
 # One retry, because back-to-back runs of this gate stop and start the same
 # simulator faster than XCUITest reattaches, and the first `runner up` then
 # refuses. Retrying a startup is not the same as retrying a verdict: what is
 # being waited for here is the harness, and every assertion below still has
 # to hold on the first attempt.
-if ! "$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$APP" --force >/dev/null 2>&1; then
+if ! "$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$APP" --force >/dev/null 2>&1; then
   sleep 5
-  "$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$APP" --force >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$APP" --force >/dev/null 2>&1 \
     || fail "the runner would not come up on $UDID:$PORT, twice"
 fi
 
@@ -99,10 +99,10 @@ trap teardown EXIT
 # was reading the first as if it were the second, failing one run in three
 # on "the subject is not on screen" when the subject was simply not
 # reachable yet.
-"$SMIX" sim launch "$UDID" "$APP" >/dev/null 2>&1
+"$SMIX" sim launch --device "$UDID" --app "$APP" >/dev/null 2>&1
 READY=0
 for _ in $(seq 1 30); do
-  if "$SMIX" find 'id:fixture-input' --device "$UDID" --port "$PORT" 2>/dev/null \
+  if "$SMIX" find 'id:fixture-input' --device "$UDID" --runner-port "$PORT" 2>/dev/null \
  | grep -q 'exists=true'; then
     READY=1
     break
@@ -113,7 +113,7 @@ done
   || fail "$APP never became drivable on $PORT — the runner answered but its session did not"
 
 MARK="gate-$$"
-"$SMIX" fill 'id:fixture-input' --text "$MARK" --device "$UDID" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" fill 'id:fixture-input' --text "$MARK" --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not type into fixture-input — the subject is not on screen"
 
 # The stimulus, proved before either verdict is read. Without a filled
@@ -122,7 +122,7 @@ MARK="gate-$$"
 BEFORE="$(result)"
 [ "$BEFORE" = "$MARK" ] && fail "the result already reads the marker before anything was submitted"
 
-"$SMIX" tap 'id:fixture-open-alert' --device "$UDID" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap 'id:fixture-open-alert' --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not open the alert"
 sleep 2
 
@@ -132,7 +132,7 @@ sleep 2
 # words once found them in that replay line instead. smix now opens the
 # store quietly (smix-store `kevy_config`), so the output here is smix's
 # alone and nothing needs filtering out of it.
-OUT="$("$SMIX" tap 'id:fixture-submit' --device "$UDID" --port "$PORT" 2>&1)"
+OUT="$("$SMIX" tap 'id:fixture-submit' --device "$UDID" --runner-port "$PORT" 2>&1)"
 RC=$?
 [ "$RC" -eq 0 ] && fail "the tap behind the alert exited 0 — this is the defect, unfixed"
 grep -qi 'cannot be touched' <<<"$OUT" \
@@ -144,23 +144,23 @@ MID="$(result)"
 
 # `find` keeps saying it exists — it does — and adds the second fact, so a
 # reader learns it there rather than from a tap refused a moment later.
-FOUND="$("$SMIX" find 'id:fixture-submit' --device "$UDID" --port "$PORT" 2>&1)"
+FOUND="$("$SMIX" find 'id:fixture-submit' --device "$UDID" --runner-port "$PORT" 2>&1)"
 grep -q 'exists=true' <<<"$FOUND" \
   || fail "find stopped reporting the element as existing — it is there, and \
 saying otherwise is a different lie: $FOUND"
 grep -q 'reachable=false' <<<"$FOUND" \
   || fail "find did not mention that it cannot be reached: $FOUND"
 # And the modal's own control must NOT carry that line, or it means nothing.
-INSIDE="$("$SMIX" find 'id:fixture-alert-confirm' --device "$UDID" --port "$PORT" 2>&1)"
+INSIDE="$("$SMIX" find 'id:fixture-alert-confirm' --device "$UDID" --runner-port "$PORT" 2>&1)"
 grep -q 'reachable=false' <<<"$INSIDE" \
   && fail "the alert's own button was reported unreachable: $INSIDE"
 
 # Half two: with the modal gone the same tap must actually work. A rule
 # that refused everything would satisfy half one on its own.
-"$SMIX" tap 'id:fixture-alert-confirm' --device "$UDID" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap 'id:fixture-alert-confirm' --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not dismiss the alert — its own button must stay tappable"
 sleep 2
-"$SMIX" tap 'id:fixture-submit' --device "$UDID" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap 'id:fixture-submit' --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "the same tap was refused with nothing covering it"
 # Wait for the result to change rather than for a second to pass. A fixed
 # sleep here read the label before SwiftUI had re-rendered it and reported

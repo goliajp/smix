@@ -40,11 +40,11 @@ cannot_judge() { printf '[v20.0-pb] cannot judge: %s\n' "$*" >&2; exit 2; }
 UDID="" WE_BOOTED=0
 cleanup() {
   if [ "$WE_BOOTED" = 1 ]; then
-    "$SMIX" sim shutdown "$UDID" >"$WORK/shutdown.log" 2>&1 \
+    "$SMIX" sim shutdown --device "$UDID" >"$WORK/shutdown.log" 2>&1 \
       || { log "$UDID was not shut down:"; tail -3 "$WORK/shutdown.log" >&2; }
   fi
   if [ -n "$UDID" ]; then
-    "$SMIX" sim delete "$UDID" >"$WORK/delete.log" 2>&1 \
+    "$SMIX" sim delete --device "$UDID" >"$WORK/delete.log" 2>&1 \
       || { log "$UDID was not deleted:"; tail -3 "$WORK/delete.log" >&2; }
   fi
   rm -rf "${WORK:?}" "${SMIX_MACHINE_DIR:?}"
@@ -53,7 +53,7 @@ trap cleanup EXIT
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
 [ -d "$FIXTURE" ] || fail "no fixture at $FIXTURE"
-"$SMIX" sim create --ios --device "iPhone 16" --name "smix-e2e-pb-$$" \
+"$SMIX" sim create --ios --profile "iPhone 16" --name "smix-e2e-pb-$$" \
   >"$WORK/create.log" 2>"$WORK/create.err" \
   || fail "could not make a simulator to run on: $(tail -3 "$WORK/create.err")"
 UDID="$(tail -1 "$WORK/create.log")"
@@ -98,7 +98,7 @@ log "  $broken of $planted configurations have no descriptor identifier"
 WE_BOOTED=1
 log "2. smix sim boot"
 since="$(date '+%Y-%m-%d-%H%M%S')"
-"$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+"$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 grep -q "could not load its store" "$WORK/boot.log" \
   || fail "the boot did not say it rebuilt the store: $(cat "$WORK/boot.log")"
 deadline=$((SECONDS + QUIET_FOR))
@@ -112,7 +112,7 @@ done
 log "  rebuilt; no PosterBoard crash in ${QUIET_FOR}s; $(count_configs) configurations, all whole"
 
 log "3. smix sim repair on the running simulator"
-"$SMIX" sim repair "$UDID" >"$WORK/repair.log" 2>&1 || fail "repair: $(tail -3 "$WORK/repair.log")"
+"$SMIX" sim repair --device "$UDID" >"$WORK/repair.log" 2>&1 || fail "repair: $(tail -3 "$WORK/repair.log")"
 grep -q "nothing to do" "$WORK/repair.log" || fail "repair on a whole store: $(cat "$WORK/repair.log")"
 
 log "V20.0-POSTERBOARD-STORE-REPAIR-PASS"

@@ -70,8 +70,8 @@ if ! adb devices 2>/dev/null | awk -F'\t' -v s="$SERIAL" '$1==s && $2=="device" 
   cannot_judge "no ready adb device \"$SERIAL\" — start one (emulator -avd sim-smix-android-01) or pass a running serial"
 fi
 
-log "runner up $SERIAL (Android takes its target per-request, no --bundle)"
-"$SMIX" runner up "$SERIAL" --platform android >"$WORK/up.log" 2>&1 &
+log "runner up --device $SERIAL (Android takes its target per-request, no --app)"
+"$SMIX" runner up --device "$SERIAL" --platform android >"$WORK/up.log" 2>&1 &
 for i in $(seq 1 90); do sleep 2; curl -sf --max-time 2 "$R/health" >/dev/null 2>&1 && break; [ "$i" = 90 ] && { cat "$WORK/up.log"; fail "runner never healthy"; }; done
 
 log "launch Settings to record against"

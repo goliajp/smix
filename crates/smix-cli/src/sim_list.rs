@@ -168,7 +168,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
         return Ok(());
     }
     if view.registry.sims().is_empty() {
-        println!("no devices recorded — `smix sim register <alias> --udid <udid>`");
+        println!("no devices recorded — `smix sim register <alias> --device <udid>`");
         return Ok(());
     }
     println!("{:<20} {:<40} {:<10} SCOPE", "ALIAS", "UDID", "KIND");
@@ -188,7 +188,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
         println!();
         println!(
             "{} record(s) live in a checkout and are invisible from anywhere \
-             else — `smix sim migrate` folds them in",
+             else — `smix lease migrate` folds them in",
             view.unmigrated.len()
         );
     }

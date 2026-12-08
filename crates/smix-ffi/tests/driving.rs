@@ -14,6 +14,30 @@ use smix_ffi::driving::{DriveError, SmixDriver};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+#[path = "../../smix-driver/tests/it/plain_runner.rs"]
+mod plain_runner;
+use plain_runner::{Answer, Asked};
+
+/// A runner on a plain listener that opens a session, gives each listed
+/// path its answer and any other path `otherwise`; a session on it, and
+/// what the runner was asked.
+async fn session_on(
+    paths: &[(&str, Answer)],
+    otherwise: Answer,
+) -> (Arc<smix_ffi::driving::SmixSession>, Asked) {
+    let mut all = vec![(
+        "/session/open",
+        Answer::new("200 OK", r#"{"sessionId":"s-1","ok":true}"#),
+    )];
+    all.extend(paths.iter().cloned());
+    let (port, asked) = plain_runner::runner(&all, otherwise);
+    let session = SmixDriver::new(port)
+        .open_session("com.example.app".to_string(), None)
+        .await
+        .expect("session opens");
+    (session, asked)
+}
+
 fn port_of(server: &MockServer) -> u16 {
     server.address().port()
 }
@@ -152,7 +176,7 @@ async fn tap_by_id_hits_the_runner() {
 #[tokio::test]
 async fn the_acting_methods_reach_their_routes() {
     let server = MockServer::start().await;
-    for route in ["/input-text", "/press-key", "/swipe-once"] {
+    for route in ["/input-text", "/press-key"] {
         Mock::given(method("POST"))
             .and(path(route))
             .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
@@ -169,6 +193,17 @@ async fn the_acting_methods_reach_their_routes() {
         .press_key("return".to_string(), None)
         .await
         .expect("press-key");
+}
+
+/// A swipe's direction is the way the finger travels: each word goes out as
+/// one coordinate swipe along the path the core function gives, never on
+/// the route scrolling uses, where the same word means the opposite.
+#[tokio::test]
+async fn a_swipe_direction_is_sent_as_the_fingers_path() {
+    // every route answers, so a swipe sent to the wrong one is read below
+    // and not lost to a 404
+    let (session, asked) = session_on(&[], Answer::new("200 OK", r#"{"ok":true}"#)).await;
+
     let invalid = session
         .swipe_once("UP".to_string(), None)
         .await
@@ -176,10 +211,36 @@ async fn the_acting_methods_reach_their_routes() {
     assert!(
         matches!(invalid, DriveError::Transport { detail } if detail == r#"unknown direction: "UP""#)
     );
-    session
-        .swipe_once("up".to_string(), None)
-        .await
-        .expect("swipe-once");
+
+    for direction in smix_input::SwipeDirection::ALL {
+        session
+            .swipe_once(direction.as_str().to_string(), None)
+            .await
+            .unwrap_or_else(|e| panic!("swipe {direction}: {e:?}"));
+    }
+    let sent: Vec<(String, serde_json::Value)> = asked
+        .lock()
+        .expect("log")
+        .iter()
+        .filter(|(route, _)| matches!(route.as_str(), "/swipe-once" | "/swipe-at-norm-coord"))
+        .cloned()
+        .collect();
+    let expected: Vec<(String, serde_json::Value)> = smix_input::SwipeDirection::ALL
+        .iter()
+        .map(|d| {
+            let (from, to) = d.finger_path();
+            (
+                "/swipe-at-norm-coord".to_string(),
+                serde_json::json!({"fromNx": from.0, "fromNy": from.1, "toNx": to.0, "toNy": to.1}),
+            )
+        })
+        .collect();
+    assert_eq!(expected.len(), 4);
+    assert_eq!(sent, expected);
+    let swipes = asked.methods();
+    let a_swipe = |m: &&String| m.ends_with("/swipe-once") || m.ends_with("/swipe-at-norm-coord");
+    let swipes: Vec<&String> = swipes.iter().filter(a_swipe).collect();
+    assert_eq!(swipes, ["POST /swipe-at-norm-coord"; 4]);
 }
 
 /// A key name the runner does not know is rejected here, before any HTTP —
@@ -225,4 +286,43 @@ async fn open_session(server: &MockServer) -> Arc<smix_ffi::driving::SmixSession
         .open_session("com.example.app".to_string(), None)
         .await
         .expect("session opens")
+}
+
+/// An Apple TV's runner refuses a swipe by name, and the binding's error
+/// names the key press to send through the session instead.
+#[tokio::test]
+async fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
+    use smix_input::tv_swipe::{SwipeEntry, UNSUPPORTED_ON_PLATFORM, remote_key};
+    let refusal = serde_json::json!({
+        "ok": false, "error": UNSUPPORTED_ON_PLATFORM, "saw": "an Apple TV has no touch screen"
+    });
+    let (session, _asked) = session_on(
+        &[(
+            "/swipe-at-norm-coord",
+            Answer::new("200 OK", refusal.to_string()),
+        )],
+        Answer::new("404 Not Found", ""),
+    )
+    .await;
+    let mut checked = 0;
+    for direction in smix_input::SwipeDirection::ALL {
+        let err = session
+            .swipe_once(direction.as_str().to_string(), None)
+            .await
+            .expect_err("a television takes no swipe");
+        let DriveError::Transport { detail } = &err else {
+            panic!("expected Transport, got {err:?}");
+        };
+        assert!(
+            detail.contains("Apple TV") && detail.contains("tvOS"),
+            "{detail}"
+        );
+        assert!(detail.contains(UNSUPPORTED_ON_PLATFORM), "{detail}");
+        assert!(
+            detail.contains(&SwipeEntry::Swift.press_key(remote_key(direction))),
+            "swipe {direction}: {detail}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
 }

@@ -95,7 +95,7 @@ cleanup() {
   if [ -n "$UDID_M" ]; then
     rssh "cd '$REMOTE_REPO' && target/release/smix runner down --device $UDID_M --runner-port $NODE_PORT" || true
     if [ "$WAS_BOOTED_REMOTE" != "yes" ]; then
-      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown $UDID_M" || true
+      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown --device $UDID_M" || true
     fi
   fi
   rssh "cd '$REMOTE_REPO' && rm -rf $ARTIFACT_DIR && rm -f launch-capture.png shot-1.png shot-2.png" || true
@@ -104,7 +104,7 @@ cleanup() {
     # never run it bare here, that would hit the default port's runner.
     ( cd "$ROOT" && SMIX_RUNNER_PORT="$STUDIO_PORT" target/release/smix runner down ) || true
     if [ "$WAS_BOOTED_LOCAL" != "yes" ]; then
-      ( cd "$ROOT" && target/release/smix sim shutdown "$UDID_S" ) || true
+      ( cd "$ROOT" && target/release/smix sim shutdown --device "$UDID_S" ) || true
     fi
   fi
   rm -rf "$ROOT/$ARTIFACT_DIR"
@@ -163,8 +163,8 @@ UDID_S="$(printf '%s\n' "$SIM_LINES_S" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A
 # The device, not the machine (2026-09-26).
 SMIX="$ROOT/target/release/smix" e2e_yield_if_held "$UDID_S"
 log "studio sim boot + runner up ($UDID_S, port $STUDIO_PORT)"
-( cd "$ROOT" && target/release/smix sim boot "$UDID_S" ) || true
-( cd "$ROOT" && target/release/smix runner up "$UDID_S" --bundle com.apple.Preferences --runner-port "$STUDIO_PORT" ) \
+( cd "$ROOT" && target/release/smix sim boot --device "$UDID_S" ) || true
+( cd "$ROOT" && target/release/smix runner up --device "$UDID_S" --app com.apple.Preferences --runner-port "$STUDIO_PORT" ) \
   || fail "runner up did not reach ready on studio port $STUDIO_PORT"
 
 log "resolve $MINI_SIM UDID on $HOST"
@@ -177,8 +177,8 @@ UDID_M="$(printf '%s\n' "$SIM_LINES_M" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A
 [ "$(simulator_state "$UDID_M" rssh)" = Booted ] && WAS_BOOTED_REMOTE=yes
 e2e_yield_if_held "$UDID_M" rssh "cd '$REMOTE_REPO' && target/release/smix"
 log "$HOST sim boot + runner up ($UDID_M, port $NODE_PORT)"
-rssh "cd '$REMOTE_REPO' && target/release/smix sim boot $UDID_M" || true
-rssh "cd '$REMOTE_REPO' && target/release/smix runner up $UDID_M --bundle com.apple.Preferences --runner-port $NODE_PORT" \
+rssh "cd '$REMOTE_REPO' && target/release/smix sim boot --device $UDID_M" || true
+rssh "cd '$REMOTE_REPO' && target/release/smix runner up --device $UDID_M --app com.apple.Preferences --runner-port $NODE_PORT" \
   || fail "runner up did not reach ready on $HOST"
 
 # --- 7. drive the ignored Rust e2e test (the product-side leg) ---

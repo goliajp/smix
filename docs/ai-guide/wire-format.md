@@ -307,6 +307,34 @@ times. The Android runner's `/double-tap-at-norm-coord` and
 Body: `{ direction: SwipeDirection }` — variants: `up`, `down`, `left`, `right`.
 Response: `{ ok: bool }`
 
+The direction is which way to look for content: `down` moves the finger up.
+Scrolling to an element sends this route. A `swipe` with a direction is
+sent as `/swipe-at-norm-coord`, with the finger travelling the way the word
+says, and a flow's bare `scroll` as `/scroll-screen`.
+
+### `POST /scroll-screen`
+
+Body: `{ direction: SwipeDirection, fromNx, fromNy, toNx, toNy }` — the four
+numbers are shares of the screen in `[0, 1]`.
+Response: `{ ok: bool }`
+
+One step of a flow's bare `scroll`. `direction` is which way to look for
+content, and the four numbers are the finger path that brings it into view;
+the host computes them, and for `down` they are `0.5, 0.7` to `0.5, 0.3`.
+The iOS, watchOS and Android runners make that path with the function
+behind `/swipe-at-norm-coord`, so the gesture is the one that route makes
+of the same numbers. The tvOS runner has no finger to move: it presses the
+remote's arrow toward `direction` (`down` is the down arrow) and answers
+`ok`. A `direction` that is none of the four, or a coordinate that is
+missing, is a 400 that says which. No swipe goes out on this route; a swipe
+on tvOS is still refused on `/swipe-at-norm-coord`.
+
+A runner built from a smix before 27 does not serve it. The Apple runner
+answers a path it does not know with a 404 and an empty body, the Android
+runner with a 501 whose body is `{"error":"not_implemented", …}`; the host
+reads either as a runner older than itself and says so (see "this runner
+has no … route" in [07-errors.md](07-errors.md)).
+
 ### `POST /scroll` — retired
 
 Gone as of 10.2. Scrolling to an element is one loop on the host: it

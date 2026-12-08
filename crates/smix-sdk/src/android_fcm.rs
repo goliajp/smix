@@ -195,7 +195,8 @@ pub async fn push(
     let shows = extras.iter().any(|(k, _)| k == "gcm.n.e");
     let mut notes = Vec::new();
     if granted(&dump, POST) == Some(false) {
-        let how = format!("`smix sim permission {serial} {bundle} notifications allow`");
+        let how =
+            format!("`smix sim permission --device {serial} --app {bundle} notifications allow`");
         if shows {
             return Err(PushRefused::NotAllowed(format!(
                 "{bundle} may not show notifications on {serial}; {how} allows it"
@@ -210,7 +211,7 @@ pub async fn push(
         return Err(PushRefused::Device(format!(
             "{bundle} was force-stopped, and Android delivers no push to it until it is opened \
              again — a real one is held back the same way. To test a killed app, end it without \
-             stopping it: send it to the background, then `smix sim terminate {serial} {bundle} --reclaim`"
+             stopping it: send it to the background, then `smix sim terminate --device {serial} --app {bundle} --reclaim`"
         )));
     }
     let hint = format!(

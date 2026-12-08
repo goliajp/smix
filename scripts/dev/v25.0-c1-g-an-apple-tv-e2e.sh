@@ -37,14 +37,14 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 # $1 id → the element's name, empty when absent
 name_of() {
-  "$SMIX" describe --json --device "$UDID" --port "$PORT" 2>/dev/null | python3 -c "
+  "$SMIX" describe --json --device "$UDID" --runner-port "$PORT" 2>/dev/null | python3 -c "
 import json, sys
 for e in json.load(sys.stdin)['elements']:
     if e.get('id') == sys.argv[1]:
@@ -53,7 +53,7 @@ for e in json.load(sys.stdin)['elements']:
 }
 # the id of the element holding the focus, empty when none does
 focused() {
-  "$SMIX" tree --json --device "$UDID" --port "$PORT" 2>/dev/null | python3 -c "
+  "$SMIX" tree --json --device "$UDID" --runner-port "$PORT" 2>/dev/null | python3 -c "
 import json, sys
 t = json.load(sys.stdin); t = t.get('root', t)
 def walk(n):
@@ -74,7 +74,7 @@ wait_name() {
   return 1
 }
 
-UDID="$("$SMIX" sim resolve "$E2E_TV" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_TV" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_TV'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
@@ -88,15 +88,15 @@ bash "$ROOT/scripts/dev/build-device-fixture.sh" tv "$WORK" >"$WORK/build.log" 2
   || fail "the TV fixture did not build: $(tail -3 "$WORK/build.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$WORK/SmixTVFixture.app" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$WORK/SmixTVFixture.app" >"$WORK/install.log" 2>&1 \
   || fail "install: $(tail -3 "$WORK/install.log")"
 xcrun simctl terminate "$UDID" "$APP" >/dev/null 2>&1 || true
-"$SMIX" sim launch "$UDID" "$APP" >/dev/null || fail "could not launch the fixture"
+"$SMIX" sim launch --device "$UDID" --app "$APP" >/dev/null || fail "could not launch the fixture"
 
 log "1. runner up; the screen reads, and a button holds the focus"
-with_deadline 900 "$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" \
+with_deadline 900 "$SMIX" runner up --device "$UDID" --app "$APP" --runner-port "$PORT" \
   --runner-project "$ROOT/swift-bridge/SmixRunner.xcodeproj" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
@@ -105,33 +105,33 @@ start="$(focused)"
 case "$start" in tv-left|tv-middle|tv-right) ;; *) fail "1: the focus is on '$start', not on a button" ;; esac
 
 log "2. the arrows move the focus (from $start)"
-"$SMIX" press-key arrowLeft --device "$UDID" --port "$PORT" >/dev/null 2>&1 || true
-"$SMIX" press-key arrowLeft --device "$UDID" --port "$PORT" >/dev/null 2>&1 || true
+"$SMIX" press-key arrowLeft --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 || true
+"$SMIX" press-key arrowLeft --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 || true
 sleep 0.5
 [ "$(focused)" = tv-left ] || fail "2: after two lefts the focus is on '$(focused)'"
-"$SMIX" press-key arrowRight --device "$UDID" --port "$PORT" >"$WORK/right.log" 2>&1 \
+"$SMIX" press-key arrowRight --device "$UDID" --runner-port "$PORT" >"$WORK/right.log" 2>&1 \
   || fail "2: $(tail -2 "$WORK/right.log")"
 sleep 0.5
 [ "$(focused)" = tv-middle ] || fail "2: after a right the focus is on '$(focused)', not tv-middle"
 
 log "3. a tap moves the focus onto its target and selects it"
-"$SMIX" tap --id tv-right --device "$UDID" --port "$PORT" >"$WORK/tap.log" 2>&1 \
+"$SMIX" tap --id tv-right --device "$UDID" --runner-port "$PORT" >"$WORK/tap.log" 2>&1 \
   || fail "3: $(tail -3 "$WORK/tap.log")"
 wait_name tv-count "pressed right 1" || fail "3: the label reads '$(name_of tv-count)'"
 
 log "4. return selects the focused button; a double tap selects twice"
-"$SMIX" press-key return --device "$UDID" --port "$PORT" >/dev/null 2>&1 || fail "4: return was refused"
+"$SMIX" press-key return --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 || fail "4: return was refused"
 wait_name tv-count "pressed right 2" || fail "4: after return the label reads '$(name_of tv-count)'"
 printf 'appId: %s\n---\n- doubleTapOn: { id: tv-left }\n- assertVisible: "pressed left 4"\n' "$APP" >"$WORK/double.yaml"
 with_deadline 120 "$SMIX_RUN" --device "$UDID" --runner-port "$PORT" --no-launch "$WORK/double.yaml" \
   >"$WORK/double.log" 2>&1 || fail "4: $(grep -m1 -E 'FAIL|error' "$WORK/double.log")"
 
 log "5. a key the remote has no button for, and the crown, are refused by name"
-rc=0; "$SMIX" press-key tab --device "$UDID" --port "$PORT" >"$WORK/key.log" 2>&1 || rc=$?
+rc=0; "$SMIX" press-key tab --device "$UDID" --runner-port "$PORT" >"$WORK/key.log" 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "5: pressKey tab passed on a television"
 grep -q "an Apple TV takes its remote's buttons only" "$WORK/key.log" \
   || fail "5: the key refusal says: $(head -2 "$WORK/key.log")"
-rc=0; "$SMIX" rotate-crown 1 --device "$UDID" --port "$PORT" >"$WORK/crown.log" 2>&1 || rc=$?
+rc=0; "$SMIX" rotate-crown 1 --device "$UDID" --runner-port "$PORT" >"$WORK/crown.log" 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "5: rotateCrown passed on a television"
 grep -q "an Apple TV has no Digital Crown" "$WORK/crown.log" \
   || fail "5: the crown refusal says: $(head -2 "$WORK/crown.log")"

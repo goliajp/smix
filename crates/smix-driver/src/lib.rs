@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 mod orientation;
+pub mod tv_swipe;
 pub use orientation::Orientation;
 
 pub use smix_runner_client::{
@@ -189,6 +190,8 @@ fn captured_at_unix_millis() -> f64 {
 /// cross-platform naming; this alias keeps existing imports
 /// `use smix_driver::SimctlDriver` compiling.
 pub type SimctlDriver = IosDriver;
+
+mod absent_route;
 
 #[cfg(test)]
 mod runner_resolvable_tests;

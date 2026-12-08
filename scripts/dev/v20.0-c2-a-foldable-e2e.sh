@@ -52,9 +52,9 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    "$SMIX" sim shutdown "$DEVICE" >/dev/null 2>&1 || true
+    "$SMIX" sim shutdown --device "$DEVICE" >/dev/null 2>&1 || true
   elif [ -n "$FOUND_POSTURE" ]; then
-    "$SMIX" sim posture "$DEVICE" "$FOUND_POSTURE" >/dev/null 2>&1 || true
+    "$SMIX" sim posture --device "$DEVICE" "$FOUND_POSTURE" >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
@@ -100,7 +100,7 @@ flow() {
   "$SMIX_RUN" --device "$DEVICE" --runner-port "$PORT" "$WORK/step.yaml" >"$WORK/step.log" 2>&1
 }
 
-DEVICE="$("$SMIX" sim resolve "$SECOND_SIM" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+DEVICE="$("$SMIX" sim resolve --device "$SECOND_SIM" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$DEVICE" ] || cannot_judge "no simulator resolves '$SECOND_SIM' (create an iPhone Duo and register it under that name)"
 case "$(simulator_name "$DEVICE")" in
   sim-smix-*) ;;
@@ -108,13 +108,13 @@ case "$(simulator_name "$DEVICE")" in
 esac
 if [ "$(simulator_state "$DEVICE")" != Booted ]; then
   WE_BOOTED=1
-  with_deadline 900 "$SMIX" sim boot "$DEVICE" --wait 600 >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 900 "$SMIX" sim boot --device "$DEVICE" --wait-ms 600000 >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 read -r _ primary _ <<<"$(lit "$DEVICE")"
 [ "$primary" = 1 ] && FOUND_POSTURE=closed || FOUND_POSTURE=open
 
-"$SMIX" sim install "$DEVICE" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-"$SMIX" runner up "$DEVICE" --bundle "$APP" --runner-port "$PORT" --runner-project "$PROJECT" \
+"$SMIX" sim install --device "$DEVICE" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" runner up --device "$DEVICE" --app "$APP" --runner-port "$PORT" --runner-project "$PROJECT" \
   >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 
@@ -122,14 +122,14 @@ judge_posture() {
   local posture="$1" want_primary="$2" unreachable="$3"
   shift 3
   log "$posture: 1. fold, read back separately"
-  "$SMIX" sim posture "$DEVICE" "$posture" >"$WORK/posture.log" 2>&1 \
+  "$SMIX" sim posture --device "$DEVICE" "$posture" >"$WORK/posture.log" 2>&1 \
     || fail "sim posture $posture: $(tail -3 "$WORK/posture.log")"
   local id primary size
   read -r id primary size <<<"$(lit "$DEVICE")"
   [ "$primary" = "$want_primary" ] || fail "$posture: devicectl reads display $id (primary=$primary) lit"
 
   log "$posture: 2. a screenshot of the lit panel ($size)"
-  "$SMIX" sim screenshot "$DEVICE" "$WORK/shot.png" >/dev/null 2>&1 || fail "$posture: sim screenshot failed"
+  "$SMIX" sim screenshot --device "$DEVICE" "$WORK/shot.png" >/dev/null 2>&1 || fail "$posture: sim screenshot failed"
   local w h kinds
   w="$(sips -g pixelWidth "$WORK/shot.png" | awk '/pixelWidth/ {print $2}')"
   h="$(sips -g pixelHeight "$WORK/shot.png" | awk '/pixelHeight/ {print $2}')"

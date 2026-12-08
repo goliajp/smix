@@ -48,7 +48,7 @@ cleanup() {
     printf '[c3-location] the simulated location MAY STILL BE ON THE DEVICE. Run:\n[c3-location]   xcrun devicectl device simulate location clear --device %s\n' "$UDID" >&2
     rc=1
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$OUT"
   exit "$rc"
 }
@@ -65,7 +65,7 @@ case "${#UDID}" in
     else
       log "simulator $UDID — booting through smix"
       WE_BOOTED=1
-      "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || true
+      "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || true
     fi
     ;;
   25)

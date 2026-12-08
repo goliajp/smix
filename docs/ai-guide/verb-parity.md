@@ -79,8 +79,8 @@ that is why.
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `launchApp` | ✅ | ✅ | `clearState`, `clearKeychain`, `arguments`, `permissions` |
-| `stopApp` / `terminate` | ✅ | ✅ | |
-| `killApp` | ✅ | ✅ | |
+| `stopApp` / `terminate` | ✅ | ✅ | Bare, the flow's app; with `<appId>` or `{ appId }`, that app |
+| `killApp` / `terminate` | ✅ | ✅ | The same values and the same stop as `stopApp` |
 | `clearState` / `reset` | ✅ | ⚠️ | Android clears via `pm clear`, which also reverts the app's runtime permissions — app data is app-private, so the host has no way to wipe one without the other. iOS clears the sandbox and privacy separately |
 | `clearKeychain` / `resetKeychain` | ✅ | ❌ | Credentials live in each app's own KeyStore, out of the host's reach. Use `clearState` (a full `pm clear`), or have the app expose a sign-out path — `clearAppData` also errors on Android |
 | `clearUserDefaults` | ✅ | ❌ | v1.0.27 — per-key NSUserDefaults deletion via `simctl spawn defaults delete`; Android SharedPreferences has no host-side per-key path (explicit error; use `clearState` for a full wipe — `clearAppData` is iOS-only) |
@@ -98,9 +98,9 @@ that is why.
 
 | verb | iOS | Android | notes |
 |---|---|---|---|
-| `scroll` | ✅ | ✅ | |
+| `scroll` | ✅ | ✅ | One screen down. Takes no value; a value is refused — a direction is `swipe: { direction }`, whose word is the finger's (`UP` scrolls down) |
 | `scrollUntilVisible` | ✅ | ✅ | One host-side loop on both: swipe, look (tree, then each `ocrText`), stop when the element is wholly on screen and has stopped moving. `visibilityPercentage` / `centerElement` / `timeout` / `label` / `optional` read; `speed` / `waitToSettleTimeoutMs` refused by name |
-| `swipe` (`direction:` or `start:`/`end:` or `from:`/`to:`) | ✅ | ✅ | Absolute + relative coord shapes |
+| `swipe` (`direction:` or `start:`/`end:` or `from:`/`to:`) | ✅ | ✅ | Absolute + relative coord shapes. maestro's `duration` is refused by name: a swipe is a fixed gesture, the slow held move is `drag` |
 | `pinch` (`over:` or `at:`, `from`/`to` or `fromSpan`/`toSpan`, optional `pan:`) | ✅ | ✅ | smix's own verb (maestro has none). Two fingers in one gesture about an element's centre or a point; the iOS runner synthesises two touch paths in one event record, the Android runner injects two-pointer motion events. A finger that would leave the screen is refused by name, never clipped |
 | `drag` (`from:`, `to:`, optional `hold:` / `duration:` / `release:`) | ✅ | ✅ | smix's own verb (maestro has none). One touch: pressed at `from`, held, moved to `to`, rested, lifted — what a home screen or launcher needs before an item comes loose and before a drop target notices it. Each end is an element's centre or a point |
 | `hoverOn` / `hover` | ❌ | ✅ | smix's own verb. A mouse pointer comes to rest on the element's centre: mouse events, not a touch, so a desktop window's hover styles answer it (Chromebook, Android's desktop mode). The element is waited for up to 5 s. iOS refuses by name: XCUITest on iOS has no pointer |
@@ -190,6 +190,14 @@ other in silence.
 
 ## Not supported
 
+- maestro arguments smix does not act on are **refused by name**, each with
+  what to write instead, rather than accepted and ignored: the header's
+  `name` / `tags` / `env` / `onFlowStart` / `onFlowComplete` / `jsEngine` /
+  `ext`, the selector keys `childOf` / `containsChild` /
+  `containsDescendants` / `traits` / `width` / `height` / `tolerance` /
+  `css`, and `tapOn`'s `retryTapIfNoChange` / `waitToSettleTimeoutMs`. The
+  full list, with every key each verb reads, is
+  [02 — YAML reference](02-yaml-reference.md#every-key-a-flow-file-takes).
 - `fillAtCoord` — typing is never aimed by coordinates; a flow gives
   coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read

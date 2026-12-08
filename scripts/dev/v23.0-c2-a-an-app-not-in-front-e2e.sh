@@ -47,8 +47,8 @@ cleanup() {
     log "warning: the Android runner on $AND_PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -66,7 +66,7 @@ judge_refusal() {
 }
 
 # --- iOS
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
@@ -74,10 +74,10 @@ case "$(simulator_name "$UDID")" in
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_IOS=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-"$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" runner up --device "$UDID" --app "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
   || fail "iOS runner up: $(tail -5 "$WORK/up.log")"
 IOS_UP=1
 
@@ -85,8 +85,8 @@ printf 'appId: %s\n---\n- tapOn: { id: fixture-detail-link }\n' "$IOS_APP" >"$WO
 printf 'appId: %s\n---\n- launchApp\n- tapOn: { id: fixture-detail-link }\n' "$IOS_APP" >"$WORK/ios-back.yaml"
 
 log "1. iOS: a tap on the fixture behind Settings is refused at once"
-"$SMIX" sim launch "$UDID" "$IOS_APP" >/dev/null 2>&1 || fail "could not launch the fixture"
-"$SMIX" sim launch "$UDID" com.apple.Preferences >/dev/null 2>&1 || fail "could not launch Settings"
+"$SMIX" sim launch --device "$UDID" --app "$IOS_APP" >/dev/null 2>&1 || fail "could not launch the fixture"
+"$SMIX" sim launch --device "$UDID" --app com.apple.Preferences >/dev/null 2>&1 || fail "could not launch Settings"
 sleep 2
 # raw run: this run's failure is what is judged
 if with_deadline 120 "$SMIX" run --device "$UDID" --runner-port "$IOS_PORT" --no-launch "$WORK/ios-tap.yaml" \
@@ -101,11 +101,11 @@ log "2. iOS: after launchApp the same tap passes"
 
 # --- Android
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_AND=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/aboot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
 for _ in $(seq 1 60); do
@@ -113,7 +113,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-"$SMIX" runner up "$SERIAL" --platform android --bundle "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --app "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
   || fail "Android runner up: $(tail -5 "$WORK/aup.log")"
 AND_UP=1
 
@@ -121,7 +121,7 @@ printf 'appId: %s\n---\n- tapOn: { id: fixture_submit }\n' "$AND_APP" >"$WORK/an
 printf 'appId: %s\n---\n- launchApp\n- tapOn: { id: fixture_submit }\n' "$AND_APP" >"$WORK/and-back.yaml"
 
 log "3. Android: a tap on the fixture behind Settings is refused at once"
-"$SMIX" sim launch "$SERIAL" com.android.settings >/dev/null 2>&1 || fail "could not launch Settings"
+"$SMIX" sim launch --device "$SERIAL" --app com.android.settings >/dev/null 2>&1 || fail "could not launch Settings"
 sleep 2
 # raw run: this run's failure is what is judged
 if with_deadline 120 "$SMIX" run --device "$SERIAL" --runner-port "$AND_PORT" --no-launch "$WORK/and-tap.yaml" \

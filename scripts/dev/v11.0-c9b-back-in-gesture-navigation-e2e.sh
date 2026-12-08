@@ -98,7 +98,7 @@ cleanup() {
         "$now" "$ORIG_MODE" "${ORIG_OVERLAY:-none}" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$ALIAS" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -110,12 +110,12 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 
 # Boot by alias first, then ask for the serial: the alias resolves only to
 # an AVD that is running.
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -147,7 +147,7 @@ done
 log "navigation now: gestural (navigation_mode=$MODE)"
 
 with_deadline 180 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture on $SERIAL"
-with_deadline 300 "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" --force >/dev/null 2>&1 \
+with_deadline 300 "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" --force >/dev/null 2>&1 \
   || cannot_judge "the runner would not start on $SERIAL:$PORT"
 UPPED=1
 
@@ -220,7 +220,7 @@ judge_closed "pressKey: back"
 
 log "--- CLI: smix press-key back"
 open_share
-out="$(with_deadline 120 "$SMIX" press-key back --device "$SERIAL" --port "$PORT" 2>&1)" \
+out="$(with_deadline 120 "$SMIX" press-key back --device "$SERIAL" --runner-port "$PORT" 2>&1)" \
   || fail "smix press-key back failed: $(printf '%s' "$out" | tail -5)"
 judge_closed "smix press-key back"
 

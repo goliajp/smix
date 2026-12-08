@@ -29,7 +29,7 @@ WE_BOOTED=0
 log()  { printf '[c1-capture] %s\n' "$*"; }
 fail() { printf '[c1-capture] FAIL: %s\n' "$*" >&2; exit 1; }
 cleanup() {
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$OUT"
 }
 trap cleanup EXIT
@@ -48,7 +48,7 @@ case "${#UDID}" in
     else
       log "simulator $UDID — booting through smix"
       WE_BOOTED=1
-      "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || true
+      "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || true
     fi
     ;;
   25)

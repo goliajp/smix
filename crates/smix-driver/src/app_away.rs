@@ -101,7 +101,7 @@ pub(crate) fn not_in_front(app: &str, instead: &[String], lock_screen: bool) -> 
     let message = match (instead, lock_screen) {
         ([], true) => format!(
             "{app} has no window on screen: the lock screen is showing over it. Unlock the \
-             device — `smix sim boot <device> --unlock-pin <pin>` (or SMIX_UNLOCK_PIN) enters \
+             device — `smix sim boot --device <device> --unlock-pin <pin>` (or SMIX_UNLOCK_PIN) enters \
              its PIN and waits for the lock screen to go — and run again."
         ),
         (instead, _) => {

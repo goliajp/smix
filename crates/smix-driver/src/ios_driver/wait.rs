@@ -1,3 +1,4 @@
+use crate::absent_route::Refused;
 use crate::*;
 
 impl IosDriver {
@@ -17,7 +18,8 @@ impl IosDriver {
         // A transport error (a sim still launching answers /tree with
         // snapshot_unavailable) is waited out like a miss, and only the last
         // one is surfaced; an app that stays out of front ends it sooner.
-        // A pattern that does not compile fails at once, not at the timeout.
+        // A pattern that does not compile fails at once, not at the timeout,
+        // and so does a runner answering that it has no such route.
         let Some(ctx) = ResolverContext::new(selector) else {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::Timeout),
@@ -44,7 +46,11 @@ impl IosDriver {
         let mut in_background = app_away::Away::default();
         loop {
             let look = budget.look();
-            match self.tree(include).await {
+            let read = match self.runner.get_tree(include).await {
+                Ok(tree) => Ok(tree.root),
+                Err(e) => Err(self.refused(e).await),
+            };
+            match read {
                 Ok(tree) => {
                     in_background.seen();
                     if let Some(node) = resolve_selector_compiled(&tree, selector, &ctx) {
@@ -63,7 +69,8 @@ impl IosDriver {
                         match self.confirm_on_screen(&matched, include).await {
                             Ok(true) => return Ok(node.clone()),
                             Ok(false) => tree_hit_offscreen = true,
-                            Err(e) => {
+                            Err(Refused::NoRoute(e)) => return Err(e),
+                            Err(Refused::Otherwise(e)) => {
                                 if start.elapsed() >= timeout {
                                     return Err(e);
                                 }
@@ -104,7 +111,8 @@ impl IosDriver {
                     }
                     last_transport_err = None;
                 }
-                Err(e) => {
+                Err(Refused::NoRoute(e)) => return Err(e),
+                Err(Refused::Otherwise(e)) => {
                     if in_background.gives_up(&e) {
                         return Err(e);
                     }

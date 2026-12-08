@@ -109,8 +109,9 @@ impl App {
         self.driving()?.press_key(key).await
     }
 
-    /// Swipe `direction` until `selector`'s target is reached, per
-    /// `until` — see [`smix_driver::scroll_until`].
+    /// Scroll until `selector`'s target is reached, per `until` — see
+    /// [`smix_driver::scroll_until`]. `direction` is which way to look for
+    /// it: `Down` brings what is below into view.
     pub async fn scroll(
         &self,
         selector: &Selector,
@@ -120,8 +121,13 @@ impl App {
         smix_driver::scroll_until(self.driving()?, selector, direction, until).await
     }
 
+    /// One swipe across the middle of the screen. `direction` is the way
+    /// the finger travels — `Up` drags the content up, so what is below
+    /// comes into view — as in a flow's `swipe: { direction }`. To name
+    /// the content to look for instead, use [`Self::scroll_screen`].
     pub async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        self.driving()?.swipe_once(direction).await
+        let (from, to) = direction.finger_path();
+        self.swipe_at_coord(from, to).await
     }
 
     pub async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
@@ -225,10 +231,9 @@ impl App {
     ///
     /// **Escape hatch**: companion to [`Self::tap_at_coord`]. The
     /// Selector surface still forbids xpath/coord — this method is NOT
-    /// a Selector, it is the direct Apple-native-event-chain wire
-    /// entry. Only the `tap` and `swipe` coord forms are exposed;
-    /// `fill_at_coord` / `anchor_at_coord` / `hover_at_coord` are
-    /// intentionally NOT provided.
+    /// a Selector, it is the direct wire entry. Only the `tap` and
+    /// `swipe` coord forms exist; `fill_at_coord` / `anchor_at_coord` /
+    /// `hover_at_coord` are intentionally NOT provided.
     pub async fn swipe_at_coord(
         &self,
         from: (f64, f64),
@@ -319,12 +324,10 @@ impl App {
     ///
     /// Composite of [`Self::find_norm_coord`] + [`Self::swipe_at_coord`].
     /// [`Self::swipe_once`] and [`Self::scroll_screen`] always start at
-    /// the viewport centre, so a caller holding an anchor element had no
-    /// way to express "drag this row" — that gap is what this closes.
+    /// the viewport centre; this is how a caller says "drag this row".
     ///
-    /// `direction` follows the same navigation convention as
-    /// [`Self::swipe_once`] / [`Self::scroll_screen`]: `Down` advances the
-    /// content downward, so the finger travels upward.
+    /// `direction` is the way the finger travels from the anchor, as in
+    /// [`Self::swipe_once`]: `Left` drags the row toward the left edge.
     pub async fn swipe_from(
         &self,
         direction: SwipeDirection,
@@ -345,25 +348,21 @@ impl App {
                 ..Default::default()
             }));
         };
-        self.swipe_at_coord(start, swipe_endpoint(start, direction))
+        self.swipe_at_coord(start, direction.finger_end_from(start))
             .await
     }
 
-    /// Viewport scroll one swipe in the given direction — no selector required.
-    /// Maps to maestro yaml `scroll:` (bare, no args, defaults to down).
+    /// One step of a scroll with no selector: a flow's bare `scroll`.
     ///
-    /// Implementation: a single normalized-coord swipe from the viewport
-    /// center to one edge (sense+act layer). [`Self::scroll`] is the
-    /// scroll-until-visible composite and is orthogonal; `scroll_screen`
-    /// is a pure act primitive.
+    /// `direction` is which way to look for content: `Down` brings what
+    /// is below into view, so on a touch screen the finger travels up —
+    /// the opposite of [`Self::swipe_once`] for the same word — and an
+    /// Apple TV presses the remote's down arrow. It is no swipe and goes
+    /// out on its own route. [`Self::scroll`] scrolls until visible.
     pub async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        let from = match direction {
-            SwipeDirection::Down => (0.5, 0.7),
-            SwipeDirection::Up => (0.5, 0.3),
-            SwipeDirection::Left => (0.7, 0.5),
-            SwipeDirection::Right => (0.3, 0.5),
-        };
-        self.swipe_at_coord(from, swipe_endpoint(from, direction))
-            .await
+        let scroll = direction.screen_scroll();
+        self.ledger
+            .record_swipe_at_coord(now_ms(), scroll.from, scroll.to);
+        self.driving()?.scroll_screen(&scroll).await
     }
 }

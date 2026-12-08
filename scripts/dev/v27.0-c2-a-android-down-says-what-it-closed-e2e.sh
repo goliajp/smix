@@ -43,7 +43,7 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    if ! said="$("$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"; then
+    if ! said="$("$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$AND_ALIAS" "$said" >&2
     fi
   fi
@@ -76,10 +76,10 @@ cp -R "$REAL_MACHINE/devices" "$SMIX_MACHINE_DIR/devices" \
   || cannot_judge "could not copy the registrations from $REAL_MACHINE/devices"
 # it was not running on arrival, so whatever this boot starts is ours to stop
 WE_BOOTED=1
-out="$(with_deadline 900 "$SMIX" sim boot "$AND_ALIAS" --wait 600 2>"$WORK/boot.err")"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$AND_ALIAS" --wait-ms 600000 2>"$WORK/boot.err")"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $AND_ALIAS did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $AND_ALIAS failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $AND_ALIAS did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $AND_ALIAS failed (exit $rc):
 $out
 $(cat "$WORK/boot.err")"
 SERIAL="$(printf '%s\n' "$out" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
@@ -88,7 +88,7 @@ case "$SERIAL" in
   *) fail "sim boot printed no \`booted: emulator-…\` line:
 $out" ;;
 esac
-out="$(with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$PORT" 2>&1)"
+out="$(with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$PORT" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "runner up on $SERIAL failed (exit $rc):
 $out"
@@ -141,9 +141,9 @@ $out" ;;
 esac
 
 step "shut $AND_ALIAS down"
-out="$(with_deadline 120 "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim shutdown $AND_ALIAS exited $rc:
+[ "$rc" = 0 ] || fail "sim shutdown --device $AND_ALIAS exited $rc:
 $out"
 WE_BOOTED=0
 

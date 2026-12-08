@@ -58,7 +58,7 @@ impl SimRegistry {
     ///
     /// Otherwise the machine registry first, then whatever checkout is
     /// underfoot. The checkout entry keeps books written before this
-    /// move working until `smix sim migrate` folds them in; nothing is
+    /// move working until `smix lease migrate` folds them in; nothing is
     /// ever written back to it.
     pub fn read_paths(start: &Path) -> Vec<PathBuf> {
         if let Some(p) = std::env::var_os("SMIX_SIMS_JSON") {
@@ -257,7 +257,7 @@ impl SimRegistry {
     /// identifier names it. A real phone found the disagreement: an iOS
     /// device UDID is 25 characters, not CoreSimulator's 36, so it fell
     /// past the short-circuit into a search that never looked at the one
-    /// field it matched. `smix runner forward 00008120-…` answered
+    /// field it matched. `smix runner forward --device 00008120-…` answered
     /// "unknown device ref" about a device that was registered right
     /// there in the file it was reading.
     pub fn resolve(&self, device_ref: &str) -> Result<String, RegistryError> {

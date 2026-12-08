@@ -61,7 +61,6 @@ pub(crate) fn sim_verb_supports(
             | SimAction::Create(_)
             | SimAction::Register { .. }
             | SimAction::AllowDestructive { .. }
-            | SimAction::Migrate { .. }
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
 
@@ -150,7 +149,6 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Create(_)
         | SimAction::Register { .. }
         | SimAction::Resolve { .. }
-        | SimAction::Migrate { .. }
         | SimAction::Unregister { .. }
         | SimAction::AllowDestructive { .. }
         | SimAction::Boot { .. }
@@ -270,7 +268,6 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Create(_)
         | SimAction::Register { .. }
         | SimAction::Resolve { .. }
-        | SimAction::Migrate { .. }
         | SimAction::Unregister { .. }
         | SimAction::AllowDestructive { .. }
         | SimAction::Boot { .. }
@@ -390,9 +387,8 @@ mod tests {
         SimAction::Boot {
             device: String::new(),
             cold: false,
-            no_window: false,
             window: false,
-            wait: 0,
+            wait_ms: 0,
             unlock_pin: None,
         }
     }
@@ -474,7 +470,7 @@ mod tests {
 
         let uninstall = sim_verb_supports(&SimAction::Uninstall {
             device: String::new(),
-            bundle_id: String::new(),
+            app: String::new(),
         })
         .expect("uninstall takes a device");
         for kind in [Simulator, PhysicalIos, Emulator, PhysicalAndroid] {
@@ -557,7 +553,7 @@ mod tests {
         let permission =
             sim_verb_supports(&SimAction::Permission(permission_cmd::PermissionArgs {
                 device: String::new(),
-                bundle_id: String::new(),
+                app: String::new(),
                 permission: String::new(),
                 action: Some(smix_sdk::PermissionAction::Grant),
             }))
@@ -599,7 +595,7 @@ mod tests {
             (
                 table_action_of(&SimAction::Permission(permission_cmd::PermissionArgs {
                     device: String::new(),
-                    bundle_id: String::new(),
+                    app: String::new(),
                     permission: String::new(),
                     action: Some(smix_sdk::PermissionAction::Grant),
                 })),

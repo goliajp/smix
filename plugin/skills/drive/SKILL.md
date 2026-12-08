@@ -22,7 +22,7 @@ Devices are started, stopped and created through smix (`smix sim boot`,
 up any other way is one smix will not drive. If a device is already running
 and `smix_use` says it "was not started by smix and nobody has claimed it",
 do not work around it — tell the person, who can stop it and boot it
-through smix, or take it on with `smix lease claim <device> --reason "<why>"`.
+through smix, or take it on with `smix lease claim --device <device> --reason "<why>"`.
 
 To switch devices mid-session, call `smix_use` again. To stop, `smix_release`.
 
@@ -76,10 +76,10 @@ go through simctl, and there is no emulator in what they list. Android is
 driven from the terminal, and everything below is a real command.
 
 ```bash
-smix sim register android --udid emulator-5554 --kind emulator \
+smix sim register android --device emulator-5554 --kind emulator \
   --runner-port 22091            # says which store it wrote to
-smix sim boot android            # no window; --window to show one
-smix runner up emulator-5554 --platform android --runner-port 22091
+smix sim boot --device android            # no window; --window to show one
+smix runner up --device emulator-5554 --platform android --runner-port 22091
 ```
 
 `--platform android` is not optional and does not default: without it the
@@ -124,8 +124,9 @@ Every tool here has a command form, and they are interchangeable —
 can do something the CLI cannot; use whichever suits the moment.
 
 If the user has no device registered yet, `smix doctor` prints the next
-command to run at every point, and `smix init --device <UDID> --app ./App.app`
-registers one and installs the app in a single step.
+command to run at every point: `smix sim register <alias> --device <UDID>`
+registers one, and `smix sim install --device <alias> ./App.app` puts the app
+on it once it is booted.
 
 ## Before you take a device somebody else may be using
 

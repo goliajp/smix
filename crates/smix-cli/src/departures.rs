@@ -78,8 +78,7 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
     use crate::Cmd;
     match cmd {
         Cmd::Sim { .. } | Cmd::Runner { .. } | Cmd::Lease { .. } | Cmd::Run(..) => true,
-        Cmd::Init { .. }
-        | Cmd::Status { .. }
+        Cmd::Status { .. }
         | Cmd::Cleanup { .. }
         | Cmd::Doctor { .. }
         | Cmd::Bench { .. }
@@ -107,7 +106,6 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
         | Cmd::Describe(..)
         | Cmd::SystemPopups { .. }
         | Cmd::SystemPopupAction { .. }
-        | Cmd::RunScript(..)
         | Cmd::Migrate { .. }
         | Cmd::Annotate { .. }
         | Cmd::Authoring { .. } => false,
@@ -246,14 +244,21 @@ mod tests {
         };
         for args in [
             &["run", "--device", "a", "f.yaml"][..],
-            &["runner", "up", "qip-01", "--platform", "android"],
+            &[
+                "runner",
+                "up",
+                "--device",
+                "qip-01",
+                "--platform",
+                "android",
+            ],
             &["sim", "list"],
             &["lease", "status", "--scope", "insight"],
         ] {
             assert!(noticed(args), "{args:?} should compare the ledgers first");
         }
         for args in [
-            &["tap", "id:x", "--port", "22100"][..],
+            &["tap", "id:x", "--runner-port", "22100"][..],
             &["tree", "--device", "sim-a"],
             &["status"],
         ] {

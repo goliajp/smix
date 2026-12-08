@@ -1,4 +1,4 @@
-//! `smix sim locale <device> <tag>`: `smix sim settings <device>
+//! `smix sim locale --device <device> <tag>`: `smix sim settings --device <device>
 //! language=… [region=…]` from one tag, with a reboot to make apps already
 //! running on a simulator start with it.
 
@@ -10,6 +10,7 @@ use crate::settings_cmd::key::{Key, Platform, Value};
 #[derive(clap::Args, Debug)]
 pub struct LocaleArgs {
     /// Which device, by UDID, emulator serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// BCP-47 tag (e.g. `en`, `en-US`, `ja`, `zh-Hans`); a region in it
     /// (`US`) sets the region too.

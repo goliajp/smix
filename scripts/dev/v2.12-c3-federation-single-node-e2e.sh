@@ -65,7 +65,7 @@ cleanup() {
   if [ -n "$UDID" ]; then
     rssh "cd '$REMOTE_REPO' && target/release/smix runner down --device $UDID --runner-port $NODE_PORT" || true
     if [ "$WAS_BOOTED_REMOTE" != "yes" ]; then
-      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown $UDID" || true
+      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown --device $UDID" || true
     fi
   fi
   rssh "cd '$REMOTE_REPO' && rm -f launch-capture.png shot-1.png shot-2.png" || true
@@ -118,8 +118,8 @@ UDID="$(printf '%s\n' "$SIM_LINES" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{
 # is not a reason to stand down (2026-09-26).
 e2e_yield_if_held "$UDID" rssh "cd '$REMOTE_REPO' && target/release/smix"
 log "sim boot + runner up ($UDID, port $NODE_PORT)"
-rssh "cd '$REMOTE_REPO' && target/release/smix sim boot $UDID" || true
-rssh "cd '$REMOTE_REPO' && target/release/smix runner up $UDID --bundle com.apple.Preferences --runner-port $NODE_PORT" \
+rssh "cd '$REMOTE_REPO' && target/release/smix sim boot --device $UDID" || true
+rssh "cd '$REMOTE_REPO' && target/release/smix runner up --device $UDID --app com.apple.Preferences --runner-port $NODE_PORT" \
   || fail "runner up did not reach ready on $HOST"
 
 # --- 7. drive the ignored Rust e2e test (the product-side leg) ---

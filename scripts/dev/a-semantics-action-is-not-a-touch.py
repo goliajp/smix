@@ -100,7 +100,7 @@ def read_result_or_wait(device, tries=6):
 
 
 def smix(binary, device, port, *args):
-    subprocess.run([binary, *args, "--device", device, "--port", str(port)],
+    subprocess.run([binary, *args, "--device", device, "--runner-port", str(port)],
                    capture_output=True, text=True)
 
 

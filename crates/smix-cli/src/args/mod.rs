@@ -7,6 +7,7 @@ mod machine;
 mod run;
 mod runner;
 mod sim;
+mod values;
 pub(crate) use act::*;
 pub(crate) use authoring::*;
 pub(crate) use capsule::*;
@@ -14,6 +15,7 @@ pub(crate) use machine::*;
 pub(crate) use run::*;
 pub(crate) use runner::*;
 pub(crate) use sim::*;
+pub(crate) use values::{parse_kv_pair, parse_on_off, parse_runner_port};
 
 use crate::crown_cmd;
 use crate::describe_cmd;
@@ -38,19 +40,16 @@ use std::path::PathBuf;
 What smix is:
   · A single tool that owns the full sim/emulator lifecycle (boot →
     capsule → flow → teardown).
-  · A pinned-device model: every command takes an explicit DEVICE
-    (an alias from this machine's registry — `smix sim list` — or a raw
-    UDID). There is no
+  · A pinned-device model: every command names its device with
+    `--device` (an alias from this machine's registry — `smix sim list` —
+    or a raw UDID). There is no
     `--device booted` fallback; ambiguity is a bug, not a feature.
   · A three-layer architecture: sense (tree / find / OCR / popups) and
     act (tap / fill / swipe / press-key) are core flat capabilities;
     decide lives in driver impls.
-  · Two yaml dialects:
-      - smix flows (read maestro-format yaml, plus smix-native extensions:
-        ocrText / anchorRelative / fallback / cross-platform `app:`).
-        Run via `smix run flow.yaml`.
-      - smix-native run-script (shell-friendly sequential subcommand
-        driver). Run via `smix run-script script.yaml`.
+  · One flow dialect: maestro-format yaml plus smix-native extensions
+    (ocrText / anchorRelative / fallback / cross-platform `app:`).
+    Run via `smix run flow.yaml`.
   · AI-readable failures: every error carries visibleElements +
     suggestions + code, not just a stack trace.
 
@@ -61,13 +60,13 @@ What smix is NOT:
     files are portable, not because we are bound to its product surface.
 
 Quick start:
-  smix sim boot <DEVICE>                # boot a registered sim/emulator
-  smix capsule up <DEVICE>               # start runner (XCUITest on iOS,
-                                         # Kotlin instrumentation on Android)
-  smix run flow.yaml --device <DEVICE>   # execute a flow
-  smix find --device <DEVICE> id:<a11y-id>  # ad-hoc probe (one-shot)
-  smix tree --json                       # inspect current a11y tree
-  smix capsule down <DEVICE>             # teardown
+  smix sim boot --device <DEVICE>            # boot a registered sim/emulator
+  smix runner up --device <DEVICE> --app <APP>  # start the runner (XCUITest
+                                             # on iOS, instrumentation on Android)
+  smix run flow.yaml --device <DEVICE>       # execute a flow
+  smix find --device <DEVICE> id:<a11y-id>   # ad-hoc probe (one-shot)
+  smix tree --device <DEVICE> --json         # inspect current a11y tree
+  smix runner down --device <DEVICE>         # teardown
 
 Subcommand categories:
   Environment:
@@ -75,7 +74,6 @@ Subcommand categories:
 
   Flow execution:
     run             (maestro-format yaml flow)
-    run-script      (smix-native sequential subcommand script)
 
   Live probes (require a running runner):
     tap, find, wait-for, fill, press-key, scroll, hide-keyboard,
@@ -90,7 +88,7 @@ Documentation:
 Sim safety hook:
   Bare `xcrun simctl <verb>` is BLOCKED for mutating verbs (read-only
   `simctl list` is allowed). Use typed `smix sim ...` subcommands or
-  `smix sim exec <DEVICE> ...` for passthrough. The hook requires an
+  `smix sim exec --device <DEVICE> ...` for passthrough. The hook requires an
   explicit device id — there is no 'booted' / blanket selector.
 "#
 )]
@@ -113,25 +111,6 @@ pub(crate) struct Cli {
 )]
 #[derive(Subcommand, Debug)]
 pub(crate) enum Cmd {
-    /// Register a simulator under an alias, creating the `.smix` registry.
-    /// This is the bootstrap: alias-form device refs have nothing to
-    /// resolve against until one exists.
-    Init {
-        /// Alias to register under. Omitted, it is derived from the
-        /// project directory's name, so two projects do not both silently
-        /// register as "dev".
-        #[arg(long)]
-        alias: Option<String>,
-        /// UDID to register. Required when more than one simulator is
-        /// available — init does not choose between devices.
-        #[arg(long)]
-        device: Option<String>,
-        /// Path to the `.app` bundle to install on it. The device is
-        /// booted first: `simctl install` refuses a shut-down device, and
-        /// a freshly registered one is shut down.
-        #[arg(long)]
-        app: Option<PathBuf>,
-    },
     /// Every device running on this machine and every one smix keeps a
     /// ledger for: owner, booted by smix or not, holder, runner, memory.
     Status {
@@ -158,7 +137,7 @@ pub(crate) enum Cmd {
         #[arg(long)]
         json: bool,
         /// The runner to ask, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Perf regression gate: measure the in-process corpus, compare
@@ -212,7 +191,7 @@ pub(crate) enum Cmd {
     /// sims (per-UDID; never touches a sim the registry does not hold).
     Down {
         /// The runner this sweep stops first, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Judge a shell command before it runs; the plugin's hooks call this.
@@ -249,7 +228,7 @@ pub(crate) enum Cmd {
     /// Same selector shorthand as `smix tap`.
     Find(FindArgs),
     /// Poll `/find` every 250ms until the selector resolves or
-    /// `--timeout` expires. Mirrors SDK `App::wait_for` semantics; useful in
+    /// `--timeout-ms` expires. Mirrors SDK `App::wait_for` semantics; useful in
     /// shell loops driving the runner from outside Rust.
     WaitFor(WaitForArgs),
     /// Type text into the matched field. Equivalent to the flow yaml
@@ -262,13 +241,13 @@ pub(crate) enum Cmd {
     /// back on Android, the navigation bar's back on iOS, and it fails
     /// when nothing went back.
     PressKey(PressKeyArgs),
-    /// Swipe once through the content. `direction` names what you
-    /// want to see — `down` reveals what is below — not which way the
-    /// finger moves. Direction: `up` / `down` / `left` / `right`.
+    /// Swipe once across the middle of the screen. `--direction` is the
+    /// way the finger moves — `up` drags the content up, so what is below
+    /// comes into view — as in a flow's `swipe: { direction }`.
+    /// Direction: `up` / `down` / `left` / `right`.
     ///
-    /// Mirrors `smix_swipe`, which the MCP server has had since it
-    /// existed while the CLI had nothing. Use `scroll` when you want to
-    /// stop at an element; this is the one-gesture form.
+    /// `scroll` takes the same words with the other meaning: there the
+    /// direction is which way to look for the element it stops at.
     Swipe(swipe_cmd::SwipeArgs),
     /// Pinch with two fingers about an element's centre or a point.
     ///
@@ -319,18 +298,8 @@ pub(crate) enum Cmd {
         /// Emit machine-readable JSON instead of the human outline.
         #[arg(long)]
         json: bool,
-        /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        /// `--runner-port` is accepted too — `smix run` spells it that way.
-        #[arg(long, alias = "runner-port")]
-        port: Option<u16>,
-        /// Device UDID, or an alias / deviceName in the workspace's
-        /// `.smix` registry. It finds the runner port that device is
-        /// registered on, and — where a verb behaves differently by
-        /// platform (fill, find, tap and the rest of the act surface) —
-        /// reads the driver from the device's registered kind, so an
-        /// Android device is driven through its own runner, not simctl.
-        #[arg(long)]
-        device: Option<String>,
+        #[command(flatten)]
+        target: runner_target::RunnerTarget,
     },
     /// Press a button on a SpringBoard system popup. Both ids come from
     /// `smix system-popups` output (popup `id` + one of its buttons'
@@ -340,31 +309,15 @@ pub(crate) enum Cmd {
         popup_id: String,
         /// Which button on it, as that same listing reports it.
         button_id: String,
-        /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-        /// `--runner-port` is accepted too — `smix run` spells it that way.
-        #[arg(long, alias = "runner-port")]
-        port: Option<u16>,
-        /// Device UDID, or an alias / deviceName in the workspace's
-        /// `.smix` registry. It finds the runner port that device is
-        /// registered on, and — where a verb behaves differently by
-        /// platform (fill, find, tap and the rest of the act surface) —
-        /// reads the driver from the device's registered kind, so an
-        /// Android device is driven through its own runner, not simctl.
-        #[arg(long)]
-        device: Option<String>,
+        #[command(flatten)]
+        target: runner_target::RunnerTarget,
     },
-    /// Sequential script driver. Reads a yaml file describing ordered
-    /// smix subcommand invocations (see `crates/smix-cli/src/script.rs`
-    /// for the schema). Lightweight shell-friendly alternative to
-    /// chaining `smix tap … && smix fill …`. smix-native dialect — NOT
-    /// the maestro yaml flow format (for that, use `smix run`).
-    RunScript(RunScriptArgs),
     /// Run a flow file end-to-end. smix flows are written in a yaml
     /// dialect we share with maestro (so existing flows are reusable),
     /// extended with smix-native selectors (ocr / anchor-relative /
     /// fallback) and cross-platform `app:` resolver.
     ///
-    /// The runner (`smix capsule up`) must be up first.
+    /// The runner (`smix runner up`) must be up first.
     #[command(long_about = "\
 Run a flow file end-to-end on the connected sim/emulator.
 
@@ -375,7 +328,7 @@ cross-platform `app:` resolver via smix-apps.yaml).
 
 Prerequisites:
   1. Sim / emulator booted with a known device id (registry alias or UDID)
-  2. Runner up (`smix capsule up <DEVICE>`)
+  2. Runner up (`smix runner up --device <DEVICE> --app <APP>`)
   3. App installed + (optionally) launched
 
 Common invocations:
@@ -391,11 +344,12 @@ Common invocations:
 
 Exit codes:
   0  success
-  2  yaml parse error
-  3  runtime SDK failure (sim / app problem mid-flow)
-  4  unknown verb / direction
-  5  runFlow cycle / file IO
-  6  runner unreachable (capsule not up / wrong port)
+  1  the flow file, or a file it names, could not be read
+  2  usage error: the command line was refused before anything ran
+  3  a flow step failed at runtime
+  4  the flow file is invalid (YAML, unknown key or value, runFlow cycle)
+  6  no runner answered on the runner port (not up / wrong port)
+  7  somebody else holds the device or its lease scope
 
 Documentation: docs/ai-guide/05-cli.md
 ")]
@@ -461,54 +415,9 @@ Documentation: docs/ai-guide/05-cli.md
     },
 }
 
-/// `on` / `off` as a bool. Anything else is rejected at parse time,
-/// naming both spellings — a value nobody recognises must not become a
-/// default, which is how `stay-awake maybe` would quietly turn it off.
-pub(crate) fn parse_on_off(s: &str) -> Result<bool, String> {
-    match s.trim().to_ascii_lowercase().as_str() {
-        "on" => Ok(true),
-        "off" => Ok(false),
-        other => Err(format!("expected `on` or `off`, got `{other}`")),
-    }
-}
-
-/// Parse `KEY=VAL` clap value, or a bare `KEY` whose value is this
-/// process's own variable of that name, so a secret need not be on the
-/// command line where every process on the machine can read it. KEY is
-/// taken verbatim (caller / [`smix_simctl::compose_child_env`] adds
-/// `SIMCTL_CHILD_` prefix); VAL may contain `=` characters (only the
-/// first `=` splits).
-pub(crate) fn parse_kv_pair(s: &str) -> Result<(String, String), String> {
-    let Some((k, v)) = s.split_once('=') else {
-        if s.is_empty() {
-            return Err("expected `KEY=VALUE` or `KEY`, got nothing".into());
-        }
-        return std::env::var(s).map(|v| (s.to_string(), v)).map_err(|_| {
-            format!("`{s}` takes its value from the environment, and `{s}` is not set there")
-        });
-    };
-    if k.is_empty() {
-        return Err(format!("empty KEY in `{s}`"));
-    }
-    Ok((k.to_string(), v.to_string()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `on` and `off`, and nothing else. A value nobody recognises must
-    /// not fall through to a default — `stay-awake maybe` turning it off
-    /// is the shape this rejects.
-    #[test]
-    fn stay_awake_takes_on_or_off_and_says_so() {
-        assert_eq!(parse_on_off("on"), Ok(true));
-        assert_eq!(parse_on_off("OFF"), Ok(false));
-        let err = parse_on_off("maybe").expect_err("maybe is not a state");
-        assert!(err.contains("on"), "{err}");
-        assert!(err.contains("off"), "{err}");
-        assert!(err.contains("maybe"), "says what it could not read: {err}");
-    }
 
     #[test]
     fn authoring_propose_parses_flow_bundle_out() {
@@ -517,7 +426,7 @@ mod tests {
             "authoring",
             "propose",
             "corrupt.yaml",
-            "--bundle",
+            "--bundle-dir",
             "bundle-dir",
             "-o",
             "amended.yaml",
@@ -527,7 +436,7 @@ mod tests {
             action:
                 AuthoringAction::Propose {
                     flow,
-                    bundle,
+                    bundle_dir,
                     output,
                 },
         } = cli.cmd
@@ -535,7 +444,7 @@ mod tests {
             panic!("expected authoring propose")
         };
         assert_eq!(flow, std::path::PathBuf::from("corrupt.yaml"));
-        assert_eq!(bundle, std::path::PathBuf::from("bundle-dir"));
+        assert_eq!(bundle_dir, std::path::PathBuf::from("bundle-dir"));
         assert_eq!(output, std::path::PathBuf::from("amended.yaml"));
     }
 
@@ -545,6 +454,7 @@ mod tests {
             "smix",
             "sim",
             "exec",
+            "--device",
             "02",
             "status_bar",
             "override",
@@ -571,7 +481,9 @@ mod tests {
             "smix",
             "sim",
             "launch",
+            "--device",
             "02",
+            "--app",
             "com.example.app",
             "--child-env",
             "SMIX_PERF_RECEIVER_URL=http://127.0.0.1:9999",
@@ -583,7 +495,7 @@ mod tests {
             action:
                 SimAction::Launch {
                     device,
-                    bundle_id,
+                    app,
                     child_env,
                     launch_args,
                 },
@@ -592,7 +504,7 @@ mod tests {
             panic!("expected sim launch");
         };
         assert_eq!(device, "02");
-        assert_eq!(bundle_id, "com.example.app");
+        assert_eq!(app, "com.example.app");
         assert_eq!(
             child_env,
             vec![
@@ -615,7 +527,9 @@ mod tests {
             "smix",
             "sim",
             "launch",
+            "--device",
             "02",
+            "--app",
             "com.example.app",
             "--child-env",
             "K=V",
@@ -641,8 +555,16 @@ mod tests {
 
     #[test]
     fn sim_launch_without_child_env_yields_empty_vec() {
-        let cli = Cli::try_parse_from(["smix", "sim", "launch", "02", "com.example.app"])
-            .expect("parse bare launch");
+        let cli = Cli::try_parse_from([
+            "smix",
+            "sim",
+            "launch",
+            "--device",
+            "02",
+            "--app",
+            "com.example.app",
+        ])
+        .expect("parse bare launch");
         let Cmd::Sim {
             action: SimAction::Launch { child_env, .. },
         } = cli.cmd
@@ -658,7 +580,9 @@ mod tests {
             "smix",
             "sim",
             "launch",
+            "--device",
             "02",
+            "--app",
             "com.example.app",
             "--child-env",
             "SMIX_TEST_NEVER_SET_ANYWHERE",
@@ -669,20 +593,14 @@ mod tests {
     }
 
     #[test]
-    fn a_bare_key_takes_the_value_from_the_environment() {
-        // PATH is set in every process that runs these tests
-        let (k, v) = super::parse_kv_pair("PATH").expect("parse");
-        assert_eq!(k, "PATH");
-        assert_eq!(v, std::env::var("PATH").unwrap());
-    }
-
-    #[test]
     fn sim_launch_rejects_child_env_with_empty_key() {
         let err = Cli::try_parse_from([
             "smix",
             "sim",
             "launch",
+            "--device",
             "02",
+            "--app",
             "com.example.app",
             "--child-env",
             "=just_value",
@@ -693,104 +611,65 @@ mod tests {
     }
 
     #[test]
-    fn parse_kv_pair_allows_equals_in_value() {
-        let (k, v) = super::parse_kv_pair("URL=http://h:9999/p=q&r=s").expect("parse");
-        assert_eq!(k, "URL");
-        assert_eq!(v, "http://h:9999/p=q&r=s");
-    }
-
-    #[test]
     fn every_device_subcommand_accepts_alias_ref() {
         // Parse-level guarantee that the surface is alias-first: no
         // subcommand should reject a non-UDID device string at parse time.
-        for argv in [
-            vec!["smix", "sim", "boot", "02"],
-            vec!["smix", "sim", "shutdown", "ios-17"],
-            vec!["smix", "sim", "erase", "02"],
-            vec!["smix", "sim", "screenshot", "02", "/tmp/x.png"],
-            vec!["smix", "sim", "launch", "02", "com.example.app"],
-            vec!["smix", "sim", "terminate", "02", "com.example.app"],
-            vec!["smix", "sim", "install", "02", "/tmp/App.app"],
-            vec!["smix", "sim", "uninstall", "02", "com.example.app"],
-            vec!["smix", "sim", "clear-data", "02", "com.example.app"],
-            vec!["smix", "sim", "openurl", "02", "https://example.com"],
-            vec!["smix", "sim", "appearance", "02", "dark"],
-            vec!["smix", "sim", "navigation", "emulator-5554"],
-            vec!["smix", "sim", "keyboard", "02", "tab", "shift+tab", "space"],
-            vec!["smix", "sim", "navigation", "emulator-5554", "three-button"],
-            vec!["smix", "sim", "keychain-reset", "02"],
-            vec![
-                "smix",
-                "sim",
-                "permission",
-                "02",
-                "a.b",
-                "notifications",
-                "allow",
-            ],
-            vec![
-                "smix",
-                "sim",
-                "push",
-                "02",
-                "--bundle",
-                "a.b",
-                "--payload",
-                "-",
-            ],
-            vec!["smix", "sim", "lock", "02"],
-            vec![
-                "smix",
-                "sim",
-                "notification",
-                "list",
-                "02",
-                "--bundle",
-                "a.b",
-            ],
-            vec![
-                "smix",
-                "sim",
-                "notification",
-                "tap",
-                "02",
-                "--bundle",
-                "a.b",
-                "--title",
-                "T",
-            ],
-            vec!["smix", "sim", "resolve", "02"],
+        for line in [
+            "sim boot --device 02",
+            "sim shutdown --device ios-17",
+            "sim erase --device 02",
+            "sim screenshot --device 02 /tmp/x.png",
+            "sim launch --device 02 --app com.example.app",
+            "sim terminate --device 02 --app com.example.app",
+            "sim install --device 02 /tmp/App.app",
+            "sim uninstall --device 02 --app com.example.app",
+            "sim clear-data --device 02 --app com.example.app",
+            "sim openurl --device 02 https://example.com",
+            "sim appearance --device 02 dark",
+            "sim navigation --device emulator-5554",
+            "sim keyboard --device 02 tab shift+tab space",
+            "sim navigation --device emulator-5554 three-button",
+            "sim keychain-reset --device 02",
+            "sim permission --device 02 --app a.b notifications allow",
+            "sim push --device 02 --app a.b --payload -",
+            "sim lock --device 02",
+            "sim notification list --device 02 --app a.b",
+            "sim notification tap --device 02 --app a.b --title T",
+            "sim resolve --device 02",
+            "runner up --device 02",
+            "runner down --device 02",
+            "capsule up --device 02 --app a.b",
+            "record start --device 02 --output /tmp/x.mp4",
         ] {
+            let argv: Vec<&str> = std::iter::once("smix").chain(line.split(' ')).collect();
             Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{argv:?} failed to parse: {e}"));
         }
     }
 
-    /// `--bundle` means the same on both platforms: the app `runner up`
-    /// leaves in front. On Android it used to be refused as iOS-only, so
-    /// a caller had nothing to say "and bring this app back" with.
+    /// `--app` means the same on both platforms: the app `runner up`
+    /// leaves in front.
     #[test]
     fn android_runner_up_takes_the_app_under_test() {
         let cli = Cli::try_parse_from([
             "smix",
             "runner",
             "up",
+            "--device",
             "emulator-5554",
             "--platform",
             "android",
-            "--bundle",
+            "--app",
             "dev.smix.fixture",
             "--no-launch",
         ])
-        .expect("--bundle and --no-launch parse for Android runner up");
+        .expect("--app and --no-launch parse for Android runner up");
         let Cmd::Runner {
-            action: RunnerAction::Up {
-                bundle, no_launch, ..
-            },
+            action: RunnerAction::Up { app, no_launch, .. },
         } = cli.cmd
         else {
             panic!("parsed as something other than runner up");
         };
-        assert_eq!(bundle.as_deref(), Some("dev.smix.fixture"));
+        assert_eq!(app.as_deref(), Some("dev.smix.fixture"));
         assert!(no_launch);
     }
 

@@ -72,7 +72,7 @@ cleanup() {
   fi
   # Only one this run started: an emulator somebody else is using is
   # not this script's to close.
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -82,17 +82,17 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
 # when an alias came to name an AVD rather than a port: `sim resolve` now
 # refuses an AVD that is not running, and under `set -e` that refusal
 # ended this script at its first line with exit 1 and no verdict at all.
-if SERIAL="$(with_deadline 30 "$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if SERIAL="$(with_deadline 30 "$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    && [ -n "$SERIAL" ]; then
   : # already running — somebody's, possibly; not this run's to shut down
 else
   log "booting $ALIAS"
-  booted="$(with_deadline 240 "$SMIX" sim boot "$ALIAS" 2>&1)" \
+  booted="$(with_deadline 240 "$SMIX" sim boot --device "$ALIAS" 2>&1)" \
     || cannot_judge "could not boot $ALIAS:
 $booted"
   SERIAL="$(printf '%s\n' "$booted" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
   WE_BOOTED=1
-  [ -n "$SERIAL" ] || cannot_judge "\`smix sim boot $ALIAS\` printed no \`booted:\` line:
+  [ -n "$SERIAL" ] || cannot_judge "\`smix sim boot --device $ALIAS\` printed no \`booted:\` line:
 $booted"
 fi
 case "$SERIAL" in
@@ -109,7 +109,7 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -186,7 +186,7 @@ for height in $HEIGHTS; do
     # subshell, and the `||` after it would carry on polling — the silent
     # wait this deadline exists to end.
     rc=0
-    raw="$(with_deadline 30 "$SMIX" tree --json --device "$SERIAL" --port "$PORT" 2>/dev/null)" || rc=$?
+    raw="$(with_deadline 30 "$SMIX" tree --json --device "$SERIAL" --runner-port "$PORT" 2>/dev/null)" || rc=$?
     [ "$rc" = "$DEADLINE_STATUS" ] \
       && cannot_judge "$SERIAL stopped answering (\`smix tree\` gave no answer in 30s) at ${WIDTH}x${height} — the device, not the screen under test"
     tree="$(printf '%s\n' "$raw" || true)"

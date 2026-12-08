@@ -2,7 +2,7 @@
 
 use serde_norway::Value;
 
-use super::{get_spelled, split_bounds_mapping};
+use super::{get_spelled, selector_beside_own};
 use crate::{ParseError, Step};
 
 /// How long `assertVideoPlaying` waits for a frame that differs: long
@@ -18,7 +18,7 @@ pub(super) fn parse_assert_video(v: &Value, playing: bool) -> Result<Step, Parse
     } else {
         "assertVideoFrozen"
     };
-    let (selector, map) = split_bounds_mapping(v, verb, &["within"])?;
+    let (selector, map) = selector_beside_own(v, verb)?;
     let within_ms = match get_spelled(map, "within") {
         None if playing => PLAYING_WITHIN_MS,
         None => FROZEN_WITHIN_MS,

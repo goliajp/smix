@@ -27,7 +27,7 @@ pub(crate) fn resolve_run_platform(
         Some(DeviceKind::Simulator) | Some(DeviceKind::PhysicalIos) => Ok(RunPlatform::Ios),
         None => Err(
             "cannot tell which platform this device is — it is not in the registry, \
-             so its kind is unknown. Register it (`smix sim register <alias> --udid \
+             so its kind is unknown. Register it (`smix sim register <alias> --device \
              <id> --kind emulator|simulator`) so the platform is read from the \
              device, or pass --platform to say it once."
                 .to_string(),
@@ -48,6 +48,23 @@ pub(crate) fn runner_up_platform(
             resolve_run_platform(None, device_kind).expect("a known kind always maps")
         }
         (None, None) => RunPlatform::Ios,
+    }
+}
+
+/// The platform a runner verb acts on: the one said, else the kind
+/// `device` is registered as, else `otherwise`.
+pub(crate) fn said_or_registered(
+    explicit: Option<RunPlatform>,
+    device: Option<&str>,
+    otherwise: RunPlatform,
+) -> Result<RunPlatform, String> {
+    match (
+        explicit,
+        device.and_then(crate::runner_target::known_device_kind),
+    ) {
+        (Some(p), _) => Ok(p),
+        (None, Some(kind)) => resolve_run_platform(None, Some(kind)),
+        (None, None) => Ok(otherwise),
     }
 }
 

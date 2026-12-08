@@ -247,7 +247,7 @@ fn supervise_attach(port: u16) -> Result<(RunnerState, PathBuf), String> {
             .ok_or_else(|| {
                 format!(
                     "no runner recorded on port {port} — supervise attaches to a known runner; \
-             run `smix runner up <device> --bundle <id>` first"
+             run `smix runner up --device <device> --app <id>` first"
                 )
             })?;
     let log_path = crate::runner_log::runner_output(&st)?;

@@ -46,7 +46,7 @@ ASKS_THE_OS = """#!/usr/bin/env bash
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/gate-port.sh"
 PORT="$SMIX_RUNNER_PORT"
-"$SMIX" runner up "$UDID" --runner-port "$PORT"
+"$SMIX" runner up --device "$UDID" --runner-port "$PORT"
 """
 
 # A Python gate that attaches to its caller's runner, so the scan's Python
@@ -61,7 +61,7 @@ CASES = [
         "a literal default behind an override whose name has digits",
         """#!/usr/bin/env bash
 AND_PORT="${SMIX_C5_ANDROID_PORT:-22097}"
-SMIX_RUNNER_PORT="$AND_PORT" "$SMIX" runner up "$SERIAL" --runner-port "$AND_PORT"
+SMIX_RUNNER_PORT="$AND_PORT" "$SMIX" runner up --device "$SERIAL" --runner-port "$AND_PORT"
 """,
         True,
         "pins a host port to a literal",
@@ -70,14 +70,14 @@ SMIX_RUNNER_PORT="$AND_PORT" "$SMIX" runner up "$SERIAL" --runner-port "$AND_POR
         "a literal default behind a letters-only override",
         """#!/usr/bin/env bash
 PORT="${SMIX_GATE_PORT:-22090}"
-"$SMIX" runner up "$UDID" --runner-port "$PORT"
+"$SMIX" runner up --device "$UDID" --runner-port "$PORT"
 """,
         True,
         "pins a host port to a literal",
     ),
     (
         "a bare literal",
-        '#!/usr/bin/env bash\nPORT=28080\n"$SMIX" runner up "$UDID" --runner-port "$PORT"\n',
+        '#!/usr/bin/env bash\nPORT=28080\n"$SMIX" runner up --device "$UDID" --runner-port "$PORT"\n',
         True,
         "pins a host port to a literal",
     ),
@@ -85,14 +85,14 @@ PORT="${SMIX_GATE_PORT:-22090}"
         "a runner started behind an environment prefix, on a pinned port",
         """#!/usr/bin/env bash
 PORT="${SMIX_C6_PORT:-22099}"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT"
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT"
 """,
         True,
         "pins a host port to a literal",
     ),
     (
         "the default port, taken by saying nothing",
-        '#!/usr/bin/env bash\n"$SMIX" runner up "$UDID"\n',
+        '#!/usr/bin/env bash\n"$SMIX" runner up --device "$UDID"\n',
         True,
         "probe-e2e.sh:2: talks to a runner on the machine's default port",
     ),
@@ -104,8 +104,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/gate-port.sh"
 IOS_PORT="$SMIX_RUNNER_PORT"
 gate_free_port AND_PORT
-"$SMIX" runner up "$IOS_UDID" --runner-port "$IOS_PORT"
-"$SMIX" runner up "$AND_SERIAL" --platform android --runner-port "$AND_PORT"
+"$SMIX" runner up --device "$IOS_UDID" --runner-port "$IOS_PORT"
+"$SMIX" runner up --device "$AND_SERIAL" --platform android --runner-port "$AND_PORT"
 """,
         False,
         "clean",
@@ -117,7 +117,7 @@ gate_free_port AND_PORT
         "prose about the command, in a script that asks the OS",
         ASKS_THE_OS
         + '# PORT=22087 is the default for `smix runner up`\n'
-        + 'log "run: smix runner up X --runner-port 22087"\n',
+        + 'log "run: smix runner up --device X --runner-port 22087"\n',
         False,
         "clean",
     ),
@@ -153,14 +153,14 @@ TALK_CASES = [
 # A port taken here does not cross ssh.
 REMOTE_CASES = [
     ("a runner brought up over ssh on the far default",
-     ASKS_THE_OS + 'rssh "cd r && target/release/smix runner up $U --bundle b" \\\n  || fail up\n',
+     ASKS_THE_OS + 'rssh "cd r && target/release/smix runner up --device $U --app b" \\\n  || fail up\n',
      True, "sends a runner command over ssh without naming its port"),
     ("a runner stopped over ssh on the far default",
      ASKS_THE_OS + 'rssh "cd r && target/release/smix runner down" || true\n',
      True, "sends a runner command over ssh without naming its port"),
     ("a runner over ssh on a port asked of the far machine",
      ASKS_THE_OS + 'gate_free_port_on NODE_PORT rssh\n'
-     'rssh "cd r && target/release/smix runner up $U --runner-port $NODE_PORT" || fail up\n',
+     'rssh "cd r && target/release/smix runner up --device $U --runner-port $NODE_PORT" || fail up\n',
      False, "clean"),
 ]
 
@@ -178,10 +178,10 @@ PY_CASES = [
      'P = os.environ.get("SMIX_RUNNER_PORT", "22087")\n',
      True, "falls back to port 22087 when SMIX_RUNNER_PORT is unset"),
     ("a python gate starting a runner with no port",
-     PY_TAKER + 'import subprocess\nsubprocess.run(["smix", "runner", "up", "U"])\n',
+     PY_TAKER + 'import subprocess\nsubprocess.run(["smix", "runner", "up", "--device", "U"])\n',
      True, "starts a runner without --runner-port"),
     ("a python gate starting a runner on a port it names",
-     PY_TAKER + 'import subprocess\nsubprocess.run(["smix", "runner", "up", "U", "--runner-port", P])\n',
+     PY_TAKER + 'import subprocess\nsubprocess.run(["smix", "runner", "up", "--device", "U", "--runner-port", P])\n',
      False, "clean"),
     ("a literal in a python string is not a default",
      PY_TAKER + 'USAGE = "attach-gate.py --port 22095"\n', False, "clean"),

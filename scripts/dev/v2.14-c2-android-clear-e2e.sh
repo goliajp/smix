@@ -32,9 +32,9 @@ if [ -z "$SERIAL" ]; then
   # none of ours running: start this checkout's own by its name
   if ! SERIAL="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh" 2>/dev/null)"; then
     WE_BOOTED=1
-    "$SMIX" sim boot "$E2E_ANDROID" >/dev/null 2>&1 \
+    "$SMIX" sim boot --device "$E2E_ANDROID" >/dev/null 2>&1 \
       || { printf '[c2-clear] SKIP: no emulator of ours running, and %s does not start\n' "$E2E_ANDROID" >&2; exit 2; }
-    SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+    SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)"
   fi
 fi
 # A port of this gate's own, so a bystander runner cannot turn it red.
@@ -57,7 +57,7 @@ cleanup() {
       tail -3 "$WORK/down.log" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -69,7 +69,7 @@ adb devices | grep -q "^${SERIAL}[[:space:]]*device$" \
 # the screens this drives are the fixture's: put this tree's build on it
 APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install the fixture: $(tail -2 "$WORK/install.log")"
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install the fixture: $(tail -2 "$WORK/install.log")"
 
 # The field this drives. Settings' search box is on every image and is a
 # plain EditText, which is what makes it a fair stand-in for an app's
@@ -102,7 +102,7 @@ walk(json.load(sys.stdin))
 }
 
 step "1. runner up"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" \
   > "$WORK/up.log" 2>&1 || { tail -20 "$WORK/up.log"; fail "runner did not come up"; }
 started=1
 log "runner answering on $PORT"

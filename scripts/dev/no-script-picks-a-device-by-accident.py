@@ -149,7 +149,7 @@ HANDED_ON = {"falls back to emulator-5554", "hard-codes a serial"}
 DELIBERATE = [
     re.compile(r"pick-dev-emulator\.sh"),
     re.compile(r"\bSMIX_ANDROID_SERIAL\b|\bANDROID_SERIAL\b|\bADB_SERIAL\b"),
-    # `smix sim resolve <alias>` asks the registry; `"$SMIX" sim resolve`
+    # `smix sim resolve --device <alias>` asks the registry; `"$SMIX" sim resolve`
     # is the same call through a variable, and the first version of this
     # pattern saw only the bare word and called the C1 e2e — which does
     # exactly the right thing — an accident.

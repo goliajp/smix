@@ -74,7 +74,7 @@ step "0. our third AVD, registered in this script's ledger"
 e2e_start_emulator "$WORK/register.log" -avd "$AVD" -port "$PORT" -no-boot-anim
 SERIAL="emulator-$PORT"
 booted "$SERIAL" || fail "$AVD did not come up to be registered — see $WORK/register.log"
-"$SMIX" sim register "$ALIAS" --udid "$SERIAL" --kind emulator >"$WORK/reg.log" 2>&1 \
+"$SMIX" sim register "$ALIAS" --device "$SERIAL" --kind emulator >"$WORK/reg.log" 2>&1 \
   || { cat "$WORK/reg.log" >&2; fail "could not register $AVD in this script's ledger"; }
 e2e_stop_emulator "$SERIAL" || fail "the registration boot of $AVD did not quit"
 SERIAL=""
@@ -89,7 +89,7 @@ step "1. smix boots it from a caller whose process group is then ended"
 # in a row while this passed alone. INT is put back to its default for
 # the same reason.
 perl -e '$SIG{INT} = "DEFAULT"; setpgrp(0, 0); exec @ARGV or die "exec: $!\n"' \
-  bash -c '"$0" sim boot "$1" >"$2" 2>&1; sleep 30' "$SMIX" "$ALIAS" "$WORK/boot.log" &
+  bash -c '"$0" sim boot --device "$1" >"$2" 2>&1; sleep 30' "$SMIX" "$ALIAS" "$WORK/boot.log" &
 CALLER=$!
 # The caller is ended while `smix sim boot` is still waiting for the
 # boot to finish — the moment a person reaches for Ctrl-C. It used to end
@@ -128,7 +128,7 @@ log "caller ended; $SERIAL still up, no crash report"
 
 step "2. smix sim shutdown returns once it has quit"
 [ "$WE_BOOTED" = yes ] || fail "shutting down an emulator this script did not boot"
-"$SMIX" sim shutdown "$ALIAS" >"$WORK/shutdown.log" 2>&1 \
+"$SMIX" sim shutdown --device "$ALIAS" >"$WORK/shutdown.log" 2>&1 \
   || { cat "$WORK/shutdown.log" >&2; fail "smix sim shutdown failed"; }
 listed "$SERIAL" && fail "sim shutdown returned while adb still listed $SERIAL"
 SERIAL=""

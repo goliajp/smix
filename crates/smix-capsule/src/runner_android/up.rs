@@ -28,7 +28,7 @@ pub struct UpOptions {
     /// this is where somebody says that is what they meant. It covers a
     /// holder that was read: one that could not be read is still refused.
     pub take_over: bool,
-    /// The app to leave in front (`--bundle`). `None` leaves whatever is
+    /// The app to leave in front (`--app`). `None` leaves whatever is
     /// in front where it is — nothing nobody named is ever brought
     /// forward.
     pub app: Option<String>,
@@ -56,7 +56,7 @@ pub fn up_with_options(
     if !device_present(serial) {
         return Err(format!(
             "adb has no ready device {serial:?}. Start the emulator with `smix \
-             sim boot <alias>`, or pass the serial of a running one."
+             sim boot --device <alias>`, or pass the serial of a running one."
         ));
     }
     // an emulator smix neither booted nor was told to take on is refused;
@@ -158,7 +158,7 @@ pub fn up_with_options(
                     return Err(format!(
                         "port {port} answers /health, but {why}.\n\n\
                          Bring it back in place:\n  \
-                         smix runner up {serial} --platform android --force"
+                         smix runner up --device {serial} --platform android --force"
                     ));
                 }
             }

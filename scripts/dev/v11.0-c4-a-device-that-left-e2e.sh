@@ -14,7 +14,7 @@
 #      one running, and an AVD runs once — it was hard-coded here, so the
 #      blocker never came up inside the device tier and the check reported
 #      it could not judge (2026-09-25);
-#   2. `smix sim boot <second>` has to start it somewhere else
+#   2. `smix sim boot --device <second>` has to start it somewhere else
 #      (it used to refuse), and the ledger has to say which AVD it is and
 #      where its console is;
 #   3. that emulator is then killed from outside smix, and the next smix
@@ -108,7 +108,7 @@ e2e_start_emulator "$WORK/blocker.log" -avd "$BLOCKER_AVD" -port "$PORT2" -no-sn
 wait_for_boot "$BLOCKER_SERIAL" || cannot_judge "$BLOCKER_AVD did not come up on $BLOCKER_SERIAL — see $WORK/blocker.log"
 log "$BLOCKER_SERIAL is $BLOCKER_AVD"
 
-step "smix sim boot $ALIAS — its port is taken, so it has to go elsewhere"
+step "smix sim boot --device $ALIAS — its port is taken, so it has to go elsewhere"
 # This subject is three emulators at once (the release's, the blocker and
 # this one) beside the release's simulator, which is more than smix's default
 # device budget (60% of memory) admits — correctly, for an ordinary caller.
@@ -118,7 +118,7 @@ free_pct="$(memory_pressure -Q 2>/dev/null | sed -n 's/.*free percentage: \([0-9
 [ -n "$free_pct" ] || cannot_judge "memory_pressure gave no free percentage"
 [ "$free_pct" -ge 30 ] || cannot_judge "the system reports $free_pct% of memory free; three emulators need at least 30%"
 mem_gib=$(( $(sysctl -n hw.memsize) / 1073741824 ))
-out="$(SMIX_DEVICE_BUDGET_GIB=$(( mem_gib * 3 / 4 )) with_deadline 900 "$SMIX" sim boot "$ALIAS" --wait 600 2>&1)"
+out="$(SMIX_DEVICE_BUDGET_GIB=$(( mem_gib * 3 / 4 )) with_deadline 900 "$SMIX" sim boot --device "$ALIAS" --wait-ms 600000 2>&1)"
 rc=$?
 [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot did not return in 900 s"
 [ "$rc" = 0 ] || fail "sim boot refused or failed with its registered port taken (exit $rc):

@@ -33,9 +33,9 @@ pub fn unanswered_message(device: &str) -> String {
          boot`, `emulator -avd`, a script spawning it) has no owner that will \
          unlock it, shut it down or know it is there.\n\
          Either have whoever started it stop it, then start it with \
-         `smix sim boot {device}`, or take it on, with the reason, which is \
+         `smix sim boot --device {device}`, or take it on, with the reason, which is \
          written down:\n  \
-         smix lease claim {device} --reason \"<why>\""
+         smix lease claim --device {device} --reason \"<why>\""
     )
 }
 
@@ -62,10 +62,13 @@ mod tests {
         let (_t, d) = ledger();
         let why = refusal(&d, "emulator-5560").expect("refused");
         assert!(
-            why.contains("smix lease claim emulator-5560 --reason"),
+            why.contains("smix lease claim --device emulator-5560 --reason"),
             "{why}"
         );
-        assert!(why.contains("smix sim boot emulator-5560"), "{why}");
+        assert!(
+            why.contains("smix sim boot --device emulator-5560"),
+            "{why}"
+        );
     }
 
     #[test]

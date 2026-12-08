@@ -45,7 +45,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null || printf '[v16.0-c9] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -54,12 +54,12 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -72,7 +72,7 @@ done
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -82,7 +82,7 @@ adb -s "$SERIAL" shell am start -W -S -n "$APPID/.TextActivity" >/dev/null 2>&1 
   || fail "could not start the text screen"
 
 reading() { # $1 the line's prefix; prints the rest of the app's own line, "-" when it is not on screen
-  "$SMIX" tree --json --port "$PORT" --device "$SERIAL" --platform android 2>/dev/null | python3 -c '
+  "$SMIX" tree --json --runner-port "$PORT" --device "$SERIAL" --platform android 2>/dev/null | python3 -c '
 import json, sys
 prefix = sys.argv[1]
 def walk(n):
@@ -100,14 +100,14 @@ for _ in $(seq 1 40); do seen="$(taps_of "$CAFE")"; [ "$seen" != "-" ] && break;
 [ "$seen" = 0 ] || fail "the text screen is not showing ('$CAFE taps' reads '$seen')"
 
 # ---- 1. taps: the ASCII row first, so a broken tap is told from a broken name ----
-"$SMIX" tap --device "$SERIAL" --port "$PORT" "text:Lobby Guest" >"$WORK/lobby.log" 2>&1 \
+"$SMIX" tap --device "$SERIAL" --runner-port "$PORT" "text:Lobby Guest" >"$WORK/lobby.log" 2>&1 \
   || cannot_judge "a tap on the ASCII row failed, so a failure on the other row would say nothing about its name: $(tail -3 "$WORK/lobby.log")"
 [ "$(taps_of "Lobby Guest")" = 1 ] || cannot_judge "the ASCII row did not count its tap"
 
 for form in text label; do
   before="$(taps_of "$CAFE")"
   rc=0
-  "$SMIX" tap --device "$SERIAL" --port "$PORT" "$form:$CAFE" >"$WORK/cafe-$form.log" 2>&1 || rc=$?
+  "$SMIX" tap --device "$SERIAL" --runner-port "$PORT" "$form:$CAFE" >"$WORK/cafe-$form.log" 2>&1 || rc=$?
   after="$(taps_of "$CAFE")"
   log "tap $form:\"$CAFE\": exit $rc, the row counted $before → $after"
   [ "$rc" = 0 ] || { tail -5 "$WORK/cafe-$form.log" >&2; fail "the tap by $form on the non-ASCII row failed"; }
@@ -116,7 +116,7 @@ done
 
 # ---- 2. fill: what the app's field received, read from the app's echo ----
 rc=0
-"$SMIX" fill --device "$SERIAL" --port "$PORT" "id:fixture_text_input" --text "$TYPED" \
+"$SMIX" fill --device "$SERIAL" --runner-port "$PORT" "id:fixture_text_input" --text "$TYPED" \
   >"$WORK/fill.log" 2>&1 || rc=$?
 held="$(reading "field holds ")"
 log "fill \"$TYPED\": exit $rc, the app's field holds \"$held\""

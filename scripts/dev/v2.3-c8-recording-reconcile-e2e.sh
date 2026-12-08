@@ -69,7 +69,7 @@ step "0. resolve the device, and refuse to run next to somebody's session"
 # rest ("failed printing to stdout: Broken pipe", exit 101), and under
 # `pipefail` the script died at step 0 without a word — one run in
 # thirty, on 2026-09-25. That panic is smix's own defect (open-items).
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 
 # Only shut down what this script booted.
 #
@@ -102,17 +102,17 @@ if pgrep -f "xcodebuild.*id=$UDID" >/dev/null 2>&1; then
 fi
 
 cleanup() {
-  "$SMIX" record stop "$UDID" >/dev/null 2>&1 || true
-  "$SMIX" lease reconcile "$UDID" >/dev/null 2>&1 || true
+  "$SMIX" record stop --device "$UDID" >/dev/null 2>&1 || true
+  "$SMIX" lease reconcile --device "$UDID" >/dev/null 2>&1 || true
   if [ "$WAS_BOOTED" != "yes" ]; then
-    "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+    "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   fi
   rm -rf "$OUTDIR"
 }
 trap cleanup EXIT
 
 step "1. bring the device up, and prove its screen actually renders"
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
 # A device can answer "Booted" while CoreSimulator is still bringing the
 # render surfaces up. In that state `recordVideo` reports success and
 # writes a zero-byte file — which, without this probe, this script would
@@ -123,12 +123,12 @@ if ! xcrun simctl io "$UDID" screenshot "$OUTDIR/probe.png" >/dev/null 2>&1; the
 try \`xcrun simctl shutdown $UDID && xcrun simctl boot $UDID && xcrun simctl bootstatus $UDID -b\`"
 fi
 log "screen renders — recording has something to capture"
-OUT="$("$SMIX" record status "$UDID" 2>/dev/null | grep "^$UDID:")"
+OUT="$("$SMIX" record status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 echo "$OUT" | grep -q "not recording" || fail "unexpected status: $OUT"
 
 step "2. start recording — the row outlives the command that wrote it"
 FIRST="$OUTDIR/first.mov"
-"$SMIX" record start "$UDID" --output "$FIRST" >/dev/null 2>&1 \
+"$SMIX" record start --device "$UDID" --output "$FIRST" >/dev/null 2>&1 \
   || fail "record start failed"
 # The command has already exited. If the handle were still only in its
 # memory, everything below would be impossible.
@@ -148,7 +148,7 @@ step "2b. a second recording on the same device is refused, by name"
 # the device, is the difference between a message someone can act on and
 # one they have to go looking up.
 set +e
-OUT="$("$SMIX" record start "$UDID" --output "$OUTDIR/second-attempt.mov" 2>&1)"
+OUT="$("$SMIX" record start --device "$UDID" --output "$OUTDIR/second-attempt.mov" 2>&1)"
 RC=$?
 set -e
 [ "$RC" -ne 0 ] || fail "a second recording was allowed to start: $OUT"
@@ -156,7 +156,7 @@ echo "$OUT" | grep -q "in use by pid" || fail "refusal does not name the holder:
 log "second recording refused"
 
 step "3. status answers where it is writing, not just whether"
-OUT="$("$SMIX" record status "$UDID" 2>/dev/null | grep "^$UDID:")"
+OUT="$("$SMIX" record status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 log "$OUT"
 echo "$OUT" | grep -q "recording to $FIRST" || fail "status does not name the file: $OUT"
 
@@ -167,26 +167,26 @@ sleep 3
 xcrun simctl terminate "$UDID" com.apple.Preferences >/dev/null 2>&1 || true
 
 step "4. stop from a different process than the one that started it"
-OUT="$("$SMIX" record stop "$UDID" 2>&1)" || fail "record stop failed: $OUT"
+OUT="$("$SMIX" record stop --device "$UDID" 2>&1)" || fail "record stop failed: $OUT"
 echo "$OUT" | grep -q "stopped" || fail "stop did not report stopping: $OUT"
 [ -f "$FIRST" ] || fail "no file at $FIRST"
 BOXES="$(playable "$FIRST")" || fail "recording is not playable — boxes: $BOXES (no moov: the trailer was never written)"
 log "playable, boxes: $BOXES"
 
 step "5. and the ledger no longer claims a recording"
-OUT="$("$SMIX" record status "$UDID" 2>/dev/null | grep "^$UDID:")"
+OUT="$("$SMIX" record status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 echo "$OUT" | grep -q "not recording" || fail "row survived the stop: $OUT"
 
 step "6. a deliberately-started recording is not something reconcile ends"
 SECOND="$OUTDIR/second.mov"
-"$SMIX" record start "$UDID" --output "$SECOND" >/dev/null 2>&1 \
+"$SMIX" record start --device "$UDID" --output "$SECOND" >/dev/null 2>&1 \
   || fail "second record start failed"
 sleep 2
 # Captured whatever it exits with: a reconcile that leaves a live holder
 # alone may say so with a non-zero status, and under `set -e` the capture
 # alone ended the script before `fail` could say anything.
 set +e
-OUT="$("$SMIX" lease reconcile "$UDID" 2>&1)"
+OUT="$("$SMIX" lease reconcile --device "$UDID" 2>&1)"
 set -e
 echo "$OUT" | grep -q "not touching it" \
   || fail "reconcile ended a recording somebody asked for: $OUT"
@@ -205,7 +205,7 @@ led['holder'] = {'pid': 0, 'startedAt': 'Thu Aug  6 10:00:00 2026', 'cmd': 'smix
 json.dump(led, open('$LEDGER', 'w'))
 " || fail "could not stage the killed-session state"
 set +e
-OUT="$("$SMIX" lease reconcile "$UDID" 2>&1)"
+OUT="$("$SMIX" lease reconcile --device "$UDID" 2>&1)"
 set -e
 echo "$OUT" | grep -q "recording stopped" \
   || fail "reconcile did not close an orphaned recording: $OUT"
@@ -213,7 +213,7 @@ BOXES="$(playable "$SECOND")" || fail "orphaned recording is not playable — bo
 log "orphaned recording closed and playable, boxes: $BOXES"
 
 step "7. nothing left behind"
-OUT="$("$SMIX" record status "$UDID" 2>/dev/null | grep "^$UDID:")"
+OUT="$("$SMIX" record status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 echo "$OUT" | grep -q "not recording" || fail "row survived reconcile: $OUT"
 pgrep -f "simctl io.*$UDID.*recordVideo" >/dev/null 2>&1 \
   && fail "a recordVideo child is still running"

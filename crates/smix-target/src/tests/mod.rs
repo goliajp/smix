@@ -401,7 +401,7 @@ fn an_unclassified_device_is_told_how_to_be_classified() {
     );
 }
 
-/// A consumer dialled by port (`--port 22088`, no device): the devices
+/// A consumer dialled by port (`--runner-port 22088`, no device): the devices
 /// registered on that port say which platform it is.
 #[test]
 fn with_no_device_the_ports_registered_devices_decide() {

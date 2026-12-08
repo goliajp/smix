@@ -155,7 +155,7 @@ impl AppLike for App {
         from: (f64, f64),
         to: (f64, f64),
     ) -> Result<(), ExpectationFailure> {
-        App::swipe_at_coord(self, from, to).await
+        super::refused::swipe(App::swipe_at_coord(self, from, to).await, from, to)
     }
     async fn pinch(&self, pinch: &smix_input::Pinch) -> Result<(), ExpectationFailure> {
         App::pinch(self, pinch).await

@@ -42,8 +42,8 @@ mod window_size;
 pub use emitter::{EmitError, emit_flow_yaml};
 
 pub use entry::{
-    FlowArgs, FlowOutcome, FlowPlatform, OutputFormat, registered_device, run_flow, run_flow_code,
-    run_flow_outcome,
+    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, parse_error_exit,
+    registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome,
 };
 pub use junit::junit_document;
 
@@ -58,6 +58,8 @@ pub(crate) use expr::{Context as ExprContext, parse_and_eval as expr_eval};
 /// surface is a stable subset (Null / Bool / Number / String).
 pub use expr::Value as ExprValue;
 
+#[doc(hidden)]
+pub use parser::dispatched_verbs;
 pub use parser::{
     parse_flow_file, parse_flow_yaml, set_ai_assertions_override, set_auto_ocr_fallback_override,
     text_to_pattern, visible_to_selector,

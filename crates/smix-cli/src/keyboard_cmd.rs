@@ -1,4 +1,4 @@
-//! `smix sim keyboard <device> [keys…]` — press keys on a simulator's
+//! `smix sim keyboard --device <device> [keys…]` — press keys on a simulator's
 //! hardware keyboard, or switch Full Keyboard Access.
 
 use crate::runner_target::refuse_beside_a_runner;
@@ -9,6 +9,7 @@ use smix_simctl::keyboard::{Chord, press};
 #[derive(clap::Args, Debug)]
 pub struct KeyboardArgs {
     /// Which simulator, by UDID or registry alias.
+    #[arg(long)]
     pub device: String,
     /// Keys to press, one after another: `tab shift+tab down space return
     /// escape`, letters, and ctrl/shift/alt/cmd with `+`. Left out, print
@@ -17,24 +18,17 @@ pub struct KeyboardArgs {
     /// Switch Full Keyboard Access, which is what lets Tab, the arrows and
     /// Space reach controls that are not text fields. On needs a reboot to
     /// take effect; off does not.
-    #[arg(long, value_enum, conflicts_with = "keys")]
-    pub full_access: Option<OnOff>,
+    #[arg(long, value_parser = crate::parse_on_off, conflicts_with = "keys")]
+    pub full_access: Option<bool>,
     /// Shut the simulator down and boot it back up after writing
     /// `--full-access`.
     #[arg(long, requires = "full_access")]
     pub reboot: bool,
 }
 
-#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OnOff {
-    On,
-    Off,
-}
-
 pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate::CliError> {
     let udid = crate::resolve_device(&args.device)?;
-    if let Some(to) = args.full_access {
-        let on = to == OnOff::On;
+    if let Some(on) = args.full_access {
         if args.reboot {
             refuse_beside_a_runner(&udid, "a reboot would kill it")?;
         }

@@ -158,7 +158,7 @@ appId: com.example.app
 - tapOn: { id: "tab-ocr" }
 
 # Vision OCR finds "Submit" via on-screen text rendering
-- tapOn: { ocrText: "Submit", recognition_level: accurate }
+- tapOn: { ocrText: "Submit" }
 - assertVisible: { id: "ocr-last-tapped", text: "tapped: Submit" }
 ```
 
@@ -340,15 +340,15 @@ The first `smix run` on a freshly-up runner pays ~2s of XCUITest cold start. Sub
 ```bash
 # WRONG (slow):
 for f in *.yaml; do
-  smix runner up <udid> --bundle com.example.app
+  smix runner up --device <udid> --app com.example.app
   smix run "$f"
-  smix runner down
+  smix runner down --device <udid>
 done
 
 # RIGHT (fast):
-smix runner up <udid> --bundle com.example.app
+smix runner up --device <udid> --app com.example.app
 for f in *.yaml; do smix run "$f"; done
-smix runner down
+smix runner down --device <udid>
 ```
 
 ## testid naming for a new screen

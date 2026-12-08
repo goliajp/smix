@@ -57,7 +57,7 @@ pub(super) fn keep_while_up(device: &str, wait_secs: u64) -> String {
         "dev=\"$0\"; boot=\"$1\"; mark=\"smix keeps $dev up\"; left={limit}; \
          up() {{ {up}; }}; \
          while [ \"$left\" -gt 0 ]; do \
-           id=$(${{SMIX_HOST_SMIX:-smix}} sim resolve \"$dev\" 2>/dev/null | tail -1); \
+           id=$(${{SMIX_HOST_SMIX:-smix}} sim resolve --device \"$dev\" 2>/dev/null | tail -1); \
            [ -n \"$id\" ] && up \"$id\" && break; \
            kill -0 \"$boot\" 2>/dev/null || break; \
            sleep 5; left=$((left - 5)); \
@@ -84,11 +84,11 @@ pub(super) fn keep_while_up(device: &str, wait_secs: u64) -> String {
 /// boot landing in its measurement. The lock's note names the device's
 /// UDID or serial and who asked (`SMIX_LEASE_HOLDER`, else `SMIX_OWNER`).
 /// Returns the shell run before the command and the lock's note.
-pub(super) fn boot_steps(device: &str, wait: u64) -> (String, String) {
+pub(super) fn boot_steps(device: &str, wait_ms: u64) -> (String, String) {
     let dev = quote(device);
     let prelude = format!(
-        "export SMIX_BOOT_LOCKED=1; u=$(\"$S\" sim resolve {dev} 2>/dev/null | tail -1); \
-         \"$S\" sim budget --for {dev} --wait {wait} >&2 || exit $?; "
+        "export SMIX_BOOT_LOCKED=1; u=$(\"$S\" sim resolve --device {dev} 2>/dev/null | tail -1); \
+         \"$S\" sim budget --device {dev} --wait-ms {wait_ms} >&2 || exit $?; "
     );
     let until = format!(
         "\"smix boots {} (${{u:-starting}}) for ${{SMIX_LEASE_HOLDER:-${{SMIX_OWNER:-someone}}}}\"",
@@ -140,17 +140,25 @@ mod tests {
     #[test]
     fn a_boot_s_own_wait_is_left_out_under_the_lock() {
         let argv: Vec<String> = [
-            "smix", "sim", "boot", "x", "--wait", "600", "--cold", "--wait=5",
+            "smix",
+            "sim",
+            "boot",
+            "--device",
+            "x",
+            "--wait-ms",
+            "600000",
+            "--cold",
+            "--wait-ms=5",
         ]
         .map(String::from)
         .to_vec();
         assert_eq!(
             crate::boot_lock::without_wait(argv),
-            ["smix", "sim", "boot", "x", "--cold"]
+            ["smix", "sim", "boot", "--device", "x", "--cold"]
         );
-        let (prelude, until) = boot_steps("qip-insight-01", 600);
+        let (prelude, until) = boot_steps("qip-insight-01", 600_000);
         assert!(
-            prelude.contains("sim budget --for 'qip-insight-01' --wait 600"),
+            prelude.contains("sim budget --device 'qip-insight-01' --wait-ms 600000"),
             "{prelude}"
         );
         assert!(

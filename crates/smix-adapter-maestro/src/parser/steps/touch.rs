@@ -2,35 +2,15 @@
 
 use crate::parser::*;
 
-pub(crate) const SCROLL_UNTIL_VISIBLE_REFUSED: &[(&str, &str)] = &[
-    (
-        "speed",
-        "maestro's swipe duration; smix's single swipe is a fixed gesture on both \
-         runners and has no duration to set. Drop the key",
-    ),
-    (
-        "waitToSettleTimeoutMs",
-        "maestro's wait for the screen to settle after each swipe; smix looks \
-         again after every swipe and has no settle wait to tune. Drop the key",
-    ),
-];
-
 pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> {
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: "scrollUntilVisible".into(),
         reason: "expected a mapping".into(),
     })?;
-    reject_unknown_keys(
-        map,
-        "scrollUntilVisible",
-        "scrollUntilVisible",
-        crate::SCROLL_UNTIL_VISIBLE_KEYS,
-        SCROLL_UNTIL_VISIBLE_REFUSED,
-    )?;
     let element = map
         .get(Value::String("element".into()))
         .ok_or_else(|| ParseError::MissingField("scrollUntilVisible.element".into()))?;
-    let selector = visible_to_selector(element)?;
+    let selector = selector_under(element, "scrollUntilVisible.element")?;
     let direction = match map.get(Value::String("direction".into())) {
         Some(d) => string_value(d, "scrollUntilVisible.direction")?,
         None => "down".to_string(),
@@ -40,13 +20,8 @@ pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> 
         Some(p) => visibility_share(p)?,
         None => defaults.reach.visibility,
     };
-    let center_element = match map.get(Value::String("centerElement".into())) {
-        Some(c) => c.as_bool().ok_or_else(|| ParseError::InvalidValue {
-            field: "scrollUntilVisible.centerElement".into(),
-            reason: format!("expected true or false, got {c:?}"),
-        })?,
-        None => defaults.reach.center_element,
-    };
+    let center_element = opt_bool(map, "scrollUntilVisible", "centerElement")?
+        .unwrap_or(defaults.reach.center_element);
     let timeout = match map.get(Value::String("timeout".into())) {
         Some(t) => std::time::Duration::from_millis(millis(t, "scrollUntilVisible.timeout")?),
         None => defaults.timeout,
@@ -70,27 +45,18 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
         field: "swipe".into(),
         reason: "expected a mapping".into(),
     })?;
-    // maestro's directional form: `swipe: { direction: UP }` is a
-    // finger swipe across the middle 40% of the screen. Desugared to
-    // the same from/to coordinates maestro uses, so both forms ride
-    // one Step. This form used to be rejected with MissingField
-    // ("swipe.from") — a maestro-parity gap.
-    if let Some(dir) = map
-        .get(Value::String("direction".into()))
-        .and_then(Value::as_str)
-    {
-        let (from, to) = match dir.to_ascii_lowercase().as_str() {
-            "up" => ((0.5, 0.7), (0.5, 0.3)),
-            "down" => ((0.5, 0.3), (0.5, 0.7)),
-            "left" => ((0.7, 0.5), (0.3, 0.5)),
-            "right" => ((0.3, 0.5), (0.7, 0.5)),
-            other => {
-                return Err(ParseError::InvalidValue {
-                    field: "swipe.direction".into(),
-                    reason: format!("unknown direction {other:?} — UP/DOWN/LEFT/RIGHT"),
-                });
-            }
-        };
+    // maestro's directional form: `swipe: { direction: UP }` names the
+    // way the finger travels. Desugared to the two points every other
+    // swipe entry sends for the same word, so both forms ride one Step.
+    if let Some(dir) = opt_str(map, "swipe", "direction")? {
+        with_lead(map, "swipe", "direction", &[])?;
+        let word = dir.to_ascii_lowercase();
+        let direction: smix_input::SwipeDirection =
+            word.parse().map_err(|_| ParseError::InvalidValue {
+                field: "swipe.direction".into(),
+                reason: format!("unknown direction {word:?} — UP/DOWN/LEFT/RIGHT"),
+            })?;
+        let (from, to) = direction.finger_path();
         return Ok(Step::Swipe(crate::SwipeArgs { from, to }));
     }
     // `over:` — the swipe happens inside one element's box, and the
@@ -101,8 +67,10 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
     // The selector comes from `visible_to_selector`, the one function
     // every selector position calls, so a two-key map cannot mean one
     // thing here and another in `tapOn`.
+    at_most_one(map, "swipe", &["from", "start"])?;
+    at_most_one(map, "swipe", &["to", "end"])?;
     if let Some(over) = map.get(Value::String("over".into())) {
-        let selector = visible_to_selector(over)?;
+        let selector = selector_under(over, "swipe.over")?;
         let from = parse_share(
             map.get(Value::String("from".into()))
                 .or_else(|| map.get(Value::String("start".into())))
@@ -151,7 +119,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
             text: text_to_pattern(s),
             modifiers: Modifiers::default(),
         },
-        Value::Mapping(_) => visible_to_selector(v)?,
+        Value::Mapping(_) => selector_under(v, "doubleTapOn")?,
         other => {
             return Err(ParseError::InvalidValue {
                 field: "doubleTapOn".into(),
@@ -169,13 +137,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
 /// [`visible_to_selector`] every other verb uses, so `id` / `text` /
 /// `label` / `fallback` all work here without a second vocabulary.
 pub(crate) fn parse_repeat_tap(v: &Value) -> Result<Step, ParseError> {
-    let Value::Mapping(map) = v else {
-        return Err(ParseError::InvalidValue {
-            field: "repeatTap".into(),
-            reason: format!("expected a map with a selector and `times`, got {v:?}"),
-        });
-    };
-    let selector = visible_to_selector(v)?;
+    let (selector, map) = selector_beside_own(v, "repeatTap")?;
     let times =
         whole_count(map, "repeatTap", "times", 1)?.ok_or_else(|| ParseError::InvalidValue {
             field: "repeatTap.times".into(),
@@ -218,6 +180,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             // screen — is pressed by point.
             let selector = match m.get(Value::String("point".into())) {
                 Some(Value::String(p)) => {
+                    with_lead(m, "longPressOn", "point", &["duration", "captureDuring"])?;
                     let (nx, ny) = parse_point(p)?;
                     Selector::Point { nx, ny }
                 }
@@ -227,16 +190,11 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                         reason: format!("expected \"X%,Y%\", got {other:?}"),
                     });
                 }
-                None => visible_to_selector(v)?,
+                None => selector_beside_own(v, "longPressOn")?.0,
             };
-            let duration_ms = m
-                .get(Value::String("duration".into()))
-                .and_then(Value::as_u64)
-                .unwrap_or(LONG_PRESS_DEFAULT_MS);
-            let capture_during = m
-                .get(Value::String("captureDuring".into()))
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
+            let duration_ms =
+                opt_u64(m, "longPressOn", "duration")?.unwrap_or(LONG_PRESS_DEFAULT_MS);
+            let capture_during = opt_bool(m, "longPressOn", "captureDuring")?.unwrap_or(false);
             // Refuse a window nothing can be captured inside rather
             // than run and hand back frames that are all "could not be
             // placed". Resolving the element runs before the touch goes

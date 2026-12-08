@@ -20,10 +20,17 @@ use smix_simctl::registry::DeviceKind;
 
 use key::{Key, Platform, Value};
 
+/// Whether the first word is a device where 26 took one: 27 names the
+/// device with `--device`, and every setting is written `name=value`.
+pub(crate) fn device_given_as_a_setting(args: &SettingsArgs) -> bool {
+    args.device.is_none() && !args.default && args.set.first().is_some_and(|s| !s.contains('='))
+}
+
 /// What the command line said.
 #[derive(clap::Args, Debug)]
 pub struct SettingsArgs {
     /// Which device, by UDID, emulator serial or registry alias.
+    #[arg(long)]
     pub device: Option<String>,
     /// Settings to change, as `name=value` (`language=en region=US
     /// window-animation-scale=0`); `--list` names them all. None: read.
@@ -38,7 +45,7 @@ pub struct SettingsArgs {
     pub relaunch: bool,
     /// This machine's defaults instead of a device's: `name=value …` every
     /// `smix sim boot` here applies, none to read them, `name=` to drop one.
-    #[arg(long, conflicts_with_all = ["app", "relaunch"])]
+    #[arg(long, conflicts_with_all = ["app", "relaunch", "device"])]
     pub default: bool,
     /// Every setting, the values it takes, and what each platform does.
     #[arg(long)]
@@ -157,23 +164,18 @@ pub(crate) async fn applied(
     crate::device_for::holding(crate::device_kind_of(device), id, work).await
 }
 
-pub(crate) async fn run(
-    simctl: &SimctlClient,
-    mut args: SettingsArgs,
-) -> Result<(), crate::CliError> {
+pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(), crate::CliError> {
     let err = crate::CliError::Other;
     if args.list {
         list();
         return Ok(());
     }
     if args.default {
-        // with no device, every word is a setting
-        args.set.splice(0..0, args.device.take());
         return defaults::run(&args.set, args.json).map_err(err);
     }
     let device = args
         .device
-        .ok_or_else(|| err("name a device, or pass --default or --list".into()))?;
+        .ok_or_else(|| err("name a device with --device, or pass --default or --list".into()))?;
     let (platform, id) = resolve(&device)?;
     let asked = parse(&args.set, platform).map_err(err)?;
     let (read, mut missed) = applied(simctl, &device, platform, &id, &asked).await?;

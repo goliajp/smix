@@ -6,6 +6,10 @@ import Foundation
 // event chain (XCSynthesizedEventRecord + XCPointerEventPath
 // `initForTouchAtPoint:` → `moveToPoint:atOffset:` → `liftUpAtOffset:`).
 //
+// An Apple TV has no touch screen: there the route answers
+// 200 {ok:false, error:"unsupported_on_platform", saw} and sends nothing,
+// rather than passing off another gesture as the swipe.
+//
 // Companion to `/tap-at-norm-coord`. Swipe is the only coordinate form
 // exposed here; fill / anchor / hover coordinate forms are intentionally NOT
 // provided.
@@ -63,6 +67,23 @@ public enum SwipeAtCoordRoute {
 
   public static func success(ok: Bool) -> HTTPResponse {
     let body = Data(#"{"ok":\#(ok)}"#.utf8)
+    return envelope(.ok, body)
+  }
+
+  /// What a device with no touch screen says instead of swiping; nil where
+  /// a finger can travel.
+  public static var noTouchScreen: String? {
+    #if os(tvOS)
+    return "an Apple TV has no touch screen, so no finger can swipe; the remote's arrow keys move the focus"
+    #else
+    return nil
+    #endif
+  }
+
+  /// The refusal of a device that cannot swipe, under the name the host reads.
+  public static func unsupported(saw: String) -> HTTPResponse {
+    let s = jsonEscape(saw)
+    let body = Data(#"{"ok":false,"error":"unsupported_on_platform","saw":"\#(s)"}"#.utf8)
     return envelope(.ok, body)
   }
 

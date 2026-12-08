@@ -21,7 +21,7 @@
 # no ledger, was drivable by nobody. The way through was
 # SMIX_ANDROID_SERIAL, which records nothing and is gone when the command
 # exits — so every release made the same decision again and none of them
-# could be read afterwards. `smix lease claim <serial>` is that decision
+# could be read afterwards. `smix lease claim --device <serial>` is that decision
 # with somewhere to live. This script did not change to gain it.
 #
 # Usage:  SERIAL="$(bash scripts/dev/pick-dev-emulator.sh)" || exit $?
@@ -60,7 +60,7 @@ command -v adb >/dev/null 2>&1 || {
 RUNNING="$(adb devices 2>/dev/null | awk '/^emulator-[0-9]+[[:space:]]+device$/ { print $1 }')"
 if [ -z "$RUNNING" ]; then
     echo "pick-dev-emulator: adb lists no running emulator — boot one with \
-\`smix sim boot <alias>\`, or pass the serial explicitly" >&2
+\`smix sim boot --device <alias>\`, or pass the serial explicitly" >&2
     exit 2
 fi
 
@@ -106,16 +106,16 @@ holds (\`smix lease owner <serial>\` says which):" >&2
         fi
         [ -n "$UNCLAIMED" ] || {
             echo "pick-dev-emulator: no emulator of this machine's own is \
-running — boot one with \`smix sim boot <alias>\`" >&2
+running — boot one with \`smix sim boot --device <alias>\`" >&2
             exit 2
         }
         echo "pick-dev-emulator: emulators are running and none has a ledger \
 saying smix booted it:" >&2
         printf '%s' "$UNCLAIMED" >&2
         echo "pick-dev-emulator: an emulator started by hand is not smix's to \
-drive. Either boot one through smix — \`smix sim boot <alias>\` — or, if one \
+drive. Either boot one through smix — \`smix sim boot --device <alias>\` — or, if one \
 of the above is this machine's and nobody is using it, say so once and it \
-stays said: \`smix lease claim <serial>\`. That grants driving and not \
+stays said: \`smix lease claim --device <serial>\`. That grants driving and not \
 shutting down, and the ledger ends it when the device goes off." >&2
         exit 2
         ;;

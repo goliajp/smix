@@ -212,15 +212,15 @@ pub fn capsule_supports(
         DeviceKind::Simulator => return Ok(()),
         DeviceKind::Emulator => (
             "an Android emulator",
-            format!("smix runner up {device} --platform android"),
+            format!("smix runner up --device {device} --platform android"),
         ),
         DeviceKind::PhysicalAndroid => (
             "a physical Android device",
-            format!("smix runner up {device} --platform android"),
+            format!("smix runner up --device {device} --platform android"),
         ),
         DeviceKind::PhysicalIos => (
             "a physical iPhone or iPad",
-            format!("smix runner up {device} --physical"),
+            format!("smix runner up --device {device} --physical"),
         ),
     };
     Err(format!(

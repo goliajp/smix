@@ -174,9 +174,9 @@ await_node A5 "$FIXTURE_APP_ID" fixture_input "the screen arriving"
 
 MARKER="a5-first-fill"
 "$SMIX_BIN" fill "id:fixture_input" --text "$MARKER" --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a5-fill.log" 2>&1 \
+  --runner-port "$PROXY_PORT" > "$WORK/a5-fill.log" 2>&1 \
   || die "A5: the fill itself failed. Log: $WORK/a5-fill.log"
-"$SMIX_BIN" tap "id:fixture_submit" --device "$SERIAL" --port "$PROXY_PORT" \
+"$SMIX_BIN" tap "id:fixture_submit" --device "$SERIAL" --runner-port "$PROXY_PORT" \
   > "$WORK/a5-submit.log" 2>&1 \
   || die "A5: could not press Submit. Log: $WORK/a5-submit.log"
 sleep 1
@@ -248,7 +248,7 @@ COMPOSE_MARKER="a7-compose-fill"
 
 # A7 — a fill into a Compose field lands, and is read back as landed.
 "$SMIX_BIN" fill "id:compose_input" --text "$COMPOSE_MARKER" --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a7-fill.log" 2>&1 \
+  --runner-port "$PROXY_PORT" > "$WORK/a7-fill.log" 2>&1 \
   || die "A7: a fill into a Compose field was refused: $(tail -2 "$WORK/a7-fill.log")
   The characters may well be in the field. 6.4.0 refused this exact fill while
   the tree showed all of them there, because the read-back read a node it had
@@ -298,7 +298,7 @@ python3 "$REPO_ROOT/scripts/release/android-a8-verdict.py" after "$WORK/a8-after
 # flow does: fill a field, dismiss the keyboard, fill another.
 SECRET='Sunroom!24'
 "$SMIX_BIN" fill "id:compose_password" --text "$SECRET" --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a9-fill.log" 2>&1 \
+  --runner-port "$PROXY_PORT" > "$WORK/a9-fill.log" 2>&1 \
   || die "A9: a fill into a masked field was refused: $(tail -2 "$WORK/a9-fill.log")
   The characters are very likely in the field. A masked node cannot report them,
   so a predicate that asks for them refuses every such fill."
@@ -321,7 +321,7 @@ python3 "$REPO_ROOT/scripts/release/android-a9-verdict.py" \
 # old one — the characters land there and the clear that precedes them
 # empties it.
 "$SMIX_BIN" fill "id:compose_input" --text 'a10-second-field' --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a10-fill.log" 2>&1 \
+  --runner-port "$PROXY_PORT" > "$WORK/a10-fill.log" 2>&1 \
   || die "A10: a fill naming a second field was refused: $(tail -2 "$WORK/a10-fill.log")"
 
 curl -sS --max-time 20 "http://localhost:$PROXY_PORT/tree" > "$WORK/a10-tree.json" \
@@ -345,13 +345,13 @@ await_node A11 "$FIXTURE_APP_ID" fixture_input "the screen arriving"
 
 # Focus somewhere else first: the fill has to reach the field inside
 # what was named, not the field that happened to hold focus.
-"$SMIX_BIN" tap "id:fixture_input" --device "$SERIAL" --port "$PROXY_PORT" \
+"$SMIX_BIN" tap "id:fixture_input" --device "$SERIAL" --runner-port "$PROXY_PORT" \
   > "$WORK/a11-tap.log" 2>&1 \
   || die "A11: could not focus the first field"
 
 WRAPPED="a11-through-wrapper"
 "$SMIX_BIN" fill "text:wrapped-field" --text "$WRAPPED" --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a11-fill.log" 2>&1 \
+  --runner-port "$PROXY_PORT" > "$WORK/a11-fill.log" 2>&1 \
   || die "A11: a fill naming the layout around a field was refused: $(tail -2 "$WORK/a11-fill.log")
   The wrapper's centre is not inside the input, which is the shape of every
   field in an app that names them from the outside."
@@ -386,7 +386,7 @@ await_node A12 "$FIXTURE_APP_ID" fixture_input "the screen arriving"
 # silently does nothing leaves A11's keyboard up, and the "absent" half
 # then fails for a reason that has nothing to do with what it asks. Ask
 # the verb that exists, and let it fail out loud.
-"$SMIX_BIN" hide-keyboard --device "$SERIAL" --port "$PROXY_PORT" \
+"$SMIX_BIN" hide-keyboard --device "$SERIAL" --runner-port "$PROXY_PORT" \
   > "$WORK/a12-hide.log" 2>&1 \
   || die "A12: could not put the keyboard away before asking whether it is gone: $(tail -2 "$WORK/a12-hide.log")"
 # The IME window detaches a moment after the dismissal, the same way it
@@ -403,7 +403,7 @@ done
 python3 "$REPO_ROOT/scripts/release/android-a12-verdict.py" "$WORK/a12-down.json" absent \
   || die "A12: see above. $WORK/a12-down.json"
 
-"$SMIX_BIN" tap "id:fixture_input" --device "$SERIAL" --port "$PROXY_PORT" \
+"$SMIX_BIN" tap "id:fixture_input" --device "$SERIAL" --runner-port "$PROXY_PORT" \
   > "$WORK/a12-tap.log" 2>&1 \
   || die "A12: could not focus the fixture field: $(tail -2 "$WORK/a12-tap.log")"
 # The window attaches a moment after the tap, the same way A4's does.
@@ -456,10 +456,10 @@ appId: dev.smix.fixture
     to: 0.8
 A13FLOW
 # Through the proxy, like every other driving call here: the rest of
-# this gate passes --port "$PROXY_PORT", and a call that does not
+# this gate passes --runner-port "$PROXY_PORT", and a call that does not
 # reaches a different endpoint with a different view of the app.
 "$SMIX_RUN" "$WORK/a13-over.yaml" --platform android --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a13-over.log" 2>&1
+  --runner-port "$PROXY_PORT" > "$WORK/a13-over.log" 2>&1
 if [ $? -ne 0 ]; then
   die "A13: a swipe over a named element failed: $(tail -3 "$WORK/a13-over.log")"
 fi
@@ -478,10 +478,10 @@ appId: dev.smix.fixture
     to: 0.8
 A13ABSENT
 # Through the proxy, like every other driving call here: the rest of
-# this gate passes --port "$PROXY_PORT", and a call that does not
+# this gate passes --runner-port "$PROXY_PORT", and a call that does not
 # reaches a different endpoint with a different view of the app.
 "$SMIX_RUN" "$WORK/a13-absent.yaml" --platform android --device "$SERIAL" \
-  --port "$PROXY_PORT" > "$WORK/a13-absent.log" 2>&1
+  --runner-port "$PROXY_PORT" > "$WORK/a13-absent.log" 2>&1
 if [ $? -eq 0 ]; then
   die "A13: a swipe over an element that is not there reported success. \
 Falling back to shares of the screen would swipe across whatever is showing \

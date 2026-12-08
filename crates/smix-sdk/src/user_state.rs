@@ -7,7 +7,7 @@
 //! same account — and every one outlives the test that did it. On a
 //! simulator or emulator they are the test's to change. On a registered
 //! phone they need the same one-time opt-in as erasing it:
-//! `smix sim allow-destructive <device>`.
+//! `smix sim allow-destructive --device <device>`.
 
 use std::path::Path;
 
@@ -58,7 +58,7 @@ impl UserStateGuard {
                 "{action} would change {device}'s own state — its clipboard, location, \
                  photo library or animations — which the person using it keeps after \
                  the test. A registered phone allows that only once it is opted in: \
-                 smix sim allow-destructive {device}",
+                 smix sim allow-destructive --device {device}",
                 device = self.device
             ),
         ))
@@ -290,7 +290,8 @@ mod tests {
             .await
             .expect_err("written without an opt-in");
         assert!(
-            e.to_string().contains("smix sim allow-destructive phone-1"),
+            e.to_string()
+                .contains("smix sim allow-destructive --device phone-1"),
             "{e}"
         );
         assert!(g.location_set("phone-1", 1.0, 2.0).await.is_err());

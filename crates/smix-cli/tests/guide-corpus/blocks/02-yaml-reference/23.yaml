@@ -67,7 +67,7 @@
 # a shell harness deciding whether the app is up before it starts —
 # reach for `smix wait-for` instead (see 05-cli):
 #
-#     smix wait-for --device <d> --port <p> --timeout 30 id:tab-device
+#     smix wait-for --device <d> --runner-port <p> --timeout-ms 30000 id:tab-device
 #
 # Same question, no yaml. A consumer wrote a one-step `ready.yaml` and
 # ran `smix run` on it before finding `wait-for` in `--help`; the two

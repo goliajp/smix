@@ -970,7 +970,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 14563) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 42648) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 30740) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 28542) {
@@ -2173,8 +2173,9 @@ public interface SmixSessionInterface {
     suspend fun `renewActivation`(`cancel`: CancelToken?)
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     suspend fun `swipeOnce`(`direction`: kotlin.String, `cancel`: CancelToken?)
     
@@ -2496,8 +2497,9 @@ open class SmixSession: Disposable, AutoCloseable, SmixSessionInterface
 
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     @Throws(DriveException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

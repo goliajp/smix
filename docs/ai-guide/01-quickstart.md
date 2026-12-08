@@ -54,17 +54,18 @@ One binary, one product: `smix`. All subcommands (boot, runner, run a flow, low-
 
 ## Start here: a dedicated device for your project
 
-The one command to reach for first is `smix init` — it registers a device
-**for this project**, derives an alias from the project directory, and records
-it as the project's default, so `smix run` here needs no `--device`:
+The one command to reach for first is `smix sim register` — it registers a
+device **for this project** under the alias you choose, and records it as the
+project's default, so `smix run` here needs no `--device`:
 
 ```bash
-smix init --device <UDID> --app ./YourApp.app   # register this project's device + install
-smix run examples/hello.yaml                     # no --device: resolves the project's default
+smix sim register dev --device <UDID>             # register this project's device
+smix sim boot --device dev                        # an install needs the device running
+smix sim install --device dev ./YourApp.app       # put the app on it
+smix run examples/hello.yaml                      # no --device: resolves the project's default
 ```
 
-Everything below is the same steps by hand, when you want the low-level control
-`smix init` wraps.
+Everything below is the rest of the steps by hand.
 
 ## iOS path: boot → run → teardown
 
@@ -73,15 +74,15 @@ Everything below is the same steps by hand, when you want the low-level control
 smix sim list   # UDID / name / state / runtime for every sim
 
 # 2. Boot it (alias or UDID both work)
-smix sim boot <device>
+smix sim boot --device <device>
 # → booted: 5D087114-ECB3-443C-...
 
 # 3. Bring up the smix runner (XCUITest server)
-smix runner up 5D087114-ECB3-443C-... --bundle com.example.YourApp
+smix runner up --device 5D087114-ECB3-443C-... --app com.example.YourApp
 # → runner up: http://localhost:22087/health = 200
 
 # 4. Install your app under test (build it with your usual toolchain first)
-smix sim exec <device> install /path/to/YourApp.app
+smix sim exec --device <device> install /path/to/YourApp.app
 
 # 5. Run a YAML flow
 smix run \
@@ -92,7 +93,7 @@ smix run \
   examples/hello.yaml
 
 # 6. Teardown
-smix runner down
+smix runner down --runner-port 22087
 ```
 
 If XCUITest processes remain after teardown, kill any residual `xctrunner` / `xcodebuild` processes before starting a new run.
@@ -114,7 +115,7 @@ adb -s emulator-5554 install -r /path/to/app-debug.apk
 # 3. Build + start the smix runner (installs, forwards, instruments,
 #    and blocks until /health answers)
 (cd android-runner && ./gradlew :app:assembleDebugAndroidTest)
-smix runner up emulator-5554 --platform android
+smix runner up --device emulator-5554 --platform android
 
 # Only if you use the WebView eval bridge:
 adb -s emulator-5554 forward tcp:28081 tcp:28081
@@ -141,8 +142,8 @@ adb -s emulator-5554 emu kill
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `smix fence: this starts, stops, erases or creates a device outside smix` | A bare `simctl boot`, `emulator -avd` or similar. | Use `smix sim boot` / `smix sim shutdown` / `smix sim erase`, or `smix sim exec <udid> ...` for another simctl verb. |
-| `was not started by smix and nobody has claimed it` | The device came up outside smix, so smix will not drive it. | Have whoever started it stop it and `smix sim boot` it, or `smix lease claim <device> --reason "<why>"`. |
+| `smix fence: this starts, stops, erases or creates a device outside smix` | A bare `simctl boot`, `emulator -avd` or similar. | Use `smix sim boot` / `smix sim shutdown` / `smix sim erase`, or `smix sim exec --device <udid> ...` for another simctl verb. |
+| `was not started by smix and nobody has claimed it` | The device came up outside smix, so smix will not drive it. | Have whoever started it stop it and `smix sim boot` it, or `smix lease claim --device <device> --reason "<why>"`. |
 | `runner /health` 502 / connection refused | Runner did not finish coming up. | Wait 3–5s after `smix runner up`, re-curl /health, or run `smix runner list` — it names every runner on this machine, its port, and whether the ledgers know about it. |
 | `tap_by_id: element not found` | Element off-screen (LazyRow / horizontal-scroll tab bar) | Scroll first (`adb shell input swipe`) or use a different selector. See [03-selectors.md](03-selectors.md). |
 | iOS build fails with `Cannot find 'FooScreen' in scope` | You added a new file to your Xcode project but the `.pbxproj` wasn't updated. | Add PBXBuildFile + PBXFileReference + PBXGroup + PBXSourcesBuildPhase entries. |

@@ -42,9 +42,9 @@ CASES = [
     # and changing which device the e2e suite drives meant nineteen edits.
     # The default lives in scripts/lib/e2e-devices.sh.
     ("writes a default alias of its own",
-     'ALIAS="${SMIX_CX_ANDROID:-sim-smix-android-01}"\nSERIAL="$("$SMIX" sim resolve "$ALIAS")"\nadb -s "$SERIAL" shell echo\n', True),
+     'ALIAS="${SMIX_CX_ANDROID:-sim-smix-android-01}"\nSERIAL="$("$SMIX" sim resolve --device "$ALIAS")"\nadb -s "$SERIAL" shell echo\n', True),
     ("takes its default alias from the shared file",
-     'source "$ROOT/scripts/lib/e2e-devices.sh"\nALIAS="${SMIX_CX_ANDROID:-$E2E_ANDROID}"\nSERIAL="$("$SMIX" sim resolve "$ALIAS")"\nadb -s "$SERIAL" shell echo\n', False),
+     'source "$ROOT/scripts/lib/e2e-devices.sh"\nALIAS="${SMIX_CX_ANDROID:-$E2E_ANDROID}"\nSERIAL="$("$SMIX" sim resolve --device "$ALIAS")"\nadb -s "$SERIAL" shell echo\n', False),
     ("touches a device with no source for it",
      'adb -s "$SOMETHING" shell echo\n', True),
     ("asks the ledger", DELIBERATE_SCRIPT, False),
@@ -55,7 +55,7 @@ CASES = [
     ("an argument with a serial written in as its default is still a guess",
      'SERIAL="${2:-emulator-5554}"\nadb -s "$SERIAL" shell echo\n', True),
     ("resolves through smix",
-     'SERIAL="$("$SMIX" sim resolve smoke-android)"\nadb -s "$SERIAL" shell echo\n', False),
+     'SERIAL="$("$SMIX" sim resolve --device smoke-android)"\nadb -s "$SERIAL" shell echo\n', False),
     ("sources the lifecycle",
      '. "$(dirname "$0")/lib/emulator-lifecycle.sh"\nsmoke_emulator_up\nadb -s "$SERIAL" shell echo\n', False),
 ]

@@ -21,7 +21,7 @@
 #     <since-epoch> in this machine's report folder, copied as-is, and
 #     sim-log.txt: the simulator's own log lines naming <app> since then
 #     (termination reasons live there, and a killed app writes no .ips).
-#   * on Android, crashes.txt: `smix sim crashes <device> --app <app>`.
+#   * on Android, crashes.txt: `smix sim crashes --device <device> --app <app>`.
 #
 # The report folder is this machine's (`~/Library/Logs/DiagnosticReports`):
 # simulator reports are not divided by device, so the app and the window
@@ -83,7 +83,7 @@ collect_crash_evidence() {
       fi
       ;;
     android)
-      if "${SMIX:?SMIX is the binary this gate drives}" sim crashes "$device" --app "$app" \
+      if "${SMIX:?SMIX is the binary this gate drives}" sim crashes --device "$device" --app "$app" \
           >"$outdir/crashes.txt" 2>&1; then
         printf 'crash buffer: %s\n' "$(head -1 "$outdir/crashes.txt")" >>"$outdir/summary.txt"
       else

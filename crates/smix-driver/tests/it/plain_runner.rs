@@ -1,0 +1,140 @@
+//! A runner on a plain listener: each path gets the answer given for it,
+//! and every request is written down.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, LockResult, Mutex, MutexGuard};
+
+/// Every request the runner got, in order.
+#[derive(Default)]
+pub struct Log {
+    requests: Mutex<Vec<(String, serde_json::Value)>>,
+    methods: Mutex<Vec<String>>,
+}
+
+impl Log {
+    /// Each request's path and its JSON body, `Null` for one without.
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, Vec<(String, serde_json::Value)>>> {
+        self.requests.lock()
+    }
+
+    /// Each request's method and path, as `POST /tap`.
+    pub fn methods(&self) -> Vec<String> {
+        self.methods.lock().expect("methods").clone()
+    }
+}
+
+pub type Asked = Arc<Log>;
+
+/// A status line's tail and a body.
+#[derive(Clone)]
+pub struct Answer {
+    status: &'static str,
+    body: String,
+    cut_short: bool,
+}
+
+impl Answer {
+    pub fn new(status: &'static str, body: impl Into<String>) -> Self {
+        Answer {
+            status,
+            body: body.into(),
+            cut_short: false,
+        }
+    }
+
+    /// This answer, declaring its whole body and closing the connection
+    /// after half of it.
+    #[allow(dead_code)] // shared by path with crates whose tests cut no body short
+    pub fn cut_short(mut self) -> Self {
+        self.cut_short = true;
+        self
+    }
+}
+
+/// A runner that gives each listed path its answer and every other path
+/// `otherwise`. A path listed more than once gets its answers in that
+/// order, the last one from then on. Returns its port and what it was asked.
+pub fn runner(paths: &[(&str, Answer)], otherwise: Answer) -> (u16, Asked) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let asked = Asked::default();
+    let log = Arc::clone(&asked);
+    let paths: Arc<Vec<(String, Answer)>> = Arc::new(
+        paths
+            .iter()
+            .map(|(p, a)| (p.to_string(), a.clone()))
+            .collect(),
+    );
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let (log, paths, otherwise) = (Arc::clone(&log), Arc::clone(&paths), otherwise.clone());
+            std::thread::spawn(move || serve(stream, &log, &paths, &otherwise));
+        }
+    });
+    (port, asked)
+}
+
+fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: &Answer) {
+    let mut writer = stream.try_clone().expect("clone");
+    let mut reader = BufReader::new(stream);
+    loop {
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+            return;
+        }
+        let method = request_line.split_whitespace().next().unwrap_or_default();
+        let target = request_line.split_whitespace().nth(1).unwrap_or_default();
+        let path = target.split('?').next().unwrap_or_default();
+        let mut length = 0usize;
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).expect("header");
+            if header == "\r\n" || header.is_empty() {
+                break;
+            }
+            if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = v.trim().parse().expect("length");
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).expect("body");
+        let body = if body.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_slice(&body).expect("a json body")
+        };
+        let mut methods = log.methods.lock().expect("methods");
+        methods.push(format!("{method} {path}"));
+        let mut requests = log.lock().expect("log");
+        let earlier = requests.iter().filter(|(p, _)| p == path).count();
+        requests.push((path.to_string(), body));
+        drop(requests);
+        drop(methods);
+        let listed: Vec<&Answer> = paths
+            .iter()
+            .filter(|(p, _)| p == path)
+            .map(|(_, a)| a)
+            .collect();
+        let answer = listed
+            .get(earlier)
+            .or(listed.last())
+            .copied()
+            .unwrap_or(otherwise);
+        let sent = if answer.cut_short {
+            &answer.body[..answer.body.len() / 2]
+        } else {
+            &answer.body[..]
+        };
+        let response = format!(
+            "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            answer.status,
+            answer.body.len(),
+            sent
+        );
+        if writer.write_all(response.as_bytes()).is_err() || answer.cut_short {
+            return;
+        }
+    }
+}

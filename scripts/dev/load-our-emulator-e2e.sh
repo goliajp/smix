@@ -24,7 +24,7 @@ cannot_judge() { printf '[load-test] SKIP: %s\n' "$*" >&2; exit 2; }
 
 SERIAL="" WE_BOOTED=0
 cleanup() {
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -38,12 +38,12 @@ rc=0; "$LOAD" run emulator-5554 --guest-hog 1 -- 2>/dev/null || rc=$?
 [ "$rc" = 2 ] || fail "a call with no command was not refused with exit 2 (got $rc)"
 log "refusals: a phone serial and an empty command, both exit 2"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$ALIAS resolves to '$SERIAL', not an emulator" ;; esac
 for _ in $(seq 1 60); do

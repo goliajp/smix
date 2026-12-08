@@ -43,7 +43,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null 2>&1 || printf '[c11-verb] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -56,7 +56,7 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || true
 if [ -z "$SERIAL" ]; then
   log "nothing is registered as $ALIAS"
   # 2, not 0: nothing was judged. A run that could not look and a run
@@ -77,7 +77,7 @@ esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   adb -s "$SERIAL" wait-for-device
 fi
 step "device: $ALIAS ($SERIAL)"
@@ -96,13 +96,13 @@ smix_sim() {
 }
 
 frontmost_package() {
-  smix_sim frontmost "$ALIAS" || fail "frontmost: $say"
+  smix_sim frontmost --device "$ALIAS" || fail "frontmost: $say"
   printf '%s' "$say" | sed -n 's/^frontmost: \([^ ]*\).*/\1/p' | tail -1
 }
 
 step "a runner is up and driving the app"
-smix_sim install "$ALIAS" "$APK" || fail "install: $say"
-if ! "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1; then
+smix_sim install --device "$ALIAS" "$APK" || fail "install: $say"
+if ! "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1; then
   fail "the runner would not start on $SERIAL:$PORT — $(tail -2 "$WORK/up.log")"
 fi
 WE_UPPED=1
@@ -117,7 +117,7 @@ SMIX_RUNNER_PORT="$PORT" "$SMIX_RUN" --device "$SERIAL" "$WORK/drive.yaml" >"$WO
 log "  drive=ok"
 
 step "an install over the running app says what it stopped"
-smix_sim install "$ALIAS" "$APK" || fail "install over a running app: $say"
+smix_sim install --device "$ALIAS" "$APK" || fail "install over a running app: $say"
 printf '%s\n' "$say" | grep -q "$APPID was running and this reinstall stopped it" \
   || fail "the install did not say it stopped $APPID: $say"
 log "  install-names-what-it-stopped=yes"
@@ -128,23 +128,23 @@ health="$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://localhost:$PORT/he
 log "  runner-survives-install=yes (/health=200)"
 
 step "the verbs the backend carries out are carried out"
-smix_sim launch "$ALIAS" "$APPID" || fail "launch: $say"
+smix_sim launch --device "$ALIAS" --app "$APPID" || fail "launch: $say"
 sleep 2
 front="$(frontmost_package)"
 [ "$front" = "$APPID" ] || fail "launch returned 0 and $APPID is not in front (front=$front)"
 log "  launch=ok front=$front"
 
-smix_sim terminate "$ALIAS" "$APPID" || fail "terminate: $say"
+smix_sim terminate --device "$ALIAS" --app "$APPID" || fail "terminate: $say"
 sleep 1
 front="$(frontmost_package)"
 [ "$front" != "$APPID" ] || fail "terminate returned 0 and $APPID is still in front"
 log "  terminate=ok front=$front"
 
-smix_sim openurl "$ALIAS" "https://example.com" || fail "openurl: $say"
+smix_sim openurl --device "$ALIAS" "https://example.com" || fail "openurl: $say"
 log "  openurl=ok"
 
 step "a launch environment Android has no concept of is refused by name"
-if smix_sim launch "$ALIAS" "$APPID" --child-env SMIX_E2E=1; then
+if smix_sim launch --device "$ALIAS" --app "$APPID" --child-env SMIX_E2E=1; then
   fail "--child-env was accepted on Android, where an activity cannot be given one: $say"
 fi
 printf '%s\n' "$say" | grep -q -- "--child-env" \

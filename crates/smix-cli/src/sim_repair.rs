@@ -49,7 +49,7 @@ pub(crate) async fn repair(
     if let ShutdownVerdict::Refuse { message } = shutdown_verdict(ownership_of(udid), udid) {
         return Err(CliError::Other(format!(
             "the store can only be rebuilt with the simulator off, and {message}\n\
-             \x20 once it is off, `smix sim repair {udid}` or `smix sim boot {udid}` rebuilds it"
+             \x20 once it is off, `smix sim repair --device {udid}` or `smix sim boot --device {udid}` rebuilds it"
         )));
     }
     simctl.shutdown(udid).await?;

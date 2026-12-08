@@ -31,13 +31,6 @@ pub(super) fn parse_rotate_crown(v: &Value) -> Result<Step, ParseError> {
     };
     let (rotations, velocity) = match v {
         Value::Mapping(m) => {
-            for key in m.keys() {
-                if !matches!(key.as_str(), Some("rotations" | "velocity")) {
-                    return Err(bad(format!(
-                        "unknown key {key:?}; expected rotations and, optionally, velocity"
-                    )));
-                }
-            }
             let rotations = m
                 .get("rotations")
                 .ok_or_else(|| {
@@ -117,10 +110,6 @@ mod tests {
         assert!(
             refusal("{ rotations: 1, velocity: 0 }").contains("must be positive"),
             "speed"
-        );
-        assert!(
-            refusal("{ rotations: 1, speed: 2 }").contains("unknown key"),
-            "key"
         );
     }
 }

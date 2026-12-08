@@ -37,14 +37,14 @@ cleanup() {
     log "warning: the Android runner on $AND_PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 # $1 id → the element's name, empty when absent
 name_of() {
-  "$SMIX" describe --json --device "$SERIAL" --port "$AND_PORT" 2>/dev/null | python3 -c "
+  "$SMIX" describe --json --device "$SERIAL" --runner-port "$AND_PORT" 2>/dev/null | python3 -c "
 import json, sys
 for e in json.load(sys.stdin)['elements']:
     if e.get('id') == sys.argv[1]:
@@ -62,15 +62,15 @@ wait_name() {
 }
 
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_AND=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/aboot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-"$SMIX" runner up "$SERIAL" --platform android --bundle "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
+"$SMIX" runner up --device "$SERIAL" --platform android --app "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
   || fail "Android runner up: $(tail -5 "$WORK/aup.log")"
 AND_UP=1
 
@@ -82,13 +82,13 @@ done
 [ "$(name_of cover_count)" = "pressed 0" ] || cannot_judge "CoverActivity never showed"
 
 log "1. a tap on a button partly under a card presses the part that shows"
-"$SMIX" tap --id cover_menu --device "$SERIAL" --port "$AND_PORT" >"$WORK/tap.log" 2>&1 \
+"$SMIX" tap --id cover_menu --device "$SERIAL" --runner-port "$AND_PORT" >"$WORK/tap.log" 2>&1 \
   || fail "1: $(cat "$WORK/tap.log")"
 wait_name cover_count "pressed 1" || fail "1: the menu button says '$(name_of cover_count)'"
 [ "$(name_of cover_closes)" = "closed 0" ] || fail "1: the close button says '$(name_of cover_closes)'"
 
 log "2. a tap on a button a panel lies wholly over is refused, naming the panel"
-rc=0; "$SMIX" tap --id cover_hidden --device "$SERIAL" --port "$AND_PORT" >"$WORK/hidden.log" 2>&1 || rc=$?
+rc=0; "$SMIX" tap --id cover_hidden --device "$SERIAL" --runner-port "$AND_PORT" >"$WORK/hidden.log" 2>&1 || rc=$?
 [ "$rc" != 0 ] || fail "2: a tap on a covered button passed: $(cat "$WORK/hidden.log")"
 grep -q "NOT_VISIBLE" "$WORK/hidden.log" || fail "2: the refusal is not NOT_VISIBLE: $(cat "$WORK/hidden.log")"
 grep -q "cover_sheet" "$WORK/hidden.log" || fail "2: the refusal does not name the panel: $(cat "$WORK/hidden.log")"

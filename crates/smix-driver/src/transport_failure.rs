@@ -66,7 +66,7 @@ fn code_for_unavailable(category: Option<&str>) -> FailureCode {
     }
 }
 
-const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up <device>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
+const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
 
 /// What a transport error means to a caller, in one place.
 ///
@@ -101,7 +101,7 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
                 }
                 _ => format!(
                     "runner reports snapshot_unavailable — target={} reason={}. \
-                     Fix by (a) `smix run --bundle-id <BUNDLE>` so the client sends \
+                     Fix by (a) `smix run --app <BUNDLE>` so the client sends \
                      App-Bundle-Id header, or (b) `smix run --activate` so the runner \
                      auto-activates the target before snapshot, or (c) foreground the \
                      target app before invocation.",
@@ -209,7 +209,7 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
             FailureCode::DriverError,
             Some(refusal_hint::hint(kind, saw)),
         ),
-        _ => (FailureCode::DriverError, None),
+        _ => (FailureCode::DriverError, absent_route::hint_unasked(&e)),
     };
     // the runner's sentence names the app, its state and what is in front
     let (message, hint) = match (&e, code) {

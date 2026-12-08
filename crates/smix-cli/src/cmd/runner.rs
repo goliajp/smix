@@ -6,6 +6,7 @@ use crate::act;
 use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
 use crate::platform::RunPlatform;
+use crate::platform::said_or_registered;
 use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::runner_down;
@@ -116,7 +117,7 @@ pub(crate) fn runner_install_default(force: bool) -> Result<(), CliError> {
 /// Refuse `runner up` flags that only the iOS path implements.
 ///
 /// The Android branch reads `--runner-port` and nothing else. It used to
-/// accept the other three silently: `--bundle` went nowhere (the Android
+/// accept the other three silently: the app flag went nowhere (the Android
 /// runner is `am instrument`-hosted and learns its target from the
 /// `App-Bundle-Id` header on each request, not at startup), so its help
 /// text — "Required: `runner up` refuses to start without one" — was
@@ -149,7 +150,7 @@ pub(crate) fn reject_ios_only_up_flags(
         "runner up --platform android does not implement {}: {} iOS-only. \
          Drop the flag — the Android runner builds no Xcode project and has no \
          supervise sidecar. What applies on this platform: --runner-port, \
-         --bundle (the app to leave in front), --no-launch, --force, --take-over.",
+         --app (the app to leave in front), --no-launch, --force, --take-over.",
         offenders.join(" / "),
         if offenders.len() == 1 {
             "it is"
@@ -163,9 +164,8 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
     match action {
         RunnerAction::Up {
             device,
-            device_flag,
             platform,
-            bundle,
+            app,
             runner_project,
             runner_port: port_flag,
             supervise,
@@ -177,9 +177,8 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             return up(
                 root,
                 device,
-                device_flag,
                 platform,
-                bundle,
+                app,
                 runner_project,
                 port_flag,
                 supervise,
@@ -190,7 +189,10 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             )
             .await;
         }
-        RunnerAction::Forward { device, port } => {
+        RunnerAction::Forward {
+            device,
+            device_port: port,
+        } => {
             let udid = resolve_device(&device)?;
             let Some(found) =
                 smix_usbmux::find_by_serial(&udid).map_err(|e| CliError::Other(e.to_string()))?
@@ -217,6 +219,8 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             }
         }
         RunnerAction::Uninstall { platform, device } => {
+            let platform = said_or_registered(platform, Some(&device), RunPlatform::Android)
+                .map_err(CliError::Other)?;
             if platform != RunPlatform::Android {
                 return Err(CliError::Other(
                     "runner uninstall is Android-only: the iOS runner is launched by \
@@ -229,39 +233,28 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         }
         RunnerAction::Down {
             platform,
-            device_pos,
             device,
             include_unrecorded,
             take_over,
             runner_port,
+            runner_port_from_env,
         } => runner_down::run(
             platform,
-            device_pos.or(device),
+            device,
             include_unrecorded,
             take_over,
-            runner_port,
+            runner_down::PortSaid::new(runner_port, runner_port_from_env),
         )?,
         RunnerAction::Cycle {
             platform,
+            device,
             runner_project,
             runner_port: port_flag,
+            runner_port_from_env,
         } => {
-            // The platform is a flag here, the same shape as
-            // `down` and `up`, rather than a second notation
-            // invented for this verb.
-            //
-            // It used to take neither platform nor device,
-            // dispatch straight into the iOS path, and read
-            // iOS's state.json — so typed against an Android
-            // runner it went looking in another platform's
-            // records, found nothing, and answered "no runner
-            // recorded". A consumer reported that sentence as a
-            // state problem, because that is what it reads as.
-            // The verb had never worked there: `fn cycle` does
-            // not exist in the Android runner at all.
-            //
-            // §9 #1 (iii): a capability that is not available is
-            // a loud error, never a quiet wrong answer.
+            // a capability that is not there is refused by name
+            let platform = said_or_registered(platform, device.as_deref(), RunPlatform::Ios)
+                .map_err(CliError::Other)?;
             if platform == RunPlatform::Android {
                 return Err(CliError::Other(
                     "runner cycle has no Android path. Cycling restarts the \
@@ -269,12 +262,18 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                      instrumentation with no counterpart to restart. Use \
                      `smix runner down --platform android --device <serial>` \
                      then `smix runner up --platform android --device \
-                     <serial>`. Until 6.6 this read iOS's records and told \
-                     you no runner was recorded."
+                     <serial>`."
                         .to_string(),
                 ));
             }
-            let port = act::runner_port(port_flag)?;
+            let port = match &device {
+                Some(d) => {
+                    let typed = runner_down::PortSaid::new(port_flag, runner_port_from_env).typed();
+                    runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, typed)
+                        .map_err(CliError::Other)?
+                }
+                None => act::runner_port(port_flag)?,
+            };
             smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
                 .map_err(CliError::Other)?;
         }
@@ -304,8 +303,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
 )]
 pub(crate) async fn up(
     root: PathBuf,
-    device: Option<String>,
-    device_flag: Option<String>,
+    device: String,
     platform: Option<RunPlatform>,
     bundle: Option<String>,
     runner_project: Option<PathBuf>,
@@ -316,10 +314,6 @@ pub(crate) async fn up(
     force: bool,
     take_over: bool,
 ) -> Result<ExitCode, CliError> {
-    // clap has refused neither and both
-    let device = device
-        .or(device_flag)
-        .expect("clap requires one of the two forms");
     let platform =
         crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
     if platform == RunPlatform::Android {
@@ -421,8 +415,8 @@ mod tests {
                 .expect_err("an iOS-only flag must be refused, not dropped");
             assert!(err.contains(expected), "{expected} unnamed in: {err}");
             assert!(
-                err.contains("--bundle"),
-                "the refusal must say what DOES work, and --bundle does now: {err}"
+                err.contains("--app"),
+                "the refusal must say what does work: {err}"
             );
         }
     }

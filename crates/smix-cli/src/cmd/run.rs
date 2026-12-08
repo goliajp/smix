@@ -1,35 +1,17 @@
-//! The run family: run flow files, or a smix script.
+//! The run family: run flow files.
 
 mod batch;
 mod fanout;
 
 use crate::CliError;
 use crate::RunArgs;
-use crate::RunScriptArgs;
 use crate::args::RunOutputFormat;
 use crate::parallel;
-use crate::runner_target::runner_dial_target;
-use crate::script;
 use crate::settle_flags::settle_from_flags;
 use batch::run_sequential;
 use fanout::{run_nodes, run_parallel};
 use std::path::PathBuf;
 use std::process::ExitCode;
-
-pub(crate) async fn run_script(
-    RunScriptArgs {
-        path,
-        port,
-        device,
-        platform,
-    }: RunScriptArgs,
-) -> Result<ExitCode, CliError> {
-    let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
-    script::cmd_run_script(&path, p, plat)
-        .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
-    Ok(ExitCode::SUCCESS)
-}
 
 pub(crate) async fn run(
     RunArgs {
@@ -38,7 +20,7 @@ pub(crate) async fn run(
         also_device,
         parallel,
         nodes,
-        bundle_id,
+        app: bundle_id,
         animations,
         runner_port,
         no_launch,
@@ -233,12 +215,12 @@ async fn run_check(
                 }
                 Err(e) => {
                     eprintln!("smix run: parse FAIL {}: {e}", flow_path.display());
-                    fail = 2;
+                    fail = fail.max(smix_adapter_maestro::parse_error_exit(&e));
                 }
             },
             Err(e) => {
                 eprintln!("smix run: parse FAIL {}: read: {e}", flow_path.display());
-                fail = 2;
+                fail = fail.max(1);
             }
         }
     }

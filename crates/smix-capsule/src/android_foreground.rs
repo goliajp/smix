@@ -65,7 +65,7 @@ pub enum Step {
 
 /// Decide the next step.
 ///
-/// `named` is the app the caller asked to have in front (`--bundle`), and
+/// `named` is the app the caller asked to have in front (`--app`), and
 /// `collapsed_already` whether a shade has been put away in this attempt.
 #[must_use]
 pub fn next_step(screen: &Screen, named: Option<&str>, collapsed_already: bool) -> Step {

@@ -10,7 +10,7 @@ pub enum LeaseAction {
     /// `--scope` instead, a scope's holder and queue (see `acquire`).
     Status {
         /// The device: an alias, a UDID or a serial.
-        #[arg(required_unless_present = "scope", conflicts_with = "scope")]
+        #[arg(long, required_unless_present = "scope", conflicts_with = "scope")]
         device: Option<String>,
         /// A scope instead of a device; `--scope` with no name lists every
         /// scope on this machine.
@@ -32,11 +32,16 @@ pub enum LeaseAction {
     },
     /// Close what a dead holder left open, by the graceful path it never
     /// got to take. A live holder is reported, never preempted.
-    Reconcile { device: String },
+    Reconcile {
+        /// The device whose dead holder left work open, by UDID, serial or registry alias.
+        #[arg(long)]
+        device: String,
+    },
     /// Answer for a device smix did not boot, so smix may drive it (not
     /// shut it down). Logged with its reason; refused over a live holder.
     Claim {
         /// The device to take on, by UDID, serial or registry alias.
+        #[arg(long)]
         device: String,
         /// Why this device is taken on; written to the ledger and the log.
         #[arg(long)]
@@ -48,7 +53,7 @@ pub enum LeaseAction {
     /// Removes only the claim. A device this machine really did boot
     /// keeps saying so, because that row answers a different question.
     Release {
-        #[arg(required_unless_present = "scope", conflicts_with = "scope")]
+        #[arg(long, required_unless_present = "scope", conflicts_with = "scope")]
         device: Option<String>,
         /// The scope to give up.
         #[arg(long, requires = "holder")]
@@ -60,19 +65,19 @@ pub enum LeaseAction {
     /// Take a scope: a group of devices one holder at a time, in the order
     /// they asked.
     ///
-    /// Exits 0 holding it. Held by somebody else: exits 75 at once naming
+    /// Exits 0 holding it. Held by somebody else: exits 7 at once naming
     /// them, or with `--wait` queues and returns when it is this holder's
     /// turn. Asking again as the same holder keeps the place it has.
     ///
     /// The hold lasts while the holder keeps working: every device command
     /// run with `SMIX_LEASE_HOLDER=<holder>` renews it, `lease renew` does
     /// for a step that does not touch a device, and a hold not renewed
-    /// within `--idle` minutes is released and the next in line gets it.
+    /// within `--idle-ms` is released and the next in line gets it.
     /// While it is held, a device command on one of the scope's devices
     /// run by anyone else is refused.
     Acquire(crate::scope_lease::AcquireArgs),
     /// Renew a scope this holder has, for a long step that runs no device
-    /// command (a build). Exits 3 when it does not hold it.
+    /// command (a build). Exits 1 when it does not hold it.
     Renew {
         #[arg(long)]
         scope: String,
@@ -129,8 +134,9 @@ pub enum LeaseAction {
     /// directory. Adds and never removes; running it twice does nothing
     /// the second time.
     Migrate {
-        /// A checkout (or its `.smix/leases`) to read. Repeatable.
-        /// Defaults to the one above the working directory.
+        /// A checkout to read, named by its directory, its `.smix`, or its
+        /// `.smix/leases`: the ledgers and the registry are both read from
+        /// it. Repeatable. Defaults to the one above the working directory.
         #[arg(long = "from", value_name = "DIR")]
         from: Vec<PathBuf>,
         /// Say what would move and move nothing.

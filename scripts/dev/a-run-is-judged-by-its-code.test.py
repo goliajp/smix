@@ -51,7 +51,7 @@ MUST_PASS = {
         HEAD + 'out="$(SMIX_RUNNER_PORT="$P" with_deadline 120 "$SMIX_RUN" --device "$D" "$f" 2>&1)" || rc=$?\n'
     ),
     "runner verbs": (
-        HEAD + '"$SMIX" runner up "$D" --bundle "$B" >/dev/null 2>&1 || fail "up"\nsmix runner down --device "$D"\n'
+        HEAD + '"$SMIX" runner up --device "$D" --app "$B" >/dev/null 2>&1 || fail "up"\nsmix runner down --device "$D"\n'
     ),
     "prose that mentions smix run": (
         HEAD + 'fail "smix run did not answer within 120 s"\nlog \'smix run the recorded flow\'\n'

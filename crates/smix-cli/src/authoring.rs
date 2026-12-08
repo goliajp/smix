@@ -9,7 +9,7 @@
 //! - `smix authoring suggest '<partial-selector>'` — given a partial
 //!   selector spec (`id: qa-*`, `text: /Sign.*/`), lists candidate
 //!   selectors that identify matching elements in the live sim state.
-//! - `smix authoring tap-record` — enters an interactive recorder;
+//! - `smix authoring capture-taps` — enters an interactive recorder;
 //!   user taps a UI element, smix prints all selector shapes that
 //!   identify it.
 //! - `smix authoring diff-tree <baseline.json>` — semantic diff of

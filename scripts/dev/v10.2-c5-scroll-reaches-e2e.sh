@@ -57,13 +57,13 @@ cleanup() {
       printf '[c5-scroll] warning: the Android runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_SERIAL" >/dev/null 2>&1 || true; fi
   if [ "$IOS_WE_UPPED" = 1 ]; then
     if ! said="$("$SMIX" runner down --device "$IOS_UDID" --runner-port "$IOS_PORT" 2>&1)"; then
       printf '[c5-scroll] warning: the iOS runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$IOS_UDID" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$IOS_UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -81,7 +81,7 @@ port_free() { ! curl -s "http://127.0.0.1:$1/health" 2>/dev/null | grep -q '"ok"
 # asked the probe at all, and this had to curl `/probe/tree` to avoid
 # measuring a different screen than the flow acts on.
 flow_tree() { # $1 port  $2 device  $3 out.json
-  "$SMIX" tree --json --port "$1" --device "$2" 2>/dev/null > "$3" || true
+  "$SMIX" tree --json --runner-port "$1" --device "$2" 2>/dev/null > "$3" || true
   head -c 1 "$3" | grep -q '{' || { echo "no-tree"; return 1; }
   python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"])' "$3"
 }
@@ -173,7 +173,7 @@ PY
 # ---- Android ---------------------------------------------------------
 run_android() {
   command -v adb >/dev/null 2>&1 || { log "no adb — skipping the Android leg"; return 0; }
-  AND_SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  AND_SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$AND_SERIAL" ] || { log "no emulator registered as '$AND_ALIAS' — skipping the Android leg"; return 0; }
   [ -f "$AND_APK" ] || { log "no fixture apk (bash scripts/dev/build-android-fixture.sh) — skipping the Android leg"; return 0; }
   # And the one THESE sources build: the path existing says a build
@@ -185,11 +185,11 @@ run_android() {
   step "Android: $AND_ALIAS ($AND_SERIAL)"
   if ! adb devices 2>/dev/null | grep -q "^${AND_SERIAL}[[:space:]]*device"; then
     AND_WE_BOOTED=1
-    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
+    "$SMIX" sim boot --device "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
   fi
-  "$SMIX" sim install "$AND_SERIAL" "$AND_APK" >"$WORK/and-install.log" 2>&1 \
+  "$SMIX" sim install --device "$AND_SERIAL" "$AND_APK" >"$WORK/and-install.log" 2>&1 \
     || fail "install: $(tail -3 "$WORK/and-install.log")"
-  "$SMIX" runner up "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+  "$SMIX" runner up --device "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
     || fail "runner up: $(tail -5 "$WORK/and-up.log")"
   AND_WE_UPPED=1
 
@@ -243,7 +243,7 @@ FLOW
 # ---- iOS -------------------------------------------------------------
 run_ios() {
   command -v xcrun >/dev/null 2>&1 || { log "no xcrun — skipping the iOS leg"; return 0; }
-  IOS_UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  IOS_UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$IOS_UDID" ] || { log "no simulator resolves '$IOS_ALIAS' — skipping the iOS leg"; return 0; }
   [ -d "$IOS_FIXTURE" ] || { log "no iOS fixture (bash scripts/dev/build-fixture-app.sh) — skipping the iOS leg"; return 0; }
   port_free "$IOS_PORT" || cannot_judge "port $IOS_PORT already serves a runner — set SMIX_C5_IOS_PORT"
@@ -251,11 +251,11 @@ run_ios() {
   step "iOS: $IOS_UDID"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
     IOS_WE_BOOTED=1
-    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/ios-boot.log")"
+    "$SMIX" sim boot --device "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/ios-boot.log")"
   fi
-  "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
+  "$SMIX" sim install --device "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
     || fail "install: $(tail -3 "$WORK/ios-install.log")"
-  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" \
+  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$IOS_UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" \
     --runner-project "$IOS_PROJECT" >"$WORK/ios-up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/ios-up.log")"
   IOS_WE_UPPED=1
 

@@ -94,7 +94,7 @@ pub fn up_on_with(
         attach_without_relaunch,
         force_recover,
     } = opts;
-    // Refuse to boot without --bundle unless the caller explicitly
+    // Refuse to boot without --app unless the caller explicitly
     // opts in via SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE=1. The runner's
     // built-in default `com.apple.Preferences` silently latches every
     // `/tree` call to Preferences and every `takeScreenshot` to the
@@ -109,12 +109,12 @@ pub fn up_on_with(
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false);
             if !bypass {
-                return Err("no --bundle passed; the runner would latch to the \
+                return Err("no --app passed; the runner would latch to the \
                      built-in default (com.apple.Preferences) and every \
                      subsequent /tree call would report Preferences as the \
                      app.\n\n\
-                     fix: pass --bundle <your-app-bundle-id>, e.g.\n\
-                       smix runner up <device> --bundle com.example.app\n\n\
+                     fix: pass --app <your-app-bundle-id>, e.g.\n\
+                       smix runner up --device <device> --app com.example.app\n\n\
                      to keep the legacy default (v1.0.3 behavior), export\n\
                        SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE=1\n\
                      — but expect empty a11y trees until you re-attach a \
@@ -122,7 +122,7 @@ pub fn up_on_with(
                     .to_string());
             }
             eprintln!(
-                "[runner] warning: no --bundle passed and \
+                "[runner] warning: no --app passed and \
                  SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE=1 set; latching to \
                  default com.apple.Preferences"
             );

@@ -3327,6 +3327,29 @@ async fn clear_user_defaults_bundle_override_wins() {
     }
 }
 
+/// The step runs under `smix run`, `smix-maestro` and callers with no
+/// command line at all, so its hint is one all of them can follow: what
+/// to write in the flow, and no flag.
+#[tokio::test]
+async fn clear_user_defaults_with_no_app_names_no_flag() {
+    let flow = parse_inline("appId: ''\n---\n- clearUserDefaults:\n    keys: ['k']\n");
+    let app = MockApp::new();
+    let mut adapter = Adapter::new(&app, fixtures_dir());
+    let err = adapter.run(&flow).await.expect_err("no app to clear");
+    let hint = match err {
+        RunError::Sdk(f) => f.hint.clone().expect("the refusal carries a hint"),
+        other => panic!("expected RunError::Sdk, got {other:?}"),
+    };
+    assert!(
+        hint.contains("`bundleId:`") && hint.contains("`appId:`"),
+        "the hint names both places a flow can say the app: {hint}"
+    );
+    assert!(
+        !hint.contains("--"),
+        "the hint names a command-line flag: {hint}"
+    );
+}
+
 // ----------------------------------------------------------------------
 // waitForAnimationToEnd — waiting for stillness rather than sleeping.
 // ----------------------------------------------------------------------
@@ -5286,7 +5309,7 @@ async fn an_optional_assertion_is_skipped_at_the_top_and_inside_a_run_flow() {
                 "{body}\n{reason}"
             );
             let app = missing(&gone);
-            let strict = body.replace("optional: true", "label: strict");
+            let strict = body.replace("optional: true", "optional: false");
             run_with(&app, &strict)
                 .await
                 .expect_err("without optional the assertion fails the flow");

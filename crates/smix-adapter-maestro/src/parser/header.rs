@@ -31,11 +31,8 @@ pub fn parse_flow_yaml(yaml: &str) -> Result<Flow, ParseError> {
     // already contains the steps (single-doc form), use those; otherwise
     // concatenate every following doc's sequence.
     let mut steps = Vec::new();
-    let header_steps = extract_steps_from_doc(&docs[0]);
-    if let Some(seq) = header_steps {
-        for item in seq {
-            steps.push(parse_step_item(item)?);
-        }
+    for item in extract_steps_from_doc(&docs[0])? {
+        steps.push(parse_step_item(item)?);
     }
     for doc in &docs[1..] {
         if let Some(seq) = doc.as_sequence() {
@@ -75,24 +72,50 @@ pub(crate) fn extract_app_header(doc: &Value) -> Result<(String, Option<String>)
     if !has_app_id && !has_app {
         return Err(ParseError::MissingField("app or appId".into()));
     }
-    let app_id = map
-        .get(Value::String("appId".into()))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_default();
-    let app = map
-        .get(Value::String("app".into()))
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    reject_unknown_keys(
+        map,
+        "<header>",
+        "header",
+        smix_verbs::HEADER_KEYS,
+        smix_verbs::HEADER_REFUSED,
+    )?;
+    let app_id = opt_str(map, "<header>", "appId")?.unwrap_or_default();
+    let app = opt_str(map, "<header>", "app")?.map(str::to_string);
+    let app_id = app_id.to_string();
     Ok((app_id, app))
 }
 
-pub(crate) fn extract_steps_from_doc(doc: &Value) -> Option<&Vec<Value>> {
-    // If the header is a `{appId, steps?}` map with an explicit `steps`
-    // key (rare but valid), surface that.
-    doc.as_mapping()
-        .and_then(|m| m.get(Value::String("steps".into())))
-        .and_then(Value::as_sequence)
+/// The steps a header carries under `steps:` (rare but valid); none when
+/// the key is absent.
+pub(crate) fn extract_steps_from_doc(doc: &Value) -> Result<&[Value], ParseError> {
+    let steps = doc
+        .as_mapping()
+        .and_then(|m| m.get(Value::String("steps".into())));
+    match steps {
+        None | Some(Value::Null) => Ok(&[]),
+        Some(Value::Sequence(seq)) => Ok(seq),
+        Some(other) => Err(ParseError::InvalidValue {
+            field: "<header>.steps".into(),
+            reason: format!("expected a sequence of steps, got {other:?}"),
+        }),
+    }
+}
+
+impl ParseError {
+    /// True when the flow file itself is what is wrong — yaml that does not
+    /// read, a key or value the parser refuses, a missing field, a verb smix
+    /// does not have, a `runFlow` cycle. False when a file could not be read
+    /// at all.
+    pub fn flow_is_invalid(&self) -> bool {
+        match self {
+            ParseError::Io(_) => false,
+            ParseError::Yaml(_)
+            | ParseError::MissingField(_)
+            | ParseError::InvalidValue { .. }
+            | ParseError::UnsupportedCommand(_)
+            | ParseError::RunFlowCycle { .. } => true,
+        }
+    }
 }
 
 /// Parse a maestro YAML file and recursively expand unconditional

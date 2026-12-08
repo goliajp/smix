@@ -90,16 +90,17 @@ mod federation;
 mod fence;
 #[cfg(test)]
 mod guide_gate;
-mod init;
 mod lease_action;
 mod lease_cmd;
 mod lease_words;
 mod ledger_walk;
+mod legacy;
 mod migrate_cmd;
 mod parallel;
 mod readiness;
 mod record_cmd;
 mod register_emulator;
+mod registry_migrate;
 mod run_device;
 mod runner_down;
 mod runner_list;
@@ -109,14 +110,11 @@ mod sim_delete;
 mod sim_launch;
 mod sim_list;
 mod sim_log;
-mod sim_migrate;
 mod sim_repair;
 mod sim_shutdown;
 mod sim_split;
 mod teardown_gate;
 use device_for::device_control_for;
-
-mod script;
 
 mod args;
 mod cmd;
@@ -127,12 +125,11 @@ mod sim_guard;
 
 pub(crate) use args::{
     AuthoringAction, CapsuleAction, Cli, Cmd, DeviceKindArg, DiagnosticAction, FillArgs, FindArgs,
-    PressKeyArgs, RecordAction, RunArgs, RunScriptArgs, RunnerAction, ScrollArgs, SessionAction,
-    SimAction, TapArgs, TreeArgs, WaitForArgs, parse_kv_pair, parse_on_off,
+    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SessionAction, SimAction,
+    TapArgs, TreeArgs, WaitForArgs, parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
 use cmd::machine::cmd_session;
-use cmd::sim_registry::cmd_init;
 use cmd::yaml::cmd_annotate;
 use device_lease::hold_run_lease;
 pub(crate) use device_lease::with_device_lease;
@@ -242,9 +239,6 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
 
     let simctl = SimctlClient::new();
     match cli.cmd {
-        Cmd::Init { alias, device, app } => {
-            cmd_init(&simctl, alias.as_deref(), device.as_deref(), app.as_deref()).await?
-        }
         Cmd::Status { json } => return Ok(status_cmd::run(json).await),
         Cmd::Cleanup { dry_run, orphans } => return cmd::machine::cleanup(dry_run, orphans).await,
         Cmd::Doctor {
@@ -285,16 +279,14 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         Cmd::HideKeyboard(t) => return cmd::act::hide_keyboard(t).await,
         Cmd::Tree(args) => return cmd::screen::tree(args).await,
         Cmd::Describe(args) => return cmd::screen::describe(args).await,
-        Cmd::SystemPopups { json, port, device } => {
-            return cmd::screen::system_popups(json, port, device).await;
+        Cmd::SystemPopups { json, target } => {
+            return cmd::screen::system_popups(json, target).await;
         }
         Cmd::SystemPopupAction {
             popup_id,
             button_id,
-            port,
-            device,
-        } => return cmd::screen::system_popup_action(popup_id, button_id, port, device).await,
-        Cmd::RunScript(args) => return cmd::run::run_script(args).await,
+            target,
+        } => return cmd::screen::system_popup_action(popup_id, button_id, target).await,
         Cmd::Run(args) => return cmd::run::run(args).await,
         Cmd::Migrate { paths, in_place } => {
             return migrate_cmd::cmd_migrate(paths, in_place).await;

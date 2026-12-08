@@ -1,4 +1,4 @@
-//! `smix sim navigation <device> [three-button|gesture]` — switch an
+//! `smix sim navigation --device <device> [three-button|gesture]` — switch an
 //! emulator's system navigation, or print the one in use.
 
 use smix_adb::{AdbClient, system_ui::Navigation};
@@ -7,6 +7,7 @@ use smix_adb::{AdbClient, system_ui::Navigation};
 #[derive(clap::Args, Debug)]
 pub struct NavigationArgs {
     /// Which emulator, by serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// `three-button` or `gesture`. Left out, print the navigation in use
     /// and change nothing.

@@ -45,7 +45,7 @@ pub enum SigningError {
     #[error(
         "this machine has development identities for {} teams: {}\n\
          Which one signs the runner is not something to guess — pass it:\n  \
-         smix runner up <device> --team <TEAM_ID>",
+         smix runner up --device <device> --team <TEAM_ID>",
         teams.len(),
         teams.join(", ")
     )]
@@ -67,7 +67,7 @@ pub enum SigningError {
 /// result is a runner that installs on a device belonging to the wrong
 /// team's provisioning — a failure that surfaces minutes later as an
 /// install error naming neither the team nor this decision. It is the
-/// same rule `smix init` follows when several devices could be meant.
+/// same rule a device follows when several could be meant: it is named, never chosen.
 pub fn resolve_team(explicit: Option<&str>, facts: &SigningFacts) -> Result<String, SigningError> {
     // Said outright wins, and is not second-guessed against what was
     // found: a team that is configured but whose cert is not on this

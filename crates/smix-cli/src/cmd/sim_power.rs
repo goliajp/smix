@@ -34,11 +34,13 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::Boot {
             device,
             cold,
-            no_window,
             window,
-            wait,
+            wait_ms,
             unlock_pin,
-        } => return boot_sim(simctl, device, cold, no_window, window, wait, unlock_pin).await,
+        } => {
+            let wait = std::time::Duration::from_millis(wait_ms);
+            return boot_sim(simctl, device, cold, window, wait, unlock_pin).await;
+        }
         SimAction::Shutdown { device } => {
             let udid = resolve_device(&device)?;
             let emulator = device_kind_of(&device) == smix_simctl::registry::DeviceKind::Emulator;
@@ -67,9 +69,8 @@ pub(crate) async fn boot_sim(
     simctl: SimctlClient,
     device: String,
     cold: bool,
-    no_window: bool,
     window: bool,
-    wait: u64,
+    wait: std::time::Duration,
     unlock_pin: Option<String>,
 ) -> Result<ExitCode, CliError> {
     cleanup_cmd::reclaim_left_behind(false)
@@ -121,7 +122,7 @@ pub(crate) async fn boot_sim(
     // the serial is what answers once it is up
     let kind = device_kind_of(&device);
     let running = kind == smix_simctl::registry::DeviceKind::Emulator && adb_knows(&udid);
-    if let Some(why) = boot_cold::boot_refusal(&device, kind, running, cold, no_window || window) {
+    if let Some(why) = boot_cold::boot_refusal(&device, kind, running, cold, window) {
         return Err(CliError::Other(why));
     }
     let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin).map_err(CliError::Other)?;
@@ -180,7 +181,7 @@ pub(crate) async fn boot_sim(
                     }
                     Err(stop) => format!(
                         "stopping it failed ({stop}), so the ledger still \
-                         says smix booted it — `smix sim shutdown {udid}` \
+                         says smix booted it — `smix sim shutdown --device {udid}` \
                          once it answers"
                     ),
                 };

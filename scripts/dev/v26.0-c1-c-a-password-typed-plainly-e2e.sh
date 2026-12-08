@@ -33,24 +33,24 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
-SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in
   emulator-*) ;;
   *) fail "'$E2E_ANDROID' resolves to $SERIAL, which is not an emulator" ;;
 esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" \
   >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 

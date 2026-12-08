@@ -1,4 +1,6 @@
+mod a_body_cut_short_is_a_failed_fetch;
 mod a_connection_the_runner_closes_is_not_reused;
+mod a_health_body_cut_short_is_a_failed_read;
 mod a_node_that_cannot_be_touched;
 mod a_refusal_that_says_which;
 mod a_request_longer_than_the_runner_allows_is_not_sent;

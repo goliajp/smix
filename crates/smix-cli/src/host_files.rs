@@ -37,7 +37,6 @@ pub(crate) fn refused(cmd: &Cmd) -> Option<&'static str> {
 pub(crate) fn of(cmd: &Cmd) -> Vec<File<'_>> {
     use File::{Flow, Input, Output};
     match cmd {
-        Cmd::Init { app, .. } => app.iter().map(|p| Input(p)).collect(),
         Cmd::Bench {
             current_file,
             baseline_file,
@@ -50,7 +49,6 @@ pub(crate) fn of(cmd: &Cmd) -> Vec<File<'_>> {
         Cmd::Tap(crate::TapArgs {
             then_screenshot, ..
         }) => then_screenshot.iter().map(|p| Output(p)).collect(),
-        Cmd::RunScript(crate::RunScriptArgs { path, .. }) => vec![Flow(path)],
         Cmd::Run(crate::RunArgs {
             flows,
             apps_config,
@@ -121,8 +119,6 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         // `-` is standard input, which ssh carries
         SimAction::Push(args) if args.payload != "-" => vec![File::Input(Path::new(&args.payload))],
         SimAction::Push(_) => Vec::new(),
-        // registries to fold in are that machine's own
-        SimAction::Migrate { .. } => Vec::new(),
         SimAction::List { .. }
         | SimAction::Resolve { .. }
         | SimAction::Register { .. }
@@ -183,16 +179,16 @@ fn authoring(action: &AuthoringAction) -> Vec<File<'_>> {
     use File::{Input, Output};
     match action {
         AuthoringAction::Generate { input, output, .. } => vec![Input(input), Output(output)],
-        AuthoringAction::TapRecord { output, .. }
+        AuthoringAction::CaptureTaps { output, .. }
         | AuthoringAction::CaptureTree { output, .. }
-        | AuthoringAction::Record { output, .. } => vec![Output(output)],
+        | AuthoringAction::SampleTree { output, .. } => vec![Output(output)],
         AuthoringAction::DiffTree { baseline, .. } => vec![Input(baseline)],
         AuthoringAction::Propose {
             flow,
-            bundle,
+            bundle_dir,
             output,
             ..
-        } => vec![Input(flow), Input(bundle), Output(output)],
+        } => vec![Input(flow), Input(bundle_dir), Output(output)],
         AuthoringAction::Suggest { .. } => Vec::new(),
     }
 }

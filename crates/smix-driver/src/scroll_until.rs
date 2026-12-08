@@ -468,6 +468,49 @@ mod tests {
         }
     }
 
+    /// Never finds the target; keeps the direction of every swipe.
+    struct Blind {
+        asked: Vec<SwipeDirection>,
+    }
+
+    #[async_trait]
+    impl Eyes for Blind {
+        async fn look(&mut self) -> Result<Look, ExpectationFailure> {
+            Ok(Look {
+                seen: None,
+                visible: ScreenFacts::default(),
+                layout: layout_for(None),
+                bar: 0.0,
+            })
+        }
+        async fn swipe(&mut self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            self.asked.push(direction);
+            Ok(())
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn every_swipe_of_a_scroll_carries_the_direction_the_caller_gave() {
+        // a scroll direction says where to look; the runner turns it into
+        // the finger's move, so the word must reach it unchanged
+        for direction in SwipeDirection::ALL {
+            let mut eyes = Blind { asked: Vec::new() };
+            let until = ScrollUntil {
+                timeout: Duration::from_secs(2),
+                ..ScrollUntil::default()
+            };
+            let r = run(&mut eyes, &sel(), direction, &until).await;
+            assert!(r.is_err(), "nothing was ever seen");
+            assert!(!eyes.asked.is_empty(), "the scroll never swiped");
+            assert!(
+                eyes.asked.iter().all(|d| *d == direction),
+                "scroll {direction} swiped {:?}",
+                eyes.asked
+            );
+        }
+    }
+
     /// A first look that takes longer than the whole budget.
     struct SlowFirst {
         seen: NormBox,

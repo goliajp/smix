@@ -38,7 +38,7 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -46,18 +46,18 @@ trap cleanup EXIT
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
-SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in
   emulator-*) ;;
   *) fail "'$E2E_ANDROID' resolves to $SERIAL, which is not an emulator" ;;
 esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" \
   >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 
@@ -83,7 +83,7 @@ until dialog_up; do
   sleep 0.25
 done
 
-"$SMIX" tree --device "$SERIAL" --port "$PORT" >"$WORK/tree.txt" 2>&1 || fail "smix tree: $(tail -3 "$WORK/tree.txt")"
+"$SMIX" tree --device "$SERIAL" --runner-port "$PORT" >"$WORK/tree.txt" 2>&1 || fail "smix tree: $(tail -3 "$WORK/tree.txt")"
 head -1 "$WORK/tree.txt" >&2
 head -1 "$WORK/tree.txt" | grep -q "the system's permission dialog" \
   || fail "the tree's first line does not name the system's permission dialog"
@@ -93,7 +93,7 @@ if grep -qi "compose\|smix-probe" "$WORK/tree.txt"; then
 fi
 log "ok    the tree opens on the system's permission dialog and its buttons"
 
-"$SMIX" tap "text:Don't allow" --device "$SERIAL" --port "$PORT" >"$WORK/tap.log" 2>&1 \
+"$SMIX" tap "text:Don't allow" --device "$SERIAL" --runner-port "$PORT" >"$WORK/tap.log" 2>&1 \
   || fail "tap with a plain apostrophe: $(tail -5 "$WORK/tap.log")"
 i=0
 while dialog_up; do

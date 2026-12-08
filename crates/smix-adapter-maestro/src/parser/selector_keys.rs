@@ -1,163 +1,212 @@
-//! The keys a selector map may hold, and the refusal of the ones it may not.
+//! A selector mapping: which of its keys names the element, which narrow
+//! it, and which may not stand together.
 
 use super::*;
 
-/// Read the spatial / positional modifiers that may sit beside a
-/// selector key in a mapping.
-///
-/// Every arm of [`visible_to_selector`] built `Modifiers::default()`,
-/// and `parse_tap_on` read one modifier under a spelling the guide does
-/// not use, so a documented `below:` parsed cleanly and resolved as if
-/// absent — widening the match instead of narrowing it, which cannot
-/// fail loudly. One reader, used by both paths.
-/// The base selector keys, most specific first.
+/// The keys that say what the element is, most specific first.
 ///
 /// This order is the guides' own specificity doctrine — an id survives
 /// copy edits and translation, a label survives copy edits, text
 /// survives neither — and it decides which key becomes the base form
-/// when a map names more than one.
+/// when a map names more than one. The others, and a `role`, become
+/// constraints on the same node: a map naming two things matches the one
+/// element that is both.
 pub(crate) const BASE_KEYS_BY_SPECIFICITY: &[&str] = &["id", "label", "text"];
 
-/// Fold every base key that is *not* the chosen base into
-/// `modifiers.and`, so a map naming two things matches the one element
-/// that is both.
-///
-/// Without it `{ id: X, text: Y }` parsed to `Text { Y }`, and the id was
-/// read by nobody.
-///
-/// Only the keys this understands are folded. `role`, `point`,
-/// `anchored`, `fallback` and the rest keep their existing single-form
-/// handling: `role` + `name` is one form spelled with two keys, and the
-/// others are not things an element is *also* — they are how it is
-/// found.
-pub(crate) fn fold_secondary_bases(
-    map: &serde_norway::Mapping,
-    chosen: &str,
-    field: &str,
-    modifiers: &mut Modifiers,
-) -> Result<(), ParseError> {
-    for key in BASE_KEYS_BY_SPECIFICITY {
-        if *key == chosen {
-            continue;
-        }
-        let Some(raw) = map.get(Value::String((*key).into())) else {
-            continue;
-        };
-        let sub = match *key {
-            "id" => raw.as_str().map(|id| Selector::Id {
-                id: id.to_string(),
-                modifiers: Modifiers::default(),
-            }),
-            "label" => raw.as_str().map(|l| Selector::Label {
-                label: l.to_string(),
-                modifiers: Modifiers::default(),
-            }),
-            "text" => match text_pattern_from(raw, &format!("{field}.{key}")) {
-                Some(pattern) => Some(Selector::Text {
-                    text: pattern?,
-                    modifiers: Modifiers::default(),
-                }),
-                None => None,
-            },
-            _ => None,
-        };
-        if let Some(sub) = sub {
-            modifiers.and.push(sub);
-        }
-    }
-    Ok(())
-}
+/// The keys that are each a way to find an element rather than something
+/// it is. One of them is the whole selector: beside a base key, a `role` or
+/// another of them, nobody would read it.
+const FINDERS: &[&str] = &[
+    "ocrText",
+    "localizedText",
+    "localized_text",
+    "fallback",
+    "anchored",
+    "anchorRelative",
+];
 
-/// Which base key a map should be built from: the most specific one it
-/// carries, or `None` when it carries none of them.
-pub(crate) fn chosen_base<'a>(map: &serde_norway::Mapping) -> Option<&'a str> {
-    BASE_KEYS_BY_SPECIFICITY
-        .iter()
-        .copied()
-        .find(|k| map.contains_key(Value::String((*k).into())))
-}
+/// Two spellings of one key.
+const ALIASES: &[[&str; 2]] = &[
+    ["localizedText", "localized_text"],
+    ["anchored", "anchorRelative"],
+    ["nth", "index"],
+];
 
-pub(crate) fn reject_unknown_selector_keys(
-    map: &serde_norway::Mapping,
-    field: &str,
-) -> Result<(), ParseError> {
-    reject_unknown_keys(map, field, "selector", smix_verbs::SELECTOR_KEYS, &[])
-}
+/// The forms that resolve to a place or to a chain of selectors: they carry
+/// no modifiers of their own, so nothing may sit beside them.
+const STAND_ALONE: &[&str] = &["fallback", "anchored", "anchorRelative"];
 
-/// A mapping key as a yaml author typed it. YAML 1.2 reads a bare
-/// `true:` as a boolean key and `1:` as a number, so a check that only
-/// looks at string keys walks straight past them — which is how a
-/// selector's `true: x` used to be ignored without a word.
-pub(crate) fn key_spelling(key: &Value) -> String {
-    match key {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        other => format!("{other:?}"),
+fn invalid(field: &str, reason: String) -> ParseError {
+    ParseError::InvalidValue {
+        field: field.into(),
+        reason,
     }
 }
 
-/// The value under the key spelled `name`, whatever yaml type the key
-/// was read as.
-pub(crate) fn get_spelled<'a>(map: &'a serde_norway::Mapping, name: &str) -> Option<&'a Value> {
-    map.iter()
-        .find(|(k, _)| key_spelling(k) == name)
-        .map(|(_, v)| v)
-}
-
-/// Refuse every key of `map` that is not in `known`. `refused` names keys
-/// that exist elsewhere (maestro) but that smix deliberately does not
-/// take, each with the reason given instead of "unknown".
-pub(crate) fn reject_unknown_keys(
+fn base_selector(
     map: &serde_norway::Mapping,
+    key: &str,
     field: &str,
-    what: &str,
-    known: &[&str],
-    refused: &[(&str, &str)],
-) -> Result<(), ParseError> {
-    for key in map.keys() {
-        let k = key_spelling(key);
-        if known.contains(&k.as_str()) {
-            continue;
-        }
-        let reason = match refused.iter().find(|(name, _)| *name == k) {
-            Some((_, why)) => format!("`{k}`: {why}"),
-            None => format!("unknown key `{k}`; {what} keys are {}", known.join(", ")),
-        };
-        return Err(ParseError::InvalidValue {
-            field: field.into(),
-            reason,
-        });
-    }
-    Ok(())
-}
-
-/// A selector nested under `field`, its errors naming where it sits
-/// (`assertScreenshot.cropOn.id` rather than `id`).
-pub(crate) fn selector_under(v: &Value, field: &str) -> Result<Selector, ParseError> {
-    visible_to_selector(v).map_err(|e| match e {
-        ParseError::InvalidValue {
-            field: inner,
-            reason,
-        } => ParseError::InvalidValue {
-            field: format!("{field}.{inner}"),
-            reason,
+    modifiers: Modifiers,
+) -> Result<Selector, ParseError> {
+    Ok(match key {
+        "id" => Selector::Id {
+            id: required_str(map, field, "id")?.to_string(),
+            modifiers,
         },
-        other => other,
+        "label" => Selector::Label {
+            label: required_str(map, field, "label")?.to_string(),
+            modifiers,
+        },
+        _ => Selector::Text {
+            text: text_pattern_from(&map["text"], &format!("{field}.text"))?,
+            modifiers,
+        },
     })
 }
 
-/// Convert a `visible:` value (scalar string or map with a selector
-/// sub-key) into a [`Selector`].
-///
-/// Map keys: `text`, `id`, `label`, `role` (+ `name:`), `ocrText`,
-/// `localized_text`, `fallback`. Every verb that takes a selector
-/// resolves it here, so narrowing the set drops forms from all of them.
-///
-/// # Errors
-///
-/// [`ParseError::InvalidValue`] for neither a string nor such a map.
-pub fn visible_to_selector(v: &Value) -> Result<Selector, ParseError> {
+fn role_selector(
+    map: &serde_norway::Mapping,
+    field: &str,
+    modifiers: Modifiers,
+) -> Result<Selector, ParseError> {
+    Ok(Selector::Role {
+        role: parse_role_yaml(&map["role"], field)?,
+        name: parse_role_name_yaml(map, field)?,
+        modifiers,
+    })
+}
+
+/// Refuse the pairs of keys of which one would be read and the other
+/// dropped.
+fn keys_that_cannot_stand_together(
+    map: &serde_norway::Mapping,
+    field: &str,
+    named: Option<&str>,
+    finders: &[&str],
+) -> Result<(), ParseError> {
+    for pair in ALIASES {
+        at_most_one(map, field, pair)?;
+    }
+    let has = |k: &str| get_spelled(map, k).is_some();
+    if has("name") && !has("role") {
+        return Err(invalid(
+            field,
+            "`name` narrows a `role` and is read beside `role` only; to name an element by what \
+             it reads write `text:`"
+                .into(),
+        ));
+    }
+    if has("locales") && !has("ocrText") {
+        return Err(invalid(
+            field,
+            "`locales` says which languages `ocrText` is read in; it goes beside `ocrText` and \
+             names nothing by itself"
+                .into(),
+        ));
+    }
+    let twice = match (finders, named) {
+        ([finder, ..], Some(named)) => Some((*finder, named)),
+        ([first, second, ..], None) => Some((*second, *first)),
+        ([] | [_], _) => None,
+    };
+    if let Some((finder, other)) = twice {
+        return Err(invalid(
+            field,
+            format!(
+                "`{finder}` is a way to find an element and `{other}` already names one, so \
+                 `{finder}` would be dropped; to try one and then the other write \
+                 `fallback: [ {{ {other}: … }}, {{ {finder}: … }} ]`"
+            ),
+        ));
+    }
+    for lead in STAND_ALONE {
+        if has(lead) {
+            with_lead(map, field, lead, &[])?;
+        }
+    }
+    Ok(())
+}
+
+/// A selector mapping whose errors name where it sits.
+pub(crate) fn selector_from_map(
+    map: &serde_norway::Mapping,
+    field: &str,
+) -> Result<Selector, ParseError> {
+    reject_unknown_selector_keys(map, field)?;
+    let has = |k: &&str| get_spelled(map, k).is_some();
+    let bases: Vec<&str> = BASE_KEYS_BY_SPECIFICITY
+        .iter()
+        .copied()
+        .filter(has)
+        .collect();
+    let finders: Vec<&str> = FINDERS.iter().copied().filter(has).collect();
+    let role = has(&"role");
+    let named = bases.first().copied().or(role.then_some("role"));
+    keys_that_cannot_stand_together(map, field, named, &finders)?;
+    let mut modifiers = modifiers_from(map, field)?;
+    if let Some((base, rest)) = bases.split_first() {
+        for other in rest {
+            let also = base_selector(map, other, field, Modifiers::default())?;
+            modifiers.and.push(also);
+        }
+        if role {
+            let also = role_selector(map, field, Modifiers::default())?;
+            modifiers.and.push(also);
+        }
+        return base_selector(map, base, field, modifiers);
+    }
+    if role {
+        return role_selector(map, field, modifiers);
+    }
+    let Some(finder) = finders.first().copied() else {
+        return Err(invalid(
+            field,
+            "expected one of `text`, `id`, `label`, `role`, `ocrText`, `localizedText`, \
+             `anchored` (alias `anchorRelative`), `fallback` keys"
+                .into(),
+        ));
+    };
+    let raw = get_spelled(map, finder).expect("filtered on it");
+    let at = format!("{field}.{finder}");
+    Ok(match finder {
+        "ocrText" => {
+            let (ocr_text, locales) = parse_ocr_text(raw, map, &at)?;
+            Selector::OcrText {
+                ocr_text,
+                locales,
+                modifiers,
+            }
+        }
+        "localizedText" | "localized_text" => {
+            let table = raw.as_mapping().ok_or_else(|| {
+                invalid(
+                    &at,
+                    format!("expected a table of locale to text, got {raw:?}"),
+                )
+            })?;
+            Selector::LocalizedText {
+                localized_text: parse_localized_table(table, &at)?,
+                modifiers,
+            }
+        }
+        "fallback" => Selector::Fallback {
+            fallback: parse_fallback_chain(raw, &at)?,
+        },
+        _ => {
+            let (anchor, dx, dy) = parse_anchored(raw, &at)?;
+            Selector::AnchorRelative {
+                anchor: Box::new(anchor),
+                dx,
+                dy,
+            }
+        }
+    })
+}
+
+/// A selector under `field` — a string, or a selector mapping — its errors
+/// naming where it sits (`assertScreenshot.cropOn.id` rather than `id`).
+pub(crate) fn selector_under(v: &Value, field: &str) -> Result<Selector, ParseError> {
     match v {
         Value::String(s) => {
             // With `SMIX_AUTO_OCR_FALLBACK=1` a bare string becomes
@@ -188,116 +237,23 @@ pub fn visible_to_selector(v: &Value) -> Result<Selector, ParseError> {
                 modifiers: Modifiers::default(),
             })
         }
-        Value::Mapping(map) => {
-            reject_unknown_selector_keys(map, "selector")?;
-            let mut modifiers = modifiers_from(map, "selector")?;
-            // A map naming two base keys is a conjunction. The base is
-            // the most specific one; the rest ride along as constraints
-            // on the same node. Done before the chain below so the
-            // chain's own order stops deciding which half survives.
-            if let Some(base) = chosen_base(map) {
-                fold_secondary_bases(map, base, "selector", &mut modifiers)?;
-                if base == "id"
-                    && let Some(id) = map.get(Value::String("id".into())).and_then(Value::as_str)
-                {
-                    return Ok(Selector::Id {
-                        id: id.to_string(),
-                        modifiers,
-                    });
-                }
-                if base == "label"
-                    && let Some(l) = map
-                        .get(Value::String("label".into()))
-                        .and_then(Value::as_str)
-                {
-                    return Ok(Selector::Label {
-                        label: l.to_string(),
-                        modifiers,
-                    });
-                }
-            }
-            let modifiers = modifiers;
-            if let Some(raw) = map.get(Value::String("text".into()))
-                && let Some(pattern) = text_pattern_from(raw, "selector.text")
-            {
-                return Ok(Selector::Text {
-                    text: pattern?,
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(id) = map.get(Value::String("id".into())).and_then(Value::as_str) {
-                return Ok(Selector::Id {
-                    id: id.to_string(),
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(label) = map
-                .get(Value::String("label".into()))
-                .and_then(Value::as_str)
-            {
-                return Ok(Selector::Label {
-                    label: label.to_string(),
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(role_raw) = map.get(Value::String("role".into())) {
-                let role = parse_role_yaml(role_raw, "visible")?;
-                let name = parse_role_name_yaml(map, "visible")?;
-                return Ok(Selector::Role {
-                    role,
-                    name,
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(raw) = map.get(Value::String("ocrText".into())) {
-                let (text, locales) = parse_ocr_text(raw, "visible.ocrText")?;
-                return Ok(Selector::OcrText {
-                    ocr_text: text,
-                    locales,
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(loc_map) = map
-                .get(Value::String("localizedText".into()))
-                .or_else(|| map.get(Value::String("localized_text".into())))
-                .and_then(Value::as_mapping)
-            {
-                let table = parse_localized_table(loc_map, "visible.localized_text")?;
-                return Ok(Selector::LocalizedText {
-                    localized_text: table,
-                    modifiers: modifiers.clone(),
-                });
-            }
-            if let Some(raw) = map.get(Value::String("fallback".into())) {
-                let chain = parse_fallback_chain(raw, "visible.fallback")?;
-                return Ok(Selector::Fallback { fallback: chain });
-            }
-            // `anchored:` parsed inside a fallback chain and nowhere
-            // else, so the same spelling was writable in `tapOn`'s
-            // chain and a parse error in `doubleTapOn` — which form you
-            // may write depended on which verb you were writing, and
-            // nothing said so. Parsing is uniform now; whether a verb
-            // reads the form is decided in `selector_support`, once,
-            // and refused there by name.
-            if let Some(raw) = map
-                .get(Value::String("anchored".into()))
-                .or_else(|| map.get(Value::String("anchorRelative".into())))
-            {
-                let (anchor, dx, dy) = parse_anchored(raw, "visible.anchored")?;
-                return Ok(Selector::AnchorRelative {
-                    anchor: Box::new(anchor),
-                    dx,
-                    dy,
-                });
-            }
-            Err(ParseError::InvalidValue {
-                field: "visible".into(),
-                reason: "expected one of `text`, `id`, `label`, `role`, `ocrText`, `localizedText`, `anchored` (alias `anchorRelative`), `fallback` keys".into(),
-            })
-        }
-        other => Err(ParseError::InvalidValue {
-            field: "visible".into(),
-            reason: format!("expected string or map, got {other:?}"),
-        }),
+        Value::Mapping(map) => selector_from_map(map, field),
+        other => Err(invalid(
+            field,
+            format!("expected string or map, got {other:?}"),
+        )),
     }
+}
+
+/// Convert a selector value (a string, or a map of selector keys) into a
+/// [`Selector`]. Every verb that takes a selector resolves it through the
+/// same reader, so a two-key map cannot mean one thing on one verb and
+/// another on the next.
+///
+/// # Errors
+///
+/// [`ParseError::InvalidValue`] for neither a string nor such a map, and
+/// for a map with a key that would be dropped.
+pub fn visible_to_selector(v: &Value) -> Result<Selector, ParseError> {
+    selector_under(v, "selector")
 }

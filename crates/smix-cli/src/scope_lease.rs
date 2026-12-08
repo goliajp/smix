@@ -15,10 +15,9 @@ use std::time::{Duration, Instant};
 
 use smix_lease::scope::HOLDER_ENV;
 
-/// Held by somebody else, or waited too long: bench-lock's code for the same.
-const BUSY: u8 = 75;
-/// A refusal, the same code the lifecycle fence uses.
-const REFUSED: u8 = 3;
+// a held scope exits with the code of a held device, so a script that
+// stops on one stops on the other
+use crate::device_in_use::EXIT_CODE as HELD;
 
 /// `smix lease acquire`.
 #[derive(clap::Args, Debug)]
@@ -31,23 +30,23 @@ pub struct AcquireArgs {
     #[arg(long)]
     holder: String,
     /// Queue and return when it is this holder's turn, instead of exiting
-    /// 75 at once.
+    /// 7 at once.
     #[arg(long)]
     wait: bool,
-    /// With `--wait`, give up after this many seconds: exit 75 naming who
-    /// holds it and who is ahead.
-    #[arg(long, value_name = "SECS", requires = "wait")]
-    max_wait: Option<u64>,
+    /// With `--wait`, give up after this many milliseconds: exit 7 naming
+    /// who holds it and who is ahead.
+    #[arg(long = "max-wait-ms", requires = "wait")]
+    max_wait_ms: Option<u64>,
     /// When the holder expects to be done, and what it is doing — shown to
     /// whoever waits. `+45m build` (also `+SECS`, `+Nh`) is turned into a
     /// clock time when the hold is granted, so time spent waiting does not
     /// count; anything else is kept as written.
     #[arg(long, value_name = "WHEN")]
     until: Option<String>,
-    /// Minutes without a device command or `lease renew` from the holder
-    /// before the hold is released.
-    #[arg(long, value_name = "MINUTES", default_value_t = DEFAULT_IDLE_SECS / 60)]
-    idle: u64,
+    /// Milliseconds without a device command or `lease renew` from the
+    /// holder before the hold is released.
+    #[arg(long = "idle-ms", default_value_t = DEFAULT_IDLE_SECS * 1000)]
+    idle_ms: u64,
     /// A process whose exit also ends the hold, for a caller that has one
     /// of its own.
     #[arg(long)]
@@ -121,7 +120,7 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     let req = Request {
         holder: args.holder.clone(),
         wait: args.wait,
-        idle_secs: args.idle * 60,
+        idle_secs: args.idle_ms.div_ceil(1000),
         until: args.until.clone(),
         pid,
         asking: smix_lease::store::identify_self(),
@@ -148,7 +147,7 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                     describe_holder(&scope),
                     describe_queue(&scope)
                 );
-                return Ok(BUSY);
+                return Ok(HELD);
             }
             Granted::Queued(place) if !args.wait => {
                 eprintln!(
@@ -157,7 +156,7 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                     describe_holder(&scope),
                     args.holder
                 );
-                return Ok(BUSY);
+                return Ok(HELD);
             }
             Granted::Queued(place) => {
                 if said_place != Some(place) {
@@ -168,18 +167,18 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                     );
                     said_place = Some(place);
                 }
-                if let Some(max) = args.max_wait
-                    && started.elapsed() >= Duration::from_secs(max)
+                if let Some(max) = args.max_wait_ms
+                    && started.elapsed() >= Duration::from_millis(max)
                 {
                     dir.update(&args.scope, |s| s.give_up(&args.holder, &req.asking))
                         .map_err(fail)?;
                     eprintln!(
-                        "lease: gave up on {} after {max} s — held by {}; {}",
+                        "lease: gave up on {} after {max} ms — held by {}; {}",
                         args.scope,
                         describe_holder(&scope),
                         describe_queue(&scope)
                     );
-                    return Ok(BUSY);
+                    return Ok(HELD);
                 }
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
@@ -224,7 +223,7 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
             "lease: {holder} does not hold {name}; it is held by {}",
             describe_holder(&scope)
         );
-        Ok(REFUSED)
+        Ok(1)
     }
 }
 
@@ -243,14 +242,14 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
             eprintln!(
                 "error: which device this command acts on could not be read ({why}), so whether                  a scope covers it cannot be told; nothing was run"
             );
-            return Some(ExitCode::from(REFUSED));
+            return Some(ExitCode::from(1));
         }
     };
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
     match check(&devices, me.as_deref())? {
         Check::Refused(why) => {
             eprintln!("error: {why}");
-            Some(ExitCode::from(REFUSED))
+            Some(ExitCode::from(HELD))
         }
         Check::Uncovered => {
             if let (Some(me), false) = (me, devices.is_empty()) {

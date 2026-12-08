@@ -53,10 +53,6 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         | Cmd::Lease { .. }
         | Cmd::Migrate { .. }
         | Cmd::Annotate { .. } => Touches::Nothing,
-        Cmd::Init { device, .. } => match device {
-            Some(d) => Touches::Devices(vec![d]),
-            None => Touches::Nothing,
-        },
         Cmd::Diagnostic { action } => match action {
             DiagnosticAction::Store { .. } => Touches::Nothing,
             DiagnosticAction::Dump { runner_port, .. } => runner(None, *runner_port),
@@ -76,21 +72,23 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::Runner { action } => match action {
             RunnerAction::Up {
                 device,
-                device_flag,
                 runner_port,
                 ..
-            } => runner(device.as_ref().or(device_flag.as_ref()), *runner_port),
+            } => runner(Some(device), *runner_port),
             RunnerAction::Down {
-                device_pos,
                 device,
                 runner_port,
                 ..
-            } => runner(device_pos.as_ref().or(device.as_ref()), *runner_port),
+            } => runner(device.as_ref(), *runner_port),
             RunnerAction::Forward { device, .. } | RunnerAction::Uninstall { device, .. } => {
                 Touches::Devices(vec![device])
             }
-            RunnerAction::Cycle { runner_port, .. }
-            | RunnerAction::Supervise { runner_port, .. }
+            RunnerAction::Cycle {
+                device,
+                runner_port,
+                ..
+            } => runner(device.as_ref(), *runner_port),
+            RunnerAction::Supervise { runner_port, .. }
             | RunnerAction::ListSessions { runner_port } => runner(None, *runner_port),
             RunnerAction::List { .. } | RunnerAction::Install { .. } => Touches::Nothing,
         },
@@ -112,9 +110,8 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::PressKey(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Scroll(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Tree(a) => runner_on(a.device.as_ref(), a.port, a.platform),
-        Cmd::RunScript(a) => runner_on(a.device.as_ref(), a.port, a.platform),
-        Cmd::SystemPopups { port, device, .. } | Cmd::SystemPopupAction { port, device, .. } => {
-            runner(device.as_ref(), *port)
+        Cmd::SystemPopups { target: t, .. } | Cmd::SystemPopupAction { target: t, .. } => {
+            runner_on(t.device.as_ref(), t.port, t.platform)
         }
         Cmd::Swipe(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Pinch(a) => runner_on(a.device.as_ref(), a.port, a.platform),
@@ -123,7 +120,7 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         Cmd::Drag(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Hover(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::WindowSize(a) => runner_on(a.device.as_ref(), a.port, a.platform),
-        Cmd::Describe(a) => runner(a.device.as_ref(), a.port),
+        Cmd::Describe(a) => runner_on(a.target.device.as_ref(), a.target.port, a.target.platform),
         Cmd::HideKeyboard(t) => runner_on(t.device.as_ref(), t.port, t.platform),
         Cmd::Run(crate::RunArgs {
             device,
@@ -141,13 +138,13 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
         },
         Cmd::Authoring { action } => match action {
             AuthoringAction::Generate { .. } | AuthoringAction::Propose { .. } => Touches::Nothing,
-            AuthoringAction::TapRecord { port, device, .. } => {
+            AuthoringAction::CaptureTaps { port, device, .. } => {
                 runner_on(device.as_ref(), *port, Some(RunPlatform::Android))
             }
             AuthoringAction::Suggest { port, device, .. }
             | AuthoringAction::CaptureTree { port, device, .. }
             | AuthoringAction::DiffTree { port, device, .. }
-            | AuthoringAction::Record { port, device, .. } => runner(device.as_ref(), *port),
+            | AuthoringAction::SampleTree { port, device, .. } => runner(device.as_ref(), *port),
         },
     }
 }
@@ -217,7 +214,7 @@ mod tests {
     #[test]
     fn a_command_says_which_device_it_acts_on() {
         touches(
-            &["tap", "id:x", "--port", "22100"],
+            &["tap", "id:x", "--runner-port", "22100"],
             &Touches::Runner {
                 device: None,
                 port: Some(22100),
@@ -234,7 +231,7 @@ mod tests {
         );
         for args in [
             vec!["tree", "--platform", "android"],
-            vec!["authoring", "tap-record", "--output", "tap.yaml"],
+            vec!["authoring", "capture-taps", "--output", "tap.yaml"],
         ] {
             touches(
                 &args,
@@ -246,11 +243,18 @@ mod tests {
             );
         }
         touches(
-            &["sim", "screenshot", "emulator-5560", "x.png"],
+            &["sim", "screenshot", "--device", "emulator-5560", "x.png"],
             &Touches::Devices(vec!["emulator-5560"]),
         );
         touches(
-            &["runner", "up", "qip-01", "--platform", "android"],
+            &[
+                "runner",
+                "up",
+                "--device",
+                "qip-01",
+                "--platform",
+                "android",
+            ],
             &Touches::Runner {
                 device: Some("qip-01"),
                 port: None,
@@ -266,6 +270,169 @@ mod tests {
             &Touches::Nothing,
         );
         touches(&["sim", "list"], &Touches::Nothing);
+    }
+
+    const NAMED: &str = "dev-a-walk-made-up";
+
+    /// Values to offer an argument until its own parser takes one.
+    const SAMPLES: &[&str] = &[
+        "1", "id:x", "on", "K=V", "closed", "dark", "gesture", "portrait", "grant", "compact",
+    ];
+
+    /// Commands that need one argument out of several, which clap does not
+    /// mark as required on any of them: the one to give.
+    const ONE_OF_SEVERAL: &[(&str, &[&str])] = &[
+        ("sim notification tap", &["--index", "0"]),
+        ("sim split", &["--exit"]),
+        ("hover", &["--away"]),
+    ];
+
+    /// One leaf command that takes a device: its path and the arguments a
+    /// command line has to give (`device` and every required one).
+    struct Leaf {
+        path: Vec<String>,
+        args: Vec<clap::Arg>,
+    }
+
+    fn leaves_taking_a_device(cmd: &clap::Command, path: &[String], out: &mut Vec<Leaf>) {
+        for sub in cmd.get_subcommands() {
+            let mut next = path.to_vec();
+            next.push(sub.get_name().to_string());
+            leaves_taking_a_device(sub, &next, out);
+        }
+        if cmd.has_subcommands() || !cmd.get_arguments().any(|a| a.get_id() == "device") {
+            return;
+        }
+        out.push(Leaf {
+            path: path.to_vec(),
+            args: cmd
+                .get_arguments()
+                .filter(|a| a.get_id() == "device" || a.is_required_set())
+                .cloned()
+                .collect(),
+        });
+    }
+
+    fn shown(arg: &clap::Arg) -> String {
+        match arg.get_long() {
+            Some(long) => format!("--{long}"),
+            None => format!("<{}>", arg.get_id().as_str().to_uppercase()),
+        }
+    }
+
+    /// Parse the leaf with [`NAMED`] as its device, moving an argument to
+    /// its next sample each time clap refuses the value it was given.
+    fn parse_naming_a_device(leaf: &Leaf) -> Result<crate::Cli, String> {
+        let mut pick = vec![0usize; leaf.args.len()];
+        loop {
+            let mut line: Vec<String> = std::iter::once("smix".to_string())
+                .chain(leaf.path.iter().cloned())
+                .collect();
+            for (arg, i) in leaf.args.iter().zip(&pick) {
+                if let Some(long) = arg.get_long() {
+                    line.push(format!("--{long}"));
+                }
+                line.push(if arg.get_id() == "device" {
+                    NAMED.to_string()
+                } else if let Some(v) = arg.get_possible_values().first() {
+                    v.get_name().to_string()
+                } else {
+                    SAMPLES[*i].to_string()
+                });
+            }
+            let path = leaf.path.join(" ");
+            if let Some((_, extra)) = ONE_OF_SEVERAL.iter().find(|(p, _)| *p == path) {
+                line.extend(extra.iter().map(|s| s.to_string()));
+            }
+            let said = match crate::Cli::try_parse_from(&line) {
+                Ok(cli) => return Ok(cli),
+                Err(e) => e.to_string(),
+            };
+            let no_line = || {
+                format!(
+                    "{}: {}",
+                    line.join(" "),
+                    said.lines().next().unwrap_or_default()
+                )
+            };
+            let at = leaf
+                .args
+                .iter()
+                .position(|a| {
+                    a.get_id() != "device"
+                        && said.contains("invalid value")
+                        && said.contains(&shown(a))
+                })
+                .ok_or_else(no_line)?;
+            pick[at] += 1;
+            if pick[at] == SAMPLES.len() {
+                return Err(no_line());
+            }
+        }
+    }
+
+    /// Commands that name a device and drive nothing on it: they read or
+    /// write this machine's records about it, or ask whether there is
+    /// room to boot it.
+    const RECORDS_ONLY: &[&str] = &[
+        "sim budget",
+        "sim resolve",
+        "lease status",
+        "lease reconcile",
+        "lease claim",
+        "lease release",
+        "lease owner",
+        "lease prune",
+    ];
+
+    /// The scope check reads the device from here. A command whose
+    /// `--device` is dropped on the way is checked against whichever
+    /// device answers on the default port instead of the one it acts on.
+    #[test]
+    fn the_device_a_command_names_is_the_one_the_scope_check_sees() {
+        use clap::CommandFactory;
+        let _env = crate::act::tests::ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut leaves = Vec::new();
+        leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
+        let mut unseen = Vec::new();
+        let mut no_line = Vec::new();
+        let mut records_only = 0usize;
+        for leaf in &leaves {
+            let cli = match parse_naming_a_device(leaf) {
+                Ok(cli) => cli,
+                Err(why) => {
+                    no_line.push(why);
+                    continue;
+                }
+            };
+            let path = leaf.path.join(" ");
+            let seen = devices(&cli.cmd);
+            if RECORDS_ONLY.contains(&path.as_str()) {
+                assert_eq!(seen, Ok(vec![]), "smix {path} drives nothing");
+                records_only += 1;
+            } else if seen != Ok(vec![NAMED.to_string()]) {
+                unseen.push(format!("smix {path}: {seen:?}"));
+            }
+        }
+        assert!(
+            no_line.is_empty(),
+            "no sample value made a command line for:\n{}",
+            no_line.join("\n")
+        );
+        assert!(
+            unseen.is_empty(),
+            "of {} commands that take a device, the scope check does not see it on:\n{}",
+            leaves.len(),
+            unseen.join("\n")
+        );
+        assert_eq!(
+            records_only,
+            RECORDS_ONLY.len(),
+            "commands that only read records"
+        );
+        assert_eq!(leaves.len(), 79, "leaf commands that take a device");
     }
 
     #[test]

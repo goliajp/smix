@@ -12,9 +12,9 @@
 # skip `sim install` entirely, and installing an app is the first thing
 # anyone does.
 #
-# Honest boundary: on iOS the authoring step is `smix authoring record`,
+# Honest boundary: on iOS the authoring step is `smix authoring sample-tree`,
 # which samples the tree and writes a flow of assertions. Recording the
-# actions themselves (`authoring tap-record`) is Android today — the iOS
+# actions themselves (`authoring capture-taps`) is Android today — the iOS
 # live-capture-to-generate leg is deferred, and this script does not
 # pretend otherwise.
 set -euo pipefail
@@ -72,7 +72,7 @@ fi
 cleanup() {
   step "teardown"
   ( cd "$WORK" && "$SMIX" down >/dev/null 2>&1 ) || true
-  "$SMIX" runner down >/dev/null 2>&1 || true
+  "$SMIX" runner down --runner-port "$SMIX_RUNNER_PORT" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -90,33 +90,39 @@ cd "$WORK"
 
 # --- 1. register a device -----------------------------------------------
 
-# One command for what someone arrives with: a device and an app. Running
-# them as two steps is what surfaced the gap this closes — a freshly
-# registered device is shut down, and `simctl install` refuses that with a
-# CoreSimulator error code and no mention of booting.
-step "smix init --app"
-"$SMIX" init --device "$UDID" --alias "$ALIAS" --app "$APP" >"$WORK/init.log" 2>&1 \
-  || { cat "$WORK/init.log" >&2; fail "init failed"; }
-[ -d "$WORK/.smix" ] || fail "init did not create .smix in the working directory"
-grep -q "installed .*$BUNDLE" "$WORK/init.log" \
-  || { cat "$WORK/init.log" >&2; fail "init did not install the app"; }
-log "registry created, app installed"
-
-# init read the bundle id out of the .app, so the next command it prints
-# is runnable as-is rather than carrying a placeholder.
-grep -q -- "--bundle $BUNDLE" "$WORK/init.log" \
-  || { cat "$WORK/init.log" >&2; fail "init's next command still has a placeholder bundle id"; }
+# What someone arrives with is a device and an app: register the device,
+# boot it, install. A freshly registered device is shut down, and
+# `simctl install` refuses that with a CoreSimulator error code and no
+# mention of booting, so the boot comes first.
+step "smix sim register, boot, install"
+"$SMIX" sim register "$ALIAS" --device "$UDID" >"$WORK/register.log" 2>&1 \
+  || { cat "$WORK/register.log" >&2; fail "sim register failed"; }
+# the workspace every later command walks up to find
+[ -d "$WORK/.smix" ] || fail "sim register did not create .smix in the working directory"
+# the commands in steps 4 and 5 name no device: they drive this one
+grep -qF "$ALIAS is this project's default device" "$WORK/register.log" \
+  || { cat "$WORK/register.log" >&2; fail "sim register did not record $ALIAS as this directory's default device"; }
+"$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 \
+  || { cat "$WORK/boot.log" >&2; fail "sim boot failed"; }
+"$SMIX" sim install --device "$ALIAS" "$APP" >"$WORK/install.log" 2>&1 \
+  || { cat "$WORK/install.log" >&2; fail "sim install failed"; }
+grep -qF "installed: $APP on " "$WORK/install.log" \
+  || { cat "$WORK/install.log" >&2; fail "sim install did not say what it installed"; }
+# asked of the device, not read from what smix printed
+xcrun simctl get_app_container "$UDID" "$BUNDLE" >/dev/null 2>&1 \
+  || fail "sim install exited 0 and $BUNDLE is not on $UDID"
+log "device registered, app installed"
 
 # --- 2. where doctor says to go next ------------------------------------
 
-# doctor is the thread between steps: after init it should be pointing at
+# doctor is the thread between steps: after the install it should be pointing at
 # capsule up, which is what a person reads to know where they are.
 NEXT="$("$SMIX" doctor --json 2>/dev/null | python3 -c 'import json,sys
 d = json.load(sys.stdin)
 print((d.get("next") or {}).get("command", ""))')"
 case "$NEXT" in
-  "smix capsule up $ALIAS"*) log "doctor points at: $NEXT" ;;
-  *) fail "doctor should point at capsule up after init; said: ${NEXT:-<ready>}" ;;
+  "smix capsule up --device $ALIAS"*) log "doctor points at: $NEXT" ;;
+  *) fail "doctor should point at capsule up after the install; said: ${NEXT:-<ready>}" ;;
 esac
 
 # --- 3. bring the runner up, by running what doctor said ----------------
@@ -164,11 +170,11 @@ log "fill + tap confirmed by the app's own state"
 # they are gone by the time the flow is replayed from a fresh launch.
 "$SMIX" hide-keyboard >/dev/null 2>&1 || fail "hide-keyboard failed"
 
-step "smix authoring record"
-"$SMIX" authoring record "$WORK/recorded.yaml" --duration-secs 3 --interval-ms 500 \
-  --app-id "$BUNDLE" \
+step "smix authoring sample-tree"
+"$SMIX" authoring sample-tree "$WORK/recorded.yaml" --duration-ms 3000 --interval-ms 500 \
+  --app "$BUNDLE" \
   >"$WORK/record.log" 2>&1 \
-  || { tail -10 "$WORK/record.log" >&2; fail "authoring record failed"; }
+  || { tail -10 "$WORK/record.log" >&2; fail "authoring sample-tree failed"; }
 [ -s "$WORK/recorded.yaml" ] || fail "recording produced an empty flow"
 grep -q "fixture-" "$WORK/recorded.yaml" \
   || fail "the recorded flow names none of the app's identifiers"

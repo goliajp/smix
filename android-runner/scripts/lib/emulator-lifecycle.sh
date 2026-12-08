@@ -60,7 +60,7 @@ smoke_emulator_up() {
   # a registration needs the emulator running to be checked against
   # adb, so this is the one place a raw `emulator` command is allowed —
   # for the first-ever boot of a private alias on a private port.
-  if ! "$smix" sim resolve "$SMOKE_ALIAS" >/dev/null 2>&1; then
+  if ! "$smix" sim resolve --device "$SMOKE_ALIAS" >/dev/null 2>&1; then
     echo "emulator-lifecycle: '$SMOKE_ALIAS' is not registered — first-time setup on port $SMOKE_PORT" >&2
     "${ANDROID_HOME:-$HOME/Library/Android/sdk}/emulator/emulator" -avd "$SMOKE_AVD" \
       -port "$SMOKE_PORT" -no-audio -no-boot-anim -no-snapshot-save \
@@ -68,7 +68,7 @@ smoke_emulator_up() {
     local first_pid=$!
     local s="emulator-$SMOKE_PORT"
     until [ "$(adb -s "$s" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 5; done
-    "$smix" sim register "$SMOKE_ALIAS" --udid "$s" --kind emulator >/dev/null
+    "$smix" sim register "$SMOKE_ALIAS" --device "$s" --kind emulator >/dev/null
     # Hand it back off so the real boot below goes through smix and is
     # recorded as smix's. A first boot is setup, not the run.
     adb -s "$s" emu kill >/dev/null 2>&1 || true
@@ -76,14 +76,14 @@ smoke_emulator_up() {
     sleep 3
   fi
 
-  SERIAL="$("$smix" sim resolve "$SMOKE_ALIAS" 2>/dev/null | grep -v '^kevy:' | tr -d '[:space:]')"
+  SERIAL="$("$smix" sim resolve --device "$SMOKE_ALIAS" 2>/dev/null | grep -v '^kevy:' | tr -d '[:space:]')"
   [ -n "$SERIAL" ] || { echo "emulator-lifecycle: could not resolve $SMOKE_ALIAS" >&2; return 1; }
 
   echo "=== boot $SMOKE_ALIAS ($SERIAL) through smix ==="
   # `smix sim boot` waits for sys.boot_completed itself and records the
   # boot in the machine's ledger as smix's — or refuses to record it if
   # the device did not come up. Either way the ledger tells the truth.
-  "$smix" sim boot "$SMOKE_ALIAS" 2>&1 | grep -v '^kevy:'
+  "$smix" sim boot --device "$SMOKE_ALIAS" 2>&1 | grep -v '^kevy:'
   _smoke_we_booted=1
   echo "boot ok — API $(adb -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')"
 }
@@ -95,5 +95,5 @@ smoke_emulator_down() {
   # smix consults the ledger: this stops the device only if the ledger
   # says smix booted it, which smoke_emulator_up made true. An emulator
   # somebody else put on this port in the meantime is refused, loudly.
-  "$smix" sim shutdown "$SMOKE_ALIAS" 2>&1 | grep -v '^kevy:' || true
+  "$smix" sim shutdown --device "$SMOKE_ALIAS" 2>&1 | grep -v '^kevy:' || true
 }

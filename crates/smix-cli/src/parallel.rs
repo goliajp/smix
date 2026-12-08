@@ -163,7 +163,7 @@ mod tests {
         let argv = child_argv(
             &["a.yaml".into(), "b.yaml".into()],
             "UDID-1",
-            &["--bundle-id".into(), "com.x".into(), "--no-launch".into()],
+            &["--app".into(), "com.x".into(), "--no-launch".into()],
         );
         assert_eq!(
             argv,
@@ -173,7 +173,7 @@ mod tests {
                 "b.yaml",
                 "--device",
                 "UDID-1",
-                "--bundle-id",
+                "--app",
                 "com.x",
                 "--no-launch"
             ]

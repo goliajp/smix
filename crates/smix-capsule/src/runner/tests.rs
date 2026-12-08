@@ -65,7 +65,7 @@ fn the_refusal_says_whose_it_might_be_and_how_to_proceed() {
         "does not raise whose: {msg}"
     );
     assert!(
-        msg.contains("smix runner down --include-unrecorded"),
+        msg.contains("smix runner down --runner-port 22087 --include-unrecorded"),
         "no way through: {msg}"
     );
     // And it must not claim to have done anything.

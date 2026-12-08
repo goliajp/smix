@@ -1,11 +1,11 @@
 use super::*;
 
-/// `smix wait-for <selector> --timeout <secs>` — re-uses `SimctlDriver::
+/// `smix wait-for <selector> --timeout-ms <ms>` — re-uses `SimctlDriver::
 /// wait_for` (same polling + transient-transport-retry semantics the SDK
 /// path uses). Returns visible-elements snapshot on timeout.
 pub async fn cmd_wait_for(
     selector_str: String,
-    timeout_secs: u64,
+    timeout_ms: u64,
     port: u16,
     platform: Platform,
     absent: bool,
@@ -22,7 +22,7 @@ pub async fn cmd_wait_for(
         ));
     }
     let d = driver_for(platform, port);
-    let timeout = Duration::from_secs(timeout_secs);
+    let timeout = Duration::from_millis(timeout_ms);
     // Waiting for text to appear is what the vision path is for, so this
     // polls rather than refusing. It cannot go through `wait_for`: that
     // resolves, and a resolve of an OCR needle is a no every time.

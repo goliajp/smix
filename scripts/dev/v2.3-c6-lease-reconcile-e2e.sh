@@ -55,7 +55,7 @@ step "0. resolve the device, and refuse to run next to somebody's session"
 # rest ("failed printing to stdout: Broken pipe", exit 101), and under
 # `pipefail` the script died at step 0 without a word — one run in
 # thirty, on 2026-09-25. That panic is smix's own defect (open-items).
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 
 # Only shut down what this script booted.
 #
@@ -116,7 +116,7 @@ cleanup() {
   # Not silenced: a teardown that fails leaves a runner behind, and the
   # next thing to start one on this device fights it. The failure then
   # reads as whatever that next thing was asking about.
-  if ! down_said="$("$SMIX" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX" runner down --runner-port "$PORT" 2>&1)"; then
     printf 'warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
   fi
   # Through smix, not `xcrun simctl` — a shutdown that goes around
@@ -124,7 +124,7 @@ cleanup() {
   # already off. Our own scripts should not be the example of the
   # thing this whole mechanism is about.
   if [ "$WAS_BOOTED" != "yes" ]; then
-    "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+    "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -133,8 +133,8 @@ step "1. boot the device and bring the runner up, both through smix"
 # `smix sim boot`, not `xcrun simctl boot` — the point is that smix records
 # having been the one to bring the device up, which is what later gives it
 # the right to shut it down.
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
-"$SMIX" runner up "$UDID" --bundle "$BUNDLE" >/dev/null 2>&1 \
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
+"$SMIX" runner up --device "$UDID" --app "$BUNDLE" >/dev/null 2>&1 \
   || fail "runner up failed"
 LEDGER="$(e2e_ledger_path "$UDID")"
 [ -f "$LEDGER" ] || fail "no ledger at $LEDGER — runner up did not record the session"
@@ -168,7 +168,7 @@ step "3. a live session is visible in status, and is not preempted"
 # as adoptable — the runner serving, the next command taking over — not
 # as "in use", which had made the quickstart's own pairing impossible.
 # "free" would be the failure: it would mean the ledger lost the session.
-STATUS="$("$SMIX" lease status "$UDID" 2>/dev/null | grep "^$UDID:")"
+STATUS="$("$SMIX" lease status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 log "$STATUS"
 case "$STATUS" in
   *"in use"*|*"held by"*|*"runner serving"*) ;;
@@ -177,7 +177,7 @@ esac
 # Same pin, either wording: reconcile must leave the session alone. A
 # denied session says "not touching it"; an adoptable one says the
 # runner is serving and settles nothing. What neither may do is close it.
-RECON="$("$SMIX" lease reconcile "$UDID" 2>/dev/null)"
+RECON="$("$SMIX" lease reconcile --device "$UDID" 2>/dev/null)"
 echo "$RECON" | grep -qE "not touching it|runner serving" \
   || fail "reconcile did not leave the live session alone: $RECON"
 curl -s -m 3 "http://127.0.0.1:${SMIX_RUNNER_PORT}/health" >/dev/null 2>&1 \
@@ -199,13 +199,13 @@ IPS_AFTER_KILL="$(ips_count)"
 log "crash reports: $IPS_BEFORE_KILL before the kill, $IPS_AFTER_KILL after it"
 
 step "5. the next command finds the orphan and says why"
-STATUS="$("$SMIX" lease status "$UDID" 2>/dev/null | grep "^$UDID:")"
+STATUS="$("$SMIX" lease status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 log "$STATUS"
 echo "$STATUS" | grep -q "abandoned" \
   || fail "orphaned session not recognised: $STATUS"
 
 step "6. settle it, and account for every close"
-RECON="$("$SMIX" lease reconcile "$UDID" 2>&1)" || fail "reconcile failed: $RECON"
+RECON="$("$SMIX" lease reconcile --device "$UDID" 2>&1)" || fail "reconcile failed: $RECON"
 echo "$RECON"
 echo "$RECON" | grep -q "cleared the port" \
   || fail "reconcile did not clear the port the dead launcher left behind"
@@ -230,7 +230,7 @@ IPS_AFTER_SETTLE="$(ips_count)"
 log "no new crash report from the settle itself"
 
 step "8. a device with no ledger is free, not broken"
-STATUS="$("$SMIX" lease status "$UDID" 2>/dev/null | grep "^$UDID:")"
+STATUS="$("$SMIX" lease status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 echo "$STATUS" | grep -q "free" || fail "settled device not reported free: $STATUS"
 
 echo "C6-LEASE-RECONCILE-PASS"

@@ -41,7 +41,7 @@ cleanup() {
       || printf '[c9m-submits-itself] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    said="$("$SMIX" sim shutdown "$ALIAS" 2>&1)" \
+    said="$("$SMIX" sim shutdown --device "$ALIAS" 2>&1)" \
       || printf '[c9m-submits-itself] warning: %s was not shut down:\n%s\n' "$ALIAS" "$(printf '%s' "$said" | tail -3)" >&2
   fi
   rm -rf "$WORK"
@@ -49,16 +49,16 @@ cleanup() {
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no Android fixture — run: bash scripts/dev/build-android-fixture.sh"
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ] || ! adb devices 2>/dev/null | grep -q "^$SERIAL[[:space:]]*device"; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
 fi
 case "$SERIAL" in emulator-*) ;; *) cannot_judge "'$ALIAS' resolved to '$SERIAL', not an emulator" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || cannot_judge "could not install the fixture: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || cannot_judge "the runner would not start: $(tail -5 "$WORK/up.log" | tr '\n' ' ')"
 UPPED=1
 
@@ -66,7 +66,7 @@ UPPED=1
 # nothing when it has none. The node must be there: a missing node is not
 # an empty one.
 holds() {
-  "$SMIX" tree --device "$SERIAL" --port "$PORT" --json 2>/dev/null | python3 -c '
+  "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --json 2>/dev/null | python3 -c '
 import json, sys
 want = sys.argv[1]
 def walk(n):

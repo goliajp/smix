@@ -21,14 +21,18 @@ mod video;
 
 mod args;
 mod header;
+mod keys;
 mod selector_keys;
 mod selectors;
 mod steps;
+mod typed;
 pub(crate) use args::*;
 pub use header::*;
+pub(crate) use keys::*;
 pub use selector_keys::*;
 pub use selectors::*;
 pub(crate) use steps::*;
+pub(crate) use typed::*;
 
 // Env-var opt-in for the bare-string auto-OCR desugar.
 // Reading the env at parse time (not at run time) keeps the emitted
@@ -136,31 +140,17 @@ fn ai_gate(verb: &str) -> Result<(), ParseError> {
 // selector-surface: Point — `point:` — `"50%,80%"` or `"0.5,0.8"`, dispatched by Step::TapAtPoint
 // selector-surface: Fallback — `fallback:` — a chain tried in order, dispatched element by element
 
-/// Normalize verb name to maestro-canonical form
-/// before dispatching. Consumer yaml may use either the maestro form
-/// (`tapOn`, `assertVisible`) or the smix-canonical form (`tap`,
-/// `expect`); this fn maps smix names back to maestro names so
-/// `dispatch_step`'s existing match arms don't need modification.
-///
-/// Reviewer invariant: every new dispatch arm below must correspond to
-/// a `smix_verbs::VERB_TABLE` entry (maestro name matches the arm).
-/// Grep this fn for hardcoded strings; any hit that's not in
-/// VERB_TABLE is a regression.
+/// A verb's maestro spelling, which is the one the rows are keyed by. A
+/// flow may write either (`tapOn` or `tap`).
 fn normalize_verb_name(key: &str) -> &str {
-    // Fast path: maestro-canonical → identity
     if smix_verbs::find_by_maestro(key).is_some() {
         return key;
     }
-    // smix-canonical → maestro-canonical
-    if let Some(entry) = smix_verbs::find_by_smix(key) {
-        // Skip identity entries (smix_name == maestro_name) — already
-        // covered by the fast path above; falling here means the key
-        // was actually smix-only. Return the maestro form.
-        if entry.smix_name != entry.maestro_name {
-            return entry.maestro_name;
-        }
+    match smix_verbs::find_by_smix(key) {
+        Some(entry) => entry.maestro_name,
+        // unknown: dispatch_step refuses it by this spelling
+        None => key,
     }
-    key // unknown; leave verbatim → dispatch_step will emit UnsupportedCommand
 }
 
 /// `optional:` on a check with no field for it: parsed without it, wrapped.
@@ -194,132 +184,145 @@ fn optional_check(key: &str, value: &Value) -> Result<Option<Step>, ParseError> 
     }))
 }
 
-fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError> {
-    let check = if key == "expect" {
-        key
-    } else {
-        normalize_verb_name(key)
+type ParseStep = fn(&Value) -> Result<Step, ParseError>;
+
+/// One row per verb: the parser its value goes to. What the value may be
+/// — the forms it takes, the keys of its mapping, the keys refused by name
+/// — is the row of the same name in `smix_verbs::VERB_KEYS`, and
+/// [`check_value`] holds the value to it before the parser is called.
+const DISPATCH: &[(&str, ParseStep)] = &[
+    ("tapOn", parse_tap_on),
+    ("doubleTapOn", parse_double_tap_on),
+    ("longPressOn", parse_long_press_on),
+    ("repeatTap", parse_repeat_tap),
+    ("inputText", parse_input_text),
+    ("eraseText", parse_erase_text),
+    ("pasteText", parse_paste_text),
+    ("setClipboard", parse_set_clipboard),
+    ("copyTextFrom", parse_copy_text_from),
+    ("assertVisible", parse_assert_visible),
+    ("assertNotVisible", parse_assert_not_visible),
+    ("extendedWaitUntil", stays::parse_extended_wait_until),
+    ("assertTrue", parse_assert_true),
+    ("assertScreenshot", parse_assert_screenshot),
+    ("assertVideoPlaying", |v| video::parse_assert_video(v, true)),
+    ("assertVideoFrozen", |v| video::parse_assert_video(v, false)),
+    ("rememberBounds", parse_remember_bounds),
+    ("assertBoundsUnchanged", parse_assert_bounds_unchanged),
+    ("neverVisible", parse_never_visible),
+    ("stays", stays::parse_stays),
+    ("assertWithAI", parse_assert_condition),
+    ("extractTextWithAI", parse_extract_with_ai),
+    ("runFlow", parse_run_flow),
+    ("retry", parse_retry),
+    ("repeat", parse_repeat),
+    ("pressKey", parse_press_key),
+    // maestro writes the key into the verb, and smix runs maestro flows as
+    // they are, so `- back` works here and not only after a migrate
+    ("back", parse_back),
+    ("launchApp", parse_launch_app),
+    ("stopApp", parse_stop_app),
+    ("killApp", parse_kill_app),
+    ("clearState", parse_clear_state),
+    ("clearKeychain", |_| Ok(Step::ClearKeychain)),
+    ("takeScreenshot", parse_take_screenshot),
+    ("startRecording", parse_start_recording),
+    ("stopRecording", |_| Ok(Step::StopRecording)),
+    ("addMedia", parse_add_media),
+    ("scroll", |_| Ok(Step::Scroll)),
+    ("scrollUntilVisible", parse_scroll_until_visible),
+    ("swipe", parse_swipe),
+    ("pinch", crate::pinch::parse),
+    ("drag", crate::drag::parse),
+    ("hoverOn", crate::hover::parse_on),
+    ("hoverAway", |_| Ok(Step::HoverAway)),
+    ("rightClickOn", crate::mouse::parse_right_click),
+    ("mouseWheel", crate::mouse::parse_wheel),
+    ("mouseDrag", crate::mouse::parse_drag),
+    ("hideKeyboard", |_| Ok(Step::HideKeyboard)),
+    ("openLink", parse_open_link),
+    ("sendPush", crate::send_push::parse),
+    ("setLocation", parse_set_location),
+    ("travel", parse_travel),
+    ("clearLocation", |_| Ok(Step::ClearLocation)),
+    ("setPermissions", parse_set_permissions),
+    ("setOrientation", parse_set_orientation),
+    ("setPosture", device::parse_set_posture),
+    ("setEnvironment", environment::parse_set_environment),
+    ("rotateCrown", device::parse_rotate_crown),
+    ("setWindowSize", crate::window_size::parse),
+    ("webview_eval", parse_webview_eval),
+    ("webViewEval", parse_webview_eval),
+    ("webviewEval", parse_webview_eval),
+    ("fixture", parse_fixture),
+    // routed by its sub-keys (signal / signals / logClean / visible /
+    // notVisible), and a selector without any of them
+    ("expect", parse_expect),
+    ("waitForAnimationToEnd", parse_wait_for_animation_to_end),
+    ("clearAppData", parse_clear_app_data),
+    ("resetAppData", parse_reset_app_data),
+    ("clearUserDefaults", parse_clear_user_defaults),
+    ("expectLogClean", |_| Ok(Step::ExpectLogClean)),
+    ("runScript", parse_run_script),
+    ("evalScript", parse_eval_script),
+];
+
+/// The verbs whose verdict is a model's, gated at parse time — see `ai_gate`.
+const AI_TIER: &[(&str, &str)] = &[
+    ("assertWithAI", "assertCondition"),
+    ("extractTextWithAI", "extractWithAI"),
+];
+
+/// Every verb the parser dispatches, by its maestro spelling.
+#[doc(hidden)]
+pub fn dispatched_verbs() -> Vec<&'static str> {
+    DISPATCH.iter().map(|(verb, _)| *verb).collect()
+}
+
+/// An error about `verb`'s value, said under the spelling the flow wrote:
+/// a flow with `terminate: {}` reads `terminate.appId`, not `killApp.appId`.
+fn respelled(e: ParseError, verb: &str, written: &str) -> ParseError {
+    let spell = |field: String| match field.strip_prefix(verb) {
+        Some(rest) if rest.is_empty() || rest.starts_with('.') => format!("{written}{rest}"),
+        _ => field,
     };
-    if let Some(step) = optional_check(check, value)? {
-        return Ok(step);
+    match e {
+        ParseError::InvalidValue { field, reason } => ParseError::InvalidValue {
+            field: spell(field),
+            reason,
+        },
+        ParseError::MissingField(field) => ParseError::MissingField(spell(field)),
+        other @ (ParseError::Io(_)
+        | ParseError::Yaml(_)
+        | ParseError::UnsupportedCommand(_)
+        | ParseError::RunFlowCycle { .. }) => other,
     }
-    // Polymorphic-dispatch keys must route BEFORE
-    // verb-name normalization. `expect` maps to `assertVisible` in
-    // smix_verbs but the parser routes it based on subkeys
-    // (signal / signals / logClean / else assertVisible fallback);
-    // if we normalize first we lose the routing.
-    if key == "expect" {
-        return parse_expect(value);
+}
+
+pub(crate) fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError> {
+    let verb = match key {
+        // the smix spelling of `assertVisible`, and a verb of its own with
+        // more forms; its own row is the one that reads them
+        "expect" => key,
+        // smix's one name for maestro's two: bare it is one swipe, with an
+        // `element` it scrolls until that element shows
+        "scroll" if value.get("element").is_some() => "scrollUntilVisible",
+        _ => normalize_verb_name(key),
+    };
+    let parse = DISPATCH.iter().find(|(name, _)| *name == verb);
+    let (Some(row), Some((_, parse))) = (smix_verbs::verb_keys(verb), parse) else {
+        return Err(ParseError::UnsupportedCommand(verb.to_string()));
+    };
+    if let Some((_, smix_name)) = AI_TIER.iter().find(|(name, _)| *name == verb) {
+        ai_gate(smix_name)?;
     }
-    let key = normalize_verb_name(key);
-    match key {
-        "tapOn" => parse_tap_on(value),
-        "waitForAnimationToEnd" => parse_wait_for_animation_to_end(value),
-        "extendedWaitUntil" => stays::parse_extended_wait_until(value),
-        "assertVisible" => parse_assert_visible(value),
-        "inputText" => parse_input_text(value),
-        "pressKey" => parse_press_key(value),
-        // maestro writes the key into the verb. smix runs maestro flows as
-        // they are, so `- back` has to work here and not only after a
-        // migrate — VERB_TABLE renames it to pressKey, and the row is the
-        // only thing that said what it presses.
-        "back" => parse_back(value),
-        "runFlow" => parse_run_flow(value),
-        "scrollUntilVisible" => parse_scroll_until_visible(value),
-        "eraseText" => parse_erase_text(value),
-        "swipe" => parse_swipe(value),
-        "pinch" => crate::pinch::parse(value),
-        "drag" => crate::drag::parse(value),
-        "hoverOn" => crate::hover::parse_on(value),
-        "rightClickOn" => crate::mouse::parse_right_click(value),
-        "mouseWheel" => crate::mouse::parse_wheel(value),
-        "mouseDrag" => crate::mouse::parse_drag(value),
-        "hoverAway" => crate::hover::parse_away(value),
-        "setWindowSize" => crate::window_size::parse(value),
-        "launchApp" => parse_launch_app(value),
-        "openLink" => parse_open_link(value),
-        "sendPush" => crate::send_push::parse(value),
-        "stopApp" => Ok(Step::StopApp),
-        // Session-scoped in-place data clear. Accepts either:
-        //   - clearAppData                         (bare)
-        //   - clearAppData:
-        //       launchArgs: ["-EXInternalMetroPort", "8081"]
-        //       launchEnv:
-        //         EX_DEV_CLIENT_METRO_URL: "http://localhost:8081"
-        //
-        // launchArgs/launchEnv are forwarded to the runner-side launch
-        // step inside clearAppData: the Expo SDK 57 dev-launcher
-        // server picker stopped auto-navigating on a URL scheme, so
-        // launch args are how the metro target reaches it.
-        "clearAppData" => parse_clear_app_data(value),
-        // URL-scheme JS-wipe. Bare short-form
-        // (`resetAppData: 'url'`) OR map-form (with waitFor + timeout).
-        "resetAppData" => parse_reset_app_data(value),
-        "clearUserDefaults" => parse_clear_user_defaults(value),
-        // 7 ⊘ adapter-only-gap wires.
-        "scroll" => Ok(Step::Scroll),
-        "hideKeyboard" => Ok(Step::HideKeyboard),
-        "assertNotVisible" => parse_assert_not_visible(value),
-        "killApp" => parse_kill_app(value),
-        "clearState" => parse_clear_state(value),
-        "clearKeychain" => Ok(Step::ClearKeychain),
-        "takeScreenshot" => parse_take_screenshot(value),
-        // Clipboard surface + interaction (doubleTap / longPress).
-        "setClipboard" => parse_set_clipboard(value),
-        "pasteText" => parse_paste_text(value),
-        "copyTextFrom" => parse_copy_text_from(value),
-        "rememberBounds" => parse_remember_bounds(value),
-        "assertBoundsUnchanged" => parse_assert_bounds_unchanged(value),
-        "neverVisible" => parse_never_visible(value),
-        "stays" => stays::parse_stays(value),
-        "doubleTapOn" => parse_double_tap_on(value),
-        "repeatTap" => parse_repeat_tap(value),
-        "longPressOn" => parse_long_press_on(value),
-        // Flow gap.
-        "assertTrue" => parse_assert_true(value),
-        "repeat" => parse_repeat(value),
-        "retry" => parse_retry(value),
-        "runScript" => parse_run_script(value),
-        "evalScript" => parse_eval_script(value),
-        // Webview JS eval via fixture-side debug bridge.
-        "webview_eval" | "webviewEval" | "webViewEval" => parse_webview_eval(value),
-        // Device + Media gap.
-        "setLocation" => parse_set_location(value),
-        "clearLocation" => parse_clear_location(value),
-        "travel" => parse_travel(value),
-        "setPermissions" => parse_set_permissions(value),
-        "addMedia" => parse_add_media(value),
-        "setOrientation" => parse_set_orientation(value),
-        "setPosture" => device::parse_set_posture(value),
-        "rotateCrown" => device::parse_rotate_crown(value),
-        "setEnvironment" => environment::parse_set_environment(value),
-        "startRecording" => parse_start_recording(value),
-        "stopRecording" => Ok(Step::StopRecording),
-        // Visual regression.
-        "assertScreenshot" => parse_assert_screenshot(value),
-        "assertVideoPlaying" => video::parse_assert_video(value, true),
-        "assertVideoFrozen" => video::parse_assert_video(value, false),
-        // The AI tier. Gated at parse time — see `ai_gate`.
-        "assertCondition" | "assertWithAI" => {
-            ai_gate("assertCondition")?;
-            parse_assert_condition(value)
-        }
-        "extractWithAI" | "extractTextWithAI" => {
-            ai_gate("extractWithAI")?;
-            parse_extract_with_ai(value)
-        }
-        // Expect.signal / expect.signals / expect.logClean.
-        // The `expect` key here means the maestro `expect:` verb (currently
-        // aliased to assertVisible in maestro). We route to the signal
-        // parser when the value has `signal:` / `signals:` / `logClean:`
-        // subkeys; otherwise fall through to assertVisible for backward
-        // compat.
-        "expect" => parse_expect(value),
-        "expectLogClean" => Ok(Step::ExpectLogClean),
-        // Fixture chip verb.
-        "fixture" => parse_fixture(value),
-        other => Err(ParseError::UnsupportedCommand(other.to_string())),
-    }
+    check_value(row, key, value)?;
+    let step = match optional_check(verb, value) {
+        Ok(Some(step)) => Ok(step),
+        Ok(None) => parse(value),
+        Err(e) => Err(e),
+    };
+    step.map_err(|e| respelled(e, verb, key))
 }
 
 fn parse_step_item(item: &Value) -> Result<Step, ParseError> {

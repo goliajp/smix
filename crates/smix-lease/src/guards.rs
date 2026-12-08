@@ -58,7 +58,7 @@ pub fn may_destroy(device: &str, class: DeviceClass) -> Result<(), DestructiveRe
     }
     Err(DestructiveRefused {
         device: device.to_string(),
-        remedy: format!("smix sim allow-destructive {device}"),
+        remedy: format!("smix sim allow-destructive --device {device}"),
     })
 }
 
@@ -95,7 +95,7 @@ impl std::fmt::Display for NotAddressable {
              of the rule, because the phone that happens to be attached is \
              somebody's own.\n\
              Say so once and it becomes addressable:\n  \
-             smix sim register <name> --udid {} --kind physical-ios|physical-android",
+             smix sim register <name> --device {} --kind physical-ios|physical-android",
             self.device, self.device
         )
     }
@@ -127,7 +127,7 @@ pub fn may_address(device: &str, known: Known) -> Result<(), NotAddressable> {
         Known::Registered(_) => Ok(()),
         // A simulator nobody registered stays addressable. Erasing one
         // costs a minute of rebuilding, so the charter's protection was
-        // never aimed here — and `smix sim boot <fresh-udid>` is an
+        // never aimed here — and `smix sim boot --device <fresh-udid>` is an
         // ordinary thing to do that must keep working.
         Known::UnregisteredVirtual => Ok(()),
         Known::Unknown => Err(NotAddressable {

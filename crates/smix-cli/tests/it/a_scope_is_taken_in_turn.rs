@@ -13,7 +13,7 @@
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-fn machine(tag: &str) -> std::path::PathBuf {
+pub(super) fn machine(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "smix-scope-{tag}-{}-{}",
         std::process::id(),
@@ -26,7 +26,7 @@ fn machine(tag: &str) -> std::path::PathBuf {
     dir
 }
 
-fn smix(m: &std::path::Path, args: &[&str]) -> Command {
+pub(super) fn smix(m: &std::path::Path, args: &[&str]) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_smix"));
     c.args(args)
         .env("SMIX_MACHINE_DIR", m)
@@ -34,11 +34,11 @@ fn smix(m: &std::path::Path, args: &[&str]) -> Command {
     c
 }
 
-fn run(m: &std::path::Path, args: &[&str]) -> Output {
+pub(super) fn run(m: &std::path::Path, args: &[&str]) -> Output {
     smix(m, args).output().expect("smix runs")
 }
 
-fn text(o: &Output) -> String {
+pub(super) fn text(o: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&o.stdout),
@@ -63,8 +63,8 @@ fn wait_in_line(m: &std::path::Path, holder: &str) -> Child {
             "--holder",
             holder,
             "--wait",
-            "--max-wait",
-            "60",
+            "--max-wait-ms",
+            "60000",
         ],
     )
     .stdout(Stdio::piped())
@@ -105,7 +105,7 @@ fn holders_get_the_scope_in_the_order_they_asked() {
     assert!(s.contains("2. c"), "{s}");
     // b asking again from another process keeps its place
     let again = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "b"]);
-    assert_eq!(again.status.code(), Some(75), "{}", text(&again));
+    assert_eq!(again.status.code(), Some(7), "{}", text(&again));
     let s = until_status(&m, "2. c");
     assert!(
         s.contains("1. b") && s.contains("2. c") && !s.contains("3."),
@@ -146,7 +146,7 @@ fn a_hold_tied_to_a_process_ends_when_it_does() {
     );
     assert_eq!(took.status.code(), Some(0), "{}", text(&took));
     let busy = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "b"]);
-    assert_eq!(busy.status.code(), Some(75), "{}", text(&busy));
+    assert_eq!(busy.status.code(), Some(7), "{}", text(&busy));
     sleeper.kill().expect("kill");
     sleeper.wait().expect("reap");
     let got = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "b"]);
@@ -177,19 +177,19 @@ fn a_device_command_on_a_held_scope_is_refused_unless_it_is_the_holders() {
         Some(0)
     );
 
-    let args = ["sim", "frontmost", DEVICE];
+    let args = ["sim", "frontmost", "--device", DEVICE];
     let other = smix(&m, &args)
         .env("SMIX_LEASE_HOLDER", "b")
         .output()
         .unwrap();
-    assert_eq!(other.status.code(), Some(3), "{}", text(&other));
+    assert_eq!(other.status.code(), Some(7), "{}", text(&other));
     assert!(
         text(&other).contains("held by a") || text(&other).contains("which a holds"),
         "{}",
         text(&other)
     );
     let unnamed = run(&m, &args);
-    assert_eq!(unnamed.status.code(), Some(3), "{}", text(&unnamed));
+    assert_eq!(unnamed.status.code(), Some(7), "{}", text(&unnamed));
     assert!(
         text(&unnamed).contains("SMIX_LEASE_HOLDER is not set"),
         "{}",
@@ -202,11 +202,11 @@ fn a_device_command_on_a_held_scope_is_refused_unless_it_is_the_holders() {
         .env("SMIX_LEASE_HOLDER", "a")
         .output()
         .unwrap();
-    assert_ne!(mine.status.code(), Some(3), "{}", text(&mine));
+    assert_ne!(mine.status.code(), Some(7), "{}", text(&mine));
     assert!(!text(&mine).contains("is in scope"), "{}", text(&mine));
 
     // a device outside the scope is not its business
-    let outside = smix(&m, &["sim", "frontmost", "emulator-5996"])
+    let outside = smix(&m, &["sim", "frontmost", "--device", "emulator-5996"])
         .output()
         .unwrap();
     assert!(!text(&outside).contains("scope"), "{}", text(&outside));
@@ -252,14 +252,14 @@ fn naming_a_device_in_a_held_scope_is_not_refused() {
     declared(&m);
     let o = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = run(&m, &["sim", "resolve", "emulator-5998"]);
+    let o = run(&m, &["sim", "resolve", "--device", "emulator-5998"]);
     assert!(
         !text(&o).contains("which a holds"),
         "refused for the scope: {}",
         text(&o)
     );
     // a command that drives it still is
-    let o = run(&m, &["sim", "shutdown", "emulator-5998"]);
+    let o = run(&m, &["sim", "shutdown", "--device", "emulator-5998"]);
     assert!(text(&o).contains("which a holds"), "{}", text(&o));
     std::fs::remove_dir_all(&m).unwrap();
 }
@@ -282,9 +282,9 @@ fn a_status_as_json_says_who_holds_it_and_null_when_nobody_does() {
 
     let took = run(
         &m,
-        &[
-            "lease", "acquire", "--scope", "s", "--holder", "a", "--idle", "7",
-        ],
+        &"lease acquire --scope s --holder a --idle-ms 420000"
+            .split(' ')
+            .collect::<Vec<_>>(),
     );
     assert_eq!(took.status.code(), Some(0), "{}", text(&took));
     let mut b = wait_in_line(&m, "b");
@@ -334,7 +334,7 @@ fn a_scope_is_removed_only_when_nobody_holds_it() {
     declared(&m);
     run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
     let held = run(&m, &["lease", "scope", "s", "--remove"]);
-    assert_eq!(held.status.code(), Some(3), "{}", text(&held));
+    assert_eq!(held.status.code(), Some(7), "{}", text(&held));
     assert!(text(&held).contains("held by a"), "{}", text(&held));
     let still = text(&run(&m, &["lease", "status", "--scope", "s"]));
     assert!(still.contains("held by a"), "{still}");
@@ -357,7 +357,7 @@ fn a_scope_that_requires_a_holder_refuses_while_nobody_holds_it() {
     };
     declare(&["--require-holder"]);
     let as_holder = |holder: Option<&str>| {
-        let mut c = smix(&m, &["sim", "frontmost", "emulator-5998"]);
+        let mut c = smix(&m, &["sim", "frontmost", "--device", "emulator-5998"]);
         if let Some(h) = holder {
             c.env("SMIX_LEASE_HOLDER", h);
         }
@@ -365,13 +365,13 @@ fn a_scope_that_requires_a_holder_refuses_while_nobody_holds_it() {
     };
     for who in [None, Some("a")] {
         let o = as_holder(who);
-        assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+        assert_eq!(o.status.code(), Some(7), "{}", text(&o));
         assert!(text(&o).contains("nobody does"), "{}", text(&o));
     }
     run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
     let mine = as_holder(Some("a"));
     assert!(!text(&mine).contains("scope s"), "{}", text(&mine));
-    assert_eq!(as_holder(Some("b")).status.code(), Some(3));
+    assert_eq!(as_holder(Some("b")).status.code(), Some(7));
     run(&m, &["lease", "release", "--scope", "s", "--holder", "a"]);
     // declared again without it, a free scope is anyone's
     declare(&[]);
@@ -401,8 +401,8 @@ fn a_relative_until_waits_for_the_grant_and_the_holder_can_change_it() {
             "--holder",
             "b",
             "--wait",
-            "--max-wait",
-            "60",
+            "--max-wait-ms",
+            "60000",
             "--until",
             "+60m build",
         ],
@@ -435,7 +435,7 @@ fn a_relative_until_waits_for_the_grant_and_the_holder_can_change_it() {
     );
     assert_eq!(
         o.status.code(),
-        Some(3),
+        Some(1),
         "a no longer holds it: {}",
         text(&o)
     );

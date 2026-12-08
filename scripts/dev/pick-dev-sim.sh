@@ -75,12 +75,12 @@ for runtime in json.load(sys.stdin)["devices"].values():
 
 if [ -z "$BOOTED" ]; then
     echo "pick-dev-sim: no booted sim named ${PREFIX}* — boot one with \
-\`smix sim boot <UDID>\`, or pass the UDID explicitly" >&2
+\`smix sim boot --device <UDID>\`, or pass the UDID explicitly" >&2
     exit 1
 fi
 
 # Of those, the ones a ledger answers for — smix booted it, or somebody
-# claimed it with `smix lease claim <udid>`, which says this machine
+# claimed it with `smix lease claim --device <udid>`, which says this machine
 # answers for a sim it did not boot without pretending it did.
 #
 # `lease owner` exits 0 when a ledger records the boot, 3 when nothing

@@ -41,7 +41,7 @@ directory](#what-is-not-in-this-directory).
 | [`ai-guide/wire-format.md`](./ai-guide/wire-format.md) | Host↔runner wire shapes. |
 | [`ai-guide/abi-stability.md`](./ai-guide/abi-stability.md) | Which crates are frozen and what a break costs. |
 | [`ai-guide/verb-parity.md`](./ai-guide/verb-parity.md) | Verb coverage across platforms and against maestro. |
-| [`ai-guide/activate-header-lifetime.md`](./ai-guide/activate-header-lifetime.md) | Per-request `--activate` / `--bundle-id` semantics. |
+| [`ai-guide/activate-header-lifetime.md`](./ai-guide/activate-header-lifetime.md) | Per-request `--activate` / `--app` semantics. |
 | [`ai-guide/schemas/`](./ai-guide/schemas/) | JSON schemas for machine-readable output. |
 
 ## What is in this directory

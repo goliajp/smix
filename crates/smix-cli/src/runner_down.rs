@@ -11,7 +11,7 @@ use crate::{CliError, RunPlatform};
 use smix_simctl::registry::DeviceKind;
 
 /// Which platform's runner to stop: the one said, else the device's,
-/// else iOS's, which is what `down` with neither has always stopped.
+/// else iOS's, the platform whose runners are named by port alone.
 pub(crate) fn down_platform(
     explicit: Option<RunPlatform>,
     device_kind: Option<DeviceKind>,
@@ -35,11 +35,7 @@ pub(crate) fn ios_down_port(
     include_unrecorded: bool,
 ) -> Result<u16, String> {
     match (recorded, flag) {
-        (Some(r), Some(f)) if r != f => Err(format!(
-            "the runner recorded for {device} answers on port {r}, not {f} — \
-             nothing was stopped. Name one runner: drop --runner-port to stop \
-             {device}'s, or drop --device to stop the one on {f}."
-        )),
+        (Some(r), Some(f)) if r != f => Err(two_runners_named(device, r, f, "stopped", "stop")),
         (Some(r), _) => Ok(r),
         (None, Some(f)) if include_unrecorded => Ok(f),
         (None, _) => Err(format!(
@@ -51,21 +47,111 @@ pub(crate) fn ios_down_port(
     }
 }
 
+/// The refusal every runner verb gives a device and a port that name two
+/// runners: both are said, and so is how to name one.
+fn two_runners_named(device: &str, recorded: u16, typed: u16, done: &str, verb: &str) -> String {
+    format!(
+        "the runner recorded for {device} answers on port {recorded}, not {typed} — \
+         nothing was {done}. Name one runner: drop --runner-port to {verb} \
+         {device}'s, or drop --device to {verb} the one on {typed}."
+    )
+}
+
+/// The port of the iOS runner to cycle for `device`, from its record. A
+/// port typed beside the device has to be that runner's, as for `down`.
+pub(crate) fn ios_cycle_port(
+    device: &str,
+    recorded: Option<u16>,
+    typed: Option<u16>,
+) -> Result<u16, String> {
+    match (recorded, typed) {
+        (Some(r), Some(t)) if r != t => Err(two_runners_named(device, r, t, "cycled", "cycle")),
+        (Some(r), _) => Ok(r),
+        (None, _) => Err(format!(
+            "no runner is recorded for {device}, so there is none to cycle. \
+             `smix runner up --device {device}` starts one."
+        )),
+    }
+}
+
+/// The port of the iOS runner this machine records for `device`.
+pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
+    let udid = crate::resolve_device(device)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let found = smix_capsule::runner_state::find(
+        &leases,
+        smix_capsule::runner_state::Lookup::Device(&udid),
+    )
+    .map_err(CliError::Other)?;
+    Ok(found.map(|st| st.port))
+}
+
+/// What the command line and the environment said about the port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PortSaid {
+    /// `--runner-port` was typed.
+    Typed(u16),
+    /// Only `SMIX_RUNNER_PORT` gave one.
+    Exported(u16),
+    Neither,
+}
+
+impl PortSaid {
+    pub(crate) fn new(port: Option<u16>, from_env: bool) -> Self {
+        match (port, from_env) {
+            (Some(p), false) => PortSaid::Typed(p),
+            (Some(p), true) => PortSaid::Exported(p),
+            (None, _) => PortSaid::Neither,
+        }
+    }
+
+    /// The port somebody typed. Beside a device the variable's port is
+    /// the shell's default, not a second runner somebody named.
+    pub(crate) fn typed(self) -> Option<u16> {
+        match self {
+            PortSaid::Typed(p) => Some(p),
+            PortSaid::Exported(_) | PortSaid::Neither => None,
+        }
+    }
+}
+
+/// The runner a `down` with no device stops: the port typed, else the one
+/// `SMIX_RUNNER_PORT` names, with the sentence that says it came from
+/// there. One port is one runner; neither is no runner, never the machine.
+pub(crate) fn unnamed_down_port(said: PortSaid) -> Result<(u16, Option<String>), String> {
+    match said {
+        PortSaid::Typed(port) => Ok((port, None)),
+        PortSaid::Exported(port) => Ok((
+            port,
+            Some(format!(
+                "runner down: no --device and no --runner-port, so this stops the \
+                 runner on port {port}, from SMIX_RUNNER_PORT"
+            )),
+        )),
+        PortSaid::Neither => Err(
+            "runner down stops one runner: name it with --device <DEVICE> or \
+             --runner-port <PORT>. Nothing was stopped; `smix runner list` shows \
+             which are up, and `smix down` is the one that stops everything smix \
+             started on this machine."
+                .to_string(),
+        ),
+    }
+}
+
 pub(crate) fn run(
     platform: Option<RunPlatform>,
     device: Option<String>,
     include_unrecorded: bool,
     take_over: bool,
-    port_flag: Option<u16>,
+    port: PortSaid,
 ) -> Result<(), CliError> {
     let kind = device.as_deref().map(crate::device_kind_of);
     let platform = down_platform(platform, kind).map_err(CliError::Other)?;
     if platform == RunPlatform::Android {
         let serial = device.ok_or_else(|| {
             CliError::Other(
-                "runner down --platform android needs the device \
-                 (<adb-serial>, or --device): an adb command without one acts on \
-                 whichever device is attached"
+                "runner down --platform android needs --device <adb-serial>: \
+                 an adb command without one acts on whichever device is attached"
                     .to_string(),
             )
         })?;
@@ -74,18 +160,15 @@ pub(crate) fn run(
             .map_err(|e| CliError::Other(e.to_string()));
     }
     let port = match device {
-        Some(d) => {
-            let udid = crate::resolve_device(&d)?;
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
-            let recorded = smix_capsule::runner_state::find(
-                &leases,
-                smix_capsule::runner_state::Lookup::Device(&udid),
-            )
-            .map_err(CliError::Other)?
-            .map(|st| st.port);
-            ios_down_port(&d, recorded, port_flag, include_unrecorded).map_err(CliError::Other)?
+        Some(d) => ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
+            .map_err(CliError::Other)?,
+        None => {
+            let (port, from_the_variable) = unnamed_down_port(port).map_err(CliError::Other)?;
+            if let Some(note) = from_the_variable {
+                eprintln!("{note}");
+            }
+            port
         }
-        None => crate::act::runner_port(port_flag)?,
     };
     if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)
@@ -139,6 +222,44 @@ mod tests {
     fn a_port_that_is_not_the_device_s_runner_stops_nothing() {
         let e = ios_down_port("sim-a", Some(22091), Some(22087), true).unwrap_err();
         assert!(e.contains("22091") && e.contains("22087"), "{e}");
+    }
+
+    /// The same rule `down` has: a device and a port that disagree name
+    /// two runners, and cycling the device's while ignoring the port is a
+    /// guess about which one was meant.
+    #[test]
+    fn a_port_that_is_not_the_device_s_runner_cycles_nothing() {
+        let got = ios_cycle_port("sim-a", Some(22091), Some(22087));
+        assert!(
+            got.as_ref()
+                .is_err_and(|e| e.contains("22091") && e.contains("22087") && e.contains("sim-a")),
+            "a device on 22091 and --runner-port 22087 were both given: {got:?}"
+        );
+        assert_eq!(ios_cycle_port("sim-a", Some(22091), Some(22091)), Ok(22091));
+        assert_eq!(ios_cycle_port("sim-a", Some(22091), None), Ok(22091));
+        let none = ios_cycle_port("sim-a", None, Some(22087)).unwrap_err();
+        assert!(none.contains("no runner is recorded for sim-a"), "{none}");
+    }
+
+    #[test]
+    fn a_port_is_typed_only_when_the_command_line_gave_it() {
+        assert_eq!(PortSaid::new(Some(22091), false).typed(), Some(22091));
+        assert_eq!(PortSaid::new(Some(22091), true).typed(), None);
+        assert_eq!(PortSaid::new(None, false), PortSaid::Neither);
+    }
+
+    #[test]
+    fn a_down_with_no_device_takes_one_port_and_says_when_it_was_the_variable_s() {
+        assert_eq!(unnamed_down_port(PortSaid::Typed(22091)), Ok((22091, None)));
+        let (port, note) = unnamed_down_port(PortSaid::Exported(22093)).expect("one port");
+        assert_eq!(port, 22093);
+        let note = note.expect("says where the port came from");
+        assert!(
+            note.contains("port 22093") && note.contains("from SMIX_RUNNER_PORT"),
+            "{note}"
+        );
+        let none = unnamed_down_port(PortSaid::Neither).unwrap_err();
+        assert!(none.contains("Nothing was stopped"), "{none}");
     }
 
     #[test]

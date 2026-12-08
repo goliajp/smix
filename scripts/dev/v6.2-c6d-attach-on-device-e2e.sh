@@ -39,14 +39,14 @@ cleanup() {
     P="$(pgrep -f "xcodebuild.*$UDID" 2>/dev/null || true)"
     [ -n "$P" ] && { kill -INT $P 2>/dev/null || true; sleep 1; kill -9 $P 2>/dev/null || true; }
   fi
-  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -x "$SMIX" ] || fail "no smix binary at $SMIX"
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun — this needs Xcode"
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no sim registered as '$ALIAS'"
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture at $FIXTURE"
 [ -d "$PROJECT" ] || cannot_judge "no runner project at $PROJECT"
@@ -60,9 +60,9 @@ fi
 step "boot $ALIAS ($UDID), install fixture"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install failed: $(tail -3 "$WORK/install.log")"
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install failed: $(tail -3 "$WORK/install.log")"
 
 step "inject first-attempt timeout, let the real bring-up attach"
 # The #[ignore] test drives up_on_with: first attempt injected TimedOut,

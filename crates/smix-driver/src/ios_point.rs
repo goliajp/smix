@@ -7,7 +7,7 @@
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::{IosDriver, ScreenAtTouch, point_tap, transport_to_failure};
+use crate::{IosDriver, ScreenAtTouch, point_tap};
 
 impl IosDriver {
     async fn before_point_touch(
@@ -30,10 +30,12 @@ impl IosDriver {
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
         let at = self.before_point_touch(nx, ny).await?;
-        self.runner
-            .tap_at_norm_coord_burst(nx, ny, 2, None, None)
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(
+            self.runner
+                .tap_at_norm_coord_burst(nx, ny, 2, None, None)
+                .await,
+        )
+        .await?;
         Ok(at)
     }
 
@@ -45,10 +47,12 @@ impl IosDriver {
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
         let hold_ms = u32::try_from(duration_ms).unwrap_or(u32::MAX);
         let at = self.before_point_touch(nx, ny).await?;
-        self.runner
-            .tap_at_norm_coord_burst(nx, ny, 1, None, Some(hold_ms))
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(
+            self.runner
+                .tap_at_norm_coord_burst(nx, ny, 1, None, Some(hold_ms))
+                .await,
+        )
+        .await?;
         Ok(at)
     }
 
@@ -74,7 +78,7 @@ impl IosDriver {
             (nx, ny),
             || self.tree_with_retry(None),
             self.settle,
-            transport_to_failure,
+            |e| self.failed(e),
         )
         .await
     }

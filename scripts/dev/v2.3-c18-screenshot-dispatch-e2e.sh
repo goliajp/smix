@@ -38,11 +38,11 @@ OUT="$(mktemp)"
 # a ledger of its own. The phone is a device a person named, or a UDID
 # with no device behind it; until 2026-09-25 it was the owner's iPhone,
 # written here as a literal and registered as `phone` in the real ledger.
-OUR_SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1 || true)"
+OUR_SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1 || true)"
 PHONE_UDID="$E2E_FAKE_IOS_UDID"
 if [ -n "${SMIX_E2E_PHYSICAL_IOS:-}" ]; then
   e2e_physical_or_skip ios c18-shot
-  PHONE_UDID="$("$SMIX" sim resolve "$E2E_PHYSICAL" 2>/dev/null | tail -1)"
+  PHONE_UDID="$("$SMIX" sim resolve --device "$E2E_PHYSICAL" 2>/dev/null | tail -1)"
 fi
 e2e_isolate_machine "$WORK"
 
@@ -74,7 +74,7 @@ step "1. a physical iPhone with no runner: photographed if it offers capture, to
 # What is asserted now is the distinction that survived: a phone can be
 # photographed, but only through a runner, so the failure has to say
 # *which* thing is absent rather than "no screenshot".
-smix sim register phone --udid "$PHONE_UDID" --kind physical-ios > "$OUT"
+smix sim register phone --device "$PHONE_UDID" --kind physical-ios > "$OUT"
 grep -q "registered:" "$OUT" || { cat "$OUT"; fail "registration failed"; }
 # Since 10.2 there are two routes and the phone says which: Xcode 27's
 # devicectl has `capture screenshot`, and a connected iPhone lists the
@@ -88,7 +88,7 @@ for d in json.load(sys.stdin)["result"]["devices"]:
         print("yes" if "com.apple.coredevice.feature.capturescreenshot" in caps else "no"); break
 else:
     print("no")' "$PHONE_UDID" 2>/dev/null || echo no)"
-smix sim screenshot phone "$WORK/p.png" > "$OUT"
+smix sim screenshot --device phone "$WORK/p.png" > "$OUT"
 if [ "$PHONE_OFFERS_CAPTURE" = "yes" ]; then
   grep -q "screenshot:" "$OUT" || { cat "$OUT"; fail "a phone that offers capture was not photographed through devicectl"; }
   file "$WORK/p.png" | grep -q "PNG image data" || fail "the phone's screenshot is not a PNG"
@@ -109,15 +109,15 @@ step "2. an Android device dispatches to adb, not simctl"
 SERIAL="$OUR_SERIAL"
 if [ -z "$SERIAL" ] || [ "$(adb -s "$SERIAL" get-state 2>/dev/null || true)" != device ]; then
   log "$E2E_ANDROID is not running — the half that proves a real capture cannot run"
-  log "boot it (smix sim boot $E2E_ANDROID) and re-run"
+  log "boot it (smix sim boot --device $E2E_ANDROID) and re-run"
   echo "C18-SCREENSHOT-DISPATCH-SKIP"
   exit 2
 fi
 log "emulator: $SERIAL"
-smix sim register emu --udid "$SERIAL" --kind emulator > "$OUT"
+smix sim register emu --device "$SERIAL" --kind emulator > "$OUT"
 grep -q "registered:" "$OUT" || { cat "$OUT"; fail "emulator registration failed"; }
 
-smix sim screenshot emu "$WORK/a.png" > "$OUT"
+smix sim screenshot --device emu "$WORK/a.png" > "$OUT"
 grep -q "screenshot: $SERIAL" "$OUT" || { cat "$OUT"; fail "screenshot did not report success"; }
 
 step "3. what came back is a real screen, not a plausible file"

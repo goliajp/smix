@@ -108,16 +108,16 @@ lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1 && ADB_WAS_UP=1
 
 cleanup() {
   if [ "$IOS_ON" = 1 ]; then
-    "$SMIX" sim shutdown "$UDID" >"$WORK/down.log" 2>&1 || log "warning: $UDID was not shut down: $(tail -2 "$WORK/down.log")"
+    "$SMIX" sim shutdown --device "$UDID" >"$WORK/down.log" 2>&1 || log "warning: $UDID was not shut down: $(tail -2 "$WORK/down.log")"
   fi
   if [ -n "$UDID" ]; then
-    "$SMIX" sim delete "$UDID" >"$WORK/del.log" 2>&1 || log "warning: $UDID was not deleted: $(tail -2 "$WORK/del.log")"
+    "$SMIX" sim delete --device "$UDID" >"$WORK/del.log" 2>&1 || log "warning: $UDID was not deleted: $(tail -2 "$WORK/del.log")"
   fi
   if [ "$AND_ON" = 1 ]; then
-    "$SMIX" sim shutdown "$AND_ALIAS" >"$WORK/down.log" 2>&1 || log "warning: $AND_ALIAS was not shut down: $(tail -2 "$WORK/down.log")"
+    "$SMIX" sim shutdown --device "$AND_ALIAS" >"$WORK/down.log" 2>&1 || log "warning: $AND_ALIAS was not shut down: $(tail -2 "$WORK/down.log")"
   fi
   if [ "$AVD_MADE" = 1 ]; then
-    "$SMIX" sim delete "$AVD" >"$WORK/del.log" 2>&1 || log "warning: AVD $AVD was not deleted: $(tail -2 "$WORK/del.log")"
+    "$SMIX" sim delete --device "$AVD" >"$WORK/del.log" 2>&1 || log "warning: AVD $AVD was not deleted: $(tail -2 "$WORK/del.log")"
   fi
   if [ "$ADB_WAS_UP" = 0 ] && [ -x "$SDK/platform-tools/adb" ]; then
     "$SDK/platform-tools/adb" kill-server >/dev/null 2>&1 || log "warning: the adb server this run started was not stopped"
@@ -193,7 +193,7 @@ measure_platform() {
 }
 
 log "iOS: a simulator of this run's own"
-"$SMIX" sim create --ios --device "iPhone 16" --name "smix-perf-$$" >"$WORK/create.log" 2>"$WORK/create.err" \
+"$SMIX" sim create --ios --profile "iPhone 16" --name "smix-perf-$$" >"$WORK/create.log" 2>"$WORK/create.err" \
   || cannot_judge "sim create --ios: $(tail -3 "$WORK/create.err" | tr '\n' ' ')"
 UDID="$(tail -1 "$WORK/create.log")"
 [ -n "$UDID" ] || fail "sim create --ios printed no UDID"
@@ -201,17 +201,17 @@ source "$ROOT/scripts/lib/e2e-devices.sh"
 # Read the runtime of the device actually created; other installed runtimes
 # need not be the one simctl selected for this device type.
 IOS_RUNTIME="$(simulator_runtime "$UDID")" || cannot_judge "could not read the runtime of $UDID"
-"$SMIX" sim register "$IOS_ALIAS" --udid "$UDID" >"$WORK/reg.log" 2>&1 || fail "sim register $IOS_ALIAS: $(tail -2 "$WORK/reg.log")"
+"$SMIX" sim register "$IOS_ALIAS" --device "$UDID" >"$WORK/reg.log" 2>&1 || fail "sim register $IOS_ALIAS: $(tail -2 "$WORK/reg.log")"
 IOS_ON=1
-"$SMIX" sim boot "$IOS_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot $IOS_ALIAS: $(tail -3 "$WORK/boot.log")"
+"$SMIX" sim boot --device "$IOS_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot --device $IOS_ALIAS: $(tail -3 "$WORK/boot.log")"
 ios_rc=0
 measure_platform ios "$IOS_ALIAS" || ios_rc=$?
-"$SMIX" sim shutdown "$UDID" >"$WORK/down.log" 2>&1 || fail "sim shutdown $UDID: $(tail -2 "$WORK/down.log")"
+"$SMIX" sim shutdown --device "$UDID" >"$WORK/down.log" 2>&1 || fail "sim shutdown --device $UDID: $(tail -2 "$WORK/down.log")"
 IOS_ON=0
 [ "$ios_rc" = 0 ] || exit "$ios_rc"
 
 log "Android: an AVD of this run's own from $IMAGE"
-"$SMIX" sim create --android --image "$IMAGE" --device pixel_8 --name "$AVD" >"$WORK/avd.log" 2>&1 \
+"$SMIX" sim create --android --image "$IMAGE" --profile pixel_8 --name "$AVD" >"$WORK/avd.log" 2>&1 \
   || cannot_judge "sim create --android: $(tail -3 "$WORK/avd.log" | tr '\n' ' ')"
 AVD_MADE=1
 port=""
@@ -221,15 +221,15 @@ for p in $(seq 5600 2 5680); do
   fi
 done
 [ -n "$port" ] || cannot_judge "no free emulator port between 5600 and 5680"
-"$SMIX" sim register "$AND_ALIAS" --udid "emulator-$port" --kind emulator --avd "$AVD" >"$WORK/reg.log" 2>&1 \
+"$SMIX" sim register "$AND_ALIAS" --device "emulator-$port" --kind emulator --avd "$AVD" >"$WORK/reg.log" 2>&1 \
   || fail "sim register $AND_ALIAS: $(tail -2 "$WORK/reg.log")"
 AND_ON=1
-"$SMIX" sim boot "$AND_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot $AND_ALIAS: $(tail -3 "$WORK/boot.log")"
+"$SMIX" sim boot --device "$AND_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot --device $AND_ALIAS: $(tail -3 "$WORK/boot.log")"
 # the wait for an idle machine sits between the launch and the first measured tap, and may outlast the screen timeout
-"$SMIX" sim stay-awake "$AND_ALIAS" on >"$WORK/awake.log" 2>&1 || fail "sim stay-awake $AND_ALIAS: $(tail -2 "$WORK/awake.log")"
+"$SMIX" sim stay-awake --device "$AND_ALIAS" on >"$WORK/awake.log" 2>&1 || fail "sim stay-awake --device $AND_ALIAS: $(tail -2 "$WORK/awake.log")"
 and_rc=0
 measure_platform android "$AND_ALIAS" || and_rc=$?
-"$SMIX" sim shutdown "$AND_ALIAS" >"$WORK/down.log" 2>&1 || fail "sim shutdown $AND_ALIAS: $(tail -2 "$WORK/down.log")"
+"$SMIX" sim shutdown --device "$AND_ALIAS" >"$WORK/down.log" 2>&1 || fail "sim shutdown --device $AND_ALIAS: $(tail -2 "$WORK/down.log")"
 AND_ON=0
 [ "$and_rc" = 0 ] || exit "$and_rc"
 

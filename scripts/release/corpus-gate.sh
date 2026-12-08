@@ -13,7 +13,7 @@
 # The corpus is expected to be a flat directory of maestro-format
 # `.yaml` files. Each file runs as its own `smix run --script <path>`
 # invocation. The gate:
-#   - Boots the target sim (via `smix sim boot <ref>`) if not already up
+#   - Boots the target sim (via `smix sim boot --device <ref>`) if not already up
 #   - Brings `smix runner up` (auto-syncs sources on version drift; §D2)
 #   - Runs each yaml; a non-zero exit fails the gate immediately
 #   - After completion, dumps `smix diagnostic dump --json` to a
@@ -178,7 +178,7 @@ cleanup() {
   # `runner unreachable`. The failure that caused it was an argument
   # error, and it had been going to /dev/null for a whole cycle.
   local down_said
-  if ! down_said="$("$SMIX_BIN" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX_BIN" runner down --runner-port "$SMIX_RUNNER_PORT" 2>&1)"; then
     echo "corpus gate: WARNING — the runner was not taken down. What it said:"
     printf '%s\n' "$down_said" | tail -3 | sed 's/^/  /'
   fi
@@ -216,7 +216,7 @@ trap cleanup EXIT
 # with SimError 405 ("Unable to boot device in current state: Booted") on a
 # booted sim; treat that as success.
 echo "corpus gate: ensuring sim $SMIX_CORPUS_SIM is booted"
-if "$SMIX_BIN" sim boot "$SMIX_CORPUS_SIM" >"$LOG_DIR/sim-boot.log" 2>&1; then
+if "$SMIX_BIN" sim boot --device "$SMIX_CORPUS_SIM" >"$LOG_DIR/sim-boot.log" 2>&1; then
   :
 elif grep -q 'current state: Booted' "$LOG_DIR/sim-boot.log"; then
   echo "corpus gate: sim already booted"
@@ -235,7 +235,7 @@ SIM_LANG="$(xcrun simctl spawn "$SMIX_CORPUS_SIM" defaults read -g AppleLanguage
 case "$SIM_LANG" in
   en | en-* | en_*) : ;;
   *)
-    echo "error: $SMIX_CORPUS_SIM's first language is '${SIM_LANG:-unreadable}', and the Settings flows read English names — set it: smix sim locale $SMIX_CORPUS_SIM en_US --reboot" >&2
+    echo "error: $SMIX_CORPUS_SIM's first language is '${SIM_LANG:-unreadable}', and the Settings flows read English names — set it: smix sim locale --device $SMIX_CORPUS_SIM en_US --reboot" >&2
     exit 3
     ;;
 esac
@@ -259,19 +259,19 @@ if ! bash "$REPO_ROOT/scripts/dev/build-fixture-app.sh" >"$LOG_DIR/fixture-build
   exit 3
 fi
 FIXTURE_APP="$REPO_ROOT/test-fixtures/demo-app/build/SmixFixture.app"
-if ! "$SMIX_BIN" sim install "$SMIX_CORPUS_SIM" "$FIXTURE_APP"      >"$LOG_DIR/fixture-install.log" 2>&1; then
+if ! "$SMIX_BIN" sim install --device "$SMIX_CORPUS_SIM" "$FIXTURE_APP"      >"$LOG_DIR/fixture-install.log" 2>&1; then
   echo "error: the fixture app did not install on $SMIX_CORPUS_SIM" >&2
   tail -20 "$LOG_DIR/fixture-install.log" >&2
   exit 3
 fi
 
-# iOS `runner up` requires --bundle: the runner latches XCUIApplication to
+# iOS `runner up` requires --app: the runner latches XCUIApplication to
 # it. The stress corpus drives Preferences (v2.8-C5 shipping form); a flow
 # naming a different appId rebinds per request through the App-Bundle-Id
 # header, which is how the fixture flow reaches its own app.
 : "${SMIX_CORPUS_BUNDLE:=com.apple.Preferences}"
-echo "corpus gate: bringing runner up --bundle $SMIX_CORPUS_BUNDLE (auto-syncs sources on version drift)"
-"$SMIX_BIN" runner up "$SMIX_CORPUS_SIM" --bundle "$SMIX_CORPUS_BUNDLE" >"$LOG_DIR/runner-up.log" 2>&1 \
+echo "corpus gate: bringing runner up --app $SMIX_CORPUS_BUNDLE (auto-syncs sources on version drift)"
+"$SMIX_BIN" runner up --device "$SMIX_CORPUS_SIM" --app "$SMIX_CORPUS_BUNDLE" >"$LOG_DIR/runner-up.log" 2>&1 \
   || { echo "error: runner up failed"; tail -25 "$LOG_DIR/runner-up.log" >&2; exit 3; }
 
 # --- run corpus ----------------------------------------------------------

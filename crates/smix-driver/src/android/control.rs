@@ -38,11 +38,9 @@ impl Driver for AndroidDriver {
         // Delegates to Kotlin runner GET /tree (UiAutomator2
         // dumpWindowHierarchy → A11yNode JSON shape). HttpRunnerClient
         // is platform-agnostic; same wire as iOS.
-        self.runner
-            .get_tree(include)
+        self.told("tree", self.runner.get_tree(include).await)
             .await
             .map(|t| t.root)
-            .map_err(|e| runner_failure("tree", e))
     }
 
     async fn find(
@@ -120,10 +118,13 @@ impl Driver for AndroidDriver {
                 ..Default::default()
             }));
         }
-        self.runner
-            .find_text_by_ocr(text, locales, recognition_level)
-            .await
-            .map_err(|e| runner_failure("find_text_by_ocr", e))
+        self.told(
+            "find_text_by_ocr",
+            self.runner
+                .find_text_by_ocr(text, locales, recognition_level)
+                .await,
+        )
+        .await
     }
 
     async fn system_popups(
@@ -133,10 +134,8 @@ impl Driver for AndroidDriver {
         // Kotlin /system-popups walks UiAutomation.windows and
         // classifies dialog-shaped TYPE_APPLICATION windows. Returns
         // envelope {popups: [...]} per HttpRunnerClient deserialization.
-        self.runner
-            .system_popups(include)
+        self.told("system_popups", self.runner.system_popups(include).await)
             .await
-            .map_err(|e| runner_failure("system_popups", e))
     }
 
     async fn system_popup_action(
@@ -147,10 +146,11 @@ impl Driver for AndroidDriver {
         // Kotlin /system-popup-action re-walks windows + finds
         // popup by id + button by testTag-derived id + UiDevice.click on
         // its bounding box center.
-        self.runner
-            .system_popup_action(popup_id, button_id)
-            .await
-            .map_err(|e| runner_failure("system_popup_action", e))
+        self.told(
+            "system_popup_action",
+            self.runner.system_popup_action(popup_id, button_id).await,
+        )
+        .await
     }
 
     async fn wait_for(
@@ -229,10 +229,8 @@ impl Driver for AndroidDriver {
         // POST /tap-by-id with {id}. Kotlin side finds
         // UiObject2 via By.res(short or fully-qualified) and clicks.
         let ok = self
-            .runner
-            .tap_by_id(id)
-            .await
-            .map_err(|e| runner_failure("tap_by_id", e))?;
+            .told("tap_by_id", self.runner.tap_by_id(id).await)
+            .await?;
         if !ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
@@ -252,13 +250,13 @@ impl Driver for AndroidDriver {
         // side dispatches 2 clicks 150ms apart), judged like a tap. The
         // trait has no outcome to return here, so a miss is the error.
         let aim = resolve_aimed(self, selector, include).await?;
-        let landed = crate::phases::time(
+        let sent = crate::phases::time(
             "touch",
             self.runner
                 .double_tap_at_norm_coord_aimed(aim.0, aim.1, Some(aim.3)),
         )
-        .await
-        .map_err(|e| runner_failure("double_tap", e))?;
+        .await;
+        let landed = self.told("double_tap", sent).await?;
         self.landed(selector, aim, &landed).await.map(drop)
     }
 
@@ -320,24 +318,16 @@ impl Driver for AndroidDriver {
         // Host-resolve → tap to focus → the runner's one-request clear,
         // the same one `fill` reaches once it already holds focus.
         let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
-        self.runner.tap_at_norm_coord(nx, ny).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("AndroidDriver::clear: focus tap failed: {e}"),
-                ..Default::default()
-            })
-        })?;
-        self.clear_focused_field("AndroidDriver::clear", Some(rect))
-            .await
+        let tapped = self.runner.tap_at_norm_coord(nx, ny).await;
+        self.told("clear: focus tap failed", tapped).await?;
+        self.clear_focused_field("clear", Some(rect)).await
     }
 
     async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
         // Kotlin /press-key maps smix KeyName → KeyEvent.KEYCODE_*.
-        self.runner
-            .press_key(key)
+        self.told("press_key", self.runner.press_key(key).await)
             .await
             .map(|_| ())
-            .map_err(|e| runner_failure("press_key", e))
     }
 
     /// `true`: there is no stale frame here to check.
@@ -355,24 +345,18 @@ impl Driver for AndroidDriver {
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
         // Both readers here — accessibility and the semantics probe —
         // report physical pixels. The runner says how many make a point.
-        let d = self.runner.display().await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!(
-                    "AndroidDriver::pixels_per_point: {e} — a runner older than this \
-                     host has no `/display`; `smix runner up --force` installs this one"
-                ),
-                ..Default::default()
-            })
-        })?;
-        Ok(d.pixels_per_point)
+        let d = self.runner.display().await;
+        Ok(self.told("pixels_per_point", d).await?.pixels_per_point)
     }
 
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        self.runner
-            .swipe_once(direction)
-            .await
-            .map_err(|e| runner_failure("swipe_once", e))
+        let sent = self.runner.swipe_once(direction).await;
+        self.told("swipe_once", sent).await
+    }
+
+    async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure> {
+        let sent = self.runner.scroll_screen(s).await;
+        self.told("scroll_screen", sent).await
     }
 
     async fn swipe_at_norm_coord(
@@ -380,34 +364,26 @@ impl Driver for AndroidDriver {
         from: (f64, f64),
         to: (f64, f64),
     ) -> Result<(), ExpectationFailure> {
-        self.runner
-            .swipe_at_norm_coord(from, to)
-            .await
-            .map_err(|e| runner_failure("swipe_at_norm_coord", e))
+        self.told(
+            "swipe_at_norm_coord",
+            self.runner.swipe_at_norm_coord(from, to).await,
+        )
+        .await
     }
 
     async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure> {
-        self.runner
-            .pinch_at_norm_coord(pinch)
-            .await
-            .map_err(|e| runner_failure("pinch", e))
+        let sent = self.runner.pinch_at_norm_coord(pinch).await;
+        self.told("pinch", sent).await
     }
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
-        self.runner
-            .drag_at_norm_coord(drag)
-            .await
-            .map_err(|e| runner_failure("drag", e))
+        let sent = self.runner.drag_at_norm_coord(drag).await;
+        self.told("drag", sent).await
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        self.runner.mouse_at_norm_coord(mouse).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("AndroidDriver::mouse {}: {e}", mouse.kind()),
-                ..Default::default()
-            })
-        })
+        let sent = self.runner.mouse_at_norm_coord(mouse).await;
+        self.told(&format!("mouse {}", mouse.kind()), sent).await
     }
 
     async fn set_window_size(
@@ -415,64 +391,55 @@ impl Driver for AndroidDriver {
         app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, ExpectationFailure> {
-        self.runner.window_size(app, size).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("AndroidDriver::set_window_size {size}: {e}"),
-                ..Default::default()
-            })
-        })
+        let set = self.runner.window_size(app, size).await;
+        self.told(&format!("set_window_size {size}"), set).await
     }
 
     async fn window_bounds(&self, app: Option<&str>) -> Result<WindowBounds, ExpectationFailure> {
-        self.runner
-            .window_bounds(app)
+        self.told("window_bounds", self.runner.window_bounds(app).await)
             .await
-            .map_err(|e| runner_failure("window_bounds", e))
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        self.runner.press_key_combo(combo).await.map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("AndroidDriver::press_key_combo {combo}: {e}"),
-                ..Default::default()
-            })
-        })
+        let sent = self.runner.press_key_combo(combo).await;
+        self.told(&format!("press_key_combo {combo}"), sent).await
     }
 
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
-        self.runner
-            .hide_keyboard()
+        self.told("hide_keyboard", self.runner.hide_keyboard().await)
             .await
             .map(|_| ())
-            .map_err(|e| runner_failure("hide_keyboard", e))
     }
 
     async fn back(&self) -> Result<(), ExpectationFailure> {
         // Kotlin /back injects KEYCODE_BACK and reads whether the screen
         // moved. Its refusal keeps its branch, as it does on iOS.
-        self.runner.back().await.map_err(|e| {
+        let Err(e) = self.runner.back().await else {
+            return Ok(());
+        };
+        let named = |e| {
             let mut f = crate::transport_to_failure(e);
             f.message = format!("AndroidDriver::back: {}", f.message);
             f
-        })
+        };
+        Err(self.failed_as(e, named).await)
     }
 
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {
-        self.runner
-            .set_orientation(orientation.as_wire())
-            .await
-            .map_err(|e| runner_failure("set_orientation", e))
+        self.told(
+            "set_orientation",
+            self.runner.set_orientation(orientation.as_wire()).await,
+        )
+        .await
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         // the runner starts the package's launcher activity with
         // `--activity-single-top`, the iOS activate semantic
-        self.runner
-            .foreground(bundle_id)
-            .await
-            .map_err(|e| foreground_failure(&e))
+        let Err(e) = self.runner.foreground(bundle_id).await else {
+            return Ok(());
+        };
+        Err(self.failed_as(e, |e| foreground_failure(&e)).await)
     }
 
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
@@ -481,9 +448,10 @@ impl Driver for AndroidDriver {
         // direct-bridge method (which dials 127.0.0.1:28080 on the HOST)
         // could never reach an Android app. This comment used to claim
         // the proxy while the code dialed the host port.
-        self.runner
-            .webview_eval_via_runner(js)
-            .await
-            .map_err(|e| runner_failure("webview_eval", e))
+        self.told(
+            "webview_eval",
+            self.runner.webview_eval_via_runner(js).await,
+        )
+        .await
     }
 }

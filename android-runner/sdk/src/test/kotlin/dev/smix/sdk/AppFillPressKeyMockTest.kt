@@ -51,6 +51,42 @@ class AppFillPressKeyMockTest {
         assertEquals(listOf("return", "delete", "return"), session.pressKeyCalls)
     }
 
+    // a television's refusal of a swipe tells a Kotlin caller to write
+    // app.pressKey(KeyName.ARROW_DOWN)
+    @Test
+    fun theArrowARefusalNamesIsAKeyPressThatCompiles() = runBlocking {
+        val session = MockSession()
+        val app = mockApp(session = session)
+
+        app.pressKey(KeyName.ARROW_UP)
+        app.pressKey(KeyName.ARROW_DOWN)
+        app.pressKey(KeyName.ARROW_LEFT)
+        app.pressKey(KeyName.ARROW_RIGHT)
+
+        assertEquals(
+            listOf("arrowUp", "arrowDown", "arrowLeft", "arrowRight"),
+            session.pressKeyCalls,
+        )
+    }
+
+    @Test
+    fun theDeviceButtonsGoOutUnderTheirWireNames() = runBlocking {
+        val session = MockSession()
+        val app = mockApp(session = session)
+
+        app.pressKey(KeyName.HOME)
+        app.pressKey(KeyName.LOCK)
+        app.pressKey(KeyName.VOLUME_UP)
+        app.pressKey(KeyName.VOLUME_DOWN)
+        app.pressKey(KeyName.BACK)
+
+        assertEquals(
+            listOf("home", "lock", "volumeUp", "volumeDown", "back"),
+            session.pressKeyCalls,
+        )
+        assertEquals(15, KeyName.values().size)
+    }
+
     @Test
     fun fillFailureSurfacesAsExpectationFailure() = runBlocking {
         val session = MockSession()

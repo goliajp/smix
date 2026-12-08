@@ -64,14 +64,14 @@ cleanup() {
 trap cleanup EXIT
 
 xcrun simctl install "$UDID" "$FIXTURE" || fail "could not install the fixture"
-"$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
   || fail "the runner would not start on $UDID:$PORT"
 WE_UPPED=1
-"$SMIX" sim launch "$UDID" "$APP" >/dev/null 2>&1 || fail "could not launch the fixture"
+"$SMIX" sim launch --device "$UDID" --app "$APP" >/dev/null 2>&1 || fail "could not launch the fixture"
 
 count() {
   local tree
-  tree="$("$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null)" || return 1
+  tree="$("$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null)" || return 1
   TREE_JSON="$tree" python3 - <<'PY'
 import json, os, re, sys
 d = json.loads(os.environ["TREE_JSON"])
@@ -97,10 +97,10 @@ done
 press() { # $1 selector, $2 seconds to wait after the alert opens, $3 label
   local before after rc=0 said
   before="$(count)" || fail "$3: could not read the count before"
-  "$SMIX" tap "id:fixture-open-alert" --device "$UDID" --port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" tap "id:fixture-open-alert" --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "$3: could not open the alert"
   [ "$2" = 0 ] || sleep "$2"
-  said="$("$SMIX" tap "$1" --device "$UDID" --port "$PORT" 2>&1)" || rc=$?
+  said="$("$SMIX" tap "$1" --device "$UDID" --runner-port "$PORT" 2>&1)" || rc=$?
   sleep 1.5
   after="$(count)" || fail "$3: could not read the count after"
   [ "$after" = $((before + 1)) ] \

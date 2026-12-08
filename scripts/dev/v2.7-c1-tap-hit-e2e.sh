@@ -65,7 +65,7 @@ cleanup() {
   # Not silenced: a teardown that fails leaves a runner behind, and the
   # next thing to start one on this device fights it. The failure then
   # reads as whatever that next thing was asking about.
-  if ! down_said="$("$SMIX_BIN" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX_BIN" runner down --runner-port "$SMIX_RUNNER_PORT" 2>&1)"; then
     printf 'warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
   fi
   rm -f "$OUT"
@@ -75,7 +75,7 @@ trap cleanup EXIT
 # --- run -----------------------------------------------------------------
 
 log "runner up on $UDID (bundle $BUNDLE)"
-"$SMIX_BIN" runner up "$UDID" --bundle "$BUNDLE" >/dev/null 2>&1 \
+"$SMIX_BIN" runner up --device "$UDID" --app "$BUNDLE" >/dev/null 2>&1 \
   || fail "runner up failed on $UDID"
 
 # No --retry: a navigating tap must pass on its first attempt. Retrying

@@ -59,6 +59,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v27.0-c4-sim-create-delete-e2e.sh",
     "v27.0-c8a-a-failed-foreground-closes-the-session-e2e.sh",
     "v27.0-c4-the-watcher-leaves-with-the-device-e2e.sh",
+    "v27.0-c10-one-spelling-on-a-device-e2e.sh",
     "v27.0-c1-a-an-unreadable-holder-stops-the-teardown-e2e.sh",
     "v27.0-c1-b-a-held-device-is-not-locked-e2e.sh",
     "v27.0-c2-a-android-down-says-what-it-closed-e2e.sh",

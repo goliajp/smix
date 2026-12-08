@@ -23,7 +23,7 @@ simulator.
 Bring the runner up first — the server talks to it, it does not start it:
 
 ```bash
-smix runner up <udid> --soft
+smix runner up --device <udid> --soft
 ```
 
 ## Environment
@@ -51,7 +51,7 @@ smix runner up <udid> --soft
 | `smix_tap` | Tap an element. |
 | `smix_fill` | Type into a field. |
 | `smix_press_key` | Return, Delete, Tab, Space, Escape, arrows. |
-| `smix_swipe` | Swipe once. |
+| `smix_swipe` | Swipe once; `direction` is the way the finger moves. |
 | `smix_scroll` | Swipe until an element is in view, then stop. |
 | `smix_long_press` | Press and hold an element or a point. |
 | `smix_drag` | Press, hold, move and lift as one touch: a home screen icon, a launcher widget. |

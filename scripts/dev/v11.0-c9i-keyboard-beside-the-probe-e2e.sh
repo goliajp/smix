@@ -38,7 +38,7 @@ cleanup() {
       || printf '[c9i-keyboard] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    said="$("$SMIX" sim shutdown "$ALIAS" 2>&1)" \
+    said="$("$SMIX" sim shutdown --device "$ALIAS" 2>&1)" \
       || printf '[c9i-keyboard] warning: %s was not shut down:\n%s\n' "$ALIAS" "$(printf '%s' "$said" | tail -3)" >&2
   fi
   rm -rf "$WORK"
@@ -57,16 +57,16 @@ said_by_smix() { # $1 the run's log name
 }
 
 [ -f "$APK" ] || cannot_judge "no Android fixture — run: bash scripts/dev/build-android-fixture.sh"
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ] || ! adb devices 2>/dev/null | grep -q "^$SERIAL[[:space:]]*device"; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
 fi
 case "$SERIAL" in emulator-*) ;; *) cannot_judge "'$ALIAS' resolved to '$SERIAL', not an emulator" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || cannot_judge "could not install the fixture: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || cannot_judge "the runner would not start: $(tail -5 "$WORK/up.log" | tr '\n' ' ')"
 UPPED=1
 
@@ -89,7 +89,7 @@ EOF
 "$SMIX" run "$WORK/open.yaml" --device "$SERIAL" --platform android --runner-port "$PORT" \
   >"$WORK/open.log" 2>&1 || cannot_judge "could not reach the Compose screen: $(grep -m1 FAIL "$WORK/open.log" | cut -c1-200)"
 
-source_now="$("$SMIX" tree --device "$SERIAL" --port "$PORT" --json 2>/dev/null \
+source_now="$("$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --json 2>/dev/null \
   | python3 -c 'import json,sys; print(json.load(sys.stdin).get("source",""))')" || true
 [ "$source_now" = "semantics" ] \
   || cannot_judge "the tree on the Compose screen came from '$source_now', not the probe — this would not be the probe's path"

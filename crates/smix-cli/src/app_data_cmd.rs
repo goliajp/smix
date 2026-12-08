@@ -12,9 +12,11 @@ use smix_simctl::registry::DeviceKind;
 #[derive(clap::Args, Debug)]
 pub struct ClearDataArgs {
     /// Which device, by UDID, serial or registry alias.
+    #[arg(long)]
     pub device: String,
     /// The app whose data goes, by bundle id or package name.
-    pub bundle_id: String,
+    #[arg(long)]
+    pub app: String,
 }
 
 pub async fn uninstall(device: &str, app: &str) -> Result<(), crate::CliError> {
@@ -33,7 +35,7 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
     let kind = crate::device_kind_of(&args.device);
     let udid = crate::resolve_device(&args.device)?;
     let control = crate::device_control_for(kind, &udid);
-    let app = args.bundle_id.as_str();
+    let app = args.app.as_str();
     let id = udid.as_str();
     crate::with_device_lease(control.as_ref(), id, |leased| async move {
         // a running app holds its defaults in memory and writes them back

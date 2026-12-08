@@ -42,7 +42,7 @@ pub async fn tap_then_capture_with(
                 ),
                 hint: Some(
                     "bring the runner up again so it matches this smix — \
-                     `smix runner up <device> --platform android` reinstalls \
+                     `smix runner up --device <device> --platform android` reinstalls \
                      it from the sources this binary ships with"
                         .into(),
                 ),

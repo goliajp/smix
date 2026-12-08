@@ -1,8 +1,8 @@
 use super::*;
 
-pub(super) async fn run_flow_inner(args: FlowArgs, junit: &mut Option<String>) -> u8 {
+pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, junit: &mut Option<String>) -> u8 {
     let run_began = std::time::Instant::now();
-    let (flow, apps, bundle_id) = match read_flow(&args) {
+    let (flow, apps, bundle_id) = match read_flow(&args, by) {
         Ok(v) => v,
         Err(code) => return code,
     };

@@ -9,9 +9,12 @@ mod assert_screenshot_smoke;
 mod backpressure_keeps_its_name;
 mod issued_ledger;
 mod launch_fresh_plan;
+#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
+mod plain_runner;
 mod readme_snippet;
 mod resolve_activity_parse;
 mod session_guard;
+mod swipe_direction;
 mod switch_injection;
 mod tap_at_coord;
 mod tap_then_capture;

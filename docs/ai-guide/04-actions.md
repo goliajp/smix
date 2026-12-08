@@ -549,14 +549,13 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ```yaml
 - scroll
-- scroll:
-    direction: UP
 ```
 
-- Default: scroll viewport DOWN by one screen height (or by component's pageSize for paginated content).
-- Directions: UP / DOWN / LEFT / RIGHT.
-- iOS: `element.swipeUp()` / `coord.scroll(byDeltaX:deltaY:)`.
-- Android: `/swipe-once` with hardcoded distance ratios.
+- Scrolls the screen down once. It takes no value: a value is refused, not
+  ignored.
+- For another direction write a `swipe`, whose direction is the finger's:
+  `swipe: { direction: DOWN }` scrolls up. To scroll until an element shows,
+  `scrollUntilVisible` below.
 
 ### Scroll until visible
 
@@ -586,6 +585,8 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 ```
 
 - Swipes until the element is reached, then stops.
+- `direction` is which way to look for the element: `DOWN` brings what is
+  below into view, and the finger moves up.
 - **Reached means wholly on screen** (`visibilityPercentage: 100`, maestro's
   default). An element that merely overlaps the screen is not reached: its
   middle can be past the edge, and the `tapOn` after it would aim there.
@@ -604,16 +605,30 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - `label` and `optional` work as they do on other steps: `optional: true`
   turns "not reached" into a skip and the flow goes on.
 
+### Swipe in a direction
+
+```yaml
+- swipe:
+    direction: UP
+```
+
+- `direction` is the way the finger moves: `UP` takes it from 70% to 30% of
+  the screen's height, the content follows, and what is below comes into
+  view. `smix swipe --direction`, `smix_swipe` and the SDKs read the word
+  the same way.
+- This is the opposite of a `scrollUntilVisible` direction, which names
+  where to look.
+
 ### Custom swipe (explicit start/end)
 
 ```yaml
 - swipe:
     start: "10%,50%"
     end: "90%,50%"
-    duration: 400
 ```
 
-- nx, ny normalized 0–1.
+- nx, ny normalized 0–1. `from` / `to` are the same two keys.
+- A swipe is a fixed gesture and has no `duration`; a slow, held move is `drag`.
 - Useful for horizontal tab bars, carousels, gesture-driven menus.
 
 ## Press hardware key
@@ -666,7 +681,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - killApp                  # current
 - killApp: com.acme.other  # named
 
-- stopApp                  # graceful
+- stopApp                  # same as killApp
 ```
 
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
@@ -684,7 +699,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.
 - Android emulator: its gravity sensor is laid for the same side first, so an activity that follows the sensor rather than the user's rotation (`sensorLandscape`, `fullSensor`) turns too. A handset is turned by the runner alone.
-- The CLI does the same turn outside a flow: `smix sim orientation <device> portrait`.
+- The CLI does the same turn outside a flow: `smix sim orientation --device <device> portrait`.
 - Some apps lock orientation in Info.plist / manifest → setOrientation no-op; assert with `assertVisible` against orientation-dependent label to verify.
 
 ## Folding (foldable simulators)
@@ -696,7 +711,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - iOS simulators with two screens (iPhone Duo). Folds the device the way Device Hub's hinge control does, with no window on screen and no permission needed, and returns once the screen the posture lights is the lit one: the outer screen when `closed`, the inner one when `halfOpen` or `open`. A fold takes about 1–5 s.
 - A device with one screen is refused ("it has one screen, so it does not fold"); Android emulators and phones are refused by name.
 - Taps, swipes, screenshots and OCR follow the lit screen in either posture, including an app laid out landscape on the inner screen.
-- From the shell: `smix sim posture <device> closed|half-open|open`.
+- From the shell: `smix sim posture --device <device> closed|half-open|open`.
 
 ## Digital Crown (Apple Watch, Vision Pro)
 
@@ -715,7 +730,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ## Vision Pro (visionOS simulators)
 
-The iOS runner also drives an Apple Vision Pro simulator: `smix runner up <udid> --platform ios`.
+The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios`.
 `tree`, `describe`, `tap`, `fill`, `sim screenshot`, `smix system-popups` / `system-popup-action`, and
 flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVisible` work there.
 
@@ -729,7 +744,7 @@ flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVis
 
 ## Apple Watch (watchOS simulators)
 
-The iOS runner has a watchOS build: `smix runner up <udid> --bundle <watch app>` picks it from the
+The iOS runner has a watchOS build: `smix runner up --device <udid> --app <watch app>` picks it from the
 device. `tree`, `describe`, `tap` (by selector or at a point), `swipe`, `scrollUntilVisible`,
 `long-press`, `rotateCrown` and flows with `assertVisible` work there.
 
@@ -749,8 +764,15 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
   tap somewhere else. A double tap presses select twice; a long press holds it.
 - `pressKey` takes the remote's buttons: `arrowUp` / `arrowDown` / `arrowLeft` / `arrowRight` move
   the focus, `return` selects, `escape` or `back` is Menu, `space` is play/pause, `home` is home.
-  Any other key is refused by name. `back` presses Menu; `swipe` and `scrollUntilVisible` press
-  arrows.
+  Any other key is refused by name. `back` presses Menu; `scrollUntilVisible` presses arrows toward
+  what it looks for.
+- `swipe` is refused by name, in every form (`direction`, `from` / `to`, `over`): a television has
+  no touch screen, and nothing is sent in the swipe's place. The refusal names the arrow to press
+  instead, the one that goes where the swipe would have looked: for `swipe: { direction: UP }`,
+  which on a phone brings what is below into view, write `- pressKey: arrowDown`
+  (`smix press-key arrowDown`; `smix_press_key` with `"key": "arrowDown"`).
+- A bare `scroll` names no finger, only that the flow wants to see what is further down, and a
+  remote can do that: it presses the down arrow once, the same press as `- pressKey: arrowDown`.
 - The tree marks the element holding the focus (`hasFocus`).
 - An Apple TV simulator runs alone on its machine (`smix sim budget --need tv` says whether there is
   room).
@@ -766,7 +788,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 ```
 
 - iOS: `simctl privacy grant/deny`.
-- iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission <DEVICE> <BUNDLE> notifications allow` sets it without a prompt.
+- iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow` sets it without a prompt.
 - Android: `adb shell pm grant <pkg> android.permission.<NAME>` or revoke.
 - Available keys: camera / microphone / location / contacts / photos / calendar / notifications / motion / faceid / siri / health.
 

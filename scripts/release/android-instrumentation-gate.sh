@@ -103,7 +103,7 @@ GRADLE_RC=$?
 # 35 s to answer one getprop, and nothing ran on it.
 if grep -q 'No compatible devices connected' "$LOG"; then
   die "$SERIAL did not answer gradle's device queries, so no test ran on it.
-  Restart it: smix sim shutdown <alias>, then smix sim boot <alias> --cold. Log: $LOG"
+  Restart it: smix sim shutdown --device <alias>, then smix sim boot --device <alias> --cold. Log: $LOG"
 fi
 
 # The judge runs either way: gradle's own exit code says whether the task

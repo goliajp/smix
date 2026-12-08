@@ -82,7 +82,7 @@ impl SimulatorBoot {
         })?;
         budget().map_err(|e| {
             format!(
-                "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
+                "{e}\n  or boot it first, waiting for room: smix sim boot --device {udid} --wait-ms <ms>"
             )
         })?;
         Ok(Self { udid: udid.into() })

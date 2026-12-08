@@ -33,22 +33,22 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator registered as '$E2E_IOS'"
 e2e_yield_if_held "$UDID"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || fail "fixture build: $(tail -5 "$WORK/fixture.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/boot.log")"
 fi
 xcrun simctl install "$UDID" "$APP" >"$WORK/install.log" 2>&1 || fail "install: $(cat "$WORK/install.log")"
-"$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$BUNDLE" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$BUNDLE" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 
@@ -58,7 +58,7 @@ flow() { # <name> <steps> — exit status of the run, output in $WORK/<name>.log
   SMIX_RUNNER_PORT="$PORT" "$SMIX" run --device "$UDID" "$WORK/$1.yaml" >"$WORK/$1.log" 2>&1
 }
 result() {
-  "$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null | python3 -c 'import json,sys
+  "$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null | python3 -c 'import json,sys
 def w(n):
     if n.get("identifier") == "scroll_result": return n.get("label") or ""
     for c in n.get("children", []):
@@ -79,7 +79,7 @@ flow arrange '- launchApp:
 # The row to judge: the last one whose frame ends past the list's top but
 # still on the screen — where a swipe stops varies with its momentum.
 read -r top row row_end row_visible <<ROW
-$("$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null | python3 -c 'import json,sys
+$("$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null | python3 -c 'import json,sys
 top, rows = None, {}
 def w(n):
     global top

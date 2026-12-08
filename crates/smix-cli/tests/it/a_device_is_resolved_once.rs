@@ -76,7 +76,7 @@ fn tap_tree_and_resolve_each_read_the_registry_once() {
         "sim",
         "register",
         "phone-emu",
-        "--udid",
+        "--device",
         "emulator-5998",
         "--kind",
         "emulator",
@@ -94,7 +94,7 @@ fn tap_tree_and_resolve_each_read_the_registry_once() {
     for args in [
         &["tree", "--device", "phone-emu"][..],
         &["tap", "--device", "phone-emu", "id:nothing"][..],
-        &["sim", "resolve", "phone-emu"][..],
+        &["sim", "resolve", "--device", "phone-emu"][..],
     ] {
         let out = m.smix(args);
         let stderr = String::from_utf8_lossy(&out.stderr);

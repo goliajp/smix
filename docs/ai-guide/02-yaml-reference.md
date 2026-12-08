@@ -33,7 +33,7 @@ The `app:` form (cross-platform) needs `--apps-config <path>` flag. The `appId:`
 
 - killApp                                # force-quit current app
 - killApp: com.acme.other               # force-quit specific
-- stopApp                                # graceful background
+- stopApp                                # stop the flow's app (stopApp: <appId> stops another, as killApp does)
 - clearState                             # wipe state without restart
 - clearKeychain                          # wipe keychain (iOS only)
 
@@ -361,27 +361,23 @@ otherwise put it in the next failure's saved tree.
 ### Scrolling
 
 ```yaml
-- scroll                                 # scroll viewport down (default direction)
-- scroll:
-    direction: UP                        # UP / DOWN / LEFT / RIGHT
+- scroll                                 # one screen down; takes no value
 
 - scrollUntilVisible:
     element:
       text: "Row #5000"
-    direction: DOWN                      # UP / DOWN / LEFT / RIGHT
+    direction: DOWN                      # which way to look: UP / DOWN / LEFT / RIGHT
     timeout: 30000                       # ms; default 20000
     visibilityPercentage: 100            # 1-100; default 100 = wholly on screen
     centerElement: false                 # stop once it is near the middle
     optional: false                      # not reached -> skip, not failure
 
 - swipe:
-    direction: LEFT
-    duration: 400
+    direction: LEFT                      # the way the finger moves: UP / DOWN / LEFT / RIGHT
 
 - swipe:
-    start: "10%,50%"
+    start: "10%,50%"                     # `from` / `to` are the same two keys
     end: "90%,50%"
-    duration: 400
 
 # `over:` — swipe INSIDE one element, by shares of ITS box.
 #
@@ -409,8 +405,10 @@ otherwise put it in the next failure's saved tree.
         - id: "view_timeline"            # Android resource id
     from: { x: 0.3, y: 0.5 }
     to: { x: 0.8, y: 0.5 }
-    duration: 600
 ```
+
+A swipe is one fixed gesture and takes no `duration`; the slow, held move
+is `drag`.
 
 A bare number is the share along **y** — down the element — with `x`
 centred: `from: 0.85, to: 0.15` drags upward through the middle of the
@@ -696,7 +694,7 @@ modifiers' meta state; iOS refuses a combination by name.
     points:
       - { latitude: 35.0, longitude: 139.0 }
       - { latitude: 36.0, longitude: 140.0 }
-    speedMps: 50
+    speedMps: 50                         # metres a second
 - clearLocation                          # stop simulating; the way back from the two above
 - setPermissions:                        # iOS / Android permission grants
     camera: allow
@@ -1032,7 +1030,7 @@ the device in front of you is a no-op there, not an error.
 # a shell harness deciding whether the app is up before it starts —
 # reach for `smix wait-for` instead (see 05-cli):
 #
-#     smix wait-for --device <d> --port <p> --timeout 30 id:tab-device
+#     smix wait-for --device <d> --runner-port <p> --timeout-ms 30000 id:tab-device
 #
 # Same question, no yaml. A consumer wrote a one-step `ready.yaml` and
 # ran `smix run` on it before finding `wait-for` in `--help`; the two
@@ -1124,18 +1122,246 @@ When writing a YAML that should run on both iOS + Android via `--platform ios|an
 
 1. Use `app: <logical-key>` (cross-platform) instead of a literal `appId:` (single-platform).
 2. Add `--apps-config apps.yaml` (or your own resolver file).
-3. Mark platform-only steps `optional: true`.
+3. Put platform-only steps in `runFlow: { when: { platform: iOS }, commands: [ … ] }`.
 4. Use `id:` selectors (mirror via testTag) over `text:` (i18n drift) over `ocrText:` (slow).
+
+## Every key a flow file takes
+
+Every key in a flow file is one of three things: read, refused by name with
+what to write instead, or refused as unknown with the keys that are read
+there. Nothing is accepted and ignored. A key the tables below do not list
+stops the flow before the first step runs. `smix migrate` prints the same
+refusals, sentence included, for the header's keys, each verb's keys and the
+`when` / `until` / `anchored` mappings while it converts a maestro flow,
+then parses what it wrote and prints the parser's first complaint if there
+is one.
+
+### Header
+
+| Key | What it is |
+|---|---|
+| `appId` | the app's bundle id / package name |
+| `app` | a logical key resolved through `--apps-config` |
+| `steps` | the step list, for a flow written as one document |
+
+### Selector
+
+A selector mapping takes these keys wherever a selector goes — as a verb's
+value, or nested under `below:`, `visible:`, `element:` and the like.
+
+| Keys | What they say |
+|---|---|
+| `text` `id` `label` `role` `name` | what the element is; several of them name the one element that is all of them (`name` goes beside `role` only) |
+| `localizedText` `localized_text` | its text, per language — a way of finding, written without `text` / `id` / `label` / `role` |
+| `ocrText` `locales` | text read off the screen, and the languages to read it in (`locales` goes beside `ocrText`) — a way of finding, written without `text` / `id` / `label` / `role` |
+| `anchored` `anchorRelative` | a place at an offset from a named element; the only key of its mapping |
+| `fallback` | a chain of selectors, tried in order; the only key of its mapping |
+| `near` `below` `above` `leftOf` `rightOf` `inside` `ancestor` | where it stands relative to another element |
+| `nth` `index` `first` `last` | which one of several (`nth` and `index` are one key; give one) |
+| `enabled` `selected` `checked` | the state it is in |
+
+### Verbs
+
+One row per verb, under its maestro spelling; the smix spelling of a verb
+(`tap` for `tapOn`) takes the same value. The value column says which forms
+the verb takes: `nothing` (a bare `- verb`), `scalar` (a string or number),
+`list`, `mapping` (exactly the keys in the last column), `selector` (the
+selector keys above plus the keys in the last column), `open` (a mapping
+whose keys are data: permission names, setting names). A form not listed is
+refused, and so is a key whose value is not of the type its reader wants
+(`clearState: "yes"`, `nth: one`).
+
+Two smix spellings name two rows each. `scroll` bare is the `scroll` row;
+with an `element` it is the `scrollUntilVisible` row. `terminate` is
+`stopApp` and `killApp`, which take the same values: bare they stop the
+flow's app, with an app id — `stopApp: com.other.app` or
+`stopApp: { appId: com.other.app }` — they stop that app.
+
+| Verb | Value | Keys |
+|---|---|---|
+| `addMedia` | scalar, list | — |
+| `assertBoundsUnchanged` | selector | `was` `within` |
+| `assertNotVisible` | scalar, selector | `optional` |
+| `assertScreenshot` | scalar, mapping | `path` `threshold` `thresholdPercentage` `mask` `cropOn` |
+| `assertTrue` | scalar | — |
+| `assertVideoFrozen` | selector | `within` |
+| `assertVideoPlaying` | selector | `within` |
+| `assertVisible` | scalar, selector | `optional` |
+| `assertWithAI` | scalar | — |
+| `back` | nothing, mapping | `label` `optional` |
+| `clearAppData` | nothing, mapping | `launchArgs` `args` `launchEnv` `env` |
+| `clearKeychain` | nothing | — |
+| `clearLocation` | nothing | — |
+| `clearState` | nothing, mapping | `appId` |
+| `clearUserDefaults` | mapping | `keys` `bundleId` |
+| `copyTextFrom` | scalar, selector | — |
+| `doubleTapOn` | scalar, selector | — |
+| `drag` | mapping | `from` `to` `hold` `duration` `release` |
+| `eraseText` | nothing, scalar | — |
+| `evalScript` | scalar | — |
+| `expect` | scalar, selector | `signal` `signals` `logClean` `visible` `notVisible` `shown` `timeoutMs` `window` `order` `optional` |
+| `expectLogClean` | nothing | — |
+| `extendedWaitUntil` | mapping | `visible` `notVisible` `shown` `timeout` `optional` |
+| `extractTextWithAI` | mapping | `into` `fields` |
+| `fixture` | scalar, mapping | `id` `timeoutMs` |
+| `hideKeyboard` | nothing | — |
+| `hoverAway` | nothing | — |
+| `hoverOn` | scalar, selector | — |
+| `inputText` | scalar, selector | `secret` `method` |
+| `killApp` | nothing, scalar, mapping | `appId` |
+| `launchApp` | nothing, mapping | `appId` `clearState` `clearKeychain` `stopApp` `arguments` `permissions` `waitForInteractiveMs` |
+| `longPressOn` | scalar, selector | `point` `duration` `captureDuring` |
+| `mouseDrag` | mapping | `from` `to` `by` |
+| `mouseWheel` | mapping | `on` `direction` `notches` `ctrl` |
+| `neverVisible` | selector | `during` `optional` |
+| `openLink` | scalar, mapping | `link` |
+| `pasteText` | nothing, scalar | — |
+| `pinch` | mapping | `over` `at` `from` `to` `fromSpan` `toSpan` `duration` `pan` `panDuration` `runUp` |
+| `pressKey` | scalar, mapping | `key` `until` `within` `retries` |
+| `rememberBounds` | selector | `as` |
+| `repeat` | mapping | `times` `while` `commands` `label` `optional` |
+| `repeatTap` | selector | `times` `intervalMs` `holdMs` |
+| `resetAppData` | scalar, mapping | `url` `waitFor` `timeoutMs` |
+| `retry` | mapping | `maxRetries` `commands` |
+| `rightClickOn` | scalar, selector | — |
+| `rotateCrown` | scalar, mapping | `rotations` `velocity` |
+| `runFlow` | scalar, mapping | `file` `commands` `when` `as` `env` `label` `optional` |
+| `runScript` | scalar, mapping | `file` `env` `when` `label` `optional` |
+| `scroll` | nothing | — |
+| `scrollUntilVisible` | mapping | `element` `direction` `timeout` `visibilityPercentage` `centerElement` `label` `optional` |
+| `sendPush` | mapping | `title` `body` `data` `payload` |
+| `setClipboard` | scalar | — |
+| `setEnvironment` | open | — |
+| `setLocation` | mapping | `latitude` `longitude` |
+| `setOrientation` | scalar | — |
+| `setPermissions` | open | — |
+| `setPosture` | scalar | — |
+| `setWindowSize` | scalar, mapping | `width` `height` |
+| `startRecording` | scalar | — |
+| `stays` | mapping | `visible` `notVisible` `shown` `for` `during` `optional` `label` |
+| `stopApp` | nothing, scalar, mapping | `appId` |
+| `stopRecording` | nothing | — |
+| `swipe` | mapping | `direction` `over` `from` `to` `start` `end` |
+| `takeScreenshot` | nothing, scalar, mapping | `name` `path` `annotate` `cropOn` `window` |
+| `tapOn` | scalar, selector | `point` `optional` `dispatch` `repeat` `delay` `until` `within` `retries` |
+| `travel` | mapping | `points` `speedMps` `speed_mps` |
+| `waitForAnimationToEnd` | nothing, scalar, mapping | `timeout` |
+| `webViewEval` | scalar, mapping | `js` `assert_eq` |
+| `webviewEval` | scalar, mapping | `js` `assert_eq` |
+| `webview_eval` | scalar, mapping | `js` `assert_eq` |
+
+### Forms of expect
+
+`expect` with none of the keys below takes a selector, as `assertVisible`
+does. With one of them it reads that key and the ones listed beside it; a
+key of another form is refused rather than dropped.
+
+| Form | Keys | What it checks |
+|---|---|---|
+| `signal` | `signal` `timeoutMs` `window` | one log line matching a regex shows up within `timeoutMs` (default 8000) |
+| `signals` | `signals` `order` `timeoutMs` `window` | several log lines show up, in `order: strict` (default) or `any` |
+| `logClean` | `logClean` | `logClean: true` — no error line in the log of this run |
+| `visible` | `visible` `timeoutMs` | the element is on screen; with `timeoutMs`, waits that long for it |
+| `notVisible` | `notVisible` `timeoutMs` | the element is not on screen; with `timeoutMs`, waits that long for it to go |
+| `shown` | `shown` `timeoutMs` | a share of the element is on screen (`atLeast` / `below`) within `timeoutMs`, which this form requires |
+
+### Nested mappings
+
+The mappings that sit inside a step's value. Each takes exactly its keys
+(`selector`: the selector keys plus them); another key is refused where it
+is written.
+
+| Mapping | Value | Keys | Where it sits |
+|---|---|---|---|
+| `condition` | mapping | `platform` `visible` `notVisible` `true` `label` | `when:` of `runFlow` / `runScript`, `while:` of `repeat` |
+| `until` | mapping | `visible` `notVisible` | `until:` of `tapOn` and `pressKey` |
+| `shown` | selector | `atLeast` `below` | `shown:` of `extendedWaitUntil`, `expect` and `stays` |
+| `anchored` | mapping | `anchor` `dx` `dy` | `anchored:` / `anchorRelative:` of a selector |
+| `ocrText` | mapping | `text` `locales` | `ocrText:` of a selector, written as a mapping |
+| `text` | mapping | `regex` `flags` | `text:` of a selector, written as a mapping |
+| `xy` | mapping | `x` `y` | a point written as a mapping: `pan` of `pinch`, an end of `drag` or `swipe` |
+| `mouseDrag.by` | mapping | `x` `y` | `by:` of `mouseDrag` |
+| `expect.signal` | mapping | `regex` `level` `timeoutMs` `window` | `signal:` of `expect`, written as a mapping |
+| `expect.signals[]` | mapping | `regex` `level` | an item of `signals:` of `expect`, written as a mapping |
+| `expect.window` | mapping | `sinceRun` `sinceStep` `lastMs` | `window:` of `expect` (one key; or the string `sinceRun`) |
+| `resetAppData.waitFor` | mapping | `logLinePattern` `sleepMs` | `waitFor:` of `resetAppData` (one of the two keys) |
+| `travel.points[]` | mapping | `latitude` `longitude` | an item of `points:` of `travel` |
+| `assertScreenshot.mask[]` | mapping | `x` `y` `width` `height` | an item of `mask:` of `assertScreenshot` |
+| `annotate[]` | mapping | `circle` `arrow` `line` `text` `box` | an item of `annotate:` of `takeScreenshot` (one key, the shape to draw) |
+| `annotate.circle` | mapping | `at` `color` `radius` `stroke` | `circle:` of an annotation |
+| `annotate.arrow` | mapping | `from` `to` `color` `stroke` | `arrow:` of an annotation |
+| `annotate.line` | mapping | `from` `to` `color` `stroke` | `line:` of an annotation |
+| `annotate.text` | mapping | `at` `content` `color` `size` | `text:` of an annotation |
+| `annotate.box` | mapping | `at` `width` `height` `color` `stroke` | `box:` of an annotation |
+| `annotate.position` | mapping | `x` `y` `nx` `ny` | `at:` / `from:` / `to:` of an annotation: `x` and `y` in pixels, or `nx` and `ny` as shares |
+
+### Keys refused by name
+
+maestro keys smix does not act on, and keys that belong to one verb and are
+written on another. The last column is the sentence the parser refuses the
+key with. `any step` is a verb whose value is not a selector and whose row
+does not list the key; where a selector goes, `label` is the element's
+accessibility label (see the selector table) and `optional` is refused as a
+selector key.
+
+| Where | Key | The parser says |
+|---|---|---|
+| header | `name` | maestro's display name for the flow; smix names a flow by its file path. Drop the key |
+| header | `tags` | maestro selects flows by tag; smix runs the files it is given — pass the paths (or a directory) to `smix run`. Drop the key |
+| header | `env` | maestro's flow-wide variables; smix takes them from the command line — `smix run --env NAME=value` — or for one block with `runFlow: { env: { … } }` |
+| header | `onFlowStart` | smix has no flow hooks; put these steps first in the step list, or run them with `- runFlow: <file>` as the first step |
+| header | `onFlowComplete` | smix has no flow hooks, and steps after a failure do not run; put these steps last in the step list, and do device cleanup outside the flow (`smix cleanup`) |
+| header | `jsEngine` | smix has no JS runtime, so there is no engine to choose. Drop the key |
+| header | `ext` | maestro's extension block; smix reads no extensions. Drop the key |
+| selector | `childOf` | maestro's parent filter; smix writes it `inside: <selector>` (the element sits in the named one's box) or `ancestor: <selector>` (it is anywhere in the named one's subtree) |
+| selector | `containsChild` | smix selects an element by what it is, not by what it contains: name the child and narrow it with `inside:` or `ancestor:`, or give the container an id |
+| selector | `containsDescendants` | smix selects an element by what it is, not by what it contains: name the descendant and narrow it with `ancestor:`, or give the container an id |
+| selector | `traits` | smix does not classify elements by maestro's traits (`text`, `long-text`, `square`); name the element by `id`, `label`, `role` or `text` |
+| selector | `width` | smix does not select by size; name the element by `id`, `label`, `role` or `text` and narrow it with `near` / `below` / `inside` / `nth` |
+| selector | `height` | smix does not select by size; name the element by `id`, `label`, `role` or `text` and narrow it with `near` / `below` / `inside` / `nth` |
+| selector | `tolerance` | it only goes with maestro's `width` / `height`, and smix does not select by size. Drop the key |
+| selector | `css` | a CSS selector addresses a web page's DOM, and the flow language has no structural selectors (css, xpath); name the element by `id`, `label`, `role` or `text` |
+| selector | `focused` | the focused field is not named in a flow: the scalar `inputText: <text>` types into it, and `pressKey` goes to it. Drop the key |
+| selector | `point` | a point is a place, not an element; it goes in `tapOn`, `longPressOn`, an end of `drag`, or last in a `fallback:` chain |
+| selector | `timeout` | a selector does not wait; to wait for the element write `extendedWaitUntil: { visible: <selector>, timeout: <ms> }` |
+| selector | `timeoutMs` | a selector does not wait; to wait for the element write `extendedWaitUntil: { visible: <selector>, timeout: <ms> }` |
+| selector | `optional` | this verb does not carry out `optional`; wrap the step — `runFlow: { optional: true, commands: [ … ] }` |
+| selector | `dispatch` | the tap mechanism is `tapOn`'s to choose; it does not apply to this verb. Drop the key |
+| selector | `duration` | the hold time is `longPressOn`'s; it does not apply to this verb. Drop the key |
+| selector | `captureDuring` | frames during a hold are `longPressOn`'s; it does not apply to this verb. Drop the key |
+| selector | `times` | a tap count is `repeatTap`'s (`repeatTap: { <selector>, times: N }`); it does not apply to this verb |
+| selector | `intervalMs` | the gap between taps is `repeatTap`'s; it does not apply to this verb. Drop the key |
+| selector | `holdMs` | the hold of each tap is `repeatTap`'s; it does not apply to this verb. Drop the key |
+| selector | `recognition_level` | smix reads text off the screen at one recognition level and has none to choose. Drop the key |
+| selector | `pattern` | a regex is written in the text itself — `text: { regex: "…" }`, or alternatives with `\|`. Drop the key |
+| selector | `requireOnScreen` | every selector already requires the element to be on screen. Drop the key |
+| selector | `retryTapIfNoChange` | maestro taps again when the screen did not change; smix names the effect to wait for — `tapOn: { <selector>, until: { visible: <selector> }, retries: N }` |
+| selector | `waitToSettleTimeoutMs` | maestro's wait for the screen to settle after the action; smix waits for a named effect — `tapOn: { <selector>, until: { visible \| notVisible: <selector> }, within: <ms> }` — or use `waitForAnimationToEnd: <ms>` as the next step |
+| any step | `label` | maestro's per-step label; this verb reports under its own name and does not take one. Drop the key |
+| any step | `optional` | this verb does not carry out `optional`; wrap the step — `runFlow: { optional: true, commands: [ … ] }` |
+| `tapOn` | `waitUntilVisible` | smix always waits for the target before it taps. Drop the key |
+| `retry` | `max` | the count of retries is written `maxRetries` |
+| `retry` | `file` | smix's retry takes its steps inline; to retry a file put `- runFlow: <file>` in `commands:` |
+| `scrollUntilVisible` | `speed` | maestro's swipe duration; smix's single swipe is a fixed gesture on both runners and has no duration to set. Drop the key |
+| `scrollUntilVisible` | `waitToSettleTimeoutMs` | maestro's wait for the screen to settle after each swipe; smix looks again after every swipe and has no settle wait to tune. Drop the key |
+| `swipe` | `duration` | maestro's swipe duration; smix's swipe is a fixed gesture on both runners and has no duration to set — for a slow, held move write `drag`. Drop the key |
+| `openLink` | `browser` | smix opens the link the way the device routes it and does not force a browser. Drop the key |
+| `openLink` | `autoVerify` | smix does not change Android's verified-link settings. Drop the key |
+| `travel` | `speed` | the speed is written `speedMps`, in metres a second |
+| `expect` | `timeout` | on `expect` the wait is written `timeoutMs` — `expect: { visible: <selector>, timeoutMs: <ms> }` |
+| `resetAppData` | `via` | a url scheme is the only way smix resets an app's data, so there is nothing to choose. Drop the key and keep `url` |
+| `condition` | `optional` | maestro accepts `when.optional` but never applies it (`YamlFluentCommand.toCondition` drops it); put `optional: true` on the `runFlow` / `repeat` itself |
 
 ## Exit codes (from `smix run`)
 
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 2 | YAML parse error |
-| 3 | runtime SDK failure (sim/app problem mid-flow) |
-| 4 | unknown key / unknown direction (bad verb / arg) |
-| 5 | runFlow cycle / file IO |
-| 6 | runner unreachable |
+| 1 | the flow file, or a file it names, could not be read |
+| 2 | usage error: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime |
+| 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle |
+| 6 | no runner answered on the runner port |
+| 7 | somebody else holds the device or its lease scope |
 
 A non-zero exit code is paired with a structured JSON error written to stdout (see [07-errors.md](07-errors.md)).

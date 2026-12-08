@@ -245,8 +245,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         code: Some(FailureCode::DriverError),
                         message: "clearUserDefaults: no target bundle id".into(),
                         hint: Some(
-                            "set `bundleId:` on the step, or give the flow an `appId:` \
-                             header / pass --bundle-id"
+                            "set `bundleId:` on the step, or give the flow an `appId:` header"
                                 .into(),
                         ),
                         ..Default::default()

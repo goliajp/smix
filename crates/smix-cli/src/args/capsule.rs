@@ -6,12 +6,13 @@ pub(crate) enum CapsuleAction {
     /// Bring up sim + start capture + start runner in record mode.
     Up {
         /// Which device to bring the capsule up on, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Bundle id the runner binds to. Required — `capsule up` runs
         /// `runner up`, which refuses to start without a target bundle,
         /// so a capsule without this flag could never complete.
         #[arg(long)]
-        bundle: String,
+        app: String,
         /// Foreground the app instead of relaunching it.
         ///
         /// Bringing the capsule up restarts the target app, dropping
@@ -44,15 +45,16 @@ pub(crate) enum CapsuleAction {
         #[arg(long)]
         no_capture: bool,
         /// The runner to start, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
     /// Reverse teardown: runner down + capture stop + sim shutdown.
     Down {
         /// Which device to tear the capsule down on, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// The runner to stop, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
+        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
     },
 }
@@ -62,13 +64,22 @@ pub(crate) enum RecordAction {
     /// Start recording to a file.
     Start {
         /// Which device to record, by UDID or registry alias.
+        #[arg(long)]
         device: String,
         /// Where to write the mp4.
         #[arg(long)]
         output: PathBuf,
     },
     /// Stop the recording, letting it write its trailer.
-    Stop { device: String },
+    Stop {
+        /// Which device to stop recording, by UDID or registry alias.
+        #[arg(long)]
+        device: String,
+    },
     /// Whether this device is recording, and where it is writing.
-    Status { device: String },
+    Status {
+        /// Which device to ask about, by UDID or registry alias.
+        #[arg(long)]
+        device: String,
+    },
 }

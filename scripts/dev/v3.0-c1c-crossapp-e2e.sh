@@ -76,7 +76,7 @@ cleanup() {
   if [ "$started_runner" = 1 ]; then
     # The warning was here; what down said was not, and that is the half
     # a reader needs -- "did not exit clean" names no cause.
-    if ! down_said="$("$SMIX" runner down 2>&1)"; then
+    if ! down_said="$("$SMIX" runner down --runner-port "$PORT" 2>&1)"; then
       log "warning: runner down did not exit clean: $(printf '%s' "$down_said" | tail -2 | tr '\n' ' ')"
     fi
   fi
@@ -101,12 +101,12 @@ log "asserting on \"$FIXTURE_TEXT\", read from the fixture source"
 log "building and installing the fixture app"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/build.log" 2>&1 \
   || { tail -20 "$WORK/build.log" >&2; fail "the fixture app did not build"; }
-"$SMIX" sim install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" \
+"$SMIX" sim install --device "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" \
   >"$WORK/install.log" 2>&1 \
   || { tail -20 "$WORK/install.log" >&2; fail "the fixture app did not install"; }
 
 log "runner up on $BOOT_BUNDLE (port $PORT) — deliberately NOT the fixture"
-"$SMIX" runner up "$UDID" --bundle "$BOOT_BUNDLE" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$BOOT_BUNDLE" >"$WORK/up.log" 2>&1 \
   || { tail -25 "$WORK/up.log" >&2; fail "runner up failed"; }
 started_runner=1
 

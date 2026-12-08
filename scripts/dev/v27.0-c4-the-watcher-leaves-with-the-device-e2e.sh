@@ -39,7 +39,7 @@ export SMIX_MACHINE_DIR
 UDID="" WE_BOOTED=0
 cleanup() {
   if [ "$WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then
-    if ! said="$("$SMIX" sim shutdown "$UDID" 2>&1)"; then
+    if ! said="$("$SMIX" sim shutdown --device "$UDID" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$UDID" "$said" >&2
     fi
   fi
@@ -52,14 +52,14 @@ group_members() {
   ps -A -o pid=,pgid= | awk -v g="$1" '$2 == g { print $1 }'
 }
 
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1)"
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1)"
 [ -n "$UDID" ] || cannot_judge "E2E_IOS ($E2E_IOS) does not resolve"
 state="$(simulator_state "$UDID")"
 [ "$state" = Shutdown ] || cannot_judge "$UDID is $state; this run boots it itself"
 
 log "1. boot $UDID under the machine's lock"
 WE_BOOTED=1
-"$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+"$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 KEEPER="$SMIX_MACHINE_DIR/keepers/$UDID"
 [ -f "$KEEPER" ] || fail "the boot recorded no watch at $KEEPER (one for this device may already run: $(ps -A -o pid=,command= | grep -F "smix keeps" | grep -v grep))"
 PGID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pgid"])' "$KEEPER")" \
@@ -68,7 +68,7 @@ PGID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["pgid"])
 log "  watch group $PGID: $(group_members "$PGID" | tr '\n' ' ')"
 
 log "2. runner up, one smix run step, then runner down"
-"$SMIX" runner up "$UDID" --bundle com.apple.Preferences --runner-port "$SMIX_RUNNER_PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app com.apple.Preferences --runner-port "$SMIX_RUNNER_PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -3 "$WORK/up.log")"
 printf 'appId: com.apple.Preferences\n---\n- launchApp\n' >"$WORK/flow.yaml"
 "$SMIX_RUN" --device "$UDID" --runner-port "$SMIX_RUNNER_PORT" "$WORK/flow.yaml" >"$WORK/run.log" 2>&1 \
@@ -77,7 +77,7 @@ printf 'appId: com.apple.Preferences\n---\n- launchApp\n' >"$WORK/flow.yaml"
   || fail "runner down: $(tail -3 "$WORK/down.log")"
 
 log "3. sim shutdown, then remove the machine directory"
-"$SMIX" sim shutdown "$UDID" >"$WORK/shutdown.log" 2>&1 || fail "shutdown: $(tail -3 "$WORK/shutdown.log")"
+"$SMIX" sim shutdown --device "$UDID" >"$WORK/shutdown.log" 2>&1 || fail "shutdown: $(tail -3 "$WORK/shutdown.log")"
 WE_BOOTED=0
 rm -rf "${SMIX_MACHINE_DIR:?}"
 end=$((SECONDS + 2))

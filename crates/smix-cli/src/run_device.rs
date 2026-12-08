@@ -5,7 +5,7 @@
 /// pointer is not read; with none, the project's recorded pointer stands
 /// in; with neither, `None` keeps the old behaviour (the iOS default).
 /// It never reaches for a device the project did not name — the pointer
-/// is a deliberate `smix init` / `smix sim register`, not "whatever is
+/// is a deliberate `smix sim register`, not "whatever is
 /// attached".
 ///
 /// A pointer that could not be read is an error: running on the iOS
@@ -44,9 +44,51 @@ pub(crate) fn project_pointer(
     })
 }
 
+/// The project's default device, refused when it is a physical one: a
+/// default is a device driven without being named, and a phone is driven
+/// only by the command that names it. An older smix could record one.
+pub(crate) fn default_device(
+    pointer: Option<String>,
+    kind_of: impl Fn(&str) -> Option<smix_simctl::registry::DeviceKind>,
+) -> Result<Option<String>, String> {
+    match pointer {
+        Some(alias) if kind_of(&alias).is_some_and(|kind| kind.is_physical()) => Err(format!(
+            "this project's default device is {alias}, a physical device, and a physical \
+             device is driven only by a command that names it; nothing was run. \
+             Name it: --device {alias}"
+        )),
+        named_or_none => Ok(named_or_none),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_simctl::registry::DeviceKind;
+
+    #[test]
+    fn a_default_that_is_a_physical_device_is_refused_and_the_rest_stand() {
+        for phone in [DeviceKind::PhysicalIos, DeviceKind::PhysicalAndroid] {
+            let got = default_device(Some("phone".into()), |_| Some(phone));
+            assert!(
+                got.as_ref()
+                    .is_err_and(|e| e.contains("--device phone") && e.contains("nothing was run")),
+                "{phone:?}: {got:?}"
+            );
+        }
+        for virtual_one in [DeviceKind::Simulator, DeviceKind::Emulator] {
+            assert_eq!(
+                default_device(Some("dev".into()), |_| Some(virtual_one)),
+                Ok(Some("dev".to_string()))
+            );
+        }
+        // a name the registry no longer holds is refused where it is resolved
+        assert_eq!(
+            default_device(Some("gone".into()), |_| None),
+            Ok(Some("gone".to_string()))
+        );
+        assert_eq!(default_device(None, |_| unreachable!()), Ok(None));
+    }
 
     #[test]
     fn run_device_ref_prefers_explicit_then_pointer_then_none() {

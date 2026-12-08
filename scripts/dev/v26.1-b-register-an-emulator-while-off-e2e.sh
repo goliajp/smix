@@ -52,23 +52,23 @@ WANT="emulator-$PORT"
 e2e_isolate_machine "$WORK"
 
 step "1. off, and no AVD named: refused, and told about --avd"
-"$SMIX" sim register "$ALIAS" --udid "$WANT" --kind emulator > "$WORK/r0.txt" 2>&1 \
+"$SMIX" sim register "$ALIAS" --device "$WANT" --kind emulator > "$WORK/r0.txt" 2>&1 \
   && fail "an emulator that is off was registered with nothing saying which AVD it is"
 grep -q -- "--avd" "$WORK/r0.txt" || { cat "$WORK/r0.txt"; fail "the refusal does not name --avd"; }
 
 step "2. an AVD that is not here: refused"
-"$SMIX" sim register "$ALIAS" --udid "$WANT" --kind emulator --avd "no-such-avd-$$" > "$WORK/r1.txt" 2>&1 \
+"$SMIX" sim register "$ALIAS" --device "$WANT" --kind emulator --avd "no-such-avd-$$" > "$WORK/r1.txt" 2>&1 \
   && fail "an AVD that does not exist was registered"
 grep -q "no AVD named" "$WORK/r1.txt" || { cat "$WORK/r1.txt"; fail "the refusal does not say the AVD is missing"; }
 
 step "3. off, with --avd: registered"
-"$SMIX" sim register "$ALIAS" --udid "$WANT" --kind emulator --avd "$AVD" > "$WORK/r2.txt" 2>&1 \
+"$SMIX" sim register "$ALIAS" --device "$WANT" --kind emulator --avd "$AVD" > "$WORK/r2.txt" 2>&1 \
   || { cat "$WORK/r2.txt"; fail "registering $AVD while it is off failed"; }
 listed "$WANT" && fail "registering started something on $WANT"
 
 step "4. smix sim boot starts that AVD on that port, and answers for it"
-"$SMIX" sim boot "$ALIAS" --wait 600 > "$WORK/boot.txt" 2>&1 \
-  || { cat "$WORK/boot.txt"; fail "smix sim boot $ALIAS failed"; }
+"$SMIX" sim boot --device "$ALIAS" --wait-ms 600000 > "$WORK/boot.txt" 2>&1 \
+  || { cat "$WORK/boot.txt"; fail "smix sim boot --device $ALIAS failed"; }
 SERIAL="$WANT"
 WE_BOOTED=yes
 args="$(ps -axo args | grep -E -- "-avd $AVD( |$)" | grep -v grep | head -1)"
@@ -79,7 +79,7 @@ listed "$WANT" || fail "adb does not list $WANT after the boot"
 
 step "5. smix sim shutdown stops it"
 [ "$WE_BOOTED" = yes ] || fail "nothing here booted $WANT"
-"$SMIX" sim shutdown "$ALIAS" > "$WORK/down.txt" 2>&1 || { cat "$WORK/down.txt"; fail "smix sim shutdown $ALIAS failed"; }
+"$SMIX" sim shutdown --device "$ALIAS" > "$WORK/down.txt" 2>&1 || { cat "$WORK/down.txt"; fail "smix sim shutdown --device $ALIAS failed"; }
 SERIAL=""
 
 log "PASS"

@@ -73,7 +73,7 @@ impl BindingDriver {
                     .map_err(transport_to_failure)
             },
             Settle::default(),
-            transport_to_failure,
+            |e| std::future::ready(transport_to_failure(e)),
         )
         .await
     }

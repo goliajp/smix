@@ -20,7 +20,7 @@
 use serde_norway::{Mapping, Value};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Rect, Selector};
 
-use crate::parser::{reject_unknown_keys, selector_under};
+use crate::parser::{nested_keys, selector_under};
 use crate::{ParseError, Step};
 
 /// How long the effect has to show when `within` is not given.
@@ -63,13 +63,7 @@ pub(crate) fn wrap(verb: &str, action: Step, map: &Mapping) -> Result<Step, Pars
             "expected `{{ visible: <selector> }}` or `{{ notVisible: <selector> }}`, got {until:?}"
         ),
     })?;
-    reject_unknown_keys(
-        until_map,
-        &field("until"),
-        "until",
-        &["visible", "notVisible"],
-        &[],
-    )?;
+    nested_keys(until_map, &field("until"), "until")?;
     let (selector, visible) = match (
         until_map.get(Value::String("visible".into())),
         until_map.get(Value::String("notVisible".into())),

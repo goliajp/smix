@@ -5,7 +5,7 @@ import XCTest
 
 /// A `found:false` that says nothing is a dead end.
 ///
-/// A flow whose `appId` differs from the runner's `--bundle` gets
+/// A flow whose `appId` differs from the runner's `--app` gets
 /// `found:false` from `/find` for every selector, while `/tree` — same
 /// request, same `App-Bundle-Id` header, same `resolveApp()` — returns
 /// that app's nodes in full. Both sides of that could see the symptom

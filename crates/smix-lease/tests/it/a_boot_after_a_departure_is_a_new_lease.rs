@@ -27,7 +27,7 @@ fn gone() -> ProcIdentity {
     ProcIdentity {
         pid: 4_294_967_291,
         started_at: "Fri Sep 25 22:09:03 2026".into(),
-        cmd: "smix sim boot sim-smix-android-02".into(),
+        cmd: "smix sim boot --device sim-smix-android-02".into(),
     }
 }
 

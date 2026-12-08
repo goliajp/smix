@@ -32,8 +32,8 @@ cannot_judge() { printf '[v23.0-c3-a] cannot judge: %s\n' "$*" >&2; exit 2; }
 UDID="" SERIAL="" IOS_UP=0 WE_BOOTED_IOS=0 WE_BOOTED_AND=0
 cleanup() {
   [ "$IOS_UP" = 1 ] && "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true
-  [ "$WE_BOOTED_IOS" = 1 ] && "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
-  [ "$WE_BOOTED_AND" = 1 ] && "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true
+  [ "$WE_BOOTED_IOS" = 1 ] && "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
+  [ "$WE_BOOTED_AND" = 1 ] && "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -52,30 +52,30 @@ rows = {r["id"]: r for r in json.load(sys.stdin)}
 print(rows.get(sys.argv[1], {}).get("bootedBySmix", False))' "$1"
 }
 
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
   *) cannot_judge "'$E2E_IOS' resolves to $UDID, which is not one of smix's own simulators" ;;
 esac
 [ "$(simulator_state "$UDID")" = Booted ] && cannot_judge "$UDID is already on; this needs to boot it"
-"$SMIX" sim resolve "$E2E_ANDROID" >/dev/null 2>&1 && cannot_judge "$E2E_ANDROID is already on; this needs to boot it"
+"$SMIX" sim resolve --device "$E2E_ANDROID" >/dev/null 2>&1 && cannot_judge "$E2E_ANDROID is already on; this needs to boot it"
 
 log "1. task A boots the simulator, task B the emulator"
 WE_BOOTED_IOS=1
-with_deadline 300 "$SMIX" --owner "$A" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+with_deadline 300 "$SMIX" --owner "$A" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 WE_BOOTED_AND=1
-SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
+SMIX_OWNER="$B" with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 \
   || fail "boot: $(tail -3 "$WORK/aboot.log")"
-SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)"
 [ "$(owner_of "$UDID" booted)" = "$A" ] || fail "1: the simulator's boot is not $A's: '$(owner_of "$UDID" booted)'"
 [ "$(owner_of "$SERIAL" booted)" = "$B" ] || fail "1: the emulator's boot is not $B's: '$(owner_of "$SERIAL" booted)'"
 [ "$(booted_by_smix "$UDID")" = True ] || fail "1: status does not say smix booted the simulator"
 "$SMIX" status | grep -q "owner $A" || fail "1: the text status does not name $A"
 
 log "2. task B's runner on task A's simulator"
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-SMIX_OWNER="$B" "$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+SMIX_OWNER="$B" "$SMIX" runner up --device "$UDID" --app "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 IOS_UP=1
 [ "$(owner_of "$UDID" runner)" = "$B" ] || fail "2: the runner is not $B's: '$(owner_of "$UDID" runner)'"
@@ -84,9 +84,9 @@ IOS_UP=1
 log "3. shut down, the owners go with them"
 "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || fail "runner down"
 IOS_UP=0
-"$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || fail "shutdown $UDID"
+"$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || fail "shutdown $UDID"
 WE_BOOTED_IOS=0
-"$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || fail "shutdown $SERIAL"
+"$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || fail "shutdown $SERIAL"
 WE_BOOTED_AND=0
 for d in "$UDID" "$SERIAL"; do
   for k in booted runner; do

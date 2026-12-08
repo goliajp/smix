@@ -58,10 +58,7 @@ impl AndroidDriver {
         &self,
         include: Option<IncludeScope>,
     ) -> Result<smix_runner_client::PerceivedTree, ExpectationFailure> {
-        self.runner
-            .get_tree(include)
-            .await
-            .map_err(|e| runner_failure("tree", e))
+        self.told("tree", self.runner.get_tree(include).await).await
     }
 
     #[must_use]

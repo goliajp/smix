@@ -40,25 +40,25 @@ cleanup() {
   if [ "$IOS_UP" = 1 ] && ! said="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)"; then
     log "warning: the iOS runner was not stopped: $(printf '%s' "$said" | tail -1)"
   fi
-  if [ "$WE_BOOTED_ANDROID" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_ANDROID" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
-SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
   WE_BOOTED_ANDROID=1
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in
   emulator-*) ;;
   *) fail "'$E2E_ANDROID' resolves to $SERIAL, which is not an emulator" ;;
 esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$ANDROID_PORT" \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$ANDROID_PORT" \
   >"$WORK/up.log" 2>&1 || fail "Android runner up: $(tail -5 "$WORK/up.log")"
 ANDROID_UP=1
 
@@ -149,12 +149,12 @@ log "ok    Android: a killed run's settings are named by smix status and put bac
 "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$ANDROID_PORT"
 ANDROID_UP=0
 if [ "$WE_BOOTED_ANDROID" = 1 ]; then
-  "$SMIX" sim shutdown "$SERIAL"
+  "$SMIX" sim shutdown --device "$SERIAL"
   WE_BOOTED_ANDROID=0
 fi
 
 # 3. iOS
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator registered as '$E2E_IOS'"
 e2e_yield_if_held "$UDID"
 pgrep -x Simulator >/dev/null && cannot_judge "Simulator.app is open; its appearance switch reaches every simulator"
@@ -162,11 +162,11 @@ bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || fail "fixture build: $(tail -5 "$WORK/fixture.log")"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_IOS=1
-  "$SMIX" sim boot "$UDID" >"$WORK/iboot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/iboot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/iboot.log" 2>&1 || fail "sim boot: $(tail -3 "$WORK/iboot.log")"
 fi
 xcrun simctl install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >"$WORK/iinstall.log" 2>&1 \
   || fail "install: $(cat "$WORK/iinstall.log")"
-"$SMIX" runner up "$UDID" --runner-port "$IOS_PORT" --bundle jp.golia.smix.fixture >"$WORK/iup.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --runner-port "$IOS_PORT" --app jp.golia.smix.fixture >"$WORK/iup.log" 2>&1 \
   || fail "iOS runner up: $(tail -5 "$WORK/iup.log")"
 IOS_UP=1
 ios_state() { printf '%s|%s' "$(xcrun simctl ui "$UDID" appearance)" "$(xcrun simctl ui "$UDID" content_size)"; }

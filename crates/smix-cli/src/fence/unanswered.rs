@@ -28,7 +28,7 @@ pub(crate) fn report(ids: &[String]) -> Option<String> {
     let first = ids.first()?;
     Some(format!(
         "not started by smix and not claimed, so smix will not drive them: {}\n  \
-         take one on (logged): smix lease claim {first} --reason \"<why>\"\n  \
+         take one on (logged): smix lease claim --device {first} --reason \"<why>\"\n  \
          or have whoever started it stop it, then `smix sim boot` it",
         ids.join(", ")
     ))

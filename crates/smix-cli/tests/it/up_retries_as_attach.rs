@@ -22,7 +22,7 @@ fn the_retry_is_a_default_rather_than_a_flag() {
     assert!(out.status.success(), "`runner up --help` exited non-zero");
     let help = String::from_utf8_lossy(&out.stdout);
     assert!(
-        help.contains("--bundle"),
+        help.contains("--app"),
         "the help does not look like `runner up`'s — this test is reading air"
     );
     for invented in ["--fallback", "--attach", "--retry-as-attach"] {

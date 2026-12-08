@@ -12,8 +12,8 @@ smix run [FLAGS] <FLOW.yaml>
 
 | Flag | Env | Default | Description |
 |---|---|---|---|
-| `--device <DEVICE>` | `SMIX_UDID` | (none, required) | Target simulator UDID or Android device id (e.g. `emulator-5554`) |
-| `--bundle-id <ID>` | — | (unset) | Default app under test (overrideable by `appId:` in YAML) |
+| `--device <DEVICE>` | `SMIX_DEVICE` | (none, required) | Target simulator UDID or Android device id (e.g. `emulator-5554`) |
+| `--app <ID>` | — | (unset) | Default app under test (overrideable by `appId:` in YAML) |
 | `--runner-port <PORT>` | `SMIX_RUNNER_PORT` | the device's | Runner HTTP port. Left out, the port of the runner smix brought up on `--device` (while it is still running), else the device's registered `runnerPort`, else 22087 on iOS and 28080 on Android. The same for every verb that takes `--device` |
 | `--platform <ios\|android>` | `SMIX_PLATFORM` | inferred from `--device` | Optional. Read from the named device: its registered kind (emulator / physical-android → android, simulator / physical-ios → ios), else what the device is — an emulator adb lists, a simulator simctl lists. An explicit value wins and is **required** only when nothing knows the device — an unknown name with no platform is an error, not a silent iOS default |
 | `--apps-config <PATH>` | `SMIX_APPS_CONFIG` | (unset) | Path to `apps.yaml` for cross-platform `app:` logical key resolution |
@@ -38,15 +38,24 @@ Environment variables consumed by `smix run` (beyond the flag-bound ones above):
 
 ### Exit codes
 
+A code means the same thing from every `smix` command:
+
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 2 | YAML parse error (`RunError::Parse`) |
-| 3 | runtime SDK failure (`RunError::Sdk`) — sim crashed, app died, etc. |
-| 4 | unknown direction (`RunError::UnknownDirection`); an unknown key name is a parse error (2) |
-| 5 | runFlow cycle / file IO (`RunError::RunFlowCycle` / `RunError::Io`) |
-| 6 | runner unreachable (runner not up / port wrong) |
-| 7 | another live session holds the device: the message names it and how long since it last wrote the device's ledger. A script running flow after flow can stop at the first 7 |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read |
+| 2 | usage error: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime (`smix run` only) |
+| 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
+| 6 | no runner answered on the runner port `smix run` resolved (runner not up / port wrong) |
+| 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine |
+
+`smix run` over several flows exits with the largest code any of them
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143. Two commands keep
+codes of their own in this release: `smix lease owner` (0 somebody here
+booted or claimed it, 3 nobody did, 4 a scope somebody else holds covers
+it) and `smix sim push` (below).
 
 ### Output formats
 
@@ -167,7 +176,7 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   after the run. A failed pull fails the whole run.
 - **Mutually exclusive** with `--device`, `--also-device` and
   `--parallel`: device placement belongs to the roster. Note that an
-  exported `SMIX_UDID` counts as `--device` being present and triggers
+  exported `SMIX_DEVICE` counts as `--device` being present and triggers
   the conflict — unset it when using `--nodes`.
 - **Not consulted** in this lane: `--format` (the merged report is
   always the JSON document; remote leaves always run `--format json`)
@@ -215,10 +224,10 @@ machine — the one whose simulators and emulators it is about — and answers
 here as if it had run here:
 
 ```bash
-smix sim boot qa-iphone --host build-mac
-smix sim install qa-iphone build/App.app --host build-mac     # the .app here is sent there
+smix sim boot --device qa-iphone --host build-mac
+smix sim install --device qa-iphone build/App.app --host build-mac     # the .app here is sent there
 smix tap --device qa-iphone "text:Sign in" --host build-mac
-smix sim screenshot qa-iphone shots/home.png --host build-mac # the PNG lands in shots/ here
+smix sim screenshot --device qa-iphone shots/home.png --host build-mac # the PNG lands in shots/ here
 smix run e2e/login.yaml --host build-mac --debug-output ./artifacts
 smix lease status --scope qa --host build-mac
 ```
@@ -253,8 +262,8 @@ smix lease status --scope qa --host build-mac
   machine. When the other machine runs a different smix version, a note
   on stderr says so. `SMIX_HOST_SMIX=<path there>` runs a smix other than
   the one on that machine's `PATH`.
-- **A boot** waits for room first holding no lock (`smix sim budget --for
-  <device> --wait <s>`), then boots under `bench-lock heavy` (its note:
+- **A boot** waits for room first holding no lock (`smix sim budget --device
+  <device> --wait-ms <ms>`), then boots under `bench-lock heavy` (its note:
   `smix boots <device> (<udid>) for <SMIX_LEASE_HOLDER or SMIX_OWNER>`), so
   a benchmark measuring there holds the boot back.
 - Not with `smix run --nodes`, which already places flows on machines.
@@ -270,35 +279,35 @@ See [the MCP guide](11-mcp.md#on-another-machine).
 ```bash
 smix sim list                  # simulators and Android devices (JSON: --json); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false)
 #   --json rows carry "formFactor": "phone" | "tablet" | "watch" | "tv" | "vision" — a simulator by its device type; a running emulator or registered phone by `ro.build.characteristics` naming tablet / tv / watch, else smallest width ≥ 600 dp is a tablet; absent for an attached phone nobody registered and for an Android device that does not answer
-smix sim resolve <ALIAS>       # alias → UDID
-smix sim boot <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it
-smix sim create --android --image "system-images;android-37.0;default;arm64-v8a" --device pixel_8 --name <AVD>   # make a new AVD from an image installed in the SDK whose emulator smix starts (ANDROID_HOME); --device is a profile from `avdmanager list device -c`; refuses a name that exists; creates only — register and boot it as below
-smix sim create --ios --device "iPhone 16" --name <NAME>   # make a new simulator with simctl, on the newest available iOS runtime (`--runtime <identifier>` to choose); creates only, prints the new UDID last; it is recorded as one smix made
-smix sim delete <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
-smix sim register <ALIAS> --udid emulator-<port> --kind emulator --avd <AVD>   # an Android emulator, registered while it is off; `sim boot` starts that AVD on that port (a running one is registered without --avd, its AVD read off it)
-smix sim boot <ALIAS>          # an Android emulator runs with no window on the desktop unless asked; `--no-window` is still accepted and changes nothing
-smix sim boot <ALIAS> --window # an Android emulator with its window on the desktop; refused on an emulator already running and on a phone
-smix sim boot <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
-smix sim boot <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of letters and digits) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down
-smix sim shutdown <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it
-smix sim erase <ALIAS|UDID>    # wipe (reset content)
-smix sim repair <ALIAS|UDID>   # rebuild PosterBoard's store when PosterBoard cannot load it; a running simulator is shut down and booted again, refused unless smix booted it and nobody holds it
-smix sim screenshot <ALIAS|UDID> <out.png>   # simulator → simctl, Android → adb, physical iPhone → devicectl (Xcode 27) or the runner (Xcode <= 26, must be up); a foldable simulator is photographed on its lit screen
-smix sim posture <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator only (iPhone Duo); no window, no permission; returns once the posture's screen is lit
-smix sim launch <ALIAS|UDID> <bundle-id>   # every kind; --child-env is a simulator facility and is refused elsewhere
-smix sim terminate <ALIAS|UDID> <bundle-id>   # every kind but a physical iPhone (devicectl stops by pid, not by bundle id)
-smix sim install <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinstalling stops the running copy of the app, and the command says so
-smix sim uninstall <ALIAS|UDID> <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
-smix sim clear-data <ALIAS|UDID|SERIAL> <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
-smix sim openurl <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
-smix sim appearance <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
-smix sim accessibility <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # the accessibility rows of `sim settings`; simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
-smix sim locale <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings` language (and region, when the tag has one) in one word: `ja-JP`; works on a shut-down simulator, which boots with it; --reboot restarts a running simulator so every app reads it
-smix sim navigation <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed; no runner needed
-smix sim orientation <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`
-smix sim keychain-reset <ALIAS|UDID>   # simulator only
-smix sim allow-destructive <ALIAS|UDID>   # physical devices only; once, not per command
-smix sim exec <ALIAS|UDID> <verb> [args...]
+smix sim resolve --device <ALIAS>       # alias → UDID
+smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it
+smix sim create --android --image "system-images;android-37.0;default;arm64-v8a" --profile pixel_8 --name <AVD>   # make a new AVD from an image installed in the SDK whose emulator smix starts (ANDROID_HOME); --profile is a profile from `avdmanager list device -c`; refuses a name that exists; creates only — register and boot it as below
+smix sim create --ios --profile "iPhone 16" --name <NAME>   # make a new simulator with simctl, on the newest available iOS runtime (`--runtime <identifier>` to choose); creates only, prints the new UDID last; it is recorded as one smix made
+smix sim delete --device <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
+smix sim register <ALIAS> --device emulator-<port> --kind emulator --avd <AVD>   # an Android emulator, registered while it is off; `sim boot` starts that AVD on that port (a running one is registered without --avd, its AVD read off it)
+smix sim boot --device <ALIAS>          # an Android emulator runs with no window on the desktop unless asked
+smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an emulator already running and on a phone
+smix sim boot --device <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
+smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of letters and digits) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down
+smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it
+smix sim erase --device <ALIAS|UDID>    # wipe (reset content)
+smix sim repair --device <ALIAS|UDID>   # rebuild PosterBoard's store when PosterBoard cannot load it; a running simulator is shut down and booted again, refused unless smix booted it and nobody holds it
+smix sim screenshot --device <ALIAS|UDID> <out.png>   # simulator → simctl, Android → adb, physical iPhone → devicectl (Xcode 27) or the runner (Xcode <= 26, must be up); a foldable simulator is photographed on its lit screen
+smix sim posture --device <ALIAS|UDID> closed|half-open|open   # foldable iOS simulator only (iPhone Duo); no window, no permission; returns once the posture's screen is lit
+smix sim launch --device <ALIAS|UDID> --app <bundle-id>   # every kind; --child-env is a simulator facility and is refused elsewhere
+smix sim terminate --device <ALIAS|UDID> --app <bundle-id>   # every kind but a physical iPhone (devicectl stops by pid, not by bundle id)
+smix sim install --device <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinstalling stops the running copy of the app, and the command says so
+smix sim uninstall --device <ALIAS|UDID> --app <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
+smix sim clear-data --device <ALIAS|UDID|SERIAL> --app <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
+smix sim openurl --device <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
+smix sim appearance --device <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
+smix sim accessibility --device <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # the accessibility rows of `sim settings`; simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
+smix sim locale --device <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings` language (and region, when the tag has one) in one word: `ja-JP`; works on a shut-down simulator, which boots with it; --reboot restarts a running simulator so every app reads it
+smix sim navigation --device <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed; no runner needed
+smix sim orientation --device <ALIAS|UDID> portrait|landscape|landscapeLeft|landscapeRight|portraitUpsideDown   # simulator and emulator, through the device's runner (must be up); the same turn as `setOrientation`
+smix sim keychain-reset --device <ALIAS|UDID>   # simulator only
+smix sim allow-destructive --device <ALIAS|UDID>   # physical devices only; once, not per command
+smix sim exec --device <ALIAS|UDID> <verb> [args...]
 ```
 
 `sim orientation` and the flow step `setOrientation` on an emulator also
@@ -336,17 +345,17 @@ install -r` and `simctl install` alike, and it does *not* touch the runner —
 
 ```
 installed: app-debug.apk on emulator-5554
-  dev.smix.fixture was running and this reinstall stopped it — bring it back with `smix sim launch <device> dev.smix.fixture`
+  dev.smix.fixture was running and this reinstall stopped it — bring it back with `smix sim launch --device <device> --app dev.smix.fixture`
 ```
 
 ### Pushes and notifications (`smix sim push`, `smix sim notification`)
 
 ```bash
-smix sim permission <DEVICE> <BUNDLE> notifications allow      # no prompt; deny, reset
-smix sim push <DEVICE> --bundle <BUNDLE> --payload push.json   # or `--payload -` for standard input
-smix sim notification list <DEVICE> --bundle <BUNDLE> [--json]
-smix sim notification tap <DEVICE> --bundle <BUNDLE> --title "Order shipped"
-smix sim notification tap <DEVICE> --bundle <BUNDLE> --index 0 # 0 is the newest in `list`
+smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow      # no prompt; deny, reset
+smix sim push --device <DEVICE> --app <BUNDLE> --payload push.json   # or `--payload -` for standard input
+smix sim notification list --device <DEVICE> --app <BUNDLE> [--json]
+smix sim notification tap --device <DEVICE> --app <BUNDLE> --title "Order shipped"
+smix sim notification tap --device <DEVICE> --app <BUNDLE> --index 0 # 0 is the newest in `list`
 ```
 
 Simulators and emulators. A phone's are its owner's; on a phone a flow can
@@ -367,7 +376,7 @@ still `tapOn` a banner that is on screen.
   delivers nothing to a force-stopped app, a real push included, and `push`
   says so; `smix sim terminate` force-stops. For a killed app that
   still gets pushes, send it to the background and run `smix sim terminate
-  <DEVICE> <BUNDLE> --reclaim`, which ends it the way the system does to
+  --device <DEVICE> --app <BUNDLE> --reclaim`, which ends it the way the system does to
   take its memory back.
 - **`permission … notifications`** on a simulator is SpringBoard's record.
   Setting it restarts SpringBoard (a few seconds, and whatever app is open
@@ -391,11 +400,11 @@ still `tapOn` a banner that is on screen.
 Whether a control can be reached and pressed with a keyboard alone:
 
 ```bash
-smix sim keyboard <DEVICE> --full-access on --reboot   # Full Keyboard Access; on needs a reboot, off does not
-smix sim keyboard <DEVICE>                             # is it on?
-smix sim keyboard <DEVICE> tab down space              # press keys, one after another
-smix sim keyboard <DEVICE> shift+tab                   # with ctrl, shift, alt or cmd
-smix sim screenshot <DEVICE> focus.png                 # the focused control is outlined
+smix sim keyboard --device <DEVICE> --full-access on --reboot   # Full Keyboard Access; on needs a reboot, off does not
+smix sim keyboard --device <DEVICE>                             # is it on?
+smix sim keyboard --device <DEVICE> tab down space              # press keys, one after another
+smix sim keyboard --device <DEVICE> shift+tab                   # with ctrl, shift, alt or cmd
+smix sim screenshot --device <DEVICE> focus.png                 # the focused control is outlined
 ```
 
 Keys: `tab`, `space`, `return`, `escape`, `delete`, `up`, `down`, `left`,
@@ -417,8 +426,8 @@ A physical device must be **registered before it can be addressed** — smix
 never reaches "whatever happens to be plugged in":
 
 ```bash
-smix sim register <ALIAS> --udid <UDID-or-SERIAL> --kind physical-ios --name "my phone"
-smix sim register <ALIAS> --udid <SERIAL> --kind physical-android
+smix sim register <ALIAS> --device <UDID-or-SERIAL> --kind physical-ios --name "my phone"
+smix sim register <ALIAS> --device <SERIAL> --kind physical-android
 ```
 
 The identifier is taken as given for a physical device — a UDID for iOS, an
@@ -435,7 +444,7 @@ actually uses.
 
 One MCP caveat: `smix_use` cannot *start* a runner on a physical iPhone —
 building one needs the registry and a signing team, which are the CLI's to
-resolve. Run `smix runner up <alias> --bundle <id>` first; every MCP tool then
+resolve. Run `smix runner up --device <alias> --app <id>` first; every MCP tool then
 drives the phone through that runner exactly as it would a simulator.
 
 The clipboard verbs — `setClipboard`, `copyTextFrom`, and `pasteText` with no
@@ -471,12 +480,12 @@ Tests that check an app still works under any user setting change them on
 a running simulator or emulator, read them back, and fail on a mismatch:
 
 ```bash
-smix sim settings qa-iphone                              # every setting, as read
-smix sim settings qa-iphone language=en region=US        # change, then read all back
-smix sim settings qa-pixel window-animation-scale=0 display-size=560 rtl=on
-smix sim settings qa-pixel network-speed=edge network-delay=umts charging=off battery-level=15 battery-saver=on
-smix sim settings qa-iphone language=ja --app com.example.app --relaunch
-smix sim settings qa-iphone --json                       # record the state with a result
+smix sim settings --device qa-iphone                              # every setting, as read
+smix sim settings --device qa-iphone language=en region=US        # change, then read all back
+smix sim settings --device qa-pixel window-animation-scale=0 display-size=560 rtl=on
+smix sim settings --device qa-pixel network-speed=edge network-delay=umts charging=off battery-level=15 battery-saver=on
+smix sim settings --device qa-iphone language=ja --app com.example.app --relaunch
+smix sim settings --device qa-iphone --json                       # record the state with a result
 smix sim settings --list                                 # every setting, per platform
 smix sim settings --default language=en region=US        # what every boot here applies
 ```
@@ -529,15 +538,15 @@ state, and — when something goes wrong — an answer to "what was in front" an
 "did it crash". All of these take the device explicitly.
 
 ```bash
-smix sim wake <DEVICE>                                    # turn the screen on
-smix sim stay-awake <DEVICE> on                           # and keep it on while charging
-smix sim permission <DEVICE> <BUNDLE> camera grant        # grant (allow) / revoke (deny) / reset one permission, read back
-smix sim permission <DEVICE> <BUNDLE> camera              # what it is: granted, denied, limited or not asked
-smix sim lock <DEVICE>                                    # screen off, locked when it has a lock screen
-smix sim frontmost <DEVICE>                               # which app is in front
-smix sim crashes <DEVICE> --app <BUNDLE>                  # what the device recorded
-smix sim log <EMULATOR> --app <PKG> --since 10m --level W  # logcat, narrowed; --grep <regex>; --follow --timeout <s>
-smix sim split <EMULATOR> --primary <PKG> --secondary <PKG> --ratio 0.33  # two apps side by side; --exit [--keep <PKG>] ends it
+smix sim wake --device <DEVICE>                                    # turn the screen on
+smix sim stay-awake --device <DEVICE> on                           # and keep it on while charging
+smix sim permission --device <DEVICE> --app <BUNDLE> camera grant        # grant (allow) / revoke (deny) / reset one permission, read back
+smix sim permission --device <DEVICE> --app <BUNDLE> camera              # what it is: granted, denied, limited or not asked
+smix sim lock --device <DEVICE>                                    # screen off, locked when it has a lock screen
+smix sim frontmost --device <DEVICE>                               # which app is in front
+smix sim crashes --device <DEVICE> --app <BUNDLE>                  # what the device recorded
+smix sim log --device <EMULATOR> --app <PKG> --since 10m --level W  # logcat, narrowed; --grep <regex>; --follow --timeout-ms <ms>
+smix sim split --device <EMULATOR> --primary <PKG> --secondary <PKG> --ratio 0.33  # two apps side by side; --exit [--keep <PKG>] ends it
 ```
 
 Things worth knowing before you rely on them:
@@ -562,7 +571,7 @@ Things worth knowing before you rely on them:
 - **`log` reads an emulator's logcat**, never a phone's. `--app` matches the
   app's uid, so it isolates an installed app but not a system app that shares
   uid 1000. `--since` takes a span back from now (`90s`, `10m`, `2h`) or a time
-  today (`14:05`); `--follow` needs `--timeout` and exits 0 when it runs out.
+  today (`14:05`); `--follow` needs `--timeout-ms` and exits 0 when it runs out.
 - **`split` puts two apps side by side on an emulator** (Android 12L or
   later, a large screen, both apps resizable), the primary on the left, or on
   top when the screen is upright. Without `--secondary` the app in front takes
@@ -592,7 +601,7 @@ Things worth knowing before you rely on them:
   `run`) finds such a store on a simulator that is off, removes it with a line
   saying which configurations were broken, and PosterBoard writes a new one;
   only the wallpaper and clock face go back to their defaults. On a simulator
-  already running it is only reported, with `smix sim repair <UDID>`.
+  already running it is only reported, with `smix sim repair --device <UDID>`.
 - **`frontmost` reads the resumed activity**, not whichever window holds focus —
   a dialog on top does not change the answer. Nothing resumed (a lock screen, a
   device still booting) prints that and exits 0.
@@ -615,9 +624,9 @@ stub API, an asset server, a mock gateway. An emulator can reach it at the
 special address `10.0.2.2`; a phone on the cable has no address for it at all.
 
 ```bash
-smix sim reverse <DEVICE> 8080            # device dials 127.0.0.1:8080 → this machine's 8080
-smix sim reverse <DEVICE> 8080 --to 3000  # → this machine's 3000 instead
-smix sim reverse <DEVICE> 8080 --remove   # close it
+smix sim reverse --device <DEVICE> 8080            # device dials 127.0.0.1:8080 → this machine's 8080
+smix sim reverse --device <DEVICE> 8080 --to 3000  # → this machine's 3000 instead
+smix sim reverse --device <DEVICE> 8080 --remove   # close it
 ```
 
 The app dials `127.0.0.1:<port>` on the device and lands here. It works the
@@ -646,7 +655,7 @@ Destructive actions (`erase`, `uninstall`, `keychain-reset`) are **refused on a
 physical device** until you allow them once:
 
 ```bash
-smix sim allow-destructive <ALIAS>
+smix sim allow-destructive --device <ALIAS>
 ```
 
 Recorded in the registry, not confirmed per command — a confirmation that has to
@@ -663,17 +672,17 @@ keeps who booted each one, who may shut it down and its PIN. In two places:
   `adb … emu kill`, `avdmanager create|delete`. Reading passes (`simctl list`,
   `adb devices`, `emulator -list-avds`), and so does text that only names
   them. The judgement is the binary's, `smix guard lifecycle` (the command on
-  stdin; exit 3 refused), so it updates with smix rather than with the plugin.
+  stdin; exit 7 refused), so it updates with smix rather than with the plugin.
 - `smix runner up`, `smix run` and the MCP server's `smix_use` refuse a
   running simulator or emulator that smix neither booted nor was told to take
   on, which also catches a device a script started where no hook could see
   it. `smix sim list` and `smix doctor` name such devices.
 
 The ways past are explicit, and written to `fence-exceptions.jsonl` in the
-machine directory: `smix lease claim <DEVICE> --reason "<why>"` takes on a
+machine directory: `smix lease claim --device <DEVICE> --reason "<why>"` takes on a
 running device, and `SMIX_FENCE_EXCEPTION="<why>" <command>` lets one command
 through the hook (the prefix covers the command it stands in front of, not an
-`export`). `smix sim exec <ALIAS|UDID> <verb> …` passes simctl verbs smix has no
+`export`). `smix sim exec --device <ALIAS|UDID> <verb> …` passes simctl verbs smix has no
 command for, with the device named.
 
 `smix doctor` marks an installed smix plugin older than the CLI (its exit
@@ -681,14 +690,14 @@ status is unchanged), and every refusal from the hook says so too.
 
 `<ALIAS>` resolves against this machine's device registry, under
 `$XDG_DATA_HOME/smix/devices` (or `~/.local/share/smix/devices`), created and
-populated by `smix sim register <alias> --udid <UDID>`. A simulator is an
+populated by `smix sim register <alias> --device <UDID>`. A simulator is an
 operating-system object: its UDID, its runtime version and whether destruction
 has been allowed on it do not change when you `cd`, so they are recorded once
 for the machine rather than once per checkout.
 
 A `.smix/` registry inside a checkout still resolves, as a read-only fallback,
 and a device only a checkout knows about is named as such — no other tree can
-see it. `smix sim migrate` folds those in; it adds and never removes, so it is
+see it. `smix lease migrate` folds those in; it adds and never removes, so it is
 safe to run twice. `smix sim list --registered` shows every recorded device and
 which of the two it came from.
 
@@ -698,11 +707,11 @@ Anything else — an unregistered phone's UDID, an unregistered adb serial — i
 refused before the command runs:
 
 ```
-$ smix sim erase D51116A4-B2AD-5432-8A75-6FBB13F17B58
+$ smix sim erase --device D51116A4-B2AD-5432-8A75-6FBB13F17B58
 error: D51116A4-… is not a device smix may address: it is not registered here,
 and neither simctl nor adb calls it one of theirs.
 If it is a phone or tablet, say so once and it becomes addressable:
-  smix sim register <name> --udid D51116A4-… --kind physical-ios|physical-android
+  smix sim register <name> --device D51116A4-… --kind physical-ios|physical-android
 ```
 
 This is the enforcement of "registered before it can be addressed". It is a
@@ -717,20 +726,21 @@ asked in that order.
 ### Runner management
 
 `smix runner down` stops the runner **recorded on that port** (`--runner-port`,
-else 22087) in this machine's device ledger, and nothing else: with two
+else the port `SMIX_RUNNER_PORT` holds, and then it says the port came from
+the variable) in this machine's device ledger, and nothing else: with two
 simulators each running one, taking one down leaves the other and its record
 untouched, whichever checkout started them. If the port is held by a runner
 the ledger has no record of, it says so and stops rather than ending it —
 that runner may belong to another session:
 
 ```
-$ smix runner down
+$ smix runner down --runner-port 22087
 error: port 22087 is held by a runner the device ledger has no record of
 (pid 27155), and it is still running.
 It may belong to another session — check before ending it:
   ps -o lstart=,command= -p 27155
 If it should go, say so:
-  smix runner down --include-unrecorded
+  smix runner down --runner-port 22087 --include-unrecorded
 ```
 
 `smix runner up` refuses the same port for the same reason. The two commands
@@ -740,7 +750,9 @@ away, and silent.
 `--device` names the runner instead of a port: the platform is read from the
 device, and on iOS the port is the one that device's runner is recorded on.
 A device with no recorded runner stops nothing, rather than falling back to
-22087, and a `--runner-port` that is not that device's runner is refused:
+22087, and a `--runner-port` typed beside it that is not that device's runner
+is refused, by `runner cycle` as well. A port that only `SMIX_RUNNER_PORT`
+holds is not a second runner somebody named, and is left out of that check:
 
 ```
 $ smix runner down --device sim-smix-02
@@ -803,7 +815,7 @@ a holder smix has read and can name, and an unreadable one is neither
 somebody nor nobody. Check by hand, then fix or remove the ledger:
 
 ```
-$ smix runner down emulator-5554 --platform android --take-over
+$ smix runner down --device emulator-5554 --platform android --take-over
 error: `runner down` stopped: cannot tell who holds emulator-5554 — lease
 ledger ~/.local/share/smix/leases/emulator-5554.json is malformed: … Not being
 able to read the holder is not the same as nobody holding the device, so
@@ -852,7 +864,7 @@ made the one command that could recover the runner the one refusing to.
 Now it says so, and names the fix:
 
 ```
-$ smix runner up <UDID> --bundle com.example.app
+$ smix runner up --device <UDID> --app com.example.app
 error: port 22087 answers /health, but its session is not usable: not-running
 
 the runner said:
@@ -862,7 +874,7 @@ the runner said:
 Recover it in place (seconds, without restarting xcodebuild):
   smix runner cycle
 or have this command do it for you:
-  smix runner up <UDID> --bundle com.example.app --force
+  smix runner up --device <UDID> --app com.example.app --force
 ```
 
 `--force` runs that cycle for you. It is not a way past the ownership
@@ -886,7 +898,7 @@ Two consequences worth knowing:
 
 It does not happen on a physical device (no `simctl launch` to
 foreground with — launch the app yourself and pass `--no-launch`), when
-no `--bundle` was given (there is nothing to foreground), or when the
+no `--app` was given (there is nothing to foreground), or when the
 attempt already was the attaching one (`--no-launch` asks the same
 question twice). Each of those says which it is rather than quietly
 skipping the retry.
@@ -894,10 +906,10 @@ skipping the retry.
 **iOS** — drives `xcodebuild` against the XCUITest runner:
 
 ```bash
-smix runner up <ALIAS|UDID> --bundle com.example.app
-smix runner up <ALIAS|UDID> --bundle com.example.app --supervise
+smix runner up --device <ALIAS|UDID> --app com.example.app
+smix runner up --device <ALIAS|UDID> --app com.example.app --supervise
 smix runner list
-smix runner down
+smix runner down --device <ALIAS|UDID>
 ```
 
 `runner list` is the one to reach for before touching anything: it reads
@@ -909,8 +921,8 @@ the one you cannot decide about from the ledger alone.
 registered with `--kind physical-ios`:
 
 ```bash
-smix runner up <ALIAS> --bundle com.example.app
-smix runner up <ALIAS> --bundle com.example.app --team <TEAM_ID>
+smix runner up --device <ALIAS> --app com.example.app
+smix runner up --device <ALIAS> --app com.example.app --team <TEAM_ID>
 ```
 
 Two things happen that do not on a simulator, both without asking you to
@@ -927,7 +939,7 @@ configure anything:
   `runner down` closes both, in that order — the runner's last requests
   still travel through the pipe.
 
-`--bundle` is required: it binds the runner's `XCUIApplication`, and
+`--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a
 sidecar that re-cycles the runner if it dies; `runner down` cascades to
 it. The sidecar is `smix runner supervise --runner-port <port>`: it finds
@@ -940,7 +952,7 @@ installed, builds and installs the instrumentation APK, forwards the
 port, and `am instrument`s the Kotlin runner:
 
 ```bash
-smix runner up emulator-5554 --platform android
+smix runner up --device emulator-5554 --platform android
 smix runner down --platform android --device emulator-5554
 ```
 
@@ -963,15 +975,15 @@ adb forwards to the runner's own port inside the device. Verbs given `--device` 
 idempotent: if `/health` already answers on that port it says so and
 returns rather than stacking a second instrumentation onto it.
 
-**The app under test, and the screen in front of it.** `--bundle` means
+**The app under test, and the screen in front of it.** `--app` means
 the same here as on iOS: `runner up` finishes with that app in front —
 restarted on a fresh bring-up, only brought forward with `--no-launch`
 or when the runner was already up. That is what an `adb install` needs
 afterwards: installing an app stops it, the launcher comes to the front,
-and without `--bundle` the next flow's first step found the launcher.
+and without `--app` the next flow's first step found the launcher.
 
 ```bash
-smix runner up emulator-5554 --platform android --bundle com.example.app
+smix runner up --device emulator-5554 --platform android --app com.example.app
 [runner] brought com.example.app forward (com.android.launcher3 was in front)
 ```
 
@@ -983,7 +995,7 @@ the device — the activity manager for what is resumed, the runner's own
 window list for what it can read — and nothing waits a fixed time:
 a step ends when the device says it is done, or after 20 seconds.
 
-- **Nothing nobody named is ever brought forward.** Without `--bundle`,
+- **Nothing nobody named is ever brought forward.** Without `--app`,
   whatever app is in front stays there. Whose device this is was
   already settled by the lease before any of this runs; which app
   belongs in front is the caller's to say.
@@ -1034,20 +1046,25 @@ adb -s emulator-5554 shell am instrument -w \
 A typo in any of those three coordinates produces `OK (0 tests)` — a
 silent no-op that reads as success.
 
-### First run (`smix init`)
+### First run (`smix sim register`)
 
-`smix init` is the bootstrap: it registers a **dedicated device for this
-project** under an alias, and records that alias as the project's default — so
-later commands here need no `--device` at all. The alias, omitted, is derived
-from the project directory's name (two projects no longer both silently become
-`dev`). It creates the `.smix` workspace, and given an `.app` it boots the
-device, installs the app, and reads the bundle id out of the bundle, so the
-command it prints next is runnable as it stands.
+`smix sim register` is the bootstrap: it registers a **dedicated device for
+this project** under the alias you give it, and records that alias as the
+project's default — so later commands here need no `--device` at all. It
+creates the registry when there is none yet, and, once the registration
+stood, a `.smix/` workspace in the directory it ran in when that directory
+is not inside one already. Installing the app is a separate command,
+`smix sim install`.
+
+A physical device is never a project's default: registering one records no
+default, and `smix run` stops, running nothing, when a default written by an
+earlier version names one. A phone is driven only by a command that names it
+with `--device`.
 
 ```bash
-smix init --device <UDID>                      # alias derived from the project dir; recorded as this project's default
-smix init --device <UDID> --app ./MyApp.app    # …and install the app on it
-smix init --device <UDID> --alias staging      # a name of your own instead of the derived one
+smix sim register staging --device <UDID>               # the alias is yours to choose; recorded as this project's default
+smix sim boot --device staging                          # an install needs the device running
+smix sim install --device staging ./MyApp.app           # put the app on it
 ```
 
 Afterwards, `smix run <flow>` in this project needs no `--device` — it resolves
@@ -1055,16 +1072,15 @@ the project's default device (the pointer lives in the machine store, keyed by
 the project path; only the pointer is per-project — the device's facts stay in
 the machine registry). An explicit `--device` still wins.
 
-It does not choose between devices: with several simulators available and no
-`--device`, it lists them and exits non-zero. It also never repoints an alias
-that already exists — an alias is what every later command resolves through, so
+It does not choose between devices: `--device` is required. It also never
+repoints an alias that already exists — an alias is what every later command resolves through, so
 silently moving one would take over every flow written against it.
 
 ### Doctor (housekeeping)
 
 `smix doctor` answers whether this machine can drive anything yet and, when it
 cannot, prints the command to run next. Checks stop at the first blocked one:
-being told to run `smix init` with no Xcode command-line tools installed would
+being told to run `smix sim register` with no Xcode command-line tools installed would
 send you to a command that cannot succeed. `--json` gives the same verdict as
 `{ready, checks[], next}` for scripts.
 
@@ -1099,9 +1115,9 @@ failure this ledger exists to prevent — end the one you meant by its pid.
 ### Screen recording (`smix record …`)
 
 ```bash
-smix record start <DEVICE> --output run.mov   # begin recording
-smix record status <DEVICE>                   # is it recording, and where is it writing
-smix record stop <DEVICE>                     # stop, letting the file finish properly
+smix record start --device <DEVICE> --output run.mov   # begin recording
+smix record status --device <DEVICE>                   # is it recording, and where is it writing
+smix record stop --device <DEVICE>                     # stop, letting the file finish properly
 ```
 
 A recording is written into the device ledger, which is what makes it
@@ -1133,18 +1149,18 @@ instead of the runner dying by SIGABRT and macOS raising a crash-report dialog.
 
 ```bash
 smix lease list                # every device with a ledger, and whether it is in use
-smix lease status <DEVICE>     # the holder, what is open, and what is owed
-smix lease status <DEVICE> --json  # {device, path, lease, heldBy}: the ledger as stored, the file it lives in, and who holds the device now (null when free)
+smix lease status --device <DEVICE>     # the holder, what is open, and what is owed
+smix lease status --device <DEVICE> --json  # {device, path, lease, heldBy}: the ledger as stored, the file it lives in, and who holds the device now (null when free)
 smix lease owner <DEVICE>      # who answers for it — exit 0 yes, 3 no record, 4 in a scope someone else holds, 1 cannot ask
-smix lease claim <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
-smix lease release <DEVICE>    # give that up again
+smix lease claim --device <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
+smix lease release --device <DEVICE>    # give that up again
 smix lease acquire --scope <S> --holder <H> --wait   # take a shared group of devices in turn (see below)
-smix lease reconcile <DEVICE>  # close what an abandoned session left open
+smix lease reconcile --device <DEVICE>  # close what an abandoned session left open
 smix lease prune               # drop ledgers that no longer describe anything
 smix lease prune --dry-run     # ...or say what it would drop, and drop nothing
 smix lease prune --device <DEVICE>   # ...looking at that one ledger and no other
 smix lease history             # devices that left while a ledger still described them (--json)
-smix lease migrate --from <DIR>  # fold a checkout's old ledgers into this machine's
+smix lease migrate --from <DIR>  # fold a checkout's old ledgers and registry into this machine's; DIR is the checkout, its .smix or its .smix/leases
 smix runner list               # every runner here: port, device, and who knows about it
 ```
 
@@ -1174,7 +1190,7 @@ keeps the departure as a fact, and says so once on stderr:
 ```
 note: emulator-5554 (AVD sim-smix-android-02) left without smix hearing about it.
 Last heard from at 2026-09-24T00:31:03Z, held by pid 73835 (`smix sim boot
-sim-smix-android-02`, no longer running); smix booted it — recorded;
+--device sim-smix-android-02`, no longer running); smix booted it — recorded;
 `smix lease history` has it
 ```
 
@@ -1205,9 +1221,9 @@ exits. The next run had to decide again, and nobody could read what was
 decided last time.
 
 ```bash
-smix lease claim emulator-5554 --reason "AVD kept running for the nightly"  # yours to drive; still not yours to switch off
+smix lease claim --device emulator-5554 --reason "AVD kept running for the nightly"  # yours to drive; still not yours to switch off
 smix lease owner emulator-5554     # exit 0, and says "claimed", not "booted"
-smix lease release emulator-5554   # or let the device going off end it
+smix lease release --device emulator-5554   # or let the device going off end it
 ```
 
 A claim grants exactly one of the two things a boot row grants. `lease
@@ -1234,41 +1250,42 @@ smix lease release --scope qa --holder agent-3
 smix lease status --scope qa                                 # holder, queue, recent automatic releases
 smix lease status --scope                                    # every scope on this machine
 smix lease status --scope qa --json                          # the same for a script
-smix lease scope qa --remove                                 # delete it; exits 3 while held or waited for
+smix lease scope qa --remove                                 # delete it; exits 7 while held or waited for
 ```
 
 - **In turn.** `--wait` queues and returns when it is this holder's turn,
   in the order holders asked, however often each one asks. Without
-  `--wait`, a scope somebody else holds exits 75 at once and names them.
-  `--max-wait <secs>` gives up with exit 75, naming the holder and the queue.
+  `--wait`, a scope somebody else holds exits 7 at once and names them.
+  `--max-wait-ms <ms>` gives up with exit 7, naming the holder and the queue.
 - **`--until` is for the others.** A relative `+40m` (also `+SECS`, `+Nh`)
   counts from when the scope is granted, not from when the holder started
   waiting: the queue shows it as written, the holder's line as a clock time.
   `lease renew --until` replaces it; anything not starting with `+` is kept
-  as written.
+  as written. `lease renew` from a holder that does not hold the scope
+  exits 1 and says who does.
 - **One place per holder.** Asking again as the same holder keeps the place
   it has; it does not add another.
 - **Released when the holder goes quiet.** Every device command run with
   `SMIX_LEASE_HOLDER=<holder>` renews the hold; `lease renew` does for a
-  step that runs no device command. A hold not renewed for `--idle`
-  minutes (default 20) is released and the next in line gets it, and
+  step that runs no device command. A hold not renewed for `--idle-ms`
+  milliseconds (default 1200000, twenty minutes) is released and the next in line gets it, and
   `status` shows it was released automatically and why. A holder's process
   is not used to decide this, because agents running inside one long-lived
   process share it. A caller that has a process of its own can pass
   `--pid <pid>`: the hold then also ends when that process exits.
 - **Enforced.** While the scope is held, a device command on any of its
   devices from anyone else, or with `SMIX_LEASE_HOLDER` unset, is refused
-  with exit 3 before it touches the device, and says who holds it. That
+  with exit 7 before it touches the device, and says who holds it. That
   covers `sim` commands, every command given `--device`, `smix run`,
   `runner up`/`down`, and the MCP server's `smix_use`. A command given only
-  `--port` is matched to the device whose runner smix started on that
+  `--runner-port` is matched to the device whose runner smix started on that
   port; a port no runner of smix's answers on is not checked.
 - **Devices are compared as devices.** A registry alias covers the UDID or
   serial it runs as, so declaring `qa-android-01` also covers the
   `emulator-5560` it is running as today. Devices in no scope are not
   affected.
 - **Open to anyone while free, unless you say otherwise.** Declared with
-  `--require-holder`, its devices are refused (exit 3) while nobody holds
+  `--require-holder`, its devices are refused (exit 7) while nobody holds
   the scope, too. Declaring a scope again replaces its devices and this
   setting, so repeat the flag to keep it.
 - **Declared first.** `acquire`, `renew`, `release` and `status --scope NAME`
@@ -1291,7 +1308,7 @@ Several tasks can share one machine. Give each a name, and what it boots or
 brings up is recorded as that task's:
 
 ```bash
-smix --owner qa-run-2 sim boot sim-smix-02      # or SMIX_OWNER=qa-run-2 for every command
+smix --owner qa-run-2 sim boot --device sim-smix-02      # or SMIX_OWNER=qa-run-2 for every command
 SMIX_OWNER=qa-run-2 smix run login.yaml --device sim-smix-02
 smix status                                     # every device on the machine
 smix status --json
@@ -1334,7 +1351,7 @@ SMIX_OWNER>`), and once the device is up starts a watch under
 `SMIX_DEVICE_HOLD` (note `smix keeps <device> up (<udid>)`) that ends when
 the device is no longer running. Unset, a boot is what it always was.
 
-### Room to boot (`smix sim boot --wait`)
+### Room to boot (`smix sim boot --wait-ms`)
 
 `smix sim boot` first weighs what is already running on the machine — every
 simulator and emulator, smix's or not — against a budget, and refuses a
@@ -1360,10 +1377,10 @@ is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
 
 ```bash
-smix sim boot sim-smix-02 --wait 600    # queue for up to ten minutes instead of refusing
+smix sim boot --device sim-smix-02 --wait-ms 600000    # queue for up to ten minutes instead of refusing
 ```
 
-`--wait` looks again every ten seconds and boots as soon as there is room;
+`--wait-ms` looks again every ten seconds and boots as soon as there is room;
 when the time runs out it refuses with the same names.
 
 To ask before booting anything, `smix sim budget` lists what is running, what
@@ -1466,7 +1483,7 @@ smix tap "text:Submit"
 smix tap id:play-btn --then-screenshot /tmp/bar.png   # tap and frame, one command
 
 smix find id:home-counter-label            # prints exists=<bool>, exits 0 either way
-smix wait-for id:loading-spinner --timeout 5    # seconds, not ms
+smix wait-for id:loading-spinner --timeout-ms 5000    # milliseconds
 smix wait-for id:loading-spinner --absent  # wait until it is GONE
 
 smix fill id:form-email-input --text alice@example.com
@@ -1476,7 +1493,7 @@ smix press-key return                      # positional key name, read as a flow
 smix press-key back                        # navigation back — fails when nothing went back
 smix scroll "text:Row #5000" --direction down   # stops when it is wholly in view
 smix scroll "ocrText:Row #5000" --direction down # looks with OCR too
-smix swipe down                            # one gesture; `down` reveals what is below
+smix swipe --direction up                              # one gesture; the finger moves up, so what is below comes into view
 smix pinch id:player --from 1 --to 3       # two fingers about the element's centre: zoom in threefold
 smix pinch point:50%,50% --from-span 0.6 --to-span 0.2   # zoom out about a point
 smix pinch id:player --from 1 --to 3 --pan 0,-0.2        # then drag up a fifth of the screen before lifting
@@ -1592,9 +1609,15 @@ takes a selector and keeps going until that element is **wholly** on
 screen and has stopped moving — the same rule and the same loop
 `scrollUntilVisible` runs, with its defaults (100% visible, 20 s). An
 `ocrText:` selector works: every look reads the tree first, then OCR.
-`smix swipe` does a single swipe and returns. In both, the direction
-names what you want to see — `down` reveals what is below — not which
-way a finger travels.
+On an Apple TV `smix swipe` is refused by name — a television has no touch
+screen — and the refusal names the `smix press-key` to run instead, such as
+`smix press-key arrowDown` for `smix swipe --direction up`.
+
+`smix swipe` does a single swipe and returns. The two read a direction
+differently. For `scroll` it is which way to look: `down` brings what is
+below into view, and the finger moves the other way. For `swipe` it is
+the way the finger moves, as in a flow's `swipe: { direction }`: `up`
+brings what is below into view.
 
 **The software keyboard's keys are collapsed.** A key per letter plus
 `Next keyboard`, `Dictate`, shift and delete is around sixty nodes that
@@ -1606,7 +1629,7 @@ for a failure — and the outline says how many keys were left out.
 them, because it is the summary view. To press a key, `smix press-key`
 names them directly.
 
-Every one of these takes `--port` and `--device`, and resolves the port
+Every one of these takes `--runner-port` and `--device`, and resolves the port
 by the precedence at the bottom of this page. `--device` is narrower
 here than on `smix run`: it names a UDID or a registry alias purely so
 the port that device is registered on can be looked up. It does not
@@ -1614,37 +1637,31 @@ change which simulator the call reaches — the port already does that,
 because a runner is a process listening on one.
 
 ```bash
-smix sim register jp --udid <UDID> --runner-port 22088
+smix sim register jp --device <UDID> --runner-port 22088
 smix tap id:home-tab --device jp           # dials 22088, not 22087
 ```
 
-### Run-script driver (sequential YAML of `smix` subcommands)
+### Sequential CLI calls
 
-```yaml
-# script.yaml
-- name: boot
-  cmd: sim boot
-  args: [<device>]
-- name: runner
-  cmd: runner up
-  args: [{from: outputs.boot.udid}, --bundle, com.example.app]
-- name: tap-home
-  cmd: tap
-  args: ["id:tab-home"]
-```
+For matrix runs, repeated probes, anything that needs several `smix` commands
+in order, write a shell script: every command exits non-zero when it fails, so
+`set -e` stops at the first one that does.
 
 ```bash
-smix run-script script.yaml
+set -euo pipefail
+smix sim boot --device <device>
+smix runner up --device <device> --app com.example.app
+smix tap id:tab-home --device <device>
 ```
 
-Use for matrix runs, repeated probes, anything that needs sequential CLI calls. Not for app UI flows — use `smix run` for that.
+For app UI flows, use `smix run`.
 
 ### Device registry
 
 ```bash
 smix sim list                                # find the UDID
-smix sim register dev --udid <UDID>          # record it under an alias
-smix sim register jp --udid <UDID> --locale ja-JP --runner-port 22088
+smix sim register dev --device <UDID>          # record it under an alias
+smix sim register jp --device <UDID> --locale ja-JP --runner-port 22088
 ```
 
 `register` writes to this machine's registry, creating it when absent
@@ -1681,23 +1698,23 @@ and never writes it — not even to import it — and it counts for less than th
 machine's registry:
 
 - An alias only that file holds is answered from it, with a note that
-  `smix sim migrate` records it on this machine.
+  `smix lease migrate` records it on this machine.
 - An alias this machine's registry holds is answered from the machine.
 - An alias the two give to **different devices** is refused, naming both files
   and both identifiers. Nothing is driven: a checkout's book can stop a
   decision, and it does not get to make one.
 
 `smix sim resolve` says which of these answered, on stderr — the identifier
-alone goes to stdout, so `$(smix sim resolve phone)` keeps working:
+alone goes to stdout, so `$(smix sim resolve --device phone)` keeps working:
 
 ```text
-$ smix sim resolve phone
+$ smix sim resolve --device phone
 resolved `phone` from this machine's registry (~/.local/share/smix/devices)
 47ACEAE5-36BA-4C62-811B-F09B397910D7
 ```
 
 **A harness that drives smix from outside should ask smix, not read a file.**
-`smix sim resolve <alias> --json` gives one object with `ref`, `id`, `alias`,
+`smix sim resolve --device <alias> --json` gives one object with `ref`, `id`, `alias`,
 `source` (`kind` is `machine`, `checkout`, `named` or `literal`, with its
 `path`), `deviceKind`, and for an emulator its `avd`. Reading the legacy
 `.smix/sims.json` directly answers from a book that `smix sim register` does
@@ -1731,7 +1748,7 @@ build.
 says which tree answered instead of quietly giving the lesser one:
 
 ```bash
-smix tree --device <d> --port <p> --json | jq -r .source   # a11y | semantics
+smix tree --device <d> --runner-port <p> --json | jq -r .source   # a11y | semantics
 ```
 
 The human outline prints the same thing as a header when the answer came from
@@ -1841,8 +1858,8 @@ events, web Playwright injection) but every leg emits the same
 byte-identical maestro or rust flow from any of them.
 
 ```bash
-# live Android session -> maestro flow (records --duration seconds while you drive):
-smix authoring tap-record --device emulator-5554 --format maestro -o flow.yaml --duration 15
+# live Android session -> maestro flow (records for --duration-ms while you drive):
+smix authoring capture-taps --device emulator-5554 --format maestro -o flow.yaml --duration-ms 15000
 
 # an IRAction JSON file (from any capture leg) -> flow, device-free:
 smix authoring generate events.json --format maestro -o flow.yaml
@@ -1850,7 +1867,7 @@ smix authoring generate events.json --format rust -o flow.rs --test-fn-name my_t
 ```
 
 `--format maestro` writes a maestro-compatible yaml flow; `--format rust`
-writes an XCUITest-style rust test. `tap-record` is Android-only today (the
+writes an XCUITest-style rust test. `capture-taps` is Android-only today (the
 Android runner emits IRAction directly); web capture goes through the
 `@goliapkg/smix-web-record` Playwright bridge, which writes an IRAction JSON
 file that `generate` then consumes. Web recordings generate native flows —
@@ -1865,7 +1882,7 @@ flow. It is device-free — producing the bundle is the caller's step:
 # 1) produce the bundle by running the (failing) flow on a device:
 smix run --device <SERIAL> --platform android --debug-output ./bundle --format json corrupt.yaml > ./bundle/failure.json
 # 2) device-free: propose + amend from the on-disk bundle via local claude:
-smix authoring propose corrupt.yaml --bundle ./bundle -o amended.yaml
+smix authoring propose corrupt.yaml --bundle-dir ./bundle -o amended.yaml
 ```
 
 The proposal step is non-deterministic (a model is in the loop) and
@@ -1938,8 +1955,8 @@ smix system-popups     # check for blocking system alerts
 ### Reset to known state between tests
 
 ```bash
-smix sim exec <device> terminate com.example.app
-smix sim exec <device> launch com.example.app
+smix sim exec --device <device> terminate com.example.app
+smix sim exec --device <device> launch com.example.app
 sleep 2
 smix find id:home-container   # confirm fresh launch
 ```
@@ -1947,7 +1964,7 @@ smix find id:home-container   # confirm fresh launch
 ### Capture per-step screenshot (debug aid)
 
 ```bash
-smix sim exec <device> io screenshot /tmp/s.png && open /tmp/s.png
+smix sim exec --device <device> io screenshot /tmp/s.png && open /tmp/s.png
 ```
 
 ### iOS + Android in one terminal
@@ -1966,7 +1983,7 @@ smix run --device emulator-5554 --platform android \
 
 ```
 1. Explicit CLI flag (highest)
-2. ENV var (e.g. SMIX_UDID)
+2. ENV var (e.g. SMIX_DEVICE)
 3. this machine's device registry, then a checkout's, for aliases
 4. Hardcoded default in code (lowest)
 ```

@@ -51,7 +51,7 @@ step "0. resolve the device, and refuse to run next to somebody's session"
 # rest ("failed printing to stdout: Broken pipe", exit 101), and under
 # `pipefail` the script died at step 0 without a word — one run in
 # thirty, on 2026-09-25. That panic is smix's own defect (open-items).
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 
 # Only shut down what this script booted.
 #
@@ -90,35 +90,35 @@ fi
 WORK="$(mktemp -d)"
 e2e_isolate_machine "$WORK"
 cd "$WORK"
-"$SMIX" init --device "$UDID" --alias c9-teardown >/dev/null 2>&1 \
+"$SMIX" sim register c9-teardown --device "$UDID" >/dev/null 2>&1 \
   || fail "could not make a workspace for $UDID in $WORK"
 
 cleanup() {
   # Not silenced: a teardown that fails leaves a runner behind, and the
   # next thing to start one on this device fights it. The failure then
   # reads as whatever that next thing was asking about.
-  if ! down_said="$("$SMIX" runner down 2>&1)"; then
+  if ! down_said="$("$SMIX" runner down --runner-port "$SMIX_RUNNER_PORT" 2>&1)"; then
     printf 'warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
   fi
-  "$SMIX" lease reconcile "$UDID" >/dev/null 2>&1 || true
+  "$SMIX" lease reconcile --device "$UDID" >/dev/null 2>&1 || true
   if [ "$WAS_BOOTED" != "yes" ]; then
-    "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+    "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 step "1. bring a supervised runner up"
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
 if [ "$WAS_BOOTED" = yes ]; then
   e2e_answer_for "$UDID" "running on arrival, driven from this script's ledger" \
     || fail "could not take $UDID on in this script's ledger"
 fi
-"$SMIX" runner up "$UDID" --bundle "$BUNDLE" --supervise >/dev/null 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$BUNDLE" --supervise >/dev/null 2>&1 \
   || fail "runner up --supervise failed"
 # the claim only had to admit the bring-up; what is judged below is that a
 # teardown leaves no ledger, and a claim is a row that outlives it
-[ "$WAS_BOOTED" = yes ] && "$SMIX" lease release "$UDID" >/dev/null
+[ "$WAS_BOOTED" = yes ] && "$SMIX" lease release --device "$UDID" >/dev/null
 LEDGER="$(e2e_ledger_path "$UDID")"
 [ -f "$LEDGER" ] || fail "no ledger after runner up"
 

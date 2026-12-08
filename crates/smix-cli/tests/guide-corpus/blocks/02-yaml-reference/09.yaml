@@ -1,24 +1,20 @@
-- scroll                                 # scroll viewport down (default direction)
-- scroll:
-    direction: UP                        # UP / DOWN / LEFT / RIGHT
+- scroll                                 # one screen down; takes no value
 
 - scrollUntilVisible:
     element:
       text: "Row #5000"
-    direction: DOWN                      # UP / DOWN / LEFT / RIGHT
+    direction: DOWN                      # which way to look: UP / DOWN / LEFT / RIGHT
     timeout: 30000                       # ms; default 20000
     visibilityPercentage: 100            # 1-100; default 100 = wholly on screen
     centerElement: false                 # stop once it is near the middle
     optional: false                      # not reached -> skip, not failure
 
 - swipe:
-    direction: LEFT
-    duration: 400
+    direction: LEFT                      # the way the finger moves: UP / DOWN / LEFT / RIGHT
 
 - swipe:
-    start: "10%,50%"
+    start: "10%,50%"                     # `from` / `to` are the same two keys
     end: "90%,50%"
-    duration: 400
 
 # `over:` — swipe INSIDE one element, by shares of ITS box.
 #
@@ -46,4 +42,3 @@
         - id: "view_timeline"            # Android resource id
     from: { x: 0.3, y: 0.5 }
     to: { x: 0.8, y: 0.5 }
-    duration: 600

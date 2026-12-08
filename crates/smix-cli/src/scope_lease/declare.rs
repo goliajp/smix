@@ -1,6 +1,7 @@
 //! Declaring a scope and removing one.
 
-use super::{REFUSED, alive, fail, now, scopes};
+use super::{alive, fail, now, scopes};
+use crate::device_in_use::EXIT_CODE as HELD;
 use crate::scope_text::{describe_holder, describe_queue};
 
 pub(super) fn declare(
@@ -34,7 +35,7 @@ pub(super) fn remove(name: &str) -> Result<u8, crate::CliError> {
             describe_holder(&scope),
             describe_queue(&scope)
         );
-        return Ok(REFUSED);
+        return Ok(HELD);
     }
     println!("lease: {name} removed");
     Ok(0)

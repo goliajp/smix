@@ -50,12 +50,12 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED_AND" = 1 ]; then
-    if ! said="$(SMIX_MACHINE_DIR="$WORK/android/machine" "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"; then
+    if ! said="$(SMIX_MACHINE_DIR="$WORK/android/machine" "$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$AND_ALIAS" "$said" >&2
     fi
   fi
   if [ "$WE_BOOTED_IOS" = 1 ] && [ "$(simulator_state "$IOS_UDID")" = Booted ]; then
-    if ! said="$(SMIX_MACHINE_DIR="$WORK/ios/machine" "$SMIX" sim shutdown "$IOS_UDID" 2>&1)"; then
+    if ! said="$(SMIX_MACHINE_DIR="$WORK/ios/machine" "$SMIX" sim shutdown --device "$IOS_UDID" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$IOS_UDID" "$said" >&2
     fi
   fi
@@ -106,14 +106,14 @@ mkdir -p "$WORK/ios/ws/.smix"
 export SMIX_MACHINE_DIR="$WORK/ios/machine"
 mkdir -p "$SMIX_MACHINE_DIR"
 cd "$WORK/ios/ws" || cannot_judge "no workspace at $WORK/ios/ws"
-out="$("$SMIX" sim register c1a-ios --udid "$IOS_UDID" 2>&1)" || fail "sim register failed:
+out="$("$SMIX" sim register c1a-ios --device "$IOS_UDID" 2>&1)" || fail "sim register failed:
 $out"
 # it was Shutdown on arrival, so whatever this boot starts is ours to stop
 WE_BOOTED_IOS=1
-out="$(with_deadline 900 "$SMIX" sim boot "$IOS_UDID" --wait 600 2>&1)"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$IOS_UDID" --wait-ms 600000 2>&1)"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $IOS_UDID did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $IOS_UDID failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $IOS_UDID did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $IOS_UDID failed (exit $rc):
 $out"
 [ "$(simulator_state "$IOS_UDID")" = Booted ] || fail "sim boot returned 0 and $IOS_UDID is not Booted"
 break_ledger "$(e2e_ledger_path "$IOS_UDID")"
@@ -158,10 +158,10 @@ cp -R "$REAL_MACHINE/devices" "$SMIX_MACHINE_DIR/devices" \
   || cannot_judge "could not copy the registrations from $REAL_MACHINE/devices"
 # it was not running on arrival, so whatever this boot starts is ours to stop
 WE_BOOTED_AND=1
-out="$(with_deadline 900 "$SMIX" sim boot "$AND_ALIAS" --wait 600 2>&1)"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$AND_ALIAS" --wait-ms 600000 2>&1)"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $AND_ALIAS did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $AND_ALIAS failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $AND_ALIAS did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $AND_ALIAS failed (exit $rc):
 $out"
 SERIAL="$(printf '%s\n' "$out" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
 case "$SERIAL" in
@@ -169,7 +169,7 @@ case "$SERIAL" in
   *) fail "sim boot printed no \`booted: emulator-…\` line:
 $out" ;;
 esac
-out="$(with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" 2>&1)"
+out="$(with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "runner up on $SERIAL failed (exit $rc):
 $out"
@@ -200,9 +200,9 @@ AND_UPPED=0
 if health_answers "$AND_PORT"; then
   fail "runner down exited 0 and /health still answers on $AND_PORT"
 fi
-out="$(with_deadline 120 "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim shutdown $AND_ALIAS exited $rc:
+[ "$rc" = 0 ] || fail "sim shutdown --device $AND_ALIAS exited $rc:
 $out"
 WE_BOOTED_AND=0
 log "ledger back: runner down exited 0, /health silent, $AND_ALIAS shut down"

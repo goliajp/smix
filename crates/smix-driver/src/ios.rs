@@ -262,17 +262,20 @@ impl Driver for IosDriver {
     }
 
     async fn confirm_on_screen(&self, matched: &[&A11yNode]) -> Result<bool, ExpectationFailure> {
-        IosDriver::confirm_on_screen(self, matched, None).await
+        Ok(IosDriver::confirm_on_screen(self, matched, None).await?)
     }
 
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure> {
-        // XCUITest reports every frame in points: the tree is already in
-        // device-independent units.
-        Ok(1.0)
+        Ok(1.0) // XCUITest reports every frame in points already
     }
 
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
         IosDriver::swipe_once(self, direction).await
+    }
+
+    async fn scroll_screen(&self, s: &smix_input::ScreenScroll) -> Result<(), ExpectationFailure> {
+        let sent = self.runner().scroll_screen(s).await;
+        self.told(sent).await
     }
 
     async fn swipe_at_norm_coord(
@@ -288,16 +291,13 @@ impl Driver for IosDriver {
     }
 
     async fn drag(&self, drag: &Drag) -> Result<(), ExpectationFailure> {
-        self.runner()
-            .drag_at_norm_coord(drag)
-            .await
-            .map_err(crate::transport_to_failure)
+        let sent = self.runner().drag_at_norm_coord(drag).await;
+        self.told(sent).await
     }
 
     async fn mouse(&self, mouse: &Mouse) -> Result<(), ExpectationFailure> {
-        // XCUITest's hover is macOS-only; an iOS simulator's pointer is
-        // the Mac's own, which a test cannot move without taking it from
-        // the person at the Mac.
+        // XCUITest's hover is macOS-only, and a simulator's pointer is the
+        // Mac's own: moving it takes it from the person at the Mac.
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!(
@@ -369,21 +369,22 @@ impl Driver for IosDriver {
     ) -> Result<(), ExpectationFailure> {
         // the device says what it is when it has no crown; that sentence is
         // the whole answer
-        self.runner
-            .rotate_crown(rotations, velocity)
-            .await
-            .map_err(|e| match e {
-                RunnerTransportError::RefusedNaming { kind, saw, .. }
-                    if kind == "unsupported_on_platform" =>
-                {
-                    ExpectationFailure::new(FailureInit {
-                        code: Some(FailureCode::DriverError),
-                        message: format!("rotateCrown: {saw}"),
-                        ..Default::default()
-                    })
-                }
-                e => crate::transport_to_failure(e),
-            })
+        let Err(e) = self.runner.rotate_crown(rotations, velocity).await else {
+            return Ok(());
+        };
+        let failed = |e| match e {
+            RunnerTransportError::RefusedNaming { kind, saw, .. }
+                if kind == "unsupported_on_platform" =>
+            {
+                ExpectationFailure::new(FailureInit {
+                    code: Some(FailureCode::DriverError),
+                    message: format!("rotateCrown: {saw}"),
+                    ..Default::default()
+                })
+            }
+            e => crate::transport_to_failure(e),
+        };
+        Err(self.failed_as(e, failed).await)
     }
 
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {

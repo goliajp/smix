@@ -7,10 +7,8 @@ impl IosDriver {
         &self,
         orientation: Orientation,
     ) -> Result<(), ExpectationFailure> {
-        self.runner
-            .set_orientation(orientation.as_wire())
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(self.runner.set_orientation(orientation.as_wire()).await)
+            .await?;
         Ok(())
     }
 
@@ -87,17 +85,19 @@ impl IosDriver {
         if text.is_empty() && !clear_first {
             return Ok(());
         }
-        self.runner
-            .fill_paced(
-                selector,
-                text,
-                include,
-                clear_first,
-                smix_runner_client::FILL_PACE,
-            )
-            .await
-            .map_err(transport_to_failure)
-            .map(|_| ())
+        self.told(
+            self.runner
+                .fill_paced(
+                    selector,
+                    text,
+                    include,
+                    clear_first,
+                    smix_runner_client::FILL_PACE,
+                )
+                .await,
+        )
+        .await
+        .map(|_| ())
     }
 
     /// Clear the focused / matched input.
@@ -115,48 +115,35 @@ impl IosDriver {
         include: Option<IncludeScope>,
     ) -> Result<(), ExpectationFailure> {
         if can_use_find_route(selector) {
-            self.runner
-                .clear(selector, include)
-                .await
-                .map_err(transport_to_failure)?;
+            self.told(self.runner.clear(selector, include).await)
+                .await?;
         } else {
             self.tap(selector, include).await?;
             sleep(Duration::from_millis(300)).await;
             let focused = Selector::Focused {
                 focused: True(true),
             };
-            self.runner
-                .clear(&focused, include)
-                .await
-                .map_err(transport_to_failure)?;
+            self.told(self.runner.clear(&focused, include).await)
+                .await?;
         }
         Ok(())
     }
 
     /// `POST /press-key` passthru.
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
-        self.runner
-            .press_key(key)
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(self.runner.press_key(key).await).await?;
         Ok(())
     }
 
     /// `POST /swipe-once` passthru.
     pub async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        self.runner
-            .swipe_once(direction)
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(self.runner.swipe_once(direction).await).await?;
         Ok(())
     }
 
     /// `POST /hide-keyboard`; how the runner put the keyboard away.
     pub async fn hide_keyboard(&self) -> Result<Option<String>, ExpectationFailure> {
-        self.runner
-            .hide_keyboard()
-            .await
-            .map_err(transport_to_failure)
+        self.told(self.runner.hide_keyboard().await).await
     }
 
     /// Whether a target the tree marks as covered can be touched anyway.
@@ -175,7 +162,7 @@ impl IosDriver {
 
     /// `POST /back` passthru.
     pub async fn back(&self) -> Result<(), ExpectationFailure> {
-        self.runner.back().await.map_err(transport_to_failure)?;
+        self.told(self.runner.back().await).await?;
         Ok(())
     }
 
@@ -187,11 +174,7 @@ impl IosDriver {
     /// closure. Returns `ElementNotFound` when the runner reports
     /// `ok=false`.
     pub async fn tap_by_id(&self, id: &str) -> Result<(), ExpectationFailure> {
-        let ok = self
-            .runner
-            .tap_by_id(id)
-            .await
-            .map_err(transport_to_failure)?;
+        let ok = self.told(self.runner.tap_by_id(id).await).await?;
         if !ok {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
@@ -230,10 +213,12 @@ impl IosDriver {
         locales: &[String],
         recognition_level: &str,
     ) -> Result<Option<OcrFrame>, ExpectationFailure> {
-        self.runner
-            .find_text_by_ocr(text, locales, recognition_level)
-            .await
-            .map_err(transport_to_failure)
+        self.told(
+            self.runner
+                .find_text_by_ocr(text, locales, recognition_level)
+                .await,
+        )
+        .await
     }
 
     /// `POST /swipe-at-norm-coord {from, to}` passthru — escape hatch
@@ -245,27 +230,23 @@ impl IosDriver {
         from: (f64, f64),
         to: (f64, f64),
     ) -> Result<(), ExpectationFailure> {
-        self.runner
-            .swipe_at_norm_coord(from, to)
-            .await
-            .map_err(transport_to_failure)?;
-        Ok(())
+        let Err(e) = self.runner.swipe_at_norm_coord(from, to).await else {
+            return Ok(());
+        };
+        Err(self
+            .failed_as(e, |e| crate::tv_swipe::swipe_failure(e, from, to))
+            .await)
     }
 
     /// `POST /pinch-at-norm-coord` passthru — two fingers in one gesture.
     pub async fn pinch(&self, pinch: &Pinch) -> Result<(), ExpectationFailure> {
-        self.runner
-            .pinch_at_norm_coord(pinch)
+        self.told(self.runner.pinch_at_norm_coord(pinch).await)
             .await
-            .map_err(transport_to_failure)
     }
 
     /// `POST /foreground {bundleId}` passthru.
     pub async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
-        self.runner
-            .foreground(bundle_id)
-            .await
-            .map_err(transport_to_failure)?;
+        self.told(self.runner.foreground(bundle_id).await).await?;
         Ok(())
     }
 }

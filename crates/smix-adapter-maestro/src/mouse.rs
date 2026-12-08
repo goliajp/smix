@@ -15,7 +15,7 @@ use serde_norway::Value;
 use smix_input::Mouse;
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
-use crate::parser::{reject_unknown_keys, selector_under, visible_to_selector};
+use crate::parser::{nested_keys, selector_under};
 use crate::runtime::AppLike;
 use crate::{MouseDragTo, ParseError, Step};
 
@@ -25,7 +25,7 @@ const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 pub(crate) fn parse_right_click(v: &Value) -> Result<Step, ParseError> {
     match v {
         Value::String(_) | Value::Mapping(_) => Ok(Step::RightClickOn(crate::RightClickOnArgs {
-            selector: visible_to_selector(v)?,
+            selector: selector_under(v, "rightClickOn")?,
         })),
         other => Err(ParseError::InvalidValue {
             field: "rightClickOn".into(),
@@ -44,13 +44,6 @@ pub(crate) fn parse_wheel(v: &Value) -> Result<Step, ParseError> {
             "expected `{{ on: <selector>, direction: up|down, notches?, ctrl? }}`, got {v:?}"
         ),
     })?;
-    reject_unknown_keys(
-        m,
-        "mouseWheel",
-        "mouseWheel",
-        &["on", "direction", "notches", "ctrl"],
-        &[],
-    )?;
     let on = m
         .get(Value::String("on".into()))
         .ok_or_else(|| ParseError::InvalidValue {
@@ -106,7 +99,6 @@ pub(crate) fn parse_drag(v: &Value) -> Result<Step, ParseError> {
              `{{ from: <selector>, by: {{ x, y }} }}`, got {v:?}"
         ),
     })?;
-    reject_unknown_keys(m, "mouseDrag", "mouseDrag", &["from", "to", "by"], &[])?;
     let from = m
         .get(Value::String("from".into()))
         .ok_or_else(|| ParseError::InvalidValue {
@@ -140,7 +132,7 @@ fn dp_offset(v: &Value) -> Result<(f64, f64), ParseError> {
     let m = v
         .as_mapping()
         .ok_or_else(|| bad(format!("expected `{{ x, y }}` in dp, got {v:?}")))?;
-    reject_unknown_keys(m, "mouseDrag.by", "mouseDrag.by", &["x", "y"], &[])?;
+    nested_keys(m, "mouseDrag.by", "mouseDrag.by")?;
     let side = |k: &str| match m.get(Value::String(k.into())) {
         None => Ok(0.0),
         Some(Value::Number(n)) => n
@@ -278,7 +270,6 @@ mod tests {
         assert!(
             err(parse_wheel(&yaml("{ on: x, direction: up, notches: 0 }"))).contains("1 to 100")
         );
-        assert!(err(parse_wheel(&yaml("{ on: x, direction: up, speed: 2 }"))).contains("`speed`"));
     }
 
     #[test]

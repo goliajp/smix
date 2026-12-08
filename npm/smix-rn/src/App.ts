@@ -6,7 +6,23 @@ import { type Selector, encodeSelectorJson } from './Selector.js'
 import type { LabelsResolver, SelectorResolver } from './SelectorResolver.js'
 import type { SystemPopup } from './SystemPopup.js'
 
-type KeyName = 'return' | 'delete' | 'space' | 'tab' | 'escape' | 'enter'
+type KeyName =
+  | 'return'
+  | 'delete'
+  | 'space'
+  | 'tab'
+  | 'escape'
+  | 'arrowUp'
+  | 'arrowDown'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'home'
+  | 'lock'
+  | 'volumeUp'
+  | 'volumeDown'
+  | 'back'
+  | 'enter'
+
 type SwipeDirection = 'up' | 'down' | 'left' | 'right'
 
 /**
@@ -69,6 +85,7 @@ export class App {
     await this.driver.pressKey(key === 'enter' ? 'return' : key)
   }
 
+  /** Swipe once; the direction is the way the finger moves: 'up' brings what is below into view. */
   async swipe(direction: SwipeDirection): Promise<void> {
     await this.driver.swipe(direction)
   }

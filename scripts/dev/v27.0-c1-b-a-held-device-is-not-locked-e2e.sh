@@ -42,12 +42,12 @@ cleanup() {
   # a ledger this run rewrote is put back before anything reads it again
   if [ -n "$SAVED" ] && [ -f "$SAVED" ]; then cp "$SAVED" "$LEDGER"; fi
   if [ "$WE_BOOTED" = 1 ] && [ -n "$BOLD_BEFORE" ]; then
-    if ! said="$("$SMIX" sim settings "$UDID" "bold-text=$BOLD_BEFORE" 2>&1)"; then
+    if ! said="$("$SMIX" sim settings --device "$UDID" "bold-text=$BOLD_BEFORE" 2>&1)"; then
       printf 'warning: bold-text on %s was not put back to %s:\n%s\n' "$UDID" "$BOLD_BEFORE" "$said" >&2
     fi
   fi
   if [ "$WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then
-    if ! said="$("$SMIX" sim shutdown "$UDID" 2>&1)"; then
+    if ! said="$("$SMIX" sim shutdown --device "$UDID" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$UDID" "$said" >&2
     fi
   fi
@@ -79,13 +79,13 @@ bold_text() {
   local said err value
   err="$WORK/settings.err"
   # stdout only: a refusal or a warning about the ledger goes to stderr, and mixed in it is not JSON
-  said="$("$SMIX" sim settings "$UDID" --json 2>"$err")" \
-    || cannot_judge "sim settings $UDID --json failed: $said $(cat "$err")"
+  said="$("$SMIX" sim settings --device "$UDID" --json 2>"$err")" \
+    || cannot_judge "sim settings --device $UDID --json failed: $said $(cat "$err")"
   value="$(printf '%s' "$said" | python3 -c '
 import json, sys
 v = json.load(sys.stdin)["settings"].get("bold-text")
 print({True: "on", False: "off"}.get(v, "unknown"))')" \
-    || cannot_judge "sim settings $UDID --json did not answer JSON: $said $(cat "$err")"
+    || cannot_judge "sim settings --device $UDID --json did not answer JSON: $said $(cat "$err")"
   printf '%s\n' "$value"
 }
 
@@ -111,14 +111,14 @@ mkdir -p "$WORK/ws/.smix"
 export SMIX_MACHINE_DIR="$WORK/machine"
 mkdir -p "$SMIX_MACHINE_DIR"
 cd "$WORK/ws" || cannot_judge "no workspace at $WORK/ws"
-out="$("$SMIX" sim register c1b-ios --udid "$UDID" 2>&1)" || fail "sim register failed:
+out="$("$SMIX" sim register c1b-ios --device "$UDID" 2>&1)" || fail "sim register failed:
 $out"
 # it was Shutdown on arrival, so whatever this boot starts is ours to stop
 WE_BOOTED=1
-out="$(with_deadline 900 "$SMIX" sim boot "$UDID" --wait 600 2>&1)"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$UDID" --wait-ms 600000 2>&1)"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $UDID did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $UDID failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $UDID did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $UDID failed (exit $rc):
 $out"
 [ "$(simulator_state "$UDID")" = Booted ] || fail "sim boot returned 0 and $UDID is not Booted"
 LEDGER="$(e2e_ledger_path "$UDID")" || cannot_judge "no ledger path for $UDID"
@@ -135,14 +135,14 @@ esac
 both_refused() {
   local case="$1" out rc
   shift
-  out="$(with_deadline 120 "$SMIX" sim lock "$UDID" 2>&1)"
+  out="$(with_deadline 120 "$SMIX" sim lock --device "$UDID" 2>&1)"
   rc=$?
   [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim lock did not return in 120 s ($case)"
   [ "$rc" != 0 ] || fail "sim lock exited 0 ($case):
 $out"
   must_say "sim lock ($case)" "$out" "$@"
   [ "$(lock_state)" = 0 ] || fail "sim lock was refused ($case) and $UDID is locked anyway"
-  out="$(with_deadline 120 "$SMIX" sim settings "$UDID" "bold-text=$BOLD_WANT" 2>&1)"
+  out="$(with_deadline 120 "$SMIX" sim settings --device "$UDID" "bold-text=$BOLD_WANT" 2>&1)"
   rc=$?
   [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim settings did not return in 120 s ($case)"
   [ "$rc" != 0 ] || fail "sim settings bold-text=$BOLD_WANT exited 0 ($case):
@@ -182,12 +182,12 @@ wait "$HOLDER_PID" 2>/dev/null
 HOLDER_PID=""
 
 step "the ledger as sim boot left it: both go through and read back"
-out="$(with_deadline 120 "$SMIX" sim settings "$UDID" "bold-text=$BOLD_WANT" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim settings --device "$UDID" "bold-text=$BOLD_WANT" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "sim settings bold-text=$BOLD_WANT with nobody holding $UDID exited $rc:
 $out"
 [ "$(bold_text)" = "$BOLD_WANT" ] || fail "sim settings exited 0 and bold-text reads $(bold_text)"
-out="$(with_deadline 120 "$SMIX" sim lock "$UDID" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim lock --device "$UDID" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "sim lock with nobody holding $UDID exited $rc:
 $out"

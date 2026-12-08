@@ -46,7 +46,7 @@ pub struct PinchArgs {
     #[arg(long, default_value = "spread")]
     pub run_up: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub port: Option<u16>,
     /// Device UDID, or an alias in this machine's registry.
     #[arg(long)]

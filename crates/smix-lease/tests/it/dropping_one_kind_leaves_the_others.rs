@@ -21,7 +21,7 @@ fn proc() -> ProcIdentity {
     ProcIdentity {
         pid: 4_294_967_291,
         started_at: "Mon Aug 25 00:00:00 2026".into(),
-        cmd: "smix runner up emulator-5560 --platform android".into(),
+        cmd: "smix runner up --device emulator-5560 --platform android".into(),
     }
 }
 

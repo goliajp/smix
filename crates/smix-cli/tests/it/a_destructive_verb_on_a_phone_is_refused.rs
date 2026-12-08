@@ -68,7 +68,7 @@ fn erase_on_a_registered_phone_is_refused_by_the_rule() {
         "sim",
         "register",
         "c6-phone",
-        "--udid",
+        "--device",
         PHONE,
         "--kind",
         "physical-ios",
@@ -89,7 +89,7 @@ fn erase_on_a_registered_phone_is_refused_by_the_rule() {
         .unwrap_or_else(|| panic!("no registry row for {PHONE}: {}", text(&listed)));
     assert!(row.contains("physical"), "the row is not physical: {row}");
 
-    let erased = m.smix(&["sim", "erase", "c6-phone"]);
+    let erased = m.smix(&["sim", "erase", "--device", "c6-phone"]);
     let said = text(&erased);
     assert_eq!(erased.status.code(), Some(1), "erase exit: {said}");
     assert!(
@@ -97,7 +97,7 @@ fn erase_on_a_registered_phone_is_refused_by_the_rule() {
         "erase was not refused by the destructive rule: {said}"
     );
     assert!(
-        said.contains("smix sim allow-destructive c6-phone"),
+        said.contains("smix sim allow-destructive --device c6-phone"),
         "the refusal does not say how to lift it: {said}"
     );
 }

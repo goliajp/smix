@@ -16,14 +16,7 @@ pub(super) fn parse_set_environment(v: &Value) -> Result<Step, ParseError> {
             names.join(" / ")
         ))
     })?;
-    for key in map.keys() {
-        if !key.as_str().is_some_and(|k| names.contains(&k)) {
-            return Err(bad(format!(
-                "unknown key {key:?}; the settings are {}",
-                names.join(", ")
-            )));
-        }
-    }
+    super::reject_unknown_keys(map, "setEnvironment", "setEnvironment", &names, &[])?;
     let mut settings = Vec::new();
     for name in names {
         match map.get(name) {

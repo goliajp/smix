@@ -1,7 +1,20 @@
 use super::*;
 use smix_simctl::registry::DeviceKind;
 
-pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConfig>, String), u8> {
+/// What a flow with no app says, in the words of the command line it was run from.
+pub(super) fn no_app_to_open(flow: &Path, front: FrontEnd) -> String {
+    format!(
+        "error: {} declares no appId (or app:) and no {} was given — there is no app \
+         to open the session for",
+        flow.display(),
+        front.app_flag()
+    )
+}
+
+pub(super) fn read_flow(
+    args: &FlowArgs,
+    front: FrontEnd,
+) -> Result<(crate::Flow, Option<AppsConfig>, String), u8> {
     // 1. parse yaml — BEFORE any wire traffic, because the flow's own
     // `appId:` is the default app to open the session for. The session
     // used to open first, on the CLI-supplied bundle alone, which made
@@ -19,7 +32,7 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
         Ok(f) => f,
         Err(e) => {
             eprintln!("error: parse {}: {e}", args.flow.display());
-            return Err(2);
+            return Err(parse_error_exit(&e));
         }
     };
 
@@ -74,22 +87,24 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
         apps = Some(cfg);
     }
 
-    // The app under test: an explicit --bundle-id wins; otherwise the
+    // The app under test: an explicit app flag wins; otherwise the
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
-    let bundle_id = match args.bundle_id.clone().filter(|b| !b.is_empty()) {
-        Some(b) => b,
-        None if !flow.app_id.is_empty() => flow.app_id.clone(),
-        None => {
-            eprintln!(
-                "error: {} declares no appId (or app:) and no --bundle-id was \
-                 given — there is no app to open the session for",
-                args.flow.display()
-            );
-            return Err(2);
-        }
+    let Some(bundle_id) = app_under_test(args.bundle_id.as_deref(), &mut flow) else {
+        eprintln!("{}", no_app_to_open(&args.flow, front));
+        return Err(2);
     };
     Ok((flow, apps, bundle_id))
+}
+
+/// The flag's app, else the flow's. A flow with no `appId` takes the flag's as its own, so its
+/// steps that name no app (`stopApp`, `clearUserDefaults`) act on the app the run opened.
+fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> {
+    let flag = flag.filter(|b| !b.is_empty());
+    if flow.app_id.is_empty() {
+        flow.app_id = flag?.to_string();
+    }
+    Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
 pub(super) async fn connect_runner(
@@ -282,4 +297,61 @@ pub(super) async fn prepare_device(
         return Err((3, holds_animations));
     }
     Ok(holds_animations)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flow(app_id: &str) -> crate::Flow {
+        crate::parse_flow_yaml(&format!("appId: '{app_id}'\n---\n- stopApp\n")).unwrap()
+    }
+
+    #[test]
+    fn a_flow_with_no_app_takes_the_flags_as_its_own() {
+        let mut bare = flow("");
+        assert_eq!(
+            app_under_test(Some("com.flag"), &mut bare).as_deref(),
+            Some("com.flag")
+        );
+        assert_eq!(bare.app_id, "com.flag");
+
+        let mut named = flow("com.flow");
+        assert_eq!(
+            app_under_test(Some("com.flag"), &mut named).as_deref(),
+            Some("com.flag")
+        );
+        assert_eq!(named.app_id, "com.flow");
+        assert_eq!(
+            app_under_test(None, &mut named).as_deref(),
+            Some("com.flow")
+        );
+
+        let mut none = flow("");
+        assert_eq!(app_under_test(Some(""), &mut none), None);
+        assert_eq!(none.app_id, "");
+    }
+
+    /// One refusal per command line, each naming that one's flag and not the other's.
+    #[test]
+    fn a_flow_with_no_app_is_told_the_flag_of_the_command_that_ran_it() {
+        let flags = [
+            (FrontEnd::SmixRun, "--app"),
+            (FrontEnd::SmixMaestro, "--bundle-id"),
+        ];
+        for (front, flag) in flags {
+            let said = no_app_to_open(Path::new("flows/login.yaml"), front);
+            assert!(
+                said.contains(&format!("no {flag} was given")),
+                "{front:?}: {said}"
+            );
+            assert!(said.contains("flows/login.yaml"), "{front:?}: {said}");
+            for (_, other) in flags.iter().filter(|(f, _)| *f != front) {
+                assert!(
+                    !said.contains(&format!("{other} ")),
+                    "{front:?} names {other}: {said}"
+                );
+            }
+        }
+    }
 }

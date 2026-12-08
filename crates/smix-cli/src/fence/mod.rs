@@ -13,15 +13,16 @@ pub(crate) mod unanswered;
 
 use std::io::{Read, Write};
 
-/// Exit status for a refusal. Not 2: the hook shim maps this to the
-/// hook's own "block" status, and anything else (an older smix without
-/// this subcommand exits 2 from its argument parser) is told apart.
-pub(crate) const REFUSED: u8 = 3;
+// a refused step would end a run somebody else has, so it exits with the
+// code of a held device. not 2: the hook shim maps this to the hook's own
+// "block" status, and an older smix without this subcommand exits 2 from
+// its argument parser
+use crate::device_in_use::EXIT_CODE as REFUSED;
 
 /// What `smix guard` judges.
 #[derive(clap::Subcommand, Debug)]
 pub(crate) enum GuardAction {
-    /// Read a shell command on stdin; exit 3 when it starts, stops,
+    /// Read a shell command on stdin; exit 7 when it starts, stops,
     /// erases or creates a device outside smix. The plugin's hook runs it.
     Lifecycle,
 }

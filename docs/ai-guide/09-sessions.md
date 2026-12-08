@@ -208,7 +208,7 @@ val wallMs = session.relaunchApp()
 `smix run` opens a session automatically. No new flags — the session is just there under the hood:
 
 ```bash
-smix run visual.yaml --device ios-17 --activate --bundle-id com.example.app
+smix run visual.yaml --device ios-17 --activate --app com.example.app
 ```
 
 Behind the scenes:

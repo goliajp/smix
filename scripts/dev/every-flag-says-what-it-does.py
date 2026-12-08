@@ -41,8 +41,8 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # the whole crate: described and exempt apart. A split that only moves code
 # leaves both numbers where they are, so a change here means a field came or
 # went, and which one is the first thing to find out.
-EXPECTED_FIELDS = (385, 4)
-EXPECTED_HIDDEN = 11
+EXPECTED_FIELDS = (373, 4)
+EXPECTED_HIDDEN = 14
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`
 # (`-` for a struct's own field). Describing them changes `--help`, and the
@@ -50,7 +50,7 @@ EXPECTED_HIDDEN = 11
 # so the descriptions wait for the checkpoint that derives `--help` from code.
 # Each entry must still name a real field, and the table holds exactly four.
 BLANK_UNTIL_C12 = {
-    "lease_action.rs::LeaseAction::Release::device": "`lease release <DEVICE>` has no description",
+    "lease_action.rs::LeaseAction::Release::device": "`lease release --device <DEVICE>` has no description",
     "lease_action.rs::LeaseAction::Renew::scope": "`lease renew --scope` has no description",
     "lease_action.rs::LeaseAction::Renew::holder": "`lease renew --holder` has no description",
     "lease_action.rs::LeaseAction::Scope::devices": (

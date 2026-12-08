@@ -35,7 +35,7 @@ OUT="$(mktemp)"
 # switches to a ledger of its own — the one place it reads the real one.
 # It used to take the first `emulator-*` adb listed, which on a shared
 # machine is whoever booted first, and then ran `runner down` on it.
-OUR_SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1 || true)"
+OUR_SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1 || true)"
 
 # Every registration below goes into this script's own machine directory.
 # Until 2026-09-25 they went into the real one, with the owner's Samsung
@@ -63,31 +63,31 @@ cd "$WORK"
 mkdir -p .smix
 
 step "1. each kind is told about its own world when the shape is wrong"
-smix sim register a --udid 47ACEAE5-36BA-4C62-811B-F09B397910D7 --kind emulator > "$OUT"
+smix sim register a --device 47ACEAE5-36BA-4C62-811B-F09B397910D7 --kind emulator > "$OUT"
 grep -q "emulator-<port>" "$OUT" || { cat "$OUT"; fail "wrong world named for an emulator"; }
 grep -q "8-4-4-4-12" "$OUT" && { cat "$OUT"; fail "named the simulator shape at an emulator"; }
-smix sim register b --udid emulator-5554 --kind simulator > "$OUT"
+smix sim register b --device emulator-5554 --kind simulator > "$OUT"
 grep -q "8-4-4-4-12" "$OUT" || { cat "$OUT"; fail "wrong world named for a simulator"; }
 log "each refusal describes the kind actually being registered"
 
 step "2. a phone is taken as given, because there is no catalogue"
-smix sim register c --udid "$E2E_FAKE_ANDROID_SERIAL" --kind physical-android > "$OUT"
+smix sim register c --device "$E2E_FAKE_ANDROID_SERIAL" --kind physical-android > "$OUT"
 grep -q "registered:" "$OUT" || { cat "$OUT"; fail "a physical serial was refused"; }
 # And its case survives: adb matches verbatim.
-smix sim register d --udid fake-lower-case-serial --kind physical-android > "$OUT"
-smix sim resolve d > "$OUT"
+smix sim register d --device fake-lower-case-serial --kind physical-android > "$OUT"
+smix sim resolve --device d > "$OUT"
 grep -qx "fake-lower-case-serial" "$OUT" || { cat "$OUT"; fail "an adb serial was mangled"; }
 log "physical identifiers accepted and returned verbatim"
 
 step "3. an Apple identifier is normalised, because devicectl is case-sensitive"
-smix sim register e --udid "$E2E_FAKE_IOS_UDID_LOWER" --kind physical-ios > "$OUT"
-smix sim resolve e > "$OUT"
+smix sim register e --device "$E2E_FAKE_IOS_UDID_LOWER" --kind physical-ios > "$OUT"
+smix sim resolve --device e > "$OUT"
 grep -qx "$E2E_FAKE_IOS_UDID" "$OUT" \
   || { cat "$OUT"; fail "a lower-case Apple UDID was not rescued"; }
 log "lower-case Apple UDID normalised to the form devicectl answers to"
 
 step "4. an emulator that is not running is refused"
-smix sim register f --udid emulator-9999 --kind emulator > "$OUT"
+smix sim register f --device emulator-9999 --kind emulator > "$OUT"
 grep -q "adb lists no running device" "$OUT" || { cat "$OUT"; fail "an absent emulator was accepted"; }
 log "refused, and the message names the catalogue it consulted"
 
@@ -95,20 +95,20 @@ step "5. a running emulator registers, and its alias is usable"
 SERIAL="$OUR_SERIAL"
 if [ -z "$SERIAL" ] || [ "$(adb -s "$SERIAL" get-state 2>/dev/null || true)" != device ]; then
   log "$E2E_ANDROID is not running — the success path cannot be exercised"
-  log "boot it (smix sim boot $E2E_ANDROID) and re-run"
+  log "boot it (smix sim boot --device $E2E_ANDROID) and re-run"
   echo "C16-EMULATOR-REGISTER-SKIP"
   exit 2
 fi
 log "running emulator: $SERIAL"
 
-smix sim register emu --udid "$SERIAL" --kind emulator > "$OUT"
+smix sim register emu --device "$SERIAL" --kind emulator > "$OUT"
 grep -q "registered: emu → $SERIAL (Android emulator)" "$OUT" \
   || { cat "$OUT"; fail "registering a running emulator failed"; }
 
 # Usable means two things, and both have failed before: the alias must
 # resolve to a string adb answers to, and the Android runner path must
 # reach the device through it.
-smix sim resolve emu > "$OUT"
+smix sim resolve --device emu > "$OUT"
 grep -qx "$SERIAL" "$OUT" || { cat "$OUT"; fail "the alias resolved to something adb cannot use"; }
 
 smix runner down --platform android --device emu > "$OUT"

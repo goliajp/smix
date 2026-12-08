@@ -298,6 +298,11 @@ jobs:
         run: python3 scripts/dev/every-cell-is-declared.py
       - name: the cell-dispatch gate can still go red
         run: python3 scripts/dev/every-cell-is-declared.test.py
+      # Compiles one crate with no dependencies to print its tables.
+      - name: the reference lists the keys the parser reads
+        run: python3 scripts/dev/verb-keys-match-the-reference.py
+      - name: the reference-keys gate can still go red
+        run: python3 scripts/dev/verb-keys-match-the-reference.test.py
       - name: runner ports match the wire contract
         run: |
           python3 scripts/dev/gen-runner-ports.py --check
@@ -756,7 +761,7 @@ jobs:
           # smix's 60 s bound). Waited for here, timed, so the step's
           # log says how long; smix keeps its bound.
           time xcrun simctl list devices -j >/dev/null
-          target/release/smix lease claim "$UDID" --reason "booted by the CI job for the portable corpus tier"
+          target/release/smix lease claim --device "$UDID" --reason "booted by the CI job for the portable corpus tier"
       - name: portable corpus tier
         run: SMIX_BIN=$PWD/target/release/smix bash scripts/release/portable-tier.sh
       - name: the logs of whatever went red

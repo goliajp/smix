@@ -65,7 +65,7 @@ fn up_on_with_drives_the_attempter_and_returns_on_up() {
     );
 }
 
-/// Without `--bundle` the runner would latch to the Settings app and report
+/// Without `--app` the runner would latch to the Settings app and report
 /// it as the app under test, so `up` refuses before any bring-up starts.
 #[test]
 fn no_bundle_is_refused_before_any_attempt() {
@@ -93,7 +93,7 @@ fn no_bundle_is_refused_before_any_attempt() {
         RunnerTarget::Simulator,
     );
     let err = result.expect_err("no bundle is refused");
-    assert!(err.contains("no --bundle passed"), "{err}");
+    assert!(err.contains("no --app passed"), "{err}");
     assert!(
         fake.attach_flags.is_empty(),
         "no bring-up was attempted: {:?}",

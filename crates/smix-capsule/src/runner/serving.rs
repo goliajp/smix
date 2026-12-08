@@ -62,7 +62,7 @@ pub fn decide_after_timeout(
     let Some(app) = bundle else {
         return stop(
             "Retrying would foreground the app first, and no app was named — \
-             pass --bundle <id> to make that possible.",
+             pass --app <id> to make that possible.",
         );
     };
     if let RunnerTarget::Physical { .. } = target {
@@ -152,7 +152,7 @@ pub fn decide_already_serving(
                     "port {port} already serves /health but the device ledger has \
                      no runner on that port — not killing blindly.{cited}\n\
                      See whose it is:\n  pgrep -fl xcodebuild\n\
-                     If it should go:\n  smix runner down --include-unrecorded\n\
+                     If it should go:\n  smix runner down --runner-port {port} --include-unrecorded\n\
                      If it should stay, bring this one up elsewhere:\n  \
                      SMIX_RUNNER_PORT=<other> smix runner up …"
                 ),
@@ -190,7 +190,7 @@ pub fn decide_already_serving(
              Recover it in place (seconds, without restarting xcodebuild):\n  \
              smix runner cycle\n\
              or have this command do it for you:\n  \
-             smix runner up {udid} --bundle {} --force",
+             smix runner up --device {udid} --app {} --force",
             bundle.unwrap_or("<id>")
         ),
     }

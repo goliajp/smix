@@ -44,8 +44,8 @@ cleanup() {
   if [ "$IOS_UPPED" = 1 ]; then
     "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -59,18 +59,18 @@ link_failed() { printf '[smoke-chain] FAIL: %s: %s — %s\n' "$1" "$2" "$(printf
 
 # ---- Android ----------------------------------------------------------
 out=""
-if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  out="$(with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" 2>&1)" || link_failed android "sim boot $AND_ALIAS" "$out"
-  SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
-    || link_failed android "sim resolve $AND_ALIAS after boot" ""
+  out="$(with_deadline 300 "$SMIX" sim boot --device "$AND_ALIAS" 2>&1)" || link_failed android "sim boot --device $AND_ALIAS" "$out"
+  SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" \
+    || link_failed android "sim resolve --device $AND_ALIAS after boot" ""
 fi
 case "$SERIAL" in
   emulator-*) : ;;
   *) cannot_judge "$AND_ALIAS resolves to '$SERIAL', which is not an emulator — refusing" ;;
 esac
-out="$(with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" 2>&1)" || link_failed android "sim install" "$out"
-out="$(with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" 2>&1)" \
+out="$(with_deadline 180 "$SMIX" sim install --device "$AND_ALIAS" "$APK" 2>&1)" || link_failed android "sim install" "$out"
+out="$(with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT" 2>&1)" \
   || link_failed android "runner up" "$out"
 AND_UPPED=1
 printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: fixture_submit\n' "$AND_APPID" > "$WORK/a.yaml"
@@ -81,20 +81,20 @@ out="$("$SMIX" runner down --platform android --device "$SERIAL" --runner-port "
 AND_UPPED=0
 # the emulator goes before the simulator boots: a 24 GB host's device budget holds one of them, not both
 if [ "$WE_BOOTED" = 1 ]; then
-  out="$("$SMIX" sim shutdown "$AND_ALIAS" 2>&1)" || link_failed android "sim shutdown $AND_ALIAS" "$out"
+  out="$("$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)" || link_failed android "sim shutdown --device $AND_ALIAS" "$out"
   WE_BOOTED=0
 fi
 log "android: sim boot → runner up → run → runner down, each answered"
 
 # ---- iOS --------------------------------------------------------------
-UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" \
+UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" \
   || cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   IOS_WE_BOOTED=1
-  out="$(with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" 2>&1)" || link_failed ios "sim boot $IOS_ALIAS" "$out"
+  out="$(with_deadline 300 "$SMIX" sim boot --device "$IOS_ALIAS" 2>&1)" || link_failed ios "sim boot --device $IOS_ALIAS" "$out"
 fi
-out="$(with_deadline 180 "$SMIX" sim install "$UDID" "$APP" 2>&1)" || link_failed ios "sim install" "$out"
-out="$(with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" 2>&1)" \
+out="$(with_deadline 180 "$SMIX" sim install --device "$UDID" "$APP" 2>&1)" || link_failed ios "sim install" "$out"
+out="$(with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" 2>&1)" \
   || link_failed ios "runner up" "$out"
 IOS_UPPED=1
 printf 'appId: %s\n---\n- launchApp\n- assertVisible:\n    id: fixture-submit\n' "$IOS_APPID" > "$WORK/i.yaml"
@@ -104,7 +104,7 @@ out="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
   || link_failed ios "runner down" "$out"
 IOS_UPPED=0
 if [ "$IOS_WE_BOOTED" = 1 ]; then
-  out="$("$SMIX" sim shutdown "$UDID" 2>&1)" || link_failed ios "sim shutdown $UDID" "$out"
+  out="$("$SMIX" sim shutdown --device "$UDID" 2>&1)" || link_failed ios "sim shutdown --device $UDID" "$out"
   IOS_WE_BOOTED=0
 fi
 log "ios: sim boot → runner up → run → runner down, each answered"

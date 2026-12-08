@@ -30,7 +30,7 @@ use smix_capsule::runner::{
 const SNAPSHOT_UNAVAILABLE: &str = concat!(
     r#"{"ok":false,"error":"snapshot_unavailable","reason":"not-running","#,
     r#""hint":"The app is not running - it was terminated, or reinstalled "#,
-    r#"out from under the runner. Launch it again (`smix sim launch <device> "#,
+    r#"out from under the runner. Launch it again (`smix sim launch --device <device> --app "#,
     r#"<bundle-id>`, or `smix runner cycle` to rebind), then retry."}"#
 );
 

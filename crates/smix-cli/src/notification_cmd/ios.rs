@@ -193,7 +193,7 @@ pub(super) async fn tap(
     }
     Err(crate::CliError::Other(format!(
         "{bundle}'s notification {:?} is delivered, but it was not found on the screen of {udid} \
-         to open; `smix sim screenshot {udid} <file>` shows what is in front",
+         to open; `smix sim screenshot --device {udid} <file>` shows what is in front",
         all[i].title
     )))
 }

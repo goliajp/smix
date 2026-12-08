@@ -55,7 +55,7 @@ log "each failure names a different fix"
 step "1. is there a registered, reachable phone with a runner up?"
 e2e_physical_or_skip ios c20-shot
 ALIAS="$E2E_PHYSICAL"
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 if [ -z "$UDID" ]; then
   log "'$ALIAS' was named and is not registered — register it with --kind physical-ios"
   echo "C20-PHYSICAL-SCREENSHOT-SKIP"
@@ -68,7 +68,7 @@ if [ -z "$PORT" ]; then
 fi
 if ! curl -s -m 5 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
   log "no runner answering on $PORT — this checks the runner's route to a phone's screen, which needs one (devicectl's route, Xcode 27, is v10.2-c1's)"
-  log "smix runner up $ALIAS --bundle $BUNDLE   (then re-run)"
+  log "smix runner up --device $ALIAS --app $BUNDLE   (then re-run)"
   echo "C20-PHYSICAL-SCREENSHOT-SKIP"
   exit 2
 fi
@@ -76,7 +76,7 @@ log "phone $UDID, runner on $PORT"
 
 step "2. the screen comes back as a PNG"
 # The runner the person named, not the machine's default one.
-SMIX_RUNNER_PORT="$PORT" "$SMIX" sim screenshot "$ALIAS" "$SHOT" > "$OUT" 2>&1 \
+SMIX_RUNNER_PORT="$PORT" "$SMIX" sim screenshot --device "$ALIAS" "$SHOT" > "$OUT" 2>&1 \
   || { cat "$OUT"; fail "screenshot failed"; }
 [ -s "$SHOT" ] || fail "the file is empty — a zero-byte PNG is the failure this exists to avoid"
 

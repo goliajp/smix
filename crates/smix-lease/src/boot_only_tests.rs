@@ -10,7 +10,7 @@ fn a_ledger_holding_only_a_boot_is_a_free_device_not_an_orphan() {
         holder: ProcIdentity {
             pid: 0,
             started_at: "Thu Aug  6 10:00:00 2026".into(),
-            cmd: "smix sim boot UDID-1".into(),
+            cmd: "smix sim boot --device UDID-1".into(),
         },
         acquired_at: "2026-08-06T10:00:00Z".into(),
         heartbeat_at: "2026-08-06T10:00:00Z".into(),

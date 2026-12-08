@@ -288,11 +288,6 @@ pub async fn cmd_scroll(
     Ok(())
 }
 
-/// `smix swipe <direction>` — one swipe through the content.
-///
-/// `direction` names what the caller wants to SEE, which is the same
-/// contract `smix_swipe` states; both reach `swipe_once`, so the word
-/// cannot mean one thing here and another there.
 /// Swipe between two normalised points.
 ///
 /// The authorised coordinate escape hatch for swipe (§9 #3), on the
@@ -316,7 +311,7 @@ pub async fn cmd_swipe_between(
     let d = driver_for(platform, port);
     d.swipe_at_norm_coord(from_pt, to_pt)
         .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+        .map_err(|e| crate::swipe_cmd::refused(e, from_pt, to_pt))?;
     println!(
         "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
         from_pt.0, from_pt.1, to_pt.0, to_pt.1
@@ -324,6 +319,9 @@ pub async fn cmd_swipe_between(
     Ok(())
 }
 
+/// `smix swipe --direction <direction>` — one swipe across the middle of
+/// the screen, the finger travelling `direction`: the gesture a flow's
+/// `swipe: { direction }` sends, on either platform.
 pub async fn cmd_swipe(
     direction_str: String,
     port: u16,
@@ -336,9 +334,10 @@ pub async fn cmd_swipe(
         )
     })?;
     let d = driver_for(platform, port);
-    d.swipe_once(direction)
+    let (from, to) = direction.finger_path();
+    d.swipe_at_norm_coord(from, to)
         .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+        .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
     println!("swiped {direction_str}");
     Ok(())
 }

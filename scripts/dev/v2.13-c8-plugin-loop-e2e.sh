@@ -62,7 +62,7 @@ e2e_yield_if_held "$UDID"
 
 step "build and install the app under test"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >/dev/null 2>&1 || fail "fixture build failed"
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID through smix"
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID through smix"
 xcrun simctl install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the fixture"
 
 # The session runs here: an app repo, not this one. Nothing in it knows
@@ -70,7 +70,7 @@ xcrun simctl install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install t
 WORK="$(mktemp -d)"
 cleanup() {
   step "teardown"
-  "$ROOT/target/release/smix" runner down >/dev/null 2>&1 || true
+  "$ROOT/target/release/smix" runner down --runner-port "$SMIX_RUNNER_PORT" >/dev/null 2>&1 || true
   cp "$WORK/stream.jsonl" /tmp/c8-stream.jsonl 2>/dev/null || true
   rm -rf "$WORK"
 }

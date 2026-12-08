@@ -160,7 +160,7 @@ is not a verdict on whatever your script was checking.
 **Trigger**: target app process exited or never launched.
 
 **Fix**:
-- Check app's crash log: `smix sim exec <udid> spawn ~/Library/Logs/CoreSimulator/<udid>/system.log | tail -50`.
+- Check app's crash log: `smix sim exec --device <udid> spawn ~/Library/Logs/CoreSimulator/<udid>/system.log | tail -50`.
 - For iOS, also `xcrun simctl spawn <udid> log show --last 5m --predicate 'eventMessage contains "<bundle-id>"'`.
 - Verify `launchApp` step ran (or that the app is installed: `smix sim list-apps <udid>`).
 - On Android, a message that says the device "is locked" means a PIN,
@@ -195,7 +195,7 @@ two seconds on an Android emulator).
 
 **Trigger**: simulator UDID exists but is shutdown.
 
-**Fix**: `smix sim boot <udid>` then retry.
+**Fix**: `smix sim boot --device <udid>` then retry.
 
 ### TAP_MISSED
 
@@ -280,8 +280,8 @@ point, which is why it has its own code.
 **Common subtypes**:
 - `runner unreachable`: runner crashed or wrong port — re-run `smix runner up`.
   A command given `--device` ends the error with the whole command for that
-  device — `start it with: smix runner up emulator-5554 --platform android
-  --bundle com.example.app` — the app taken from the last runner the device's
+  device — `start it with: smix runner up --device emulator-5554 --platform android
+  --app com.example.app` — the app taken from the last runner the device's
   ledger records, or `<your-app>` when it records none
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
@@ -367,7 +367,7 @@ this is the intended first contact: registration is the deliberate act
 that makes it addressable.
 
 ```
-smix sim register <name> --udid <UDID> --kind physical-ios
+smix sim register <name> --device <UDID> --kind physical-ios
 ```
 
 ### "… is a physical device and destructive actions are not allowed on it"
@@ -379,7 +379,7 @@ to its photos, quieting its animations ("… would change <device>'s own
 state"):
 
 ```
-smix sim allow-destructive <alias>
+smix sim allow-destructive --device <alias>
 ```
 
 ### "no runner is answering on port …, and this device has no other way to be seen"
@@ -389,7 +389,7 @@ Xcode 27, `devicectl` has `device capture screenshot` and a connected
 iPhone lists the capability — smix asks it directly and no runner is
 needed. Under Xcode <= 26, or for a phone `devicectl` cannot reach, the
 picture comes from the runner (`XCUIScreen`), and this is what you see
-when it is not up. Bring it up first: `smix runner up <alias> --bundle <id>`.
+when it is not up. Bring it up first: `smix runner up --device <alias> --app <id>`.
 
 ### "device … is in use by pid …"
 
@@ -425,7 +425,7 @@ the HTTP server was up and the app binding never became drivable.
 smix has already retried by this point — once, with the app foregrounded
 and the runner attaching to it rather than launching it. The message says
 which ways were tried. If it says the retry did not happen, it names the
-reason: a physical device (no `simctl launch`), no `--bundle`, or an
+reason: a physical device (no `simctl launch`), no `--app`, or an
 attempt that was already `--no-launch`.
 
 **Fix**: the log tail is in the message; start there. A cold rebuild
@@ -507,6 +507,80 @@ up.**
 **Fix**: retry the step. If it repeats, the runner is the thing to look
 at rather than the screen.
 
+### "swipe is refused on an Apple TV (tvOS)"
+
+A television has no touch screen, so the tvOS runner refuses a swipe
+instead of doing something else under its name; nothing was sent. A flow's
+`swipe` in any form, `smix swipe`, `smix_swipe` and the SDKs' swipes all
+read this. A flow's bare `scroll` does not: it is no swipe, and on a
+television it presses the remote's down arrow.
+
+**Fix**: press the remote's arrow. The hint names it in the caller's own
+spelling: `- pressKey: arrowDown` in a flow, `smix press-key arrowDown` on
+the command line, `smix_press_key` with `"key": "arrowDown"` over MCP,
+`app.press_key(KeyName::ArrowDown)` in Rust, `app.pressKey(.arrowDown)` in
+Swift, `app.pressKey(KeyName.ARROW_DOWN)` in Kotlin and
+`app.pressKey('arrowDown')` in TypeScript. The
+arrow is the one that goes where the swipe would have looked: a swipe up
+brings what is below into view, so its arrow is down. To look for an
+element, `scrollUntilVisible` still works there: it presses arrows itself.
+
+### "the runner answered that it has no `/…` route"
+
+smix asked the runner for something it does not serve. Each runner's
+server answers a path, or a method on a path, that it does not serve in
+its own way: the Apple runner with a 404 and an empty body, the Android
+runner with a 501 `not_implemented`. Neither answer says why. So the
+driver reads the runner's `/health` once and the hint goes on with what
+that read found. Nothing was done on the device, and the route is not
+asked again: a wait, a read of the tree and a tap by selector that meet
+this answer fail at once, not at their timeout.
+
+- ``Its `/health` says it is runner X; this smix is Y`` — the runner was
+  brought up by another smix. A flow's bare `scroll` meets this first:
+  since 27 it goes out on `/scroll-screen`, which a runner brought up
+  before 27 does not have. **Fix**: bring up the runner this smix ships,
+  then run the step again:
+
+  ```bash
+  smix runner down --device <device>
+  smix runner up --device <device>
+  ```
+
+- ``Its `/health` says it is the Android runner (`smix-android-runner`),
+  and this command is driving it as an Apple device`` — the port is an
+  Android runner's and the command drove it with the driver for iOS,
+  tvOS and watchOS devices. For instance, a port given with
+  `--runner-port` or `SMIX_RUNNER_PORT`, with no device named and no
+  `--platform`, is taken for an iOS device's unless a registered device
+  has it as its `runnerPort`.
+  **Fix**: name the device with `--device <serial>`, or pass `--platform
+  android`.
+
+- ``Its `/health` does not name it `smix-android-runner` ... and this
+  command is driving it as an Android device`` — the command drove the
+  port with the Android driver, and what `/health` answered does not
+  carry the name the Android runner gives itself. That is all that was
+  read: an iOS, tvOS or watchOS runner answers this way, and so does
+  anything else on the port whose `/health` is not the Android runner's.
+  **Fix**: if the port is an Apple runner's, name the device with
+  `--device <udid>`, or pass `--platform ios`.
+
+- ``Its `/health` says it is runner X, the same version as this smix:
+  this runner build does not serve `/…` `` — same version, same platform,
+  and the route is still missing. The hint gives no cause because none
+  was established.
+
+- ``Asking its `/health` what it is failed (…)``, ``Its `/health` gives no
+  version`` or ``What the runner is was not read here`` — the cause is
+  not known. The hint names the two it may be, another version's runner
+  or the other platform's runner on this port, and what to check for
+  each: `smix runner list`, the `runner down` / `runner up` pair above,
+  `--device` and `--platform`.
+
+On Android the message keeps its `AndroidDriver::<method>:` prefix and the
+code stays `DRIVER_ERROR`; the hint is the same on both platforms.
+
 ## Common failure patterns + fixes
 
 ### "Cannot find 'FooScreen' in scope" (iOS build)
@@ -576,7 +650,6 @@ Tab is in a `LazyRow` that lazy-renders off-screen items. The tap-by-id dispatch
 - swipe:
     start: "95%,8%"   # right edge of tab bar
     end: "5%,8%"
-    duration: 200
 - tapOn: { id: "tab-wizard" }   # now visible
 ```
 
@@ -611,7 +684,7 @@ RUST_LOG=info smix run ... 2>&1 | tee /tmp/trace.log
 
 ```bash
 # In a separate terminal during the run, OR right after failure:
-smix sim exec <udid> io screenshot /tmp/fail.png && open /tmp/fail.png
+smix sim exec --device <udid> io screenshot /tmp/fail.png && open /tmp/fail.png
 ```
 
 ### Get full a11y tree at failure point

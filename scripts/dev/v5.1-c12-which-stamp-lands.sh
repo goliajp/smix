@@ -52,12 +52,12 @@ log "device $UDID, runner port $PORT"
 
 bash "$ROOT/scripts/dev/build-fixture-app.sh" > "$WORK/build.log" 2>&1 \
   || { tail -20 "$WORK/build.log"; fail "the fixture app did not build"; }
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
-"$SMIX" sim install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >/dev/null 2>&1 \
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
+"$SMIX" sim install --device "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >/dev/null 2>&1 \
   || fail "could not install the fixture"
 
 read_counter() {
-  "$SMIX" tree --port "$PORT" --json 2>/dev/null | python3 -c "
+  "$SMIX" tree --runner-port "$PORT" --json 2>/dev/null | python3 -c "
 import json,sys
 def walk(n):
     if (n.get('identifier') or '') == 'landscape-counter':
@@ -78,7 +78,7 @@ for strategy in legacyAlwaysPortrait deriveFromAppFrame convertPointToDeviceSpac
   # The strategy is read by the runner process at start, so each row
   # needs its own runner. Restarting between rows also means no row
   # inherits the previous one's screen.
-  TEST_RUNNER_SMIX_EVENT_STAMP="$strategy" "$SMIX" runner up "$UDID" --bundle "$BUNDLE" \
+  TEST_RUNNER_SMIX_EVENT_STAMP="$strategy" "$SMIX" runner up --device "$UDID" --app "$BUNDLE" \
     --runner-port "$PORT" > "$WORK/up-$strategy.log" 2>&1 \
     || { tail -20 "$WORK/up-$strategy.log"; fail "runner did not come up for $strategy"; }
 
@@ -94,9 +94,9 @@ for strategy in legacyAlwaysPortrait deriveFromAppFrame convertPointToDeviceSpac
     || fail "asked for $strategy and the runner reports $active — the row would
 have measured something other than what it names"
 
-  "$SMIX" tap "id:landscape-enter" --port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" tap "id:landscape-enter" --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "could not reach the landscape screen under $strategy"
-  "$SMIX" wait-for "id:landscape-counter" --port "$PORT" --timeout 10 >/dev/null 2>&1 \
+  "$SMIX" wait-for "id:landscape-counter" --runner-port "$PORT" --timeout-ms 10000 >/dev/null 2>&1 \
     || fail "the landscape screen did not come up under $strategy"
 
   before="$(read_counter)"
@@ -104,7 +104,7 @@ have measured something other than what it names"
   # Not `|| fail`: under the strategy that is wrong, C11's refusal is
   # the correct behaviour and a non-zero exit here is data, not an
   # error. The counter is what decides.
-  "$SMIX" tap "id:landscape-increment" --port "$PORT" > "$WORK/tap-$strategy.log" 2>&1 || true
+  "$SMIX" tap "id:landscape-increment" --runner-port "$PORT" > "$WORK/tap-$strategy.log" 2>&1 || true
   sleep 1
   xcrun simctl io "$UDID" screenshot "$WORK/after-$strategy.png" >/dev/null 2>&1
   after="$(read_counter)"

@@ -3,7 +3,7 @@
 //! An emulator serial names a console port, not a device: every AVD that
 //! has ever run on 5554 was `emulator-5554`, and a machine's registry
 //! ends up with several rows at that serial, each naming a different AVD.
-//! Picking one of them for `smix sim boot emulator-5554` starts whichever
+//! Picking one of them for `smix sim boot --device emulator-5554` starts whichever
 //! AVD the lookup happened to reach first — on 2026-09-29 that was another
 //! project's emulator, because a row somebody had registered under the
 //! alias `emulator-5554` sorted ahead of ours. A serial names the AVD to
@@ -40,7 +40,7 @@ pub(crate) fn avd_to_start(
             rows.sort();
             Err(format!(
                 "{device_ref} is a console port, not a device, and {} AVDs are registered \
-                 on it:\n{}\nBoot the one you mean by its alias — `smix sim boot <alias>` — \
+                 on it:\n{}\nBoot the one you mean by its alias — `smix sim boot --device <alias>` — \
                  so smix starts that AVD and not whichever row it reaches first.",
                 avds.len(),
                 rows.join("\n")
@@ -52,7 +52,7 @@ pub(crate) fn avd_to_start(
 fn no_avd_on_record(serial: &str) -> String {
     format!(
         "{serial} has no AVD name on record, so there is nothing to start. Register it \
-         once while it is running — `smix sim register <alias> --udid {serial} --kind \
+         once while it is running — `smix sim register <alias> --device {serial} --kind \
          emulator` — and the name is kept."
     )
 }

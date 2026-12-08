@@ -66,7 +66,7 @@ pub(crate) fn shutdown_verdict(owner: Ownership, serial: &str) -> ShutdownVerdic
                 "{serial} is running and this machine's ledger has no record of smix \
                  booting it — whoever booted it stops it.\n\
                  \x20 if it is yours and you started it by hand, stop it the same way\n\
-                 \x20 if it should be smix's, start it with `smix sim boot {serial}` \
+                 \x20 if it should be smix's, start it with `smix sim boot --device {serial}` \
                  and the ledger will say so"
             ),
         },
@@ -74,8 +74,8 @@ pub(crate) fn shutdown_verdict(owner: Ownership, serial: &str) -> ShutdownVerdic
             message: format!(
                 "{serial} is held by pid {pid}, which is still alive — stopping it now \
                  takes a device out from under work that is running.\n\
-                 \x20 `smix lease status {serial}` says what it has open\n\
-                 \x20 `smix lease reconcile {serial}` closes it gracefully once that \
+                 \x20 `smix lease status --device {serial}` says what it has open\n\
+                 \x20 `smix lease reconcile --device {serial}` closes it gracefully once that \
                  process is gone"
             ),
         },

@@ -73,7 +73,7 @@ fn a_tap_that_fails_writes_no_frame() {
         .args([
             "tap",
             "id:nothing-here",
-            "--port",
+            "--runner-port",
             &port.to_string(),
             "--then-screenshot",
             out_png.to_str().expect("utf-8 path"),

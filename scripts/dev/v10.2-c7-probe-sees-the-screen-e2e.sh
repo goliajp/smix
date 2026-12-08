@@ -47,7 +47,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null 2>&1 || printf '[c7-probe] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -59,13 +59,13 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || true
 # an emulator that is not running has no serial yet: start it by its name
 if [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 \
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 \
     || cannot_judge "no emulator registered as '$ALIAS' that starts"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
 case "$SERIAL" in
@@ -80,14 +80,14 @@ esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $SERIAL"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   adb -s "$SERIAL" wait-for-device
 fi
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -103,8 +103,8 @@ adb -s "$SERIAL" shell am start -W -n "$APPID/.InteropActivity" >/dev/null 2>&1 
 # accessibility tree is no longer what a plain `smix tree` returns on a
 # probe-carrying app. Without `--reader` this would compare the
 # semantics tree with itself and agree about everything.
-probe_tree() { "$SMIX" tree --device "$SERIAL" --port "$PORT" --json --reader probe 2>/dev/null; }
-a11y_tree()  { "$SMIX" tree --device "$SERIAL" --port "$PORT" --json --reader a11y 2>/dev/null; }
+probe_tree() { "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --json --reader probe 2>/dev/null; }
+a11y_tree()  { "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --json --reader a11y 2>/dev/null; }
 
 # Wait for the screen, do not guess at it: the activity is resumed before
 # Compose has composed, and a tree read in that gap is of a screen that has

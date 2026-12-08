@@ -65,14 +65,14 @@ checkout() {  # checkout <dir> <alias> <udid>
 }
 
 mkdir -p "$WORK/machine"
-run "$WORK" sim register --udid "$A" onmachine
+run "$WORK" sim register --device "$A" onmachine
 [ "$RC" -eq 0 ] || cannot_judge "could not register on the isolated machine: $ERR"
-run "$WORK" sim register --udid "$A" phone
+run "$WORK" sim register --device "$A" phone
 [ "$RC" -eq 0 ] || cannot_judge "could not register on the isolated machine: $ERR"
 
 log "--- the two books give one alias to two devices"
 checkout "$WORK/co1" phone "$B"
-run "$WORK/co1" sim resolve phone
+run "$WORK/co1" sim resolve --device phone
 [ "$RC" -eq 1 ] || fail "resolve exited $RC with the books disagreeing (stdout: $OUT)"
 [ -z "$OUT" ] || fail "resolve printed an identifier ($OUT) for an alias the books disagree on"
 for piece in "names two devices" "$A" "$B" "co1/.smix/sims.json"; do
@@ -81,7 +81,7 @@ done
 log "  diverged=refused (both identifiers and the file named)"
 
 log "--- only the machine holds it"
-run "$WORK/co1" sim resolve onmachine
+run "$WORK/co1" sim resolve --device onmachine
 [ "$RC" -eq 0 ] || fail "resolve exited $RC: $ERR"
 [ "$OUT" = "$A" ] || fail "stdout is '$OUT', expected $A alone"
 case "$ERR" in *"from this machine's registry"*) ;; *) fail "no source line: $ERR" ;; esac
@@ -89,11 +89,11 @@ log "  machine=answered (source named)"
 
 log "--- only the checkout holds it"
 checkout "$WORK/co2" legacyonly "$B"
-run "$WORK/co2" sim resolve legacyonly
+run "$WORK/co2" sim resolve --device legacyonly
 [ "$RC" -eq 0 ] || fail "resolve exited $RC: $ERR"
 [ "$OUT" = "$B" ] || fail "stdout is '$OUT', expected $B alone"
 case "$ERR" in *"co2/.smix/sims.json"*"legacy book"*) ;; *) fail "source line does not name the file: $ERR" ;; esac
-run "$WORK/co2" sim resolve legacyonly --json
+run "$WORK/co2" sim resolve --device legacyonly --json
 KIND="$(printf '%s' "$OUT" | python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["kind"])' 2>/dev/null)"
 [ "$KIND" = "checkout" ] || fail "--json source.kind is '$KIND', expected checkout: $OUT"
 log "  checkout=answered (file named; --json says checkout)"

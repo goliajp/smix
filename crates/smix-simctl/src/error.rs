@@ -21,7 +21,7 @@ pub enum DeviceControlError {
     /// subprocess error.
     #[error(
         "app {bundle_id} is not installed on {udid} — install it \
-         (`smix sim install <device> /path/to/YourApp.app`) or check the \
+         (`smix sim install --device <device> /path/to/YourApp.app`) or check the \
          flow's `appId:` matches what is actually installed"
     )]
     AppNotInstalled {

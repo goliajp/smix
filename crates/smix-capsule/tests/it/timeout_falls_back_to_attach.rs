@@ -97,7 +97,7 @@ fn a_run_that_was_already_attaching_does_not_retry_as_attaching() {
 fn without_a_bundle_there_is_nothing_to_bring_to_the_front() {
     let message = refusal(decide(RunnerTarget::Simulator, None, false, false));
     assert!(
-        message.contains("--bundle"),
+        message.contains("--app"),
         "the retry foregrounds an app, and no app was named: {message}"
     );
 }

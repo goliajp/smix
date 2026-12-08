@@ -70,8 +70,8 @@ cleanup() {
   if [ "$IOS_UPPED" = 1 ]; then
     "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$AND_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$AND_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -81,7 +81,7 @@ trap cleanup EXIT
 
 # captured first: `| grep -q` stops reading at the first match, smix dies
 # of SIGPIPE, and under pipefail the binary reads as one with no timing
-probe="$(SMIX_TIMING=1 "$SMIX" sim resolve "$AND_ALIAS" 2>&1 >/dev/null || true)"
+probe="$(SMIX_TIMING=1 "$SMIX" sim resolve --device "$AND_ALIAS" 2>&1 >/dev/null || true)"
 if printf '%s\n' "$probe" | grep -q '^timing: total'; then
   TIMED=1
 else
@@ -148,26 +148,26 @@ said() { tail -8 "$WORK/$1.log" | tr '\n' ' '; }
 
 up_android() {
   # resolving an emulator alias fails while the AVD is not running
-  if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+  if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
     AND_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >"$WORK/and-boot.log" 2>&1 || cannot_judge "sim boot $AND_ALIAS: $(said and-boot)"
-    SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
+    with_deadline 300 "$SMIX" sim boot --device "$AND_ALIAS" >"$WORK/and-boot.log" 2>&1 || cannot_judge "sim boot --device $AND_ALIAS: $(said and-boot)"
+    SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)"
   fi
   case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$AND_ALIAS is '$SERIAL', not an emulator" ;; esac
-  with_deadline 180 "$SMIX" sim install "$AND_ALIAS" "$APK" >"$WORK/and-install.log" 2>&1 || fail "android sim install: $(said and-install)"
-  with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+  with_deadline 180 "$SMIX" sim install --device "$AND_ALIAS" "$APK" >"$WORK/and-install.log" 2>&1 || fail "android sim install: $(said and-install)"
+  with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
     || fail "android runner up: $(said and-up)"
   AND_UPPED=1
 }
 
 up_ios() {
-  UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
+  UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" || cannot_judge "no simulator registered as $IOS_ALIAS"
   if [ "$(simulator_state "$UDID")" != Booted ]; then
     IOS_BOOTED=1
-    with_deadline 300 "$SMIX" sim boot "$IOS_ALIAS" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "sim boot $IOS_ALIAS: $(said ios-boot)"
+    with_deadline 300 "$SMIX" sim boot --device "$IOS_ALIAS" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "sim boot --device $IOS_ALIAS: $(said ios-boot)"
   fi
-  with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >"$WORK/ios-install.log" 2>&1 || fail "ios sim install: $(said ios-install)"
-  with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 \
+  with_deadline 180 "$SMIX" sim install --device "$UDID" "$APP" >"$WORK/ios-install.log" 2>&1 || fail "ios sim install: $(said ios-install)"
+  with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 \
     || fail "ios runner up: $(said ios-up)"
   IOS_UPPED=1
 }
@@ -186,8 +186,8 @@ run_platform() {
     log "$tag before: $(idle_line before "$IDLE")"
     idle_sampler_start "$IDLE"
   fi
-  measure "$tag.tap" "$SMIX" tap --device "$dev" --port "$port" --platform "$plat" "id:$submit"
-  measure "$tag.tree" "$SMIX" tree --device "$dev" --port "$port" --platform "$plat" --json
+  measure "$tag.tap" "$SMIX" tap --device "$dev" --runner-port "$port" --platform "$plat" "id:$submit"
+  measure "$tag.tree" "$SMIX" tree --device "$dev" --runner-port "$port" --platform "$plat" --json
   # raw run: the binary itself is what is timed, and a wrapper would sit inside the wall time; measure fails on any non-zero exit
   measure "$tag.flow5" env SMIX_RUNNER_PORT="$port" "$SMIX" run --device "$dev" "$WORK/$tag-five.yaml"
   if [ -n "$IDLE" ]; then

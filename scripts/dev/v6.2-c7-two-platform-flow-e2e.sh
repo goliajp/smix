@@ -63,13 +63,13 @@ cleanup() {
     P="$(pgrep -f "xcodebuild.*$IOS_UDID" 2>/dev/null || true)"
     [ -n "$P" ] && { kill -INT $P 2>/dev/null || true; sleep 1; kill -9 $P 2>/dev/null || true; }
   fi
-  [ "$IOS_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$IOS_UDID" >/dev/null 2>&1 || true
+  [ "$IOS_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$IOS_UDID" >/dev/null 2>&1 || true
   if [ "$AND_WE_UPPED" = 1 ]; then
     if ! down_said="$("$SMIX" runner down --platform android --device "$AND_SERIAL" --runner-port "$AND_PORT" 2>&1)"; then
       printf 'warning: the Android runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
     fi
   fi
-  [ "$AND_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$AND_SERIAL" >/dev/null 2>&1 || true
+  [ "$AND_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$AND_SERIAL" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -125,7 +125,7 @@ wait_for_textfield() { # $1 port $2 dev — resolve via the selector engine,
 # ---- iOS leg --------------------------------------------------------
 run_ios() {
   command -v xcrun >/dev/null 2>&1 || { log "no xcrun — skipping iOS leg"; return 0; }
-  IOS_UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  IOS_UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$IOS_UDID" ] || { log "no sim registered as '$IOS_ALIAS' — skipping iOS leg"; return 0; }
   [ -d "$IOS_FIXTURE" ] || { log "no iOS fixture — skipping iOS leg"; return 0; }
   port_free "$IOS_PORT" || cannot_judge "iOS port $IOS_PORT already serves a runner — set SMIX_C7_IOS_PORT"
@@ -133,10 +133,10 @@ run_ios() {
   step "iOS: boot $IOS_ALIAS, install, runner up (no --platform anywhere after)"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
     IOS_WE_BOOTED=1
-    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS boot: $(tail -3 "$WORK/ios-boot.log")"
+    "$SMIX" sim boot --device "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS boot: $(tail -3 "$WORK/ios-boot.log")"
   fi
-  "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 || fail "iOS install: $(tail -3 "$WORK/ios-install.log")"
-  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" \
+  "$SMIX" sim install --device "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 || fail "iOS install: $(tail -3 "$WORK/ios-install.log")"
+  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$IOS_UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" \
     --runner-project "$IOS_PROJECT" >"$WORK/ios-up.log" 2>&1 || fail "iOS runner up: $(tail -5 "$WORK/ios-up.log")"
   IOS_WE_UPPED=1
   leg "iOS" "$IOS_UDID" "$IOS_PORT" "$WORK/a_ios.yaml"
@@ -145,7 +145,7 @@ run_ios() {
 # ---- Android leg ----------------------------------------------------
 run_android() {
   command -v adb >/dev/null 2>&1 || { log "no adb — skipping Android leg"; return 0; }
-  AND_SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  AND_SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$AND_SERIAL" ] || { log "no emulator registered as '$AND_ALIAS' — skipping Android leg"; return 0; }
   [ -f "$AND_APK" ] || { log "no Android fixture apk — skipping Android leg"; return 0; }
   # And the one THESE sources build: the path existing says a build
@@ -157,10 +157,10 @@ run_android() {
   step "Android: ensure $AND_ALIAS up, install, runner up"
   if ! adb devices 2>/dev/null | grep -q "^${AND_SERIAL}[[:space:]]*device"; then
     AND_WE_BOOTED=1
-    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
+    "$SMIX" sim boot --device "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/and-boot.log")"
   fi
   adb -s "$AND_SERIAL" install -r "$AND_APK" >"$WORK/and-install.log" 2>&1 || fail "Android install: $(tail -3 "$WORK/and-install.log")"
-  "$SMIX" runner up "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+  "$SMIX" runner up --device "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
     || { grep -qiE 'already|in use|running' "$WORK/and-up.log" || fail "Android runner up: $(tail -5 "$WORK/and-up.log")"; }
   AND_WE_UPPED=1
   leg "Android" "$AND_SERIAL" "$AND_PORT" "$WORK/a_android.yaml"
@@ -226,7 +226,7 @@ if [ -n "$AND_SERIAL" ] && [ "$AND_WE_UPPED" = 1 ]; then
   # or not — and a launcher with no labels drawn yet read as "⑤ regressed"
   # once in a release tier (2026-09-25). The claim is about the fixture's
   # tree, so the fixture is brought back and seen before it is read.
-  "$SMIX" sim launch "$AND_SERIAL" "$AND_APPID" >"$WORK/relaunch.log" 2>&1 \
+  "$SMIX" sim launch --device "$AND_SERIAL" --app "$AND_APPID" >"$WORK/relaunch.log" 2>&1 \
     || fail "could not bring $AND_APPID back to the front: $(tail -2 "$WORK/relaunch.log")"
   wait_for_textfield "$AND_PORT" "$AND_SERIAL" \
     || fail "$AND_APPID is not in front after relaunch — the tree below would be about something else"

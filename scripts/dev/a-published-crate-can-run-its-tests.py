@@ -39,14 +39,16 @@ ROOT = (
     else os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )
 
-# A test reaching above its crate root. Both notations this repository
-# uses: the compile-time include, whose path is relative to the file it is
-# written in, and the runtime join from the manifest directory. The include
-# is resolved against its file rather than matched by a count of `..`: a
+# A test reaching above its crate root. The notations this repository
+# uses: the compile-time include and a module taken from another file with
+# `#[path = "…"]`, whose paths are relative to the file they are written
+# in, and the runtime join from the manifest directory. The first two are
+# resolved against their file rather than matched by a count of `..`: a
 # fixed count is right for one depth only, and a test one directory deeper
 # (or shallower) either escapes unseen or is counted for a path that stays
 # inside the package.
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"')
+MODULE_PATH = re.compile(r'#\[path\s*=\s*"([^"]+)"\]')
 MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\(\s*(?:format!\(\s*)?"\.\.(?:/|")')
 
 # Crates whose test suites are known to reach outside the package, with
@@ -54,14 +56,23 @@ MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\(\s*(?:format!\
 # is a statement that somebody looked and decided the reach is worth
 # more than a testable package.
 REACHES_ON_PURPOSE = {
-    "smix-adapter-maestro": "pins verb-table assertions to the corpus and the guides",
+    "smix-adapter-maestro": (
+        "pins verb-table assertions to the corpus and the guides, and takes its "
+        "plain-listener runner from smix-driver's tests by `#[path]`"
+    ),
     "smix-cli": "pins CLI help assertions to the guides that document them",
-    "smix-driver": "checks the SDK's failure sites go through the same door as the driver's",
+    "smix-driver": (
+        "checks the SDK's failure sites go through the same door as the driver's, "
+        "and that the key press a refusal suggests is one each SDK declares"
+    ),
     "smix-error": "pins failure-shape assertions to the Swift and Kotlin runners",
     "smix-mcp": "pins tool-surface assertions to the plugin manifest",
     "smix-runner-sources": "checks the embedded runner tarballs against the sources they were built from",
     "smix-runner-wire": "pins route-shape assertions to the Swift route sources",
-    "smix-sdk": "pins one assertion to the shared corpus",
+    "smix-sdk": (
+        "pins one assertion to the shared corpus, and takes its plain-listener "
+        "runner from smix-driver's tests by `#[path]`"
+    ),
     "smix-store": "pins ledger assertions to the runner's own writes",
 }
 
@@ -94,7 +105,7 @@ def reaches(root: str, crate: str) -> int:
             except (OSError, UnicodeDecodeError):
                 continue
             crate_dir = os.path.realpath(os.path.join(root, "crates", crate))
-            for rel in INCLUDE.findall(body):
+            for rel in INCLUDE.findall(body) + MODULE_PATH.findall(body):
                 target = os.path.realpath(os.path.join(dirpath, rel))
                 if os.path.commonpath([crate_dir, target]) != crate_dir:
                     total += 1

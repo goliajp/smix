@@ -75,7 +75,7 @@ step "1. two devices, registered so they can be addressed"
 # twice with its own subject commented out.
 for d in "$DEV_A" "$DEV_B"; do
     SMIX_MACHINE_DIR="$M" "$SMIX" sim register "fixture-${d:0:4}" \
-        --udid "$d" --kind physical-ios >/dev/null 2>&1 \
+        --device "$d" --kind physical-ios >/dev/null 2>&1 \
         || { echo "cannot register $d"; exit 2; }
 done
 ok "registered two fixture devices in a throwaway machine directory"

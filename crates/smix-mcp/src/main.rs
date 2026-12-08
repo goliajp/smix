@@ -227,10 +227,6 @@ impl SmixMcpService {
     }
 }
 
-/// Read a swipe direction the way an agent writes one.
-///
-/// The value names what content to see, not the finger's path — both runners
-/// map it to the inverse gesture, which is why "down" reveals what is below.
 #[tool_handler(router = self.tool_router)]
 impl ServerHandler for SmixMcpService {
     fn get_info(&self) -> ServerConfig {

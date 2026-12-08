@@ -7,10 +7,6 @@
 //! `parse_step` dispatches must be in `smix_verbs::VERB_TABLE`, except the
 //! deliberately-excluded script verbs.
 //!
-//! `ACCEPTED` mirrors the `parse_step` match arms in `src/parser.rs`. When a
-//! verb is added to the dispatch, add it here (and to VERB_TABLE) — this test
-//! makes forgetting the table entry a hard failure.
-//!
 //! Scope: membership only. It does not check `arg_shape`, and deliberately —
 //! that field holds one value while plenty of verbs accept several yaml
 //! shapes, so it names the primary one rather than stating a contract. The
@@ -20,36 +16,15 @@
 /// mirroring the `parse_step` dispatch. Excludes the two script verbs.
 use smix_verbs::VERB_TABLE;
 
-/// Every top-level verb the parser dispatches, read out of `dispatch_step`
-/// rather than restated here.
-///
-/// This was a hand-copied list, and it under-reported the moment it was
-/// tested: a `back` arm went into the parser and the gate stayed green,
-/// because the gate was reading a copy of the dispatch instead of the
-/// dispatch. A list maintained beside the thing it describes drifts from it;
-/// that is the failure this whole file exists to catch, and it was in the
-/// file itself.
+/// Every top-level verb the parser dispatches, read from its dispatch
+/// table rather than restated here: a list kept beside the thing it
+/// describes drifts from it, and a `back` arm once went into the parser
+/// while a hand-copied list here stayed green.
 fn accepted() -> Vec<String> {
-    let src = crate::source_tree::files(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        "rs",
-    );
-    let found = crate::source_tree::one_file_with(&src, "fn dispatch_step(");
-    assert!(found.is_ok(), "{}", found.unwrap_err());
-    let body = found.unwrap().1.split_once("fn dispatch_step(").unwrap().1;
-    let end = body.find("\nfn ").unwrap_or(body.len());
-    // `"a" => ...` and `"a" | "b" => ...` both count, and an arm names as
-    // many verbs as it lists.
-    let arm = regex::Regex::new(r#"(?m)^\s+("[a-zA-Z_]+"(?:\s*\|\s*"[a-zA-Z_]+")*) =>"#)
-        .expect("valid pattern");
-    let name = regex::Regex::new(r#""([a-zA-Z_]+)""#).expect("valid pattern");
-    let mut verbs: Vec<String> = Vec::new();
-    for caps in arm.captures_iter(&body[..end]) {
-        for m in name.captures_iter(&caps[1]) {
-            verbs.push(m[1].to_string());
-        }
-    }
-    verbs
+    smix_adapter_maestro::dispatched_verbs()
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 /// Deliberately absent from VERB_TABLE: `smix-migrate` warns corpus

@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use napi_derive::napi;
 use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
+use smix_driver::tv_swipe::swipe_refusal_for;
+use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use smix_selector_resolver::json::{Query, QueryError};
 
@@ -14,6 +16,11 @@ use smix_selector_resolver::json::{Query, QueryError};
 /// rejected Promise rather than a swallowed error.
 fn transport_err(e: RunnerTransportError) -> napi::Error {
     napi::Error::from_reason(e.to_string())
+}
+
+/// A swipe's failure: a television's refusal names the key press to write.
+fn swipe_err(e: RunnerTransportError, from: (f64, f64), to: (f64, f64)) -> napi::Error {
+    transport_err(swipe_refusal_for(e, SwipeEntry::Node, from, to))
 }
 
 /// A serialization failure of a wire type is a programmer error (the type
@@ -79,7 +86,7 @@ impl SmixNodeDriver {
         client
             .swipe_at_norm_coord((from_x, from_y), (to_x, to_y))
             .await
-            .map_err(transport_err)
+            .map_err(|e| swipe_err(e, (from_x, from_y), (to_x, to_y)))
     }
 
     /// Tap the element with accessibility identifier `id`. Returns whether a
@@ -110,15 +117,20 @@ impl SmixNodeDriver {
         Ok(())
     }
 
-    /// Swipe once in a camelCase direction (`up`/`down`/`left`/`right`).
+    /// Swipe once across the middle of the screen. `direction` is the way
+    /// the finger travels (`up`/`down`/`left`/`right`): `up` drags the
+    /// content up and brings what is below into view.
     #[napi]
     pub async fn swipe(&self, direction: String) -> napi::Result<()> {
         let direction = direction
             .parse::<SwipeDirection>()
             .map_err(|e| napi::Error::from_reason(e.to_string()))?;
         let client = Arc::clone(&self.client);
-        client.swipe_once(direction).await.map_err(transport_err)?;
-        Ok(())
+        let (from, to) = direction.finger_path();
+        client
+            .swipe_at_norm_coord(from, to)
+            .await
+            .map_err(|e| swipe_err(e, from, to))
     }
 
     /// Snapshot the accessibility tree as JSON — the full scope (`None`), the

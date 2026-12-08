@@ -22,28 +22,6 @@ impl RunOutputFormat {
 }
 
 #[derive(clap::Args, Debug)]
-pub(crate) struct RunScriptArgs {
-    /// Path to the script yaml file.
-    pub(crate) path: PathBuf,
-    /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
-    pub(crate) port: Option<u16>,
-    /// Device UDID, or an alias / deviceName in the workspace's
-    /// `.smix` registry. It finds the runner port that device is
-    /// registered on, and — where a verb behaves differently by
-    /// platform (fill, find, tap and the rest of the act surface) —
-    /// reads the driver from the device's registered kind, so an
-    /// Android device is driven through its own runner, not simctl.
-    #[arg(long)]
-    pub(crate) device: Option<String>,
-    /// Which platform the device is, for a device this machine has not
-    /// registered. A registered device's own kind is read otherwise.
-    #[arg(long, value_enum)]
-    pub(crate) platform: Option<RunPlatform>,
-}
-
-#[derive(clap::Args, Debug)]
 pub(crate) struct RunArgs {
     /// Path(s) to flow yaml file(s). One or more files can be
     /// listed; the runner is up'd once and reused across all
@@ -55,9 +33,9 @@ pub(crate) struct RunArgs {
     pub(crate) flows: Vec<PathBuf>,
     /// Device id — registry alias (preferred) or raw UDID. smix is
     /// strict about explicit device id: there is no `--device booted`
-    /// fallback. Same `<DEVICE>` form used by `smix sim ...` /
-    /// `smix capsule ...`.
-    #[arg(long, env = "SMIX_UDID")]
+    /// fallback. The same `--device` every `smix sim ...` /
+    /// `smix runner ...` command takes.
+    #[arg(long, env = "SMIX_DEVICE")]
     pub(crate) device: Option<String>,
     /// Additional sims for `--parallel`. Repeatable. The flows are
     /// sharded round-robin across `--device` plus every
@@ -81,15 +59,9 @@ pub(crate) struct RunArgs {
     /// with --no-launch). Overridden by `appId:` / `app:` in the
     /// yaml header.
     #[arg(long)]
-    pub(crate) bundle_id: Option<String>,
+    pub(crate) app: Option<String>,
     /// Runner port. Defaults to SMIX_RUNNER_PORT, the live or registered port, then the platform default.
-    ///
-    /// `--port` is accepted too: the act verbs (`tap`, `find`, `fill`)
-    /// spell the same thing that way, and a caller moving between
-    /// them met `error: unexpected argument '--port'` with a
-    /// suggestion of `--format`. One concept, two spellings, and
-    /// nothing said which belonged where.
-    #[arg(long, alias = "port", env = "SMIX_RUNNER_PORT", value_parser = clap::value_parser!(u16).range(1..))]
+    #[arg(long, env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) runner_port: Option<u16>,
     /// Skip the initial foreground call. Use when the app is
     /// already on screen (e.g. launched via `smix sim launch` or
@@ -175,7 +147,7 @@ pub(crate) struct RunArgs {
     #[arg(long = "retry", default_value_t = 1)]
     pub(crate) retry: u32,
     /// Append an implicit `expect.signal { regex }` step to the end
-    /// of each flow. The `--timeout` value is used as the timeout
+    /// of each flow. The step's own timeout applies
     /// (default 8000ms).
     #[arg(long = "await-signal")]
     pub(crate) await_signal: Option<String>,
@@ -189,7 +161,7 @@ pub(crate) struct RunArgs {
     pub(crate) gate_signal: Option<String>,
     /// Timeout in ms for `--gate-signal`. Default 60000. Zero
     /// disables the timeout (waits forever).
-    #[arg(long = "gate-signal-timeout", default_value_t = 60_000)]
+    #[arg(long = "gate-signal-timeout-ms", default_value_t = 60_000)]
     pub(crate) gate_signal_timeout_ms: u64,
     /// Append an implicit `expectLogClean` step to the end of each
     /// flow. Emits an ExpectationFailure if any non-allowlisted log

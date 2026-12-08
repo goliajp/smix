@@ -47,7 +47,7 @@ pub const UNBOUND_HINT: &str = "no device is bound to this session — call smix
 /// What `smix_use` says when it is called without `bundleId`.
 ///
 /// The runner it brings up refuses to start without an app to attach to,
-/// and its refusal is written for the CLI (`--bundle`), a flag an MCP
+/// and its refusal is written for the CLI (`--app`), a flag an MCP
 /// caller cannot pass. Said here first, in this tool's own words.
 pub fn use_needs_a_bundle(bundle_id: Option<&str>, udid: &str) -> Result<(), String> {
     match bundle_id {
@@ -223,7 +223,7 @@ mod tests {
     fn smix_use_without_a_bundle_says_bundle_id_not_the_cli_flag() {
         let why = use_needs_a_bundle(None, "A6E0").unwrap_err();
         assert!(why.contains("bundleId"), "{why}");
-        assert!(!why.contains("--bundle"), "{why}");
+        assert!(!why.contains("--app"), "{why}");
         assert!(use_needs_a_bundle(Some(" "), "A6E0").is_err());
         assert!(use_needs_a_bundle(Some("com.example.app"), "A6E0").is_ok());
     }

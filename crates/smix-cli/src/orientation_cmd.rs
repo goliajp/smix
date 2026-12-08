@@ -1,4 +1,4 @@
-//! `smix sim orientation <device> <orientation>` — turn a simulator or
+//! `smix sim orientation --device <device> <orientation>` — turn a simulator or
 //! emulator the way the flow step `setOrientation` does, through the
 //! device's runner.
 
@@ -11,14 +11,15 @@ use smix_simctl::posture::{Facing, Turned};
 pub struct OrientationArgs {
     /// Which device, by UDID, emulator serial or registry alias. Its
     /// runner must be up.
+    #[arg(long)]
     pub device: String,
     /// `portrait`, `landscape` (= `landscapeLeft`), `landscapeLeft`,
     /// `landscapeRight` or `portraitUpsideDown`. On a tablet whose
     /// screen is landscape at rest, `portrait` still means portrait.
     #[arg(value_parser = parse_orientation)]
     pub orientation: Orientation,
-    /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on DEVICE (the --device of other verbs), its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    #[arg(long, alias = "runner-port")]
+    /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub port: Option<u16>,
 }
 

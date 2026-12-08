@@ -64,14 +64,14 @@ fi
 # .smix/ workspace found upward from ...". Everything before it had
 # worked: the simulator booted, the fixture compiled and installed.
 #
-# `smix init` is the bootstrap for exactly this, and it is idempotent
+# `smix sim register` is the bootstrap for exactly this, and it is idempotent
 # enough to run when the directory is already there. Done here rather
 # than in the workflow so that the local and CI paths stay the same one
 # — the parity gate exists because they drift otherwise.
 if [ ! -d "$ROOT/.smix" ]; then
     echo "portable tier: no .smix workspace — initialising for $SMIX_CORPUS_SIM"
-    ( cd "$ROOT" && "$SMIX_BIN" init --device "$SMIX_CORPUS_SIM" ) \
-        || { echo "error: smix init failed" >&2; exit 3; }
+    ( cd "$ROOT" && "$SMIX_BIN" sim register "$(basename "$ROOT")" --device "$SMIX_CORPUS_SIM" ) \
+        || { echo "error: could not register the simulator" >&2; exit 3; }
 fi
 
 WORK="$(mktemp -d)"

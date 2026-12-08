@@ -288,7 +288,7 @@ pub fn recording_may_start(udid: &str, state: Option<&str>) -> Result<(), Device
             format!(
                 "{udid} is {other}, not Booted: a simulator that is not on has no screen, and \
                  simctl would report \"Recording started\" and write an empty file. \
-                 Boot it (`smix sim boot {udid}`) and start the recording again."
+                 Boot it (`smix sim boot --device {udid}`) and start the recording again."
             ),
         )),
         None => Err(DeviceControlError::non_zero_exit(

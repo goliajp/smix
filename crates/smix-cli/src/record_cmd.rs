@@ -47,7 +47,7 @@ pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> St
                 // send someone looking for a file that stopped growing.
                 format!(
                     "{device_id}: a recording to {path} was left behind by pid {} — \
-                     run `smix lease reconcile {device_id}` to close it",
+                     run `smix lease reconcile --device {device_id}` to close it",
                     proc.pid
                 )
             }

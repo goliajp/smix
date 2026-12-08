@@ -542,7 +542,7 @@ mod android_liveness {
         ProcIdentity {
             pid,
             started_at: "Mon Aug 25 00:00:00 2026".into(),
-            cmd: "smix runner up emulator-5554".into(),
+            cmd: "smix runner up --device emulator-5554".into(),
         }
     }
 

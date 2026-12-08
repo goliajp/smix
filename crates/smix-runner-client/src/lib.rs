@@ -58,6 +58,7 @@ mod paced_fill;
 mod window;
 pub use paced_fill::{FILL_PACE, paced_fill_budget};
 mod get;
+pub mod identity;
 mod pinch;
 mod popups;
 mod port_owner;
@@ -76,6 +77,7 @@ pub use transport_error::*;
 mod client {
     mod config;
     mod input;
+    pub(crate) mod scroll;
     mod session;
     mod touch;
     mod transport;
@@ -96,8 +98,7 @@ use serde::{Deserialize, Serialize};
 use smix_input::{KeyName, SwipeDirection};
 use smix_screen::A11yNode;
 use smix_selector::Selector;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, atomic::AtomicBool, atomic::Ordering};
 use std::time::Duration;
 
 /// How long a request may take unless it says otherwise.
@@ -356,9 +357,8 @@ impl InputDispatchMode {
     }
 }
 
-/// 200-with-`{"ok":bool}` envelope shared by the act routes. Absent
-/// `ok` passes (shapes that never carried it stay compatible); explicit
-/// `false` is a refusal the caller must see.
+/// 200-with-`{"ok":bool}` envelope shared by the act routes: absent `ok`
+/// passes, as older shapes had none; `false` is a refusal the caller must see.
 #[derive(Deserialize)]
 struct OkEnvelope {
     #[serde(default)]

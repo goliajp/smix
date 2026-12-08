@@ -6,9 +6,9 @@
 # and the next `smix tap --device <serial>` said "start it with `smix
 # runner up`" — without the serial, the platform or the app, the three
 # things an Android runner needs. On a real emulator:
-#   1. a runner brought up with --bundle records the app in the ledger
+#   1. a runner brought up with --app records the app in the ledger
 #   2. with that runner ended on the device, a tap names the whole
-#      command: smix runner up <serial> --platform android --bundle <app>
+#      command: smix runner up --device <serial> --platform android --app <app>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -34,23 +34,23 @@ cleanup() {
     log "warning: the Android runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/boot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
+"$SMIX" sim install --device "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 
-log "1. runner up with --bundle records the app"
-"$SMIX" runner up "$SERIAL" --platform android --bundle "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+log "1. runner up with --app records the app"
+"$SMIX" runner up --device "$SERIAL" --platform android --app "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 ledger="${XDG_DATA_HOME:-$HOME/.local/share}/smix/leases/$SERIAL.json"
@@ -68,7 +68,7 @@ sleep 2
 if "$SMIX" tap id:anything --device "$SERIAL" >"$WORK/tap.log" 2>&1; then
   fail "2: a tap with no runner on the device passed"
 fi
-want="start it with: smix runner up $SERIAL --platform android --bundle $APP"
+want="start it with: smix runner up --device $SERIAL --platform android --app $APP"
 grep -qF "$want" "$WORK/tap.log" || fail "2: the failure does not say '$want':
 $(cat "$WORK/tap.log")"
 

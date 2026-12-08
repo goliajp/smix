@@ -58,7 +58,7 @@ step "1. which phone, and is it registered?"
 # and on 2026-09-25 a release dry-run tried to install a runner on it.
 e2e_physical_or_skip ios c14-phys
 ALIAS="$E2E_PHYSICAL"
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 if [ -z "$UDID" ]; then
   log "'$ALIAS' was named and is not registered — register it with --kind physical-ios"
   echo "C14-PHYSICAL-RUNNER-SKIP"
@@ -73,7 +73,7 @@ step "2. one command: runner up on a phone"
 TEAM_ARGS=()
 [ -n "${SMIX_PHYSICAL_TEAM:-}" ] && TEAM_ARGS=(--team "$SMIX_PHYSICAL_TEAM")
 STARTED=1
-if ! "$SMIX" runner up "$ALIAS" --runner-port "$PORT" --bundle "$BUNDLE" "${TEAM_ARGS[@]+"${TEAM_ARGS[@]}"}" > "$OUT" 2>&1; then
+if ! "$SMIX" runner up --device "$ALIAS" --runner-port "$PORT" --app "$BUNDLE" "${TEAM_ARGS[@]+"${TEAM_ARGS[@]}"}" > "$OUT" 2>&1; then
   # A locked phone is an unmet precondition, not a defect. It reads
   # exactly like "no device attached" — smix is fine, the device is not
   # available — and calling it a FAIL would say smix is broken to
@@ -120,7 +120,7 @@ log "$(python3 -c "
 import json;n=json.load(open('$OUT'));b=n['bounds'];print(f\"screen {b['w']}x{b['h']}\")")"
 
 step "6. runner down closes both, in order"
-"$SMIX" runner down > "$OUT" 2>&1 || fail "runner down failed"
+"$SMIX" runner down --device "$ALIAS" --runner-port "$PORT" > "$OUT" 2>&1 || fail "runner down failed"
 [ -f "$LEDGER" ] && fail "ledger survived a clean teardown"
 curl -s -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 \
   && fail "the port still answers after teardown"
@@ -128,8 +128,8 @@ curl -s -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 \
 # is gone answers nothing, so the /health check above is blind to it:
 # one passed this step and lived five hours, still holding the port and
 # still wired to the phone.
-pgrep -f "runner forward $UDID" >/dev/null \
-  && fail "the forwarder outlived the teardown (pgrep -fl 'runner forward $UDID')"
+pgrep -f "runner forward --device $UDID" >/dev/null \
+  && fail "the forwarder outlived the teardown (pgrep -fl 'runner forward --device $UDID')"
 log "both closed, port free, forwarder gone"
 
 echo "C14-PHYSICAL-RUNNER-PASS"

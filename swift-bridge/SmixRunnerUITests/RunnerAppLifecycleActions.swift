@@ -8,7 +8,7 @@ extension RunnerActions {
     // The request does not always name a bundle — `smix describe`
     // sends no `App-Bundle-Id` header — and this used to answer
     // `unknown` in that case, from a runner that was started with
-    // `--bundle` and has known which app it drives the whole time.
+    // `--app` and has known which app it drives the whole time.
     // The answer was "I have no idea" while the fact sat in scope.
     //
     // An earlier comment here claimed this scans

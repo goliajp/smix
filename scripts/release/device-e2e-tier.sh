@@ -157,7 +157,7 @@ unset SMIX_E2E_CRASH_DIALOG
 # that is not running is not checked: the scripts boot it themselves.
 android_problem() {
   local serial
-  serial="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || return 0
+  serial="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || return 0
   adb devices 2>/dev/null | grep -qE "^${serial}[[:space:]]+device" || return 0
   e2e_android_screen_problem_of "$serial" | sed "s|^|$E2E_ANDROID ($serial): |"
 }
@@ -171,7 +171,7 @@ fi
 # The shared emulator's serial while it is up, else nothing.
 android_serial() {
   local serial
-  serial="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || return 0
+  serial="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || return 0
   adb devices 2>/dev/null | grep -qE "^${serial}[[:space:]]+device" && echo "$serial"
   return 0
 }

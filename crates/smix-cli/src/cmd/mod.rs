@@ -40,7 +40,6 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         | SimAction::Resolve { .. }
         | SimAction::Register { .. }
         | SimAction::AllowDestructive { .. }) => sim_registry::sim(simctl, a).await,
-        a @ SimAction::Migrate { .. } => lease::sim(a).await,
         a @ (SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Erase { .. }

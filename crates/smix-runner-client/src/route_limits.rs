@@ -199,6 +199,7 @@ pub const ROUTES: &[Route] = &[
     r("/long-press-at-norm-coord", NONE, REQ, false),
     r("/swipe-at-norm-coord", ms(0), ms(500), true),
     r("/swipe-once", ms(0), ms(500), true),
+    r("/scroll-screen", ms(0), ms(500), true),
     r("/pinch-at-norm-coord", REQ, REQ, true),
     r("/drag-at-norm-coord", REQ, REQ, true),
     // Android: a drag's events 16 ms apart, then a 0.5 s idle wait.
@@ -230,8 +231,7 @@ pub const ROUTES: &[Route] = &[
     // iOS: a 0.2 s settle. Android: 0.8 s idle wait, 3 s for the
     // rotation to arrive and, when it does not, 2 s to read why.
     r("/set-orientation", ms(200), ms(5_800), true).looks(1),
-    // iOS only: XCTest's 5.3 s for any turn, and the turn itself. Android
-    // has no crown.
+    // iOS only, Android has no crown: XCTest's 5.3 s for any turn, and the turn itself.
     r("/rotate-crown", REQ, NONE, true),
     // Android: the in-app WebView bridge's connect (5 s) and read (6 s).
     r("/webview-eval", NONE, ms(11_000), false),

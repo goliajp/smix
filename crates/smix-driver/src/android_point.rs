@@ -8,7 +8,6 @@
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::android::runner_failure;
 use crate::{AndroidDriver, ScreenAtTouch, point_tap};
 
 impl AndroidDriver {
@@ -48,7 +47,7 @@ impl AndroidDriver {
             (nx, ny),
             || async { self.perceive(None).await.map(|t| t.root) },
             self.settle(),
-            |e| runner_failure("tap_at_norm_coord", e),
+            |e| self.failed("tap_at_norm_coord", e),
         )
         .await
     }
@@ -59,11 +58,12 @@ impl AndroidDriver {
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
         let at = self.before_point_touch(nx, ny).await?;
-        self.runner()
-            .double_tap_at_norm_coord(nx, ny)
-            .await
-            .map(|_| at)
-            .map_err(|e| runner_failure("double_tap_at_norm_coord", e))
+        self.told(
+            "double_tap_at_norm_coord",
+            self.runner().double_tap_at_norm_coord(nx, ny).await,
+        )
+        .await
+        .map(|_| at)
     }
 
     pub(crate) async fn long_press_at_point(
@@ -73,10 +73,13 @@ impl AndroidDriver {
         duration_ms: u64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
         let at = self.before_point_touch(nx, ny).await?;
-        self.runner()
-            .long_press_at_norm_coord(nx, ny, duration_ms)
-            .await
-            .map(|_| at)
-            .map_err(|e| runner_failure("long_press_at_norm_coord", e))
+        self.told(
+            "long_press_at_norm_coord",
+            self.runner()
+                .long_press_at_norm_coord(nx, ny, duration_ms)
+                .await,
+        )
+        .await
+        .map(|_| at)
     }
 }

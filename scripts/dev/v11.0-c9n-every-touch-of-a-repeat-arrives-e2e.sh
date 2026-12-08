@@ -56,14 +56,14 @@ cleanup() {
 trap cleanup EXIT
 
 xcrun simctl install "$UDID" "$FIXTURE" || fail "could not install the fixture"
-"$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
   || fail "the runner would not start on $UDID:$PORT"
 WE_UPPED=1
 
 # The number in the label of the element with this identifier.
 label_count() { # label_count <identifier>
   local tree
-  tree="$("$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null)" || return 1
+  tree="$("$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null)" || return 1
   TREE_JSON="$tree" WANT="$1" python3 - <<'PY'
 import json, os, re, sys
 d = json.loads(os.environ["TREE_JSON"])
@@ -83,7 +83,7 @@ PY
 # A fresh app, so every count starts from zero.
 fresh() {
   xcrun simctl terminate "$UDID" "$APP" >/dev/null 2>&1 || true
-  "$SMIX" sim launch "$UDID" "$APP" >/dev/null 2>&1 || fail "could not launch the fixture"
+  "$SMIX" sim launch --device "$UDID" --app "$APP" >/dev/null 2>&1 || fail "could not launch the fixture"
   local c
   c="$(label_count fixture-icon-count)" || cannot_judge "the fixture's press count is not on the screen"
   [ "$c" = 0 ] || fail "a freshly launched fixture counts $c presses, not 0"

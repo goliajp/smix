@@ -137,6 +137,8 @@ impl<'a> RecordingApp<'a> {
         self.app.press_key(key).await
     }
 
+    /// `direction` is the way the finger travels, in the recording and in
+    /// both generated forms: `swipe: { direction }` and `App::swipe_once`.
     pub async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
         self.session.record(IRAction::Swipe {
             direction,

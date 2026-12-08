@@ -177,10 +177,10 @@ fn no_production_source_treats_a_placeholder_as_a_real_bundle_id() {
                 continue;
             }
             // Showing the reader an example command is the placeholder
-            // doing its job. `smix runner up <device> --bundle
+            // doing its job. `smix runner up --device <device> --app
             // com.example.app` inside an error message is how someone
             // learns the flag's shape.
-            if line.contains("--bundle ") || line.contains("e.g.") {
+            if line.contains("--app ") || line.contains("e.g.") {
                 continue;
             }
             for p in PLACEHOLDERS {

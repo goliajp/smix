@@ -42,13 +42,15 @@ pub(crate) fn tap_target(h: &HitElement) -> TapTarget {
 /// aim and the touch; the touch went to the overlay under it, and the tap
 /// was reported missed after the fact. A touch is no longer sent at a
 /// point the target has already left.
-pub(crate) async fn touch_where_aimed<A, AF, T, TF>(
+pub(crate) async fn touch_where_aimed<A, AF, T, TF, X, XF>(
     selector: &Selector,
     mut aim: A,
     mut touch: T,
-    transport: fn(RunnerTransportError) -> ExpectationFailure,
+    transport: X,
 ) -> Result<(Aimed, TapAtCoordResult), ExpectationFailure>
 where
+    X: Fn(RunnerTransportError) -> XF,
+    XF: Future<Output = ExpectationFailure>,
     A: FnMut() -> AF,
     AF: Future<Output = Result<Aimed, ExpectationFailure>>,
     T: FnMut(f64, f64, smix_runner_wire::TreeReader, Option<TapTarget>) -> TF,
@@ -78,7 +80,7 @@ where
                 } else if let Some(space) = coordinate_space_refused(&e) {
                     return Err(crate::ios_space::spaces_refusal(&space));
                 } else {
-                    return Err(transport(e));
+                    return Err(transport(e).await);
                 };
                 if budget.spent_by(look) {
                     return Err(match refusal {
@@ -230,7 +232,7 @@ mod tests {
                     }
                 }
             },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect("the second touch went in");
@@ -251,7 +253,7 @@ mod tests {
             &selector(),
             || async { Ok(aimed()) },
             |_, _, _, _| async { Err(gone_error()) },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect_err("a target gone at every touch was reported touched");
@@ -276,7 +278,7 @@ mod tests {
                     body: r#"{"error":"target_covered_before_touch","saw":"id=toast_close < id=toast; it is drawn over id=btn_go_live"}"#.into(),
                 })
             },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect_err("a target covered at every touch was reported touched");
@@ -318,7 +320,7 @@ mod tests {
                     }
                 }
             },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect("the second touch went in");
@@ -331,7 +333,7 @@ mod tests {
             &selector(),
             || async { Ok(aimed()) },
             |_, _, _, _| async { Err(moved_error()) },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect_err("a target moving at every touch was reported touched");
@@ -367,7 +369,7 @@ mod tests {
                     })
                 }
             },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect_err("a touch read in another space was reported sent");
@@ -387,7 +389,7 @@ mod tests {
                     body: "boom".into(),
                 })
             },
-            failed,
+            |e| std::future::ready(failed(e)),
         )
         .await
         .expect_err("a 500 was taken for success");

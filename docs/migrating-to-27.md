@@ -1,5 +1,250 @@
 # Migrating to smix 27
 
+## The command line
+
+27 spells the same thing the same way on every command. Scripts, CI jobs
+and agent instructions written for 26 need their `smix` lines changed as
+below, and those that branch on an exit code should read
+[Exit codes](#exit-codes). `--json` output and flow YAML keep their shape.
+
+A 26 spelling is not accepted quietly and not guessed at: the command
+exits 2 and prints one sentence naming the replacement, for example
+
+```text
+error: the positional device of smix sim boot (smix sim boot <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device
+```
+
+### The device is always `--device`
+
+No command takes the device as a bare argument any more. This covers every
+`smix sim …` command that acts on one device, `runner up`, `runner down`,
+`runner forward`, `lease status`, `lease reconcile`, `lease claim`,
+`lease release`, `record start`, `record stop`, `record status`,
+`capsule up` and `capsule down`.
+
+| 26 | 27 |
+|---|---|
+| `smix sim boot dev` | `smix sim boot --device dev` |
+| `smix runner up dev --bundle com.example.app` | `smix runner up --device dev --app com.example.app` |
+| `smix lease status dev` | `smix lease status --device dev` |
+| `smix sim exec dev listapps` | `smix sim exec --device dev listapps` |
+| `smix sim register dev --udid <UDID>` | `smix sim register dev --device <UDID>` |
+| `smix sim budget --for dev` | `smix sim budget --device dev` |
+| `SMIX_UDID=<UDID> smix run flow.yaml` | `SMIX_DEVICE=<UDID> smix run flow.yaml` |
+
+The alias of `sim register` and `sim unregister` is still a bare argument:
+it is the name being given, not the device being addressed.
+
+`smix sim create` is the one place `--device` meant something else, a
+hardware profile. It is `--profile` now:
+`smix sim create --ios --profile "iPhone 16" --name x`.
+
+`SMIX_UDID` is still what `smix-mcp` and `smix-maestro` read, and what the
+SDK snippets use as an example variable of their own; only the `smix`
+command line renamed it.
+
+### The app under test is always `--app`
+
+| 26 | 27 |
+|---|---|
+| `smix sim launch dev com.example.app` | `smix sim launch --device dev --app com.example.app` |
+| `smix sim terminate dev com.example.app` | `smix sim terminate --device dev --app com.example.app` |
+| `smix sim uninstall dev com.example.app` | `smix sim uninstall --device dev --app com.example.app` |
+| `smix sim clear-data dev com.example.app` | `smix sim clear-data --device dev --app com.example.app` |
+| `smix sim permission dev com.example.app camera grant` | `smix sim permission --device dev --app com.example.app camera grant` |
+| `--bundle` on `runner up`, `capsule up`, `sim push`, `sim notification list`, `sim notification tap` | `--app` |
+| `smix run --bundle-id com.example.app` | `smix run --app com.example.app` |
+| `--app-id` on `authoring generate` and the two authoring recorders | `--app` |
+
+`smix sim install` still takes the path of the app as a bare argument:
+`smix sim install --device dev ./MyApp.app`.
+
+`smix authoring propose --bundle <DIR>` named a directory, not an app. It
+is `--bundle-dir <DIR>`.
+
+### The runner's port is always `--runner-port`
+
+`--port` on the commands that talk to a runner (`tap`, `fill`, `find`,
+`tree`, `swipe`, `scroll`, `screenshot`, `wait-for` and the rest of the
+acting and reading commands, the authoring commands, `sim notification tap`,
+`sim orientation`) is `--runner-port`. `smix run` accepted both; it takes
+only `--runner-port` now. `smix session state --port` is unchanged in this
+release.
+
+`smix runner forward --port` was a different port, the one on the device.
+It is `--device-port`.
+
+A runner port is a number from 1 to 65535 on every command, typed or read
+from `SMIX_RUNNER_PORT`. 0 is refused when the command line is read; some
+commands used to take it and fail later, at the connection.
+
+### Durations say their unit, and the unit is milliseconds
+
+Each of these was renamed, and all but the last also changed unit, so the
+number has to be converted, not only the flag:
+
+| 26 | unit in 26 | 27 | example |
+|---|---|---|---|
+| `smix wait-for --timeout` | seconds | `--timeout-ms` | `--timeout 30` → `--timeout-ms 30000` |
+| `smix sim log --timeout` | seconds | `--timeout-ms` | `--timeout 10` → `--timeout-ms 10000` |
+| `smix sim boot --wait` | seconds | `--wait-ms` | `--wait 600` → `--wait-ms 600000` |
+| `smix sim budget --wait` | seconds | `--wait-ms` | `--wait 120` → `--wait-ms 120000` |
+| `smix lease acquire --max-wait` | seconds | `--max-wait-ms` | `--max-wait 900` → `--max-wait-ms 900000` |
+| `smix lease acquire --idle` | minutes | `--idle-ms` | `--idle 20` → `--idle-ms 1200000` |
+| `smix authoring tap-record --duration` | seconds | `authoring capture-taps --duration-ms` | `--duration 15` → `--duration-ms 15000` |
+| `smix authoring record --duration-secs` | seconds | `authoring sample-tree --duration-ms` | `--duration-secs 5` → `--duration-ms 5000` |
+| `smix run --gate-signal-timeout` | milliseconds | `--gate-signal-timeout-ms` | the number stays |
+
+`smix lease acquire --wait` is a switch, not a duration, and keeps its name.
+
+### Commands merged, renamed and removed
+
+| 26 | 27 |
+|---|---|
+| `smix init --device <UDID> --alias dev` | `smix sim register dev --device <UDID>` |
+| `smix init … --app ./MyApp.app` | `smix sim install --device dev ./MyApp.app`, once the device is booted |
+| `smix sim migrate` | `smix lease migrate`, which folds a checkout's registry along with its ledger |
+| `smix authoring tap-record` | `smix authoring capture-taps` |
+| `smix authoring record` | `smix authoring sample-tree` |
+| `smix run-script <PATH>` | a shell script of `smix` commands, or `smix run` with a flow |
+| `smix swipe up` | `smix swipe --direction down`: the flag is the spelling `scroll` already used, and the word is swapped (see the next section) |
+| `smix sim boot --no-window` | leave it out: an emulator has no window unless `--window` asks |
+
+`smix init` derived an alias from the directory name when none was given.
+`smix sim register` takes the alias as its argument and does not make one up.
+It records the first simulator or emulator registered from a project as that
+project's default device, and never a physical device: a phone is named with
+`--device` on every command that drives it.
+
+`smix lease migrate` moves the ledgers and the registry separately: a device
+with a ledger in two places is left alone and reported, the registry still
+moves, and the command exits 1. `--from` takes the checkout, its `.smix` or
+its `.smix/leases`.
+
+`smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
+the port is not that device's runner, as `runner down` refuses it.
+
+### A swipe direction is the way the finger moves
+
+In 26 a `swipe` direction meant two things: in a flow, the way the finger
+moves; everywhere else, the content to bring into view. In 27 it is the way
+the finger moves everywhere: `up` takes the finger up the screen, the content
+follows it, and what is below comes into view.
+
+**None of these calls is refused. A call left as it was runs and swipes the
+other way.** Swap `up` with `down` and `left` with `right` in each:
+
+| 26 | 27 |
+|---|---|
+| `smix swipe down` | `smix swipe --direction up` |
+| MCP `smix_swipe` with `"direction": "down"` | `"direction": "up"` |
+| Rust `app.swipe_once(SwipeDirection::Down)`, `app.swipe_from(SwipeDirection::Down, &row)` | `SwipeDirection::Up` |
+| Swift `app.swipe(.down)` | `app.swipe(.up)` |
+| Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.swipe(SwipeDirection.UP)` |
+| TypeScript `app.swipe('down')`, `SmixNodeDriver.swipe('down')` | `'up'` |
+| FFI session `swipeOnce("down")` | `swipeOnce("up")` |
+
+On an Apple TV there is no finger, and in 27 a swipe there is refused by
+name instead of pressing an arrow in its place (as `smix swipe`,
+`smix_swipe` and the SDKs' directional swipes did in 26) or sending an
+unverified touch (as a flow's `swipe` did). Write the arrow the refusal
+names:
+
+| 26, on tvOS | 27 |
+|---|---|
+| flow `- swipe: { direction: UP }` | `- pressKey: arrowDown` |
+| flow `- swipe: { direction: DOWN }` | `- pressKey: arrowUp` |
+| flow `- swipe: { direction: LEFT }` | `- pressKey: arrowRight` |
+| flow `- swipe: { direction: RIGHT }` | `- pressKey: arrowLeft` |
+| `smix swipe down` | `smix press-key arrowDown` |
+| MCP `smix_swipe` with `"direction": "down"` | `smix_press_key` with `"key": "arrowDown"` |
+| Rust `app.swipe(SwipeDirection::Down)` | `app.press_key(KeyName::ArrowDown)` |
+| Swift `app.swipe(.down)` | `app.pressKey(.arrowDown)` |
+| Kotlin `app.swipe(SwipeDirection.DOWN)` | `app.pressKey(KeyName.ARROW_DOWN)` |
+| TypeScript `app.swipe('down')` | `app.pressKey('arrowDown')` |
+| `SmixNodeDriver.swipe('down')` | `pressKey('arrowDown')` on that driver; its refusal is worded for `App`, which most callers hold |
+
+The Swift, Kotlin and TypeScript SDKs' `KeyName` gains the keys the Rust one
+already had: the four arrows, `home`, `lock`, `volumeUp`, `volumeDown` and
+`back`.
+
+`scrollUntilVisible` on tvOS is unchanged: it presses arrows toward what it
+looks for. A flow's bare `- scroll` stays as it is written: it names no
+finger, and on tvOS it now presses the remote's down arrow once, where in 26
+it sent an unverified touch.
+
+A bare `scroll` goes to the runner on a route of its own in 27,
+`/scroll-screen`, on every platform; on a phone, a tablet, a watch and
+Android the gesture is the one it always made. A runner that was brought up
+by an earlier smix does not have the route, and the step fails saying the
+runner answered that it has no `/scroll-screen` route, with the version the
+runner's `/health` reports beside this smix's. Bring it up again:
+`smix runner down --device <device>`, then `smix runner up --device <device>`.
+
+What does not change:
+
+- A flow's `swipe: { direction: DOWN }` always meant the finger.
+- `scroll`, `scrollUntilVisible`, `smix scroll --direction`, the MCP tool
+  `smix_scroll`, `App::scroll` and `App::scroll_screen`: the direction is
+  which way to look for content. `down` brings what is below into view, and
+  the finger moves up.
+
+A directional swipe is the same gesture on iOS and Android now, from 70% to
+30% of the screen along its axis. On iOS it used to be XCUITest's own swipe,
+which travels further and faster; a list that moved a screenful in 26 moves
+less in 27. Use `scroll` to stop at an element.
+
+## Exit codes
+
+In 27 an exit code means one thing, whichever command exits with it. A
+script that branches on a code needs these changes:
+
+| What happened | Command | 26 | 27 |
+|---|---|---|---|
+| the scope is held by somebody else, `--wait` not given | `smix lease acquire` | 75 | 7 |
+| `--wait --max-wait-ms` ran out | `smix lease acquire` | 75 | 7 |
+| a device in a scope somebody else holds, or in a `--require-holder` scope nobody holds | every command that acts on a device | 3 | 7 |
+| the command starts, stops, erases or creates a device outside smix | `smix guard lifecycle` | 3 | 7 |
+| the scope is held or waited for | `smix lease scope <name> --remove` | 3 | 7 |
+| a live session holds the device | `smix lease claim` | 3 | 7 |
+| the holder does not hold the scope | `smix lease renew` | 3 | 1 |
+| which device the command acts on could not be read while a scope exists | every command that acts on a device | 3 | 1 |
+| the flow is YAML that does not parse, or has an unknown key, verb or value | `smix run`, `smix run --check` | 2 | 4 |
+| a `runFlow` cycle | `smix run` | 2 or 5 | 4 |
+| a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
+| the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
+| a file a step writes could not be written | `smix run` | 5 | 1 |
+| the trees differ | `smix authoring diff-tree` | 2 | 1 |
+| a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
+| the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
+
+The whole set, with the codes that did not change:
+
+| Code | 26 | 27 |
+|---|---|---|
+| 0 | success | success |
+| 1 | general failure | the command ran and did not do what was asked |
+| 2 | usage error; also a flow that did not parse, a difference found by `authoring diff-tree`, a failure of `migrate` or `cleanup --orphans` | usage error only: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime; also a refusal by a held lease scope, by `guard lifecycle`, by `lease renew`, `lease scope --remove` and `lease claim` | a flow step failed at runtime (`smix run`) |
+| 4 | `smix run`: a direction a step does not know | the flow file is invalid, in any way (`smix run` and `run --check`) |
+| 5 | `smix run`: a `runFlow` cycle or file IO | not used by `smix run` |
+| 6 | `smix run`: no runner answered | unchanged |
+| 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
+| 75 | `smix lease acquire`: the scope is held | not used |
+| 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
+| 255 | `--host` or `run --nodes`: ssh could not reach the machine | unchanged |
+
+`smix lease owner` is unchanged: 0 somebody here booted or claimed the
+device, 3 nobody did, 4 a scope somebody else holds covers it, 1 the
+question could not be asked. `smix sim push` keeps 4, 5 and 6 for an app
+that is not installed, one that may not show notifications and a payload
+the platform does not take. `smix lease status` exits as it did.
+
+A harness that stops a batch on 7 now also stops when a lease scope is
+held by somebody else; in 26 that was one failed flow. The plugin's hook
+reads both 7 and 3 from `smix guard lifecycle` as a refusal, so a plugin
+updated before the binary keeps refusing.
+
 ## Maestro steps in Rust
 
 The 61 named-field variants of `smix_adapter_maestro::Step` now each wrap a
@@ -87,3 +332,58 @@ Import `Adb`, `commands`, `current`, `put`, `restore` and `run` from
 arguments and results are unchanged. Ledger consumers continue to import
 `EnvChange`, `record`, `recorded`, `with_change` and `forget` from
 `smix_lease::environment`. Existing environment records remain readable.
+
+## Flow files: a key smix does not read stops the flow
+
+Until 27 a flow could carry keys the parser walked past: a maestro header
+key, an option written on a verb that does not take it, a value given to a
+verb that takes none. The flow ran and the key did nothing. In 27 every key
+is read, refused by name with what to write instead, or refused as unknown
+with the keys that are read there, and the flow stops before its first step.
+`smix migrate <file>` prints each key it finds that the parser refuses by
+name, with the parser's sentence, then parses the flow it wrote and prints
+the parser's first complaint if there is one — so run it over your flows
+first; the full table of what each verb reads is in the
+[YAML reference](ai-guide/02-yaml-reference.md#every-key-a-flow-file-takes).
+
+What was accepted and ignored, and is refused now:
+
+| Where | Was ignored | Write instead |
+|---|---|---|
+| header | every key except `appId`, `app`, `steps` — `name`, `tags`, `env`, `onFlowStart`, `onFlowComplete`, `jsEngine`, `ext` are refused by name | `smix run --env NAME=value` for `env`; put hook steps first / last in the step list; drop the rest |
+| any selector | `focused`, `pattern`, `recognition_level`, `timeout`, `requireOnScreen` | drop the key; to wait, `extendedWaitUntil: { visible: <selector>, timeout: <ms> }` |
+| any selector | `locales` without `ocrText`; `name` without `role` | `locales` goes beside `ocrText`, `name` beside `role` |
+| any selector | `ocrText`, `localizedText`, `fallback` or `anchored` beside `id` / `label` / `text` / `role` or beside each other (the first was read, the rest dropped); a `role` beside `id` / `label` / `text` (dropped) | a way of finding stands alone — to try one and then another write `fallback: [ { id: … }, { ocrText: … } ]`; `role` beside a name is read now and narrows the match |
+| any selector | both spellings of one key (`nth` and `index`, `anchored` and `anchorRelative`, `localizedText` and `localized_text`); any key beside `fallback` or `anchored` | keep one spelling; put modifiers on the selectors inside |
+| any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
+| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction: UP }` is `swipe: { direction: DOWN }` — a swipe's word is the finger's, the opposite of where a scroll looks; `scroll: { element: <selector> }` scrolls to an element |
+| a verb with no mapping form (those above, `eraseText`, `pasteText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |
+| `swipe` | `duration`; `from` / `to` beside `direction` | a swipe is a fixed gesture; the slow, held move is `drag` |
+| `travel` | `speedMps` (the documented spelling was not read; only `speed_mps` was) | both spellings are read now |
+| `extendedWaitUntil`, `launchApp`, `clearAppData`, `clearUserDefaults`, `resetAppData`, `killApp`, `clearState`, `retry`, `setLocation`, `travel`, `fixture`, `waitForAnimationToEnd`, `extractTextWithAI`, `webViewEval`, `expect` | any key the verb does not read, `label` included; `resetAppData.via` | drop the key |
+| nested mappings | unknown keys in `ocrText: { text, locales }`, `anchored: { anchor, dx, dy }`, `text: { regex, flags }`, `{ x, y }`, `expect.signal`, `expect.window`, `resetAppData.waitFor`, a `travel` point, an `assertScreenshot` mask, an annotation of `takeScreenshot` and its positions | drop the key |
+| nested mappings | two keys of which one was read: `resetAppData.waitFor` with both `logLinePattern` and `sleepMs`; `timeoutMs` or `window` inside `expect.signal` and beside it; an annotation position with both `x, y` and `nx, ny`; a `fallback` item with `point` and a selector | keep one |
+
+Some spellings changed meaning rather than being refused. `stopApp`,
+`killApp` and `terminate` (what `smix migrate` writes for both) take the
+same values now: bare they stop the flow's app, and with an app id —
+`terminate: com.other.app` or `terminate: { appId: com.other.app }` — they
+stop that app. `terminate: <appId>` used to stop the flow's own app and drop
+the id. `scroll` with an `element` is `scrollUntilVisible`, and
+`expect: { shown: { <selector>, atLeast: 0.5 }, timeoutMs: <ms> }` is
+`extendedWaitUntil` with `shown`, so what `smix migrate` writes for those
+two verbs parses. `expect: { window: … }` with a window smix cannot read is
+refused; it used to fall back to the whole run.
+
+`smix migrate` rewrites one line at a time. It renames a verb's keys in a
+block mapping and in a mapping written on the step's own line; a flow-style
+mapping that runs over several lines keeps its maestro keys, and the parse
+of the output names the first of them.
+
+In Rust, `ParseError::flow_is_invalid()` tells a flow file that is wrong
+from one that could not be read, `SCROLL_UNTIL_VISIBLE_KEYS` and
+`smix_verbs::SELECTOR_KEYS`' per-verb entries are gone (a verb's keys are
+`smix_verbs::verb_keys(verb)`), and `MigrateReport` gains `refused_keys`.
+The nested mappings are `smix_verbs::NESTED`.

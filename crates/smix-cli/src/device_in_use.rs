@@ -6,7 +6,8 @@ use smix_sdk::leased::AdmissionError;
 
 use crate::CliError;
 
-/// What a command exits with when another live session holds the device.
+/// What a command exits with when somebody else holds what it would act
+/// on: the device, the lease scope the device is in, or a run it would end.
 pub(crate) const EXIT_CODE: u8 = 7;
 
 impl From<AdmissionError> for CliError {

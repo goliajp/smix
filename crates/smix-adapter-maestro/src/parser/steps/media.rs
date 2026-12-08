@@ -15,24 +15,7 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
             crop_on: None,
         })),
         Value::Mapping(map) => {
-            reject_unknown_keys(
-                map,
-                "assertScreenshot",
-                "assertScreenshot",
-                &["path", "threshold", "thresholdPercentage", "mask", "cropOn"],
-                &[
-                    ("label", "smix does not carry out a per-step label here"),
-                    (
-                        "optional",
-                        "smix does not carry out `optional` on assertScreenshot",
-                    ),
-                ],
-            )?;
-            let path = map
-                .get(Value::String("path".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::MissingField("assertScreenshot.path".into()))?
-                .to_string();
+            let path = required_str(map, "assertScreenshot", "path")?.to_string();
             let max_hamming = match map.get(Value::String("threshold".into())) {
                 None => None,
                 Some(t) => match t.as_u64() {
@@ -58,6 +41,11 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
                                 "expected mapping {{x, y, width, height}}, got {item:?}"
                             ),
                         })?;
+                        nested_keys(
+                            r,
+                            &format!("assertScreenshot.mask[{i}]"),
+                            "assertScreenshot.mask[]",
+                        )?;
                         let f = |k: &str| -> Result<f64, ParseError> {
                             r.get(Value::String(k.into()))
                                 .and_then(Value::as_f64)
@@ -162,35 +150,12 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
             window: false,
         })),
         Value::Mapping(m) => {
-            // Long form: { name? | path?, annotate?, cropOn? }. It used to
-            // read those and walk past every other key.
-            reject_unknown_keys(
-                m,
-                "takeScreenshot",
-                "takeScreenshot",
-                &["name", "path", "annotate", "cropOn", "window"],
-                &[
-                    ("label", "smix does not carry out a per-step label here"),
-                    (
-                        "optional",
-                        "smix does not carry out `optional` on takeScreenshot",
-                    ),
-                ],
-            )?;
+            at_most_one(m, "takeScreenshot", &["name", "path"])?;
             let crop_on = match m.get(Value::String("cropOn".into())) {
                 None => None,
                 Some(v) => Some(selector_under(v, "takeScreenshot.cropOn")?),
             };
-            let window = match m.get(Value::String("window".into())) {
-                None => false,
-                Some(Value::Bool(b)) => *b,
-                Some(other) => {
-                    return Err(ParseError::InvalidValue {
-                        field: "takeScreenshot.window".into(),
-                        reason: format!("expected true or false, got {other:?}"),
-                    });
-                }
-            };
+            let window = opt_bool(m, "takeScreenshot", "window")?.unwrap_or(false);
             if window && crop_on.is_some() {
                 return Err(ParseError::InvalidValue {
                     field: "takeScreenshot".into(),
@@ -198,11 +163,11 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                         .into(),
                 });
             }
-            let path = m
-                .get(Value::String("name".into()))
-                .or_else(|| m.get(Value::String("path".into())))
-                .and_then(|x| x.as_str())
-                .map(String::from);
+            let path = match opt_str(m, "takeScreenshot", "name")? {
+                Some(name) => Some(name),
+                None => opt_str(m, "takeScreenshot", "path")?,
+            }
+            .map(String::from);
             let annotations = match m.get(Value::String("annotate".into())) {
                 Some(Value::Sequence(seq)) => {
                     let mut out = Vec::with_capacity(seq.len());
@@ -215,6 +180,7 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                                 field: field_prefix.clone(),
                                 reason: format!("expected single-key mapping, got {item:?}"),
                             })?;
+                        nested_keys(item_map, &field_prefix, "annotate[]")?;
                         let mut entries = item_map.iter();
                         let (Some((kind_key, body)), None) = (entries.next(), entries.next())
                         else {
@@ -226,17 +192,13 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
                                 ),
                             });
                         };
-                        let kind = kind_key.as_str().ok_or_else(|| ParseError::InvalidValue {
-                            field: field_prefix.clone(),
-                            reason: "annotation kind must be a string".into(),
-                        })?;
-                        let spec = crate::parse_annotation_from_kind(kind, body).map_err(|e| {
-                            ParseError::InvalidValue {
-                                field: format!("{field_prefix}.{kind}"),
-                                reason: e,
-                            }
-                        })?;
-                        out.push(spec);
+                        let kind = key_spelling(kind_key);
+                        let kind = kind.as_str();
+                        out.push(crate::parse_annotation_from_kind(
+                            kind,
+                            body,
+                            &format!("{field_prefix}.{kind}"),
+                        )?);
                     }
                     out
                 }

@@ -12,8 +12,18 @@
 use std::sync::Arc;
 
 use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
+use smix_driver::tv_swipe::swipe_refusal_for;
+use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
+
+/// Whose spelling a refusal is written in. The Kotlin SDK loads this
+/// library on Android only; every other build is the Swift SDK's.
+const CALLER: SwipeEntry = if cfg!(target_os = "android") {
+    SwipeEntry::Kotlin
+} else {
+    SwipeEntry::Swift
+};
 
 /// What can go wrong driving the runner.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -237,8 +247,9 @@ impl SmixSession {
         until_cancelled(cancel, self.session.driver().press_key(key)).await
     }
 
-    /// Swipe so the named direction of content comes into view. `direction`
-    /// is "up", "down", "left" or "right".
+    /// Swipe once across the middle of the screen. `direction` is the way
+    /// the finger travels — "up", "down", "left" or "right" — so "up" drags
+    /// the content up and brings what is below into view.
     pub async fn swipe_once(
         &self,
         direction: String,
@@ -249,7 +260,13 @@ impl SmixSession {
             .map_err(|e| DriveError::Transport {
                 detail: e.to_string(),
             })?;
-        until_cancelled(cancel, self.session.driver().swipe_once(direction)).await
+        let (from, to) = direction.finger_path();
+        let sent = self.session.driver().swipe_at_norm_coord(from, to);
+        until_cancelled(cancel, async {
+            sent.await
+                .map_err(|e| swipe_refusal_for(e, CALLER, from, to))
+        })
+        .await
     }
 
     /// System alerts and permission dialogs currently on screen, as JSON.

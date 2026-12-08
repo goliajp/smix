@@ -114,7 +114,7 @@ pub fn unrecorded_refusal(port: u16, pids: &[u32]) -> String {
          It may belong to another session — check before ending it:\n  \
          ps -o lstart=,command= -p {list}\n\
          If it should go, say so:\n  \
-         smix runner down --include-unrecorded"
+         smix runner down --runner-port {port} --include-unrecorded"
     )
 }
 
@@ -279,7 +279,7 @@ pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<()
             .ok_or_else(|| {
                 format!(
                     "no runner recorded on port {port} — cycle only cycles a known runner; \
-             run `smix runner up <device> [--bundle <id>]` for a cold start"
+             run `smix runner up --device <device> [--app <id>]` for a cold start"
                 )
             })?;
     cycle_recorded(root, st, runner_project)

@@ -82,7 +82,7 @@ fn diverged_message(
          A checkout's book is read, never written, and it does not get to decide which \
          device an alias drives — so nothing was driven. Make them agree: correct that \
          file (smix does not edit it), or record the device on this machine with \
-         `smix sim register --udid <id> {alias}`.",
+         `smix sim register --device <id> {alias}`.",
         machine.0.display(),
         machine.1
     )
@@ -229,7 +229,7 @@ pub struct RegisteredSim {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
     /// Desired runner port (SmixRunner FlyingFox HTTP port). When set,
-    /// `smix runner up <alias>` binds the runner to this port instead
+    /// `smix runner up --device <alias>` binds the runner to this port instead
     /// of the CLI default 22087. Two sims can then run their own runner
     /// in parallel without port collision
     /// (e.g. `sim-a.runnerPort = 22087` + `sim-b.runnerPort = 22088`).

@@ -20,23 +20,11 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
         field: "launchApp".into(),
         reason: "expected a mapping".into(),
     })?;
-    let app_id = map
-        .get(Value::String("appId".into()))
-        .and_then(Value::as_str)
-        .map_or_else(String::new, str::to_string);
-    let clear_state = map
-        .get(Value::String("clearState".into()))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let clear_keychain = map
-        .get(Value::String("clearKeychain".into()))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let app_id = opt_str(map, "launchApp", "appId")?.map_or_else(String::new, str::to_string);
+    let clear_state = opt_bool(map, "launchApp", "clearState")?.unwrap_or(false);
+    let clear_keychain = opt_bool(map, "launchApp", "clearKeychain")?.unwrap_or(false);
     // StopApp default true (explicit in the maestro docs).
-    let stop_app = map
-        .get(Value::String("stopApp".into()))
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    let stop_app = opt_bool(map, "launchApp", "stopApp")?.unwrap_or(true);
     // Arguments: sequence form `[a, b, c]` (default).
     // Also accept mapping form `{ key: value, ... }` (maestro CLI
     // accepts the mapping form syntactically but does NOT forward it to the
@@ -144,9 +132,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
     // when `stop_app == true` (cooperative launch pathway). The bare
     // form (`launchApp: null`) can't carry opts, so it never gets an
     // interactive wait.
-    let wait_for_interactive_ms = map
-        .get(Value::String("waitForInteractiveMs".into()))
-        .and_then(Value::as_u64);
+    let wait_for_interactive_ms = opt_u64(map, "launchApp", "waitForInteractiveMs")?;
     Ok(Step::LaunchApp(crate::LaunchAppArgs {
         app_id,
         clear_state,
@@ -161,29 +147,9 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
 pub(crate) fn parse_open_link(v: &Value) -> Result<Step, ParseError> {
     match v {
         Value::String(s) => Ok(Step::OpenLink(s.to_string())),
-        // `openLink: { link: <url> }` — the mapping spelling the guides
-        // use. maestro's `browser:` / `autoVerify:` options are NOT
-        // implemented; refusing them loudly beats silently opening the
-        // link some other way than the flow asked for.
+        // `openLink: { link: <url> }` — the mapping spelling the guides use
         Value::Mapping(map) => {
-            let link = map
-                .get(Value::String("link".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::InvalidValue {
-                    field: "openLink".into(),
-                    reason: "mapping form requires `link:`".into(),
-                })?;
-            for key in map.keys() {
-                if let Some(k) = key.as_str().filter(|k| *k != "link") {
-                    return Err(ParseError::InvalidValue {
-                        field: "openLink".into(),
-                        reason: format!(
-                            "`{k}` is not supported; only `link:` — use the plain \
-                             string form for a bare url"
-                        ),
-                    });
-                }
-            }
+            let link = required_str(map, "openLink", "link")?;
             Ok(Step::OpenLink(link.to_string()))
         }
         other => Err(ParseError::InvalidValue {
@@ -209,6 +175,8 @@ pub(crate) fn parse_clear_app_data(v: &Value) -> Result<Step, ParseError> {
         Value::Null => {}
         Value::Mapping(_) => {
             let map = v.as_mapping().expect("just matched");
+            at_most_one(map, "clearAppData", &["launchArgs", "args"])?;
+            at_most_one(map, "clearAppData", &["launchEnv", "env"])?;
             if let Some(args_v) = map
                 .get(Value::String("launchArgs".into()))
                 .or_else(|| map.get(Value::String("args".into())))
@@ -264,7 +232,6 @@ pub(crate) fn parse_clear_app_data(v: &Value) -> Result<Step, ParseError> {
 // ResetAppData shape:
 //   - resetAppData: 'myapp://dev-mutate?action=reset'   # short
 //   - resetAppData:                                        # map
-//       via: url-scheme          # future-proofing; only 'url-scheme' today
 //       url: 'myapp://dev-mutate?action=reset'
 //       waitFor:
 //         logLinePattern: '\[myapp-dev\] reset-complete token='
@@ -309,10 +276,7 @@ pub(crate) fn parse_clear_user_defaults(v: &Value) -> Result<Step, ParseError> {
             reason: "keys list must not be empty".into(),
         });
     }
-    let bundle_id = map
-        .get(Value::String("bundleId".into()))
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let bundle_id = opt_str(map, "clearUserDefaults", "bundleId")?.map(str::to_string);
     Ok(Step::ClearUserDefaults(crate::ClearUserDefaultsArgs {
         keys,
         bundle_id,
@@ -329,38 +293,31 @@ pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
         })),
         Value::Mapping(_) => {
             let map = v.as_mapping().expect("just matched");
-            let url = map
-                .get(Value::String("url".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::MissingField("resetAppData.url".into()))?
-                .to_string();
-            let timeout_ms = map
-                .get(Value::String("timeoutMs".into()))
-                .and_then(Value::as_u64)
-                .unwrap_or(5000);
-            let wait_for = if let Some(wf_v) = map.get(Value::String("waitFor".into())) {
-                let wf_map = wf_v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
-                    field: "resetAppData.waitFor".into(),
-                    reason: format!("expected mapping, got {wf_v:?}"),
-                })?;
-                if let Some(pattern) = wf_map
-                    .get(Value::String("logLinePattern".into()))
-                    .and_then(Value::as_str)
-                {
-                    Some(ResetAppDataWaitFor::LogLinePattern(pattern.to_string()))
-                } else if let Some(sleep_ms) = wf_map
-                    .get(Value::String("sleepMs".into()))
-                    .and_then(Value::as_u64)
-                {
-                    Some(ResetAppDataWaitFor::Sleep(sleep_ms))
-                } else {
-                    return Err(ParseError::InvalidValue {
-                        field: "resetAppData.waitFor".into(),
-                        reason: "expected either `logLinePattern` or `sleepMs`".into(),
-                    });
+            let url = required_str(map, "resetAppData", "url")?.to_string();
+            let timeout_ms = opt_u64(map, "resetAppData", "timeoutMs")?.unwrap_or(5000);
+            let wait_for = match map.get(Value::String("waitFor".into())) {
+                None => None,
+                Some(wf_v) => {
+                    let field = "resetAppData.waitFor";
+                    let wf_map = wf_v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
+                        field: field.into(),
+                        reason: format!("expected mapping, got {wf_v:?}"),
+                    })?;
+                    nested_keys(wf_map, field, "resetAppData.waitFor")?;
+                    at_most_one(wf_map, field, &["logLinePattern", "sleepMs"])?;
+                    let pattern = opt_str(wf_map, field, "logLinePattern")?;
+                    let sleep = opt_u64(wf_map, field, "sleepMs")?;
+                    Some(match (pattern, sleep) {
+                        (Some(p), _) => ResetAppDataWaitFor::LogLinePattern(p.to_string()),
+                        (None, Some(ms)) => ResetAppDataWaitFor::Sleep(ms),
+                        (None, None) => {
+                            return Err(ParseError::InvalidValue {
+                                field: field.into(),
+                                reason: "expected either `logLinePattern` or `sleepMs`".into(),
+                            });
+                        }
+                    })
                 }
-            } else {
-                None
             };
             Ok(Step::ResetAppData(crate::ResetAppDataArgs {
                 url,
@@ -375,29 +332,29 @@ pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
     }
 }
 
-pub(crate) fn parse_kill_app(v: &Value) -> Result<Step, ParseError> {
-    match v {
-        // bare `- killApp` — the current app.
-        Value::Null => Ok(Step::KillApp(crate::KillAppArgs { app_id: None })),
-        Value::String(s) => Ok(Step::KillApp(crate::KillAppArgs {
-            app_id: Some(s.clone()),
-        })),
-        Value::Mapping(_) => {
-            let map = v.as_mapping().expect("just matched");
-            let app_id = map
-                .get(Value::String("appId".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::MissingField("killApp.appId".into()))?
-                .to_string();
-            Ok(Step::KillApp(crate::KillAppArgs {
-                app_id: Some(app_id),
-            }))
-        }
-        other => Err(ParseError::InvalidValue {
-            field: "killApp".into(),
-            reason: format!("expected string or map, got {other:?}"),
-        }),
+/// `stopApp` / `terminate`: bare it stops the flow's app; with an app id it
+/// stops that app, as `killApp` does.
+pub(crate) fn parse_stop_app(v: &Value) -> Result<Step, ParseError> {
+    if v.is_null() {
+        return Ok(Step::StopApp);
     }
+    parse_kill_app(v)
+}
+
+pub(crate) fn parse_kill_app(v: &Value) -> Result<Step, ParseError> {
+    let app_id = match v {
+        // bare `- killApp` — the current app.
+        Value::Null => None,
+        Value::String(s) => Some(s.clone()),
+        Value::Mapping(map) => Some(required_str(map, "killApp", "appId")?.to_string()),
+        other => {
+            return Err(ParseError::InvalidValue {
+                field: "killApp".into(),
+                reason: format!("expected an app id as a string or `{{ appId }}`, got {other:?}"),
+            });
+        }
+    };
+    Ok(Step::KillApp(crate::KillAppArgs { app_id }))
 }
 
 // ClearState as an independent command (vs the launchApp child
@@ -414,11 +371,7 @@ pub(crate) fn parse_clear_state(v: &Value) -> Result<Step, ParseError> {
         field: "clearState".into(),
         reason: "expected bare form or a mapping with `appId`".into(),
     })?;
-    let app_id = map
-        .get(Value::String("appId".into()))
-        .and_then(Value::as_str)
-        .ok_or_else(|| ParseError::MissingField("clearState.appId".into()))?
-        .to_string();
+    let app_id = required_str(map, "clearState", "appId")?.to_string();
     Ok(Step::ClearState(crate::ClearStateArgs {
         app_id: Some(app_id),
     }))

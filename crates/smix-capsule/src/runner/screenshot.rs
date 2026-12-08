@@ -54,7 +54,7 @@ pub enum ScreenshotError {
         "no runner is answering on port {port}, and this device has no other way to be \
          seen: it does not offer devicectl's screenshot capability (a connected iPhone does \
          under Xcode 27; nothing does under Xcode <= 26), and simctl does not reach a phone.\n\
-         Bring the runner up first:\n  smix runner up <device> --bundle <id>"
+         Bring the runner up first:\n  smix runner up --device <device> --app <id>"
     )]
     NoRunner {
         /// The port that was dialed.

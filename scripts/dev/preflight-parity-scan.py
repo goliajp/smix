@@ -168,6 +168,8 @@ LOCAL = {
     "the line-joins gate can still go red": "a-message-keeps-its-line-joins.test",
     "a key name is read in one place": "one-key-table.py",
     "the key-table gate can still go red": "one-key-table.test",
+    "the reference lists the keys the parser reads": "verb-keys-match-the-reference.py",
+    "the reference-keys gate can still go red": "verb-keys-match-the-reference.test",
     "every selector form is declared on every surface": "selector-surface-scan",
     "the selector-surface gate can still go red": "selector-surface-scan.test",
     "every health_ok call site says whether it decides": "health-is-not-a-session-check",

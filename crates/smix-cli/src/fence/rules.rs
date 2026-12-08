@@ -70,14 +70,14 @@ enum One {
 
 fn refusal(step: Step, command: &str) -> String {
     let instead = match step {
-        Step::SimctlBoot => "smix sim boot <alias|udid>",
-        Step::SimctlShutdown => "smix sim shutdown <alias|udid>",
-        Step::SimctlErase => "smix sim erase <alias|udid>",
-        Step::SimctlCreateOrDelete => "smix sim exec <udid> <verb> … for a device smix knows",
-        Step::EmulatorStart => "smix sim boot <alias|serial> (headless; --window to show it)",
-        Step::EmulatorKill => "smix sim shutdown <serial>",
+        Step::SimctlBoot => "smix sim boot --device <alias|udid>",
+        Step::SimctlShutdown => "smix sim shutdown --device <alias|udid>",
+        Step::SimctlErase => "smix sim erase --device <alias|udid>",
+        Step::SimctlCreateOrDelete => "smix sim exec --device <udid> <verb> … on a known device",
+        Step::EmulatorStart => "smix sim boot --device <alias|serial> (--window shows it)",
+        Step::EmulatorKill => "smix sim shutdown --device <serial>",
         Step::AvdCreateOrDelete => {
-            "smix sim create --android --image <package> --device <profile> --name <avd> \
+            "smix sim create --android --image <package> --profile <profile> --name <avd> \
              to make one; deleting an AVD is done by hand, outside an agent session"
         }
     };

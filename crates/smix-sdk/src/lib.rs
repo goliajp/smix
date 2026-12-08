@@ -110,29 +110,6 @@ fn now_ms() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64
 }
 
-/// Travel of one swipe gesture, in viewport-normalized units.
-const SWIPE_AMPLITUDE: f64 = 0.4;
-
-/// Endpoint of a one-gesture swipe starting at `start`.
-///
-/// `direction` is the navigation convention shared by the iOS and Kotlin
-/// runners (`Down` advances the content downward, so the finger travels
-/// upward), not the finger-travel convention. Clamped because an anchor
-/// near an edge would otherwise land the endpoint outside the viewport,
-/// which the runners reject.
-fn swipe_endpoint(start: (f64, f64), direction: SwipeDirection) -> (f64, f64) {
-    let (dx, dy) = match direction {
-        SwipeDirection::Down => (0.0, -SWIPE_AMPLITUDE),
-        SwipeDirection::Up => (0.0, SWIPE_AMPLITUDE),
-        SwipeDirection::Left => (-SWIPE_AMPLITUDE, 0.0),
-        SwipeDirection::Right => (SWIPE_AMPLITUDE, 0.0),
-    };
-    (
-        (start.0 + dx).clamp(0.0, 1.0),
-        (start.1 + dy).clamp(0.0, 1.0),
-    )
-}
-
 // -- re-exports for downstream user convenience ------------------------
 
 /// What a scroll-until-visible asks of its target; part of [`ScrollUntil`].
@@ -143,7 +120,7 @@ pub use smix_driver::ScreenAtTouch;
 pub use smix_driver::port_owner;
 pub use smix_driver::{
     ActOutcome, ActVerdict, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope, OcrFrame,
-    RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
+    RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode, tv_swipe,
 };
 pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};

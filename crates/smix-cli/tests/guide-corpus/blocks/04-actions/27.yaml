@@ -1,2 +1,1 @@
-- rotateCrown: 1                            # one full turn; negative turns back
-- rotateCrown: { rotations: -0.5, velocity: 2 }   # velocity: turns a second
+- setPosture: open        # closed / halfOpen / open

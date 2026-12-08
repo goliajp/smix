@@ -32,7 +32,9 @@ esac
             .args([
                 "sim",
                 "terminate",
+                "--device",
                 "emulator-5998",
+                "--app",
                 "dev.smix.fixture",
                 "--reclaim",
             ])

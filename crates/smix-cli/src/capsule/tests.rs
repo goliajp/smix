@@ -191,7 +191,7 @@ fn capsule_is_refused_for_anything_but_a_simulator() {
         let why = capsule_supports(kind, device).expect_err("only a simulator takes a capsule");
         assert!(why.contains(device), "the refusal names the device: {why}");
         assert!(
-            why.contains(&format!("smix runner up {device} {instead}")),
+            why.contains(&format!("smix runner up --device {device} {instead}")),
             "the refusal names the command that brings it up: {why}"
         );
     }

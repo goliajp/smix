@@ -55,7 +55,7 @@ esac
         store::write(&dir, &lease).unwrap();
         let marker = machine.join("kill-requested");
         let out = Command::new(env!("CARGO_BIN_EXE_smix"))
-            .args(["sim", "shutdown", serial])
+            .args(["sim", "shutdown", "--device", serial])
             .env("ANDROID_HOME", root)
             .env("SMIX_MACHINE_DIR", &machine)
             .env("SHUTDOWN_CASE", case)

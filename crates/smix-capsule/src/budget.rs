@@ -19,7 +19,7 @@
 //! (studio, 2026-11-05: 32 GiB in use, 52% free, no swapping, and every
 //! boot refused until the rule changed).
 //! Refused, the boot names what is running, whose it is and since when;
-//! `--wait` queues instead, for as long as it is given.
+//! `--wait-ms` queues instead, for as long as it is given.
 
 use smix_target::Host;
 use std::process::Command;
@@ -318,7 +318,7 @@ pub fn check_boot(host: &Host, device_ref: &str) -> Result<Verdict, String> {
 pub fn refusal(why: &str) -> String {
     format!(
         "not booting: {why}.\n  shut one down (`smix status` lists them, \
-             `smix cleanup --owner <task>` takes a task's), or wait with --wait <seconds>"
+             `smix cleanup --owner <task>` takes a task's), or wait with --wait-ms <ms>"
     )
 }
 /// Require room before starting a simulator through an entry point without a wait option.

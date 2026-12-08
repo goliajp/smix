@@ -15,12 +15,10 @@ use serde_norway::{Mapping, Value};
 use smix_input::Drag;
 use smix_selector::Selector;
 
-use crate::parser::{millis, parse_point, reject_unknown_keys, visible_to_selector};
+use crate::parser::{millis, parse_point, selector_under};
 use crate::runtime::AppLike;
 use crate::{ParseError, Step};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
-
-const KEYS: &[&str] = &["from", "to", "hold", "duration", "release"];
 
 fn get<'a>(map: &'a Mapping, key: &str) -> Option<&'a Value> {
     map.get(Value::String(key.into()))
@@ -48,7 +46,7 @@ fn end(v: &Value, field: &str) -> Result<Selector, ParseError> {
                 field: format!("{field}.point"),
                 reason: "expected `point: \"X%,Y%\"` and nothing beside it".into(),
             }),
-            None => visible_to_selector(v),
+            None => selector_under(v, field),
         },
         other => Err(ParseError::InvalidValue {
             field: field.into(),
@@ -68,7 +66,6 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
         field: "drag".into(),
         reason: "expected a mapping with `from:` and `to:`".into(),
     })?;
-    reject_unknown_keys(map, "drag", "drag", KEYS, &[])?;
     let from = end(
         get(map, "from").ok_or_else(|| ParseError::MissingField("drag.from".into()))?,
         "drag.from",
@@ -195,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn both_ends_are_required_and_unknown_keys_refused() {
+    fn both_ends_are_required() {
         assert!(
             step("from: \"50%,50%\"")
                 .unwrap_err()
@@ -207,10 +204,6 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("drag.from")
-        );
-        assert!(
-            reason(step("from: \"1%,1%\"\nto: \"2%,2%\"\nspeed: 3").unwrap_err())
-                .contains("unknown key `speed`")
         );
     }
 

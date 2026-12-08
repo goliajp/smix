@@ -1024,8 +1024,9 @@ public protocol SmixSessionProtocol: AnyObject, Sendable {
     func renewActivation(cancel: CancelToken?) async throws 
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
     func swipeOnce(direction: String, cancel: CancelToken?) async throws 
     
@@ -1248,8 +1249,9 @@ open func renewActivation(cancel: CancelToken?)async throws   {
 }
     
     /**
-     * Swipe so the named direction of content comes into view. `direction`
-     * is "up", "down", "left" or "right".
+     * Swipe once across the middle of the screen. `direction` is the way
+     * the finger travels — "up", "down", "left" or "right" — so "up" drags
+     * the content up and brings what is below into view.
      */
 open func swipeOnce(direction: String, cancel: CancelToken?)async throws   {
     return
@@ -1764,7 +1766,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixsession_renew_activation() != 14563) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 42648) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 30740) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_system_popups() != 28542) {

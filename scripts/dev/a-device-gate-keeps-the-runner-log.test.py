@@ -12,17 +12,17 @@ CHECK = os.path.join(HERE, "a-device-gate-keeps-the-runner-log.py")
 KEEPS = '''#!/usr/bin/env bash
 . "$REPO_ROOT/scripts/lib/android-runner-log.sh"
 since="$(android_device_now "$SERIAL")"
-smix runner up "$SERIAL" --platform android || collect_android_runner_log "$SERIAL" "$since" out
+smix runner up --device "$SERIAL" --platform android || collect_android_runner_log "$SERIAL" "$since" out
 '''
 DROPS = '''#!/usr/bin/env bash
-smix runner up "$SERIAL" --platform android
+smix runner up --device "$SERIAL" --platform android
 '''
 NO_CLOCK = '''#!/usr/bin/env bash
 . "$ROOT/scripts/lib/android-runner-log.sh"
-smix runner up "$E2E_ANDROID" || collect_android_runner_log "$SERIAL" "" out
+smix runner up --device "$E2E_ANDROID" || collect_android_runner_log "$SERIAL" "" out
 '''
 IOS = '''#!/usr/bin/env bash
-smix runner up "$SIM" --platform ios
+smix runner up --device "$SIM" --platform ios
 '''
 NAMES = ("android-behaviour-gate.sh", "device-e2e-tier.sh", "ship.sh")
 

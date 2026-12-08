@@ -64,7 +64,7 @@ cleanup() {
   if [ -n "$SERIAL" ]; then
     adb -s "$SERIAL" shell "settings put system user_rotation 0" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -87,13 +87,13 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 # an emulator that is not running has no serial yet: start it by its name
 if [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 \
+  "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 \
     || cannot_judge "no emulator registered as '$ALIAS' that starts — register one, or set SMIX_C6_ANDROID: $(tail -2 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "'$ALIAS' started but resolves to no serial"
 
@@ -104,11 +104,11 @@ fi
 step "device: $ALIAS ($SERIAL)"
 if ! adb devices | grep -q "^${SERIAL}[[:space:]]*device"; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$SERIAL" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$SERIAL" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || fail "install: $(tail -3 "$WORK/install.log")"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" \
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" \
   >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 WE_UPPED=1
 

@@ -46,29 +46,25 @@ impl AndroidDriver {
         let verb = entry.verb();
         if self.forces_key_events() {
             if clear_first {
-                self.clear_focused_field(&format!("AndroidDriver::{verb} (key-events)"), None)
+                self.clear_focused_field(&format!("{verb} (key-events)"), None)
                     .await?;
             }
-            return self
-                .post_text(text, None, entry)
-                .await
-                .map_err(|e| driver_error(format!("AndroidDriver::{verb} (key-events): {e}")));
+            let typed = self.post_text(text, None, entry).await;
+            return self.told(&format!("{verb} (key-events)"), typed).await;
         }
         if matches!(selector, Selector::Focused { .. }) {
             return self.fill_focused(text, clear_first, entry).await;
         }
         let ((nx, ny), rect) = resolve_rect_with_implicit_wait(self, selector, include).await?;
-        self.runner()
-            .tap_at_norm_coord(nx, ny)
-            .await
-            .map_err(|e| driver_error(format!("AndroidDriver::{verb}: focus tap failed: {e}")))?;
+        let tapped = self.runner().tap_at_norm_coord(nx, ny).await;
+        self.told(&format!("{verb}: focus tap failed"), tapped)
+            .await?;
         if clear_first {
-            self.clear_focused_field(&format!("AndroidDriver::{verb}"), Some(rect))
-                .await?;
+            self.clear_focused_field(verb, Some(rect)).await?;
         }
-        self.post_text(text, Some(rect), entry)
+        let typed = self.post_text(text, Some(rect), entry).await;
+        self.told(&format!("{verb}: input_text failed"), typed)
             .await
-            .map_err(|e| driver_error(format!("AndroidDriver::{verb}: input_text failed: {e}")))
     }
 
     async fn post_text(
@@ -102,12 +98,12 @@ impl AndroidDriver {
         entry: Entry,
     ) -> Result<(), ExpectationFailure> {
         if clear_first {
-            self.clear_focused_field(&format!("AndroidDriver::{}", entry.verb()), None)
-                .await?;
+            self.clear_focused_field(entry.verb(), None).await?;
         }
-        self.post_text(text, None, entry)
-            .await
-            .map_err(|e| focused_input_failure(&e))
+        let Err(e) = self.post_text(text, None, entry).await else {
+            return Ok(());
+        };
+        Err(self.failed_as(e, |e| focused_input_failure(&e)).await)
     }
 
     /// Empty the field that already holds focus, in one request.
@@ -135,13 +131,8 @@ impl AndroidDriver {
             Some(rect) => self.runner().clear_text_in(rect).await,
             None => self.runner().clear_text().await,
         };
-        done.map(|_| ()).map_err(|e| {
-            ExpectationFailure::new(FailureInit {
-                code: Some(FailureCode::DriverError),
-                message: format!("{stage}: clear-first failed: {e}"),
-                ..Default::default()
-            })
-        })
+        let stage = format!("{stage}: clear-first failed");
+        self.told(&stage, done).await.map(|_| ())
     }
 }
 
@@ -178,14 +169,6 @@ pub(crate) fn foreground_failure(e: &RunnerTransportError) -> ExpectationFailure
             FailureCode::DriverError
         }),
         message: format!("AndroidDriver::foreground: {e}"),
-        ..Default::default()
-    })
-}
-
-fn driver_error(message: String) -> ExpectationFailure {
-    ExpectationFailure::new(FailureInit {
-        code: Some(FailureCode::DriverError),
-        message,
         ..Default::default()
     })
 }

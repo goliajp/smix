@@ -67,7 +67,13 @@ fn absent_help_says_it_waits_until_the_element_is_gone() {
 #[test]
 fn absent_does_not_exit_zero_when_it_cannot_answer() {
     let out = smix()
-        .args(["wait-for", "id:nothing-here", "--absent", "--port", "1"])
+        .args([
+            "wait-for",
+            "id:nothing-here",
+            "--absent",
+            "--runner-port",
+            "1",
+        ])
         .output()
         .expect("run smix");
     let said = format!(

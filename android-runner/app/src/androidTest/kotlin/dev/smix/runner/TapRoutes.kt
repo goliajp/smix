@@ -43,21 +43,6 @@ internal fun SmixHttpServer.serveTapAtNormCoord(session: IHTTPSession): Response
     return newFixedLengthResponse(Response.Status.OK, "application/json", body)
 }
 
-internal fun SmixHttpServer.serveSwipeAtNormCoord(session: IHTTPSession): Response {
-    // OK MEANS: injected — every event of the swipe went in.
-    val req = RunnerWire.decodeSwipeAtNormCoord(readBodyString(session))
-    val (w, h) = displaySize()
-    val q = RunnerWire.SwipeQuad(
-        RunnerWire.normToPixel(req.fromNx, w),
-        RunnerWire.normToPixel(req.fromNy, h),
-        RunnerWire.normToPixel(req.toNx, w),
-        RunnerWire.normToPixel(req.toNy, h),
-    )
-    val ok = input.swipe(q.x1, q.y1, q.x2, q.y2)
-    val body = RunnerWire.swipeAtNormCoordBody(ok, q)
-    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
-}
-
 internal fun SmixHttpServer.serveTapById(session: IHTTPSession): Response {
     // OK MEANS: action-performed — an accessibility ACTION_CLICK
     // reported that it ran, or, on the touch fallback, a node

@@ -58,6 +58,10 @@ class App internal constructor(
         session.pressKey(key.wireName)
     }
 
+    /**
+     * Swipe once across the middle of the screen. The direction is the way
+     * the finger moves: `UP` brings what is below into view.
+     */
     suspend fun swipe(direction: SwipeDirection) {
         session.swipeOnce(direction.wireName)
     }
@@ -174,11 +178,14 @@ class App internal constructor(
  * Hardware-like keys the runner can synthesize.
  */
 enum class KeyName {
-    RETURN, DELETE, SPACE, TAB, ESCAPE, ENTER,
+    RETURN, DELETE, SPACE, TAB, ESCAPE,
+    ARROW_UP, ARROW_DOWN, ARROW_LEFT, ARROW_RIGHT,
+    HOME, LOCK, VOLUME_UP, VOLUME_DOWN, BACK,
+    ENTER,
 }
 
 /**
- * Cardinal swipe directions (maestro navigation convention).
+ * The way the finger moves in a swipe.
  */
 enum class SwipeDirection {
     UP, DOWN, LEFT, RIGHT,
@@ -198,6 +205,15 @@ val KeyName.wireName: String
         KeyName.SPACE -> "space"
         KeyName.TAB -> "tab"
         KeyName.ESCAPE -> "escape"
+        KeyName.ARROW_UP -> "arrowUp"
+        KeyName.ARROW_DOWN -> "arrowDown"
+        KeyName.ARROW_LEFT -> "arrowLeft"
+        KeyName.ARROW_RIGHT -> "arrowRight"
+        KeyName.HOME -> "home"
+        KeyName.LOCK -> "lock"
+        KeyName.VOLUME_UP -> "volumeUp"
+        KeyName.VOLUME_DOWN -> "volumeDown"
+        KeyName.BACK -> "back"
         KeyName.ENTER -> "return"
     }
 

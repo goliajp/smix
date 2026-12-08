@@ -41,8 +41,7 @@ pub(crate) struct TapArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -73,9 +72,9 @@ pub(crate) struct TapArgs {
 pub(crate) struct WaitForArgs {
     /// Which element to wait for, in `<kind>:<value>` shorthand.
     pub(crate) selector: String,
-    /// Timeout in seconds (default 5).
-    #[arg(long, default_value_t = 5)]
-    pub(crate) timeout: u64,
+    /// How long to wait, in milliseconds.
+    #[arg(long = "timeout-ms", default_value_t = 5000)]
+    pub(crate) timeout_ms: u64,
     /// Which language to read an `ocrText:` selector in — `zh-Hans`,
     /// `ja`, `en`. Repeatable, best first. Left out, the recogniser
     /// works out the language itself; naming the wrong one does not
@@ -83,8 +82,7 @@ pub(crate) struct WaitForArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -125,8 +123,7 @@ pub(crate) struct FillArgs {
     #[arg(long = "set-text", default_value_t = false)]
     pub(crate) set_text: bool,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -153,8 +150,7 @@ pub(crate) struct FindArgs {
     #[arg(long = "ocr-locale")]
     pub(crate) ocr_locale: Vec<String>,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -175,8 +171,7 @@ pub(crate) struct PressKeyArgs {
     /// The key's name, read as a flow's `pressKey` reads it.
     pub(crate) key: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -198,13 +193,14 @@ pub(crate) struct ScrollArgs {
     /// `ocrText:` works too: after each swipe the tree is read first,
     /// then OCR.
     pub(crate) selector: String,
-    /// Which way to travel through the content — names what you want to
-    /// SEE, not the finger's path. `up` / `down` / `left` / `right`.
+    /// Which way to look for the element — `down` brings what is below
+    /// into view, and the finger moves the other way. `swipe` reads the
+    /// same words as the finger's own direction.
+    /// `up` / `down` / `left` / `right`.
     #[arg(long)]
     pub(crate) direction: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is
@@ -226,8 +222,7 @@ pub(crate) struct TreeArgs {
     #[arg(long)]
     pub(crate) json: bool,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
-    /// `--runner-port` is accepted too — `smix run` spells it that way.
-    #[arg(long, alias = "runner-port")]
+    #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
     pub(crate) port: Option<u16>,
     /// Device UDID, or an alias / deviceName in the workspace's
     /// `.smix` registry. It finds the runner port that device is

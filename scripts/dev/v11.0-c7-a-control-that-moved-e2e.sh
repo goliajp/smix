@@ -55,8 +55,8 @@ cleanup() {
     said="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
       || printf '[c7-moved] warning: the iOS runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -127,12 +127,12 @@ OPEN
 }
 
 # ---- Android ----------------------------------------------------------
-if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $AND_ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
+  with_deadline 300 "$SMIX" sim boot --device "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -144,7 +144,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 with_deadline 180 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture on $SERIAL"
-with_deadline 300 "$SMIX" runner up "$SERIAL" --platform android --runner-port "$AND_PORT" --force >/dev/null 2>&1 \
+with_deadline 300 "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$AND_PORT" --force >/dev/null 2>&1 \
   || cannot_judge "the Android runner would not start on $SERIAL:$AND_PORT"
 AND_UPPED=1
 
@@ -163,16 +163,16 @@ and_fresh; judge android "$SERIAL" "$AND_PORT" move "$WORK/a-move.yaml" fail
 and_fresh; judge android "$SERIAL" "$AND_PORT" move-within-8 "$WORK/a-move8.yaml" pass
 
 # ---- iOS --------------------------------------------------------------
-if ! UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
+if ! UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
   cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 fi
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $IOS_ALIAS"
   IOS_WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
-with_deadline 180 "$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
-with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
+with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
   || cannot_judge "the iOS runner would not start on $UDID:$IOS_PORT"
 IOS_UPPED=1
 

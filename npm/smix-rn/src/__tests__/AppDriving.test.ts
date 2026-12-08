@@ -83,6 +83,29 @@ describe('App act verbs (C3)', () => {
     expect(keys).toEqual(['return', 'escape'])
   })
 
+  // a television's refusal of a swipe tells a TypeScript caller to write
+  // app.pressKey('arrowDown'); the type check is what compiles these
+  it('pressKey takes the arrow a refusal names and sends it as it is', async () => {
+    const { app, driver } = makeApp()
+    await app.pressKey('arrowUp')
+    await app.pressKey('arrowDown')
+    await app.pressKey('arrowLeft')
+    await app.pressKey('arrowRight')
+    const keys = driver.calls.filter((c) => c.verb === 'pressKey').map((c) => c.args[0])
+    expect(keys).toEqual(['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight'])
+  })
+
+  it('pressKey takes the device buttons', async () => {
+    const { app, driver } = makeApp()
+    await app.pressKey('home')
+    await app.pressKey('lock')
+    await app.pressKey('volumeUp')
+    await app.pressKey('volumeDown')
+    await app.pressKey('back')
+    const keys = driver.calls.filter((c) => c.verb === 'pressKey').map((c) => c.args[0])
+    expect(keys).toEqual(['home', 'lock', 'volumeUp', 'volumeDown', 'back'])
+  })
+
   it('swipe passes the direction through', async () => {
     const { app, driver } = makeApp()
     await app.swipe('up')

@@ -30,7 +30,7 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
     '/tap-by-id': (b) => ((seen.tap = b), { ok: true }),
     '/input-text': (b) => ((seen.input = b), { ok: true }),
     '/press-key': (b) => ((seen.key = b), {}),
-    '/swipe-once': (b) => ((seen.swipe = b), { ok: true }),
+    '/swipe-at-norm-coord': (b) => ((seen.swipe = b), { ok: true }),
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const { port } = server.address()
@@ -51,7 +51,44 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
 
     await assert.rejects(d.swipe('UP'), /unknown direction: "UP"/)
     await d.swipe('up')
-    assert.strictEqual(seen.swipe.direction, 'up')
+    // the finger moves up: it ends above where it started
+    assert.deepStrictEqual(seen.swipe, { fromNx: 0.5, fromNy: 0.7, toNx: 0.5, toNy: 0.3 })
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+})
+
+// An Apple TV's runner refuses a swipe by name; what the caller reads
+// names the key press in the TypeScript SDK's spelling, and the key it
+// names is one pressKey sends.
+test('a television refuses a swipe and names a key press that goes through', async () => {
+  const seen = {}
+  const server = routing({
+    '/press-key': (b) => ((seen.key = b), {}),
+    '/swipe-at-norm-coord': () => ({
+      ok: false,
+      error: 'unsupported_on_platform',
+      saw: 'an Apple TV has no touch screen',
+    }),
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const { port } = server.address()
+
+  try {
+    const { SmixNodeDriver } = await import('../index.js')
+    const d = new SmixNodeDriver(port)
+
+    const refused = await d.swipe('up').then(
+      () => assert.fail('a television takes no swipe'),
+      (e) => e.message,
+    )
+    assert.match(refused, /Apple TV \(tvOS\)/)
+    const written = refused.match(/write `app\.pressKey\('([A-Za-z]+)'\)`/)
+    assert.ok(written, refused)
+    assert.strictEqual(written[1], 'arrowDown')
+
+    await d.pressKey(written[1])
+    assert.strictEqual(seen.key.key, 'arrowDown')
   } finally {
     await new Promise((r) => server.close(r))
   }

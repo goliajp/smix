@@ -29,7 +29,8 @@ if command -v smix >/dev/null 2>&1; then
   printf '%s' "$command" | smix guard lifecycle
   case $? in
     0) exit 0 ;;
-    3) exit 2 ;;
+    # 7 is a refusal; a smix older than 27 said it with 3
+    7|3) exit 2 ;;
   esac
 fi
 
