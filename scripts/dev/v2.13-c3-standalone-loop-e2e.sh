@@ -97,10 +97,17 @@ cd "$WORK"
 step "smix sim register, boot, install"
 "$SMIX" sim register "$ALIAS" --device "$UDID" >"$WORK/register.log" 2>&1 \
   || { cat "$WORK/register.log" >&2; fail "sim register failed"; }
+# the workspace every later command walks up to find
+[ -d "$WORK/.smix" ] || fail "sim register did not create .smix in the working directory"
+# the commands in steps 4 and 5 name no device: they drive this one
+grep -qF "$ALIAS is this project's default device" "$WORK/register.log" \
+  || { cat "$WORK/register.log" >&2; fail "sim register did not record $ALIAS as this directory's default device"; }
 "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 \
   || { cat "$WORK/boot.log" >&2; fail "sim boot failed"; }
 "$SMIX" sim install --device "$ALIAS" "$APP" >"$WORK/install.log" 2>&1 \
   || { cat "$WORK/install.log" >&2; fail "sim install failed"; }
+grep -qF "installed: $APP on " "$WORK/install.log" \
+  || { cat "$WORK/install.log" >&2; fail "sim install did not say what it installed"; }
 # asked of the device, not read from what smix printed
 xcrun simctl get_app_container "$UDID" "$BUNDLE" >/dev/null 2>&1 \
   || fail "sim install exited 0 and $BUNDLE is not on $UDID"
