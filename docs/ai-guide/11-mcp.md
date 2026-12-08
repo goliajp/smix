@@ -22,7 +22,7 @@ include it:
 
 ```bash
 cargo install smix-mcp
-smix runner up <udid> --bundle com.example.app
+smix runner up --device <udid> --app com.example.app
 ```
 
 Then point your MCP client at `smix-mcp`:

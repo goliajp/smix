@@ -50,7 +50,7 @@ bundled into a production app release variant via gradle build variant +
 ## Quick start
 
 The SDK talks to a running smix runner over HTTP — bring one up first
-(`smix runner up <serial> --platform android`), then:
+(`smix runner up --device <serial> --platform android`), then:
 
 ```kotlin
 import dev.smix.sdk.*

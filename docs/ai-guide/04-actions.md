@@ -684,7 +684,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.
 - Android emulator: its gravity sensor is laid for the same side first, so an activity that follows the sensor rather than the user's rotation (`sensorLandscape`, `fullSensor`) turns too. A handset is turned by the runner alone.
-- The CLI does the same turn outside a flow: `smix sim orientation <device> portrait`.
+- The CLI does the same turn outside a flow: `smix sim orientation --device <device> portrait`.
 - Some apps lock orientation in Info.plist / manifest → setOrientation no-op; assert with `assertVisible` against orientation-dependent label to verify.
 
 ## Folding (foldable simulators)
@@ -696,7 +696,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - iOS simulators with two screens (iPhone Duo). Folds the device the way Device Hub's hinge control does, with no window on screen and no permission needed, and returns once the screen the posture lights is the lit one: the outer screen when `closed`, the inner one when `halfOpen` or `open`. A fold takes about 1–5 s.
 - A device with one screen is refused ("it has one screen, so it does not fold"); Android emulators and phones are refused by name.
 - Taps, swipes, screenshots and OCR follow the lit screen in either posture, including an app laid out landscape on the inner screen.
-- From the shell: `smix sim posture <device> closed|half-open|open`.
+- From the shell: `smix sim posture --device <device> closed|half-open|open`.
 
 ## Digital Crown (Apple Watch, Vision Pro)
 
@@ -715,7 +715,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ## Vision Pro (visionOS simulators)
 
-The iOS runner also drives an Apple Vision Pro simulator: `smix runner up <udid> --platform ios`.
+The iOS runner also drives an Apple Vision Pro simulator: `smix runner up --device <udid> --platform ios`.
 `tree`, `describe`, `tap`, `fill`, `sim screenshot`, `smix system-popups` / `system-popup-action`, and
 flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVisible` work there.
 
@@ -729,7 +729,7 @@ flows with `launchApp`, `tapOn`, `inputText`, `extendedWaitUntil` and `assertVis
 
 ## Apple Watch (watchOS simulators)
 
-The iOS runner has a watchOS build: `smix runner up <udid> --bundle <watch app>` picks it from the
+The iOS runner has a watchOS build: `smix runner up --device <udid> --app <watch app>` picks it from the
 device. `tree`, `describe`, `tap` (by selector or at a point), `swipe`, `scrollUntilVisible`,
 `long-press`, `rotateCrown` and flows with `assertVisible` work there.
 
@@ -766,7 +766,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 ```
 
 - iOS: `simctl privacy grant/deny`.
-- iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission <DEVICE> <BUNDLE> notifications allow` sets it without a prompt.
+- iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow` sets it without a prompt.
 - Android: `adb shell pm grant <pkg> android.permission.<NAME>` or revoke.
 - Available keys: camera / microphone / location / contacts / photos / calendar / notifications / motion / faceid / siri / health.
 

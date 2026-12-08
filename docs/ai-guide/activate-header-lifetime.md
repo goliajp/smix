@@ -1,10 +1,10 @@
 # `--activate` header lifetime
 
-> How `--activate` and `--bundle-id` behave per request, so consumers can reason about which XCUITest bundle is active for each call.
+> How `--activate` and `--app` behave per request, so consumers can reason about which XCUITest bundle is active for each call.
 
 ## TL;DR
 
-- `--activate` and `--bundle-id` are **per-request headers**, not
+- `--activate` and `--app` are **per-request headers**, not
   session-sticky state on the runner.
 - Every `smix run` invocation resends the pair on every request to
   the runner via `App-Bundle-Id: <id>` + `App-Activate: true`
@@ -20,7 +20,7 @@
 
 ### At runner boot
 
-`smix runner up <device>` launches `test_runForever` (XCUITest
+`smix runner up --device <device>` launches `test_runForever` (XCUITest
 test method). The setup phase constructs one `XCUIApplication`
 bound to the `SMIX_RUNNER_TARGET_BUNDLE` env var.
 
@@ -66,9 +66,9 @@ headers use the boot-time default.
 To interact with SpringBoard between app steps:
 
 ```bash
-smix run flow.yaml --bundle-id com.example.app --activate
+smix run flow.yaml --app com.example.app --activate
 # ... flow completes ...
-smix run cleanup.yaml --bundle-id com.apple.springboard --activate
+smix run cleanup.yaml --app com.apple.springboard --activate
 ```
 
 Each `smix run` invocation sends its own header pair; no runner
@@ -78,7 +78,7 @@ restart is needed.
 
 Not supported in v1.0 — one runner serves one target at a time
 because XCUITest's synthesize-event dispatch is process-global.
-Use two separate `smix runner up <deviceA>` + `<deviceB>` instances
+Use two separate `smix runner up --device <deviceA>` + `<deviceB>` instances
 with different `runnerPort` values in the `.smix/` registry.
 
 ## Anti-patterns
@@ -87,7 +87,7 @@ with different `runnerPort` values in the `.smix/` registry.
 
 **Wrong**:
 ```bash
-smix run first.yaml --bundle-id com.mybundle
+smix run first.yaml --app com.mybundle
 # runner "remembers" the bundle... no it doesn't
 smix run second.yaml
 # ← second.yaml uses BOOT-TIME bundle, not com.mybundle
@@ -95,8 +95,8 @@ smix run second.yaml
 
 **Right**:
 ```bash
-smix run first.yaml --bundle-id com.mybundle
-smix run second.yaml --bundle-id com.mybundle  # pass every time
+smix run first.yaml --app com.mybundle
+smix run second.yaml --app com.mybundle  # pass every time
 ```
 
 ### Assuming `--activate` costs zero

@@ -62,13 +62,15 @@ Rust crates: two signatures changed.
 ## Quick start
 
 Register a **dedicated device for your project**, then run a YAML flow — `smix
-run` needs no `--device` after that, because `smix init` records the project's
-default (omit `--alias` and it is derived from the project directory's name):
+run` needs no `--device` after that, because `smix sim register` records the
+project's default:
 
 ```bash
 smix doctor                                       # says what is missing, and the command for it
-smix init --alias dev --device <UDID> --app ./MyApp.app  # registers this project's device, installs the app
-smix capsule up dev --bundle <your.bundle.id>     # boots it and starts the runner
+smix sim register dev --device <UDID>              # registers this project's device
+smix sim boot --device dev                         # an install needs the device running
+smix sim install --device dev ./MyApp.app          # puts the app on it
+smix capsule up --device dev --app <your.bundle.id>     # starts the runner
 smix run examples/hello.yaml                       # no --device: resolves the project's default
 ```
 
@@ -107,13 +109,13 @@ at all, and nothing on this machine can enumerate the world's phones to check
 it for you:
 
 ```bash
-smix sim register phone --udid <UDID> --kind physical-ios
-smix runner up phone --bundle com.example.app     # --team <TEAM_ID> if you have more than one
-smix sim screenshot phone shot.png                # Xcode 27: straight from devicectl, no runner needed; Xcode <= 26: through the runner
+smix sim register phone --device <UDID> --kind physical-ios
+smix runner up --device phone --app com.example.app     # --team <TEAM_ID> if you have more than one
+smix sim screenshot --device phone shot.png                # Xcode 27: straight from devicectl, no runner needed; Xcode <= 26: through the runner
 ```
 
 Erasing, uninstalling and keychain resets are refused on it until
-`smix sim allow-destructive phone` — recorded once, not confirmed per command,
+`smix sim allow-destructive --device phone` — recorded once, not confirmed per command,
 because a confirmation typed every time ends up pasted into a script. So are
 the flow steps that change the phone's own state and outlive the test:
 `setClipboard`, `setLocation`, `travel`, `addMedia` and quieting animations.

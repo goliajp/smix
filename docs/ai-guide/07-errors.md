@@ -160,7 +160,7 @@ is not a verdict on whatever your script was checking.
 **Trigger**: target app process exited or never launched.
 
 **Fix**:
-- Check app's crash log: `smix sim exec <udid> spawn ~/Library/Logs/CoreSimulator/<udid>/system.log | tail -50`.
+- Check app's crash log: `smix sim exec --device <udid> spawn ~/Library/Logs/CoreSimulator/<udid>/system.log | tail -50`.
 - For iOS, also `xcrun simctl spawn <udid> log show --last 5m --predicate 'eventMessage contains "<bundle-id>"'`.
 - Verify `launchApp` step ran (or that the app is installed: `smix sim list-apps <udid>`).
 - On Android, a message that says the device "is locked" means a PIN,
@@ -195,7 +195,7 @@ two seconds on an Android emulator).
 
 **Trigger**: simulator UDID exists but is shutdown.
 
-**Fix**: `smix sim boot <udid>` then retry.
+**Fix**: `smix sim boot --device <udid>` then retry.
 
 ### TAP_MISSED
 
@@ -280,8 +280,8 @@ point, which is why it has its own code.
 **Common subtypes**:
 - `runner unreachable`: runner crashed or wrong port — re-run `smix runner up`.
   A command given `--device` ends the error with the whole command for that
-  device — `start it with: smix runner up emulator-5554 --platform android
-  --bundle com.example.app` — the app taken from the last runner the device's
+  device — `start it with: smix runner up --device emulator-5554 --platform android
+  --app com.example.app` — the app taken from the last runner the device's
   ledger records, or `<your-app>` when it records none
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
@@ -367,7 +367,7 @@ this is the intended first contact: registration is the deliberate act
 that makes it addressable.
 
 ```
-smix sim register <name> --udid <UDID> --kind physical-ios
+smix sim register <name> --device <UDID> --kind physical-ios
 ```
 
 ### "… is a physical device and destructive actions are not allowed on it"
@@ -379,7 +379,7 @@ to its photos, quieting its animations ("… would change <device>'s own
 state"):
 
 ```
-smix sim allow-destructive <alias>
+smix sim allow-destructive --device <alias>
 ```
 
 ### "no runner is answering on port …, and this device has no other way to be seen"
@@ -389,7 +389,7 @@ Xcode 27, `devicectl` has `device capture screenshot` and a connected
 iPhone lists the capability — smix asks it directly and no runner is
 needed. Under Xcode <= 26, or for a phone `devicectl` cannot reach, the
 picture comes from the runner (`XCUIScreen`), and this is what you see
-when it is not up. Bring it up first: `smix runner up <alias> --bundle <id>`.
+when it is not up. Bring it up first: `smix runner up --device <alias> --app <id>`.
 
 ### "device … is in use by pid …"
 
@@ -611,7 +611,7 @@ RUST_LOG=info smix run ... 2>&1 | tee /tmp/trace.log
 
 ```bash
 # In a separate terminal during the run, OR right after failure:
-smix sim exec <udid> io screenshot /tmp/fail.png && open /tmp/fail.png
+smix sim exec --device <udid> io screenshot /tmp/fail.png && open /tmp/fail.png
 ```
 
 ### Get full a11y tree at failure point

@@ -22,7 +22,7 @@ targets: [
 ## Quick start
 
 The SDK talks to a running smix runner over HTTP — bring one up first
-(`smix runner up <udid> --bundle com.example.MyApp`), then:
+(`smix runner up --device <udid> --app com.example.MyApp`), then:
 
 ```swift
 import XCTest
