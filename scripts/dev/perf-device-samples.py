@@ -65,13 +65,14 @@ def measured(work, name, device, image, reps, floor, during_floor):
                 load1_after=idle["samples"][-1]["load1"], idle=idle, samples=rows)
 
 
-def main(work, dest, binary, reps, ios, runtime, android, image, floor, during_floor):
+def main(work, dest, binary, reps, ios, runtime, android, image, floor, during_ios, during_android):
     work, dest = Path(work), Path(dest)
-    reps, floor, during_floor = int(reps), float(floor), float(during_floor)
+    reps, floor = int(reps), float(floor)
+    during = {"ios": float(during_ios), "android": float(during_android)}
     evidence = {"machine": platform.node(), "cli_sha256": hashlib.sha256(Path(binary).read_bytes()).hexdigest(),
-                "idle_floor": floor, "idle_floor_during": during_floor,
-                "ios": measured(work, "ios", ios, runtime, reps, floor, during_floor),
-                "android": measured(work, "android", android, image, reps, floor, during_floor)}
+                "idle_floor": floor, "idle_floor_during": during,
+                "ios": measured(work, "ios", ios, runtime, reps, floor, during["ios"]),
+                "android": measured(work, "android", android, image, reps, floor, during["android"])}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as f:
         json.dump(evidence, f, indent=2)

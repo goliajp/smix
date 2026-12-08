@@ -8,6 +8,8 @@
 # run exit 2 with every reading printed so the reason is in the log.
 # There are two floors: before and after the machine should be quiet,
 # while a during sample also counts the CPU the measured work itself uses.
+# A caller whose rounds differ in that use sets IDLE_FLOOR_DURING for each:
+# perf-baseline-on-temp-devices.sh has one for iOS and one for Android.
 # load1 is written beside each sample as a reading and decides nothing:
 # on Apple silicon it sits between 2 and 3 on a machine that is 92% idle.
 #

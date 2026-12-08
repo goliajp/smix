@@ -12,7 +12,9 @@
 # one discarded warm-up pass (it builds the runner), then `perf-actions.sh`
 # sets the device up, waits for the CPUs to go idle and measures; CPU idle
 # is sampled before, during and after the measured commands, and a sample
-# under its floor, or a missing one, means no verdict.
+# under its floor, or a missing one, means no verdict. The during floor is
+# one per platform: an emulator uses far more CPU of its own than a
+# simulator, and a floor low enough for it would pass a disturbed iOS round.
 #
 #   perf-baseline-on-temp-devices.sh [--reps N] [--out FILE] [--samples JSON]
 #   perf-baseline-on-temp-devices.sh --selftest
@@ -43,6 +45,24 @@ for line in sys.stdin:
 if best:
     print(best[1])
 '
+}
+
+# each is the lowest during sample of an undisturbed round of that platform on the perf runner (90.62, 44.61), rounded down, less five
+IDLE_FLOOR_DURING_IOS="${IDLE_FLOOR_DURING_IOS:-85}"
+IDLE_FLOOR_DURING_ANDROID="${IDLE_FLOOR_DURING_ANDROID:-39}"
+
+# judge_round <ios|android> <file>: judge_idle with that platform's during floor
+judge_round() {
+  case "$1" in
+    ios) IDLE_FLOOR_DURING="$IDLE_FLOOR_DURING_IOS" judge_idle "$2" ;;
+    android) IDLE_FLOOR_DURING="$IDLE_FLOOR_DURING_ANDROID" judge_idle "$2" ;;
+  esac
+}
+
+# save_samples: both measured rounds and what they were taken on, as JSON at $SAMPLES
+save_samples() {
+  python3 "$ROOT/scripts/dev/perf-device-samples.py" "$WORK" "$SAMPLES" "$SMIX" "$REPS" \
+    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING_IOS" "$IDLE_FLOOR_DURING_ANDROID"
 }
 
 if [ "${1:-}" = "--selftest" ]; then
@@ -165,7 +185,7 @@ measure_platform() {
     log "$plat measurement exited $rc"
     return "$rc"
   fi
-  judge_idle "$WORK/$plat.idle" >"$WORK/$plat.verdict" || irc=$?
+  judge_round "$plat" "$WORK/$plat.idle" >"$WORK/$plat.verdict" || irc=$?
   cat "$WORK/$plat.verdict" >&2
   IDLES="$IDLES- $plat: $(cat "$WORK/$plat.verdict")"$'\n'
   return "$irc"
@@ -226,6 +246,5 @@ log "wrote $OUT"
 
 
 if [ -n "$SAMPLES" ]; then
-  python3 "$ROOT/scripts/dev/perf-device-samples.py" "$WORK" "$SAMPLES" "$SMIX" "$REPS" \
-    "$UDID" "$IOS_RUNTIME" "emulator-$port" "$IMAGE" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING" || fail "could not save device samples"
+  save_samples || fail "could not save device samples"
 fi

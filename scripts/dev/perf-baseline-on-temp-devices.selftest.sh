@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Sourced by `perf-baseline-on-temp-devices.sh --selftest`. What the
 # script decides without a device: which system image the temporary AVD
-# is made from, whether a round's idle samples let it be judged, and
-# what the sample writer refuses to save.
+# is made from, whether a round's idle samples let it be judged against
+# its platform's floors, and what the sample writer refuses to save.
 
 st_fail=0
 st_red() { printf 'RED: %s\n' "$*"; st_fail=1; }
@@ -43,13 +43,13 @@ st_got="$(printf 'system-images/android-37.0/default/arm64-v8a\nsystem-images/an
 st_got="$(printf 'Installed packages:\n  emulator | 36.2.12 | Android Emulator | emulator\n' | pick_image)"
 [ -z "$st_got" ] || st_red "with no default or google_apis arm64-v8a image installed, pick_image must choose nothing — it chose '${st_got}'"
 
-IDLE_FLOOR=90 IDLE_FLOOR_DURING=70
+IDLE_FLOOR=90 IDLE_FLOOR_DURING_IOS=70 IDLE_FLOOR_DURING_ANDROID=40
 st_dir="$(mktemp -d)"
-# st_idle <label> <want rc> <want text> <sed script changing an idle round>
+# st_idle <label> <want rc> <want text> <sed script changing an idle round>; an iOS round unless st_plat says android
 st_idle() {
   local said rc=0
   printf 'before 95.1 2.10\nduring 93.0 2.30\nduring 96.4 2.20\nround 24 12\nafter 97.2 1.90\n' | sed "$4" >"$st_dir/ios.idle"
-  said="$(judge_idle "$st_dir/ios.idle")" || rc=$?
+  said="$(judge_round "${st_plat:-ios}" "$st_dir/ios.idle")" || rc=$?
   [ "$rc" = "$2" ] || st_red "$1: judge_idle exited $rc, want $2 — it said: $said"
   case "$said" in *"$3"*) ;; *) st_red "$1: judge_idle did not say '$3' — it said: $said" ;; esac
 }
@@ -58,6 +58,8 @@ st_idle "busy during" 2 "1 sample(s) during the round under the during floor" 's
 st_idle "busy after" 2 "the after sample is under the floor" 's/^after 97.2/after 0.0/'
 st_idle "a during sample between the two floors" 0 "during 80.0 during 96.4" 's/^during 93.0/during 80.0/'
 st_idle "an after sample between the two floors" 2 "the after sample is under the floor" 's/^after 97.2/after 80.0/'
+st_idle "an iOS round with a during sample between the two platforms' during floors" 2 "floor 90, during 70 — 1 sample(s) during the round under the during floor" 's/^during 93.0/during 60.0/'
+st_plat=android st_idle "an Android round with a during sample between the two platforms' during floors" 0 "during 60.0 during 96.4 after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 40" 's/^during 93.0/during 60.0/'
 st_idle "a before sample that could not be read" 2 "no before sample" 's/^before 95.1/before -/'
 st_idle "a during sample that could not be read" 2 "a sample during the round has no reading" 's/^during 93.0/during -/'
 st_idle "no after sample" 2 "no after sample" '/^after/d'
@@ -66,7 +68,7 @@ st_idle "nothing during a round of 24 s" 2 "no sample during a round of 24 s" '/
 st_idle "an idle round" 0 "after 97.2; load1: 2.10 2.30 2.20 1.90; round 24 s; floor 90, during 70" ''
 
 # the sample writer reads the same file, and refuses what judge_idle refuses
-python3 - "$ROOT/scripts/dev/perf-device-samples.py" "$st_dir" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING" <<'PY' || st_fail=1
+python3 - "$ROOT/scripts/dev/perf-device-samples.py" "$st_dir" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING_IOS" <<'PY' || st_fail=1
 import copy, importlib.util, json, math, pathlib, sys
 spec = importlib.util.spec_from_file_location("samples", sys.argv[1])
 samples = importlib.util.module_from_spec(spec)
@@ -115,13 +117,9 @@ try:
     samples.check_round("ios", rows, 2, at_the_floors, floor, during_floor)
 except ValueError as e:
     red.append(f"samples exactly at their floors: check_round refused them: {e}")
-# through main, so the two floors reach the evidence under their own names
-(work / "android.idle").write_text((work / "ios.idle").read_text())
+# an Android round for the writer below, with a during sample between the two platforms' during floors
+(work / "android.idle").write_text((work / "ios.idle").read_text().replace("during 93.0", "during 60.0"))
 (work / "android.jsonl").write_text("".join(json.dumps(dict(r, label=r["label"].replace("ios.", "android."))) + "\n" for r in rows))
-samples.main(work, work / "samples.json", sys.argv[1], "2", "UDID", "iOS 26", "emulator-5600", "android-36", sys.argv[3], sys.argv[4])
-written = json.loads((work / "samples.json").read_text())
-if (written["idle_floor"], written["idle_floor_during"]) != (floor, during_floor) or floor == during_floor:
-    red.append(f"the evidence carries floors {written['idle_floor']} / {written['idle_floor_during']}, want {floor} / {during_floor}")
 refused("no after sample", "not one before, those during, one after", lambda s, idle, rows: s.pop())
 refused("no before sample", "not one before, those during, one after", lambda s, idle, rows: s.pop(0))
 refused("an after sample that could not be read", "missing or not a percentage", idle_at(-1, None))
@@ -141,6 +139,30 @@ for line in red:
     print(f"RED: {line}")
 sys.exit(1 if red else 0)
 PY
+
+# through the script's own call of the writer, so each platform's during floor reaches its round and the evidence
+WORK="$st_dir" SAMPLES="$st_dir/samples.json" SMIX="$ROOT/scripts/dev/perf-device-samples.py" REPS=2
+UDID=UDID IOS_RUNTIME="iOS 26" port=5600 IMAGE=android-36
+if save_samples 2>"$st_dir/save.err"; then
+  python3 - "$SAMPLES" "$IDLE_FLOOR" "$IDLE_FLOOR_DURING_IOS" "$IDLE_FLOOR_DURING_ANDROID" <<'PY' || st_fail=1
+import json, sys
+written = json.load(open(sys.argv[1]))
+floor, ios, android = (float(x) for x in sys.argv[2:])
+got = (written["idle_floor"], written["idle_floor_during"])
+if got != (floor, {"ios": ios, "android": android}) or len({floor, ios, android}) != 3:
+    print(f"RED: the evidence carries floors {got[0]} / {got[1]}, want {floor} / ios {ios}, android {android}")
+    sys.exit(1)
+PY
+else
+  st_red "an Android round with a during sample of 60.0, over its floor of $IDLE_FLOOR_DURING_ANDROID: the sample writer refused it: $(tail -1 "$st_dir/save.err")"
+fi
+cp "$st_dir/android.idle" "$st_dir/ios.idle"
+if save_samples 2>"$st_dir/save.err"; then
+  st_red "an iOS round with a during sample of 60.0, under its floor of $IDLE_FLOOR_DURING_IOS: the sample writer saved it"
+else
+  grep -q "ios: idle during the round under the during floor of 70" "$st_dir/save.err" \
+    || st_red "an iOS round with a during sample of 60.0: the sample writer refused it for another reason: $(tail -1 "$st_dir/save.err")"
+fi
 rm -rf "${st_dir:?}"
 
 if [ "$st_fail" = 0 ]; then
