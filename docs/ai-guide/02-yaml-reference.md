@@ -1357,10 +1357,11 @@ selector key.
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 2 | YAML parse error |
-| 3 | runtime SDK failure (sim/app problem mid-flow) |
-| 4 | unknown key / unknown direction (bad verb / arg) |
-| 5 | runFlow cycle / file IO |
-| 6 | runner unreachable |
+| 1 | the flow file, or a file it names, could not be read |
+| 2 | usage error: the command line was refused before anything ran |
+| 3 | a flow step failed at runtime |
+| 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle |
+| 6 | no runner answered on the runner port |
+| 7 | somebody else holds the device or its lease scope |
 
 A non-zero exit code is paired with a structured JSON error written to stdout (see [07-errors.md](07-errors.md)).

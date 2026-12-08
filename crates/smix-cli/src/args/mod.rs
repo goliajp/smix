@@ -344,11 +344,12 @@ Common invocations:
 
 Exit codes:
   0  success
-  2  yaml parse error
-  3  runtime SDK failure (sim / app problem mid-flow)
-  4  unknown verb / direction
-  5  runFlow cycle / file IO
-  6  runner unreachable (capsule not up / wrong port)
+  1  the flow file, or a file it names, could not be read
+  2  usage error: the command line was refused before anything ran
+  3  a flow step failed at runtime
+  4  the flow file is invalid (YAML, unknown key or value, runFlow cycle)
+  6  no runner answered on the runner port (not up / wrong port)
+  7  somebody else holds the device or its lease scope
 
 Documentation: docs/ai-guide/05-cli.md
 ")]
