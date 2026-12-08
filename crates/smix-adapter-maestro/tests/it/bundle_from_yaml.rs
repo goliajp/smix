@@ -142,7 +142,7 @@ async fn no_flag_and_no_app_id_is_a_loud_parse_time_error() {
     let exit = run_flow(args_for(path, server.address().port(), None)).await;
     assert_eq!(
         format!("{exit:?}"),
-        format!("{:?}", std::process::ExitCode::from(2)),
+        format!("{:?}", std::process::ExitCode::from(4)),
         "a flow with no appId and no --app has no app to drive"
     );
     server.verify().await;

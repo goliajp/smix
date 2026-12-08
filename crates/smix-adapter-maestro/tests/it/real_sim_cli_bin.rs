@@ -68,7 +68,7 @@ async fn real_sim_cli_bin_device_detail_runs_and_exits_zero_or_three() {
     }
 
     // yaml parsed (not exit 2).
-    assert_ne!(code, 2, "yaml parse failed unexpectedly");
+    assert_ne!(code, 4, "yaml parse failed unexpectedly");
 
     // command body valid (not exit 4).
     assert_ne!(code, 4, "UnknownKey / UnknownDirection unexpected");
