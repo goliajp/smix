@@ -195,3 +195,39 @@ Import `Adb`, `commands`, `current`, `put`, `restore` and `run` from
 arguments and results are unchanged. Ledger consumers continue to import
 `EnvChange`, `record`, `recorded`, `with_change` and `forget` from
 `smix_lease::environment`. Existing environment records remain readable.
+
+## Flow files: a key smix does not read stops the flow
+
+Until 27 a flow could carry keys the parser walked past: a maestro header
+key, an option written on a verb that does not take it, a value given to a
+verb that takes none. The flow ran and the key did nothing. In 27 every key
+is read, refused by name with what to write instead, or refused as unknown
+with the keys that are read there, and the flow stops before its first step.
+`smix migrate <file>` reports the same keys with the same sentences, so run
+it over your flows first; the full table of what each verb reads is in the
+[YAML reference](ai-guide/02-yaml-reference.md#every-key-a-flow-file-takes).
+
+What was accepted and ignored, and is refused now:
+
+| Where | Was ignored | Write instead |
+|---|---|---|
+| header | every key except `appId`, `app`, `steps` — `name`, `tags`, `env`, `onFlowStart`, `onFlowComplete`, `jsEngine`, `ext` are refused by name | `smix run --env NAME=value` for `env`; put hook steps first / last in the step list; drop the rest |
+| any selector | `focused`, `pattern`, `recognition_level`, `timeout`, `requireOnScreen` | drop the key; to wait, `extendedWaitUntil: { visible: <selector>, timeout: <ms> }` |
+| any selector | `locales` without `ocrText` | `locales` goes beside `ocrText` |
+| a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| `stopApp`, `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean` | any value | these take none. `stopApp: <appId>` is `killApp: <appId>`; `scroll: { direction }` is `swipe: { direction }` |
+| `swipe` | `duration`; `from` / `to` beside `direction` | a swipe is a fixed gesture; the slow, held move is `drag` |
+| `travel` | `speedMps` (the documented spelling was not read; only `speed_mps` was) | both spellings are read now |
+| `extendedWaitUntil`, `launchApp`, `clearAppData`, `clearUserDefaults`, `resetAppData`, `killApp`, `clearState`, `retry`, `setLocation`, `travel`, `fixture`, `waitForAnimationToEnd`, `extractTextWithAI`, `webViewEval`, `expect` | any key the verb does not read, `label` included; `resetAppData.via` | drop the key |
+| nested mappings | unknown keys in `ocrText: { text, locales }`, `anchored: { anchor, dx, dy }`, `text: { regex, flags }`, `{ x, y }`, `expect.signal`, `expect.window`, `resetAppData.waitFor`, a `travel` point, an `assertScreenshot` mask | drop the key |
+
+Two spellings changed meaning rather than being refused. `terminate: <appId>`
+(what `smix migrate` writes for maestro's `killApp: <appId>` and
+`stopApp: <appId>`) stops that app; it used to stop the flow's own app and
+drop the id. `expect: { window: … }` with a window smix cannot read is
+refused; it used to fall back to the whole run.
+
+In Rust, `ParseError::flow_is_invalid()` tells a flow file that is wrong
+from one that could not be read, `SCROLL_UNTIL_VISIBLE_KEYS` and
+`smix_verbs::SELECTOR_KEYS`' per-verb entries are gone (a verb's keys are
+`smix_verbs::verb_keys(verb)`), and `MigrateReport` gains `refused_keys`.

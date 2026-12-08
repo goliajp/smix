@@ -20,6 +20,27 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_selector_resolver::failure`. The SDK retains its existing imports.
   Failure JSON and rendered prompts retain their format.
 
+- **Every key of a flow file is read or refused.** A header key other than
+  `appId` / `app` / `steps`, a key a verb does not read, another verb's
+  option on a selector, a value on a verb that takes none (`stopApp`,
+  `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`,
+  `expectLogClean`) used to be accepted and ignored; each now stops the flow
+  before its first step, naming the key, the verb and what to write instead.
+  maestro arguments smix does not act on are refused by name:
+  `tapOn.retryTapIfNoChange`, `tapOn.waitToSettleTimeoutMs`, the selector
+  keys `childOf`, `containsChild`, `containsDescendants`, `traits`, `width`,
+  `height`, `tolerance`, `css`, `swipe.duration`, and the header's `name`,
+  `tags`, `env`, `onFlowStart`, `onFlowComplete`, `jsEngine`, `ext`.
+  `smix migrate` reports the same keys with the same sentences. The list of
+  what was ignored is in [Migrating to smix 27](docs/migrating-to-27.md);
+  what each verb reads is in the YAML reference.
+- `terminate: <appId>` stops the named app (it is `killApp`); it used to stop
+  the flow's own app and drop the id.
+- Rust: `smix_adapter_maestro::SCROLL_UNTIL_VISIBLE_KEYS` is removed and
+  `smix_verbs::SELECTOR_KEYS` holds selector keys only; a verb's keys are
+  `smix_verbs::verb_keys(verb)`. `MigrateReport` has a new public field,
+  `refused_keys`.
+
 - Rust callers constructing or matching a named-field Maestro step now use its
   exported argument struct. See [Migrating to smix 27](docs/migrating-to-27.md)
   for the old and new syntax. Existing Maestro YAML and serialized steps retain
@@ -342,6 +363,16 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `tapOn: { anchor: …, below: … }`, a key the parser rejects.
 
 ### Added
+
+- `travel` reads `speedMps`, the spelling the reference documents; only
+  `speed_mps` was read before, and `speedMps` was dropped.
+- `locales:` beside a string `ocrText:` is read; it used to be read only
+  inside `ocrText: { text, locales }`.
+- `ParseError::flow_is_invalid()`: true for a flow file that is wrong (yaml
+  that does not read, an unknown key or value, a missing field, an unknown
+  verb, a `runFlow` cycle), false when a file could not be read.
+- The YAML reference ends with a table of every key a flow file takes, and
+  a gate keeps it equal to the parser's own table.
 
 - **`smix sim create --ios`** makes a simulator through simctl
   (`--device` is the device type, `--runtime` defaults to the newest
