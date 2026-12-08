@@ -24,62 +24,15 @@
 
 #![forbid(unsafe_code)]
 
+mod keys;
 mod table;
+mod verb_keys;
+pub use keys::{
+    EXPECT_FORMS, HEADER_KEYS, HEADER_REFUSED, Keys, Refusal, SELECTOR_KEYS, SELECTOR_REFUSED,
+    STEP_REFUSED, VerbKeys, verb_keys,
+};
 pub use table::VERB_TABLE;
-
-/// Keys a selector mapping may carry in yaml.
-///
-/// The parser refuses anything else and `smix migrate` warns about it, so
-/// both read this one list (once they did not, and a flow with `enabled:`
-/// migrated cleanly and then failed to parse). Selector discriminators,
-/// spatial modifiers, and the per-verb options riding in the same mapping.
-pub const SELECTOR_KEYS: &[&str] = &[
-    // discriminators
-    "text",
-    "id",
-    "label",
-    "role",
-    "name",
-    "point",
-    "localized_text",
-    "localizedText",
-    "ocrText",
-    "anchored",
-    "anchorRelative",
-    "fallback",
-    "focused",
-    // spatial + positional modifiers
-    "near",
-    "below",
-    "above",
-    "leftOf",
-    "rightOf",
-    "inside",
-    "ancestor",
-    "nth",
-    "index",
-    "first",
-    "last",
-    // the element's own state
-    "enabled",
-    "selected",
-    "checked",
-    // per-verb options sharing the mapping
-    "optional",
-    "dispatch",
-    "pattern",
-    "recognition_level",
-    "locales",
-    "timeout",
-    "requireOnScreen",
-    "duration",
-    // repeatTap
-    "times",
-    "intervalMs",
-    "holdMs",
-    // longPressOn
-    "captureDuring",
-];
+pub use verb_keys::VERB_KEYS;
 
 /// The keys that each name a *base* selector form — the thing being
 /// matched, as opposed to a modifier narrowing it. Two in one map are a

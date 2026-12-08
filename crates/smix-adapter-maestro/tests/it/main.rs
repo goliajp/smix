@@ -11,6 +11,7 @@ mod corpus_full;
 mod dual_canonical;
 mod emit_roundtrip;
 mod every_cell_is_a_decision;
+mod every_key_is_read_or_refused;
 mod expect_signal;
 mod fixture_verb;
 mod guide_promised_forms;

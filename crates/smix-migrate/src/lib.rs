@@ -75,6 +75,28 @@ pub struct MigrateReport {
     /// cleanly, exited 0, and failed at parse time. Reported here so the
     /// CLI can warn while the user is still holding the file.
     pub unknown_selector_keys: Vec<String>,
+    /// Keys the parser refuses by name, each with the parser's own sentence
+    /// on what to write instead. Their names are in
+    /// `unknown_selector_keys` too.
+    pub refused_keys: Vec<RefusedKey>,
+}
+
+/// One key of the flow that the parser refuses by name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefusedKey {
+    /// Where the key sits: `header`, the verb as written, or `selector`
+    /// for a selector nested inside a step.
+    pub place: String,
+    /// The key as written.
+    pub key: String,
+    /// The parser's sentence: why it is refused and what to write instead.
+    pub why: &'static str,
+}
+
+impl fmt::Display for RefusedKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: `{}`: {}", self.place, self.key, self.why)
+    }
 }
 
 /// Collect selector-mapping keys the v2 parser will refuse.
