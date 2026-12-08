@@ -9,6 +9,9 @@ pub fn direction_of(word: &str) -> Result<SwipeDirection, String> {
         .map_err(|_| format!("unknown direction `{word}`; accepted: up, down, left, right"))
 }
 
+/// Where the finger goes down and where it lifts, as shares of the screen.
+pub type Path = ((f64, f64), (f64, f64));
+
 /// The two normalised points a swipe travels between: a direction's
 /// finger path, or the pair the caller gave. A direction and a pair of
 /// points are two different asks, and answering one when both arrived is
@@ -17,7 +20,7 @@ pub fn swipe_path(
     direction: Option<&str>,
     from: Option<&str>,
     to: Option<&str>,
-) -> Result<((f64, f64), (f64, f64)), String> {
+) -> Result<Path, String> {
     match (direction, from, to) {
         (Some(word), None, None) => Ok(direction_of(word)?.finger_path()),
         (None, Some(from), Some(to)) => Ok((
