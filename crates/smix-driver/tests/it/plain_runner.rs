@@ -1,0 +1,94 @@
+//! A runner on a plain listener: each path gets the answer given for it,
+//! and every request is written down.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+/// Every request the runner got, in order: its path and its JSON body,
+/// `Null` for a request without one.
+pub type Asked = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+
+/// A status line's tail and a body.
+#[derive(Clone)]
+pub struct Answer {
+    status: &'static str,
+    body: String,
+}
+
+impl Answer {
+    pub fn new(status: &'static str, body: impl Into<String>) -> Self {
+        Answer {
+            status,
+            body: body.into(),
+        }
+    }
+}
+
+/// A runner that gives each listed path its answer and every other path
+/// `otherwise`. Returns its port and what it was asked.
+pub fn runner(paths: &[(&str, Answer)], otherwise: Answer) -> (u16, Asked) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let asked = Asked::default();
+    let log = Arc::clone(&asked);
+    let paths: Arc<Vec<(String, Answer)>> = Arc::new(
+        paths
+            .iter()
+            .map(|(p, a)| (p.to_string(), a.clone()))
+            .collect(),
+    );
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let (log, paths, otherwise) = (Arc::clone(&log), Arc::clone(&paths), otherwise.clone());
+            std::thread::spawn(move || serve(stream, &log, &paths, &otherwise));
+        }
+    });
+    (port, asked)
+}
+
+fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: &Answer) {
+    let mut writer = stream.try_clone().expect("clone");
+    let mut reader = BufReader::new(stream);
+    loop {
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+            return;
+        }
+        let target = request_line.split_whitespace().nth(1).unwrap_or_default();
+        let path = target.split('?').next().unwrap_or_default();
+        let mut length = 0usize;
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).expect("header");
+            if header == "\r\n" || header.is_empty() {
+                break;
+            }
+            if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = v.trim().parse().expect("length");
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).expect("body");
+        let body = if body.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_slice(&body).expect("a json body")
+        };
+        log.lock().expect("log").push((path.to_string(), body));
+        let answer = paths
+            .iter()
+            .find(|(p, _)| p == path)
+            .map_or(otherwise, |(_, a)| a);
+        let response = format!(
+            "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            answer.status,
+            answer.body.len(),
+            answer.body
+        );
+        if writer.write_all(response.as_bytes()).is_err() {
+            return;
+        }
+    }
+}

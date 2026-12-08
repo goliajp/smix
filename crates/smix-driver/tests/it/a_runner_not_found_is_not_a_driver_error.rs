@@ -75,28 +75,38 @@ fn unknown_route_answers(route: &str) -> [RunnerTransportError; 2] {
     ]
 }
 
+/// With no connection to ask on, the hint is what the answer was and what
+/// it may mean: the whole text, so a stray space or a lost backtick shows.
 #[test]
-fn a_route_the_runner_does_not_have_names_an_older_runner() {
+fn a_route_the_runner_does_not_have_is_said_whole_and_no_cause_asserted() {
+    let ours = env!("CARGO_PKG_VERSION");
     let mut checked = 0;
     for answer in unknown_route_answers("/scroll-screen") {
         let f = transport_to_failure(answer);
         assert_eq!(f.code, FailureCode::DriverError);
-        let said = f.to_prompt();
-        for part in [
-            "`/scroll-screen`",
-            "older than this smix",
-            "smix runner down --device <device>",
-            "smix runner up --device <device>",
-        ] {
-            assert!(said.contains(part), "wants {part:?}: {said}");
-        }
+        assert_eq!(
+            f.hint.as_deref(),
+            Some(
+                format!(
+                    "the runner answered that it has no `/scroll-screen` route: the answer its \
+                     server gives for a path, or a method on a path, that it does not serve. \
+                     What the runner is was not read here. It may be a runner of another \
+                     version than this smix {ours}: `smix runner list` shows what is up, and \
+                     `smix runner down --device <device>`, then `smix runner up --device \
+                     <device>` brings up the one this smix ships. Or it may be the other \
+                     platform's runner on this port: name the device with `--device <device>`, \
+                     or pass `--platform ios` or `--platform android`."
+                )
+                .as_str()
+            )
+        );
         checked += 1;
     }
     assert_eq!(checked, 2);
 }
 
 #[test]
-fn an_answer_a_route_gave_is_not_called_an_older_runner() {
+fn an_answer_a_route_gave_is_not_read_as_a_missing_route() {
     let mut checked = 0;
     for answer in [
         status(
@@ -109,7 +119,7 @@ fn an_answer_a_route_gave_is_not_called_an_older_runner() {
         status("/tree", 500, ""),
     ] {
         let said = transport_to_failure(answer).to_prompt();
-        assert!(!said.contains("older than this smix"), "{said}");
+        assert!(!said.contains("has no `"), "{said}");
         checked += 1;
     }
     assert_eq!(checked, 4);
