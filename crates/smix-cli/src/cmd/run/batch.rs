@@ -66,10 +66,14 @@ pub(crate) async fn run_sequential(
     // the pointer `smix sim register` recorded, keyed by the project path,
     // in the machine store. Explicit --device wins; with no pointer
     // the old behaviour stands. Never "whatever is attached" — only
-    // a device the project deliberately registered.
+    // a device the project deliberately registered, and never a
+    // physical one.
     let device = run_device::run_device_ref(device.as_deref(), || {
         let path = registry_path().map_err(|e| e.to_string());
-        run_device::project_pointer(path, &project_key())
+        let pointer = run_device::project_pointer(path, &project_key())?;
+        run_device::default_device(pointer, |alias| {
+            crate::lookup_registered(alias).map(|sim| sim.kind)
+        })
     })
     .map_err(CliError::Other)?;
     let udid = run_device::run_udid(device.as_deref(), |d| {

@@ -34,8 +34,16 @@ fn make_workspace_if_none() -> Result<(), CliError> {
 
 /// What follows a registration that stood: the workspace, and the
 /// project's default device. Nothing here runs for one that was refused.
-fn after_registering(alias: &str, _kind: smix_simctl::registry::DeviceKind) -> Result<(), CliError> {
+fn after_registering(alias: &str, kind: smix_simctl::registry::DeviceKind) -> Result<(), CliError> {
     make_workspace_if_none()?;
+    if kind.is_physical() {
+        // a default is a device driven without being named
+        println!(
+            "{alias} is a physical device, so it is never a project's default: \
+             name it each time with --device {alias}"
+        );
+        return Ok(());
+    }
     default_here_if_none(alias)
 }
 
