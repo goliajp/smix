@@ -69,8 +69,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   answered that it has no `/scroll-screen` route`` and goes on with what
   that read found: the runner's version beside this smix's when they
   differ (``Its `/health` says it is runner 26.16.0; this smix is
-  27.0.0``, and `smix runner down --device <device>`, then `smix runner up
-  --device <device>` brings up the one this smix ships); that it is the
+  27.0.0``, and `smix runner down --device <device>`, then
+  `smix runner up --device <device>` brings up the one this smix ships); that it is the
   Android runner being driven as an iOS device, with `--device <serial>`
   or `--platform android` to say so; that the versions are the same and
   this runner build does not serve the route; or, when `/health` could
