@@ -271,7 +271,9 @@ mod tests {
     const NAMED: &str = "dev-a-walk-made-up";
 
     /// Values to offer an argument until its own parser takes one.
-    const SAMPLES: &[&str] = &["1", "id:x", "on", "K=V"];
+    const SAMPLES: &[&str] = &[
+        "1", "id:x", "on", "K=V", "closed", "dark", "gesture", "portrait", "grant",
+    ];
 
     /// One leaf command that takes a device: its path and the arguments a
     /// command line has to give (`device` and every required one).
@@ -308,7 +310,7 @@ mod tests {
 
     /// Parse the leaf with [`NAMED`] as its device, moving an argument to
     /// its next sample each time clap refuses the value it was given.
-    fn parse_naming_a_device(leaf: &Leaf) -> crate::Cli {
+    fn parse_naming_a_device(leaf: &Leaf) -> Result<crate::Cli, String> {
         let mut pick = vec![0usize; leaf.args.len()];
         loop {
             let mut line: Vec<String> = std::iter::once("smix".to_string())
@@ -327,8 +329,15 @@ mod tests {
                 });
             }
             let said = match crate::Cli::try_parse_from(&line) {
-                Ok(cli) => return cli,
+                Ok(cli) => return Ok(cli),
                 Err(e) => e.to_string(),
+            };
+            let no_line = || {
+                format!(
+                    "{}: {}",
+                    line.join(" "),
+                    said.lines().next().unwrap_or_default()
+                )
             };
             let at = leaf
                 .args
@@ -338,9 +347,11 @@ mod tests {
                         && said.contains("invalid value")
                         && said.contains(&shown(a))
                 })
-                .unwrap_or_else(|| panic!("{line:?}: {said}"));
+                .ok_or_else(no_line)?;
             pick[at] += 1;
-            assert!(pick[at] < SAMPLES.len(), "{line:?}: {said}");
+            if pick[at] == SAMPLES.len() {
+                return Err(no_line());
+            }
         }
     }
 
@@ -368,9 +379,16 @@ mod tests {
         let mut leaves = Vec::new();
         leaves_taking_a_device(&crate::Cli::command(), &[], &mut leaves);
         let mut unseen = Vec::new();
+        let mut no_line = Vec::new();
         let mut records_only = 0usize;
         for leaf in &leaves {
-            let cli = parse_naming_a_device(leaf);
+            let cli = match parse_naming_a_device(leaf) {
+                Ok(cli) => cli,
+                Err(why) => {
+                    no_line.push(why);
+                    continue;
+                }
+            };
             let path = leaf.path.join(" ");
             let seen = devices(&cli.cmd);
             if RECORDS_ONLY.contains(&path.as_str()) {
@@ -380,6 +398,11 @@ mod tests {
                 unseen.push(format!("smix {path}: {seen:?}"));
             }
         }
+        assert!(
+            no_line.is_empty(),
+            "no sample value made a command line for:\n{}",
+            no_line.join("\n")
+        );
         assert!(
             unseen.is_empty(),
             "of {} commands that take a device, the scope check does not see it on:\n{}",
