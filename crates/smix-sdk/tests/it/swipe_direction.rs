@@ -76,6 +76,42 @@ async fn scroll_screen_still_moves_the_finger_away_from_what_it_looks_for() {
     );
 }
 
+/// The gesture a bare scroll made for each direction, read off the runner
+/// before the scroll had a route of its own: where it looks, then
+/// fromNx, fromNy, toNx, toNy.
+const SCROLL_GESTURES: [(SwipeDirection, [f64; 4]); 4] = [
+    (SwipeDirection::Up, [0.5, 0.3, 0.5, 0.7]),
+    (SwipeDirection::Down, [0.5, 0.7, 0.5, 0.3]),
+    (SwipeDirection::Left, [0.3, 0.5, 0.7, 0.5]),
+    (SwipeDirection::Right, [0.7, 0.5, 0.3, 0.5]),
+];
+
+#[tokio::test]
+async fn a_scroll_makes_the_gesture_it_always_made() {
+    let mut checked = 0;
+    for (looking, [from_nx, from_ny, to_nx, to_ny]) in SCROLL_GESTURES {
+        let (server, app) = runner().await;
+        app.scroll_screen(looking)
+            .await
+            .expect("the scroll is sent");
+        assert_eq!(
+            asked(&server).await,
+            vec![(
+                "/swipe-at-norm-coord".to_string(),
+                serde_json::json!({
+                    "fromNx": from_nx, "fromNy": from_ny, "toNx": to_nx, "toNy": to_ny
+                }),
+            )],
+            "scroll_screen({looking})"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+    let mut looked: Vec<_> = SCROLL_GESTURES.iter().map(|(d, _)| *d).collect();
+    looked.dedup();
+    assert_eq!(looked, SwipeDirection::ALL, "one row for each direction");
+}
+
 /// A runner on an Apple TV: it refuses a swipe by name.
 async fn television() -> (MockServer, App) {
     let server = MockServer::start().await;
