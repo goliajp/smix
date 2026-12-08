@@ -71,7 +71,13 @@ impl HttpRunnerClient {
                 source,
             })?;
         let status = res.status();
-        let body = res.text().await.unwrap_or_default();
+        let body = res
+            .text()
+            .await
+            .map_err(|source| RunnerTransportError::FetchFailed {
+                endpoint: endpoint.to_string(),
+                source,
+            })?;
         if !status.is_success() {
             return Err(RunnerTransportError::NonSuccessStatus {
                 endpoint: endpoint.to_string(),
