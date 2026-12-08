@@ -213,7 +213,7 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
     if !installed {
         return Err(Unsettled::App(format!(
             "{name} is not installed on {serial}. Install it first: smix sim install \
-             {serial} <path-to.apk>"
+             --device {serial} <path-to.apk>"
         )));
     }
     let activity = match smix_adb::lookup_launcher(serial, name)

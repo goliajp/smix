@@ -113,7 +113,7 @@ impl SimctlClient {
             eprintln!(
                 "smix: warning: PosterBoard on {udid} cannot load its store ({what}); \
                  it crashes at every start once it reads it. \
-                 `smix sim repair {udid}` shuts the simulator down and rebuilds the store"
+                 `smix sim repair --device {udid}` shuts the simulator down and rebuilds the store"
             );
             return Ok(());
         }

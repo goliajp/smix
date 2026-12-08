@@ -74,7 +74,7 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
         apps = Some(cfg);
     }
 
-    // The app under test: an explicit --bundle-id wins; otherwise the
+    // The app under test: an explicit --app wins; otherwise the
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
     let bundle_id = match args.bundle_id.clone().filter(|b| !b.is_empty()) {
@@ -82,7 +82,7 @@ pub(super) fn read_flow(args: &FlowArgs) -> Result<(crate::Flow, Option<AppsConf
         None if !flow.app_id.is_empty() => flow.app_id.clone(),
         None => {
             eprintln!(
-                "error: {} declares no appId (or app:) and no --bundle-id was \
+                "error: {} declares no appId (or app:) and no --app was \
                  given — there is no app to open the session for",
                 args.flow.display()
             );

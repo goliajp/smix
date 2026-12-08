@@ -246,7 +246,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         message: "clearUserDefaults: no target bundle id".into(),
                         hint: Some(
                             "set `bundleId:` on the step, or give the flow an `appId:` \
-                             header / pass --bundle-id"
+                             header / pass --app"
                                 .into(),
                         ),
                         ..Default::default()

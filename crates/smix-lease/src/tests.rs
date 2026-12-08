@@ -162,7 +162,7 @@ fn a_dead_holder_leaves_a_reverse_route_to_be_adopted() {
     );
 }
 
-/// The ledger `smix sim boot <avd>` then `smix runner up` leaves: the
+/// The ledger `smix sim boot --device <avd>` then `smix runner up` leaves: the
 /// boot row, the emulator's identity row (C4), and the live runner.
 /// `sim boot` exits by design, so its holder is dead — and the next
 /// command must drive through the runner, not be refused.
@@ -344,7 +344,7 @@ fn a_live_runner_after_its_launcher_exits_is_adopted_not_denied() {
 
 #[test]
 fn the_whole_physical_stack_is_adoptable_too() {
-    // What `runner up <phone>` actually leaves: boot row, runner,
+    // What `runner up --device <phone>` actually leaves: boot row, runner,
     // forwarder. All services; all kept by the adopter.
     let lease = lease_with(vec![
         Resource::Booted { by_us: true },

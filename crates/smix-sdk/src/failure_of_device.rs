@@ -12,7 +12,7 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
         DeviceControlError::AppNotInstalled { .. } => (
             FailureCode::AppNotRunning,
             Some(
-                "install the app first: `smix sim install <device> \
+                "install the app first: `smix sim install --device <device> \
                  /path/to/YourApp.app` — or fix the flow's `appId:`"
                     .into(),
             ),
@@ -20,7 +20,7 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
         DeviceControlError::DeviceLocked { .. } => (
             FailureCode::AppNotRunning,
             Some(
-                "boot it with `smix sim boot <device> --unlock-pin <pin>` (or \
+                "boot it with `smix sim boot --device <device> --unlock-pin <pin>` (or \
                  SMIX_UNLOCK_PIN), or enter its PIN, and run again"
                     .into(),
             ),

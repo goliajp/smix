@@ -45,7 +45,7 @@ fn crash_loop_warnings(dir: &Path, udid: &str, now: chrono::NaiveDateTime) -> Ve
         .map(|l| {
             format!(
                 "[runner] warning: {} on {udid} keeps crashing — {} times in {} min ({} – {}), \
-                 each reported on this Mac's desktop; `smix sim crashes {udid}` lists them",
+                 each reported on this Mac's desktop; `smix sim crashes --device {udid}` lists them",
                 l.process,
                 l.count,
                 l.span.num_minutes().max(1),

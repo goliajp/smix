@@ -23,7 +23,7 @@ pub fn unsettled_refusal(
         return format!(
             "port {port} answers /health, but the lock screen is showing: the app is behind \
              it, where the automation cannot read it. The runner is fine. Unlock the device \
-             and bring the runner up again:\n  smix sim boot {serial} --unlock-pin <pin>\n\
+             and bring the runner up again:\n  smix sim boot --device {serial} --unlock-pin <pin>\n\
              enters its PIN (or SMIX_UNLOCK_PIN) and dismisses a lock screen without one; it \
              answers once the lock screen is gone.\n(what was read: {why})"
         );
@@ -31,7 +31,7 @@ pub fn unsettled_refusal(
     format!(
         "port {port} answers /health, but {why}.\n\n\
          If no lock screen is up, the runner itself is stuck; bring it back in place:\n  \
-         smix runner up {serial} --platform android --force"
+         smix runner up --device {serial} --platform android --force"
     )
 }
 
@@ -50,8 +50,8 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
              it back by itself once it has been killed after an error, and an \
              emulator's Quick Boot snapshot saves this state and restores it on the \
              next boot. Shut it down and start it cold:\n  \
-             smix sim shutdown {serial}\n  \
-             smix sim boot <its alias> --cold"
+             smix sim shutdown --device {serial}\n  \
+             smix sim boot --device <its alias> --cold"
         ),
         ScreenState {
             not_responding: Some(app),
@@ -67,7 +67,7 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
         } => format!(
             "{head}\nThe display is off ({w:?}): nothing is drawn, so there is no \
              application window to read. The runner is fine. Wake the device and \
-             bring the runner up again:\n  smix sim wake {serial}\n\
+             bring the runner up again:\n  smix sim wake --device {serial}\n\
              smix does not turn a device's screen on by itself."
         ),
         ScreenState {
@@ -77,7 +77,7 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
         } => format!(
             "{head}\nThe lock screen is showing: the app is behind it, where the \
              automation cannot read it. The runner is fine. Unlock the device and bring \
-             the runner up again:\n  smix sim boot {serial} --unlock-pin <pin>\n\
+             the runner up again:\n  smix sim boot --device {serial} --unlock-pin <pin>\n\
              enters its PIN (or SMIX_UNLOCK_PIN) and dismisses a lock screen without one; \
              it answers once the lock screen is gone."
         ),
@@ -132,7 +132,7 @@ mod tests {
         );
         assert!(r.contains("lock screen is showing"), "{r}");
         assert!(
-            r.contains("smix sim boot emulator-5560 --unlock-pin <pin>"),
+            r.contains("smix sim boot --device emulator-5560 --unlock-pin <pin>"),
             "{r}"
         );
         assert!(!r.contains("--force"), "{r}");
@@ -270,7 +270,10 @@ mod tests {
         for w in [Wakefulness::Asleep, Wakefulness::Dozing] {
             let text = no_app_refusal(1, "emulator-5554", WHY, state(Some(w), Some(true)));
             assert!(text.contains("display is off"), "{text}");
-            assert!(text.contains("smix sim wake emulator-5554"), "{text}");
+            assert!(
+                text.contains("smix sim wake --device emulator-5554"),
+                "{text}"
+            );
             assert!(!text.contains("crashed-and-restarted"), "{text}");
         }
     }

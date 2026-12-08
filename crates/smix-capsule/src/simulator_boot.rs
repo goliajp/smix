@@ -113,14 +113,14 @@ pub async fn boot_and_record(
             }
             Err(format!(
                 "{e}: {udid} is still starting, recorded as booted by this command; \
-                 `smix sim boot {udid}` again waits for it, `smix sim shutdown {udid}` stops it"
+                 `smix sim boot --device {udid}` again waits for it, `smix sim shutdown --device {udid}` stops it"
             ))
         }
         Ok(false) => Err(e.to_string()),
         Err(why) => Err(format!(
             "{e}; whether {udid} is still starting could not be read ({why}), so the boot \
              was not recorded — `xcrun simctl list devices` shows its state, and \
-             `smix sim boot {udid}` again records it once it can be read"
+             `smix sim boot --device {udid}` again records it once it can be read"
         )),
     }
 }

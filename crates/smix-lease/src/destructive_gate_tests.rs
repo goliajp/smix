@@ -42,7 +42,7 @@ fn a_registered_device_is_addressable_whatever_it_is() {
 
 #[test]
 fn an_unregistered_simulator_stays_addressable() {
-    // `smix sim boot <a udid nobody registered>` is an ordinary thing
+    // `smix sim boot --device <a udid nobody registered>` is an ordinary thing
     // to do. The charter's protection is aimed at devices somebody
     // carries, not at ones that rebuild in a minute.
     assert!(
@@ -89,7 +89,7 @@ fn the_refusal_names_the_device_and_the_way_out() {
     let msg = err.to_string();
     assert!(msg.contains("panda"), "got: {msg}");
     assert!(
-        msg.contains("smix sim allow-destructive panda"),
+        msg.contains("smix sim allow-destructive --device panda"),
         "got: {msg}"
     );
     assert!(

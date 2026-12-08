@@ -33,7 +33,7 @@ pub enum AdmissionError {
     #[error(
         "device {device_id} is in use by pid {holder_pid} ({holder_cmd}), held since \
          {acquired_at}{}\n\
-         Wait for it to finish, or run `smix lease status {device_id}` to see what it has \
+         Wait for it to finish, or run `smix lease status --device {device_id}` to see what it has \
          open.{}",
         idle_clause(*.idle_secs),
         mcp_clause(.holder_cmd)
@@ -65,8 +65,8 @@ pub enum AdmissionError {
     #[error(
         "device {device_id}'s last session ({holder_cmd}) is gone, but it left something a \
          second session would collide with — a recording, or a row this smix cannot read.\n\
-         See what it is: smix lease status {device_id}\n\
-         A recording stops with: smix record stop {device_id}"
+         See what it is: smix lease status --device {device_id}\n\
+         A recording stops with: smix record stop --device {device_id}"
     )]
     HeldByRemains {
         /// The device.

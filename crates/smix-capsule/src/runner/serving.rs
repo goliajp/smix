@@ -62,7 +62,7 @@ pub fn decide_after_timeout(
     let Some(app) = bundle else {
         return stop(
             "Retrying would foreground the app first, and no app was named — \
-             pass --bundle <id> to make that possible.",
+             pass --app <id> to make that possible.",
         );
     };
     if let RunnerTarget::Physical { .. } = target {
@@ -190,7 +190,7 @@ pub fn decide_already_serving(
              Recover it in place (seconds, without restarting xcodebuild):\n  \
              smix runner cycle\n\
              or have this command do it for you:\n  \
-             smix runner up {udid} --bundle {} --force",
+             smix runner up --device {udid} --app {} --force",
             bundle.unwrap_or("<id>")
         ),
     }

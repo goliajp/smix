@@ -385,8 +385,9 @@ fn spawn_forwarder(root: &Path, udid: &str, port: u16) -> Result<u32, String> {
     let mut cmd = std::process::Command::new(&self_exe);
     cmd.arg("runner")
         .arg("forward")
+        .arg("--device")
         .arg(udid)
-        .arg("--port")
+        .arg("--device-port")
         .arg(port.to_string())
         .stdin(std::process::Stdio::null())
         .stdout(log_file)
@@ -418,7 +419,7 @@ fn spawn_forwarder(root: &Path, udid: &str, port: u16) -> Result<u32, String> {
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!(
                 "the port forwarder exited immediately ({status}). It is a \
-                 `smix runner forward {udid} --port {port}` of its own, and its \
+                 `smix runner forward --device {udid} --device-port {port}` of its own, and its \
                  output is in {}:\n{}",
                 log.display(),
                 tail_for_error(&log)

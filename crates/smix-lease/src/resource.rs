@@ -27,7 +27,7 @@ pub enum Resource {
         /// The host-side `xcodebuild` process.
         proc: ProcIdentity,
         /// The app the runner is bound to. `None` on a row written before
-        /// this field existed, and on a runner started without `--bundle`.
+        /// this field existed, and on a runner started without `--app`.
         ///
         /// It is here because this row is the only record of the runner:
         /// the checkout used to hold a second one with the bundle in it,

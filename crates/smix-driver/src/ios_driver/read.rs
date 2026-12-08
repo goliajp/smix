@@ -22,7 +22,7 @@ impl IosDriver {
     }
 
     /// Set the target bundle id sent to the runner on every request.
-    /// Threads `--bundle-id` from the CLI down to the wire so the
+    /// Threads `--app` from the CLI down to the wire so the
     /// runner's per-request rebind logic can resolve to the right
     /// XCUIApplication.
     #[must_use]

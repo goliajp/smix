@@ -7,8 +7,8 @@ fn a_ledger_keeps_no_secret_a_command_line_carried() {
         "smix run --env QA_EMAIL=… --env QA_PASSWORD=… flow.yaml"
     );
     assert_eq!(
-        redacted("smix sim boot qip --unlock-pin 1234 --wait 600"),
-        "smix sim boot qip --unlock-pin … --wait 600"
+        redacted("smix sim boot --device qip --unlock-pin 1234 --wait-ms 600000"),
+        "smix sim boot --device qip --unlock-pin … --wait-ms 600000"
     );
     assert_eq!(redacted("smix run --env=K=v x"), "smix run --env=K=… x");
     assert_eq!(

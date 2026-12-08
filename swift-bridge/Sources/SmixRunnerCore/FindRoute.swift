@@ -61,7 +61,7 @@ public enum FindRoute {
 
   /// What the query saw, for the refusals that explain nothing.
   ///
-  /// A flow whose `appId` differed from the runner's `--bundle` got
+  /// A flow whose `appId` differed from the runner's `--app` got
   /// `found:false` here for every selector, while `/tree` — same
   /// request, same header — returned that app's nodes in full. The
   /// suspicion was that the two routes reach elements differently and

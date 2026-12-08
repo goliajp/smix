@@ -27,7 +27,7 @@ fn holder() -> ProcIdentity {
     ProcIdentity {
         pid: 4_294_967_293,
         started_at: "Mon Aug 24 00:00:00 2026".into(),
-        cmd: "smix lease claim emulator-5554".into(),
+        cmd: "smix lease claim --device emulator-5554".into(),
     }
 }
 

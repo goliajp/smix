@@ -483,7 +483,7 @@ extension AppUnavailableReason {
     case .driverDisconnected:
       return "XCUITest driver query failed — try `smix runner cycle` to restart the runner."
     case .notRunning:
-      return "The app is not running — it was terminated, or reinstalled out from under the runner. Launch it again (`smix sim launch <device> <bundle-id>`, or `smix runner cycle` to rebind), then retry. If nothing terminated it deliberately, it exited on its own: look in ~/Library/Logs/DiagnosticReports/ on the host for a recent .ips."
+      return "The app is not running — it was terminated, or reinstalled out from under the runner. Launch it again (`smix sim launch --device <device> --app <bundle-id>`, or `smix runner cycle` to rebind), then retry. If nothing terminated it deliberately, it exited on its own: look in ~/Library/Logs/DiagnosticReports/ on the host for a recent .ips."
     case .inBackground:
       return "The app is in the background — bring it back with launchApp, or tap the notification that opens it."
     case .unknown:

@@ -70,7 +70,7 @@ impl App {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: "clear_app_data: no target bundle id on the client; \
-                              pass --bundle-id to `smix run`"
+                              pass --app to `smix run`"
                         .into(),
                     ..Default::default()
                 })

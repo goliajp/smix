@@ -5,7 +5,7 @@
 //! parsing the yaml, using only the CLI-supplied bundle — which the CLI
 //! defaulted to the literal placeholder `com.example.app`. Net effect:
 //! the README quickstart form (`smix run flow.yaml --device X`, no
-//! `--bundle-id`) could not drive any real app, ever. Found by running
+//! `--app`) could not drive any real app, ever. Found by running
 //! it on a simulator, not by any of the 800 tests.
 
 use smix_adapter_maestro::{FlowArgs, FlowPlatform, OutputFormat, run_flow};
@@ -143,7 +143,7 @@ async fn no_flag_and_no_app_id_is_a_loud_parse_time_error() {
     assert_eq!(
         format!("{exit:?}"),
         format!("{:?}", std::process::ExitCode::from(2)),
-        "a flow with no appId and no --bundle-id has no app to drive"
+        "a flow with no appId and no --app has no app to drive"
     );
     server.verify().await;
 }

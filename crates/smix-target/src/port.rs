@@ -40,7 +40,7 @@ impl Platform {
 /// Which rung of the ladder a port came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortFrom {
-    /// The command's own `--port`.
+    /// The command's own `--runner-port`.
     Flag,
     /// `SMIX_RUNNER_PORT`.
     Env,
@@ -57,7 +57,7 @@ pub enum PortFrom {
 pub struct Ask<'a> {
     /// The device, as named, if one was.
     pub device: Option<&'a str>,
-    /// `--port`.
+    /// `--runner-port`.
     pub port: Option<u16>,
     /// `SMIX_RUNNER_PORT`, already read.
     pub env_port: Option<u16>,
@@ -93,7 +93,7 @@ pub enum NoPlatform {
     #[error(
         "cannot tell which platform {0} is — it is not in the registry, and neither \
          adb nor simctl lists it. Pass --platform to say it once, or register it \
-         (`smix sim register <alias> --udid <id> --kind emulator|simulator`) so the \
+         (`smix sim register <alias> --device <id> --kind emulator|simulator`) so the \
          platform is read from the device."
     )]
     Device(String),
@@ -198,7 +198,7 @@ impl<S: Sources> Host<S> {
         }
     }
 
-    /// The port `ask` should dial, and where it came from: `--port`, then
+    /// The port `ask` should dial, and where it came from: `--runner-port`, then
     /// `SMIX_RUNNER_PORT`, then the device's live runner, then its
     /// registered `runnerPort`, then its platform's default.
     ///
