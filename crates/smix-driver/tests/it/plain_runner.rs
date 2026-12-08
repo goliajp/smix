@@ -45,6 +45,7 @@ impl Answer {
 
     /// This answer, declaring its whole body and closing the connection
     /// after half of it.
+    #[allow(dead_code)] // shared by path with crates whose tests cut no body short
     pub fn cut_short(mut self) -> Self {
         self.cut_short = true;
         self
