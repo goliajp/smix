@@ -436,10 +436,10 @@ impl Driver for AndroidDriver {
     async fn foreground(&self, bundle_id: &str) -> Result<(), ExpectationFailure> {
         // the runner starts the package's launcher activity with
         // `--activity-single-top`, the iOS activate semantic
-        self.runner
-            .foreground(bundle_id)
-            .await
-            .map_err(|e| foreground_failure(&e))
+        let Err(e) = self.runner.foreground(bundle_id).await else {
+            return Ok(());
+        };
+        Err(self.failed_as(e, |e| foreground_failure(&e)).await)
     }
 
     async fn webview_eval(&self, js: &str) -> Result<serde_json::Value, ExpectationFailure> {
