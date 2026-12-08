@@ -14,6 +14,7 @@ mod an_android_wait_ends_when_the_app_is_gone;
 mod an_app_that_is_gone_is_not_a_driver_error;
 mod driver;
 mod driver_method_count;
+mod every_runner_call_is_read_for_an_absent_route;
 mod ios_gestures_land;
 mod latin_script;
 mod plain_runner;

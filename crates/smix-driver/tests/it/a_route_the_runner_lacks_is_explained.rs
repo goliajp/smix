@@ -126,6 +126,26 @@ async fn an_android_route_other_than_scroll_says_what_health_found() {
 }
 
 #[tokio::test]
+async fn an_android_foreground_says_what_health_found() {
+    let (port, asked) = runner(
+        &[("/health", android_health("26.16.0"))],
+        android_no_such_route("/foreground"),
+    );
+    let failure = android(port)
+        .foreground("com.example.app")
+        .await
+        .expect_err("the runner has no such route");
+    assert_eq!(failure.code, FailureCode::DriverError);
+    let hint = failure.hint.as_deref().expect("a hint");
+    assert!(
+        hint.starts_with("the runner answered that it has no `/foreground` route: ")
+            && hint.contains("Its `/health` says it is runner 26.16.0; this smix is "),
+        "{hint}"
+    );
+    assert_eq!(paths(&asked), ["/foreground", "/health"], "one read, after");
+}
+
+#[tokio::test]
 async fn an_android_scroll_that_failed_otherwise_reports_as_other_android_gestures_do() {
     let mut checked = 0;
     for (status, body) in [
