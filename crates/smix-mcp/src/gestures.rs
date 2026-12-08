@@ -15,9 +15,8 @@ use crate::SmixMcpService;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct SwipeParams {
-    /// Which way to travel through the content: up, down, left, or right.
-    /// This names what you want to SEE — "down" reveals what is below,
-    /// whichever way the finger has to move to get there. Leave it out
+    /// Which way the finger moves: up, down, left, or right. "up" drags
+    /// the content up, so what is below comes into view. Leave it out
     /// when giving swipe_from and swipe_to.
     direction: Option<String>,
     /// Where the finger starts, as "X%,Y%" or "X,Y" in 0..1. The
@@ -36,9 +35,9 @@ struct ScrollParams {
     /// Which element to bring into view. Give exactly one of id / text /
     /// label / role / ocrText — prefer id.
     target: SelectorParams,
-    /// Which way to travel through the content: up, down, left, or right.
-    /// Names what you want to SEE, not the finger's direction. Defaults to
-    /// "down".
+    /// Which way to look for the element: up, down, left, or right. Names
+    /// what you want to see — "down" brings what is below into view — and
+    /// the finger moves the other way. Defaults to "down".
     #[serde(default)]
     direction: Option<String>,
 }
@@ -89,53 +88,27 @@ fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> McpError {
 #[tool_router(router = gesture_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Swipe once through the content. `direction` names what you want to see (down reveals what is below), not which way the finger moves. Needs smix_use, then the session smix_launch_app opens."
+        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix swipe
     async fn smix_swipe(
         &self,
         Parameters(params): Parameters<SwipeParams>,
     ) -> Result<CallToolResult, McpError> {
+        let (from, to) = smix_mcp::swipe_path(
+            params.direction.as_deref(),
+            params.swipe_from.as_deref(),
+            params.swipe_to.as_deref(),
+        )
+        .map_err(|why| McpError::invalid_params(why, None))?;
         let app = self.bound_app().await?;
-        // A direction and a pair of points are two different asks, and
-        // answering one when both arrived is how a flow does something
-        // nobody wrote.
-        match (params.direction, params.swipe_from, params.swipe_to) {
-            (Some(direction), None, None) => {
-                let dir = parse_direction(&direction)?;
-                app.swipe_once(dir)
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                    "swiped: {direction}"
-                ))]))
-            }
-            (None, Some(from), Some(to)) => {
-                let from_pt = smix_selector::point_from_str(&from)
-                    .map_err(|why| McpError::invalid_params(format!("swipe_from: {why}"), None))?;
-                let to_pt = smix_selector::point_from_str(&to)
-                    .map_err(|why| McpError::invalid_params(format!("swipe_to: {why}"), None))?;
-                app.swipe_at_coord(from_pt, to_pt)
-                    .await
-                    .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                    "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
-                    from_pt.0, from_pt.1, to_pt.0, to_pt.1
-                ))]))
-            }
-            (None, None, None) => Err(McpError::invalid_params(
-                "swipe needs either a direction or both swipe_from and swipe_to".to_string(),
-                None,
-            )),
-            (None, _, _) => Err(McpError::invalid_params(
-                "a coordinate swipe needs both ends: swipe_from and swipe_to".to_string(),
-                None,
-            )),
-            (Some(_), _, _) => Err(McpError::invalid_params(
-                "swipe takes a direction or a swipe_from/swipe_to pair, not both".to_string(),
-                None,
-            )),
-        }
+        app.swipe_at_coord(from, to)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
+            from.0, from.1, to.0, to.1
+        ))]))
     }
 
     #[tool(
@@ -247,14 +220,5 @@ impl SmixMcpService {
 }
 
 fn parse_direction(s: &str) -> Result<SwipeDirection, McpError> {
-    match s.to_ascii_lowercase().as_str() {
-        "up" => Ok(SwipeDirection::Up),
-        "down" => Ok(SwipeDirection::Down),
-        "left" => Ok(SwipeDirection::Left),
-        "right" => Ok(SwipeDirection::Right),
-        _ => Err(McpError::invalid_params(
-            format!("unknown direction `{s}`; accepted: up, down, left, right"),
-            None,
-        )),
-    }
+    smix_mcp::direction_of(s).map_err(|why| McpError::invalid_params(why, None))
 }

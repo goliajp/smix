@@ -193,8 +193,10 @@ pub(crate) struct ScrollArgs {
     /// `ocrText:` works too: after each swipe the tree is read first,
     /// then OCR.
     pub(crate) selector: String,
-    /// Which way to travel through the content — names what you want to
-    /// SEE, not the finger's path. `up` / `down` / `left` / `right`.
+    /// Which way to look for the element — `down` brings what is below
+    /// into view, and the finger moves the other way. `swipe` reads the
+    /// same words as the finger's own direction.
+    /// `up` / `down` / `left` / `right`.
     #[arg(long)]
     pub(crate) direction: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).

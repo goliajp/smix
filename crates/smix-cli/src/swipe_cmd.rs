@@ -8,8 +8,8 @@ use crate::platform::RunPlatform;
 /// What the command line said, before anything is resolved.
 #[derive(clap::Args, Debug)]
 pub struct SwipeArgs {
-    /// `up` / `down` / `left` / `right`. Leave it out when giving
-    /// `--from` and `--to`.
+    /// The way the finger moves: `up` / `down` / `left` / `right`.
+    /// Leave it out when giving `--from` and `--to`.
     #[arg(long)]
     pub direction: Option<String>,
     /// Where the finger starts, as `X%,Y%` or `X,Y` in 0..1 —

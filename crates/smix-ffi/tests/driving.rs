@@ -177,8 +177,10 @@ async fn the_acting_methods_reach_their_routes() {
 #[tokio::test]
 async fn a_swipe_direction_is_sent_as_the_fingers_path() {
     let server = MockServer::start().await;
+    // any swipe route answers, so a swipe sent to the wrong one is read
+    // below and not lost to a 404
     Mock::given(method("POST"))
-        .and(path("/swipe-at-norm-coord"))
+        .and(wiremock::matchers::path_regex("^/swipe"))
         .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
         .mount(&server)
         .await;
@@ -198,19 +200,27 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
             .await
             .unwrap_or_else(|e| panic!("swipe {direction}: {e:?}"));
     }
-    let sent: Vec<serde_json::Value> = server
+    let sent: Vec<(String, serde_json::Value)> = server
         .received_requests()
         .await
         .expect("request recording is on")
         .iter()
-        .filter(|r| r.url.path() == "/swipe-at-norm-coord")
-        .map(|r| serde_json::from_slice(&r.body).expect("a json body"))
+        .filter(|r| r.url.path().starts_with("/swipe"))
+        .map(|r| {
+            (
+                r.url.path().to_string(),
+                serde_json::from_slice(&r.body).expect("a json body"),
+            )
+        })
         .collect();
-    let expected: Vec<serde_json::Value> = smix_input::SwipeDirection::ALL
+    let expected: Vec<(String, serde_json::Value)> = smix_input::SwipeDirection::ALL
         .iter()
         .map(|d| {
             let (from, to) = d.finger_path();
-            serde_json::json!({"fromNx": from.0, "fromNy": from.1, "toNx": to.0, "toNy": to.1})
+            (
+                "/swipe-at-norm-coord".to_string(),
+                serde_json::json!({"fromNx": from.0, "fromNy": from.1, "toNx": to.0, "toNy": to.1}),
+            )
         })
         .collect();
     assert_eq!(expected.len(), 4);

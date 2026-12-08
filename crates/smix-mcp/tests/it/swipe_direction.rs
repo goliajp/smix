@@ -74,3 +74,43 @@ fn smix_scroll_still_says_its_direction_is_where_to_look() {
          has to keep saying so: {argument}"
     );
 }
+
+/// What the tool sends for a direction is the core function's path for
+/// that word — the one the command line and a flow send.
+#[test]
+fn a_direction_becomes_the_fingers_path() {
+    let mut checked = 0;
+    for direction in smix_input::SwipeDirection::ALL {
+        for word in [
+            direction.as_str().to_string(),
+            direction.as_str().to_uppercase(),
+        ] {
+            assert_eq!(
+                smix_mcp::swipe_path(Some(&word), None, None),
+                Ok(direction.finger_path()),
+                "smix_swipe {{ direction: {word} }}"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 8, "four directions, each in both cases");
+}
+
+#[test]
+fn a_pair_of_points_is_sent_as_given_and_never_alongside_a_direction() {
+    assert_eq!(
+        smix_mcp::swipe_path(None, Some("50%,80%"), Some("0.5,0.2")),
+        Ok(((0.5, 0.8), (0.5, 0.2)))
+    );
+    for (direction, from, to) in [
+        (None, None, None),
+        (None, Some("50%,80%"), None),
+        (Some("up"), Some("50%,80%"), Some("50%,20%")),
+        (Some("sideways"), None, None),
+    ] {
+        assert!(
+            smix_mcp::swipe_path(direction, from, to).is_err(),
+            "{direction:?} {from:?} {to:?} is not one swipe"
+        );
+    }
+}

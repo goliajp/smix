@@ -378,7 +378,10 @@ pub trait Driver: Send + Sync {
     /// are compared, so a tolerance means the same on every device.
     async fn pixels_per_point(&self) -> Result<f64, ExpectationFailure>;
 
-    /// One-shot swipe in a direction (no probe loop).
+    /// One step of a scroll (no probe loop): `direction` is which way to
+    /// look for content, and the runner moves the finger the other way.
+    /// A `swipe` entry does not come here — it sends
+    /// [`Self::swipe_at_norm_coord`] with `SwipeDirection::finger_path`.
     async fn swipe_once(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure>;
 
     /// Swipe between two viewport-normalized coords.

@@ -241,13 +241,13 @@ pub(crate) enum Cmd {
     /// back on Android, the navigation bar's back on iOS, and it fails
     /// when nothing went back.
     PressKey(PressKeyArgs),
-    /// Swipe once through the content. `--direction` names what you
-    /// want to see — `down` reveals what is below — not which way the
-    /// finger moves. Direction: `up` / `down` / `left` / `right`.
+    /// Swipe once across the middle of the screen. `--direction` is the
+    /// way the finger moves — `up` drags the content up, so what is below
+    /// comes into view — as in a flow's `swipe: { direction }`.
+    /// Direction: `up` / `down` / `left` / `right`.
     ///
-    /// Mirrors `smix_swipe`, which the MCP server has had since it
-    /// existed while the CLI had nothing. Use `scroll` when you want to
-    /// stop at an element; this is the one-gesture form.
+    /// `scroll` takes the same words with the other meaning: there the
+    /// direction is which way to look for the element it stops at.
     Swipe(swipe_cmd::SwipeArgs),
     /// Pinch with two fingers about an element's centre or a point.
     ///

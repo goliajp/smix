@@ -110,15 +110,20 @@ impl SmixNodeDriver {
         Ok(())
     }
 
-    /// Swipe once in a camelCase direction (`up`/`down`/`left`/`right`).
+    /// Swipe once across the middle of the screen. `direction` is the way
+    /// the finger travels (`up`/`down`/`left`/`right`): `up` drags the
+    /// content up and brings what is below into view.
     #[napi]
     pub async fn swipe(&self, direction: String) -> napi::Result<()> {
         let direction = direction
             .parse::<SwipeDirection>()
             .map_err(|e| napi::Error::from_reason(e.to_string()))?;
         let client = Arc::clone(&self.client);
-        client.swipe_once(direction).await.map_err(transport_err)?;
-        Ok(())
+        let (from, to) = direction.finger_path();
+        client
+            .swipe_at_norm_coord(from, to)
+            .await
+            .map_err(transport_err)
     }
 
     /// Snapshot the accessibility tree as JSON — the full scope (`None`), the

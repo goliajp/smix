@@ -237,8 +237,9 @@ impl SmixSession {
         until_cancelled(cancel, self.session.driver().press_key(key)).await
     }
 
-    /// Swipe so the named direction of content comes into view. `direction`
-    /// is "up", "down", "left" or "right".
+    /// Swipe once across the middle of the screen. `direction` is the way
+    /// the finger travels — "up", "down", "left" or "right" — so "up" drags
+    /// the content up and brings what is below into view.
     pub async fn swipe_once(
         &self,
         direction: String,
@@ -249,7 +250,8 @@ impl SmixSession {
             .map_err(|e| DriveError::Transport {
                 detail: e.to_string(),
             })?;
-        until_cancelled(cancel, self.session.driver().swipe_once(direction)).await
+        let (from, to) = direction.finger_path();
+        until_cancelled(cancel, self.session.driver().swipe_at_norm_coord(from, to)).await
     }
 
     /// System alerts and permission dialogs currently on screen, as JSON.

@@ -45,25 +45,18 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
         field: "swipe".into(),
         reason: "expected a mapping".into(),
     })?;
-    // maestro's directional form: `swipe: { direction: UP }` is a
-    // finger swipe across the middle 40% of the screen. Desugared to
-    // the same from/to coordinates maestro uses, so both forms ride
-    // one Step. This form used to be rejected with MissingField
-    // ("swipe.from") — a maestro-parity gap.
+    // maestro's directional form: `swipe: { direction: UP }` names the
+    // way the finger travels. Desugared to the two points every other
+    // swipe entry sends for the same word, so both forms ride one Step.
     if let Some(dir) = opt_str(map, "swipe", "direction")? {
         with_lead(map, "swipe", "direction", &[])?;
-        let (from, to) = match dir.to_ascii_lowercase().as_str() {
-            "up" => ((0.5, 0.7), (0.5, 0.3)),
-            "down" => ((0.5, 0.3), (0.5, 0.7)),
-            "left" => ((0.7, 0.5), (0.3, 0.5)),
-            "right" => ((0.3, 0.5), (0.7, 0.5)),
-            other => {
-                return Err(ParseError::InvalidValue {
-                    field: "swipe.direction".into(),
-                    reason: format!("unknown direction {other:?} — UP/DOWN/LEFT/RIGHT"),
-                });
-            }
-        };
+        let word = dir.to_ascii_lowercase();
+        let direction: smix_input::SwipeDirection =
+            word.parse().map_err(|_| ParseError::InvalidValue {
+                field: "swipe.direction".into(),
+                reason: format!("unknown direction {word:?} — UP/DOWN/LEFT/RIGHT"),
+            })?;
+        let (from, to) = direction.finger_path();
         return Ok(Step::Swipe(crate::SwipeArgs { from, to }));
     }
     // `over:` — the swipe happens inside one element's box, and the
