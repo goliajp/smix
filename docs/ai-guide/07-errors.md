@@ -576,7 +576,6 @@ Tab is in a `LazyRow` that lazy-renders off-screen items. The tap-by-id dispatch
 - swipe:
     start: "95%,8%"   # right edge of tab bar
     end: "5%,8%"
-    duration: 200
 - tapOn: { id: "tab-wizard" }   # now visible
 ```
 
