@@ -38,7 +38,7 @@ idle_of() {
        END { if (n == 2) { sub(/%/, "", v); print v } }'
 }
 
-idle_now() { top -l 2 -s 2 -n 0 2>/dev/null | idle_of; }
+idle_now() { LC_ALL=C top -l 2 -s 2 -n 0 2>/dev/null | idle_of; }
 
 # idle_sample <phase> <file>: one reading, appended
 idle_sample() {

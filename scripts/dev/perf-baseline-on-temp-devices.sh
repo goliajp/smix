@@ -158,7 +158,13 @@ measure_platform() {
   [ "$rc" = 0 ] || { why "$WORK/$plat-warm.log"; log "$plat warm-up exited $rc"; return "$rc"; }
   bash "$ROOT/scripts/dev/perf-actions.sh" --platform "$plat" --reps "$REPS" --out "$WORK/$plat.md" \
     --samples "$WORK/$plat.jsonl" --idle "$WORK/$plat.idle" >"$WORK/$plat.log" 2>&1 || rc=$?
-  [ "$rc" = 0 ] || { why "$WORK/$plat.log"; log "$plat measurement exited $rc"; return "$rc"; }
+  if [ "$rc" != 0 ]; then
+    why "$WORK/$plat.log"
+    # a round that failed under load says so only here: the verdict below is never reached
+    [ ! -f "$WORK/$plat.idle" ] || cat "$WORK/$plat.idle" >&2
+    log "$plat measurement exited $rc"
+    return "$rc"
+  fi
   judge_idle "$WORK/$plat.idle" >"$WORK/$plat.verdict" || irc=$?
   cat "$WORK/$plat.verdict" >&2
   IDLES="$IDLES- $plat: $(cat "$WORK/$plat.verdict")"$'\n'

@@ -110,6 +110,8 @@ idle_now() {
   local n
   n=$(( $(cat "$st_dir/taken") + 1 ))
   printf '%s\n' "$n" >"$st_dir/taken"
+  # no case here reads this many: a settle_idle that ignores its cap would otherwise never return
+  [ "$n" -le 200 ] || { printf 'RED: settle_idle read 200 samples, past the cap of every case\n' >&2; kill $$; }
   sed -n "${n}p" "$st_dir/feed"
 }
 # st_settle <label> <need> <cap> <want before> <want samples taken> <readings...>
