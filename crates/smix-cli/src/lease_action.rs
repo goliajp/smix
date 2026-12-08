@@ -133,8 +133,9 @@ pub enum LeaseAction {
     /// directory. Adds and never removes; running it twice does nothing
     /// the second time.
     Migrate {
-        /// A checkout (or its `.smix/leases`) to read. Repeatable.
-        /// Defaults to the one above the working directory.
+        /// A checkout to read, named by its directory, its `.smix`, or its
+        /// `.smix/leases`: the ledgers and the registry are both read from
+        /// it. Repeatable. Defaults to the one above the working directory.
         #[arg(long = "from", value_name = "DIR")]
         from: Vec<PathBuf>,
         /// Say what would move and move nothing.

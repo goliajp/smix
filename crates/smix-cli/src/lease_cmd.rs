@@ -143,10 +143,7 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             unreachable!("clap requires a device or --scope")
         }
         LeaseAction::Owner { device } => return owner(leases, &device),
-        LeaseAction::Migrate { from, dry_run } => {
-            migrate(leases, &from, dry_run)?;
-            crate::registry_migrate::migrate(&from, dry_run)?;
-        }
+        LeaseAction::Migrate { from, dry_run } => migrate_both(leases, &from, dry_run)?,
         LeaseAction::Prune { dry_run, device } => prune(leases, dry_run, device.as_deref()).await?,
         LeaseAction::History { json } => crate::departures::print_history(leases, json)?,
     }

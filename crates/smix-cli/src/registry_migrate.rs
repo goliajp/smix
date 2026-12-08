@@ -1,11 +1,37 @@
 //! The registry half of `smix lease migrate`: fold per-checkout device
 //! registries into this machine's.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use smix_simctl::registry::SimRegistry;
 
 use crate::{CliError, registry_path};
+
+/// The `.smix` a `--from` names. Both halves of the migration read it
+/// through here, so a checkout is named the same three ways to each: its
+/// directory, its `.smix`, or its `.smix/leases`.
+pub(crate) fn checkout_smix(from: &Path) -> PathBuf {
+    if from.ends_with(".smix") {
+        from.to_path_buf()
+    } else if let (true, Some(smix)) = (from.ends_with("leases"), from.parent()) {
+        smix.to_path_buf()
+    } else {
+        from.join(".smix")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checkout_smix;
+    use std::path::Path;
+
+    #[test]
+    fn a_checkout_is_named_by_its_directory_its_smix_or_its_leases() {
+        for from in ["/w/app", "/w/app/.smix", "/w/app/.smix/leases"] {
+            assert_eq!(checkout_smix(Path::new(from)), Path::new("/w/app/.smix"));
+        }
+    }
+}
 
 /// Fold per-checkout device registries into this machine's.
 pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
@@ -15,17 +41,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
             .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
         SimRegistry::discover(&cwd).into_iter().collect()
     } else {
-        from.iter()
-            .map(|p| {
-                if p.ends_with(".smix") {
-                    p.clone()
-                } else if let (true, Some(checkout)) = (p.ends_with("leases"), p.parent()) {
-                    checkout.to_path_buf()
-                } else {
-                    p.join(".smix")
-                }
-            })
-            .collect()
+        from.iter().map(|p| checkout_smix(p)).collect()
     };
     if sources.is_empty() {
         println!(

@@ -1,11 +1,36 @@
 use super::*;
 
-/// Fold per-checkout ledgers into this machine's.
-pub(super) fn migrate(
+/// `smix lease migrate`: the ledgers and the registry are two books, and
+/// what stops one says nothing about the other. Both halves run and each
+/// reports; the command fails when either did, with that half's reason.
+pub(super) fn migrate_both(
     leases: &LeaseDir,
     from: &[PathBuf],
     dry_run: bool,
 ) -> Result<(), crate::CliError> {
+    let ledgers = migrate(leases, from, dry_run);
+    let registry = crate::registry_migrate::migrate(from, dry_run);
+    one_failure_of(ledgers, registry)
+}
+
+/// The failure of whichever halves failed, each under its own name.
+fn one_failure_of(
+    ledgers: Result<(), crate::CliError>,
+    registry: Result<(), crate::CliError>,
+) -> Result<(), crate::CliError> {
+    let failed: Vec<String> = [("the ledgers", ledgers), ("the registry", registry)]
+        .into_iter()
+        .filter_map(|(half, result)| result.err().map(|e| format!("{half}: {e}")))
+        .collect();
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(crate::CliError::Other(failed.join("\n")))
+    }
+}
+
+/// Fold per-checkout ledgers into this machine's.
+fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), crate::CliError> {
     let sources: Vec<PathBuf> = if from.is_empty() {
         std::env::current_dir()
             .ok()
@@ -14,13 +39,7 @@ pub(super) fn migrate(
             .collect()
     } else {
         from.iter()
-            .map(|p| {
-                if p.ends_with("leases") {
-                    p.clone()
-                } else {
-                    p.join(".smix").join("leases")
-                }
-            })
+            .map(|p| crate::registry_migrate::checkout_smix(p).join("leases"))
             .collect()
     };
     if sources.is_empty() {
