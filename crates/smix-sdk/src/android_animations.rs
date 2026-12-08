@@ -136,14 +136,10 @@ async fn quiet(client: &AdbClient, serial: &str) -> Result<(), DeviceControlErro
         .into_iter()
         .map(|k| (k.to_string(), Some("0".into())))
         .collect();
-    client
+    let read_back = client
         .write_animation_scales(serial, &zero)
         .await
         .map_err(|e| shell_err(e, "shell settings"))?;
-    let read_back = client
-        .animation_scales(serial)
-        .await
-        .map_err(|e| shell_err(e, "shell settings get"))?;
     let pairs: Vec<(&str, &str)> = read_back
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_deref().unwrap_or("null")))
@@ -181,14 +177,10 @@ async fn restore(
         return Ok(());
     };
     let originals = last.originals();
-    client
+    let actual = client
         .write_animation_scales(serial, originals)
         .await
         .map_err(|e| shell_err(e, "shell settings"))?;
-    let actual = client
-        .animation_scales(serial)
-        .await
-        .map_err(|e| shell_err(e, "shell settings get"))?;
     for (key, expected) in originals {
         if actual.get(key) != Some(expected) {
             return Err(DeviceControlError::non_zero_exit(
