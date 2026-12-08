@@ -33,7 +33,8 @@ FIXTURE="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
 APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
 WORK="$(mktemp -d)"
 OPENED="opened Order shipped → detail"
-PUSH='- sendPush: { title: Order shipped, body: Your parcel is on its way, data: { route: detail } }'
+export SMIX_TEST_PUSH_ROUTE=detail
+PUSH='- sendPush: { title: Order shipped, body: Your parcel is on its way, data: { route: "${SMIX_TEST_PUSH_ROUTE}" } }'
 
 log()  { printf '[v23.0-c2-b] %s\n' "$*" >&2; }
 fail() { printf '[v23.0-c2-b] FAIL: %s\n' "$*" >&2; exit 1; }

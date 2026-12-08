@@ -103,7 +103,7 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
 
 impl PushPayload {
     /// The payload as `simctl push` takes it, read from `base` for a file.
-    pub(crate) fn apns_json(&self, base: &Path) -> Result<String, String> {
+    pub(crate) fn apns_value(&self, base: &Path) -> Result<serde_json::Value, String> {
         match self {
             PushPayload::Alert { title, body, data } => {
                 let mut root = data.clone();
@@ -111,14 +111,14 @@ impl PushPayload {
                     "aps".into(),
                     serde_json::json!({ "alert": { "title": title, "body": body } }),
                 );
-                Ok(serde_json::Value::Object(root).to_string())
+                Ok(serde_json::Value::Object(root))
             }
             PushPayload::File(f) => {
                 let path = base.join(f);
                 let text = std::fs::read_to_string(&path)
                     .map_err(|e| format!("sendPush: cannot read {}: {e}", path.display()))?;
                 match serde_json::from_str::<serde_json::Value>(&text) {
-                    Ok(serde_json::Value::Object(o)) if o.contains_key("aps") => Ok(text),
+                    Ok(serde_json::Value::Object(o)) if o.contains_key("aps") => Ok(o.into()),
                     Ok(_) => Err(format!(
                         "sendPush: {} is not an APNs payload: it needs an `aps` object",
                         path.display()
@@ -154,8 +154,7 @@ mod tests {
         else {
             panic!()
         };
-        let json: serde_json::Value =
-            serde_json::from_str(&p.apns_json(Path::new(".")).unwrap()).unwrap();
+        let json = p.apns_value(Path::new(".")).unwrap();
         assert_eq!(json["aps"]["alert"]["title"], "Order shipped");
         assert_eq!(json["aps"]["alert"]["body"], "On its way");
         assert_eq!(json["route"], "detail");
@@ -197,14 +196,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("ok.apns"), r#"{"aps":{"alert":"hi"},"route":"x"}"#).unwrap();
         std::fs::write(dir.join("bad.apns"), r#"{"route":"x"}"#).unwrap();
-        let ok = PushPayload::File("ok.apns".into()).apns_json(&dir).unwrap();
+        let ok = PushPayload::File("ok.apns".into())
+            .apns_value(&dir)
+            .unwrap();
         assert!(ok.contains("\"route\""));
         let bad = PushPayload::File("bad.apns".into())
-            .apns_json(&dir)
+            .apns_value(&dir)
             .unwrap_err();
         assert!(bad.contains("needs an `aps` object"), "{bad}");
         let missing = PushPayload::File("none.apns".into())
-            .apns_json(&dir)
+            .apns_value(&dir)
             .unwrap_err();
         assert!(missing.contains("cannot read"), "{missing}");
         std::fs::remove_dir_all(&dir).unwrap();

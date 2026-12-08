@@ -3,6 +3,25 @@
 use crate::runtime::*;
 
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
+    fn expand_push_strings(&self, value: &mut serde_json::Value) -> Result<(), RunError> {
+        use serde_json::Value;
+        match value {
+            Value::String(text) => *text = self.expand_template(text)?,
+            Value::Array(items) => {
+                for item in items {
+                    self.expand_push_strings(item)?;
+                }
+            }
+            Value::Object(fields) => {
+                for field in fields.values_mut() {
+                    self.expand_push_strings(field)?;
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+        Ok(())
+    }
+
     pub(crate) async fn run_lifecycle_step(
         &mut self,
         step: &Step,
@@ -147,13 +166,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         ..Default::default()
                     })));
                 };
-                let json = payload.apns_json(&self.base_dir).map_err(|message| {
+                let mut json = payload.apns_value(&self.base_dir).map_err(|message| {
                     RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message,
                         ..Default::default()
                     }))
                 })?;
+                self.expand_push_strings(&mut json)?;
                 let file = std::env::temp_dir().join(format!(
                     "smix-push-{}-{}.apns",
                     std::process::id(),
@@ -162,7 +182,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         .map(|d| d.as_nanos())
                         .unwrap_or_default()
                 ));
-                std::fs::write(&file, &json).map_err(|e| RunError::Io(e.to_string()))?;
+                std::fs::write(&file, json.to_string()).map_err(|e| RunError::Io(e.to_string()))?;
                 let sent = self.app.send_push(&bundle, &file.to_string_lossy()).await;
                 let _ = std::fs::remove_file(&file);
                 sent?;
