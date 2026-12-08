@@ -199,7 +199,7 @@ mod tests {
         let ok = PushPayload::File("ok.apns".into())
             .apns_value(&dir)
             .unwrap();
-        assert!(ok.contains("\"route\""));
+        assert_eq!(ok["route"], "x");
         let bad = PushPayload::File("bad.apns".into())
             .apns_value(&dir)
             .unwrap_err();
