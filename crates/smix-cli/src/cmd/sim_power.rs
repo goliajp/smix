@@ -221,9 +221,13 @@ pub(crate) async fn boot_sim(
     // name this as the cause.
     // Recorded wherever the shell stands: who booted a
     // device is a fact about the machine.
-    boot_record::boot_and_record(&simctl, &udid, std::time::Duration::from_secs(120))
-        .await
-        .map_err(CliError::Other)?;
+    smix_capsule::simulator_boot::boot_and_record(
+        &simctl,
+        &udid,
+        std::time::Duration::from_secs(120),
+    )
+    .await
+    .map_err(CliError::Other)?;
     println!("booted: {udid}");
     boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
     settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;

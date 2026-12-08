@@ -1,36 +1,5 @@
 use super::*;
 
-/// Is this package present on the device?
-///
-/// `pm list packages <name>` prefix-matches, so the answer is checked
-/// against the exact line rather than "did anything come back".
-fn package_installed(serial: &str, package: &str) -> Result<bool, String> {
-    installed_from(
-        adb(serial)
-            .args(["shell", "pm", "list", "packages", package])
-            .output(),
-        package,
-    )
-}
-
-/// [`package_installed`], given the answer to `pm list packages`.
-pub(crate) fn installed_from(
-    out: std::io::Result<std::process::Output>,
-    package: &str,
-) -> Result<bool, String> {
-    let out = out.map_err(|e| format!("could not run `pm list packages {package}`: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "`pm list packages {package}` exited {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .any(|l| l.trim() == format!("package:{package}")))
-}
-
 /// Remove the instrumentation package this runner installs.
 ///
 /// `up` installs a package onto the device and `down` only stops it —
@@ -69,28 +38,13 @@ pub fn uninstall(serial: &str) -> Result<(), String> {
     // that string would swallow the real failure. Asking first keeps the
     // two apart: absent is reported as absent, and a refusal stays a
     // refusal.
-    if !package_installed(serial, TEST_PACKAGE)? {
+    if !smix_adb::packages::installed(serial, TEST_PACKAGE)? {
         println!("runner uninstall: {TEST_PACKAGE} is not installed on {serial}");
         return Ok(());
     }
-    let out = adb(serial)
-        .args(["uninstall", TEST_PACKAGE])
-        .output()
-        .map_err(|e| format!("uninstall {TEST_PACKAGE}: {e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    if out.status.success() && !stdout.contains("Failure") {
-        println!("runner uninstall: {TEST_PACKAGE} removed from {serial}");
-        return Ok(());
-    }
-    Err(format!(
-        "adb uninstall {TEST_PACKAGE} failed on {serial}: {}",
-        if stderr.trim().is_empty() {
-            stdout.trim()
-        } else {
-            stderr.trim()
-        }
-    ))
+    smix_adb::packages::uninstall(serial, TEST_PACKAGE)?;
+    println!("runner uninstall: {TEST_PACKAGE} removed from {serial}");
+    Ok(())
 }
 
 /// Stop the instrumentation, drop the port forward, and clear the rows.

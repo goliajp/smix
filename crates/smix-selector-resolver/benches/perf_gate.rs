@@ -184,5 +184,7 @@ fn perf_gate(c: &mut Criterion) {
     );
 }
 
-criterion_group!(benches, perf_gate);
+mod failure;
+
+criterion_group!(benches, perf_gate, failure::suggestions);
 criterion_main!(benches);

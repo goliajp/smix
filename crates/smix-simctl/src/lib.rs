@@ -16,6 +16,7 @@
 #![doc(html_root_url = "https://docs.smix.dev/smix-simctl")]
 
 mod app_data;
+pub mod blocking;
 mod locale;
 pub use app_data::sandbox_paths;
 pub use locale::LocaleWritten;
@@ -35,9 +36,11 @@ mod child_env;
 mod client_apps;
 mod client_media;
 pub mod crash_report;
+pub mod devicectl;
 pub mod devices;
 /// Which of a simulator's screens is lit.
 pub mod displays;
+pub mod environment;
 mod error;
 /// Folding a foldable simulator.
 pub mod keyboard;
@@ -49,6 +52,7 @@ pub mod poster_store;
 pub mod posture;
 #[cfg(target_os = "macos")]
 mod posture_sys;
+pub mod record_video;
 pub mod registry;
 /// Adaptive `xcrun simctl io screenshot` pacer. See
 /// [`screenshot_pacer::ScreenshotPacer`].
@@ -58,13 +62,19 @@ pub mod settings;
 /// `smix-capture-host`. See [`surface_capture::SurfaceCaptureHost`].
 pub mod surface_capture;
 pub mod tcc;
-mod telemetry;
+pub mod unified_log;
 pub use child_env::compose_child_env;
 use child_env::*;
 pub use client_media::*;
 pub use error::*;
 pub use png_srgb::*;
-pub use telemetry::*;
+pub use smix_store::telemetry::{
+    FlowAttemptData, FlowAttemptRecordData, FlowAttemptShape, ResetAppDataCounters,
+    SubprocessRecord, increment_reset_app_data_timed_out, increment_reset_app_data_total,
+    recent_flow_attempts, recent_subprocesses, record_flow_attempts,
+    reset_app_data_counters_snapshot, set_flow_attempts_persist_path,
+    set_reset_app_data_counters_persist_path, set_subprocess_ring_persist_path,
+};
 
 use screenshot_pacer::{ScreenshotPacer, ScreenshotPacerConfig};
 use serde::{Deserialize, Serialize};
@@ -224,67 +234,6 @@ pub struct LaunchResult {
     /// Process ID of the launched app.
     pub pid: u32,
 }
-
-// -------------------- subprocess ring buffer ----------------------------
-
-/// Recorded snapshot of one `xcrun simctl` invocation.
-/// Exposed so callers can dump the ring buffer for post-mortem when
-/// something upstream fails.
-#[derive(Clone, Debug)]
-pub struct SubprocessRecord {
-    /// argv as passed to `xcrun simctl` (excludes the `xcrun simctl`
-    /// prefix; first entry is the subcommand).
-    pub argv: Vec<String>,
-    /// Exit code; `None` when the process failed to spawn or the
-    /// output-capture path failed before recording the exit.
-    pub exit_code: Option<i32>,
-    /// Wall-clock milliseconds.
-    pub wall_ms: u64,
-    /// First 256 bytes of stderr (truncated).
-    pub stderr_head: String,
-    /// Wall-clock timestamp the invocation completed.
-    pub timestamp: std::time::SystemTime,
-}
-
-/// The three diagnostic records smix keeps between runs.
-///
-/// All three were the same shape and the same two bugs: a write of
-/// `let _ = write_json_atomic(...)`, which could not tell a full disk
-/// from a success, and a read of `let Ok(x) = .. else { return }`,
-/// which read a damaged file as an empty one and then overwrote it.
-///
-/// The swallowing had half a reason — persisting a diagnostic must not
-/// break the `xcrun simctl` call the user actually asked for. That
-/// reason survives here: failures are reported, never propagated. What
-/// does not survive is the silence.
-mod diag_store;
-
-mod subprocess_ring;
-
-// CLI-side resetAppData counter tracking.
-//
-// The `resetAppData` verb dispatches host-side (simctl openurl + metro
-// log tail, no runner HTTP endpoint) so counters can't come from the
-// runner's `/diagnostic/dump` payload. This module owns them,
-// persisting to `~/.local/share/smix/reset-app-data-counters.json`
-// so counter deltas across `smix run` invocations + `smix diagnostic
-// dump` (later, separate process) all see the same data.
-//
-// Public API mirrors [`subprocess_ring`] shape for consistency.
-mod reset_app_data_counters;
-
-// Flow-attempt persistence for retry attribution. Called by `smix run`
-// after each flow completes (all its attempts done); read by
-// `smix diagnostic dump` to render the attribution table.
-// One record per flow, under `attempt:<flowName>`, written while this
-// process holds the store's own lock.
-//
-// It was a single machine-global blob rewritten whole, on a write that
-// skipped itself when another smix held the lock. `smix run` records
-// once and exits, so "the next attempt will persist" was never true:
-// a busy neighbour meant the record simply did not exist — and the gate
-// that reads these back cannot tell that from a flow that never ran.
-mod flow_attempts;
 
 // -------------------- client --------------------------------------------
 

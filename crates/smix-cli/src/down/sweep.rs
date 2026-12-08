@@ -38,6 +38,41 @@ pub(super) fn sweep_recorders(reg: &Option<SimRegistry>, verdicts: &HashMap<&str
     }
 }
 
+/// The action for one registered device before any platform shutdown or ledger write.
+#[derive(Debug, PartialEq, Eq)]
+enum Shutdown {
+    AlreadyOff,
+    Stop,
+    Leave(String),
+    CannotInspect(String),
+}
+
+fn shutdown_for(
+    alias: &str,
+    id: &str,
+    running: Result<bool, &str>,
+    verdict: &Teardown,
+) -> Shutdown {
+    match running {
+        Ok(false) => Shutdown::AlreadyOff,
+        Err(why) => Shutdown::CannotInspect(format!(
+            "{alias} ({id}) left alone: adb could not say whether it is running: {why}"
+        )),
+        Ok(true) => match verdict {
+            Teardown::Proceed => Shutdown::Stop,
+            Teardown::NotOurs => {
+                Shutdown::Leave(format!("  {alias} ({id}) is up but not ours — left alone"))
+            }
+            Teardown::OursButHeld { pid } => Shutdown::Leave(format!(
+                "  {alias} ({id}) is ours by boot row but pid {pid} is alive on it — left alone"
+            )),
+            Teardown::Unreadable(why) => {
+                Shutdown::Leave(format!("  {alias} ({id}) left alone: {why}"))
+            }
+        },
+    }
+}
+
 #[expect(clippy::needless_borrow, reason = "body kept as it was in run")]
 pub(super) async fn shutdown_registered(
     reg: &Option<SimRegistry>,
@@ -58,44 +93,26 @@ pub(super) async fn shutdown_registered(
         for (alias, sim) in reg.sims() {
             let is_emulator = sim.kind == smix_simctl::registry::DeviceKind::Emulator;
             let booted = if is_emulator {
-                match &running_emulators {
-                    Ok(up) => up.contains(&sim.udid),
-                    Err(why) => {
-                        problems.push(format!("{alias} ({}) left alone: adb could not say whether it is running: {why}", sim.udid));
-                        continue;
-                    }
-                }
+                running_emulators
+                    .as_ref()
+                    .map(|up| up.contains(&sim.udid))
+                    .map_err(String::as_str)
             } else {
-                devices
+                Ok(devices
                     .iter()
-                    .any(|d| d.udid.eq_ignore_ascii_case(&sim.udid) && d.state == "Booted")
+                    .any(|d| d.udid.eq_ignore_ascii_case(&sim.udid) && d.state == "Booted"))
             };
-            if !booted {
-                continue;
-            }
-            // Only devices this workspace booted, and nobody is on now.
-            //
-            // Being in the registry means "smix knows how to address
-            // it", not "smix may turn it off": a developer running `expo
-            // start` against a registered simulator lost it to a
-            // teardown of somebody else's work.
-            match &verdicts[sim.udid.as_str()] {
-                Teardown::NotOurs => {
-                    println!("  {alias} ({}) is up but not ours — left alone", sim.udid);
+            match shutdown_for(alias, &sim.udid, booted, &verdicts[sim.udid.as_str()]) {
+                Shutdown::Stop => {}
+                Shutdown::AlreadyOff => continue,
+                Shutdown::Leave(line) => {
+                    println!("{line}");
                     continue;
                 }
-                Teardown::OursButHeld { pid } => {
-                    println!(
-                        "  {alias} ({}) is ours by boot row but pid {pid} is alive on it — left alone",
-                        sim.udid
-                    );
+                Shutdown::CannotInspect(why) => {
+                    problems.push(why);
                     continue;
                 }
-                Teardown::Unreadable(why) => {
-                    println!("  {alias} ({}) left alone: {why}", sim.udid);
-                    continue;
-                }
-                Teardown::Proceed => {}
             }
             if is_emulator {
                 adb.stop_emulator(&sim.udid)
@@ -194,4 +211,31 @@ pub(super) fn residue_report(
     }
     println!("clean — no smix residual processes.");
     Ok(())
+}
+
+#[cfg(test)]
+mod c9_shutdown {
+    use super::*;
+
+    #[test]
+    fn only_a_running_device_we_booted_and_nobody_holds_is_stopped() {
+        let decide = |up, verdict| shutdown_for("alias", "serial", up, &verdict);
+        assert_eq!(decide(Ok(true), Teardown::Proceed), Shutdown::Stop);
+        assert_eq!(decide(Ok(false), Teardown::Proceed), Shutdown::AlreadyOff);
+        for (verdict, detail) in [
+            (Teardown::NotOurs, "not ours"),
+            (Teardown::OursButHeld { pid: 42 }, "pid 42"),
+            (
+                Teardown::Unreadable("broken ledger".into()),
+                "broken ledger",
+            ),
+        ] {
+            assert!(
+                matches!(decide(Ok(true), verdict), Shutdown::Leave(s) if s.contains(detail) && s.contains("alias (serial)"))
+            );
+        }
+        assert!(
+            matches!(decide(Err("offline"), Teardown::Proceed), Shutdown::CannotInspect(s) if s.contains("offline"))
+        );
+    }
 }

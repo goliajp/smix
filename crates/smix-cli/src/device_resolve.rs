@@ -349,28 +349,6 @@ pub(crate) struct AndroidDevice {
     pub(crate) registered: bool,
 }
 
-/// Parse `adb devices -l` output.
-///
-/// Split out from the call so the parsing is testable without a device:
-/// the shape of that output is the only thing worth asserting, and it
-/// is not worth an emulator to assert it.
-pub(crate) fn parse_adb_devices(list: &str) -> Vec<(String, String, String)> {
-    list.lines()
-        .skip_while(|l| l.starts_with("List of devices"))
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            let serial = fields.next()?.to_string();
-            let state = fields.next()?.to_string();
-            let model = fields
-                .find_map(|f| f.strip_prefix("model:"))
-                .unwrap_or("")
-                .to_string();
-            Some((serial, state, model))
-        })
-        .collect()
-}
-
 /// Whether `sim list` may open a shell on `serial` to read its release.
 ///
 /// A phone that is attached and not registered is unreachable (§9#1):
@@ -388,43 +366,15 @@ pub(crate) fn may_ask_release(serial: &str, registered: bool) -> bool {
 /// on a machine with no Xcode.
 pub(crate) fn android_devices() -> Vec<AndroidDevice> {
     let registry = load_registry().registry;
-    // An adb that cannot start has said why, once, on stderr.
-    let Ok(out) = smix_adb::std_command().map(|mut adb| adb.args(["devices", "-l"]).output())
-    else {
-        return Vec::new();
-    };
-    let Ok(out) = out else {
-        return Vec::new();
-    };
-    if !out.status.success() {
-        return Vec::new();
-    }
-    parse_adb_devices(&String::from_utf8_lossy(&out.stdout))
+    smix_adb::listing::devices()
         .into_iter()
         .map(|(serial, state, model)| {
             let registered = registry.lookup(&serial).is_some();
-            if !may_ask_release(&serial, registered) {
-                return AndroidDevice {
-                    serial,
-                    state,
-                    model,
-                    release: String::new(),
-                    registered,
-                };
-            }
-            let release = std::process::Command::new(&smix_adb::adb_path().0)
-                .args([
-                    "-s",
-                    &serial,
-                    "shell",
-                    "getprop",
-                    "ro.build.version.release",
-                ])
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .unwrap_or_default();
+            let release = if may_ask_release(&serial, registered) {
+                smix_adb::listing::os_release(&serial).unwrap_or_default()
+            } else {
+                String::new()
+            };
             AndroidDevice {
                 serial,
                 state,
@@ -496,30 +446,6 @@ mod tests {
         assert!(
             !may_ask_release("R5CT10ABCDE", false),
             "an attached phone nobody registered is listed from adb's own line and not addressed (§9#1)"
-        );
-    }
-
-    #[test]
-    fn adb_devices_output_parses_to_serial_state_and_model() {
-        let out = "List of devices attached\n\
-                   emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n\
-                   R5CT10ABCDE            unauthorized usb:337641472X transport_id:2\n\
-                   \n";
-        let got = parse_adb_devices(out);
-        assert_eq!(
-            got,
-            vec![
-                (
-                    "emulator-5554".to_string(),
-                    "device".to_string(),
-                    "sdk_gphone64_arm64".to_string()
-                ),
-                (
-                    "R5CT10ABCDE".to_string(),
-                    "unauthorized".to_string(),
-                    String::new()
-                ),
-            ]
         );
     }
 

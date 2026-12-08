@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-adapter-maestro — Maestro YAML adapter for smix. Parses Maestro test flow YAML and translates each Step into a smix-sdk action call so a CI job can shell out to smix for any Maestro yaml instead of the Maestro Kotlin CLI."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-adapter-maestro"
 readme = "README.md"
 keywords = ["maestro", "yaml", "adapter", "ios", "automation"]
@@ -21,19 +20,19 @@ name = "smix-maestro"
 path = "src/bin/smix-maestro.rs"
 
 [dependencies]
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-target = { path = "../smix-target", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
-smix-metro-log = { path = "../smix-metro-log", version = "27.0.0" }
-smix-fixture = { path = "../smix-fixture", version = "27.0.0" }
-smix-verbs = { path = "../smix-verbs", version = "27.0.0" }
-smix-annotate = { path = "../smix-annotate", version = "27.0.0" }
+smix-runner-wire.workspace = true
+smix-target.workspace = true
+smix-lease.workspace = true
+smix-adb.workspace = true
+smix-metro-log.workspace = true
+smix-fixture.workspace = true
+smix-verbs.workspace = true
+smix-annotate.workspace = true
 # The AI-assertion tier. The runtime dispatches to it; the sense path must
 # not — see the fence test in crates/smix-ai-tier.
-smix-ai-tier = { path = "../smix-ai-tier", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
-dirs = "7"
+smix-ai-tier.workspace = true
+smix-simctl.workspace = true
+smix-store.workspace = true
 async-trait.workspace = true
 clap = { workspace = true, features = ["env"] }
 regex.workspace = true
@@ -42,20 +41,19 @@ serde_json.workspace = true
 serde_norway.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "rt-multi-thread", "macros", "signal"] }
-smix-sdk = { path = "../smix-sdk", version = "27.0.0" }
-smix-driver = { path = "../smix-driver", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
+smix-sdk.workspace = true
+smix-driver.workspace = true
+smix-selector.workspace = true
+smix-input.workspace = true
 # `rememberBounds` / `assertBoundsUnchanged` read a matched node's box,
 # which the SDK's verbs never hand back. Already in the tree below this one.
-smix-selector-resolver = { path = "../smix-selector-resolver", version = "27.0.0" }
+smix-selector-resolver.workspace = true
 # The box-share resolver for `swipe: { over: ... }`. Already in the tree
 # below this one — `smix-driver` calls its centre-point sibling.
-smix-host-coord-resolver = { path = "../smix-host-coord-resolver", version = "27.0.0" }
+smix-host-coord-resolver.workspace = true
 
 [dev-dependencies]
-smix-migrate = { path = "../smix-migrate", version = "27.0.0" }
-serde_json.workspace = true
+smix-migrate.workspace = true
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
 criterion.workspace = true
@@ -68,4 +66,4 @@ name = "perf_gate"
 harness = false
 
 [dev-dependencies.wiremock]
-version = "0.6"
+workspace = true

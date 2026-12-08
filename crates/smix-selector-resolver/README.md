@@ -108,6 +108,44 @@ multiple `wait_for` poll iterations) push that case to ~11× as well.
 - ❌ No tree fetching (use [`smix-runner-client`](https://crates.io/crates/smix-runner-client))
 - ❌ No tap/coord injection (use [`smix-host-coord-resolver`](https://crates.io/crates/smix-host-coord-resolver) + an injector)
 
+## Reporting a failed selector
+
+```rust
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
+use smix_screen::{ElementSummary, Rect, Role};
+
+let visible_elements = vec![
+    ElementSummary {
+        role: Some(Role::Button), name: Some("Log in".into()),
+        id: Some("btn-login".into()), text: None,
+        bounds: Rect { x: 0.0, y: 0.0, w: 100.0, h: 40.0 }, enabled: true,
+    },
+    // ...
+];
+
+let suggestions = build_suggestions(Some("Login"), &visible_elements);
+
+let failure = ExpectationFailure::new(FailureInit {
+    code: Some(FailureCode::ElementNotFound),
+    message: "element not found: { text: \"Login\" }".into(),
+    visible_elements,
+    suggestions,
+    hint: Some(
+        "matched 0 nodes in the current a11y tree; check selector or wait for the screen to settle".into(),
+    ),
+    ..Default::default()
+});
+
+println!("{}", failure.to_prompt());
+// FAIL [ELEMENT_NOT_FOUND]: element not found: { text: "Login" }
+//   suggestions:
+//     - Did you mean "Log in"? (similarity 0.83, field name)
+//   visible elements (top 1):
+//     - button name="Log in" id="btn-login"
+//   hint: matched 0 nodes in the current a11y tree; check selector or wait for the screen to settle
+```
+
 ## License
 
 Dual-licensed under either:

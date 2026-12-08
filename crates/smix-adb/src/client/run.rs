@@ -34,12 +34,12 @@ impl AdbClient {
         adb_usable().map_err(AdbError::CannotStart)
     }
 
-    pub(crate) async fn run_capture(
+    pub(crate) async fn run_output(
         &self,
         serial: Option<&str>,
         subcommand: &str,
         args: &[&str],
-    ) -> Result<(String, String), AdbError> {
+    ) -> Result<std::process::Output, AdbError> {
         self.usable()?;
         let mut cmd = self.cmd();
         if let Some(s) = serial {
@@ -54,7 +54,7 @@ impl AdbClient {
         }
         let limit = command_limit(subcommand);
         let _span = smix_timing::span_with(|| format!("spawn adb {subcommand} {}", args.join(" ")));
-        let output = tokio::time::timeout(limit, cmd.output())
+        tokio::time::timeout(limit, cmd.output())
             .await
             .map_err(|_| AdbError::TimedOut {
                 subcommand: subcommand.to_string(),
@@ -67,7 +67,16 @@ impl AdbClient {
                 } else {
                     AdbError::Spawn(e)
                 }
-            })?;
+            })
+    }
+
+    pub(crate) async fn run_capture(
+        &self,
+        serial: Option<&str>,
+        subcommand: &str,
+        args: &[&str],
+    ) -> Result<(String, String), AdbError> {
+        let output = self.run_output(serial, subcommand, args).await?;
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if !output.status.success() {

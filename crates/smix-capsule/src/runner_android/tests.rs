@@ -91,38 +91,47 @@ use super::*;
 
 #[test]
 fn forward_maps_the_host_port_onto_the_device_side_28080() {
-    assert_eq!(
-        forward_argv(22093),
-        vec!["forward", "tcp:22093", "tcp:28080"]
-    );
-}
-
-fn pm_list(code: i32, stdout: &str) -> std::io::Result<std::process::Output> {
-    use std::os::unix::process::ExitStatusExt;
-    Ok(std::process::Output {
-        status: std::process::ExitStatus::from_raw(code << 8),
-        stdout: stdout.as_bytes().to_vec(),
-        stderr: b"error: device offline".to_vec(),
-    })
-}
-
-#[test]
-fn a_package_list_that_could_not_be_read_is_not_an_answer() {
-    let pkg = "dev.smix.runner.test";
-    let unrun = installed_from(Err(std::io::Error::other("no adb")), pkg);
+    const CASE: &str = "SMIX_TEST_ANDROID_FORWARD";
+    let serial = "emulator-5554";
+    if std::env::var_os(CASE).is_some() {
+        up::install_and_forward(serial, Path::new("sample.apk"), 22093).unwrap();
+        let receipt = forwards::remove_our_forwards(serial);
+        assert_eq!(receipt.closed, [22093]);
+        assert!(receipt.failed.is_empty());
+        assert_eq!(receipt.unread, None);
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let sdk = tmp.path().join("platform-tools");
+    std::fs::create_dir(&sdk).unwrap();
+    let adb = sdk.join("adb");
+    std::fs::write(&adb, r#"#!/bin/sh
+echo "$*" >> calls
+case "$*" in
+  '-s emulator-5554 install -r -t sample.apk'|'-s emulator-5554 forward tcp:22093 tcp:28080'|'-s emulator-5554 forward --remove tcp:22093') exit 0 ;;
+  '-s emulator-5554 forward --list') printf '%s\n' 'emulator-5554 tcp:22093 tcp:28080' 'emulator-55540 tcp:22094 tcp:28080' ;;
+  *) exit 1 ;;
+esac
+"#).unwrap();
+    std::fs::set_permissions(adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "runner_android::tests::forward_maps_the_host_port_onto_the_device_side_28080",
+        ])
+        .current_dir(tmp.path())
+        .env("ANDROID_HOME", tmp.path())
+        .env(CASE, "1")
+        .output()
+        .unwrap();
     assert!(
-        unrun.as_ref().is_err_and(|e| e.contains("no adb")),
-        "expected Err for an adb that did not start, got {unrun:?}"
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
     );
-    let failed = installed_from(pm_list(1, ""), pkg);
-    assert!(
-        failed.as_ref().is_err_and(|e| e.contains("device offline")),
-        "expected Err for a non-zero pm list, got {failed:?}"
-    );
-    let there = format!("package:{pkg}.extra\npackage:{pkg}\n");
-    assert_eq!(installed_from(pm_list(0, &there), pkg), Ok(true));
-    let prefix_only = format!("package:{pkg}.extra\n");
-    assert_eq!(installed_from(pm_list(0, &prefix_only), pkg), Ok(false));
+    let calls = std::fs::read_to_string(tmp.path().join("calls")).unwrap();
+    assert_eq!(calls.lines().count(), 4);
 }
 
 #[test]

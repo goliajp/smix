@@ -24,6 +24,8 @@ export interface NodeDriver {
 
 /** A handle to an open session: the lifecycle verbs. */
 export interface NodeSession {
+  /** Older injected drivers provide coordinate taps on the driver only. */
+  tapAtCoord?(nx: number, ny: number): Promise<string>
   launchApp(): Promise<void>
   terminateApp(): Promise<void>
   relaunchApp(): Promise<void>

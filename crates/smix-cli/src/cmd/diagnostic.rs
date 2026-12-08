@@ -72,14 +72,14 @@ async fn dump(
     // host-side simctl-openurl calls), so the wire counters
     // for these fields arrive as 0; we merge from the
     // CLI-persisted store.
-    let reset_counters = smix_simctl::reset_app_data_counters_snapshot();
+    let reset_counters = smix_store::telemetry::reset_app_data_counters_snapshot();
     resp.session_counters.reset_app_data_total = reset_counters.reset_app_data_total;
     resp.session_counters.reset_app_data_timed_out = reset_counters.reset_app_data_timed_out;
     // Overlay per-flow retry attribution from the
     // CLI-persisted store. Runner side never sees flow-level
     // retry (it's CLI-orchestrated), so wire arrives empty and
     // we merge from disk here.
-    let recent_flows = smix_simctl::recent_flow_attempts();
+    let recent_flows = smix_store::telemetry::recent_flow_attempts();
     resp.recent_flows = recent_flows
         .into_iter()
         .map(|f| {
@@ -101,7 +101,7 @@ async fn dump(
             rec
         })
         .collect();
-    let client_side = smix_simctl::recent_subprocesses();
+    let client_side = smix_store::telemetry::recent_subprocesses();
 
     if json {
         let payload = serde_json::json!({
@@ -128,7 +128,7 @@ async fn dump(
 
 fn print_dump(
     resp: smix_runner_wire::DiagnosticDumpResponse,
-    client_side: Vec<smix_simctl::SubprocessRecord>,
+    client_side: Vec<smix_store::telemetry::SubprocessRecord>,
 ) {
     println!("=== runner runtime snapshot ===");
     println!("uptime:         {}ms", resp.uptime_ms);

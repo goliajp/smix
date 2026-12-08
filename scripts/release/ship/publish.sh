@@ -10,8 +10,8 @@ note "publish crates.io DAG at $VERSION"
 CRATES=(
   smix-timing smix-sim-health smix-runner-sources
   smix-screen smix-selector smix-input smix-error
-  smix-verbs smix-metro-log smix-adb smix-ai-tier smix-contract
-  smix-runner-wire smix-selector-resolver smix-fixture
+  smix-verbs smix-metro-log smix-adb smix-contract
+  smix-runner-wire smix-selector-resolver smix-ai-tier smix-fixture
   smix-annotate smix-migrate smix-authoring-ir
   smix-store smix-lease smix-simctl smix-target smix-runner-client
   smix-usbmux

@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use tokio::process::Command;
 
 /// How to reach the judge.

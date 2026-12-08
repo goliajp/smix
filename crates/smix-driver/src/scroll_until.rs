@@ -11,13 +11,14 @@
 //! is only how they look, and looking is a trait.
 
 use async_trait::async_trait;
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_host_coord_resolver::{
     HostResolveError, NormBox, Reach, Verdict, norm_box, verdict, visible_share,
 };
 use smix_input::SwipeDirection;
 use smix_screen::{ScreenFacts, screen_facts};
 use smix_selector::{Selector, describe_selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{ResolverContext, resolve_selector_compiled};
 use std::time::Duration;
 
@@ -374,7 +375,10 @@ fn ocr_texts(selector: &Selector) -> Vec<(&str, &[String])> {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // one failure, built from everything the loop knew
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The failure reports the selector, observed screen, elapsed time and final scroll state"
+)] // one failure, built from everything the loop knew
 fn not_reached(
     selector: &Selector,
     direction: SwipeDirection,
@@ -404,7 +408,8 @@ fn not_reached(
     };
     let each = looked.total.as_secs_f64() / f64::from(looked.count.max(1));
     let target = base_text_or_id(selector);
-    let suggestions = smix_error::build_suggestions(target.as_deref(), &visible.elements);
+    let suggestions =
+        smix_selector_resolver::failure::build_suggestions(target.as_deref(), &visible.elements);
     ExpectationFailure::new(
         FailureInit {
             code: Some(FailureCode::ElementNotFound),

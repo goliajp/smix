@@ -135,21 +135,8 @@ impl DeviceControl for AndroidDeviceControl {
 
     async fn open_url(&self, serial: &str, url: &str) -> Result<(), DeviceControlError> {
         self.client
-            .shell(
-                serial,
-                // quoted for the device's shell, which ends the command at
-                // an unquoted `&` and dropped every parameter after the first
-                &[
-                    "am",
-                    "start",
-                    "-a",
-                    "android.intent.action.VIEW",
-                    "-d",
-                    &shell_quoted(url),
-                ],
-            )
+            .open_url(serial, url)
             .await
-            .map(|_| ())
             .map_err(|e| adb_to_simctl_err(e, "shell am start -a VIEW"))
     }
 

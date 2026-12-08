@@ -215,7 +215,7 @@ pub async fn cmd_tap_record(
     app_id: String,
     test_fn_name: String,
 ) -> Result<ExitCode, CliError> {
-    let client = smix_runner_client::HttpRunnerClient::new(port);
+    let client = crate::runner_target::runner_client(port);
     client
         .start_record()
         .await

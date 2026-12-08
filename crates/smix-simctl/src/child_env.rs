@@ -2,6 +2,11 @@ use super::*;
 
 // -------------------- raw spawn primitive --------------------------------
 
+/// Preserve complete characters in the diagnostic ring's 256-byte stderr prefix.
+pub(crate) fn stderr_head(stderr: &str) -> String {
+    stderr[..stderr.floor_char_boundary(256)].to_owned()
+}
+
 /// Execute `xcrun simctl <args>` and capture stdout/stderr.
 pub(crate) async fn simctl_capture(args: &[&str]) -> Result<(Vec<u8>, String), DeviceControlError> {
     simctl_capture_env(args, &[]).await
@@ -33,20 +38,14 @@ pub(crate) async fn simctl_capture_env(
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     // Every simctl invocation records to the ring buffer regardless of
     // exit status.
-    subprocess_ring::record(SubprocessRecord {
+    smix_store::telemetry::record_subprocess(SubprocessRecord {
         argv: std::iter::once("xcrun".to_string())
             .chain(std::iter::once("simctl".to_string()))
             .chain(args.iter().map(|s| s.to_string()))
             .collect(),
         exit_code: output.status.code(),
         wall_ms,
-        stderr_head: {
-            let mut s = stderr.clone();
-            if s.len() > 256 {
-                s.truncate(256);
-            }
-            s
-        },
+        stderr_head: stderr_head(&stderr),
         timestamp: std::time::SystemTime::now(),
     });
     if !output.status.success() {

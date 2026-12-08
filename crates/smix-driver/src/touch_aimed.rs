@@ -4,13 +4,14 @@
 use std::future::Future;
 use std::time::Duration;
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_runner_client::{
     RunnerTransportError, TapTarget, coordinate_space_refused, target_covered_before_touch,
     target_gone_before_touch, target_moved_before_touch,
 };
 use smix_runner_wire::TapAtCoordResult;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{Aimed, HitElement, poll};
 

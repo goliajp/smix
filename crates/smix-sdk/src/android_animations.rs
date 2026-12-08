@@ -20,18 +20,7 @@ use smix_lease::held::{self, HeldDir, Settings};
 use smix_lease::store::identify_self;
 use smix_simctl::DeviceControlError;
 
-/// The animation settings smix zeroes on Android, in the order it
-/// writes them.
-///
-/// All three matter and they are separately settable: window covers
-/// activity windows, transition covers activity-to-activity, animator
-/// covers `ObjectAnimator` — a screen can sit still by two of these
-/// and keep moving by the third.
-pub const ANDROID_ANIMATION_SCALES: [&str; 3] = [
-    "window_animation_scale",
-    "transition_animation_scale",
-    "animator_duration_scale",
-];
+pub use smix_adb::settings::ANIMATION_SCALES as ANDROID_ANIMATION_SCALES;
 
 /// Whether an Android scale reads as off, however the device spells
 /// zero (`0`, `0.0`).
@@ -73,19 +62,6 @@ pub fn animation_settings_verified(read_back: &[(&str, &str)]) -> Result<(), Vec
     if bad.is_empty() { Ok(()) } else { Err(bad) }
 }
 
-/// What `settings get global` printed, as a value or an absence.
-///
-/// `null` is the literal the command prints for a key the device does
-/// not have; nothing a scale can hold spells that way.
-fn setting_read(printed: &str) -> Option<String> {
-    let v = printed.trim();
-    if v == "null" {
-        None
-    } else {
-        Some(v.to_string())
-    }
-}
-
 fn shell_err(e: smix_adb::AdbError, subcommand: &str) -> DeviceControlError {
     super::android_device::adb_to_simctl_err(e, subcommand)
 }
@@ -108,45 +84,17 @@ fn holder_alive(h: &ProcIdentity) -> Result<bool, String> {
         .map_err(|e| e.0)
 }
 
-/// Between two settings in one shell's output.
-const BETWEEN: &str = "--smix-between--";
-
-/// The three scales, read in one shell: each `adb shell` is a round trip
-/// of 30-40 ms, and a run read, wrote and read back three of them each.
-async fn read_scales(client: &AdbClient, serial: &str) -> Result<Settings, DeviceControlError> {
-    let script = ANDROID_ANIMATION_SCALES
-        .map(|s| format!("settings get global {s}"))
-        .join(&format!("; echo {BETWEEN}; "));
-    let printed = client
-        .shell(serial, &[&script])
-        .await
-        .map_err(|e| shell_err(e, "shell settings get"))?;
-    let values: Vec<&str> = printed.split(&format!("{BETWEEN}\n")).collect();
-    if values.len() != ANDROID_ANIMATION_SCALES.len() {
-        return Err(DeviceControlError::non_zero_exit(
-            "shell settings get",
-            1,
-            format!("expected three settings from one shell, got: {printed:?}"),
-        ));
-    }
-    Ok(ANDROID_ANIMATION_SCALES
-        .iter()
-        .zip(values)
-        .map(|(k, v)| (k.to_string(), setting_read(v)))
-        .collect())
+fn lease_err(e: impl std::fmt::Display) -> DeviceControlError {
+    DeviceControlError::non_zero_exit("settings", -1, e.to_string())
 }
 
-/// `commands` in one shell, each only if the one before succeeded.
-async fn run_all(
-    client: &AdbClient,
-    serial: &str,
-    commands: &[String],
-) -> Result<(), DeviceControlError> {
-    client
-        .shell(serial, &[&commands.join(" && ")])
+async fn lock_device(serial: &str) -> Result<held::LockedDevice, DeviceControlError> {
+    let dir = held_dir()?;
+    let serial = serial.to_owned();
+    tokio::task::spawn_blocking(move || dir.lock_device(&serial))
         .await
-        .map_err(|e| shell_err(e, "shell settings"))?;
-    Ok(())
+        .map_err(lease_err)?
+        .map_err(lease_err)
 }
 
 /// Zero the scales for this process, recording what they were if this
@@ -154,25 +102,44 @@ async fn run_all(
 /// take; a later holder of a device another run already quietened
 /// registers and writes nothing.
 pub(crate) async fn hold(client: &AdbClient, serial: &str) -> Result<(), DeviceControlError> {
-    let current = read_scales(client, serial).await?;
-    let joined = held::join(
-        &held_dir()?,
-        serial,
-        identify_self(),
-        &current,
-        scale_is_off,
-        holder_alive,
-    )
-    .map_err(|e| DeviceControlError::non_zero_exit("settings", -1, e.to_string()))?;
+    let lock = lock_device(serial).await?;
+    let current = client
+        .animation_scales(serial)
+        .await
+        .map_err(|e| shell_err(e, "shell settings get"))?;
+    let me = identify_self();
+    let joined = lock
+        .join(me.clone(), &current, scale_is_off, holder_alive)
+        .map_err(lease_err)?;
     if !joined.first {
         return Ok(());
     }
-    let zero: Vec<String> = ANDROID_ANIMATION_SCALES
-        .iter()
-        .map(|s| format!("settings put global {s} 0"))
+    if let Err(change) = quiet(client, serial).await {
+        if let Err(rollback) = restore(
+            client,
+            serial,
+            lock.leave(&me, holder_alive).map_err(lease_err)?,
+        )
+        .await
+        {
+            return Err(lease_err(format!(
+                "{change}; restoring previous scales failed: {rollback}"
+            )));
+        }
+        return Err(change);
+    }
+    Ok(())
+}
+
+async fn quiet(client: &AdbClient, serial: &str) -> Result<(), DeviceControlError> {
+    let zero: Settings = ANDROID_ANIMATION_SCALES
+        .into_iter()
+        .map(|k| (k.to_string(), Some("0".into())))
         .collect();
-    run_all(client, serial, &zero).await?;
-    let read_back = read_scales(client, serial).await?;
+    let read_back = client
+        .write_animation_scales(serial, &zero)
+        .await
+        .map_err(|e| shell_err(e, "shell settings"))?;
     let pairs: Vec<(&str, &str)> = read_back
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_deref().unwrap_or("null")))
@@ -194,24 +161,37 @@ pub(crate) async fn hold(client: &AdbClient, serial: &str) -> Result<(), DeviceC
 /// absent key deleted — and only then let the record go. Nothing
 /// recorded means nothing to put back.
 pub(crate) async fn release(client: &AdbClient, serial: &str) -> Result<(), DeviceControlError> {
-    let lease_err = |e: smix_lease::store::LeaseError| {
-        DeviceControlError::non_zero_exit("settings", -1, e.to_string())
-    };
-    let last =
-        held::leave(&held_dir()?, serial, &identify_self(), holder_alive).map_err(lease_err)?;
+    let last = lock_device(serial)
+        .await?
+        .leave(&identify_self(), holder_alive)
+        .map_err(lease_err)?;
+    restore(client, serial, last).await
+}
+
+async fn restore(
+    client: &AdbClient,
+    serial: &str,
+    last: Option<held::LastOut>,
+) -> Result<(), DeviceControlError> {
     let Some(last) = last else {
         return Ok(());
     };
-    let back: Vec<String> = last
-        .originals()
-        .iter()
-        .map(|(setting, value)| match value {
-            Some(v) => format!("settings put global {setting} {v}"),
-            None => format!("settings delete global {setting}"),
-        })
-        .collect();
-    if !back.is_empty() {
-        run_all(client, serial, &back).await?;
+    let originals = last.originals();
+    let actual = client
+        .write_animation_scales(serial, originals)
+        .await
+        .map_err(|e| shell_err(e, "shell settings"))?;
+    for (key, expected) in originals {
+        if actual.get(key) != Some(expected) {
+            return Err(DeviceControlError::non_zero_exit(
+                "settings",
+                1,
+                format!(
+                    "{key} on {serial} should be {expected:?} after restore, read {:?}",
+                    actual.get(key)
+                ),
+            ));
+        }
     }
     last.restored().map_err(lease_err)
 }
@@ -219,14 +199,6 @@ pub(crate) async fn release(client: &AdbClient, serial: &str) -> Result<(), Devi
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn null_is_an_absence_and_anything_else_is_a_value() {
-        assert_eq!(setting_read("null\n"), None);
-        assert_eq!(setting_read("1.0\n").as_deref(), Some("1.0"));
-        assert_eq!(setting_read("0").as_deref(), Some("0"));
-        assert_eq!(setting_read("").as_deref(), Some(""));
-    }
 
     #[test]
     fn off_is_zero_however_spelled() {

@@ -104,6 +104,12 @@ def main() -> int:
         "which it depends on",
     )
 
+    ok &= case(
+        "a versioned development dependency published too late",
+        REAL_SHIP.replace("smix-adapter-maestro smix-recorder", "smix-recorder smix-adapter-maestro", 1),
+        "publishes smix-recorder (position",
+    )
+
     # The empty predicate: no array at all. An empty list and an empty
     # workspace would agree, so this must refuse rather than pass.
     ok &= case(

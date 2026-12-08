@@ -17,7 +17,8 @@
 //! PNG decoding uses the `png` crate rather than `image`, which is ~3MB for
 //! a decode this narrow.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 /// What counts as still.
 ///

@@ -31,6 +31,7 @@ use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq)]
 enum MockCall {
+    Push(String, serde_json::Value),
     Tap(Selector),
     /// `App::tap_xcui(id)` (SwiftUI modal dismiss routing).
     TapXcui(String),
@@ -784,6 +785,14 @@ impl AppLike for MockApp {
         } else {
             Vec::new()
         })
+    }
+    async fn send_push(&self, bundle: &str, path: &str) -> Result<(), ExpectationFailure> {
+        let json = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        self.calls
+            .lock()
+            .unwrap()
+            .push(MockCall::Push(bundle.into(), json));
+        Ok(())
     }
     async fn open_url(&self, url: &str) -> Result<(), ExpectationFailure> {
         self.calls
@@ -5433,5 +5442,42 @@ async fn verbs_that_take_a_point_do_not_wait_before_resolving_an_element() {
             _ => matches!(c, MockCall::Drag(_)),
         });
         assert!(acted, "{called} never reached the element: {calls:?}");
+    }
+}
+
+#[tokio::test]
+async fn send_push_expands_inline_and_file_payloads_before_delivery() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = r#"{"aps":{"alert":{"title":"通知 ${ROOM}","body":"${ROOM}!"}},"data":[{"email":"${INSIGHT_QA_EMAIL}"},false,7,null]}"#;
+    std::fs::write(dir.path().join("event.apns"), file).unwrap();
+    let flow = parse_inline(
+        r#"appId: fixture.app
+---
+- sendPush:
+    title: "通知 ${ROOM}"
+    body: "${ROOM}!"
+    data: {data: [{email: "${INSIGHT_QA_EMAIL}"}, false, 7, null]}
+- sendPush: { payload: event.apns }
+"#,
+    );
+    let email = "qa+東京@example.test";
+    let room = "A\"B\nC";
+    let expected = serde_json::json!({"aps":{"alert":{"title":format!("通知 {room}"),"body":format!("{room}!")}},"data":[{"email":email},false,7,null]});
+    for platform in [smix_driver::Platform::Ios, smix_driver::Platform::Android] {
+        let app = MockApp::new().with_platform(platform);
+        let mut adapter = Adapter::new(&app, dir.path().into()).with_env(
+            [
+                ("ROOM".into(), room.into()),
+                ("INSIGHT_QA_EMAIL".into(), email.into()),
+            ]
+            .into(),
+        );
+        adapter.run(&flow).await.unwrap();
+        let call = MockCall::Push("fixture.app".into(), expected.clone());
+        assert_eq!(app.calls(), vec![call.clone(), call]);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("event.apns")).unwrap(),
+            file
+        );
     }
 }

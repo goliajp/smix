@@ -75,7 +75,6 @@ pub enum DeviceControlError {
         /// Wall-clock milliseconds the invocation ran before failing.
         ///
         /// Since smix 1.0.7.
-        #[allow(dead_code)]
         wall_ms: u64,
     },
     /// `xcrun simctl <sub>` exited 0 but stdout didn't match the expected shape.

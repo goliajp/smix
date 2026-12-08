@@ -50,15 +50,15 @@ pub(crate) enum Cmd {
         /// `appId:` header.
         #[arg(long, env = "SMIX_BUNDLE_ID")]
         bundle_id: Option<String>,
-        /// Runner HTTP port.
-        #[arg(long, env = "SMIX_RUNNER_PORT", default_value_t = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT)]
-        runner_port: u16,
+        /// Runner HTTP port. Defaults to SMIX_RUNNER_PORT, the live or registered port, then the platform default.
+        #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+        runner_port: Option<u16>,
         /// Skip the initial foreground call.
         #[arg(long, default_value_t = false)]
         no_launch: bool,
         /// Target platform.
-        #[arg(long, value_enum, env = "SMIX_PLATFORM", default_value_t = CliPlatform::Ios)]
-        platform: CliPlatform,
+        #[arg(long, value_enum, env = "SMIX_PLATFORM")]
+        platform: Option<CliPlatform>,
         /// Path to smix-apps.yaml cross-platform resolver.
         #[arg(long, env = "SMIX_APPS_CONFIG")]
         apps_config: Option<PathBuf>,
@@ -72,10 +72,10 @@ pub(crate) enum CliPlatform {
 }
 
 impl CliPlatform {
-    fn to_flow(self) -> FlowPlatform {
+    fn to_target(self) -> smix_target::Platform {
         match self {
-            Self::Ios => FlowPlatform::Ios,
-            Self::Android => FlowPlatform::Android,
+            Self::Ios => smix_target::Platform::Ios,
+            Self::Android => smix_target::Platform::Android,
         }
     }
 }
@@ -93,14 +93,52 @@ async fn main() -> ExitCode {
             platform,
             apps_config,
         } => {
+            let cwd = match std::env::current_dir() {
+                Ok(path) => path,
+                Err(err) => {
+                    eprintln!("cannot read the working directory: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let host = smix_target::Host::open(&cwd);
+            let ask = smix_target::Ask {
+                device: udid.as_deref(),
+                port: runner_port,
+                env_port: None,
+                platform: platform.map(CliPlatform::to_target),
+            };
+            let ask = match ask.with_process_env() {
+                Ok(ask) => ask,
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::from(2);
+                }
+            };
+            let target = match host.target(&ask) {
+                Ok(target) => target,
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let udid = match udid.as_deref().map(|name| host.address(name)).transpose() {
+                Ok(device) => device.map(|d| d.id),
+                Err(err) => {
+                    eprintln!("{err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             run_flow(FlowArgs {
                 flow,
                 udid,
                 bundle_id,
-                runner_port,
+                runner_port: target.port,
                 animations: false,
                 no_launch,
-                platform: platform.to_flow(),
+                platform: match target.platform {
+                    smix_target::Platform::Ios => FlowPlatform::Ios,
+                    smix_target::Platform::Android => FlowPlatform::Android,
+                },
                 apps_config,
                 // The legacy smix-maestro binary uses defaults for
                 // these fields; `smix run` in smix-cli exposes them.
@@ -130,5 +168,27 @@ async fn main() -> ExitCode {
             })
             .await
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn an_omitted_port_and_platform_reach_device_resolution() {
+        let args = Cli::command()
+            .try_get_matches_from(["smix-maestro", "test", "--udid", "phone", "flow.yaml"])
+            .unwrap();
+        let test = args.subcommand_matches("test").unwrap();
+        assert!(
+            test.value_source("runner_port") != Some(clap::parser::ValueSource::DefaultValue),
+            "clap selected the runner port"
+        );
+        assert!(
+            test.value_source("platform") != Some(clap::parser::ValueSource::DefaultValue),
+            "clap selected the platform"
+        );
     }
 }

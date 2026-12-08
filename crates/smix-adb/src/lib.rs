@@ -18,19 +18,32 @@
 use serde::{Deserialize, Serialize};
 use std::io;
 pub mod accessibility;
+mod animation_scales;
+pub mod avd;
 mod binary;
 mod boot_wait;
+pub mod broadcast;
 mod crash;
 pub mod device_state;
+pub mod environment;
+pub mod forwarding;
 mod launch;
 mod launcher;
+mod launcher_lookup;
+pub mod listing;
 mod live;
+pub mod logcat;
+pub mod packages;
 mod parse;
+pub mod recording;
 mod runtime_permission;
+pub mod screen_state;
 pub mod server;
 pub mod settings;
+pub mod shutdown;
 mod split_screen;
 mod starts_cache;
+pub mod system_ui;
 mod unlock;
 pub mod wait;
 pub use parse::*;
@@ -41,14 +54,16 @@ mod client {
 }
 
 pub use binary::{
-    AdbSource, adb_path, adb_usable, did_not_start, resolve_adb, sdk_candidates, sdk_root,
-    std_command,
+    AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
+    sdk_root, std_command,
 };
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
-pub use launch::{LAUNCH_DRAWS_WITHIN, Launched};
+pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
+pub use launcher_lookup::{Launcher, lookup_launcher};
+pub use live::ready_serials;
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
 };

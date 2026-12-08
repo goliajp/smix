@@ -1,5 +1,4 @@
 use super::*;
-use crate::codes::format_code;
 
 /// A new `FailureCode` must not compile until it has been thought
 /// about everywhere.
@@ -33,7 +32,7 @@ fn the_vocabulary_is_pinned() {
         // Every code renders as a wire string, and a code whose
         // string nobody wrote would reach a consumer as whatever
         // the formatter defaults to.
-        assert!(!format_code(code).is_empty(), "{code:?} has no wire string");
+        assert_eq!(serde_json::to_value(code).unwrap(), code.as_str());
     }
     assert_eq!(
         every.len(),

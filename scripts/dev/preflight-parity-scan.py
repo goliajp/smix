@@ -41,7 +41,7 @@ LOCAL = {
     "the device e2e tier reads an exit code": "device-e2e-tier.sh --selftest",
     "the release perf gate reads every perf_gate test": "perf-gate-release.sh --selftest",
     "perf_gate tests compile in release": "perf-gate-release.sh --compile-only",
-    "the device baseline picks its image and reads its load": "perf-baseline-on-temp-devices.sh --selftest",
+    "the device baseline picks its image and reads its idle samples": "perf-baseline-on-temp-devices.sh --selftest",
     "the e2e lanes are read from the scripts": "e2e-lanes.py --selftest",
     # How the release verifier reads a registry that is merely late.
     "a late registry is not a failed one": "verify-published.sh --selftest",
@@ -56,6 +56,7 @@ LOCAL = {
     "clippy": "cargo clippy",
     "rustdoc": "cargo doc",
     "cargo test": "cargo test",
+    "test native binding operations": "napi-dts-fresh.sh --test-operations",
     # preflight reaches this crate through the embedder rule near the
     # top of the file — a change under `swift-bridge/` or
     # `android-runner/` selects `smix-runner-sources` into $CRATES.
@@ -88,6 +89,7 @@ LOCAL = {
     "the platform locale-map gate can still go red": "every-verb-reads-a-locale-map.test",
     "every cell is declared": "every-cell-is-declared",
     "the cell-dispatch gate can still go red": "every-cell-is-declared.test",
+    "runner ports match the wire contract": "gen-runner-ports",
     "selector matrix in the guide": "gen-selector-matrix",
     "fact scan": "fact-scan",
     "the published swift package builds what the repo builds": "two-swift-manifests-agree",

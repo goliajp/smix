@@ -74,12 +74,11 @@ internal fun SmixHttpServer.serveClearText(session: IHTTPSession): Response {
     return clearTextAnswer(clock, focusPx, "key-events", deletes)
 }
 
-/// Settle, read the field back, and answer — or say where the route's
-/// limit ran out. Fifty-odd delete keys with nothing checking what they
+/// Read the field back and answer — or say where the route's limit
+/// ran out. Fifty-odd delete keys with nothing checking what they
 /// did was once the whole of the key-event path's evidence; the field
 /// itself can say.
 private fun SmixHttpServer.clearTextAnswer(clock: RouteClock, focusPx: IntArray?, method: String, deletes: Int): Response {
-    clock.stage("idle") { device.waitForIdle(minOf(500L, clock.leftMs())) }
     val held = clock.stage("readback") { awaitEmptied(focusPx, clock.budget(TEXT_LAND_MS)) }
     val body = if (held == null) {
         RunnerWire.clearTextSpentBody(false, method, deletes, clock.saw())

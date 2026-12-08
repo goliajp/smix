@@ -1,0 +1,60 @@
+//! Resolve the JSON tree and selector supplied by language bindings.
+
+use crate::{resolve_selector, resolve_selector_all};
+use smix_screen::A11yNode;
+use smix_selector::Selector;
+
+/// Which input could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum QueryError {
+    /// The accessibility tree could not be decoded.
+    #[error("invalid tree JSON: {0}")]
+    Tree(#[source] serde_json::Error),
+    /// The selector could not be decoded.
+    #[error("invalid selector JSON: {0}")]
+    Selector(#[source] serde_json::Error),
+}
+
+/// A decoded tree and selector for identifier, count and label queries.
+pub struct Query {
+    tree: A11yNode,
+    selector: Selector,
+}
+
+impl Query {
+    /// Read the tree first, preserving which input was invalid.
+    pub fn parse(tree: &str, selector: &str) -> Result<Self, QueryError> {
+        Ok(Self {
+            tree: serde_json::from_str(tree).map_err(QueryError::Tree)?,
+            selector: serde_json::from_str(selector).map_err(QueryError::Selector)?,
+        })
+    }
+
+    /// Return the selected identifier for an indexed query, or all matches.
+    pub fn identifiers(&self) -> Vec<String> {
+        let matches = if self.selector.has_index_modifier() {
+            resolve_selector(&self.tree, &self.selector)
+                .into_iter()
+                .collect()
+        } else {
+            resolve_selector_all(&self.tree, &self.selector)
+        };
+        matches
+            .into_iter()
+            .map(|node| node.identifier.clone().unwrap_or_default())
+            .collect()
+    }
+
+    /// Count all matches before applying an index.
+    pub fn count(&self) -> u32 {
+        u32::try_from(resolve_selector_all(&self.tree, &self.selector).len()).unwrap_or(u32::MAX)
+    }
+
+    /// One label per match before applying an index, including unnamed nodes.
+    pub fn labels(&self) -> Vec<String> {
+        resolve_selector_all(&self.tree, &self.selector)
+            .into_iter()
+            .map(|node| node.label.clone().unwrap_or_default())
+            .collect()
+    }
+}

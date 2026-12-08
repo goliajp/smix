@@ -32,9 +32,8 @@ pub struct SignalMatcher {
 /// Registry file shape.
 #[derive(Debug, Deserialize)]
 struct RegistryFile {
-    #[serde(default)]
-    #[allow(dead_code)]
-    version: u32,
+    #[serde(default, rename = "version")]
+    _version: u32,
     fixtures: BTreeMap<String, FixtureDecl>,
 }
 

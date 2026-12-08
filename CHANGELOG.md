@@ -6,6 +6,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- The Rust subprocess history, flow attempt history and app-data reset
+  counters now live in `smix_store::telemetry`. Callers using these APIs
+  directly should update their imports. Existing telemetry data remains readable.
+- Runner identity checks now live in `smix_target::port_owner`. Pass
+  `OwnerProbe::Ios.checker()` or `OwnerProbe::Android.checker()` to
+  `HttpRunnerClient::with_port_owner_check`. A rejected check yields
+  `RunnerTransportError::Preflight { source }`. The SDK's
+  `App::simctl()` returns `Option<&SimctlClient>` because a physical
+  device or Android target has no simulator client.
+- Rust callers importing screen-aware errors directly from `smix_error` now
+  import `ExpectationFailure`, `FailureInit`, and `build_suggestions` from
+  `smix_selector_resolver::failure`. The SDK retains its existing imports.
+  Failure JSON and rendered prompts retain their format.
+
 - Rust callers constructing or matching a named-field Maestro step now use its
   exported argument struct. See [Migrating to smix 27](docs/migrating-to-27.md)
   for the old and new syntax. Existing Maestro YAML and serialized steps retain
@@ -55,7 +69,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `LeaseError::Unverifiable` when it is an `Err`, writing nothing.
 - **`smix_target::Host::port`, `target` and `recorded_runner_port` return
   `Result<_, TargetError>`.** `TargetError` gains `PortUnreadable { device,
-  ledger, why }`, `NoPlatform` and `BadEnvPort`. `Sources` has a `probe`
+  ledger, source }` with a typed `PortReadError`, `NoPlatform` and `BadEnvPort`. `Sources` has a `probe`
   method (defaulting to `holder::probe_checked`). `smix_target::env_port`,
   `env_port_here`, `BadEnvPort` and `RUNNER_PORT_ENV` are new.
 - **`smix_sdk::runner_port_for` returns `Result<u16, smix_target::TargetError>`.**
@@ -68,6 +82,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **Clearing a text field on Android no longer waits for the device to go
+  idle before reading the field back**, and the wait for a focused text
+  field polls without an idle wait between looks. Both already end on what
+  the field says. On an Android 17 emulator clearing a field took 31 ms
+  where it took 599 ms (median of 20), and a field that takes focus late
+  was answered in 529 ms where it took 564 ms (95th percentile 577 ms,
+  was 1073 ms); every one of the 40 answers was read back correct.
+- **An Android run spends three `adb shell settings` commands on the
+  animation scales, where it spent four**: one to read them, one to set
+  them to zero and read them back, one to put them back and read them
+  back. Putting them back is now read back too, in the same command.
+  Each command starts an adb process, about 20 ms.
 - **`runner up`, `runner down`, `runner cycle`, `smix down` and `capsule
   down` stop when the holder of a device cannot be read**: a ledger that is
   not JSON or cannot be opened, or a pid the process table does not answer
@@ -289,6 +315,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- Android `sim delete` refuses deletion when a listed emulator has an unknown
+  AVD name. It keeps the ownership record if avdmanager leaves the AVD index
+  or device directory behind.
+
+- Android `smix sim push` and Maestro `sendPush` verify that the target package
+  registers a receiver for the requested action and that Android completes the
+  broadcast. Receiver lookup errors now reach the caller.
+
+- Android runs check all three animation scales before changing them. A partial
+  change triggers rollback. Overlapping runs serialize the device reads and
+  writes, and a failed restore keeps the saved settings available for retry.
+- The Android SDK records into a fresh device file for each capture. An
+  encoder or transfer failure preserves the previous host recording and
+  reports the error to the caller.
+- On Android, `smix sim terminate --reclaim` propagates process-query
+  errors. A silent `pidof` miss still reports that the app is not running.
+- On iOS and Android, `sendPush` expands flow variables in string values of inline notifications and APNs payload files, including nested data.
 - `smix sim list` no longer creates the machine's device registry when
   there is none (`smix_store::Store::open_existing` opens a store only if
   it is there).

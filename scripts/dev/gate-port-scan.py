@@ -66,7 +66,7 @@ RUNNER_COMMANDS = {
     "run-script", "tap", "find", "wait-for", "fill", "press-key", "swipe", "pinch", "rotate-crown", "long-press", "drag", "hover", "window-size",
     "scroll", "hide-keyboard", "tree", "describe", "system-popups",
     "system-popup-action", "authoring suggest", "authoring capture-tree",
-    "authoring diff-tree", "authoring record", "diagnostic dump",
+    "authoring diff-tree", "authoring record", "authoring tap-record", "diagnostic dump",
     "sim screenshot", "sim orientation",
 }
 # Offer a runner port only to write it into the registry; they dial nothing.

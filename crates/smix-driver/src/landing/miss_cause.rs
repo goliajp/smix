@@ -11,10 +11,11 @@
 //! So on a miss, and only then, the screen is read again by the reader the
 //! touch was aimed from, and the hint says which of the three it was.
 
-use smix_error::{ExpectationFailure, FailureCode};
+use smix_error::FailureCode;
 use smix_runner_wire::TapAtCoordResult;
 use smix_screen::A11yNode;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::ExpectationFailure;
 use smix_selector_resolver::resolve_selector;
 
 use super::describe_hit;
@@ -231,7 +232,7 @@ mod tests {
     #[test]
     fn only_a_miss_is_reworded() {
         let landed = TapAtCoordResult::default();
-        let other = ExpectationFailure::new(smix_error::FailureInit {
+        let other = ExpectationFailure::new(smix_selector_resolver::failure::FailureInit {
             code: Some(FailureCode::DriverError),
             hint: Some("as it was".into()),
             ..Default::default()

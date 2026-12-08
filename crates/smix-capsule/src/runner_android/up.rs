@@ -293,19 +293,9 @@ fn judge_running_runner(
     Ok((settled, verdict))
 }
 
-fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
+pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String> {
     println!("[runner] android device: {serial}");
-    let install = adb(serial)
-        .args(["install", "-r", "-t"])
-        .arg(apk)
-        .output()
-        .map_err(|e| format!("adb install: {e}"))?;
-    if !install.status.success() {
-        return Err(format!(
-            "adb install failed: {}",
-            String::from_utf8_lossy(&install.stderr).trim()
-        ));
-    }
+    smix_adb::packages::install_test_apk(serial, apk)?;
 
     // Host:device port forward. Re-running is harmless; adb replaces.
     //
@@ -316,19 +306,7 @@ fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result<(), String
     // Android caller in this repo passed 28080 — `--runner-port 22093`
     // forwarded to a device port nothing was listening on, and the wait
     // for /health then timed out with the runner running perfectly.
-    let forward_argv = forward_argv(port);
-    let fwd = adb(serial)
-        .args(&forward_argv)
-        .output()
-        .map_err(|e| format!("adb forward: {e}"))?;
-    if !fwd.status.success() {
-        return Err(format!(
-            "adb {} failed: {}",
-            forward_argv.join(" "),
-            String::from_utf8_lossy(&fwd.stderr).trim()
-        ));
-    }
-    Ok(())
+    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT)
 }
 
 fn spawn_instrumentation(
@@ -345,23 +323,14 @@ fn spawn_instrumentation(
     // `am instrument -w` blocks for the life of the server, so it is
     // spawned rather than awaited. Its stdout is the JUnit stream; the
     // useful signal is /health, not this log.
-    let mut child = adb(serial)
-        .args([
-            "shell",
-            "am",
-            "instrument",
-            "-w",
-            "-e",
-            "class",
-            SERVER_ENTRY,
-            &format!("{TEST_PACKAGE}/{TEST_RUNNER}"),
-        ])
-        .stdout(Stdio::from(
-            log_file.try_clone().map_err(|e| e.to_string())?,
-        ))
-        .stderr(Stdio::from(log_file))
-        .spawn()
-        .map_err(|e| format!("adb shell am instrument: {e}"))?;
+    let mut child =
+        smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
+            .stdout(Stdio::from(
+                log_file.try_clone().map_err(|e| e.to_string())?,
+            ))
+            .stderr(Stdio::from(log_file))
+            .spawn()
+            .map_err(|e| format!("adb shell am instrument: {e}"))?;
     let pid = child.id();
     record_or_abandon(serial, port, &mut child, opts.app.clone())?;
 

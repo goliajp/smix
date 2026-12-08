@@ -41,7 +41,6 @@ internal fun SmixHttpServer.awaitEditableFocus(
         50,
         { focusedTextNode(focusPx) },
         { it != null },
-        pause = { device.waitForIdle(100); Thread.sleep(it) },
     )
 }
 

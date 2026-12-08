@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 description = "smix-runner-wire — wire request/response types for the SmixRunnerCore HTTP IPC (stone). Pure serde, zero HTTP / async / I/O dependencies. Pairs with smix-runner-client for the reqwest+tokio client implementation."
 documentation = "https://docs.rs/smix-runner-wire"
@@ -17,8 +16,8 @@ categories = ["development-tools::testing", "encoding"]
 workspace = true
 
 [dependencies]
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
+smix-screen.workspace = true
+smix-selector.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

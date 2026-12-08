@@ -17,11 +17,16 @@ pub(crate) async fn tree(
         reader,
     }: TreeArgs,
 ) -> Result<ExitCode, CliError> {
-    let p = runner_dial_port(port, device.as_deref())?;
-    // Only for the caveat, which is about Android: shown only when the
-    // device is known to be one, never for a platform not told.
-    let ios = !runner_dial_target(port, device.as_deref(), platform)
-        .is_ok_and(|(_, plat)| plat == smix_driver::Platform::Android);
+    let (p, ios) = if device.is_some() || platform.is_some() {
+        let (port, platform) = runner_dial_target(port, device.as_deref(), platform)?;
+        (port, platform == smix_driver::Platform::Ios)
+    } else {
+        // An unnamed port may reach an unregistered relay. It can still serve a tree.
+        let port = runner_dial_port(port, None)?;
+        let android = runner_dial_target(Some(port), None, None)
+            .is_ok_and(|(_, platform)| platform == smix_driver::Platform::Android);
+        (port, !android)
+    };
     act::cmd_tree(json, p, keyboard, reader.to_act(), ios, device.as_deref())
         .await
         .map_err(|e| CliError::Other(e.to_string()))?;

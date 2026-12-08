@@ -1,7 +1,5 @@
 //! A failure with a secret taken out of everything it says.
 
-use crate::ExpectationFailure;
-
 /// What a secret is shown as.
 pub const MASK: &str = "***";
 
@@ -9,33 +7,6 @@ pub const MASK: &str = "***";
 /// by themselves: two characters of a password say nothing, and masking
 /// every "ab" in a message would make it unreadable.
 const SHORTEST_PIECE: usize = 3;
-
-impl ExpectationFailure {
-    /// This failure with `secret` masked wherever it says anything: the
-    /// message, the hint, suggestions, device log lines, and the text and
-    /// names of the elements it lists. A runner that quotes what a field
-    /// held ("holds \"un1-first\"") quotes part of what was typed, so a
-    /// quoted piece of the secret is masked too.
-    #[must_use]
-    pub fn without_secret(mut self, secret: &str) -> Self {
-        if secret.is_empty() {
-            return self;
-        }
-        self.message = mask(&self.message, secret);
-        self.hint = self.hint.map(|h| mask(&h, secret));
-        for s in &mut self.suggestions {
-            *s = mask(s, secret);
-        }
-        for line in &mut self.device_log {
-            *line = mask(line, secret);
-        }
-        for e in &mut self.visible_elements {
-            e.text = e.text.as_deref().map(|t| mask_field(t, secret));
-            e.name = e.name.as_deref().map(|n| mask_field(n, secret));
-        }
-        self
-    }
-}
 
 /// Shorter than this, a value is masked only where it stands as a word of its
 /// own, and not inside other words:
@@ -45,6 +16,9 @@ const DISTINCT: usize = 4;
 
 /// `text` with every whole `secret`, and every quoted piece of it, masked.
 pub fn mask(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_owned();
+    }
     let whole = if secret.chars().count() < DISTINCT {
         as_word(text, secret)
     } else {
@@ -73,7 +47,10 @@ pub fn mask(text: &str, secret: &str) -> String {
 
 /// An element's own text: masked whole when it is the secret or a piece
 /// of it, otherwise with the secret masked inside it.
-fn mask_field(text: &str, secret: &str) -> String {
+pub fn mask_field(text: &str, secret: &str) -> String {
+    if secret.is_empty() {
+        return text.to_owned();
+    }
     if is_piece(text, secret) {
         MASK.to_string()
     } else if secret.chars().count() < DISTINCT {
@@ -114,7 +91,12 @@ fn is_piece(s: &str, secret: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{FailureCode, FailureInit};
+
+    #[test]
+    fn an_empty_secret_leaves_text_intact() {
+        assert_eq!(mask("the field", ""), "the field");
+        assert_eq!(mask_field("the field", ""), "the field");
+    }
 
     #[test]
     fn a_value_too_short_to_tell_apart_is_masked_only_where_it_stands_whole() {
@@ -144,24 +126,5 @@ mod tests {
         assert_eq!(mask(r#"held "hu""#, "hunter2"), r#"held "hu""#);
         // a short secret is masked whole
         assert_eq!(mask("typed ab here", "ab"), "typed *** here");
-    }
-
-    #[test]
-    fn every_part_of_a_failure_loses_the_secret() {
-        let mut e = ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: "fill sent hunter2".into(),
-            hint: Some("the field holds \"unter2\"".into()),
-            ..Default::default()
-        });
-        e.suggestions = vec!["type hunter2 again".into()];
-        e.device_log = vec!["log: hunter2".into()];
-        let e = e.without_secret("hunter2");
-        let all = format!(
-            "{} {:?} {:?} {:?}",
-            e.message, e.hint, e.suggestions, e.device_log
-        );
-        assert!(!all.contains("hunter2") && !all.contains("unter2"), "{all}");
-        assert_eq!(e.message, "fill sent ***");
     }
 }

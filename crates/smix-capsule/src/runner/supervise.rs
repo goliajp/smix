@@ -58,6 +58,109 @@ pub(crate) fn spawn_supervisor(
     Ok(child.id())
 }
 
+const COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);
+const STORM_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+const HEALTH_FAILURE_LIMIT: u32 = 3;
+
+#[derive(Default)]
+struct Supervisor {
+    position: u64,
+    carry: Vec<u8>,
+    last_cycle: Option<std::time::Instant>,
+    recent_cycles: Vec<std::time::Instant>,
+    poll_count: u64,
+    health_failures: u32,
+}
+
+impl Supervisor {
+    fn probe_due(&mut self) -> bool {
+        self.poll_count += 1;
+        self.poll_count.is_multiple_of(20)
+    }
+
+    fn health_trigger(&mut self, healthy: bool) -> bool {
+        if healthy {
+            self.health_failures = 0;
+            return false;
+        }
+        self.health_failures += 1;
+        eprintln!(
+            "supervise: /health unreachable ({}/{HEALTH_FAILURE_LIMIT})",
+            self.health_failures
+        );
+        if self.health_failures == HEALTH_FAILURE_LIMIT {
+            self.health_failures = 0;
+            return true;
+        }
+        false
+    }
+
+    fn may_cycle(&mut self, now: std::time::Instant, trigger: &str) -> Result<bool, String> {
+        if self
+            .last_cycle
+            .is_some_and(|last| now.duration_since(last) < COOLDOWN)
+        {
+            eprintln!(
+                "supervise: {trigger} within {COOLDOWN:?} of last cycle — skipping (cooldown)"
+            );
+            return Ok(false);
+        }
+        self.recent_cycles
+            .retain(|t| now.duration_since(*t) < STORM_WINDOW);
+        if self.recent_cycles.len() >= 5 {
+            return Err(format!(
+                "supervise: {} cycles inside {STORM_WINDOW:?} — bailing so a monitoring layer can escalate",
+                self.recent_cycles.len()
+            ));
+        }
+        Ok(true)
+    }
+
+    fn cycled(&mut self, now: std::time::Instant) {
+        self.last_cycle = Some(now);
+        self.recent_cycles.push(now);
+        self.position = 0;
+        self.carry.clear();
+    }
+
+    fn markers(&mut self, log: &Path) -> Vec<String> {
+        use std::io::{Read, Seek, SeekFrom};
+        let Ok(mut file) = std::fs::File::open(log) else {
+            return Vec::new();
+        };
+        let Ok(meta) = file.metadata() else {
+            return Vec::new();
+        };
+        let len = meta.len();
+        if len < self.position {
+            self.position = 0;
+            self.carry.clear();
+        }
+        if len == self.position || file.seek(SeekFrom::Start(self.position)).is_err() {
+            return Vec::new();
+        }
+        let mut added = Vec::new();
+        let Ok(count) = file.take(len - self.position).read_to_end(&mut added) else {
+            return Vec::new();
+        };
+        self.position += count as u64;
+        self.carry.extend(added);
+        let Some(end) = self.carry.iter().rposition(|b| *b == b'\n') else {
+            return Vec::new();
+        };
+        let tail = self.carry.split_off(end + 1);
+        let complete = std::mem::replace(&mut self.carry, tail);
+        String::from_utf8_lossy(&complete)
+            .lines()
+            .filter(|line| {
+                line.contains("** TEST INTERRUPTED **")
+                    || line.contains("SchemeActionResultOperation started unexpectedly")
+            })
+            .map(str::to_string)
+            .collect()
+    }
+}
+
 /// Host-side XCTest supervisor.
 ///
 /// Tails the runner log at `.smix/runner/runner-<UDID>.log` and looks
@@ -78,185 +181,31 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
     let (st, log_path) = supervise_attach(port)?;
     let port = st.port;
 
-    let mut position: u64 = std::fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
-    let mut last_cycle_at: Option<std::time::Instant> = None;
-    let mut cycle_times: Vec<std::time::Instant> = Vec::new();
-    let interrupt_patterns: &[&str] = &[
-        "** TEST INTERRUPTED **",
-        "SchemeActionResultOperation started unexpectedly",
-    ];
-    let cycle_cooldown = std::time::Duration::from_secs(60);
-    let storm_window = std::time::Duration::from_secs(600);
-    let storm_threshold = 5;
-
-    // Health-unreachable trigger. The log-marker triggers only fire
-    // when xcodebuild prints a recognizable death banner, but a runner
-    // can die with NO marker at all (e.g. warm derived-data reuse after
-    // a downgrade sync), which the supervisor would otherwise sit
-    // through. Probe GET /health every ~10 s; 3 consecutive failures
-    // (~30 s unreachable) is a cycle trigger through the same cooldown +
-    // storm accounting as the log markers.
-    let health_probe_every = 20; // × 500 ms sleep = ~10 s cadence
-    let health_fail_threshold = 3;
-    let mut loop_ticks: u64 = 0;
-    let mut health_consecutive_fails: u32 = 0;
-
-    let mut carry = String::new();
+    let mut state = Supervisor {
+        position: std::fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0),
+        ..Default::default()
+    };
     loop {
-        // Sleep between polls; keeps CPU low.
         std::thread::sleep(std::time::Duration::from_millis(500));
-
-        // Periodic health probe (see above).
-        loop_ticks += 1;
-        if loop_ticks.is_multiple_of(health_probe_every) {
-            if probe_health(port) {
-                health_consecutive_fails = 0;
-            } else {
-                health_consecutive_fails += 1;
-                eprintln!(
-                    "supervise: /health unreachable ({health_consecutive_fails}/{health_fail_threshold})"
-                );
-                if health_consecutive_fails >= health_fail_threshold {
-                    health_consecutive_fails = 0;
-                    let now = std::time::Instant::now();
-                    let in_cooldown = last_cycle_at
-                        .map(|prev| now.duration_since(prev) < cycle_cooldown)
-                        .unwrap_or(false);
-                    if in_cooldown {
-                        eprintln!(
-                            "supervise: health trigger within {:?} of last cycle — skipping (cooldown)",
-                            cycle_cooldown
-                        );
-                    } else {
-                        cycle_times.retain(|t| now.duration_since(*t) < storm_window);
-                        if cycle_times.len() >= storm_threshold {
-                            return Err(format!(
-                                "supervise: {} cycles inside {:?} — bailing so a monitoring \
-                                 layer can escalate",
-                                cycle_times.len(),
-                                storm_window
-                            ));
-                        }
-                        use std::io::Write;
-                        let mut out = std::io::stdout().lock();
-                        let _ = writeln!(
-                            out,
-                            r#"{{"event":"RunnerCycled","reasonMatched":"health-unreachable x{}","context":[],"atMs":{}}}"#,
-                            health_fail_threshold,
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .map(|d| d.as_millis())
-                                .unwrap_or(0)
-                        );
-                        let _ = out.flush();
-                        match cycle(root, port, runner_project) {
-                            Ok(()) => {
-                                cycle_times.push(now);
-                                last_cycle_at = Some(now);
-                                position = 0;
-                                carry.clear();
-                            }
-                            Err(e) => {
-                                return Err(format!("supervise: cycle failed: {e}"));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let meta = match std::fs::metadata(&log_path) {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
-        let current_len = meta.len();
-        if current_len < position {
-            // Log rotated — reset to start of file.
-            position = 0;
-            carry.clear();
-        }
-        if current_len == position {
-            continue;
-        }
-        // Read new bytes.
-        use std::io::{Read, Seek, SeekFrom};
-        let mut f = match std::fs::File::open(&log_path) {
-            Ok(f) => f,
-            Err(_) => continue,
-        };
-        if f.seek(SeekFrom::Start(position)).is_err() {
-            continue;
-        }
-        let mut buf = String::new();
-        if f.read_to_string(&mut buf).is_err() {
-            // Non-UTF8 chunk — skip and advance.
-            position = current_len;
-            continue;
-        }
-        position = current_len;
-        carry.push_str(&buf);
-        // Match line-by-line so an interrupt marker split across chunks
-        // still fires correctly on the reassembled line.
-        let mut lines: Vec<&str> = carry.lines().collect();
-        // If the last line doesn't end with \n the current position may
-        // land mid-line — keep it as carry for the next iter.
-        let keep_last = !carry.ends_with('\n');
-        let tail = if keep_last {
-            lines.pop().unwrap_or("").to_string()
-        } else {
-            String::new()
-        };
-        for line in &lines {
-            let matched = interrupt_patterns.iter().any(|p| line.contains(p));
-            if !matched {
-                continue;
-            }
+        if state.probe_due() && state.health_trigger(probe_health(port)) {
             let now = std::time::Instant::now();
-            if last_cycle_at.is_some_and(|prev| now.duration_since(prev) < cycle_cooldown) {
-                eprintln!(
-                    "supervise: interrupt hit within {:?} of last cycle — \
-                     skipping (cooldown)",
-                    cycle_cooldown
-                );
-                continue;
-            }
-            // Storm check: prune expired timestamps, then check count.
-            cycle_times.retain(|t| now.duration_since(*t) < storm_window);
-            if cycle_times.len() >= storm_threshold {
-                return Err(format!(
-                    "supervise: {} cycles inside {:?} — bailing so a monitoring \
-                     layer can escalate",
-                    cycle_times.len(),
-                    storm_window
-                ));
-            }
-            // Flush after every JSON event so anything parsing
-            // supervisor stdout sees the event immediately even when
-            // the outer flow crashes fast right after.
-            //
-            // Attach the surrounding ±5 lines of runner log context so
-            // the cycle can be classified without a separate grep.
-            // Context is best-effort — if the log file has been rotated
-            // between the trigger and the read we still emit the event
-            // with an empty context.
-            let context: Vec<String> = collect_log_context(&log_path, line, 5);
-            print_cycled_event(line, &context);
-            match cycle(root, port, runner_project) {
-                Ok(()) => {
-                    cycle_times.push(now);
-                    last_cycle_at = Some(now);
-                    // After cycle succeeds the log path is truncated
-                    // (up recreates the file). Reset our position.
-                    position = 0;
-                    carry.clear();
-                    break;
-                }
-                Err(e) => {
-                    return Err(format!("supervise: cycle failed: {e}"));
-                }
+            if state.may_cycle(now, "health trigger")? {
+                print_cycled_event(&format!("health-unreachable x{HEALTH_FAILURE_LIMIT}"), &[]);
+                cycle(root, port, runner_project)
+                    .map_err(|e| format!("supervise: cycle failed: {e}"))?;
+                state.cycled(now);
             }
         }
-        carry = tail;
+        for marker in state.markers(&log_path) {
+            let now = std::time::Instant::now();
+            if state.may_cycle(now, "interrupt hit")? {
+                print_cycled_event(&marker, &collect_log_context(&log_path, &marker, 5));
+                cycle(root, port, runner_project)
+                    .map_err(|e| format!("supervise: cycle failed: {e}"))?;
+                state.cycled(now);
+                break;
+            }
+        }
     }
 }
 
@@ -330,4 +279,65 @@ fn print_cycled_event(line: &str, context: &[String]) {
             .unwrap_or(0)
     );
     let _ = out.flush();
+}
+
+#[cfg(test)]
+mod c9_supervise {
+    use super::*;
+    use std::io::Write;
+    use std::time::Instant;
+
+    #[test]
+    fn partial_lines_survive_polls_and_rotation_discards_the_old_tail() {
+        let mut log = tempfile::NamedTempFile::new().unwrap();
+        let mut state = Supervisor::default();
+        write!(log, "** TEST INTER").unwrap();
+        assert!(state.markers(log.path()).is_empty());
+        writeln!(log, "RUPTED **").unwrap();
+        write!(log, "old incomplete ").unwrap();
+        assert_eq!(state.markers(log.path()), ["** TEST INTERRUPTED **"]);
+        assert!(state.markers(log.path()).is_empty());
+        std::fs::write(log.path(), b"new\n").unwrap();
+        assert!(state.markers(log.path()).is_empty());
+        assert!(state.carry.is_empty());
+        assert_eq!(state.position, 4);
+    }
+
+    #[test]
+    fn health_requires_three_consecutive_failed_probes() {
+        let mut state = Supervisor::default();
+        assert!((1..20).all(|_| !state.probe_due()));
+        assert!(state.probe_due());
+        for healthy in [false, false, true, false, false] {
+            assert!(!state.health_trigger(healthy));
+        }
+        assert!(state.health_trigger(false));
+        assert!(!state.health_trigger(false));
+    }
+
+    #[test]
+    fn both_triggers_share_cooldown_and_five_cycles_inside_the_window_stop_the_supervisor() {
+        let mut state = Supervisor::default();
+        let start = Instant::now();
+        for n in 0..5 {
+            let now = start + COOLDOWN * n;
+            assert_eq!(state.may_cycle(now, "interrupt hit"), Ok(true));
+            state.carry.extend(b"stale");
+            state.position = 5;
+            state.cycled(now);
+            assert!(state.carry.is_empty());
+            assert_eq!(state.position, 0);
+            assert_eq!(state.may_cycle(now, "health trigger"), Ok(false));
+        }
+        assert!(
+            state
+                .may_cycle(start + COOLDOWN * 5, "health trigger")
+                .unwrap_err()
+                .contains("5 cycles")
+        );
+        assert_eq!(
+            state.may_cycle(start + STORM_WINDOW, "interrupt hit"),
+            Ok(true)
+        );
+    }
 }

@@ -52,15 +52,6 @@ pub(crate) fn extras(apns: &str) -> Result<Extras, String> {
     })
 }
 
-/// Whether `cmd package query-receivers` found nothing for the action.
-fn no_receiver(said: &str) -> bool {
-    !said.lines().any(|l| l.contains('/'))
-}
-
-fn quoted(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
-
 pub(crate) async fn send(
     client: &AdbClient,
     serial: &str,
@@ -71,23 +62,11 @@ pub(crate) async fn send(
     let apns = std::fs::read_to_string(apns_json_path)
         .map_err(|e| refuse("sendPush", format!("cannot read {apns_json_path}: {e}")))?;
     let extras = extras(&apns).map_err(|e| refuse("sendPush", format!("{apns_json_path}: {e}")))?;
-    let found = client
-        .shell(
-            serial,
-            &[
-                "cmd",
-                "package",
-                "query-receivers",
-                "--brief",
-                "-a",
-                ACTION,
-                "-p",
-                bundle_id,
-            ],
-        )
+    if !client
+        .has_broadcast_receiver(serial, bundle_id, ACTION)
         .await
-        .map_err(|e| adb_to_simctl_err(e, "shell cmd package query-receivers"))?;
-    if no_receiver(&found) {
+        .map_err(|e| adb_to_simctl_err(e, "shell cmd package query-receivers"))?
+    {
         return Err(refuse(
             "sendPush",
             format!(
@@ -97,36 +76,20 @@ pub(crate) async fn send(
             ),
         ));
     }
-    let said = client
-        .shell(
+    client
+        .broadcast_strings(
             serial,
+            bundle_id,
+            ACTION,
+            smix_adb::broadcast::BroadcastSender::Shell,
             &[
-                "am",
-                "broadcast",
-                "-a",
-                ACTION,
-                "-p",
-                bundle_id,
-                "--es",
-                "title",
-                &quoted(&extras.title),
-                "--es",
-                "body",
-                &quoted(&extras.body),
-                "--es",
-                "data",
-                &quoted(&extras.data),
+                ("title", &extras.title),
+                ("body", &extras.body),
+                ("data", &extras.data),
             ],
         )
         .await
-        .map_err(|e| adb_to_simctl_err(e, "shell am broadcast"))?;
-    if !said.contains("Broadcast completed") {
-        return Err(refuse(
-            "sendPush",
-            format!("am broadcast said: {}", said.trim()),
-        ));
-    }
-    Ok(())
+        .map_err(|e| adb_to_simctl_err(e, "shell am broadcast"))
 }
 
 #[cfg(test)]
@@ -157,12 +120,5 @@ mod tests {
     fn a_payload_without_aps_is_refused() {
         assert!(extras(r#"{"route":"x"}"#).unwrap_err().contains("aps"));
         assert!(extras("[1]").is_err());
-    }
-
-    #[test]
-    fn a_receiver_is_found_by_its_component_name() {
-        assert!(!no_receiver("dev.smix.fixture/.PushReceiver\n"));
-        assert!(no_receiver("No receivers found\n"));
-        assert!(no_receiver(""));
     }
 }

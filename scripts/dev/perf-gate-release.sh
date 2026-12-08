@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The perf_gate tests, in a release build, every one of them accounted for.
 #
-# Each `crates/*/tests/it/perf_gate.rs` opens with
+# Each `crates/*/tests/it/*perf_gate.rs` opens with
 # `#![cfg(not(debug_assertions))]`: the budgets mean nothing unoptimised,
 # so a debug `cargo test` compiles them out. CI and the Linux gate both
 # test debug, which means these tests had never run anywhere. This runs
@@ -17,12 +17,13 @@
 #
 # Run it under `bench-lock bench` on the benchmark machine, at nice 0.
 # Exit: 0 all ran and passed; 1 one is missing or failed; 2 cannot judge
-# (not at nice 0, or load1 over the ceiling before or after).
+# (not at nice 0, or the CPUs were not idle before, during and after: an
+# idle sample under its floor, or one missing).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-# shellcheck source=../lib/load-gate.sh
-source "$ROOT/scripts/lib/load-gate.sh"
+# shellcheck source=../lib/idle-gate.sh
+source "$ROOT/scripts/lib/idle-gate.sh"
 
 # expected_tests <root>: one `crate<TAB>test` line per #[test] in the
 # release-only perf gates
@@ -30,7 +31,7 @@ expected_tests() {
   python3 - "$1" <<'PY'
 import glob, os, re, sys
 root = sys.argv[1]
-for path in sorted(glob.glob(os.path.join(root, "crates/*/tests/it/perf_gate.rs"))):
+for path in sorted(glob.glob(os.path.join(root, "crates/*/tests/it/*perf_gate.rs"))):
     crate = path.split(os.sep)[-4]
     text = open(path, encoding="utf-8").read()
     for name in re.findall(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*fn\s+(\w+)", text):
@@ -86,7 +87,7 @@ mkdir -p "$WORK"
 expected_tests "$ROOT" >"$WORK/expected.tsv"
 crates="$(cut -f1 "$WORK/expected.tsv" | sort -u)"
 if [ -z "$crates" ]; then
-  printf 'perf-gate-release: no #[test] in crates/*/tests/it/perf_gate.rs — this gate is reading air\n' >&2
+  printf 'perf-gate-release: no #[test] in crates/*/tests/it/*perf_gate.rs — this gate is reading air\n' >&2
   exit 1
 fi
 
@@ -116,19 +117,24 @@ if [ "$compile_only" = 1 ]; then
   exit 0
 fi
 
-# the build itself loads the machine; give load1 up to five minutes to fall
-before="$(settle_load 300)"
-printf 'before: %s\n' "$before"
+# the build itself loads the machine; wait for three idle samples in a
+# row, at most 150 of them, about five minutes
+IDLE="$WORK/idle.samples"
+: >"$IDLE"
+settle_idle "$IDLE" 3 150
+printf 'before: %s\n' "$(idle_line before "$IDLE")"
+idle_sampler_start "$IDLE"
 test_rc=0
 cargo test --release "${pkgs[@]}" --test it perf_gate -- --test-threads=1 >"$WORK/test.log" 2>&1 || test_rc=$?
-after="$(uptime)"
-printf 'after:  %s\n' "$after"
+idle_sampler_stop "$IDLE"
+idle_sample after "$IDLE"
+printf 'after:  %s\n' "$(idle_line after "$IDLE")"
 
 verdict_rc=0
 judge "$WORK/expected.tsv" "$WORK/test.log" "$test_rc" || verdict_rc=$?
-load_rc=0
-judge_load "$(load1_of "$before")" "$(load1_of "$after")" || load_rc=$?
-if [ "$load_rc" != 0 ]; then
+idle_rc=0
+judge_idle "$IDLE" || idle_rc=$?
+if [ "$idle_rc" != 0 ]; then
   exit 2
 fi
 exit "$verdict_rc"

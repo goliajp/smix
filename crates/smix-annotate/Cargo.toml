@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-annotate — screenshot annotation library. Composes circle / arrow / text / box / line primitives over PNG bytes with named color palette and 3-preset PNG compression. Powers `smix annotate` / `smix screenshot --annotate` CLI + `takeScreenshot: {annotate: [...]}` yaml verb + `--debug-output` fail-step auto-annotate."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-annotate"
 readme = "README.md"
 keywords = ["annotate", "screenshot", "image", "smix", "testing"]
@@ -17,8 +16,8 @@ categories = ["multimedia::images", "development-tools"]
 workspace = true
 
 [dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
-imageproc = { version = "0.27", default-features = false }
-ab_glyph = "0.2"
-oxipng = { version = "10", default-features = false, features = ["zopfli"] }
+image = { workspace = true, features = ["png"] }
+imageproc.workspace = true
+ab_glyph.workspace = true
+oxipng = { workspace = true, features = ["zopfli"] }
 thiserror.workspace = true

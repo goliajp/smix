@@ -178,12 +178,13 @@ pub(super) fn tokenize(src: &str) -> Result<Vec<Token>, ExprError> {
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                     i += 1;
                 }
-                let ident = std::str::from_utf8(&bytes[start..i]).unwrap().to_string();
-                let tok = match ident.as_str() {
+                // Both ends are UTF-8 boundaries because the identifier is ASCII.
+                let ident = &src[start..i];
+                let tok = match ident {
                     "true" => Token::True,
                     "false" => Token::False,
                     "null" => Token::Null,
-                    _ => Token::Ident(ident),
+                    _ => Token::Ident(ident.to_owned()),
                 };
                 out.push(tok);
             }

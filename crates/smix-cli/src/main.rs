@@ -217,16 +217,16 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
         // files here; passing the old filenames still worked (the store
         // resolves a `.json` path to its parent) but it read as though
         // smix still wrote them.
-        smix_simctl::set_subprocess_ring_persist_path(diag_root.clone());
+        smix_store::telemetry::set_subprocess_ring_persist_path(diag_root.clone());
         // resetAppData counter persistence so
         // `smix diagnostic dump` (later, separate process) sees the
         // count from any prior `smix run` invocations.
-        smix_simctl::set_reset_app_data_counters_persist_path(diag_root.clone());
+        smix_store::telemetry::set_reset_app_data_counters_persist_path(diag_root.clone());
         // Flow-attempts persistence for retry
         // attribution. `smix run` records per-flow attempts here,
         // `smix diagnostic dump` reads back for the `recent flows`
         // section.
-        smix_simctl::set_flow_attempts_persist_path(diag_root);
+        smix_store::telemetry::set_flow_attempts_persist_path(diag_root);
     }
 
     // Before the verbs that touch devices, compare the ledgers with what

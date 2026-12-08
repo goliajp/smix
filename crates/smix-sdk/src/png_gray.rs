@@ -8,7 +8,8 @@
 //! The PNG decode itself is the driver's (`smix_driver::still`).
 
 pub(crate) use smix_driver::still::{GrayView, decode_gray};
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_simctl::surface_capture::CapturedFrame;
 
 /// A grayscale sampler over a captured frame, without materializing a

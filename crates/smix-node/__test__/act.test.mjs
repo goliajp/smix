@@ -49,6 +49,7 @@ test('the stateless act verbs cross the bridge and pass their args', async () =>
     await d.pressKey('return')
     assert.strictEqual(seen.key.key, 'return')
 
+    await assert.rejects(d.swipe('UP'), /unknown direction: "UP"/)
     await d.swipe('up')
     assert.strictEqual(seen.swipe.direction, 'up')
   } finally {

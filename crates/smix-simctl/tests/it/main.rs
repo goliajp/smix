@@ -1,6 +1,7 @@
 mod a_keyboard_setting_is_read;
 mod a_recording_needs_a_device_that_is_on;
 mod app_is_installed;
+mod blocking_lifecycle;
 mod one_alias_one_answer;
 mod registry;
 mod registry_merge;

@@ -7,9 +7,8 @@
 //! as any other device. It is recorded as one smix made, so `smix sim
 //! delete` may remove it.
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use smix_adb::avd::AvdManager;
+use std::path::PathBuf;
 
 use crate::CliError;
 
@@ -74,30 +73,6 @@ pub(crate) fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// The SDK's avdmanager: `cmdline-tools/latest` first, then the highest
-/// other version. One on PATH is not used, since it may belong to another
-/// SDK and write an AVD pointing at images this one does not have.
-pub(crate) fn avdmanager_in(sdk: &Path) -> Option<PathBuf> {
-    let tools = sdk.join("cmdline-tools");
-    let at = |dir: &Path| Some(dir.join("bin/avdmanager")).filter(|p| p.is_file());
-    if let Some(p) = at(&tools.join("latest")) {
-        return Some(p);
-    }
-    let mut versions: Vec<PathBuf> = std::fs::read_dir(&tools)
-        .ok()?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .collect();
-    // by number: 9.0 is older than 19.0
-    let number = |d: &PathBuf| -> Vec<u32> {
-        d.file_name()
-            .and_then(|n| n.to_str())
-            .map(|n| n.split('.').map(|p| p.parse().unwrap_or(0)).collect())
-            .unwrap_or_default()
-    };
-    versions.sort_by_key(number);
-    versions.iter().rev().find_map(|d| at(d))
-}
-
 pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result<(), CliError> {
     if args.ios {
         return crate::sim_create_ios::run(
@@ -142,27 +117,18 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
             package
         )));
     }
-    let avdmanager = avdmanager_in(&sdk).ok_or_else(|| {
+    let manager = AvdManager::in_sdk(&sdk).ok_or_else(|| {
         fail(format!(
             "this SDK has no avdmanager (looked in {}/cmdline-tools/*/bin). Install \
              the command-line tools with sdkmanager \"cmdline-tools;latest\".",
             sdk.display()
         ))
     })?;
-    let argv = [
-        "create",
-        "avd",
-        "-n",
-        &args.name,
-        "-k",
-        &package,
-        "-d",
-        &args.profile,
-    ]
-    .map(str::to_string);
-    let opts = sdk_root_opts(&sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref());
+    let name = args.name.clone();
+    let image_package = package.clone();
+    let profile = args.profile.clone();
     let (status, said) =
-        tokio::task::spawn_blocking(move || avdmanager_create(&avdmanager, &argv, &opts))
+        tokio::task::spawn_blocking(move || manager.create(&name, &image_package, &profile))
             .await
             .map_err(|e| fail(e.to_string()))?
             .map_err(|e| fail(format!("could not run avdmanager: {e}")))?;
@@ -192,48 +158,6 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
         args.name
     );
     Ok(())
-}
-
-/// The `AVDMANAGER_OPTS` that make avdmanager work in `sdk`.
-///
-/// avdmanager takes its SDK from where its own files are, after following
-/// symlinks, and ignores `ANDROID_HOME`. A `cmdline-tools/latest` that links
-/// to a Homebrew install therefore checks and finds images in Homebrew's
-/// SDK, and the AVD it writes names an image the emulator in `sdk` does not
-/// have. Its tools directory is a JVM property, and the SDK is two levels
-/// above it; a path under `sdk` that is not a symlink keeps it in `sdk`.
-/// What the caller had in `AVDMANAGER_OPTS` stays, ahead of this.
-pub(crate) fn sdk_root_opts(sdk: &Path, had: Option<&str>) -> String {
-    let ours = format!(
-        "-Dcom.android.sdkmanager.toolsdir=\"{}\"",
-        sdk.join("cmdline-tools").join("smix").display()
-    );
-    match had.filter(|h| !h.trim().is_empty()) {
-        Some(h) => format!("{h} {ours}"),
-        None => ours,
-    }
-}
-
-/// Run avdmanager, answering "no" to its custom hardware profile question.
-fn avdmanager_create(
-    avdmanager: &Path,
-    argv: &[String],
-    opts: &str,
-) -> std::io::Result<(std::process::ExitStatus, String)> {
-    let mut child = Command::new(avdmanager)
-        .args(argv)
-        .env("AVDMANAGER_OPTS", opts)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(b"no\n")?;
-    }
-    let out = child.wait_with_output()?;
-    let mut said = String::from_utf8_lossy(&out.stderr).into_owned();
-    said.push_str(&String::from_utf8_lossy(&out.stdout));
-    Ok((out.status, said))
 }
 
 #[cfg(test)]
@@ -312,31 +236,5 @@ mod tests {
         for bad in ["", "has space", "slash/x", "ü"] {
             assert!(check_name(bad).is_err(), "{bad:?} was accepted");
         }
-    }
-
-    #[test]
-    fn avdmanager_is_kept_in_the_sdk_and_the_callers_options_stay() {
-        let sdk = Path::new("/Users/me/sdk");
-        let ours = "-Dcom.android.sdkmanager.toolsdir=\"/Users/me/sdk/cmdline-tools/smix\"";
-        assert_eq!(sdk_root_opts(sdk, None), ours);
-        assert_eq!(sdk_root_opts(sdk, Some(" ")), ours);
-        assert_eq!(sdk_root_opts(sdk, Some("-Xmx1g")), format!("-Xmx1g {ours}"));
-    }
-
-    #[test]
-    fn avdmanager_is_taken_from_latest_then_the_highest_version() {
-        let sdk = tempfile::tempdir().unwrap();
-        let put = |v: &str| {
-            let bin = sdk.path().join("cmdline-tools").join(v).join("bin");
-            std::fs::create_dir_all(&bin).unwrap();
-            std::fs::write(bin.join("avdmanager"), "").unwrap();
-            bin.join("avdmanager")
-        };
-        assert_eq!(avdmanager_in(sdk.path()), None);
-        put("9.0");
-        let highest = put("19.0");
-        assert_eq!(avdmanager_in(sdk.path()), Some(highest));
-        let latest = put("latest");
-        assert_eq!(avdmanager_in(sdk.path()), Some(latest));
     }
 }

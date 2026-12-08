@@ -13,8 +13,8 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 serde_json = "1"
 
-[dependencies.smix-error]
-path = ".."
+[dependencies.smix-selector-resolver]
+path = "../../smix-selector-resolver"
 
 [profile.release]
 debug = 1

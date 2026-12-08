@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-screen — A11yNode + Rect + Bounds + Role types + visibility primitives (stone)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-screen"
 readme = "README.md"
 keywords = ["ios", "accessibility", "a11y", "rect", "visibility"]
@@ -24,7 +23,6 @@ serde_json = { workspace = true }
 serde.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 criterion.workspace = true
 dhat.workspace = true
 proptest.workspace = true

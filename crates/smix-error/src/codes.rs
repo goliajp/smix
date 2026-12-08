@@ -65,25 +65,27 @@ pub enum FailureCode {
     AppNotInForeground,
 }
 
-pub(super) fn format_code(c: FailureCode) -> &'static str {
-    match c {
-        FailureCode::ElementNotFound => "ELEMENT_NOT_FOUND",
-        FailureCode::NotVisible => "NOT_VISIBLE",
-        FailureCode::NotEnabled => "NOT_ENABLED",
-        FailureCode::Ambiguous => "AMBIGUOUS",
-        FailureCode::Timeout => "TIMEOUT",
-        FailureCode::AssertionFailed => "ASSERTION_FAILED",
-        FailureCode::AppNotRunning => "APP_NOT_RUNNING",
-        FailureCode::SimulatorNotBooted => "SIMULATOR_NOT_BOOTED",
-        FailureCode::TapMissed => "TAP_MISSED",
-        FailureCode::CoordinateSpaceMismatch => "COORDINATE_SPACE_MISMATCH",
-        FailureCode::DriverError => "DRIVER_ERROR",
-        FailureCode::CaptureBackpressure => "CAPTURE_BACKPRESSURE",
-        FailureCode::AppNotInForeground => "APP_NOT_IN_FOREGROUND",
-    }
-}
-
 impl FailureCode {
+    /// Stable uppercase spelling used in wire errors and the CLI.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            FailureCode::ElementNotFound => "ELEMENT_NOT_FOUND",
+            FailureCode::NotVisible => "NOT_VISIBLE",
+            FailureCode::NotEnabled => "NOT_ENABLED",
+            FailureCode::Ambiguous => "AMBIGUOUS",
+            FailureCode::Timeout => "TIMEOUT",
+            FailureCode::AssertionFailed => "ASSERTION_FAILED",
+            FailureCode::AppNotRunning => "APP_NOT_RUNNING",
+            FailureCode::SimulatorNotBooted => "SIMULATOR_NOT_BOOTED",
+            FailureCode::TapMissed => "TAP_MISSED",
+            FailureCode::CoordinateSpaceMismatch => "COORDINATE_SPACE_MISMATCH",
+            FailureCode::DriverError => "DRIVER_ERROR",
+            FailureCode::CaptureBackpressure => "CAPTURE_BACKPRESSURE",
+            FailureCode::AppNotInForeground => "APP_NOT_IN_FOREGROUND",
+        }
+    }
+
     /// Every code, once.
     ///
     /// The one list: the SDK parity test and the errors guide read it

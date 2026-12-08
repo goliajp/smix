@@ -47,11 +47,22 @@ pub(crate) fn runner_dial_port(
     device: Option<&str>,
 ) -> Result<u16, crate::CliError> {
     let ask = ask(flag, device, None)?;
-    name_the_device(device, device.map(is_android).transpose()?.unwrap_or(false));
+    name_the_device(device, device.map(is_android).transpose()?.unwrap_or(false))?;
     let (port, _) = crate::host::host()
         .port(&ask)
         .map_err(|e| crate::CliError::Other(e.to_string()))?;
     Ok(port)
+}
+
+/// Resolve the port a command without a device name will contact.
+pub(crate) fn unnamed_port(
+    flag: Option<u16>,
+    platform: Option<RunPlatform>,
+) -> Result<u16, crate::CliError> {
+    crate::host::host()
+        .port(&ask(flag, None, platform)?)
+        .map(|(port, _)| port)
+        .map_err(|e| crate::CliError::Other(e.to_string()))
 }
 
 fn ask(
@@ -59,15 +70,17 @@ fn ask(
     device: Option<&str>,
     platform: Option<RunPlatform>,
 ) -> Result<smix_target::Ask<'_>, crate::CliError> {
-    Ok(smix_target::Ask {
+    smix_target::Ask {
         device,
         port: flag,
-        env_port: crate::act::runner_port_from_env_opt()?,
+        env_port: None,
         platform: platform.map(|p| match p {
             RunPlatform::Ios => smix_target::Platform::Ios,
             RunPlatform::Android => smix_target::Platform::Android,
         }),
-    })
+    }
+    .with_process_env()
+    .map_err(|e| crate::CliError::Other(e.to_string()))
 }
 
 /// Dial both the port and the platform a CLI verb should drive, so
@@ -88,7 +101,7 @@ pub(crate) fn runner_dial_target(
         .target(&ask(flag, device, platform)?)
         .map_err(|e| crate::CliError::Other(e.to_string()))?;
     let android = target.platform == smix_target::Platform::Android;
-    name_the_device(device, android);
+    name_the_device(device, android)?;
     let plat = if android {
         smix_driver::Platform::Android
     } else {
@@ -142,25 +155,6 @@ pub(crate) fn refuse_beside_a_runner(udid: &str, what: &str) -> Result<(), crate
              `smix sim screenshot` works without one."
         ))),
     }
-}
-
-/// The port to dial for `device` when no flag or `SMIX_RUNNER_PORT` says:
-/// its live runner's, else its registered `runnerPort`, else its
-/// platform's default — 28080 for an Android runner, `None` (the iOS
-/// default) otherwise.
-pub(crate) fn device_port(device: &str) -> Result<Option<u16>, String> {
-    let host = crate::host::host();
-    if let Some(p) = host
-        .recorded_runner_port(device)
-        .map_err(|e| e.to_string())?
-    {
-        return Ok(Some(p));
-    }
-    if let Some(p) = host.registered(device).and_then(|s| s.runner_port) {
-        return Ok(Some(p));
-    }
-    let android = is_android(device).map_err(|e| e.to_string())?;
-    Ok(android.then_some(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT))
 }
 
 #[cfg(test)]
@@ -284,24 +278,36 @@ mod bring_up_tests {
 
 /// The device the command line named, with the book that says which
 /// device a port reaches. Set once, when the verb dials its port.
-static NAMED_DEVICE: std::sync::OnceLock<(String, smix_runner_client::OwnerProbe)> =
+static NAMED_DEVICE: std::sync::OnceLock<(String, smix_target::port_owner::OwnerProbe)> =
     std::sync::OnceLock::new();
 
 /// Record the device the command named, so every runner client this
 /// process builds refuses a port that reaches another one. `smix run`
 /// refused that before its first request; the one-shot verbs built
 /// their clients bare and read whichever device held the port.
-pub(crate) fn name_the_device(device: Option<&str>, android: bool) {
+fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::CliError> {
     if let Some(d) = device {
         let probe = if android {
-            smix_runner_client::OwnerProbe::Android
+            smix_target::port_owner::OwnerProbe::Android
         } else {
-            smix_runner_client::OwnerProbe::Ios
+            smix_target::port_owner::OwnerProbe::Ios
         };
         // the port's owner is known by UDID or serial, never by alias
-        let id = crate::lookup_registered(d).map_or_else(|| d.to_string(), |s| s.udid);
+        let host = crate::host::host();
+        let id = match host.registered(d) {
+            Some(sim)
+                if sim.kind == smix_simctl::registry::DeviceKind::Emulator && sim.udid != d =>
+            {
+                host.address(d)
+                    .map_err(|e| crate::CliError::Other(e.to_string()))?
+                    .id
+            }
+            Some(sim) => sim.udid.clone(),
+            None => d.to_string(),
+        };
         let _ = NAMED_DEVICE.set((id, probe));
     }
+    Ok(())
 }
 
 /// Print a command's failure, with how to start its runner when no runner
@@ -319,7 +325,7 @@ fn how_to_start_the_runner(error: &str) -> String {
             "\n  start it with: {}",
             runner_up_command(
                 device,
-                matches!(probe, smix_runner_client::OwnerProbe::Android)
+                matches!(probe, smix_target::port_owner::OwnerProbe::Android)
             )
         ),
         _ => String::new(),
@@ -331,7 +337,9 @@ fn how_to_start_the_runner(error: &str) -> String {
 pub(crate) fn runner_client(port: u16) -> smix_runner_client::HttpRunnerClient {
     let client = smix_runner_client::HttpRunnerClient::new(port);
     match NAMED_DEVICE.get() {
-        Some((device, probe)) => client.with_port_owner_check(Some(device.clone()), *probe),
+        Some((device, probe)) => {
+            client.with_port_owner_check(Some(device.clone()), probe.checker())
+        }
         None => client,
     }
 }

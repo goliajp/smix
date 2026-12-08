@@ -1,7 +1,8 @@
 //! What `smix fill` types is never said back: not on success, not in a
 //! refusal, and not when its own command line is wrong.
 
-use clap::Parser;
+use crate::{Cli, Cmd};
+use clap::{CommandFactory, FromArgMatches, parser::ValueSource};
 
 mod selector_flags;
 
@@ -12,7 +13,7 @@ const SAFE_VALUES: &[&str] = &["--device", "--port", "--runner-port", "--platfor
 /// `smix fill` (a forgotten `--text`) made clap print the text it took
 /// for a stray argument — a password, on 2026-11-02. For `fill` every
 /// value but the selector and the device's own flags is masked first.
-pub(crate) fn parse_or_exit<C: Parser>() -> C {
+pub(crate) fn parse_or_exit() -> Cli {
     let argv = match selector_flags::rewrite(std::env::args().collect()) {
         Ok(a) => a,
         Err(why) => {
@@ -20,7 +21,20 @@ pub(crate) fn parse_or_exit<C: Parser>() -> C {
             std::process::exit(2);
         }
     };
-    match C::try_parse_from(&argv) {
+    let parsed = Cli::command()
+        .try_get_matches_from(&argv)
+        .and_then(|mut matches| {
+            let env_port = matches.subcommand_matches("run").is_some_and(|run| {
+                run.value_source("runner_port") == Some(ValueSource::EnvVariable)
+            });
+            let mut cli = Cli::from_arg_matches_mut(&mut matches)?;
+            // Clap validates both forms. Only a command-line port outranks the environment.
+            if env_port && let Cmd::Run(args) = &mut cli.cmd {
+                args.runner_port = None;
+            }
+            Ok(cli)
+        });
+    match parsed {
         Ok(c) => c,
         Err(e) if e.use_stderr() && argv.get(1).map(String::as_str) == Some("fill") => {
             let said = e.render().to_string();

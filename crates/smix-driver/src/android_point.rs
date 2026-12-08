@@ -5,10 +5,11 @@
 //! Compose screen is still coming in lands on whatever is passing under
 //! it.
 
-use smix_error::ExpectationFailure;
+use smix_runner_wire::TapAtCoordResult;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::android::runner_failure;
-use crate::{AndroidDriver, ScreenAtTouch, point_settle, settle};
+use crate::{AndroidDriver, ScreenAtTouch, point_tap};
 
 impl AndroidDriver {
     async fn before_point_touch(
@@ -16,16 +17,11 @@ impl AndroidDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        crate::phases::time(
-            "settle",
-            point_settle::before_point_touch(
-                nx,
-                ny,
-                || async { self.perceive(None).await.map(|t| t.root) },
-                || async { self.runner().screenshot().await.ok() },
-                settle::POLL,
-                self.settle(),
-            ),
+        point_tap::wait(
+            self.runner(),
+            (nx, ny),
+            || async { self.perceive(None).await.map(|t| t.root) },
+            self.settle(),
         )
         .await
     }
@@ -35,12 +31,26 @@ impl AndroidDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        let at = self.before_point_touch(nx, ny).await?;
-        self.runner()
-            .tap_at_norm_coord(nx, ny)
+        self.tap_at_norm_coord_with_result(nx, ny)
             .await
-            .map(|_| at)
-            .map_err(|e| runner_failure("tap_at_norm_coord", e))
+            .map(|(screen, _)| screen)
+    }
+
+    /// Wait for the screen and tap once, retaining the runner's hit chain
+    /// and timing fields from that same touch.
+    pub async fn tap_at_norm_coord_with_result(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure> {
+        point_tap::tap(
+            self.runner(),
+            (nx, ny),
+            || async { self.perceive(None).await.map(|t| t.root) },
+            self.settle(),
+            |e| runner_failure("tap_at_norm_coord", e),
+        )
+        .await
     }
 
     pub(crate) async fn double_tap_at_point(

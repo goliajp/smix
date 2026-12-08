@@ -177,7 +177,10 @@ fn sides(screen: &Bounds) -> (&'static str, &'static str) {
 /// The divider's handle is at the middle of its length.
 fn divider_path(a: &Bounds, b: &Bounds, screen: &Bounds, ratio: f64) -> ((i32, i32), (i32, i32)) {
     // rounding to whole pixels is the point of the cast
-    #[allow(clippy::cast_possible_truncation)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "The rounded split position is a whole screen pixel"
+    )]
     let at = |start: i32, len: i32| start + (ratio * f64::from(len)).round() as i32;
     if side_by_side(screen, a) {
         let y = (screen.top + screen.bottom) / 2;

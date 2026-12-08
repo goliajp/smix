@@ -268,8 +268,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 out.push_str(&value.to_template_string());
                 i = j + 1;
             } else {
-                out.push(bytes[i] as char);
-                i += 1;
+                let rest = &src[i..];
+                let end = rest.find("${").unwrap_or(rest.len());
+                out.push_str(&rest[..end]);
+                i += end;
             }
         }
         Ok(out)

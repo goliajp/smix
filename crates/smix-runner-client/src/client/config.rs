@@ -14,9 +14,10 @@ impl HttpRunnerClient {
     /// moment nobody holds the port, and judging it would refuse every
     /// startup.
     #[must_use]
-    pub fn with_port_owner_check(mut self, device: Option<String>, probe: OwnerProbe) -> Self {
+    pub fn with_port_owner_check(mut self, device: Option<String>, probe: PortOwnerCheck) -> Self {
         self.expected_device = device;
         self.owner_probe = Some(probe);
+        self.port_verdict = tokio::sync::OnceCell::new();
         self
     }
 
@@ -42,7 +43,7 @@ impl HttpRunnerClient {
             session_id: None,
             expected_device: None,
             owner_probe: None,
-            port_verdict: Arc::new(std::sync::OnceLock::new()),
+            port_verdict: tokio::sync::OnceCell::new(),
             aim_checks: Arc::new(std::sync::atomic::AtomicU8::new(0)),
             liveness: Arc::new(std::sync::Mutex::new(None)),
             sim_health: None,

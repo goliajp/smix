@@ -1,0 +1,13 @@
+FAIL [ELEMENT_NOT_FOUND]: Could not find Log in
+  smix: snapshot
+  selector: { text="Log in" }
+  suggestions:
+    - Did you mean "Log in, Menu"? It starts with what you asked for: the element reads its title and its value as one. Match the whole of it, or the title alone with `text: { regex: "^Log in\\b" }`
+    - Did you mean "Login"? (similarity 0.83, field name)
+  on screen: fixture.app (application, focused) · system (system) ×2 · 1 window unreadable
+  visible elements (2 of 12, the focused app's first):
+    - button name="Login" id="submit"
+    - unknown name="Log in, Menu" text="Menu" disabled
+  hint: Read the focused window
+  device log (last 1 lines):
+    - fixture log

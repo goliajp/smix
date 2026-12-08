@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix — AI-native iOS Simulator automation CLI."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-cli"
 readme = "README.md"
 keywords = ["ios", "simulator", "cli", "automation"]
@@ -21,30 +20,31 @@ name = "smix"
 path = "src/main.rs"
 
 [dependencies]
-smix-target = { path = "../smix-target", version = "27.0.0" }
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
-smix-usbmux = { path = "../smix-usbmux", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-capsule = { path = "../smix-capsule", version = "27.0.0" }
-smix-store = { path = "../smix-store", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
-smix-sdk = { path = "../smix-sdk", version = "27.0.0" }
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-runner-sources = { path = "../smix-runner-sources", version = "27.0.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-driver = { path = "../smix-driver", version = "27.0.0" }
-smix-adapter-maestro = { path = "../smix-adapter-maestro", version = "27.0.0" }
-smix-migrate = { path = "../smix-migrate", version = "27.0.0" }
-smix-annotate = { path = "../smix-annotate", version = "27.0.0" }
-smix-recorder = { path = "../smix-recorder", version = "27.0.0" }
-smix-authoring-propose = { path = "../smix-authoring-propose", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-host-coord-resolver = { path = "../smix-host-coord-resolver", version = "27.0.0" }
+smix-target.workspace = true
+smix-timing.workspace = true
+smix-usbmux.workspace = true
+smix-lease.workspace = true
+smix-capsule.workspace = true
+smix-store.workspace = true
+smix-error.workspace = true
+smix-selector-resolver.workspace = true
+smix-simctl.workspace = true
+smix-adb.workspace = true
+smix-sdk.workspace = true
+smix-runner-client.workspace = true
+smix-runner-sources.workspace = true
+smix-runner-wire.workspace = true
+smix-driver.workspace = true
+smix-adapter-maestro.workspace = true
+smix-migrate.workspace = true
+smix-annotate.workspace = true
+smix-recorder.workspace = true
+smix-authoring-propose.workspace = true
+smix-input.workspace = true
+smix-host-coord-resolver.workspace = true
 serde_norway.workspace = true
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
+smix-selector.workspace = true
+smix-screen.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal"] }
 libc.workspace = true
 clap = { workspace = true, features = ["env"] }
@@ -61,9 +61,9 @@ thiserror.workspace = true
 [dev-dependencies]
 async-trait.workspace = true
 criterion.workspace = true
-smix-fixture = { path = "../smix-fixture", version = "27.0.0" }
-smix-metro-log = { path = "../smix-metro-log", version = "27.0.0" }
-tempfile = "3"
+smix-fixture.workspace = true
+smix-metro-log.workspace = true
+tempfile.workspace = true
 
 [[bench]]
 name = "perf_gate"

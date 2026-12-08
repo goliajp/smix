@@ -63,11 +63,12 @@ pub enum RunnerTransportError {
     MalformedBody { endpoint: String, detail: String },
     #[error("runner {endpoint} unreachable: {message}")]
     Unreachable { endpoint: String, message: String },
-    /// The port this client talks to does not reach the device the
-    /// caller named. Raised before the request leaves, because a guard
-    /// that runs afterwards is a report.
-    #[error("refusing to drive this port: {reason}")]
-    WrongDevice { reason: String },
+    /// The injected preflight check refused the request before dispatch.
+    #[error("refusing to drive this port: {source}")]
+    Preflight {
+        #[source]
+        source: Arc<dyn std::error::Error + Send + Sync>,
+    },
     /// The runner answered HTTP 200 with `{"ok":false}` — the handler
     /// ran and reports the action failed (element synthesis failed,
     /// unknown orientation, in-handler exception fallback, …). Eleven

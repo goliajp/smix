@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-adb — Android Debug Bridge (adb) child_process wrapper. Android-side counterpart of smix-simctl."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-adb"
 keywords = ["adb", "android", "emulator", "uiautomator2"]
 categories = ["development-tools::testing", "command-line-utilities"]
@@ -16,15 +15,12 @@ categories = ["development-tools::testing", "command-line-utilities"]
 workspace = true
 
 [dependencies]
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
+smix-timing.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 chrono.workspace = true
 tokio = { workspace = true, features = ["process", "macros", "rt-multi-thread", "io-util", "time"] }
 thiserror.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
-# A stub `adb` on disk, so the tests can assert the argv actually sent.
-tempfile.workspace = true

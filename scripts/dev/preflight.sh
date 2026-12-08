@@ -149,6 +149,9 @@ echo "--- ffi bindings are what smix-ffi generates"
 # exported method, and nothing about that edit looks like an SDK change.
 bash scripts/dev/ffi-bindings-fresh.sh || exit 1
 
+echo "--- runner ports match the wire contract"
+python3 scripts/dev/gen-runner-ports.py --check || exit 1
+python3 scripts/dev/gen-runner-ports.test.py || exit 1
 echo "--- selector matrix in the guide"
 python3 scripts/dev/gen-selector-matrix.py --check || exit 1
 
@@ -356,7 +359,7 @@ python3 scripts/dev/gen-llms.py --check
 # so it drifts from the crate between ships. Before 6.0.0, swipeAtCoord
 # reached the Rust bindings but not the .d.ts. Regenerate and diff here —
 # host-side, no device, unlike the uniffi bindings gate which is ship-only.
-bash scripts/dev/napi-dts-fresh.sh
+bash scripts/dev/napi-dts-fresh.sh --test-operations
 
 # The stress/smoke tier selector decides which corpus flows a tier runs;
 # its subset invariant (smoke ⊆ all) is what keeps stress-gate from

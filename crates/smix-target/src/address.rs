@@ -20,15 +20,51 @@ pub struct Addressed {
     pub moved_from: Option<String>,
 }
 
+/// The ledger operation that prevented resolution of a runner port.
+#[derive(Debug, thiserror::Error)]
+pub enum PortReadError {
+    /// The stored lease could not be decoded or read.
+    #[error(transparent)]
+    Lease(#[from] smix_lease::store::LeaseError),
+    /// The lease names a runner whose process could not be inspected.
+    #[error("whether the runner pid {pid} still runs: {source}")]
+    Process {
+        /// The pid recorded for the runner.
+        pid: u32,
+        /// The port recorded for the runner.
+        port: u16,
+        /// The operating system's process-table failure.
+        source: smix_lease::procinfo::ProcUnreadable,
+    },
+}
+
 /// Why a name does not lead to a device a command may drive, or its
 /// runner's port or platform cannot be told.
 #[derive(Debug, thiserror::Error)]
 pub enum TargetError {
+    /// An explicit ownership check could not identify the runner port.
+    #[error("{endpoint} carries no port, so there is nothing to ask who it reaches")]
+    MissingPort {
+        /// The configured runner endpoint.
+        endpoint: String,
+    },
+    /// The ownership authority found a different or ambiguous device.
+    #[error("{reason}")]
+    PortOwner {
+        /// The port that was checked.
+        port: u16,
+        /// The device the caller intended to drive, if supplied.
+        device: Option<String>,
+        /// The observations used to refuse the request.
+        authority: crate::port_owner::Authority,
+        /// The verdict's diagnostic.
+        reason: String,
+    },
     /// The device's ledger, or the runner it records, could not be read,
     /// so which port its runner is on is unknown.
     #[error(
         "which port the runner on {device} is on could not be read from its ledger \
-         ({ledger}): {why}. Check it with `smix lease list` or `cat {ledger}`, or pass \
+         ({ledger}): {source}. Check it with `smix lease list` or `cat {ledger}`, or pass \
          --runner-port"
     )]
     PortUnreadable {
@@ -37,7 +73,7 @@ pub enum TargetError {
         /// Its ledger's path.
         ledger: String,
         /// What could not be read.
-        why: String,
+        source: PortReadError,
     },
     /// The platform cannot be told.
     #[error(transparent)]

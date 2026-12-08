@@ -11,6 +11,7 @@ Android when a ledger row kind was added (C4's `is_service`).
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -99,6 +100,20 @@ def tree_verdict(files: dict[str, str]) -> tuple[int, str]:
 
 
 CLASS = "use super::*;\nfn k(k: &Kind) -> bool { matches!(k, Kind::A | Kind::C) }\n"
+# Checkout paths on build machines often end in src. Only crate sources count.
+with tempfile.TemporaryDirectory() as t:
+    checkout = Path(t) / "src"
+    crate = checkout / "crates" / "demo"
+    nested = crate / "src" / "nested"
+    nested.mkdir(parents=True)
+    (crate / "src" / "lib.rs").write_text(ENUM + "mod nested;\n")
+    (crate / "tests").mkdir()
+    (crate / "tests" / "outside.rs").write_text(CLASS)
+    (nested / "mod.rs").write_text(CLASS)
+    r = subprocess.run([sys.executable, GATE, "--root", checkout], capture_output=True, text=True)
+    if r.returncode != 1 or "nested/mod.rs:" not in r.stdout or "outside.rs:" in r.stdout:
+        problems.append(f"checkout path changed the production source inventory:\n{r.stdout}")
+
 # A test module's own submodules sit behind the same `#[cfg(test)]`, and a
 # `mod tests;` in `act.rs` is `act/tests.rs`, not a sibling `tests.rs`.
 for name, files in {

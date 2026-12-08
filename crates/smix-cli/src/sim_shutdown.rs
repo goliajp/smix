@@ -34,13 +34,9 @@ pub(crate) async fn shutdown(
     // once the ledger has said this process may.
     if emulator {
         let adb = smix_adb::AdbClient::new();
-        if let Err(e) = adb.stop_emulator(&udid).await {
-            // An emulator that is already gone is the state
-            // asked for, same as the simctl arm below.
-            if !format!("{e}").contains("device") {
-                return Err(CliError::Other(format!("could not stop {udid}: {e}")));
-            }
-        }
+        adb.ensure_emulator_stopped(&udid)
+            .await
+            .map_err(|e| CliError::Other(format!("could not stop {udid}: {e}")))?;
     } else {
         match simctl.shutdown(&udid).await {
             Ok(()) => {}
@@ -88,8 +84,7 @@ async fn is_running(
     emulator: bool,
 ) -> Option<bool> {
     if emulator {
-        let devices = smix_adb::AdbClient::new().devices().await.ok()?;
-        Some(devices.iter().any(|d| d.serial == udid))
+        smix_adb::AdbClient::new().serial_is_listed(udid).await.ok()
     } else {
         let devices = simctl.list_devices().await.ok()?;
         let d = devices.iter().find(|d| d.udid.eq_ignore_ascii_case(udid))?;

@@ -65,6 +65,16 @@ pub struct Ask<'a> {
     pub platform: Option<Platform>,
 }
 
+impl Ask<'_> {
+    /// Read the environment only when a flag did not already select a port.
+    pub fn with_process_env(mut self) -> Result<Self, crate::BadEnvPort> {
+        if self.port.is_none() {
+            self.env_port = crate::env_port_here()?;
+        }
+        Ok(self)
+    }
+}
+
 /// The runner a command should reach.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
@@ -111,20 +121,31 @@ impl<S: Sources> Host<S> {
     /// runner still runs, could not be read: falling through to the
     /// registry or the default would dial a runner nobody chose.
     pub fn recorded_runner_port(&self, device: &str) -> Result<Option<u16>, TargetError> {
-        let id = self
-            .registered(device)
-            .map_or_else(|| device.to_string(), |s| s.udid.clone());
         let Some(leases) = self.leases() else {
             return Ok(None);
         };
-        let unreadable = |why: String| TargetError::PortUnreadable {
+        let id = match self.registered(device) {
+            Some(sim) if sim.kind == DeviceKind::Emulator && sim.udid != device => {
+                use smix_simctl::registry::EmulatorAddress;
+                match self.emulator_address(sim) {
+                    EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => {
+                        serial
+                    }
+                    EmulatorAddress::NotRunning { .. }
+                    | EmulatorAddress::NoIdentityRecorded { .. } => return Ok(None),
+                }
+            }
+            Some(sim) => sim.udid.clone(),
+            None => device.to_string(),
+        };
+        let unreadable = |source| TargetError::PortUnreadable {
             device: device.to_string(),
             ledger: smix_lease::store::lease_path(leases, &id)
                 .map_or_else(|_| id.clone(), |p| p.display().to_string()),
-            why,
+            source,
         };
-        let Some(lease) =
-            smix_lease::store::read(leases, &id).map_err(|e| unreadable(e.to_string()))?
+        let Some(lease) = smix_lease::store::read(leases, &id)
+            .map_err(|e| unreadable(crate::PortReadError::Lease(e)))?
         else {
             return Ok(None);
         };
@@ -133,10 +154,11 @@ impl<S: Sources> Host<S> {
             | Resource::AndroidRunner { port, proc, .. } = r
             {
                 let probe = self.probe(proc).map_err(|e| {
-                    unreadable(format!(
-                        "whether the runner pid {} still runs: {e}",
-                        proc.pid
-                    ))
+                    unreadable(crate::PortReadError::Process {
+                        pid: proc.pid,
+                        port: *port,
+                        source: e,
+                    })
                 })?;
                 if probe.identity_matches {
                     return Ok(Some(*port));
@@ -193,7 +215,8 @@ impl<S: Sources> Host<S> {
             return Ok((p, PortFrom::Env));
         }
         let Some(device) = ask.device else {
-            return Ok((DEFAULT_IOS_RUNNER_PORT, PortFrom::Default));
+            let platform = ask.platform.unwrap_or(Platform::Ios);
+            return Ok((platform.default_port(), PortFrom::Default));
         };
         if let Some(p) = self.recorded_runner_port(device)? {
             return Ok((p, PortFrom::Ledger));

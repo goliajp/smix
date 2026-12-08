@@ -152,12 +152,7 @@ async fn tap_by_id_hits_the_runner() {
 #[tokio::test]
 async fn the_acting_methods_reach_their_routes() {
     let server = MockServer::start().await;
-    for route in [
-        "/tap-at-norm-coord",
-        "/input-text",
-        "/press-key",
-        "/swipe-once",
-    ] {
+    for route in ["/input-text", "/press-key", "/swipe-once"] {
         Mock::given(method("POST"))
             .and(path(route))
             .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
@@ -167,10 +162,6 @@ async fn the_acting_methods_reach_their_routes() {
 
     let session = open_session(&server).await;
     session
-        .tap_at_norm_coord(0.5, 0.5, None)
-        .await
-        .expect("tap-at-coord");
-    session
         .input_text("hello".to_string(), None)
         .await
         .expect("input-text");
@@ -178,6 +169,13 @@ async fn the_acting_methods_reach_their_routes() {
         .press_key("return".to_string(), None)
         .await
         .expect("press-key");
+    let invalid = session
+        .swipe_once("UP".to_string(), None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(invalid, DriveError::Transport { detail } if detail == r#"unknown direction: "UP""#)
+    );
     session
         .swipe_once("up".to_string(), None)
         .await

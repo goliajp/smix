@@ -41,23 +41,6 @@ const WAKE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
 use crate::great_circle::haversine_metres;
 
-/// An `adb shell screenrecord` in flight.
-///
-/// `stop_recording` takes no serial and no path — the trait shape assumes the
-/// implementation remembers. iOS remembers a child process; here the child is
-/// on the *device*, writing to the device's filesystem, so stopping also means
-/// knowing where to pull the file from and where the caller wanted it.
-struct AndroidRecording {
-    /// The local `adb` child. Killing it sends SIGINT down to screenrecord,
-    /// which is what makes it flush a playable mp4.
-    child: tokio::process::Child,
-    serial: String,
-    /// Where screenrecord is writing, on the device.
-    remote_path: String,
-    /// Where the caller asked for the file, on this machine.
-    local_path: std::path::PathBuf,
-}
-
 /// Android `DeviceControl`, over `adb`.
 ///
 /// Where a capability has no Android primitive, the method says so and
@@ -66,7 +49,7 @@ struct AndroidRecording {
 pub struct AndroidDeviceControl {
     client: AdbClient,
     /// The `adb shell screenrecord` in flight, if any.
-    recording: Mutex<Option<AndroidRecording>>,
+    recording: Mutex<Option<smix_adb::recording::Recording>>,
     /// The waypoint loop in flight, if any. iOS hands the route to
     /// CoreSimulator and forgets it; here nothing on the device walks a
     /// route, so this process does the walking.
@@ -101,40 +84,20 @@ impl AndroidDeviceControl {
         serial: &str,
         bundle_id: &str,
     ) -> Result<String, DeviceControlError> {
-        let shell = |argv: &'static [&'static str]| {
-            let mut argv = argv.to_vec();
-            argv.push(bundle_id);
-            async move { self.client.shell(serial, &argv).await.unwrap_or_default() }
-        };
-        let brief = shell(&[
-            "cmd",
-            "package",
-            "resolve-activity",
-            "--brief",
-            "-c",
-            "android.intent.category.LAUNCHER",
-        ])
-        .await;
-        if let Some(activity) = activity_from_brief(&brief, bundle_id) {
-            return Ok(activity);
-        }
-        let named =
-            smix_adb::launcher_from_dumpsys(&shell(&["dumpsys", "package"]).await, bundle_id);
-        let user = self
+        match self
             .client
-            .shell(serial, &["dumpsys", "user"])
+            .lookup_launcher(serial, bundle_id)
             .await
-            .unwrap_or_default();
-        let ids = || (bundle_id.to_string(), serial.to_string());
-        match (smix_adb::user_is_locked(&user), named) {
-            (Some(true), _) => Err(DeviceControlError::DeviceLocked {
-                bundle_id: ids().0,
-                udid: ids().1,
+            .map_err(|err| adb_to_simctl_err(err, "launcher lookup"))?
+        {
+            smix_adb::Launcher::Activity(activity) => Ok(activity),
+            smix_adb::Launcher::UserLocked => Err(DeviceControlError::DeviceLocked {
+                bundle_id: bundle_id.into(),
+                udid: serial.into(),
             }),
-            (_, Some(activity)) => Ok(activity),
-            (_, None) => Err(DeviceControlError::NoLauncher {
-                bundle_id: ids().0,
-                udid: ids().1,
+            smix_adb::Launcher::Missing => Err(DeviceControlError::NoLauncher {
+                bundle_id: bundle_id.into(),
+                udid: serial.into(),
             }),
         }
     }
@@ -157,8 +120,6 @@ impl AndroidDeviceControl {
 /// The subcommand is prefixed with `adb` so the message names the tool that
 /// actually ran. `DeviceControlError` is shared by both platforms, and a reader
 /// chasing an Android failure should not be pointed at Xcode.
-use crate::android_words::{activity_from_brief, shell_quoted};
-
 pub(crate) fn adb_to_simctl_err(e: AdbError, subcommand: &str) -> DeviceControlError {
     let subcommand = &format!("adb {subcommand}");
     match e {

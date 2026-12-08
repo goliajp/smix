@@ -1,5 +1,4 @@
 //! smix-runner-client — HTTP IPC client to `swift-bridge/SmixRunnerCore`.
-//! Allows reqwest + tokio + thiserror + tracing deps.
 //!
 //! Wire-level 1:1 compatibility with the Swift side — any route shape /
 //! query param / response body shape change must be done in lockstep with
@@ -61,7 +60,7 @@ pub use paced_fill::{FILL_PACE, paced_fill_budget};
 mod get;
 mod pinch;
 mod popups;
-pub mod port_owner;
+mod port_owner;
 pub mod route_limits;
 mod screen_read;
 mod soft_cycle;
@@ -82,18 +81,16 @@ mod client {
     mod transport;
 }
 
-/// Which host-side authority can say who holds a port.
-///
-/// The two platforms keep the mapping in different books — adb owns
-/// Android's forwards, and on Apple it is the process bound to the
-/// device — so the caller says which one to open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OwnerProbe {
-    /// Ask `adb forward --list`.
-    Android,
-    /// Ask the process listening on the port.
-    Ios,
-}
+type SharedError = Arc<dyn std::error::Error + Send + Sync>;
+
+/// A deferred check supplied by the caller. Its result explains a refusal.
+pub type PortOwnerCheck = for<'a> fn(
+    &'a reqwest::Client,
+    &'a str,
+    Option<&'a str>,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = Option<SharedError>> + Send + 'a>,
+>;
 
 use serde::{Deserialize, Serialize};
 use smix_input::{KeyName, SwipeDirection};
@@ -270,9 +267,9 @@ pub struct HttpRunnerClient {
     expected_device: Option<String>,
     /// Which authority to ask. `None` = do not ask, which is what every
     /// eager path uses because it has already judged before connecting.
-    owner_probe: Option<OwnerProbe>,
+    owner_probe: Option<PortOwnerCheck>,
     /// The refusal, or its absence, computed once.
-    port_verdict: Arc<std::sync::OnceLock<Option<String>>>,
+    port_verdict: tokio::sync::OnceCell<Option<SharedError>>,
     /// What the runner said it checks before a touch.
     aim_checks: Arc<std::sync::atomic::AtomicU8>,
     /// Rolling-window state for liveness observability. `None` when

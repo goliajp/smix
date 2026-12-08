@@ -461,7 +461,10 @@ pub fn machine_leases() -> Result<smix_lease::store::LeaseDir, String> {
     })
 }
 
-#[allow(unsafe_code)] // env mutation: the thing under test
+#[allow(
+    unsafe_code,
+    reason = "These tests change the process environment to exercise runner discovery"
+)] // env mutation: the thing under test
 #[cfg(test)]
 mod tests;
 

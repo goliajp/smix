@@ -91,33 +91,20 @@ pub fn user_is_locked(dumpsys_user: &str) -> Option<bool> {
 /// `None`: the device named none — a locked user does that for most
 /// apps — and the caller reads [`launcher_from_dumpsys`] next.
 ///
-/// The activity comes back relative (`.Settings`) because
-/// `AdbClient::start_activity` prefixes the package itself; returning
-/// the fully-qualified form would produce `<pkg>/<pkg>.Settings`.
+/// A class in the application's package may be abbreviated to `.Class`.
+/// A class in another namespace must keep its fully qualified name.
 #[must_use]
 pub fn parse_resolved_activity(text: &str, bundle_id: &str) -> Option<String> {
     let prefix = format!("{bundle_id}/");
-    // Forward, not reversed. The output's first line is a
-    // `priority=… isDefault=…` header and the second is the component,
-    // so a reversed scan looks like it is skipping the header — but it
-    // is the prefix match that skips it, and reversing was a guess
-    // about output shapes never observed. Deleting `.rev()` changed no
-    // test, which is what said so.
-    text.lines()
-        .map(str::trim)
-        .find(|l| l.starts_with(&prefix))
-        .and_then(|l| l.strip_prefix(bundle_id))
-        .map(|rest| rest.trim_start_matches('/').to_string())
-        .map(|a| {
-            if let Some(tail) = a.strip_prefix(&format!("{bundle_id}.")) {
-                format!(".{tail}")
-            } else if a.starts_with('.') {
-                a
-            } else {
-                format!(".{a}")
-            }
-        })
-        .filter(|a| a.len() > 1)
+    let class = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(&prefix))?;
+    let class = class
+        .strip_prefix(bundle_id)
+        .filter(|tail| tail.starts_with('.'))
+        .unwrap_or(class);
+    let activity = relative(class);
+    (activity.len() > 1).then_some(activity)
 }
 
 #[cfg(test)]

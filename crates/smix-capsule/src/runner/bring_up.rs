@@ -6,7 +6,10 @@ use super::*;
 /// Extracted so it can be run twice — once asking the runner to launch
 /// the app, and if that never finishes, once with the app already in
 /// front of it. Nothing about a single attempt changed in the move.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "A bring-up attempt needs the chosen target, project, lease and attachment options"
+)]
 pub(crate) fn one_bring_up(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,
@@ -112,7 +115,10 @@ pub(crate) fn one_bring_up(
     Ok(Attempt::TimedOut { last_session_gap })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The spawned xcodebuild must use the same target, project, log and lease as its bring-up attempt"
+)]
 fn spawn_xcodebuild(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,

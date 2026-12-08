@@ -5,6 +5,8 @@ mod a_state_narrows_the_candidates;
 mod a_tag_only_semantics_can_see;
 mod conjunction;
 mod every_form_resolves;
+mod expectation_failure;
+mod failure_perf_gate;
 mod focus_is_never_a_key;
 mod perf_gate;
 mod resolve_compiled;

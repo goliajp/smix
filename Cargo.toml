@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Existing checkouts can retain ignored fuzz outputs in the retired directory.
+exclude = ["crates/smix-core"]
 
 [workspace.package]
 version = "27.0.0"
@@ -10,7 +12,6 @@ edition = "2024"
 rust-version = "1.97"
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/goliajp/smix"
-homepage = "https://github.com/goliajp/smix"
 authors = ["Golia <doracawl@golia.jp>"]
 
 [workspace.dependencies]
@@ -52,7 +53,6 @@ serde_norway = "0.9"
 axum = { version = "0.8", features = ["macros"] }
 tower = "0.5"
 tower-http = { version = "0.7", features = ["cors", "fs", "trace"] }
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "chrono", "uuid"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
@@ -81,6 +81,57 @@ png = "0.18"
 # scratch). Preferred over `std::env::temp_dir` for RAII cleanup and
 # collision immunity.
 tempfile = "3"
+
+# Additional SDK, binding and test dependencies.
+ab_glyph = "0.2"
+flate2 = "1"
+futures-util = "0.3"
+http-body-util = "0.1"
+image = { version = "0.25", default-features = false }
+imageproc = { version = "0.27", default-features = false }
+kevy-embedded = "7.0.0"
+napi = { version = "3", default-features = false }
+napi-build = "2"
+napi-derive = "3"
+oxipng = { version = "10", default-features = false }
+tar = "0.4"
+tokio-tungstenite = "0.30"
+tokio-util = "0.7"
+uniffi = "0.32"
+wiremock = "0.6"
+
+# Workspace crates used by other members.
+smix-adapter-maestro = { path = "crates/smix-adapter-maestro", version = "27.0.0" }
+smix-adb = { path = "crates/smix-adb", version = "27.0.0" }
+smix-ai-tier = { path = "crates/smix-ai-tier", version = "27.0.0" }
+smix-annotate = { path = "crates/smix-annotate", version = "27.0.0" }
+smix-authoring-ir = { path = "crates/smix-authoring-ir", version = "27.0.0" }
+smix-authoring-propose = { path = "crates/smix-authoring-propose", version = "27.0.0" }
+smix-capsule = { path = "crates/smix-capsule", version = "27.0.0" }
+smix-driver = { path = "crates/smix-driver", version = "27.0.0" }
+smix-error = { path = "crates/smix-error", version = "27.0.0" }
+smix-ffi = { path = "crates/smix-ffi", version = "27.0.0" }
+smix-fixture = { path = "crates/smix-fixture", version = "27.0.0" }
+smix-host-coord-resolver = { path = "crates/smix-host-coord-resolver", version = "27.0.0" }
+smix-input = { path = "crates/smix-input", version = "27.0.0" }
+smix-lease = { path = "crates/smix-lease", version = "27.0.0" }
+smix-metro-log = { path = "crates/smix-metro-log", version = "27.0.0" }
+smix-migrate = { path = "crates/smix-migrate", version = "27.0.0" }
+smix-recorder = { path = "crates/smix-recorder", version = "27.0.0" }
+smix-runner-client = { path = "crates/smix-runner-client", version = "27.0.0" }
+smix-runner-sources = { path = "crates/smix-runner-sources", version = "27.0.0" }
+smix-runner-wire = { path = "crates/smix-runner-wire", version = "27.0.0" }
+smix-screen = { path = "crates/smix-screen", version = "27.0.0" }
+smix-sdk = { path = "crates/smix-sdk", version = "27.0.0" }
+smix-selector = { path = "crates/smix-selector", version = "27.0.0" }
+smix-selector-resolver = { path = "crates/smix-selector-resolver", version = "27.0.0" }
+smix-sim-health = { path = "crates/smix-sim-health", version = "27.0.0" }
+smix-simctl = { path = "crates/smix-simctl", version = "27.0.0" }
+smix-store = { path = "crates/smix-store", version = "27.0.0" }
+smix-target = { path = "crates/smix-target", version = "27.0.0" }
+smix-timing = { path = "crates/smix-timing", version = "27.0.0" }
+smix-usbmux = { path = "crates/smix-usbmux", version = "27.0.0" }
+smix-verbs = { path = "crates/smix-verbs", version = "27.0.0" }
 
 [workspace.lints.rust]
 # Zero-warning gate across the workspace.

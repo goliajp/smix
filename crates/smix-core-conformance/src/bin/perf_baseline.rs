@@ -2,7 +2,7 @@
 //! against a fixed tree+selector, mirroring the Swift / Kotlin / TS
 //! `Smix.launchApp + App.tap` benchmarks.
 //!
-//! Usage: `cargo run -p smix-core-conformance --bin perf-baseline --release`
+//! Usage: `cargo run -p smix-core-conformance --bin perf_baseline --release`
 //! Output: human-readable baseline + regression-gate thresholds to stdout.
 
 use std::time::Instant;
@@ -41,7 +41,7 @@ fn main() {
         let elapsed = start.elapsed().as_secs_f64() * 1000.0; // ms
         samples.push(elapsed);
     }
-    samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    samples.sort_by(f64::total_cmp);
 
     let median = samples[samples.len() / 2];
     let p99 = samples[(samples.len() as f64 * 0.99) as usize];

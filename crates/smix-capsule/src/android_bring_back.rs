@@ -12,7 +12,7 @@ use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
 use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
-use crate::runner_android::{adb, get_body, resumed_package};
+use crate::runner_android::{get_body, resumed_package};
 
 /// Why the screen could not be put right, split by what the caller can
 /// do about it.
@@ -92,14 +92,15 @@ pub(crate) fn settle(
         match step {
             Step::Ready => return Ok(()),
             Step::CollapseShade => {
-                let _ = adb(serial)
-                    .args(["shell", "cmd", "statusbar", "collapse"])
-                    .output();
+                match smix_adb::screen_state::collapse_shade(serial) {
+                    Ok(()) => {
+                        println!("[runner] asked System UI to collapse the notification shade")
+                    }
+                    Err(error) => {
+                        eprintln!("[runner] could not collapse the notification shade: {error}")
+                    }
+                }
                 collapsed = true;
-                println!(
-                    "[runner] the notification shade was over the screen (system UI held \
-                     the focus) — put it away"
-                );
                 // Whether that was enough is the planner's next answer,
                 // not this wait's: it looks until an app window can be
                 // read or the deadline passes, and either way asks again.
@@ -208,54 +209,30 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// rather than stacking a new activity on it — the same thing a tap on
 /// the app's icon does.
 fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
-    let installed = adb(serial)
-        .args(["shell", "pm", "path", name])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains("package:"))
-        .unwrap_or(false);
+    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
     if !installed {
         return Err(Unsettled::App(format!(
             "{name} is not installed on {serial}. Install it first: smix sim install \
              {serial} <path-to.apk>"
         )));
     }
-    let shell = |argv: &[&str]| {
-        adb(serial)
-            .arg("shell")
-            .args(argv)
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-            .unwrap_or_default()
-    };
-    let brief = shell(&[
-        "cmd",
-        "package",
-        "resolve-activity",
-        "--brief",
-        "-c",
-        "android.intent.category.LAUNCHER",
-        name,
-    ]);
-    // a locked user is why the package manager names nothing for most apps
-    let activity = match smix_adb::parse_resolved_activity(&brief, name) {
-        Some(activity) => activity,
-        None if smix_adb::user_is_locked(&shell(&["dumpsys", "user"])) == Some(true) => {
+    let activity = match smix_adb::lookup_launcher(serial, name)
+        .map_err(|error| Unsettled::App(error.to_string()))?
+    {
+        smix_adb::Launcher::Activity(activity) => activity,
+        smix_adb::Launcher::UserLocked => {
             return Err(Unsettled::App(format!(
-                "{serial} is locked — its PIN has not been entered since it booted, \
-                 and {name} cannot start until it is"
+                "{serial} is locked — its PIN has not been entered since it booted, and {name} cannot start until it is"
             )));
         }
-        None => smix_adb::launcher_from_dumpsys(&shell(&["dumpsys", "package", name]), name)
-            .ok_or_else(|| {
-                Unsettled::App(format!(
-                    "{name} is installed on {serial} and has no launcher activity to start"
-                ))
-            })?,
+        smix_adb::Launcher::Missing => {
+            return Err(Unsettled::App(format!(
+                "{name} is installed on {serial} and has no launcher activity to start"
+            )));
+        }
     };
     if relaunch {
-        let _ = adb(serial)
-            .args(["shell", "am", "force-stop", name])
-            .output();
+        smix_adb::packages::force_stop(serial, name).map_err(Unsettled::App)?;
         // Until the stopped instance's window has left the runner's list,
         // that window is what "in front" would be read from. Measured: a
         // relaunch answered while the old window was still listed, and the
@@ -270,27 +247,5 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             )));
         }
     }
-    let component = format!("{name}/{activity}");
-    let out = adb(serial)
-        .args([
-            "shell",
-            "am",
-            "start",
-            "-a",
-            "android.intent.action.MAIN",
-            "-c",
-            "android.intent.category.LAUNCHER",
-            "-n",
-            &component,
-        ])
-        .output()
-        .map_err(|e| Unsettled::App(format!("adb shell am start {component}: {e}")))?;
-    let said = String::from_utf8_lossy(&out.stdout);
-    if !out.status.success() || said.contains("Error") {
-        return Err(Unsettled::App(format!(
-            "am start {component} was refused: {}",
-            said.trim()
-        )));
-    }
-    Ok(())
+    smix_adb::start_launcher_activity(serial, name, &activity).map_err(Unsettled::App)
 }

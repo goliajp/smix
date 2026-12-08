@@ -3,72 +3,36 @@
 
 use crate::entry::FlowPlatform;
 
+/// Prepare the live source after resolving the selected Android user's package.
+pub(crate) async fn for_app(
+    platform: FlowPlatform,
+    device: &str,
+    bundle_id: &str,
+) -> Result<Option<(String, Vec<String>)>, smix_adb::AdbError> {
+    let uid = match platform {
+        FlowPlatform::Android => {
+            smix_adb::AdbClient::new()
+                .package_uid(device, bundle_id)
+                .await?
+        }
+        FlowPlatform::Ios => None,
+    };
+    Ok(command(platform, device, bundle_id, uid))
+}
+
 /// The program and arguments that print `bundle_id`'s log on `device` from
 /// now on. On Android the app is named by its uid, which `uid` gives (read
-/// with [`android_uid`]); `None` there means the package is not installed.
-pub(crate) fn command(
+/// with [`smix_adb::AdbClient::package_uid`]); `None` there means the package is not installed.
+fn command(
     platform: FlowPlatform,
     device: &str,
     bundle_id: &str,
     uid: Option<u32>,
 ) -> Option<(String, Vec<String>)> {
     match platform {
-        FlowPlatform::Ios => Some((
-            "xcrun".into(),
-            vec![
-                "simctl".into(),
-                "spawn".into(),
-                device.into(),
-                "log".into(),
-                "stream".into(),
-                "--level".into(),
-                "debug".into(),
-                "--style".into(),
-                "compact".into(),
-                "--predicate".into(),
-                format!("subsystem == \"{}\"", bundle_id.replace('"', "")),
-            ],
-        )),
-        FlowPlatform::Android => uid.map(|uid| {
-            (
-                smix_adb::adb_path().0.display().to_string(),
-                vec![
-                    "-s".into(),
-                    device.into(),
-                    "logcat".into(),
-                    "-v".into(),
-                    "brief".into(),
-                    // the newest line only, then what comes after it
-                    "-T".into(),
-                    "1".into(),
-                    format!("--uid={uid}"),
-                ],
-            )
-        }),
+        FlowPlatform::Ios => Some(smix_simctl::unified_log::app_stream(device, bundle_id)),
+        FlowPlatform::Android => uid.map(|uid| smix_adb::logcat::app_stream(device, uid)),
     }
-}
-
-/// `bundle_id`'s uid from `pm list packages -U` output.
-pub(crate) fn uid_from_packages(listing: &str, bundle_id: &str) -> Option<u32> {
-    listing.lines().find_map(|l| {
-        let rest = l.trim().strip_prefix("package:")?;
-        let (pkg, uid) = rest.split_once(" uid:")?;
-        (pkg == bundle_id)
-            .then(|| uid.trim().parse().ok())
-            .flatten()
-    })
-}
-
-/// The uid Android runs `bundle_id` as on `device`.
-pub(crate) fn android_uid(device: &str, bundle_id: &str) -> Option<u32> {
-    let out = smix_adb::std_command()
-        .ok()?
-        .args([
-            "-s", device, "shell", "pm", "list", "packages", "-U", bundle_id,
-        ])
-        .output()
-        .ok()?;
-    uid_from_packages(&String::from_utf8_lossy(&out.stdout), bundle_id)
 }
 
 #[cfg(test)]
@@ -85,10 +49,6 @@ mod tests {
 
     #[test]
     fn android_reads_the_apps_uid_from_now() {
-        let listing =
-            "package:com.example.shop.debug uid:10190\npackage:com.example.shop uid:10189\n";
-        assert_eq!(uid_from_packages(listing, "com.example.shop"), Some(10189));
-        assert_eq!(uid_from_packages(listing, "com.q"), None);
         let (_, args) = command(
             FlowPlatform::Android,
             "emulator-5554",

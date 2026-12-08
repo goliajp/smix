@@ -208,3 +208,13 @@ fn crc32_matches_known_iend() {
     // CRC over "IEND" alone: 0xAE_42_60_82.
     assert_eq!(super::crc32_ieee(b"IEND"), 0xAE42_6082);
 }
+
+#[test]
+fn diagnostic_stderr_keeps_whole_characters_within_the_byte_limit() {
+    use crate::child_env::stderr_head;
+    let prefix = "x".repeat(255);
+    assert_eq!(stderr_head(&format!("{prefix}雪")), prefix);
+    let exact = format!("{}雪", "x".repeat(253));
+    assert_eq!(stderr_head(&format!("{exact}!")), exact);
+    assert_eq!(stderr_head("短"), "短");
+}

@@ -1,4 +1,4 @@
-use super::{booted_device, start};
+use super::{booted_device, start_booted};
 use crate::{error::Error, error::Result, state::AppState};
 use axum::{Json, extract::State};
 use serde::Deserialize;
@@ -29,15 +29,21 @@ pub async fn start_capture(
     // the same udid loses here rather than building a second pipeline.
     {
         let mut captures = st.captures.lock().await;
-        if captures.contains_key(udid) {
+        if let Some(slot) = captures.get_mut(udid) {
+            slot.rollback_token = None;
             return Ok(Json(json!({ "status": "already_started", "udid": udid })));
         }
-        captures.insert(udid.to_string(), None);
+        captures.insert(udid.to_string(), Default::default());
     }
-    let started = start(udid, Path::new(&st.cfg.stream_root), st.store.clone()).await;
+    let started = async {
+        let device = booted_device(udid).await?;
+        let handle = start_booted(udid, Path::new(&st.cfg.stream_root), st.store.clone()).await?;
+        Ok((device, handle))
+    }
+    .await;
     let mut captures = st.captures.lock().await;
     match started {
-        Ok(handle) => {
+        Ok((device, handle)) => {
             let mode = handle.mode_label();
             let stream_path = handle
                 .dir()
@@ -45,7 +51,11 @@ pub async fn start_capture(
                 .and_then(|n| n.to_str())
                 .unwrap_or(udid)
                 .to_string();
-            captures.insert(udid.to_string(), Some(handle));
+            let slot = captures
+                .get_mut(udid)
+                .expect("starting capture retains its slot");
+            let rollback_token = slot.rollback_token.clone();
+            slot.handle = Some(handle);
             drop(captures);
             // The stream exists now, so the registry the dashboard reads
             // has to learn about it — nothing wrote that table before,
@@ -54,7 +64,6 @@ pub async fn start_capture(
             // pipeline down (the capture is live and watchable by path)
             // but it is logged at error, because the symptom is a sim
             // that streams and never appears in the list.
-            let device = booted_device(udid).await?;
             if let Err(e) = crate::stream::register_session(
                 &st.store,
                 udid,
@@ -70,7 +79,7 @@ pub async fn start_capture(
                 );
             }
             Ok(Json(
-                json!({ "status": "started", "udid": udid, "mode": mode }),
+                json!({ "status": "started", "udid": udid, "mode": mode, "rollbackToken": rollback_token }),
             ))
         }
         Err(e) => {
@@ -85,7 +94,24 @@ pub async fn stop_capture(
     State(st): State<AppState>,
     Json(req): Json<StopReq>,
 ) -> Result<Json<Value>> {
-    let udid = req.udid.trim();
+    stop(&st, req.udid.trim(), None).await
+}
+
+#[derive(Deserialize)]
+pub struct RollbackReq {
+    udid: String,
+    token: String,
+}
+
+/// Release a capture only while the caller is still its sole starter.
+pub async fn rollback_capture(
+    State(st): State<AppState>,
+    Json(req): Json<RollbackReq>,
+) -> Result<Json<Value>> {
+    stop(&st, req.udid.trim(), Some(&req.token)).await
+}
+
+async fn stop(st: &AppState, udid: &str, token: Option<&str>) -> Result<Json<Value>> {
     if udid.is_empty() {
         return Err(Error::BadRequest("udid is required".into()));
     }
@@ -95,7 +121,10 @@ pub async fn stop_capture(
     // capturing set, and a retry answering 404.
     let mut captures = st.captures.lock().await;
     match captures.get_mut(udid) {
-        Some(slot) => match slot.take() {
+        Some(slot) if token.is_some() && slot.rollback_token.as_deref() != token => {
+            Ok(Json(json!({ "status": "retained", "udid": udid })))
+        }
+        Some(slot) => match slot.handle.take() {
             Some(h) => match h.stop().await {
                 Ok(()) => {
                     captures.remove(udid);
@@ -113,3 +142,7 @@ pub async fn stop_capture(
         None => Err(Error::NotFound("not capturing".into())),
     }
 }
+
+#[cfg(test)]
+#[path = "rollback_test.rs"]
+mod rollback_test;

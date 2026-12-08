@@ -55,7 +55,7 @@ fn parses_test_subcommand_with_positional_flow() {
             assert_eq!(udid, None);
             // No placeholder default any more — the flow's appId takes over.
             assert_eq!(bundle_id, None);
-            assert_eq!(runner_port, 22087);
+            assert_eq!(runner_port, None);
             assert!(!no_launch);
         }
     }
@@ -90,7 +90,7 @@ fn parses_all_flags() {
             assert_eq!(flow, PathBuf::from("/abs/path/flow.yaml"));
             assert_eq!(udid.as_deref(), Some("ABCD-1234"));
             assert_eq!(bundle_id.as_deref(), Some("com.test.app"));
-            assert_eq!(runner_port, 33333);
+            assert_eq!(runner_port, Some(33333));
             assert!(no_launch);
         }
     }
@@ -116,19 +116,29 @@ fn env_vars_default_when_no_flag() {
         } => {
             assert_eq!(udid.as_deref(), Some("DEFG-5678"));
             assert_eq!(bundle_id.as_deref(), Some("com.env.test"));
-            assert_eq!(runner_port, 12345);
+            let ask = smix_target::Ask {
+                port: runner_port,
+                ..Default::default()
+            }
+            .with_process_env()
+            .unwrap();
+            let host = smix_target::Host::open(std::path::Path::new("."));
+            assert_eq!(
+                host.port(&ask).unwrap(),
+                (12345, smix_target::PortFrom::Env)
+            );
         }
     }
     clear_env();
 }
 
 #[test]
-fn flag_overrides_env_var() {
+fn flag_overrides_an_invalid_env_port() {
     let _g = ENV_LOCK.lock().unwrap();
     clear_env();
     // SAFETY: see clear_env doc.
     unsafe {
-        std::env::set_var("SMIX_RUNNER_PORT", "12345");
+        std::env::set_var("SMIX_RUNNER_PORT", "invalid");
     }
     let cli = Cli::try_parse_from([
         "smix-maestro",
@@ -140,7 +150,17 @@ fn flag_overrides_env_var() {
     .expect("parse");
     match cli.cmd {
         Cmd::Test { runner_port, .. } => {
-            assert_eq!(runner_port, 22087);
+            let ask = smix_target::Ask {
+                port: runner_port,
+                ..Default::default()
+            }
+            .with_process_env()
+            .unwrap();
+            let host = smix_target::Host::open(std::path::Path::new("."));
+            assert_eq!(
+                host.port(&ask).unwrap(),
+                (22087, smix_target::PortFrom::Flag)
+            );
         }
     }
     clear_env();

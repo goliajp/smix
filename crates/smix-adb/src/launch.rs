@@ -26,6 +26,51 @@ pub enum Launched {
     StillWaiting,
 }
 
+/// Deliver the launcher's MAIN intent to an already resolved component.
+/// The runner reads its foreground windows to establish when the app arrives.
+pub fn start_launcher_activity(serial: &str, name: &str, activity: &str) -> Result<(), String> {
+    let component = format!("{name}/{activity}");
+    let out = crate::device_command(serial)
+        .args([
+            "shell",
+            "am",
+            "start",
+            "-a",
+            "android.intent.action.MAIN",
+            "-c",
+            "android.intent.category.LAUNCHER",
+            "-n",
+            &component,
+        ])
+        .output()
+        .map_err(|e| format!("adb shell am start {component}: {e}"))?;
+    let said = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if let Some(detail) = launch_refusal(out.status.success(), &said, &stderr) {
+        return Err(format!("am start {component} was refused: {detail}"));
+    }
+    Ok(())
+}
+
+fn launch_refusal<'a>(success: bool, stdout: &'a str, stderr: &'a str) -> Option<&'a str> {
+    for stream in [stderr, stdout] {
+        if stream
+            .lines()
+            .map(str::trim_start)
+            .any(|line| line.starts_with("Error:") || line.starts_with("Error type "))
+        {
+            return Some(stream.trim());
+        }
+    }
+    if success {
+        None
+    } else if stderr.trim().is_empty() {
+        Some(stdout.trim())
+    } else {
+        Some(stderr.trim())
+    }
+}
+
 impl AdbClient {
     /// `adb -s <serial> shell am start -n <pkg>/<activity> [args]` — launch
     /// app's activity. Returns once the intent is delivered.
@@ -114,6 +159,21 @@ mod tests {
         Status: ok\nLaunchState: UNKNOWN (0)\n\
         Activity: com.android.settings/.homepage.SettingsHomepageActivity\n\
         WaitTime: 19\nComplete\n";
+
+    #[test]
+    fn launcher_refusals_are_diagnostics_and_can_arrive_on_either_stream() {
+        let intent = "Starting: Intent { cmp=demo/.ErrorActivity }";
+        assert_eq!(launch_refusal(true, intent, ""), None);
+        assert_eq!(
+            launch_refusal(true, intent, "Error: denied"),
+            Some("Error: denied")
+        );
+        assert_eq!(
+            launch_refusal(true, "Error type 3", "a warning"),
+            Some("Error type 3")
+        );
+        assert_eq!(launch_refusal(false, intent, "offline"), Some("offline"));
+    }
 
     #[test]
     fn a_drawn_launch_carries_its_time() {

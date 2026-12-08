@@ -5,11 +5,12 @@ use imageproc::drawing;
 use crate::{AnnotateError, Annotation, font};
 
 /// PNG output compression preset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compression {
     /// No oxipng pass; small file overhead but ~5× faster to write.
     Fast,
     /// Balanced default (oxipng optimization 2).
+    #[default]
     Balanced,
     /// Maximum shrink (oxipng optimization 6 + zopfli).
     Aggressive,
@@ -19,13 +20,6 @@ impl Compression {
     pub const FAST: Self = Compression::Fast;
     pub const BALANCED: Self = Compression::Balanced;
     pub const AGGRESSIVE: Self = Compression::Aggressive;
-}
-
-#[allow(clippy::derivable_impls)]
-impl Default for Compression {
-    fn default() -> Self {
-        Compression::Balanced
-    }
 }
 
 /// Annotator builder.
@@ -51,7 +45,10 @@ impl Annotator {
 
     /// Add an annotation. Accepts any builder or a pre-built
     /// [`Annotation`].
-    #[allow(clippy::should_implement_trait)]
+    #[allow(
+        clippy::should_implement_trait,
+        reason = "This builder appends an annotation to the image and returns the builder for chaining"
+    )]
     pub fn add(mut self, a: impl Into<Annotation>) -> Self {
         self.annotations.push(a.into());
         self

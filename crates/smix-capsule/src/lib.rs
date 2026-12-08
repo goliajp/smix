@@ -17,6 +17,8 @@
 mod android_bring_back;
 pub mod android_foreground;
 mod android_screen_state;
+pub mod bring_up;
+pub mod budget;
 pub mod device_fence;
 pub mod holder_gate;
 pub mod launch_crash;
@@ -32,6 +34,7 @@ mod runner_stop;
 pub mod runner_view;
 pub mod signing;
 mod sim_after_up;
+pub mod simulator_boot;
 mod test_apk;
 mod xctest_log;
 

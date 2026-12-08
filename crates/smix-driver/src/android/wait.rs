@@ -28,7 +28,10 @@ impl AndroidDriver {
                 // and "Did you mean" would never see the app's own elements
                 let candidates = collect_visible_summaries(&tree, DEFAULT_VISIBLE_LIMIT);
                 let target = crate::base_text_or_id(selector);
-                let suggestions = smix_error::build_suggestions(target.as_deref(), &candidates);
+                let suggestions = smix_selector_resolver::failure::build_suggestions(
+                    target.as_deref(),
+                    &candidates,
+                );
                 return Err(ExpectationFailure::new(
                     FailureInit {
                         code: Some(FailureCode::ElementNotFound),

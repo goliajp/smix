@@ -1,7 +1,7 @@
 //! Entering text without the keyboard.
 
-use smix_error::ExpectationFailure;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 use crate::{App, focused_fill_refusal, now_ms};
 

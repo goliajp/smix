@@ -205,26 +205,56 @@ pub fn join(
     is_held: impl Fn(&str) -> bool,
     alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
 ) -> Result<Joined, LeaseError> {
-    let path = record_path(dir, device_id)?;
-    let _lock = lock(dir, device_id)?;
-    let record = read(&path)?;
-    let others = record.iter().flat_map(|r| r.holders.iter()).cloned();
-    let mut holders = still_holding(others, &me, &alive)?;
-    let first = holders.is_empty();
-    let originals = match baseline(record.as_ref(), !first, current, is_held) {
-        Baseline::Recorded => record.map(|r| r.originals).unwrap_or_default(),
-        Baseline::Current => current.clone(),
-    };
-    holders.push(me);
-    write(
-        &path,
-        &HeldSettings {
-            device_id: device_id.to_string(),
-            originals: originals.clone(),
-            holders,
-        },
-    )?;
-    Ok(Joined { first, originals })
+    dir.lock_device(device_id)?
+        .join(me, current, is_held, alive)
+}
+
+/// Exclusive access to the recorded settings and the corresponding device change.
+pub struct LockedDevice {
+    path: PathBuf,
+    device_id: String,
+    lock: std::fs::File,
+}
+
+impl HeldDir {
+    /// Take the device lock before reading the live settings.
+    pub fn lock_device(&self, device_id: &str) -> Result<LockedDevice, LeaseError> {
+        Ok(LockedDevice {
+            path: record_path(self, device_id)?,
+            device_id: device_id.to_owned(),
+            lock: lock(self, device_id)?,
+        })
+    }
+}
+
+impl LockedDevice {
+    /// Register the holder while keeping the lock through the device write and readback.
+    pub fn join(
+        &self,
+        me: ProcIdentity,
+        current: &Settings,
+        is_held: impl Fn(&str) -> bool,
+        alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
+    ) -> Result<Joined, LeaseError> {
+        let record = read(&self.path)?;
+        let others = record.iter().flat_map(|r| r.holders.iter()).cloned();
+        let mut holders = still_holding(others, &me, &alive)?;
+        let first = holders.is_empty();
+        let originals = match baseline(record.as_ref(), !first, current, is_held) {
+            Baseline::Recorded => record.map(|r| r.originals).unwrap_or_default(),
+            Baseline::Current => current.clone(),
+        };
+        holders.push(me);
+        write(
+            &self.path,
+            &HeldSettings {
+                device_id: self.device_id.clone(),
+                originals: originals.clone(),
+                holders,
+            },
+        )?;
+        Ok(Joined { first, originals })
+    }
 }
 
 /// The last holder alive, on its way out, with the device still to
@@ -267,28 +297,38 @@ pub fn leave(
     me: &ProcIdentity,
     alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
 ) -> Result<Option<LastOut>, LeaseError> {
-    let path = record_path(dir, device_id)?;
-    let lock = lock(dir, device_id)?;
-    let Some(record) = read(&path)? else {
-        return Ok(None);
-    };
-    let holders = still_holding(record.holders.into_iter(), me, &alive)?;
-    if holders.is_empty() {
-        return Ok(Some(LastOut {
-            originals: record.originals,
-            path,
-            _lock: lock,
-        }));
+    dir.lock_device(device_id)?.leave(me, alive)
+}
+
+impl LockedDevice {
+    /// Remove the holder under this lock and retain it for the final restore.
+    pub fn leave(
+        self,
+        me: &ProcIdentity,
+        alive: impl Fn(&ProcIdentity) -> Result<bool, String>,
+    ) -> Result<Option<LastOut>, LeaseError> {
+        let Self { path, lock, .. } = self;
+        let Some(record) = read(&path)? else {
+            return Ok(None);
+        };
+        let holders = still_holding(record.holders.into_iter(), me, &alive)?;
+        if holders.is_empty() {
+            return Ok(Some(LastOut {
+                originals: record.originals,
+                path,
+                _lock: lock,
+            }));
+        }
+        write(
+            &path,
+            &HeldSettings {
+                device_id: record.device_id,
+                originals: record.originals,
+                holders,
+            },
+        )?;
+        Ok(None)
     }
-    write(
-        &path,
-        &HeldSettings {
-            device_id: record.device_id,
-            originals: record.originals,
-            holders,
-        },
-    )?;
-    Ok(None)
 }
 
 #[cfg(test)]

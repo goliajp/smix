@@ -1,9 +1,10 @@
 //! A press held, moved and lifted as one touch, between two places named
 //! the way a tap names one.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_input::Drag;
 use smix_selector::Selector;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::{App, now_ms};
 

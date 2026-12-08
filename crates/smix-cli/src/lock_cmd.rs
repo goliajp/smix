@@ -30,36 +30,39 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
 }
 
 async fn sleep(serial: &str) -> Result<(), crate::CliError> {
-    let serial = serial.to_string();
+    use smix_adb::Wakefulness;
     let adb = smix_adb::AdbClient::new();
     let failed = |e: smix_adb::AdbError| crate::CliError::Other(e.to_string());
-    adb.shell(&serial, &["input", "keyevent", "KEYCODE_SLEEP"])
-        .await
-        .map_err(failed)?;
+    adb.sleep_screen(serial).await.map_err(failed)?;
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        // a look that began before the deadline still counts
+        // A read begun before the deadline still counts.
         let looked = Instant::now();
-        if adb.wakefulness(&serial).await.map_err(failed)? != Some(smix_adb::Wakefulness::Awake) {
-            break;
-        }
+        let reason = match adb.wakefulness(serial).await.map_err(failed)? {
+            Some(Wakefulness::Asleep | Wakefulness::Dozing) => {
+                if adb.lock_screen_disabled(serial).await.map_err(failed)? {
+                    println!("lock: {serial} screen off (it has no lock screen)");
+                    return Ok(());
+                }
+                match adb.keyguard_showing(serial).await.map_err(failed)? {
+                    Some(true) => {
+                        println!("lock: {serial} locked");
+                        return Ok(());
+                    }
+                    Some(false) => "the keyguard is still hidden",
+                    None => "Android did not report whether the keyguard is showing",
+                }
+            }
+            Some(Wakefulness::Awake) => "the screen is still on",
+            None => "Android did not report a recognized wakefulness state",
+        };
         if looked >= deadline {
             return Err(crate::CliError::Other(format!(
-                "{serial}: the screen is still on 5 s after being put to sleep"
+                "{serial}: {reason} 5 s after being put to sleep"
             )));
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let none = adb
-        .shell(&serial, &["locksettings", "get-disabled"])
-        .await
-        .map_err(failed)?;
-    if none.trim() == "true" {
-        println!("lock: {serial} screen off (it has no lock screen)");
-    } else {
-        println!("lock: {serial} locked");
-    }
-    Ok(())
 }
 
 pub async fn wake(device: &str) -> Result<(), crate::CliError> {

@@ -82,7 +82,7 @@ struct DragParams {
     release_ms: Option<u64>,
 }
 
-fn failed(e: smix_error::ExpectationFailure) -> McpError {
+fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> McpError {
     McpError::internal_error(e.to_prompt(), None)
 }
 

@@ -16,8 +16,9 @@
 //! the denominator as well as the numerator, so a mask cannot make a
 //! comparison easier or harder than the unmasked part deserves.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_screen::Rect;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::ScreenMask;
 

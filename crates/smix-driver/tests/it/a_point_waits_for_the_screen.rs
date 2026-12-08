@@ -4,9 +4,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use smix_driver::{ScreenAtTouch, SimctlDriver};
+use smix_driver::{AndroidDriver, ScreenAtTouch, SimctlDriver};
 use smix_runner_client::HttpRunnerClient;
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 /// A 40×80 grayscale PNG of one level.
@@ -72,45 +72,60 @@ fn driver(server: &MockServer) -> SimctlDriver {
     SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
 }
 
-/// When the touch went, among everything the server received.
-async fn shots_before_the_touch(server: &MockServer) -> usize {
-    let received = server.received_requests().await.expect("recording is on");
-    let touch = received
-        .iter()
-        .position(|r| r.url.path() == "/tap-at-norm-coord")
-        .expect("a touch was sent");
-    received[..touch]
-        .iter()
-        .filter(|r| r.url.path() == "/screenshot")
-        .count()
-}
-
 #[tokio::test]
 async fn a_point_on_a_screen_still_arriving_is_touched_once_it_stops() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(app_tree(400.0)))
-        .mount(&server)
-        .await;
-    let shots = Arc::new(AtomicUsize::new(0));
-    Mock::given(method("GET"))
-        .and(path("/screenshot"))
-        .respond_with(Arriving {
-            shots: shots.clone(),
-            moving: 4,
-        })
-        .mount(&server)
-        .await;
-    ok_tap(&server).await;
-    let at = driver(&server).tap_at_norm_coord(0.5, 0.5).await.unwrap();
-    assert!(matches!(at, ScreenAtTouch::Still { .. }), "{at:?}");
-    assert!(at.caveat().is_none());
-    assert_eq!(
-        shots_before_the_touch(&server).await,
-        6,
-        "four changing frames, the first still one, and one agreeing with it — all before the touch"
-    );
+    for android in [false, true] {
+        let server = MockServer::start().await;
+        let tree = app_tree(400.0);
+        Mock::given(method("GET"))
+            .and(path("/tree"))
+            .and(header("Session-Id", "active"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&tree))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/screenshot"))
+            .and(header("Session-Id", "active"))
+            .respond_with(Arriving {
+                shots: Arc::new(AtomicUsize::new(0)),
+                moving: 4,
+            })
+            .expect(6)
+            .mount(&server)
+            .await;
+        let hit = serde_json::json!({"chain":[{"identifier":"fixture","label":"Tap","frame":tree["bounds"]}],
+                                     "complete":android,"handlerWallMs":73});
+        Mock::given(method("POST"))
+            .and(path("/tap-at-norm-coord"))
+            .and(header("Session-Id", "active"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(hit))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let mut client = HttpRunnerClient::with_base(server.uri());
+        client.set_session_id("active");
+        let (at, result) = if android {
+            AndroidDriver::new(client)
+                .tap_at_norm_coord_with_result(0.5, 0.5)
+                .await
+        } else {
+            SimctlDriver::new(client)
+                .tap_at_norm_coord_with_result(0.5, 0.5)
+                .await
+        }
+        .unwrap();
+        assert!(matches!(at, ScreenAtTouch::Still { .. }), "{at:?}");
+        assert!(at.caveat().is_none());
+        assert_eq!(result.chain[0].identifier, "fixture");
+        assert_eq!(result.handler_wall_ms, Some(73));
+        assert_eq!(result.complete, android);
+        let requests = server.received_requests().await.unwrap();
+        let paths: Vec<_> = requests.iter().map(|r| r.url.path()).collect();
+        assert_eq!(paths.first(), Some(&"/tree"));
+        assert_eq!(paths.last(), Some(&"/tap-at-norm-coord"));
+        server.verify().await;
+    }
 }
 
 #[tokio::test]

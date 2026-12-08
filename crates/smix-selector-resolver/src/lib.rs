@@ -41,6 +41,11 @@ use smix_screen::{A11yNode, is_visible_enough};
 use smix_selector::{AnchorBox, CompiledPattern, Modifiers, Pattern, Selector};
 use std::collections::HashMap;
 
+#[cfg(feature = "json")]
+pub mod json;
+
+pub mod failure;
+
 mod collect;
 mod off_screen;
 mod reachable;

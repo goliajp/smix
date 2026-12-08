@@ -6,111 +6,8 @@
 //! neither, and telling someone it will sends them round the same loop.
 //! So the screen is read before the runner is blamed.
 
-use smix_adb::{Wakefulness, parse_wakefulness};
-
-/// The package the status bar, the shade and the lock screen belong to.
-const SYSTEM_UI: &str = "com.android.systemui";
-
-/// What the device said about its screen when no app could be read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScreenState {
-    /// `mWakefulness=` from `dumpsys power`; `None` when it could not be read.
-    pub wakefulness: Option<Wakefulness>,
-    /// `isKeyguardShowing=` from `dumpsys window`; `None` when it could not be read.
-    pub keyguard_showing: Option<bool>,
-    /// Whether `com.android.systemui` has a process; `None` when it could not be read.
-    pub system_ui_running: Option<bool>,
-    /// The package a system "isn't responding" dialog names, when one is on screen.
-    pub not_responding: Option<String>,
-    /// The title of the window holding the input focus (`mCurrentFocus=`
-    /// in `dumpsys window`); `None` when no window holds it or it could
-    /// not be read.
-    pub focus: Option<String>,
-    /// The package of the window the runner reports holding the focus,
-    /// when that is neither system UI nor unreadable — set by the caller,
-    /// which has the runner's window list.
-    pub in_front: Option<String>,
-}
-
-impl ScreenState {
-    /// The package of whatever is in front of the app: the runner's
-    /// focused window, or else the platform's focused activity. A focused
-    /// window title that is not `package/activity` names no package
-    /// (`NotificationShade` is system UI's), so it is not guessed at.
-    fn covering(&self) -> Option<&str> {
-        if let Some(p) = &self.in_front {
-            return Some(p);
-        }
-        let (owner, _) = self.focus.as_deref()?.split_once('/')?;
-        // An overlay's title carries its window type first:
-        // `Sys2038:dev.smix.fixture/…` (measured, API 36).
-        let package = owner.rsplit_once(':').map_or(owner, |(_, p)| p);
-        (package != SYSTEM_UI).then_some(package)
-    }
-}
-
-/// The focused window's title out of `dumpsys window`: what follows the
-/// user id in `mCurrentFocus=Window{<hash> u<user> <title>}`.
-pub fn parse_current_focus(dump: &str) -> Option<String> {
-    let rest = dump
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("mCurrentFocus="))?
-        .trim()
-        .strip_prefix("Window{")?
-        .strip_suffix('}')?;
-    let mut words = rest.splitn(3, ' ');
-    let (_hash, user, title) = (words.next()?, words.next()?, words.next()?);
-    (user.starts_with('u') && !title.is_empty()).then(|| title.to_string())
-}
-
-/// `isKeyguardShowing=` out of `dumpsys window`.
-pub fn parse_keyguard_showing(dump: &str) -> Option<bool> {
-    let value = dump
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("isKeyguardShowing="))?
-        .trim();
-    match value {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
-    }
-}
-
-/// The package named by an "Application Not Responding" window in `dumpsys window windows`.
-pub fn parse_not_responding(dump: &str) -> Option<String> {
-    let rest = dump.split("Application Not Responding: ").nth(1)?;
-    let name: String = rest
-        .chars()
-        .take_while(|c| !c.is_whitespace() && *c != '}')
-        .collect();
-    (!name.is_empty()).then_some(name)
-}
-
-/// Read the screen state of `serial` through adb.
-pub fn read(serial: &str) -> ScreenState {
-    let dump = |args: &[&str]| {
-        crate::runner_android::adb(serial)
-            .args(args)
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
-    let window = dump(&["shell", "dumpsys", "window"]);
-    ScreenState {
-        wakefulness: dump(&["shell", "dumpsys", "power"]).and_then(|d| parse_wakefulness(&d)),
-        keyguard_showing: window.as_deref().and_then(parse_keyguard_showing),
-        focus: window.as_deref().and_then(parse_current_focus),
-        in_front: None,
-        system_ui_running: crate::runner_android::adb(serial)
-            .args(["shell", "pidof", "com.android.systemui"])
-            .output()
-            .ok()
-            .map(|o| o.status.success() && !o.stdout.trim_ascii().is_empty()),
-        not_responding: dump(&["shell", "dumpsys", "window", "windows"])
-            .and_then(|d| parse_not_responding(&d)),
-    }
-}
+use smix_adb::Wakefulness;
+pub(crate) use smix_adb::screen_state::{ScreenState, read};
 
 /// The refusal `runner up` gives when a runner already answering finds a
 /// screen that will not settle: only system UI on it. With the lock screen
@@ -221,6 +118,9 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_adb::screen_state::{
+        parse_current_focus, parse_keyguard_showing, parse_not_responding,
+    };
 
     #[test]
     fn a_runner_behind_the_lock_screen_is_told_how_to_open_it() {

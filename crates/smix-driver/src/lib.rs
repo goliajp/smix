@@ -19,14 +19,14 @@
 
 #![doc(html_root_url = "https://docs.smix.dev/smix-driver")]
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_host_coord_resolver::{HostResolveError, resolve_to_norm_coord};
 use smix_input::{KeyName, Pinch, SwipeDirection};
 use smix_screen::{
     A11yNode, DEFAULT_VISIBLE_LIMIT, ScreenDescription, collect_visible_summaries, screen_facts,
-    summarize_node,
 };
-use smix_selector::{Modifiers, Pattern, Selector, True, describe_selector, match_text_compiled};
+use smix_selector::{Pattern, Selector, True, describe_selector};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{
     ResolverContext, resolve_selector, resolve_selector_all, resolve_selector_compiled,
 };
@@ -36,13 +36,12 @@ use tokio::time::sleep;
 mod orientation;
 pub use orientation::Orientation;
 
+pub use smix_runner_client::{
+    HttpRunnerClient, IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode,
+};
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.
-pub use smix_runner_client::port_owner;
-pub use smix_runner_client::{
-    HttpRunnerClient, IncludeScope, OcrFrame, OwnerProbe, RunnerTransportError, SystemPopup,
-    TapMode,
-};
+pub use smix_target::port_owner::{self, OwnerProbe};
 
 use smix_runner_client::TouchVerdict;
 
@@ -103,24 +102,11 @@ pub fn ocr_locales(given: &[String]) -> Vec<String> {
     }
 }
 
-// Silence unused-import warning for symbols re-exported as future hooks.
-// `Modifiers` is used by external callers constructing selectors via
-// the smix-selector re-export; we surface it here for SDK convenience.
+// Preserve the original downstream import paths.
 #[doc(hidden)]
 pub use smix_selector::Modifiers as _ModifiersReexport;
-
-// match_text_compiled is exported through smix-selector; surface here
-// for downstream test / sdk convenience.
 #[doc(hidden)]
 pub use smix_selector::match_text_compiled as _match_text_compiled_reexport;
-#[allow(dead_code)]
-fn _silence_unused_imports() {
-    // Touch symbols so unused-import warnings don't trip.
-    let _: fn(&A11yNode, &smix_selector::CompiledPattern) -> bool = match_text_compiled;
-    let _: Modifiers = Modifiers::default();
-    let _: ScreenDescription = ScreenDescription::default();
-    let _ = summarize_node;
-}
 
 // Cross-platform Driver trait + Android-ready architecture
 
@@ -131,11 +117,13 @@ mod android_input;
 mod android_notes;
 mod android_point;
 mod app_away;
+pub mod binding;
 mod ios_space;
 mod landing;
 mod locate;
 pub mod phases;
 mod point_settle;
+mod point_tap;
 pub mod poll;
 mod system_ui;
 pub(crate) use aim::{RunnerFrame, aim_in, element_not_found, hit_element, settle_reading};

@@ -1,0 +1,161 @@
+//! Structured automation failures built from selectors and the observed screen.
+mod redact;
+mod render;
+mod suggest;
+use serde::{Deserialize, Serialize};
+use smix_error::{FailureCode, False};
+use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
+use smix_selector::Selector;
+pub use suggest::build_suggestions;
+
+/// Structured failure thrown by SDK matchers and driver calls. Shape
+/// is AI-feed-back-ready.
+///
+/// `selector` is the typed `Selector` rather than the wire
+/// `serde_json::Value` — callers raising failures from the driver / SDK
+/// side already have the typed selector, and `to_prompt` invokes
+/// `describe_selector` for stable rendering.
+///
+/// Serializes as `{ ok: false, code, message, selector, suggestions,
+/// visibleElements, hint, screenshot, deviceLog }`; the `ok = false`
+/// discriminant identifies the failure branch of a `Result` wire.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpectationFailure {
+    /// Always `false` for failures. Round-trip discriminator for
+    /// `Result<T, ExpectationFailure>` wire.
+    pub ok: False,
+    /// Failure code discriminator.
+    pub code: FailureCode,
+    /// Human-readable summary (and AI-readable when fed into `to_prompt`).
+    pub message: String,
+    /// Originating selector, when one is available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selector: Option<Selector>,
+    /// Ranked near-miss suggestions (edit-distance to label / id / etc.).
+    #[serde(default)]
+    pub suggestions: Vec<String>,
+    /// Snapshot of visible+enabled elements at failure time.
+    #[serde(default)]
+    pub visible_elements: Vec<ElementSummary>,
+    /// Optional one-line hint (e.g. "try `app.wait_for(...)` first").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    /// The smix that produced this failure.
+    ///
+    /// Not decoration. A consumer wrote up two defects against smix
+    /// behaviour that had been fixed hours earlier, quoting an error
+    /// message the current build no longer emits — they had no way to
+    /// tell whether the smix in front of them contained the fix for
+    /// the thing they had just hit. A failure that names its version
+    /// makes that answerable from the failure itself.
+    ///
+    /// Set by [`ExpectationFailure::new`] from the crate version, so no
+    /// call site can forget it.
+    #[serde(default)]
+    pub smix_version: String,
+    /// base64-encoded PNG; omitted from default rendering to keep logs lean.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshot: Option<String>,
+    /// Last-N-lines of captured device log, folded into AI-readable
+    /// output for failure-window system context.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub device_log: Vec<String>,
+    /// How many elements `visible_elements` was cut from.
+    ///
+    /// A list of ten read as the whole screen: a consumer built a
+    /// detector on it that called every Android failure blind, because
+    /// the ten were always the status bar. The total says it is a
+    /// sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_total: Option<usize>,
+    /// The windows the screen held when this failed, focused app first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub windows: Vec<WindowInfo>,
+    /// Windows the reader could not read. "The app is not in the tree"
+    /// and "the app's window could not be read" are different failures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreadable_windows: Option<u32>,
+}
+
+/// Builder/Init form for ergonomic construction.
+#[derive(Default)]
+pub struct FailureInit {
+    /// Optional failure code (defaults to `DriverError` if `None`).
+    pub code: Option<FailureCode>,
+    /// Human-readable / AI-readable message.
+    pub message: String,
+    /// Originating selector, when one is available.
+    pub selector: Option<Selector>,
+    /// Pre-built ranked near-miss suggestions.
+    pub suggestions: Vec<String>,
+    /// Captured visible+enabled elements at failure time.
+    pub visible_elements: Vec<ElementSummary>,
+    /// Optional one-line hint string.
+    pub hint: Option<String>,
+    /// Optional base64 PNG screenshot at failure time.
+    pub screenshot: Option<String>,
+    /// Optional captured device log tail.
+    pub device_log: Vec<String>,
+    /// See [`ExpectationFailure::visible_total`].
+    pub visible_total: Option<usize>,
+    /// See [`ExpectationFailure::windows`].
+    pub windows: Vec<WindowInfo>,
+    /// See [`ExpectationFailure::unreadable_windows`].
+    pub unreadable_windows: Option<u32>,
+}
+
+impl FailureInit {
+    /// The screen the failure happened on: its elements (already in the
+    /// order a reader should meet them), how many there were, whose
+    /// windows they sat in, and how many windows could not be read.
+    ///
+    /// One entry point, so a call site cannot hand over the list and
+    /// forget the count that says it is a sample.
+    #[must_use]
+    pub fn with_screen(mut self, facts: ScreenFacts) -> Self {
+        self.visible_elements = facts.elements;
+        self.visible_total = Some(facts.total);
+        self.windows = facts.windows;
+        self.unreadable_windows = (facts.unreadable > 0).then_some(facts.unreadable);
+        self
+    }
+
+    /// The screen an earlier failure described, carried into a new one.
+    ///
+    /// For a failure that re-states another (a timeout reported as "not
+    /// visible"): copying `visible_elements` by hand left the count and
+    /// the windows behind, and the next field added would be left behind
+    /// the same way.
+    #[must_use]
+    pub fn with_screen_from(mut self, earlier: &ExpectationFailure) -> Self {
+        self.visible_elements = earlier.visible_elements.clone();
+        self.visible_total = earlier.visible_total;
+        self.windows = earlier.windows.clone();
+        self.unreadable_windows = earlier.unreadable_windows;
+        self
+    }
+}
+
+impl ExpectationFailure {
+    /// Construct from an init struct. `code` defaults to `DriverError`
+    /// if `init.code` was None (defensive; SDK callers should always
+    /// set it).
+    pub fn new(init: FailureInit) -> Self {
+        ExpectationFailure {
+            ok: False(false),
+            code: init.code.unwrap_or(FailureCode::DriverError),
+            message: init.message,
+            selector: init.selector,
+            suggestions: init.suggestions,
+            visible_elements: init.visible_elements,
+            hint: init.hint,
+            smix_version: env!("CARGO_PKG_VERSION").to_string(),
+            screenshot: init.screenshot,
+            device_log: init.device_log,
+            visible_total: init.visible_total,
+            windows: init.windows,
+            unreadable_windows: init.unreadable_windows,
+        }
+    }
+}

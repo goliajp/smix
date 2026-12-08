@@ -30,7 +30,7 @@ mod record_video;
 mod routes;
 use hls::try_start_direct;
 use record_video::start_via_record_video;
-pub use routes::{StartReq, StopReq, start_capture, stop_capture};
+pub use routes::{StartReq, StopReq, rollback_capture, start_capture, stop_capture};
 
 pub const CAPTURING_SET: &str = "smix:capturing";
 
@@ -175,7 +175,14 @@ pub async fn start(
     store: std::sync::Arc<smix_store::Store>,
 ) -> Result<CaptureHandle> {
     booted_device(udid).await?;
+    start_booted(udid, stream_root, store).await
+}
 
+async fn start_booted(
+    udid: &str,
+    stream_root: &Path,
+    store: std::sync::Arc<smix_store::Store>,
+) -> Result<CaptureHandle> {
     let dir = stream_root.join(udid);
     tokio::fs::create_dir_all(&dir)
         .await

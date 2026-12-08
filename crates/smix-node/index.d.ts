@@ -14,7 +14,8 @@ export declare class SmixNodeDriver {
    * Build a driver aimed at a runner on `port`. Construction connects to
    * nothing — it only builds the reqwest-backed client — so a never-served
    * port is fine until the first call. `port` is `u32` because napi has no
-   * native `u16`; the client's port is `u16`, so the boundary narrows here.
+   * native `u16`; the client's port is `u16`, so the boundary narrows here,
+   * and a number past 65535 is refused rather than wrapped to another port.
    */
   constructor(port: number)
   /**
@@ -22,8 +23,7 @@ export declare class SmixNodeDriver {
    * chain as JSON — the named elements containing the point, innermost
    * first, the same `TapAtCoordResult` the wire returns. JSON string
    * rather than a marshaled struct keeps C1's boundary minimal; the Node
-   * side reads `.chain`. The Arc is cloned before the await so the future
-   * owns its client and never borrows `&self` across napi's runtime.
+   * side reads `.chain`.
    */
   tapAtCoord(nx: number, ny: number): Promise<string>
   /**
@@ -59,19 +59,15 @@ export declare class SmixNodeDriver {
   systemPopups(): Promise<string>
   /**
    * Open a session bound to `bundle_id` and return a handle for the
-   * lifecycle verbs. The session shares this driver's client (connection
-   * pool). `activate: false` mirrors the UniFFI surface — the caller
-   * foregrounds explicitly.
+   * lifecycle verbs. Opening leaves foreground activation to the caller.
    */
   openSession(bundleId: string): Promise<SmixNodeSession>
 }
 
-/**
- * A handle to an open runner session. Only the lifecycle verbs need the
- * session id, so they live here; the stateless act/sense verbs stay on the
- * driver.
- */
+/** A handle to an open runner session for app lifecycle and scoped touches. */
 export declare class SmixNodeSession {
+  /** Tap a normalized point using this session for the screen reads and touch. */
+  tapAtCoord(nx: number, ny: number): Promise<string>
   /** Launch (or relaunch fresh) the session's app. */
   launchApp(): Promise<void>
   /** Terminate the session's app. */

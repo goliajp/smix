@@ -96,7 +96,7 @@ mod tests {
         let src = dir.path().join("app/src/androidTest/kotlin");
         std::fs::create_dir_all(&src).expect("mkdir");
         assert!(
-            newest_source_mtime(&dir.path().join("app/src")).is_some() || true,
+            newest_source_mtime(&dir.path().join("app/src")).is_none(),
             "an empty tree has no newest file, which is not an error"
         );
         std::fs::write(src.join("Old.kt"), "// old").expect("write");

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-runner-client — HTTP IPC client to swift-bridge/SmixRunnerCore."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-runner-client"
 readme = "README.md"
 keywords = ["ios", "simulator", "http", "automation"]
@@ -17,25 +16,22 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-sim-health = { path = "../smix-sim-health", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
+smix-timing.workspace = true
+smix-screen.workspace = true
+smix-selector.workspace = true
+smix-input.workspace = true
+smix-runner-wire.workspace = true
+smix-sim-health.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 reqwest.workspace = true
 thiserror.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
+smix-target.workspace = true
 # wiremock — mock HTTP server for wire-level integration tests.
-wiremock = "0.6"
+wiremock.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 criterion.workspace = true
 

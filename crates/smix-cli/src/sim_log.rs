@@ -48,7 +48,7 @@ fn parse_level(s: &str) -> Result<char, String> {
 /// `--since` as logcat's `sss.mmm` epoch form, read against `now`.
 pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, String> {
     let t = text.trim();
-    let span = |n: &str, unit: i64| n.parse::<i64>().ok().map(|n| n * unit);
+    let span = |n: &str, unit: i64| n.parse::<i64>().ok().and_then(|n| n.checked_mul(unit));
     let back = match t.char_indices().last() {
         Some((i, 's')) => span(&t[..i], 1),
         Some((i, 'm')) => span(&t[..i], 60),
@@ -56,7 +56,9 @@ pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, St
         _ => None,
     };
     let at = if let Some(secs) = back {
-        now - chrono::Duration::seconds(secs)
+        chrono::Duration::try_seconds(secs)
+            .and_then(|delta| now.checked_sub_signed(delta))
+            .ok_or_else(|| format!("--since {text:?} is outside the supported time range"))?
     } else {
         let time = NaiveTime::parse_from_str(t, "%H:%M:%S")
             .or_else(|_| NaiveTime::parse_from_str(t, "%H:%M"))
@@ -81,44 +83,6 @@ pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, St
     ))
 }
 
-/// logcat's arguments, after `adb -s <serial>`.
-pub(crate) fn logcat_argv(
-    since: Option<&str>,
-    uid: Option<u32>,
-    grep: Option<&str>,
-    level: Option<char>,
-    follow: bool,
-) -> Vec<String> {
-    let mut argv: Vec<String> = ["logcat", "-v", "threadtime"].map(String::from).to_vec();
-    if !follow {
-        argv.push("-d".into());
-    }
-    match (since, follow) {
-        (Some(t), _) => argv.extend(["-T".into(), t.to_string()]),
-        // followed from now: the newest line, then what comes after it
-        (None, true) => argv.extend(["-T".into(), "1".into()]),
-        (None, false) => {}
-    }
-    if let Some(uid) = uid {
-        argv.push(format!("--uid={uid}"));
-    }
-    if let Some(re) = grep {
-        argv.extend(["-e".into(), re.to_string()]);
-    }
-    if let Some(level) = level {
-        argv.push(format!("*:{level}"));
-    }
-    argv
-}
-
-/// The uid `package` runs as, from `pm list packages -U` output.
-fn uid_of(listing: &str, package: &str) -> Option<u32> {
-    listing.lines().find_map(|l| {
-        let (pkg, uid) = l.trim().strip_prefix("package:")?.split_once(" uid:")?;
-        (pkg == package).then(|| uid.trim().parse().ok()).flatten()
-    })
-}
-
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
     let fail = |s: String| CliError::Other(s);
     let serial = crate::resolve_android_serial(&args.device)?;
@@ -131,26 +95,27 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
     let uid = match &args.app {
         None => None,
         Some(pkg) => {
-            let listing = smix_adb::AdbClient::new()
-                .shell(&serial, &["pm", "list", "packages", "-U", pkg])
+            let uid = smix_adb::AdbClient::new()
+                .package_uid(&serial, pkg)
                 .await
                 .map_err(|e| fail(e.to_string()))?;
-            Some(uid_of(&listing, pkg).ok_or_else(|| {
+            Some(uid.ok_or_else(|| {
                 fail(format!(
                     "{pkg} is not installed on {serial}, so it has no log lines"
                 ))
             })?)
         }
     };
-    let argv = logcat_argv(
-        since.as_deref(),
+    let log = smix_adb::logcat::Logcat {
+        since: since.as_deref(),
         uid,
-        args.grep.as_deref(),
-        args.level,
-        args.follow,
-    );
-    let mut cmd: tokio::process::Command = smix_adb::std_command().map_err(fail)?.into();
-    cmd.arg("-s").arg(&serial).args(&argv).kill_on_drop(true);
+        grep: args.grep.as_deref(),
+        level: args.level,
+        follow: args.follow,
+        ..Default::default()
+    };
+    let mut cmd: tokio::process::Command = log.command(&serial).map_err(fail)?.into();
+    cmd.kill_on_drop(true);
     let mut child = cmd
         .spawn()
         .map_err(|e| fail(format!("could not run adb: {e}")))?;
@@ -170,8 +135,8 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         Ok(())
     } else {
         Err(fail(format!(
-            "adb -s {serial} {} exited {status}",
-            argv.join(" ")
+            "adb {} exited {status}",
+            log.args(&serial).join(" ")
         )))
     }
 }
@@ -198,50 +163,23 @@ mod tests {
             since_epoch("14:29:30", now()),
             Ok(format!("{}.000", n - 30))
         );
-        for bad in ["", "10", "m", "ten minutes", "25:00", "-5m"] {
+        for bad in [
+            "",
+            "10",
+            "m",
+            "ten minutes",
+            "25:00",
+            "-5m",
+            "9223372036854775807h",
+            "9223372036854775807s",
+        ] {
             assert!(since_epoch(bad, now()).is_err(), "{bad:?} was accepted");
         }
         assert!(since_epoch("15:00", now()).is_err(), "later than now");
     }
 
     #[test]
-    fn logcat_is_asked_for_exactly_what_was_narrowed() {
-        assert_eq!(
-            logcat_argv(None, None, None, None, false),
-            ["logcat", "-v", "threadtime", "-d"]
-        );
-        assert_eq!(
-            logcat_argv(
-                Some("1.000"),
-                Some(10123),
-                Some("Reconnect|TLS"),
-                Some('W'),
-                false
-            ),
-            [
-                "logcat",
-                "-v",
-                "threadtime",
-                "-d",
-                "-T",
-                "1.000",
-                "--uid=10123",
-                "-e",
-                "Reconnect|TLS",
-                "*:W"
-            ]
-        );
-        assert_eq!(
-            logcat_argv(None, None, None, None, true),
-            ["logcat", "-v", "threadtime", "-T", "1"]
-        );
-    }
-
-    #[test]
-    fn the_apps_uid_is_read_from_the_package_listing() {
-        let listing = "package:com.x.app.debug uid:10200\npackage:com.x.app uid:10199\n";
-        assert_eq!(uid_of(listing, "com.x.app"), Some(10199));
-        assert_eq!(uid_of(listing, "com.x"), None);
+    fn priority_accepts_one_letter() {
         assert_eq!(parse_level("w"), Ok('W'));
         assert!(parse_level("warn").is_err());
     }

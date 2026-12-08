@@ -49,19 +49,7 @@ impl Sources for SystemSources {
 
     fn adb_serials(&self) -> Option<Vec<String>> {
         let _span = smix_timing::span("host: adb devices");
-        let mut adb = smix_adb::std_command().ok()?;
-        let out = adb.arg("devices").output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let listed = smix_adb::parse_devices_stdout(&String::from_utf8_lossy(&out.stdout)).ok()?;
-        Some(
-            listed
-                .into_iter()
-                .filter(|d| d.state == "device")
-                .map(|d| d.serial)
-                .collect(),
-        )
+        smix_adb::ready_serials()
     }
 
     fn live_emulators(&self) -> Vec<(String, String)> {

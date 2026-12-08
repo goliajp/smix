@@ -91,6 +91,28 @@ pub fn adb_path() -> &'static (PathBuf, AdbSource) {
     ADB.get_or_init(|| resolve_adb(&|k| std::env::var(k).ok(), &|p| p.is_file()))
 }
 
+/// A blocking command addressed to exactly one Android device.
+pub fn device_command(serial: &str) -> std::process::Command {
+    let mut c = std::process::Command::new(&adb_path().0);
+    c.args(["-s", serial]);
+    c
+}
+
+/// Run a blocking device shell query and keep its exit code and diagnostic.
+pub(crate) fn shell_output(serial: &str, args: &[&str]) -> Result<String, crate::AdbError> {
+    let out = device_command(serial).arg("shell").args(args).output()?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        Err(crate::AdbError::NonZeroExit {
+            subcommand: format!("shell {}", args.join(" ")),
+            serial: Some(serial.to_owned()),
+            code: out.status.code().unwrap_or(-1),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
+    }
+}
+
 /// A blocking `adb` command, for callers outside an async runtime. Fails
 /// when this adb cannot start (see [`adb_usable`]).
 pub fn std_command() -> Result<std::process::Command, String> {

@@ -3,8 +3,6 @@
 use crate::CliError;
 use crate::RunnerAction;
 use crate::act;
-use crate::boot_record;
-use crate::budget;
 use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
 use crate::platform::RunPlatform;
@@ -12,6 +10,7 @@ use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::runner_down;
 use crate::settings_cmd;
+use smix_capsule::bring_up::{RunnerRequest, bring_up};
 use smix_simctl::SimctlClient;
 use std::path::Path;
 use std::path::PathBuf;
@@ -342,8 +341,16 @@ pub(crate) async fn up(
             app: bundle,
             relaunch: !no_launch,
         };
-        smix_capsule::runner_android::up_with_options(&root, &serial, port, &opts)
-            .map_err(CliError::Other)?;
+        bring_up(
+            crate::host::host(),
+            &root,
+            &serial,
+            port,
+            RunnerRequest::Android(opts),
+            |_| async { Ok(()) },
+        )
+        .await
+        .map_err(CliError::Other)?;
         return Ok(std::process::ExitCode::SUCCESS);
     }
     // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
@@ -371,48 +378,29 @@ pub(crate) async fn up(
         Some(team) => smix_capsule::runner::RunnerTarget::Physical { team },
         None => smix_capsule::runner::RunnerTarget::Simulator,
     };
-    // Turn the simulator on here, and write down that we
-    // did. It came up either way — `xcodebuild test
-    // -destination platform=iOS Simulator,id=…` boots it
-    // as a side effect — but then nothing on the machine
-    // could say who turned it on, and `lease owner` exits
-    // 3 for a device that is very much running. That code
-    // is what `pick-dev-sim` reads, so a good simulator
-    // looked busy and the 4.1.0 ship failed on it.
-    //
-    // §9 #9: who booted a device is a fact about the
-    // machine. Letting a subprocess create that fact
-    // without recording it is the same as not having it.
-    if physical_team.is_none() {
-        let simctl = SimctlClient::new();
-        // the same room a `sim boot` needs; a device already up needs none
-        budget::check_boot(&udid, 0).await.map_err(|e| {
-            CliError::Other(format!(
-                "{e}\n  or boot it first, waiting for room: smix sim boot {udid} --wait <seconds>"
-            ))
-        })?;
-        let claim =
-            boot_record::boot_and_record(&simctl, &udid, std::time::Duration::from_secs(120))
-                .await
-                .map_err(CliError::Other)?;
-        if claim == BootClaim::ClaimAsOurs {
-            settings_cmd::defaults::apply_at_boot(&simctl, &udid, &udid).await?;
-        }
-    }
-    smix_capsule::runner::up_on(
-        &root,
-        &udid,
-        port,
-        bundle.as_deref(),
-        runner_project.as_deref(),
-        smix_capsule::runner::UpOptions {
+    let request = RunnerRequest::Apple {
+        target,
+        bundle: bundle.as_deref(),
+        project: runner_project.as_deref(),
+        options: smix_capsule::runner::UpOptions {
             supervise,
             attach_without_relaunch: no_launch,
             force_recover: force,
             ..Default::default()
         },
-        target,
-    )
+    };
+    bring_up(crate::host::host(), &root, &udid, port, request, |claim| {
+        let udid = &udid;
+        async move {
+            if claim == BootClaim::ClaimAsOurs {
+                settings_cmd::defaults::apply_at_boot(&SimctlClient::new(), udid, udid)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+    })
+    .await
     .map_err(CliError::Other)?;
     Ok(ExitCode::SUCCESS)
 }

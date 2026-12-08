@@ -4,7 +4,7 @@
 //!
 //! Each MCP server process binds to *one* simulator's runner. UDID and
 //! runner port come from environment:
-//! - `SMIX_RUNNER_PORT` (default: the simulator's runner as `smix_use` finds it, else 22087)
+//! - `SMIX_RUNNER_PORT` (default: the simulator's runner as `smix_use` finds it, else the iOS runner default)
 //! - `SMIX_UDID` (required for simctl-bound tools; sense+act tools without
 //!   simctl don't need it)
 //!
@@ -64,7 +64,10 @@ pub(crate) struct SmixMcpService {
     activity: Arc<smix_mcp::idle::Activity>,
     /// Tool router populated by #[tool_router] macro; read by the
     /// macro-generated `serve` plumbing, not by hand-written code.
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "The MCP tool router is consumed by the macro-generated service implementation"
+    )]
     tool_router: ToolRouter<Self>,
 }
 
@@ -76,7 +79,7 @@ struct UseParams {
     /// or device name in this machine's registry.
     udid: String,
     /// Runner port. Unset: SMIX_RUNNER_PORT, the runner smix brought up on
-    /// the simulator, its registered runnerPort, then 22087. Give a
+    /// the simulator, its registered runnerPort, then the iOS runner default. Give a
     /// different one to drive two devices at once from separate sessions.
     #[serde(default)]
     port: Option<u16>,
@@ -243,12 +246,12 @@ impl ServerHandler for SmixMcpService {
         // The first thing an agent reads. It named smix_find_text and
         // smix_tap_text until those tools were generalized away — an
         // introduction advertising tools that no longer exist.
-        info.instructions = Some(
+        info.instructions = Some(format!(
             "This MCP server drives one iOS Simulator. smix itself reaches further — \
              its CLI drives Android emulators and registered physical devices too \
              (`smix run`, `smix fill`, `smix find`, `smix tree` take a `--device`); \
              use the `smix` CLI directly for Android or a phone. Through this server: \
-             smix_devices lists the simulators, smix_use { udid, bundleId } binds one \
+             smix_devices lists the simulators, smix_use {{ udid, bundleId }} binds one \
              and brings its runner up, smix_launch_app opens the session the other \
              tools drive through. Then smix_describe to see what is on screen and learn \
              the element ids, smix_tap / smix_fill / smix_press_key to interact, and \
@@ -257,9 +260,10 @@ impl ServerHandler for SmixMcpService {
              translation. Failures come back with near-miss suggestions and the \
              elements that were on screen; read them rather than guessing again. \
              SMIX_UDID in the server config binds a simulator at startup instead of \
-             smix_use; SMIX_RUNNER_PORT (default 22087) finds its runner."
-                .into(),
-        );
+             smix_use. For either binding, SMIX_RUNNER_PORT overrides the live runner's port, \
+             followed by the registered runnerPort and finally the iOS default ({}).",
+            smix_runner_wire::DEFAULT_IOS_RUNNER_PORT
+        ));
         info
     }
 }

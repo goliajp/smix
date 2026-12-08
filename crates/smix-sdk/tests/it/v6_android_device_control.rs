@@ -21,3 +21,16 @@ fn android_as_ios_simctl_returns_none() {
     let device = AndroidDeviceControl::new();
     assert!(device.as_ios_simctl().is_none());
 }
+
+#[test]
+fn app_simctl_follows_the_active_device_control() {
+    use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver};
+
+    let app = App::new(
+        SimctlDriver::new(HttpRunnerClient::new(1)),
+        SimctlClient::new(),
+    );
+    assert!(app.simctl().is_some());
+    let app = app.with_device_control(Box::new(AndroidDeviceControl::new()));
+    assert!(app.simctl().is_none());
+}

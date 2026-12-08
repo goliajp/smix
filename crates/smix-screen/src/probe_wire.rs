@@ -96,9 +96,8 @@ struct ProbeEnvelope {
 
 #[derive(serde::Deserialize)]
 struct ProbeNodeWire {
-    #[serde(default)]
-    #[allow(dead_code)]
-    id: i64,
+    #[serde(default, rename = "id")]
+    _id: i64,
     #[serde(default, rename = "testTag")]
     test_tag: Option<String>,
     /// A hosted View's own id. A Compose node has a `testTag` and a View

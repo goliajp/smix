@@ -21,7 +21,10 @@ pub enum AfterTimeout {
 /// Pure, so the whole table is reachable without a device — including
 /// the row that stops the second time, which is the only thing keeping
 /// "one more attempt" from being an unbounded loop.
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "The timeout verdict uses the observed session gap, log and attachment history for this target"
+)]
 pub fn decide_after_timeout(
     target: RunnerTarget<'_>,
     bundle: Option<&str>,

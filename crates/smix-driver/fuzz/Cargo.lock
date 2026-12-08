@@ -148,6 +148,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -470,6 +476,224 @@ dependencies = [
 ]
 
 [[package]]
+name = "kevy-bytes"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad087a29667bf7ff6cbc83799ebb72e9179a9f59a660a9b9219bdc54f746771a"
+dependencies = [
+ "kevy-hash",
+]
+
+[[package]]
+name = "kevy-compress"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7a49770e08a866ec556c3223c3746c88566c9cf688c46337a3ae7f377ef6362"
+
+[[package]]
+name = "kevy-config"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a35bd7d7b451b51e29cf74836c2b83b4dedad0f54f87125f682bac358a96ecd0"
+dependencies = [
+ "kevy-persist",
+ "kevy-store",
+]
+
+[[package]]
+name = "kevy-crypto"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "764ff970d2a694c595b0f98ce12c58a0bf36e88364514f24a46bbfcac29feaf1"
+
+[[package]]
+name = "kevy-embedded"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "577732ec11ada98a0ddb3c6d2d27e1cb7b9fb40e5a9648a16a4587ced58fc5a4"
+dependencies = [
+ "kevy-config",
+ "kevy-crypto",
+ "kevy-hash",
+ "kevy-index",
+ "kevy-noise",
+ "kevy-persist",
+ "kevy-replicate",
+ "kevy-resp",
+ "kevy-store",
+ "kevy-sys",
+ "kevy-text",
+ "kevy-vector",
+ "kevy-verbs",
+ "kevy-window",
+]
+
+[[package]]
+name = "kevy-geo"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3681ca93c2455bd5e6bb20da5589348f45f04938124be3a92a7e951833d3b14"
+
+[[package]]
+name = "kevy-hash"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b5b7e95bc81e12bbff9582e9803f1e22d9587c62576232f1b697f401955a64a"
+
+[[package]]
+name = "kevy-index"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f14af0a304e463683c1934f611712333f5f798418424bb7bf28f1710c7fbac2"
+dependencies = [
+ "kevy-hash",
+ "kevy-text",
+ "kevy-time",
+]
+
+[[package]]
+name = "kevy-madvise"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "899b3adffe8bac8caa16e9711844860db8697acc443a4fc4219970989a5a1bf8"
+
+[[package]]
+name = "kevy-map"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71fad586f55231236e197fe00174c55f867b3ab7c3fa3469e11f0c252d011d78"
+dependencies = [
+ "kevy-hash",
+ "kevy-madvise",
+]
+
+[[package]]
+name = "kevy-noise"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357d0e87e3ffd2fa0376692d2ce66d713ba65588efbe4b64100cab844864f29f"
+dependencies = [
+ "kevy-crypto",
+]
+
+[[package]]
+name = "kevy-persist"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91354c6a44bb324f965544e13781d2f908d599295e88497555053ee0d988ecf2"
+dependencies = [
+ "kevy-replicate",
+ "kevy-resp",
+ "kevy-store",
+ "kevy-sys",
+]
+
+[[package]]
+name = "kevy-ranktree"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72ce16b2a4f1d3820d853f8ced0be92a9c2534733b024869f094e0354b6899ab"
+
+[[package]]
+name = "kevy-replicate"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e26c344d803fc779fa3ce57bb74070724f28f989500bf5f318ad17b8006197a"
+dependencies = [
+ "kevy-noise",
+ "kevy-resp",
+ "kevy-sys",
+]
+
+[[package]]
+name = "kevy-resp"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adf184cf7bc9812853875d8002261973140eda4e71e19bd113747220502c0734"
+dependencies = [
+ "kevy-bytes",
+]
+
+[[package]]
+name = "kevy-seg"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ff1257dfa459b3b1837d74120c35cd238e134d9ebdcd2b2e5cf61e8e6fc0921"
+dependencies = [
+ "kevy-sys",
+]
+
+[[package]]
+name = "kevy-store"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0b70990a204819675478dcd60d9018da883bff4ca337d9379ceb5c7094e409a"
+dependencies = [
+ "kevy-bytes",
+ "kevy-hash",
+ "kevy-map",
+ "kevy-ranktree",
+ "kevy-seg",
+ "kevy-vlog",
+]
+
+[[package]]
+name = "kevy-sys"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "018868c8bc30eee3cd082fdb01bf2f087022b37cc3a7d26291ae069431bc9afb"
+
+[[package]]
+name = "kevy-text"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3cf80668f2dc951c6c81d8bad1d4458898c5c250cfdb48a8b5f706a841876002"
+
+[[package]]
+name = "kevy-time"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30d124e5c3c97f3b430ce9f175b7d68b205851947521b7362eca63019cebc6a2"
+
+[[package]]
+name = "kevy-vector"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c9e9dff5da1857e1b59694e5c6fe0101aa1d616bc8750f9bd80c10469072a95"
+
+[[package]]
+name = "kevy-verbs"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "79e4ec9ef43175b46d31265eac7f175272e0742d09a4d129caf8e08b43b59053"
+dependencies = [
+ "kevy-geo",
+ "kevy-resp",
+ "kevy-store",
+]
+
+[[package]]
+name = "kevy-vlog"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45976835f6b419fbed8679d21add4cb96e89f47e810fd1febc0587d68a3fc05e"
+dependencies = [
+ "kevy-compress",
+ "kevy-sys",
+]
+
+[[package]]
+name = "kevy-window"
+version = "7.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30f8390336ee9be8d67f2debf9de4bb59a8c6b575ac1b4c20adfb4f675398668"
+dependencies = [
+ "kevy-index",
+ "kevy-seg",
+ "kevy-text",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -484,6 +708,12 @@ dependencies = [
  "arbitrary",
  "cc",
 ]
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "litemap"
@@ -669,6 +899,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustix"
+version = "1.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+dependencies = [
+ "bitflags",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+ "windows-sys",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -775,9 +1018,8 @@ version = "27.0.0"
 dependencies = [
  "chrono",
  "serde",
- "serde_json",
- "smix-error",
  "smix-timing",
+ "tempfile",
  "thiserror",
  "tokio",
 ]
@@ -797,9 +1039,9 @@ dependencies = [
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",
+ "smix-target",
  "smix-timing",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -818,8 +1060,6 @@ name = "smix-error"
 version = "27.0.0"
 dependencies = [
  "serde",
- "smix-screen",
- "smix-selector",
 ]
 
 [[package]]
@@ -859,10 +1099,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "smix-adb",
- "smix-error",
  "smix-input",
- "smix-lease",
  "smix-runner-wire",
  "smix-screen",
  "smix-selector",
@@ -870,7 +1107,6 @@ dependencies = [
  "smix-timing",
  "thiserror",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -905,6 +1141,8 @@ dependencies = [
 name = "smix-selector-resolver"
 version = "27.0.0"
 dependencies = [
+ "serde",
+ "smix-error",
  "smix-screen",
  "smix-selector",
 ]
@@ -913,6 +1151,46 @@ dependencies = [
 name = "smix-sim-health"
 version = "27.0.0"
 dependencies = [
+ "tokio",
+]
+
+[[package]]
+name = "smix-simctl"
+version = "27.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "smix-lease",
+ "smix-sim-health",
+ "smix-store",
+ "smix-timing",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "smix-store"
+version = "27.0.0"
+dependencies = [
+ "kevy-embedded",
+ "serde",
+ "serde_json",
+ "smix-timing",
+ "thiserror",
+]
+
+[[package]]
+name = "smix-target"
+version = "27.0.0"
+dependencies = [
+ "reqwest",
+ "smix-adb",
+ "smix-lease",
+ "smix-runner-wire",
+ "smix-simctl",
+ "smix-timing",
+ "thiserror",
  "tokio",
 ]
 
@@ -976,6 +1254,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom",
+ "once_cell",
+ "rustix",
+ "windows-sys",
 ]
 
 [[package]]
@@ -1087,19 +1378,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
  "pin-project-lite",
- "tracing-attributes",
  "tracing-core",
-]
-
-[[package]]
-name = "tracing-attributes"
-version = "0.1.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

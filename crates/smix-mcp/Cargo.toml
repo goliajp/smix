@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix — MCP server exposing smix tools to Claude Code via stdio."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-mcp"
 readme = "README.md"
 keywords = ["ios", "simulator", "mcp", "claude", "ai"]
@@ -25,16 +24,15 @@ name = "smix-mcp"
 path = "src/main.rs"
 
 [dependencies]
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
-smix-target = { path = "../smix-target", version = "27.0.0" }
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-capsule = { path = "../smix-capsule", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-sdk = { path = "../smix-sdk", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
+smix-runner-wire.workspace = true
+smix-target.workspace = true
+smix-lease.workspace = true
+smix-capsule.workspace = true
+smix-simctl.workspace = true
+smix-selector-resolver.workspace = true
+smix-sdk.workspace = true
+smix-selector.workspace = true
+smix-input.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 rmcp = { workspace = true }
 schemars.workspace = true

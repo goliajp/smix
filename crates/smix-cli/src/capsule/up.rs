@@ -26,25 +26,75 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         eprintln!("capsule up: {w}");
     }
 
-    // 2. Boot sim. `boot_and_wait` returns once the sim is fully ready,
-    // and answers the same whether it was already running — which is why
-    // who turned it on is read before it.
-    crate::boot_record::boot_and_record(&simctl, opts.udid, std::time::Duration::from_secs(120))
-        .await
-        .map_err(|e| format!("simctl boot {}: {e}", opts.udid))?;
+    let request = smix_capsule::bring_up::RunnerRequest::Apple {
+        target: smix_capsule::runner::RunnerTarget::Simulator,
+        bundle: opts.bundle,
+        project: None,
+        options: smix_capsule::runner::UpOptions {
+            record_enabled: true,
+            attach_without_relaunch: opts.no_launch,
+            ..Default::default()
+        },
+    };
+    let mut rollback_token = None;
+    let runner = smix_capsule::bring_up::bring_up(
+        crate::host::host(),
+        opts.root,
+        opts.udid,
+        opts.runner_port,
+        request,
+        |_| std::future::ready(start_capture(&opts, mode).map(|token| rollback_token = token)),
+    )
+    .await;
+    if let Err(error) = runner {
+        if let Some(token) = rollback_token {
+            let url = format!("{}/api/capture/rollback", opts.capture_endpoint);
+            let body = serde_json::json!({ "udid": opts.udid, "token": token });
+            if let Err(cleanup) = post_json(&url, &body.to_string()) {
+                return Err(format!(
+                    "{error}\ncapture rollback for {}: {cleanup}",
+                    opts.udid
+                ));
+            }
+        }
+        return Err(error);
+    }
 
+    // 6. Record the capsule.
+    let state = CapsuleState {
+        mode,
+        udid: opts.udid.to_string(),
+        started_at: chrono::Utc::now().to_rfc3339(),
+        runner_port: opts.runner_port,
+        capture_endpoint: opts.capture_endpoint.to_string(),
+        window_was_on_screen: on_screen,
+        no_capture: opts.no_capture,
+    };
+    write_state(opts.root, opts.udid, &state).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, String> {
     // 3. Capture start. Skipped when --no-capture (releases the
     // simctl io recordVideo lock for in-scenario recording segments).
+    let mut rollback_token = None;
     if !opts.no_capture {
         let capture_start_url = format!("{}/api/capture/start", opts.capture_endpoint);
         let body = format!("{{\"udid\":\"{}\"}}", opts.udid);
-        post_json(&capture_start_url, &body).map_err(|e| {
+        let response = post_json(&capture_start_url, &body).map_err(|e| {
             format!(
                 "capsule up: capture start failed: {e}\n\
                  tried {} — {CAPTURE_HINT}",
                 opts.capture_endpoint
             )
         })?;
+        // Older capture servers have no conditional rollback.
+        match serde_json::from_str::<serde_json::Value>(&response) {
+            Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),
+            Err(error) => eprintln!(
+                "capsule up: capture accepted but its rollback token could not be read: {error}"
+            ),
+        }
     }
 
     // 4. Print where the live stream is (or the skip-capture banner).
@@ -62,32 +112,5 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         );
     }
 
-    // 5. runner up with record=true. Uses runner-project cascade
-    // (install-shipped ~/.local/share/smix/runner-sources/ios/<sources>/ or
-    // repo-side swift-bridge/, whichever exists first). capsule callers don't override.
-    smix_capsule::runner::up(
-        opts.root,
-        opts.udid,
-        opts.runner_port,
-        opts.bundle,
-        None,
-        smix_capsule::runner::UpOptions {
-            record_enabled: true,
-            attach_without_relaunch: opts.no_launch,
-            ..Default::default()
-        },
-    )?;
-
-    // 6. Record the capsule.
-    let state = CapsuleState {
-        mode,
-        udid: opts.udid.to_string(),
-        started_at: chrono::Utc::now().to_rfc3339(),
-        runner_port: opts.runner_port,
-        capture_endpoint: opts.capture_endpoint.to_string(),
-        window_was_on_screen: on_screen,
-        no_capture: opts.no_capture,
-    };
-    write_state(opts.root, opts.udid, &state)?;
-    Ok(())
+    Ok(rollback_token)
 }

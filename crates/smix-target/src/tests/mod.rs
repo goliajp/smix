@@ -325,6 +325,34 @@ fn a_registered_name_is_answered_without_asking_any_tool() {
 }
 
 #[test]
+fn an_emulator_alias_reads_the_runner_from_its_current_serial() {
+    let t = tempfile::tempdir().expect("tempdir");
+    let leases = smix_lease::store::LeaseDir::at(t.path());
+    for (serial, port) in [("emulator-5554", 22400), ("emulator-5556", 22600)] {
+        let runner = smix_lease::Resource::Runner {
+            port,
+            proc: smix_lease::store::identify_self(),
+            bundle: None,
+            log: None,
+        };
+        smix_lease::store::add_resource(&leases, serial, runner).expect("live runner");
+    }
+    let fake = Fake {
+        live: vec![
+            ("emulator-5554", "another_avd"),
+            ("emulator-5556", "pixel_avd"),
+        ],
+        ..Default::default()
+    };
+    let h = Host::with(registry(), Some(leases), &fake);
+    assert_eq!(h.recorded_runner_port("pixel").unwrap(), Some(22600));
+    assert_eq!(
+        h.recorded_runner_port("emulator-5554").unwrap(),
+        Some(22400)
+    );
+}
+
+#[test]
 fn a_live_runner_in_the_ledger_comes_before_the_registered_port_and_a_gone_one_does_not() {
     let t = tempfile::tempdir().expect("tempdir");
     let leases = smix_lease::store::LeaseDir::at(t.path());
@@ -481,7 +509,12 @@ fn a_ledger_that_cannot_be_read_is_not_a_device_without_a_runner() {
         device: Some("iphone"),
         ..Ask::default()
     });
-    let Err(TargetError::PortUnreadable { device, ledger, .. }) = &got else {
+    let Err(TargetError::PortUnreadable {
+        device,
+        ledger,
+        source: crate::PortReadError::Lease(smix_lease::store::LeaseError::Malformed { .. }),
+    }) = &got
+    else {
         panic!("expected PortUnreadable, got {got:?}");
     };
     assert_eq!(device, "iphone");
@@ -507,10 +540,16 @@ fn a_runner_whose_process_cannot_be_read_is_not_gone() {
         device: Some("iphone"),
         ..Ask::default()
     });
-    assert!(
-        matches!(&got, Err(TargetError::PortUnreadable { why, .. }) if why.contains("ps: EIO")),
-        "expected PortUnreadable naming the ps failure, got {got:?}"
-    );
+    let Err(TargetError::PortUnreadable {
+        source: crate::PortReadError::Process { source, port, pid },
+        ..
+    }) = got
+    else {
+        panic!("expected process table failure: {got:?}");
+    };
+    assert_eq!(pid, std::process::id());
+    assert_eq!(port, 22400);
+    assert!(source.0.contains("ps: EIO"));
 }
 
 #[test]
@@ -543,4 +582,20 @@ fn a_live_runner_in_a_readable_ledger_is_dialled() {
         ..Ask::default()
     });
     assert!(matches!(got, Ok((22400, PortFrom::Ledger))), "{got:?}");
+}
+
+#[test]
+fn an_explicit_platform_selects_its_default_port_without_a_device() {
+    let fake = Fake::default();
+    let host = host(&fake);
+    for platform in [Platform::Ios, Platform::Android] {
+        let ask = Ask {
+            platform: Some(platform),
+            ..Ask::default()
+        };
+        let resolved = host.target(&ask).unwrap();
+        assert_eq!(resolved.platform, platform);
+        assert_eq!(resolved.port_from, PortFrom::Default);
+        assert_eq!(resolved.port, platform.default_port());
+    }
 }

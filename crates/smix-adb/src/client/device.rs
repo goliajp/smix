@@ -62,8 +62,7 @@ impl AdbClient {
         host_port: u16,
         device_port: u16,
     ) -> Result<(), AdbError> {
-        let host = format!("tcp:{host_port}");
-        let dev = format!("tcp:{device_port}");
+        let [host, dev] = crate::forwarding::endpoints(host_port, device_port);
         self.run_capture(Some(serial), "forward", &[&host, &dev])
             .await?;
         Ok(())
@@ -116,6 +115,13 @@ impl AdbClient {
         Ok(stdout)
     }
 
+    /// Set the emulator's GPS position. The console expects longitude first.
+    pub async fn set_location(&self, serial: &str, lat: f64, lon: f64) -> Result<(), AdbError> {
+        self.emu(serial, &["geo", "fix", &lon.to_string(), &lat.to_string()])
+            .await?;
+        Ok(())
+    }
+
     /// `adb -s <serial> shell input keyevent KEYCODE_WAKEUP`.
     ///
     /// Turns the screen on. It does **not** dismiss the keyguard: on a
@@ -128,6 +134,28 @@ impl AdbClient {
         )
         .await?;
         Ok(())
+    }
+
+    /// Ask Android to turn the screen off.
+    pub async fn sleep_screen(&self, serial: &str) -> Result<(), AdbError> {
+        self.shell(serial, &["input", "keyevent", "KEYCODE_SLEEP"])
+            .await?;
+        Ok(())
+    }
+
+    /// Whether Android has disabled its lock screen.
+    pub async fn lock_screen_disabled(&self, serial: &str) -> Result<bool, AdbError> {
+        let answer = self
+            .shell(serial, &["locksettings", "get-disabled"])
+            .await?;
+        match answer.trim() {
+            "true" => Ok(true),
+            "false" => Ok(false),
+            other => Err(AdbError::Malformed {
+                subcommand: "shell locksettings get-disabled".into(),
+                detail: format!("{serial}: expected true or false, got {other:?}"),
+            }),
+        }
     }
 
     /// `adb -s <serial> shell dumpsys power` read for `mWakefulness=`.

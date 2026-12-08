@@ -4,7 +4,7 @@
 //! to_prompt regardless of selector / visible_elements shape.
 
 use libfuzzer_sys::fuzz_target;
-use smix_error::ExpectationFailure;
+use smix_selector_resolver::failure::ExpectationFailure;
 
 fuzz_target!(|data: &[u8]| {
     let Ok(f) = serde_json::from_slice::<ExpectationFailure>(data) else {

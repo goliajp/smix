@@ -34,7 +34,7 @@ test('snapshotTree and systemPopups return the wire JSON', async () => {
     visible: true,
   }
   const server = serving({
-    '/tree': JSON.stringify(node),
+    '/tree?hollow=@probe': JSON.stringify(node),
     '/system-popups': '{"popups":[{"id":"p1","type":"alert","source":"SpringBoard"}]}',
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -45,7 +45,8 @@ test('snapshotTree and systemPopups return the wire JSON', async () => {
     const d = new SmixNodeDriver(port)
 
     const tree = JSON.parse(await d.snapshotTree())
-    assert.strictEqual(tree.identifier, 'root')
+    assert.strictEqual(tree.source, 'a11y')
+    assert.strictEqual(tree.root.identifier, 'root')
 
     const popups = JSON.parse(await d.systemPopups())
     assert.strictEqual(popups[0].id, 'p1')

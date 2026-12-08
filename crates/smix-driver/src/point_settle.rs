@@ -25,8 +25,9 @@ use std::future::Future;
 use std::time::Duration;
 use tokio::time::Instant;
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_screen::A11yNode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::settle::Settle;
 use crate::still::{QuiescenceParams, decode_gray};

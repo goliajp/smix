@@ -5,6 +5,7 @@
 //! touches a device before this compiles. "Not mentioned" is how a check
 //! that sits in front of every command ends up in front of most of them.
 
+use crate::platform::RunPlatform;
 use crate::{
     AuthoringAction, CapsuleAction, Cmd, DiagnosticAction, RecordAction, RunnerAction,
     SessionAction,
@@ -22,13 +23,23 @@ pub(crate) enum Touches<'a> {
     Runner {
         device: Option<&'a str>,
         port: Option<u16>,
+        platform: Option<RunPlatform>,
     },
 }
 
 fn runner<'a>(device: Option<&'a String>, port: Option<u16>) -> Touches<'a> {
+    runner_on(device, port, None)
+}
+
+fn runner_on<'a>(
+    device: Option<&'a String>,
+    port: Option<u16>,
+    platform: Option<RunPlatform>,
+) -> Touches<'a> {
     Touches::Runner {
         device: device.map(String::as_str),
         port,
+        platform,
     }
 }
 
@@ -94,30 +105,30 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                 Touches::Devices(vec![device])
             }
         },
-        Cmd::Tap(crate::TapArgs { port, device, .. })
-        | Cmd::Find(crate::FindArgs { port, device, .. })
-        | Cmd::WaitFor(crate::WaitForArgs { port, device, .. })
-        | Cmd::Fill(crate::FillArgs { port, device, .. })
-        | Cmd::PressKey(crate::PressKeyArgs { port, device, .. })
-        | Cmd::Scroll(crate::ScrollArgs { port, device, .. })
-        | Cmd::Tree(crate::TreeArgs { port, device, .. })
-        | Cmd::SystemPopups { port, device, .. }
-        | Cmd::SystemPopupAction { port, device, .. }
-        | Cmd::RunScript(crate::RunScriptArgs { port, device, .. }) => {
+        Cmd::Tap(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Find(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::WaitFor(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Fill(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::PressKey(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Scroll(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Tree(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::RunScript(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::SystemPopups { port, device, .. } | Cmd::SystemPopupAction { port, device, .. } => {
             runner(device.as_ref(), *port)
         }
-        Cmd::Swipe(a) => runner(a.device.as_ref(), a.port),
-        Cmd::Pinch(a) => runner(a.device.as_ref(), a.port),
-        Cmd::RotateCrown(a) => runner(a.device.as_ref(), a.port),
-        Cmd::LongPress(a) => runner(a.device.as_ref(), a.port),
-        Cmd::Drag(a) => runner(a.device.as_ref(), a.port),
-        Cmd::Hover(a) => runner(a.device.as_ref(), a.port),
-        Cmd::WindowSize(a) => runner(a.device.as_ref(), a.port),
+        Cmd::Swipe(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Pinch(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::RotateCrown(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::LongPress(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Drag(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::Hover(a) => runner_on(a.device.as_ref(), a.port, a.platform),
+        Cmd::WindowSize(a) => runner_on(a.device.as_ref(), a.port, a.platform),
         Cmd::Describe(a) => runner(a.device.as_ref(), a.port),
-        Cmd::HideKeyboard(t) => runner(t.device.as_ref(), t.port),
+        Cmd::HideKeyboard(t) => runner_on(t.device.as_ref(), t.port, t.platform),
         Cmd::Run(crate::RunArgs {
             device,
             also_device,
+            platform,
             runner_port,
             ..
         }) => match device {
@@ -126,12 +137,14 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                     .chain(also_device.iter().map(String::as_str))
                     .collect(),
             ),
-            None => runner(None, *runner_port),
+            None => runner_on(None, *runner_port, *platform),
         },
         Cmd::Authoring { action } => match action {
             AuthoringAction::Generate { .. } | AuthoringAction::Propose { .. } => Touches::Nothing,
-            AuthoringAction::TapRecord { port, device, .. }
-            | AuthoringAction::Suggest { port, device, .. }
+            AuthoringAction::TapRecord { port, device, .. } => {
+                runner_on(device.as_ref(), *port, Some(RunPlatform::Android))
+            }
+            AuthoringAction::Suggest { port, device, .. }
             | AuthoringAction::CaptureTree { port, device, .. }
             | AuthoringAction::DiffTree { port, device, .. }
             | AuthoringAction::Record { port, device, .. } => runner(device.as_ref(), *port),
@@ -176,10 +189,14 @@ pub(crate) fn devices(cmd: &Cmd) -> Result<Vec<String>, String> {
         Touches::Runner {
             device: Some(d), ..
         } => Ok(vec![d.to_string()]),
-        Touches::Runner { device: None, port } => match smix_capsule::runner::machine_leases() {
+        Touches::Runner {
+            device: None,
+            port,
+            platform,
+        } => match smix_capsule::runner::machine_leases() {
             Ok(leases) => devices_on_port(
                 &leases,
-                crate::runner_target::runner_dial_port(port, None).map_err(|e| e.to_string())?,
+                crate::runner_target::unnamed_port(port, platform).map_err(|e| e.to_string())?,
             ),
             Err(e) => Err(e),
         },
@@ -204,6 +221,7 @@ mod tests {
             &Touches::Runner {
                 device: None,
                 port: Some(22100),
+                platform: None,
             },
         );
         touches(
@@ -211,8 +229,22 @@ mod tests {
             &Touches::Runner {
                 device: Some("sim-a"),
                 port: None,
+                platform: None,
             },
         );
+        for args in [
+            vec!["tree", "--platform", "android"],
+            vec!["authoring", "tap-record", "--output", "tap.yaml"],
+        ] {
+            touches(
+                &args,
+                &Touches::Runner {
+                    device: None,
+                    port: None,
+                    platform: Some(RunPlatform::Android),
+                },
+            );
+        }
         touches(
             &["sim", "screenshot", "emulator-5560", "x.png"],
             &Touches::Devices(vec!["emulator-5560"]),
@@ -222,6 +254,7 @@ mod tests {
             &Touches::Runner {
                 device: Some("qip-01"),
                 port: None,
+                platform: None,
             },
         );
         touches(

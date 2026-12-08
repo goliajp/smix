@@ -27,6 +27,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+python3 "$REPO_ROOT/scripts/dev/gen-runner-ports.py" --check
 
 SRC="$REPO_ROOT/swift-bridge"
 DST_DIR="$REPO_ROOT/crates/smix-runner-sources/data"

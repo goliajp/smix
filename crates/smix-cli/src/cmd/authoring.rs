@@ -3,8 +3,9 @@
 use crate::AuthoringAction;
 use crate::CliError;
 use crate::authoring;
-use crate::lookup_registered;
+use crate::platform::RunPlatform;
 use crate::runner_target::runner_dial_port;
+use crate::runner_target::runner_dial_target;
 use std::process::ExitCode;
 pub(crate) async fn authoring(action: AuthoringAction) -> Result<ExitCode, CliError> {
     match action {
@@ -29,16 +30,8 @@ pub(crate) async fn authoring(action: AuthoringAction) -> Result<ExitCode, CliEr
             app_id,
             test_fn_name,
         } => {
-            // The run_port ladder, with the Android runner's 28080 as
-            // the final rung: tap-record is Android-only today.
-            let port = port
-                .or_else(|| {
-                    device
-                        .as_deref()
-                        .and_then(lookup_registered)
-                        .and_then(|sim| sim.runner_port)
-                })
-                .unwrap_or(smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT);
+            let (port, _) =
+                runner_dial_target(port, device.as_deref(), Some(RunPlatform::Android))?;
             authoring::cmd_tap_record(port, duration, format, output, app_id, test_fn_name).await
         }
         AuthoringAction::CaptureTree {

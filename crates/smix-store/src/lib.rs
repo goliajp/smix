@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 use kevy_embedded::Store as KevyStore;
 mod kv;
 mod lock;
+pub mod telemetry;
 pub use kv::{Namespace, Set, Singleton};
 use lock::kevy_config;
 

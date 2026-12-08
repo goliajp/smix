@@ -6,7 +6,8 @@
 //! source pixels under it, so thin text stays legible rather than being
 //! sampled away.
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 use crate::screenshot_compare::{decode_rgb, encode_rgb};
 

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-node — napi-rs binding of the smix wire client (smix-runner-client) for the TypeScript/Node SDK. Produces a per-triple .node addon through which the TS SDK reaches live device driving — the napi peer of smix-ffi's UniFFI surface. Not published to crates.io; consumed as a binary artifact by the npm package."
-homepage.workspace = true
 publish = false
 
 [lints]
@@ -17,15 +16,12 @@ workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi9", "tokio_rt"] }
-napi-derive = "3"
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-selector-resolver = { path = "../smix-selector-resolver", version = "27.0.0" }
-serde = { workspace = true }
+napi = { workspace = true, features = ["napi9", "tokio_rt"] }
+napi-derive.workspace = true
+smix-driver.workspace = true
+smix-input.workspace = true
+smix-selector-resolver = { workspace = true, features = ["json"] }
 serde_json = { workspace = true }
 
 [build-dependencies]
-napi-build = "2"
+napi-build.workspace = true

@@ -4,9 +4,10 @@
 //! These bypass selector resolution, but not the wait: each first waits
 //! for the screen to stop moving (see [`crate::point_settle`]).
 
-use smix_error::ExpectationFailure;
+use smix_runner_wire::TapAtCoordResult;
+use smix_selector_resolver::failure::ExpectationFailure;
 
-use crate::{IosDriver, ScreenAtTouch, point_settle, settle, transport_to_failure};
+use crate::{IosDriver, ScreenAtTouch, point_tap, transport_to_failure};
 
 impl IosDriver {
     async fn before_point_touch(
@@ -14,16 +15,11 @@ impl IosDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        crate::phases::time(
-            "settle",
-            point_settle::before_point_touch(
-                nx,
-                ny,
-                || self.tree_with_retry(None),
-                || async { self.runner.screenshot().await.ok() },
-                settle::POLL,
-                self.settle,
-            ),
+        point_tap::wait(
+            &self.runner,
+            (nx, ny),
+            || self.tree_with_retry(None),
+            self.settle,
         )
         .await
     }
@@ -61,11 +57,25 @@ impl IosDriver {
         nx: f64,
         ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        let at = self.before_point_touch(nx, ny).await?;
-        self.runner
-            .tap_at_norm_coord(nx, ny)
+        self.tap_at_norm_coord_with_result(nx, ny)
             .await
-            .map_err(transport_to_failure)?;
-        Ok(at)
+            .map(|(screen, _)| screen)
+    }
+
+    /// Wait for the screen and tap once, retaining the runner's hit chain
+    /// and timing fields from that same touch.
+    pub async fn tap_at_norm_coord_with_result(
+        &self,
+        nx: f64,
+        ny: f64,
+    ) -> Result<(ScreenAtTouch, TapAtCoordResult), ExpectationFailure> {
+        point_tap::tap(
+            &self.runner,
+            (nx, ny),
+            || self.tree_with_retry(None),
+            self.settle,
+            transport_to_failure,
+        )
+        .await
     }
 }

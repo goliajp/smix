@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-sdk — user-facing public surface for the smix Rust library. App + ergonomic selector helpers + matchers. Wraps SimctlDriver + SimctlClient + HttpRunnerClient."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-sdk"
 readme = "README.md"
 keywords = ["ios", "simulator", "automation", "sdk", "ai"]
@@ -17,20 +16,20 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
-smix-target = { path = "../smix-target", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-driver = { path = "../smix-driver", version = "27.0.0" }
+smix-target.workspace = true
+smix-screen.workspace = true
+smix-selector.workspace = true
+smix-input.workspace = true
+smix-error.workspace = true
+smix-selector-resolver.workspace = true
+smix-runner-client.workspace = true
+smix-driver.workspace = true
 thiserror.workspace = true
-smix-lease = { path = "../smix-lease", version = "27.0.0" }
-smix-simctl = { path = "../smix-simctl", version = "27.0.0" }
-smix-adb = { path = "../smix-adb", version = "27.0.0" }
+smix-lease.workspace = true
+smix-simctl.workspace = true
+smix-adb.workspace = true
 tokio = { workspace = true, features = ["time", "macros", "fs"] }
-# SIGINT to the Android recorder — screenrecord only finalizes a playable mp4
-# on interrupt, so stopping it means signalling rather than killing.
+# SIGINT lets devicectl finalize a recording before it is read.
 libc.workspace = true
 chrono = { workspace = true }
 serde.workspace = true
@@ -42,11 +41,8 @@ png.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-wiremock = "0.6"
-serde_json.workspace = true
-serde_norway.workspace = true
+wiremock.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-smix-host-coord-resolver = { path = "../smix-host-coord-resolver", version = "27.0.0" }
 criterion.workspace = true
 
 [[bench]]

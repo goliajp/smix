@@ -37,13 +37,12 @@ pub(crate) enum AuthoringAction {
         /// Output format.
         #[arg(long, value_enum, default_value_t = authoring::GenFormat::Maestro)]
         format: authoring::GenFormat,
-        /// Runner HTTP port (default: the device's registered port, else
-        /// 28080 — the Android runner's default).
+        /// Runner port; unset: SMIX_RUNNER_PORT, the live runner on --device,
+        /// its registered runnerPort, then the Android default (28080).
         #[arg(long)]
         port: Option<u16>,
         /// Device UDID, or an alias / deviceName in the workspace's
-        /// `.smix` registry. Used here only to find the runner port that
-        /// device is registered on.
+        /// `.smix` registry. The runner port is checked against this device.
         #[arg(long)]
         device: Option<String>,
         /// App / bundle id embedded in the generated flow.

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-core-conformance — cross-SDK conformance test harness. Fixture-based byte-identical validation across Rust core / Swift SDK / Kotlin SDK / Expo RN bridge for selector resolver + sense/act semantics."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-core-conformance"
 readme = "README.md"
 keywords = ["conformance", "ffi", "smix", "cross-platform", "testing"]
@@ -22,7 +21,7 @@ publish = false
 workspace = true
 
 [dependencies]
-smix-ffi = { path = "../smix-ffi", version = "27.0.0" }
+smix-ffi.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }

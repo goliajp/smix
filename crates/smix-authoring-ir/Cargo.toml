@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-authoring-ir — IRAction enum + RecorderError + sort_by_timestamp (stone)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-authoring-ir"
 readme = "README.md"
 keywords = ["recorder", "ir", "serialization", "test", "ios"]
@@ -18,8 +17,8 @@ workspace = true
 
 [dependencies]
 serde.workspace = true
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
+smix-input.workspace = true
+smix-selector.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

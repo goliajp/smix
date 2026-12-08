@@ -20,6 +20,8 @@ pub use crate::capsule_down::down;
 
 mod up;
 pub use up::*;
+mod capture_http;
+pub(crate) use capture_http::post_json;
 mod state;
 pub(crate) use state::*;
 
@@ -230,8 +232,6 @@ pub fn capsule_supports(
     ))
 }
 
-use std::net::ToSocketAddrs;
-
 #[cfg(test)]
 mod tests;
 
@@ -335,6 +335,15 @@ mod store_tests {
             store.capsules().put("BAD", b"{not a capsule").expect("put");
         }
         let err = read_state(&root, "BAD").expect_err("corrupt must not read as absent");
-        assert!(err.contains("BAD"), "the error must name the device: {err}");
+        assert!(matches!(&err, CapsuleStateError::Record {
+            operation: "read", device, ..
+        } if device == "BAD"));
+        let cause = std::error::Error::source(&err)
+            .and_then(|cause| cause.downcast_ref::<smix_store::StoreError>());
+        assert!(matches!(
+            cause,
+            Some(smix_store::StoreError::Corrupt { .. })
+        ));
+        assert!(err.to_string().starts_with("read capsule BAD: smix store:"));
     }
 }

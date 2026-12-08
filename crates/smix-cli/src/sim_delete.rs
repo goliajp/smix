@@ -5,8 +5,6 @@
 //! device, it is not running, and nobody holds it. A fact that cannot be
 //! read refuses the delete as firmly as one that says no.
 
-use std::process::Command;
-
 use smix_lease::owners::created::{created, forget_created};
 
 use crate::CliError;
@@ -100,14 +98,7 @@ async fn is_running(simctl: &smix_simctl::SimctlClient, t: &Target) -> Result<bo
                 .ok_or_else(|| format!("simctl does not list {udid}"))?;
             Ok(d.state != "Shutdown")
         }
-        Target::Avd(name) => {
-            let live = smix_adb::AdbClient::new()
-                .live_devices()
-                .ok_or("adb could not be asked which emulators are running")?;
-            Ok(live
-                .iter()
-                .any(|(_, avd)| avd.as_deref() == Some(name.as_str())))
-        }
+        Target::Avd(name) => smix_adb::AdbClient::new().avd_is_running(name),
     }
 }
 
@@ -150,27 +141,11 @@ pub(crate) async fn run(simctl: &smix_simctl::SimctlClient, device: &str) -> Res
 
 fn delete_avd(name: &str) -> Result<(), String> {
     let sdk = smix_adb::sdk_root().ok_or("no Android SDK found: set ANDROID_HOME")?;
-    let avdmanager = crate::sim_create::avdmanager_in(&sdk)
+    let manager = smix_adb::avd::AvdManager::in_sdk(&sdk)
         .ok_or_else(|| format!("this SDK has no avdmanager ({})", sdk.display()))?;
-    let opts =
-        crate::sim_create::sdk_root_opts(&sdk, std::env::var("AVDMANAGER_OPTS").ok().as_deref());
-    let out = Command::new(&avdmanager)
-        .args(["delete", "avd", "-n", name])
-        .env("AVDMANAGER_OPTS", opts)
-        .output()
-        .map_err(|e| format!("could not run avdmanager: {e}"))?;
     let home =
         crate::register_emulator::avd_home().ok_or("neither ANDROID_AVD_HOME nor HOME is set")?;
-    let ini = home.join(format!("{name}.ini"));
-    if !out.status.success() || ini.exists() {
-        return Err(format!(
-            "avdmanager did not delete {name:?} ({}):\n{}{}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr),
-            String::from_utf8_lossy(&out.stdout)
-        ));
-    }
-    Ok(())
+    manager.delete(name, &home)
 }
 
 /// Drop the registry's names for a device that no longer exists.

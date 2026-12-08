@@ -71,7 +71,6 @@ pub mod android_notifications;
 mod android_permission;
 pub mod android_push;
 mod android_refusal;
-mod android_words;
 mod great_circle;
 mod ios_permission;
 pub use android_device::{
@@ -146,10 +145,7 @@ pub use smix_driver::{
     ActOutcome, ActVerdict, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope, OcrFrame,
     RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
 };
-pub use smix_error::{
-    ExpectationFailure, FailureCode, FailureInit, build_suggestions, edit_distance, mask_secret,
-    similarity,
-};
+pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{
     A11yNode, Bounds, ElementSummary, Movement, Rect, Role, ScreenDescription, bounds_moved,
@@ -160,6 +156,7 @@ pub use smix_selector::{
     AnchorBox, IndexModifiers, Modifiers, Pattern, Selector, True, describe_selector, match_text,
     match_text_compiled,
 };
+pub use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
 pub use smix_simctl::posture::Posture;
 pub use smix_simctl::surface_capture::CapturedFrame;
 pub use smix_simctl::{

@@ -7,7 +7,6 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 description = "smix-driver — decide layer (between sense & act). Wraps smix-runner-client with host-side resolve dispatch (tree + resolve + tapAtNormCoord)."
-homepage.workspace = true
 documentation = "https://docs.rs/smix-driver"
 readme = "README.md"
 keywords = ["ios", "driver", "selector", "automation"]
@@ -17,28 +16,27 @@ categories = ["development-tools::testing"]
 workspace = true
 
 [dependencies]
-smix-timing = { path = "../smix-timing", version = "27.0.0" }
-smix-screen = { path = "../smix-screen", version = "27.0.0" }
-smix-selector = { path = "../smix-selector", version = "27.0.0" }
-smix-selector-resolver = { path = "../smix-selector-resolver", version = "27.0.0" }
-smix-host-coord-resolver = { path = "../smix-host-coord-resolver", version = "27.0.0" }
-smix-input = { path = "../smix-input", version = "27.0.0" }
-smix-error = { path = "../smix-error", version = "27.0.0" }
-smix-runner-client = { path = "../smix-runner-client", version = "27.0.0" }
-smix-runner-wire = { path = "../smix-runner-wire", version = "27.0.0" }
+smix-target.workspace = true
+smix-timing.workspace = true
+smix-screen.workspace = true
+smix-selector.workspace = true
+smix-selector-resolver.workspace = true
+smix-host-coord-resolver.workspace = true
+smix-input.workspace = true
+smix-error.workspace = true
+smix-runner-client.workspace = true
+smix-runner-wire.workspace = true
 tokio = { workspace = true, features = ["time", "macros", "rt"] }
-tracing.workspace = true
 serde_json.workspace = true
 async-trait.workspace = true
 png.workspace = true
 
 [dev-dependencies]
-wiremock = "0.6"
+wiremock.workspace = true
 # The transport errors this crate translates are reqwest's, and telling a
 # refused connection from a slow one means constructing both.
 reqwest.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
-serde_json.workspace = true
 criterion.workspace = true
 
 [[bench]]

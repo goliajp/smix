@@ -3,8 +3,9 @@
 
 use std::time::{Duration, Instant};
 
-use smix_error::{ExpectationFailure, FailureCode, FailureInit};
+use smix_error::FailureCode;
 use smix_screen::{A11yNode, WindowKind};
+use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
 /// How long a poll keeps looking while the app it reads is not in front:
 /// long enough for a notification a step just sent to show, so a tap on it
