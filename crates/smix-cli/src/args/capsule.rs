@@ -72,11 +72,13 @@ pub(crate) enum RecordAction {
     },
     /// Stop the recording, letting it write its trailer.
     Stop {
+        /// Which device to stop recording, by UDID or registry alias.
         #[arg(long)]
         device: String,
     },
     /// Whether this device is recording, and where it is writing.
     Status {
+        /// Which device to ask about, by UDID or registry alias.
         #[arg(long)]
         device: String,
     },

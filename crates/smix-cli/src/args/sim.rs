@@ -289,8 +289,8 @@ pub(crate) enum SimAction {
         /// Which device, by serial or registry alias.
         #[arg(long)]
         device: String,
-        /// `on` to hold the screen awake on a charger, `off` to stop.
         // `action = Set`: clap gives a bare `bool` the flag treatment, and a positional flag cannot be built
+        /// `on` to hold the screen awake on a charger, `off` to stop.
         #[arg(value_parser = parse_on_off, action = clap::ArgAction::Set)]
         state: bool,
     },

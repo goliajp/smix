@@ -92,8 +92,8 @@ pub fn not_clap(x: Foo) -> Bar {
 # tree has 48 described fields in main.rs, 2 in args/run.rs and 1 in
 # lease_action.rs, 1 blank-until-C12 field and 1 hidden one.
 CONFIG = [
-    ("EXPECTED_FIELDS = (385, 4)", "EXPECTED_FIELDS = (51, 1)"),
-    ("EXPECTED_HIDDEN = 11", "EXPECTED_HIDDEN = 1"),
+    ("EXPECTED_FIELDS = (373, 4)", "EXPECTED_FIELDS = (51, 1)"),
+    ("EXPECTED_HIDDEN = 14", "EXPECTED_HIDDEN = 1"),
     ("EXEMPT_COUNT = 4", "EXEMPT_COUNT = 1"),
 ]
 

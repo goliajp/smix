@@ -33,6 +33,7 @@ pub enum LeaseAction {
     /// Close what a dead holder left open, by the graceful path it never
     /// got to take. A live holder is reported, never preempted.
     Reconcile {
+        /// The device whose dead holder left work open, by UDID, serial or registry alias.
         #[arg(long)]
         device: String,
     },
