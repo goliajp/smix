@@ -74,7 +74,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   Android runner being driven as an Apple device, with `--device <serial>`
   or `--platform android` to say so; that its `/health` does not name it
   the Android runner while it is being driven as an Android device, with
-  `--device <udid>` or `--platform ios` if the port is an iOS runner's;
+  `--device <udid>` or `--platform ios` if the port is an Apple runner's;
   that the versions are the same and this runner build does not serve the
   route; or, when `/health` could not be read or gives no version, the
   causes it may be, each with what to check. Every runner call of the iOS

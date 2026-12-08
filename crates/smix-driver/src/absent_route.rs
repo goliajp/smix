@@ -95,7 +95,7 @@ pub(crate) fn words(route: &str, driving: Option<Platform>, said: &Said, ours: &
         Said::Read(id) if !id.is_android() && driving == Some(Platform::Android) => format!(
             "Its `/health` does not name it `{ANDROID_RUNNER_NAME}`, as the Android runner's \
              does, and this command is driving it as an Android device. If this port is an \
-             iOS runner's, name the device with `--device <udid>`, or pass `--platform ios`."
+             Apple runner's, name the device with `--device <udid>`, or pass `--platform ios`."
         ),
         Said::Read(RunnerIdentity { version: None, .. }) => format!(
             "Its `/health` gives no version, so the cause is not known. {}",
@@ -291,7 +291,7 @@ mod tests {
             format!(
                 "{OBSERVED} Its `/health` does not name it `smix-android-runner`, as the \
                  Android runner's does, and this command is driving it as an Android device. \
-                 If this port is an iOS runner's, name the device with `--device <udid>`, or \
+                 If this port is an Apple runner's, name the device with `--device <udid>`, or \
                  pass `--platform ios`."
             )
         );

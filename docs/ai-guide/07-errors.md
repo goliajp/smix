@@ -557,8 +557,12 @@ at its timeout.
   android`.
 
 - ``Its `/health` does not name it `smix-android-runner` ... and this
-  command is driving it as an Android device`` — the other way round.
-  **Fix**: if the port is an iOS runner's, name the device with
+  command is driving it as an Android device`` — the command drove the
+  port with the Android driver, and what `/health` answered does not
+  carry the name the Android runner gives itself. That is all that was
+  read: an iOS, tvOS or watchOS runner answers this way, and so does
+  anything else on the port whose `/health` is not the Android runner's.
+  **Fix**: if the port is an Apple runner's, name the device with
   `--device <udid>`, or pass `--platform ios`.
 
 - ``Its `/health` says it is runner X, the same version as this smix:
