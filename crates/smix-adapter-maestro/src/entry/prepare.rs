@@ -90,15 +90,21 @@ pub(super) fn read_flow(
     // The app under test: an explicit app flag wins; otherwise the
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
-    let bundle_id = match args.bundle_id.clone().filter(|b| !b.is_empty()) {
-        Some(b) => b,
-        None if !flow.app_id.is_empty() => flow.app_id.clone(),
-        None => {
-            eprintln!("{}", no_app_to_open(&args.flow, front));
-            return Err(2);
-        }
+    let Some(bundle_id) = app_under_test(args.bundle_id.as_deref(), &mut flow) else {
+        eprintln!("{}", no_app_to_open(&args.flow, front));
+        return Err(2);
     };
     Ok((flow, apps, bundle_id))
+}
+
+/// The flag's app, else the flow's. A flow with no `appId` takes the flag's as its own, so its
+/// steps that name no app (`stopApp`, `clearUserDefaults`) act on the app the run opened.
+fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> {
+    let flag = flag.filter(|b| !b.is_empty());
+    if flow.app_id.is_empty() {
+        flow.app_id = flag?.to_string();
+    }
+    Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
 pub(super) async fn connect_runner(
@@ -296,6 +302,35 @@ pub(super) async fn prepare_device(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn flow(app_id: &str) -> crate::Flow {
+        crate::parse_flow_yaml(&format!("appId: '{app_id}'\n---\n- stopApp\n")).unwrap()
+    }
+
+    #[test]
+    fn a_flow_with_no_app_takes_the_flags_as_its_own() {
+        let mut bare = flow("");
+        assert_eq!(
+            app_under_test(Some("com.flag"), &mut bare).as_deref(),
+            Some("com.flag")
+        );
+        assert_eq!(bare.app_id, "com.flag");
+
+        let mut named = flow("com.flow");
+        assert_eq!(
+            app_under_test(Some("com.flag"), &mut named).as_deref(),
+            Some("com.flag")
+        );
+        assert_eq!(named.app_id, "com.flow");
+        assert_eq!(
+            app_under_test(None, &mut named).as_deref(),
+            Some("com.flow")
+        );
+
+        let mut none = flow("");
+        assert_eq!(app_under_test(Some(""), &mut none), None);
+        assert_eq!(none.app_id, "");
+    }
 
     /// One refusal per command line, each naming that one's flag and not the other's.
     #[test]

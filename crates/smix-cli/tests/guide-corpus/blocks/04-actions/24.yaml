@@ -7,4 +7,4 @@
 - killApp                  # current
 - killApp: com.acme.other  # named
 
-- stopApp                  # graceful
+- stopApp                  # same as killApp

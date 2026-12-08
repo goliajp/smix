@@ -2723,7 +2723,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - killApp                  # current
 - killApp: com.acme.other  # named
 
-- stopApp                  # graceful
+- stopApp                  # same as killApp
 ```
 
 - iOS: `simctl terminate / launch` with clearState wiping `~/Library/Caches` and defaults.
