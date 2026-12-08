@@ -82,6 +82,44 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **Every command spells a device, an app, the runner's port and a
+  duration one way.** A script written for 26 needs its `smix` lines
+  changed; a 26 spelling exits 2 with one sentence that names the
+  replacement. [Migrating to smix 27](docs/migrating-to-27.md) has each one
+  with an example.
+  - **Device.** The bare device argument of the `sim` commands, `runner
+    up`, `runner down`, `runner forward`, `lease status`, `lease reconcile`,
+    `lease claim`, `lease release`, `record start`, `record stop`, `record
+    status`, `capsule up` and `capsule down` is `--device <DEVICE>`. `sim
+    register --udid` and `sim budget --for` are `--device`. `sim create
+    --device`, a hardware profile, is `--profile`. `smix run` reads
+    `SMIX_DEVICE` where it read `SMIX_UDID`.
+  - **App.** The bare bundle id of `sim launch`, `sim terminate`, `sim
+    uninstall`, `sim clear-data` and `sim permission` is `--app <APP>`, and
+    so are `--bundle` (`runner up`, `capsule up`, `sim push`, `sim
+    notification list`, `sim notification tap`), `--bundle-id` (`run`) and
+    `--app-id` (`authoring`). `authoring propose --bundle`, a directory, is
+    `--bundle-dir`.
+  - **Runner port.** `--port` on the acting, reading and authoring commands,
+    `sim notification tap` and `sim orientation` is `--runner-port`; `run`
+    no longer takes `--port` as a second name for it. `runner forward
+    --port`, the port on the device, is `--device-port`.
+  - **Durations are in milliseconds and say so.** `wait-for --timeout` and
+    `sim log --timeout` (seconds) are `--timeout-ms`; `sim boot --wait` and
+    `sim budget --wait` (seconds) are `--wait-ms`; `lease acquire
+    --max-wait` (seconds) is `--max-wait-ms` and `lease acquire --idle`
+    (minutes) is `--idle-ms`; the authoring recorders' `--duration` and
+    `--duration-secs` (seconds) are `--duration-ms`; `run
+    --gate-signal-timeout`, already milliseconds, is
+    `--gate-signal-timeout-ms`.
+  - **Merged, renamed, removed.** `smix init` is `smix sim register <ALIAS>
+    --device <DEVICE>`, and its `--app` is `smix sim install`. `smix sim
+    migrate` is `smix lease migrate`. `authoring tap-record` is `authoring
+    capture-taps` and `authoring record` is `authoring sample-tree`.
+    `smix run-script` is gone: a shell script of `smix` commands, or a flow,
+    does the same. `smix swipe <DIRECTION>` is `smix swipe --direction
+    <DIRECTION>`. `sim boot --no-window`, which did nothing, is gone.
+
 - **The binaries are built with serde_json 1.0.157**, which fixes
   RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (1.0.154 was
   locked). The library crates never pinned it.

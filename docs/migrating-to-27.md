@@ -1,5 +1,113 @@
 # Migrating to smix 27
 
+## The command line
+
+27 spells the same thing the same way on every command. Scripts, CI jobs
+and agent instructions written for 26 need their `smix` lines changed as
+below. `--json` output and flow YAML keep their shape.
+
+A 26 spelling is not accepted quietly and not guessed at: the command
+exits 2 and prints one sentence naming the replacement, for example
+
+```text
+error: the positional device of smix sim boot (smix sim boot <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device
+```
+
+### The device is always `--device`
+
+No command takes the device as a bare argument any more. This covers every
+`smix sim …` command that acts on one device, `runner up`, `runner down`,
+`runner forward`, `lease status`, `lease reconcile`, `lease claim`,
+`lease release`, `record start`, `record stop`, `record status`,
+`capsule up` and `capsule down`.
+
+| 26 | 27 |
+|---|---|
+| `smix sim boot dev` | `smix sim boot --device dev` |
+| `smix runner up dev --bundle com.example.app` | `smix runner up --device dev --app com.example.app` |
+| `smix lease status dev` | `smix lease status --device dev` |
+| `smix sim exec dev listapps` | `smix sim exec --device dev listapps` |
+| `smix sim register dev --udid <UDID>` | `smix sim register dev --device <UDID>` |
+| `smix sim budget --for dev` | `smix sim budget --device dev` |
+| `SMIX_UDID=<UDID> smix run flow.yaml` | `SMIX_DEVICE=<UDID> smix run flow.yaml` |
+
+The alias of `sim register` and `sim unregister` is still a bare argument:
+it is the name being given, not the device being addressed.
+
+`smix sim create` is the one place `--device` meant something else, a
+hardware profile. It is `--profile` now:
+`smix sim create --ios --profile "iPhone 16" --name x`.
+
+`SMIX_UDID` is still what `smix-mcp` and `smix-maestro` read, and what the
+SDK snippets use as an example variable of their own; only the `smix`
+command line renamed it.
+
+### The app under test is always `--app`
+
+| 26 | 27 |
+|---|---|
+| `smix sim launch dev com.example.app` | `smix sim launch --device dev --app com.example.app` |
+| `smix sim terminate dev com.example.app` | `smix sim terminate --device dev --app com.example.app` |
+| `smix sim uninstall dev com.example.app` | `smix sim uninstall --device dev --app com.example.app` |
+| `smix sim clear-data dev com.example.app` | `smix sim clear-data --device dev --app com.example.app` |
+| `smix sim permission dev com.example.app camera grant` | `smix sim permission --device dev --app com.example.app camera grant` |
+| `--bundle` on `runner up`, `capsule up`, `sim push`, `sim notification list`, `sim notification tap` | `--app` |
+| `smix run --bundle-id com.example.app` | `smix run --app com.example.app` |
+| `--app-id` on `authoring generate` and the two authoring recorders | `--app` |
+
+`smix sim install` still takes the path of the app as a bare argument:
+`smix sim install --device dev ./MyApp.app`.
+
+`smix authoring propose --bundle <DIR>` named a directory, not an app. It
+is `--bundle-dir <DIR>`.
+
+### The runner's port is always `--runner-port`
+
+`--port` on the commands that talk to a runner (`tap`, `fill`, `find`,
+`tree`, `swipe`, `scroll`, `screenshot`, `wait-for` and the rest of the
+acting and reading commands, the authoring commands, `sim notification tap`,
+`sim orientation`) is `--runner-port`. `smix run` accepted both; it takes
+only `--runner-port` now. `smix session state --port` is unchanged in this
+release.
+
+`smix runner forward --port` was a different port, the one on the device.
+It is `--device-port`.
+
+### Durations say their unit, and the unit is milliseconds
+
+Each of these was renamed, and all but the last also changed unit, so the
+number has to be converted, not only the flag:
+
+| 26 | unit in 26 | 27 | example |
+|---|---|---|---|
+| `smix wait-for --timeout` | seconds | `--timeout-ms` | `--timeout 30` → `--timeout-ms 30000` |
+| `smix sim log --timeout` | seconds | `--timeout-ms` | `--timeout 10` → `--timeout-ms 10000` |
+| `smix sim boot --wait` | seconds | `--wait-ms` | `--wait 600` → `--wait-ms 600000` |
+| `smix sim budget --wait` | seconds | `--wait-ms` | `--wait 120` → `--wait-ms 120000` |
+| `smix lease acquire --max-wait` | seconds | `--max-wait-ms` | `--max-wait 900` → `--max-wait-ms 900000` |
+| `smix lease acquire --idle` | minutes | `--idle-ms` | `--idle 20` → `--idle-ms 1200000` |
+| `smix authoring tap-record --duration` | seconds | `authoring capture-taps --duration-ms` | `--duration 15` → `--duration-ms 15000` |
+| `smix authoring record --duration-secs` | seconds | `authoring sample-tree --duration-ms` | `--duration-secs 5` → `--duration-ms 5000` |
+| `smix run --gate-signal-timeout` | milliseconds | `--gate-signal-timeout-ms` | the number stays |
+
+`smix lease acquire --wait` is a switch, not a duration, and keeps its name.
+
+### Commands merged, renamed and removed
+
+| 26 | 27 |
+|---|---|
+| `smix init --device <UDID> --alias dev` | `smix sim register dev --device <UDID>` |
+| `smix init … --app ./MyApp.app` | `smix sim install --device dev ./MyApp.app`, once the device is booted |
+| `smix sim migrate` | `smix lease migrate`, which folds a checkout's registry along with its ledger |
+| `smix authoring tap-record` | `smix authoring capture-taps` |
+| `smix authoring record` | `smix authoring sample-tree` |
+| `smix run-script <PATH>` | a shell script of `smix` commands, or `smix run` with a flow |
+| `smix swipe up` | `smix swipe --direction up`, the spelling `scroll` already used |
+| `smix sim boot --no-window` | leave it out: an emulator has no window unless `--window` asks |
+
+`smix init` derived an alias from the directory name when none was given.
+`smix sim register` takes the alias as its argument and does not make one up.
+
 ## Maestro steps in Rust
 
 The 61 named-field variants of `smix_adapter_maestro::Step` now each wrap a
