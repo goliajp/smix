@@ -192,7 +192,7 @@ impl HttpRunnerClient {
             return Ok(None);
         }
         if !status.is_success() {
-            let body = res.text().await.unwrap_or_default();
+            let body = self.body_of(endpoint, res).await?;
             let err = RunnerTransportError::NonSuccessStatus {
                 endpoint: endpoint.to_string(),
                 status: status.as_u16(),
@@ -231,7 +231,7 @@ impl HttpRunnerClient {
             // XCUIScreen produced nothing, which is a different thing
             // from a screen that is blank. Carrying its words through is
             // what keeps those two apart upstream.
-            let body = res.text().await.unwrap_or_default();
+            let body = self.body_of(endpoint, res).await?;
             let err = RunnerTransportError::NonSuccessStatus {
                 endpoint: endpoint.to_string(),
                 status: status.as_u16(),
@@ -295,7 +295,7 @@ impl HttpRunnerClient {
             .await?;
         let status = res.status();
         if !status.is_success() {
-            let body = res.text().await.unwrap_or_default();
+            let body = self.body_of(endpoint, res).await?;
             let err = classify_error_body(endpoint, status.as_u16(), &body);
             self.record_outcome(endpoint, false, &err.to_string());
             return Err(err);
@@ -381,7 +381,7 @@ impl HttpRunnerClient {
             if let Some(monitor) = &self.sim_health {
                 monitor.record_health_fail();
             }
-            let body = res.text().await.unwrap_or_default();
+            let body = self.body_of("/health", res).await?;
             return Err(RunnerTransportError::NonSuccessStatus {
                 endpoint: "/health".into(),
                 status: status.as_u16(),
@@ -393,7 +393,7 @@ impl HttpRunnerClient {
         }
         // Legacy runners return an empty body; treat parse
         // failure as {ok: true} to keep the "health passed" invariant.
-        let text = res.text().await.unwrap_or_default();
+        let text = self.body_of("/health", res).await?;
         if text.trim().is_empty() {
             return Ok(smix_runner_wire::HealthResponse {
                 ok: true,

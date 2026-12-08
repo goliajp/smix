@@ -32,7 +32,7 @@ impl HttpRunnerClient {
             return Ok(false);
         }
         if !status.is_success() {
-            let body = res.text().await.unwrap_or_default();
+            let body = self.body_of("/system-popup-action", res).await?;
             return Err(RunnerTransportError::NonSuccessStatus {
                 endpoint: "/system-popup-action".to_string(),
                 status: status.as_u16(),
