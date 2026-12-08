@@ -20,12 +20,6 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
     let size = match v {
         Value::String(s) => s.parse::<WindowSize>().map_err(bad)?,
         Value::Mapping(m) => {
-            for key in m.keys() {
-                match key.as_str() {
-                    Some("width" | "height") => {}
-                    _ => return Err(bad(format!("knows width and height (in dp), not {key:?}"))),
-                }
-            }
             let side = |name: &str| -> Result<u32, ParseError> {
                 let v = m.get(name).ok_or_else(|| {
                     bad(format!("{name} is missing; give width and height in dp"))
@@ -85,10 +79,6 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(e.contains("whole number of dp"), "{e}");
-        let e = parse(&yaml("{ width: 1024, height: 768, x: 0 }"))
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("not String(\"x\")"), "{e}");
         let e = parse(&yaml("{ width: 0, height: 768 }"))
             .unwrap_err()
             .to_string();

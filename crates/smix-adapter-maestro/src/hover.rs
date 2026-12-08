@@ -36,19 +36,6 @@ pub(crate) fn parse_on(v: &Value) -> Result<Step, ParseError> {
     }
 }
 
-pub(crate) fn parse_away(v: &Value) -> Result<Step, ParseError> {
-    match v {
-        Value::Null => Ok(Step::HoverAway),
-        Value::Mapping(m) if m.is_empty() => Ok(Step::HoverAway),
-        other => Err(ParseError::InvalidValue {
-            field: "hoverAway".into(),
-            reason: format!(
-                "takes nothing: the pointer leaves the app, not for a place in it; got {other:?}"
-            ),
-        }),
-    }
-}
-
 /// Rest the pointer on the centre of the element `selector` names.
 pub(crate) async fn run_on<A: AppLike + ?Sized>(
     app: &A,
@@ -96,13 +83,5 @@ mod tests {
     fn hover_on_without_an_element_is_refused() {
         let e = parse_on(&yaml("[1, 2]")).unwrap_err().to_string();
         assert!(e.contains("rest the pointer on"), "{e}");
-    }
-
-    #[test]
-    fn hover_away_takes_nothing() {
-        assert_eq!(parse_away(&Value::Null).unwrap(), Step::HoverAway);
-        assert_eq!(parse_away(&yaml("{}")).unwrap(), Step::HoverAway);
-        let e = parse_away(&yaml("{ id: row }")).unwrap_err().to_string();
-        assert!(e.contains("takes nothing"), "{e}");
     }
 }

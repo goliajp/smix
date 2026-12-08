@@ -13,23 +13,10 @@
 use serde_norway::{Mapping, Value};
 use smix_input::{Pan, Pinch, PinchSpans, RunUp};
 
-use crate::parser::{millis, parse_point, reject_unknown_keys, visible_to_selector};
+use crate::parser::{millis, parse_point, visible_to_selector};
 use crate::runtime::AppLike;
 use crate::{ParseError, PinchAt, Step};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
-
-const KEYS: &[&str] = &[
-    "over",
-    "at",
-    "from",
-    "to",
-    "fromSpan",
-    "toSpan",
-    "duration",
-    "pan",
-    "panDuration",
-    "runUp",
-];
 
 fn get<'a>(map: &'a Mapping, key: &str) -> Option<&'a Value> {
     map.get(Value::String(key.into()))
@@ -57,7 +44,6 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
     let map = v
         .as_mapping()
         .ok_or_else(|| invalid("expected a mapping with `over:` or `at:` and `from`/`to`"))?;
-    reject_unknown_keys(map, "pinch", "pinch", KEYS, &[])?;
     let at = match (get(map, "over"), get(map, "at")) {
         (Some(over), None) => PinchAt::Over(visible_to_selector(over)?),
         (None, Some(at)) => PinchAt::Point(point(at)?),
@@ -376,10 +362,6 @@ mod tests {
         assert!(
             reason(step("at: \"50%,50%\"\nfrom: 1\nto: 3\npanDuration: 100").unwrap_err())
                 .contains("drags nowhere")
-        );
-        assert!(
-            reason(step("at: \"50%,50%\"\nfrom: 1\nto: 3\nscale: 2").unwrap_err())
-                .contains("unknown key `scale`")
         );
     }
 }

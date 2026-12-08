@@ -77,61 +77,6 @@ pub(crate) fn chosen_base<'a>(map: &serde_norway::Mapping) -> Option<&'a str> {
         .find(|k| map.contains_key(Value::String((*k).into())))
 }
 
-pub(crate) fn reject_unknown_selector_keys(
-    map: &serde_norway::Mapping,
-    field: &str,
-) -> Result<(), ParseError> {
-    reject_unknown_keys(map, field, "selector", smix_verbs::SELECTOR_KEYS, &[])
-}
-
-/// A mapping key as a yaml author typed it. YAML 1.2 reads a bare
-/// `true:` as a boolean key and `1:` as a number, so a check that only
-/// looks at string keys walks straight past them — which is how a
-/// selector's `true: x` used to be ignored without a word.
-pub(crate) fn key_spelling(key: &Value) -> String {
-    match key {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        other => format!("{other:?}"),
-    }
-}
-
-/// The value under the key spelled `name`, whatever yaml type the key
-/// was read as.
-pub(crate) fn get_spelled<'a>(map: &'a serde_norway::Mapping, name: &str) -> Option<&'a Value> {
-    map.iter()
-        .find(|(k, _)| key_spelling(k) == name)
-        .map(|(_, v)| v)
-}
-
-/// Refuse every key of `map` that is not in `known`. `refused` names keys
-/// that exist elsewhere (maestro) but that smix deliberately does not
-/// take, each with the reason given instead of "unknown".
-pub(crate) fn reject_unknown_keys(
-    map: &serde_norway::Mapping,
-    field: &str,
-    what: &str,
-    known: &[&str],
-    refused: &[(&str, &str)],
-) -> Result<(), ParseError> {
-    for key in map.keys() {
-        let k = key_spelling(key);
-        if known.contains(&k.as_str()) {
-            continue;
-        }
-        let reason = match refused.iter().find(|(name, _)| *name == k) {
-            Some((_, why)) => format!("`{k}`: {why}"),
-            None => format!("unknown key `{k}`; {what} keys are {}", known.join(", ")),
-        };
-        return Err(ParseError::InvalidValue {
-            field: field.into(),
-            reason,
-        });
-    }
-    Ok(())
-}
-
 /// A selector nested under `field`, its errors naming where it sits
 /// (`assertScreenshot.cropOn.id` rather than `id`).
 pub(crate) fn selector_under(v: &Value, field: &str) -> Result<Selector, ParseError> {
@@ -250,7 +195,7 @@ pub fn visible_to_selector(v: &Value) -> Result<Selector, ParseError> {
                 });
             }
             if let Some(raw) = map.get(Value::String("ocrText".into())) {
-                let (text, locales) = parse_ocr_text(raw, "visible.ocrText")?;
+                let (text, locales) = parse_ocr_text(raw, map, "visible.ocrText")?;
                 return Ok(Selector::OcrText {
                     ocr_text: text,
                     locales,

@@ -44,13 +44,6 @@ pub(crate) fn parse_wheel(v: &Value) -> Result<Step, ParseError> {
             "expected `{{ on: <selector>, direction: up|down, notches?, ctrl? }}`, got {v:?}"
         ),
     })?;
-    reject_unknown_keys(
-        m,
-        "mouseWheel",
-        "mouseWheel",
-        &["on", "direction", "notches", "ctrl"],
-        &[],
-    )?;
     let on = m
         .get(Value::String("on".into()))
         .ok_or_else(|| ParseError::InvalidValue {
@@ -106,7 +99,6 @@ pub(crate) fn parse_drag(v: &Value) -> Result<Step, ParseError> {
              `{{ from: <selector>, by: {{ x, y }} }}`, got {v:?}"
         ),
     })?;
-    reject_unknown_keys(m, "mouseDrag", "mouseDrag", &["from", "to", "by"], &[])?;
     let from = m
         .get(Value::String("from".into()))
         .ok_or_else(|| ParseError::InvalidValue {
@@ -278,7 +270,6 @@ mod tests {
         assert!(
             err(parse_wheel(&yaml("{ on: x, direction: up, notches: 0 }"))).contains("1 to 100")
         );
-        assert!(err(parse_wheel(&yaml("{ on: x, direction: up, speed: 2 }"))).contains("`speed`"));
     }
 
     #[test]

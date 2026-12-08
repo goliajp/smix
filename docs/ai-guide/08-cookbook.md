@@ -158,7 +158,7 @@ appId: com.example.app
 - tapOn: { id: "tab-ocr" }
 
 # Vision OCR finds "Submit" via on-screen text rendering
-- tapOn: { ocrText: "Submit", recognition_level: accurate }
+- tapOn: { ocrText: "Submit" }
 - assertVisible: { id: "ocr-last-tapped", text: "tapped: Submit" }
 ```
 

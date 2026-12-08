@@ -161,7 +161,7 @@ pub(crate) fn parse_assert_true(v: &Value) -> Result<Step, ParseError> {
 
 // `rememberBounds: { <selector>, as: name }`. smix's own verb.
 pub(crate) fn parse_remember_bounds(v: &Value) -> Result<Step, ParseError> {
-    let (selector, map) = split_bounds_mapping(v, "rememberBounds", &["as"])?;
+    let (selector, map) = selector_beside_own(v, "rememberBounds")?;
     let name = required_name(map, "rememberBounds", "as")?;
     Ok(Step::RememberBounds(crate::RememberBoundsArgs {
         selector,
@@ -173,7 +173,7 @@ pub(crate) fn parse_remember_bounds(v: &Value) -> Result<Step, ParseError> {
 // smix's own verb. `within` is device-independent pixels per edge,
 // default 0.
 pub(crate) fn parse_assert_bounds_unchanged(v: &Value) -> Result<Step, ParseError> {
-    let (selector, map) = split_bounds_mapping(v, "assertBoundsUnchanged", &["was", "within"])?;
+    let (selector, map) = selector_beside_own(v, "assertBoundsUnchanged")?;
     let was = required_name(map, "assertBoundsUnchanged", "was")?;
     let within_dp = match get_spelled(map, "within") {
         None => 0.0,
@@ -204,7 +204,7 @@ pub(crate) fn parse_assert_bounds_unchanged(v: &Value) -> Result<Step, ParseErro
 // every verb with a selector — the element's accessibility label — and
 // one key cannot name two things.
 pub(crate) fn parse_never_visible(v: &Value) -> Result<Step, ParseError> {
-    let (selector, map) = split_bounds_mapping(v, "neverVisible", &["during", "optional"])?;
+    let (selector, map) = selector_beside_own(v, "neverVisible")?;
     let Some(steps) = get_spelled(map, "during") else {
         return Err(ParseError::InvalidValue {
             field: "neverVisible.during".into(),
@@ -232,59 +232,55 @@ pub(crate) fn parse_never_visible(v: &Value) -> Result<Step, ParseError> {
     }))
 }
 
-/// `expect:` verb dispatcher. Recognizes:
+/// `expect:`, routed by the key that picks the form
+/// (`smix_verbs::EXPECT_FORMS`):
 ///
-/// - `expect: { signal: {...} }` → [`Step::ExpectSignal`]
-/// - `expect: { signals: [...], order: strict, ... }` → [`Step::ExpectSignals`]
-/// - `expect: { logClean: true }` → [`Step::ExpectLogClean`]
-/// - `expect: { visible: <selector>, timeoutMs?: N }` → [`Step::ExtendedWaitUntil`]
-///   (or [`Step::AssertVisible`] when `timeoutMs` is absent) — this is the
-///   canonical form emitted by `smix migrate` for `extendedWaitUntil` and
-///   the `expect: { visible: ... }` shorthand
-/// - `expect: { notVisible: <selector>, timeoutMs?: N }` → [`Step::ExtendedWaitUntil`]
-///   with `expect_visible: false` (or [`Step::AssertNotVisible`] when
-///   `timeoutMs` is absent)
+/// - `signal: {...}` → [`Step::ExpectSignal`]
+/// - `signals: [...]`, with `order` → [`Step::ExpectSignals`]
+/// - `logClean: true` → [`Step::ExpectLogClean`]
+/// - `visible | notVisible: <selector>` → [`Step::ExtendedWaitUntil`] with
+///   `timeoutMs`, an assert without it
 ///
-/// Anything else falls through to `assertVisible` for maestro's
-/// `expect: <selector>` alias (bare string or top-level `{text|id}`).
+/// Without any of them the value is a selector, as in `assertVisible`.
 pub(crate) fn parse_expect(value: &Value) -> Result<Step, ParseError> {
-    if let Value::Mapping(m) = value {
-        if let Some(signal) = m.get(Value::String("signal".into())) {
-            return parse_expect_signal(signal, m);
+    let form = value.as_mapping().and_then(|m| {
+        let lead = smix_verbs::EXPECT_FORMS
+            .iter()
+            .find(|(lead, _)| m.contains_key(Value::String((*lead).into())))?;
+        Some((m, lead.0, lead.1))
+    });
+    let Some((m, lead, keys)) = form else {
+        if let Some(m) = value.as_mapping() {
+            needs_its_form(m, "expect", smix_verbs::EXPECT_FORMS)?;
         }
-        if let Some(signals) = m.get(Value::String("signals".into())) {
-            return parse_expect_signals(signals, m);
-        }
-        if let Some(Value::Bool(true)) = m.get(Value::String("logClean".into())) {
-            return Ok(Step::ExpectLogClean);
-        }
-        let timeout_ms = m
-            .get(Value::String("timeoutMs".into()))
-            .and_then(Value::as_u64);
-        if let Some(visible) = m.get(Value::String("visible".into())) {
-            let selector = visible_to_selector(visible)?;
-            return Ok(match timeout_ms {
-                Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
-                    selector,
-                    timeout_ms,
-                    expect_visible: true,
-                }),
-                None => Step::AssertVisible(crate::AssertVisibleArgs { selector }),
-            });
-        }
-        if let Some(not_visible) = m.get(Value::String("notVisible".into())) {
-            let selector = visible_to_selector(not_visible)?;
-            return Ok(match timeout_ms {
-                Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
-                    selector,
-                    timeout_ms,
-                    expect_visible: false,
-                }),
-                None => Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }),
-            });
-        }
+        return parse_assert_visible(value);
+    };
+    let beside: Vec<&str> = keys.iter().copied().filter(|k| *k != lead).collect();
+    with_lead(m, "expect", lead, &beside)?;
+    let given = &m[&Value::String(lead.into())];
+    let timeout_ms = m
+        .get(Value::String("timeoutMs".into()))
+        .and_then(Value::as_u64);
+    let waited = |selector: Selector, expect_visible: bool| match timeout_ms {
+        Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
+            selector,
+            timeout_ms,
+            expect_visible,
+        }),
+        None if expect_visible => Step::AssertVisible(crate::AssertVisibleArgs { selector }),
+        None => Step::AssertNotVisible(crate::AssertNotVisibleArgs { selector }),
+    };
+    match lead {
+        "signal" => parse_expect_signal(given, m),
+        "signals" => parse_expect_signals(given, m),
+        "logClean" if given.as_bool() == Some(true) => Ok(Step::ExpectLogClean),
+        "logClean" => Err(ParseError::InvalidValue {
+            field: "expect.logClean".into(),
+            reason: format!("expected `true`, got {given:?}"),
+        }),
+        "visible" => Ok(waited(visible_to_selector(given)?, true)),
+        _ => Ok(waited(visible_to_selector(given)?, false)),
     }
-    parse_assert_visible(value)
 }
 
 pub(crate) fn parse_expect_signal(
@@ -296,6 +292,11 @@ pub(crate) fn parse_expect_signal(
     let (regex, level, sig_timeout, sig_window) = match signal {
         Value::String(s) => (s.clone(), None, None, None),
         Value::Mapping(mm) => {
+            only_keys(
+                mm,
+                "expect.signal",
+                &["regex", "level", "timeoutMs", "window"],
+            )?;
             let regex = mm
                 .get(Value::String("regex".into()))
                 .and_then(|v| v.as_str().map(String::from))
@@ -308,7 +309,8 @@ pub(crate) fn parse_expect_signal(
                 .and_then(|v| v.as_u64());
             let window = mm
                 .get(Value::String("window".into()))
-                .and_then(parse_signal_window);
+                .map(parse_signal_window)
+                .transpose()?;
             (regex, level, timeout, window)
         }
         _ => {
@@ -326,7 +328,8 @@ pub(crate) fn parse_expect_signal(
     let timeout_ms = outer_timeout.or(sig_timeout).unwrap_or(8000);
     let window = outer
         .get(Value::String("window".into()))
-        .and_then(parse_signal_window)
+        .map(parse_signal_window)
+        .transpose()?
         .or(sig_window)
         .unwrap_or_default();
     Ok(Step::ExpectSignal(crate::ExpectSignalArgs {
@@ -355,6 +358,7 @@ pub(crate) fn parse_expect_signals(
                 level: None,
             },
             Value::Mapping(mm) => {
+                only_keys(mm, &format!("expect.signals[{i}]"), &["regex", "level"])?;
                 let regex = mm
                     .get(Value::String("regex".into()))
                     .and_then(|v| v.as_str().map(String::from))
@@ -389,7 +393,8 @@ pub(crate) fn parse_expect_signals(
         .unwrap_or(30_000);
     let window = outer
         .get(Value::String("window".into()))
-        .and_then(parse_signal_window)
+        .map(parse_signal_window)
+        .transpose()?
         .unwrap_or_default();
     Ok(Step::ExpectSignals(crate::ExpectSignalsArgs {
         signals: matchers,
@@ -424,31 +429,26 @@ pub(crate) fn parse_fixture(value: &Value) -> Result<Step, ParseError> {
     }
 }
 
-pub(crate) fn parse_signal_window(value: &Value) -> Option<crate::SignalWindow> {
-    if let Value::Mapping(m) = value {
-        if let Some(n) = m
-            .get(Value::String("sinceStep".into()))
-            .and_then(|v| v.as_u64())
-        {
-            return Some(crate::SignalWindow::SinceStep {
-                since_step: n as usize,
-            });
-        }
-        if let Some(n) = m
-            .get(Value::String("lastMs".into()))
-            .and_then(|v| v.as_u64())
-        {
-            return Some(crate::SignalWindow::LastMs { last_ms: n });
-        }
-        if m.get(Value::String("sinceRun".into())).is_some() {
-            return Some(crate::SignalWindow::SinceRun);
-        }
-    } else if let Value::String(s) = value {
-        // Shorthand: `window: sinceRun`
-        return match s.as_str() {
-            "sinceRun" => Some(crate::SignalWindow::SinceRun),
-            _ => None,
-        };
+/// `window: sinceRun`, `{ sinceStep: N }` or `{ lastMs: N }`.
+pub(crate) fn parse_signal_window(value: &Value) -> Result<crate::SignalWindow, ParseError> {
+    use crate::SignalWindow::{LastMs, SinceRun, SinceStep};
+    let one = value.as_mapping().filter(|m| m.len() == 1);
+    let entry = one.and_then(|m| m.iter().next());
+    let entry = entry.map(|(k, v)| (key_spelling(k), v.as_u64()));
+    match (
+        value.as_str(),
+        entry.as_ref().map(|(k, n)| (k.as_str(), *n)),
+    ) {
+        (Some("sinceRun"), _) | (_, Some(("sinceRun", _))) => Ok(SinceRun),
+        (_, Some(("sinceStep", Some(n)))) => Ok(SinceStep {
+            since_step: n as usize,
+        }),
+        (_, Some(("lastMs", Some(last_ms)))) => Ok(LastMs { last_ms }),
+        _ => Err(ParseError::InvalidValue {
+            field: "expect.window".into(),
+            reason: format!(
+                "expected `sinceRun`, `{{ sinceStep: N }}` or `{{ lastMs: N }}`, got {value:?}"
+            ),
+        }),
     }
-    None
 }

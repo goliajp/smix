@@ -2,31 +2,11 @@
 
 use crate::parser::*;
 
-pub(crate) const SCROLL_UNTIL_VISIBLE_REFUSED: &[(&str, &str)] = &[
-    (
-        "speed",
-        "maestro's swipe duration; smix's single swipe is a fixed gesture on both \
-         runners and has no duration to set. Drop the key",
-    ),
-    (
-        "waitToSettleTimeoutMs",
-        "maestro's wait for the screen to settle after each swipe; smix looks \
-         again after every swipe and has no settle wait to tune. Drop the key",
-    ),
-];
-
 pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> {
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: "scrollUntilVisible".into(),
         reason: "expected a mapping".into(),
     })?;
-    reject_unknown_keys(
-        map,
-        "scrollUntilVisible",
-        "scrollUntilVisible",
-        crate::SCROLL_UNTIL_VISIBLE_KEYS,
-        SCROLL_UNTIL_VISIBLE_REFUSED,
-    )?;
     let element = map
         .get(Value::String("element".into()))
         .ok_or_else(|| ParseError::MissingField("scrollUntilVisible.element".into()))?;
@@ -79,6 +59,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
         .get(Value::String("direction".into()))
         .and_then(Value::as_str)
     {
+        with_lead(map, "swipe", "direction", &[])?;
         let (from, to) = match dir.to_ascii_lowercase().as_str() {
             "up" => ((0.5, 0.7), (0.5, 0.3)),
             "down" => ((0.5, 0.3), (0.5, 0.7)),
@@ -101,6 +82,8 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
     // The selector comes from `visible_to_selector`, the one function
     // every selector position calls, so a two-key map cannot mean one
     // thing here and another in `tapOn`.
+    at_most_one(map, "swipe", &["from", "start"])?;
+    at_most_one(map, "swipe", &["to", "end"])?;
     if let Some(over) = map.get(Value::String("over".into())) {
         let selector = visible_to_selector(over)?;
         let from = parse_share(
@@ -169,13 +152,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
 /// [`visible_to_selector`] every other verb uses, so `id` / `text` /
 /// `label` / `fallback` all work here without a second vocabulary.
 pub(crate) fn parse_repeat_tap(v: &Value) -> Result<Step, ParseError> {
-    let Value::Mapping(map) = v else {
-        return Err(ParseError::InvalidValue {
-            field: "repeatTap".into(),
-            reason: format!("expected a map with a selector and `times`, got {v:?}"),
-        });
-    };
-    let selector = visible_to_selector(v)?;
+    let (selector, map) = selector_beside_own(v, "repeatTap")?;
     let times =
         whole_count(map, "repeatTap", "times", 1)?.ok_or_else(|| ParseError::InvalidValue {
             field: "repeatTap.times".into(),
@@ -218,6 +195,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
             // screen — is pressed by point.
             let selector = match m.get(Value::String("point".into())) {
                 Some(Value::String(p)) => {
+                    with_lead(m, "longPressOn", "point", &["duration", "captureDuring"])?;
                     let (nx, ny) = parse_point(p)?;
                     Selector::Point { nx, ny }
                 }
@@ -227,7 +205,7 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                         reason: format!("expected \"X%,Y%\", got {other:?}"),
                     });
                 }
-                None => visible_to_selector(v)?,
+                None => selector_beside_own(v, "longPressOn")?.0,
             };
             let duration_ms = m
                 .get(Value::String("duration".into()))

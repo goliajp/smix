@@ -5286,7 +5286,7 @@ async fn an_optional_assertion_is_skipped_at_the_top_and_inside_a_run_flow() {
                 "{body}\n{reason}"
             );
             let app = missing(&gone);
-            let strict = body.replace("optional: true", "label: strict");
+            let strict = body.replace("optional: true", "optional: false");
             run_with(&app, &strict)
                 .await
                 .expect_err("without optional the assertion fails the flow");

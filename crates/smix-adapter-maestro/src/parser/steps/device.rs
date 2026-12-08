@@ -22,27 +22,12 @@ pub(crate) fn parse_set_location(v: &Value) -> Result<Step, ParseError> {
     }))
 }
 
-/// `clearLocation`, which takes nothing.
-///
-/// A device has one location, so there is nothing to narrow it to. An
-/// argument here means the reader believes they scoped it to something,
-/// and the yaml would go on doing something else in silence.
-pub(crate) fn parse_clear_location(v: &Value) -> Result<Step, ParseError> {
-    match v {
-        Value::Null => Ok(Step::ClearLocation),
-        other => Err(ParseError::InvalidValue {
-            field: "clearLocation".into(),
-            reason: format!("takes no arguments, got {other:?}"),
-        }),
-    }
-}
-
-// `travel: { points: [{ latitude, longitude }, ...], speed_mps?: f64 }`.
+// `travel: { points: [{ latitude, longitude }, ...], speedMps?: f64 }`.
 // >=2 waypoints required, per `simctl location start` semantics.
 pub(crate) fn parse_travel(v: &Value) -> Result<Step, ParseError> {
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: "travel".into(),
-        reason: "expected a mapping with points (and optional speed_mps)".into(),
+        reason: "expected a mapping with points (and optional speedMps)".into(),
     })?;
     let points_val = map
         .get(Value::String("points".into()))
@@ -62,6 +47,11 @@ pub(crate) fn parse_travel(v: &Value) -> Result<Step, ParseError> {
             field: format!("travel.points[{i}]"),
             reason: format!("expected mapping {{latitude, longitude}}, got {pt:?}"),
         })?;
+        only_keys(
+            pm,
+            &format!("travel.points[{i}]"),
+            &["latitude", "longitude"],
+        )?;
         let lat = pm
             .get(Value::String("latitude".into()))
             .and_then(Value::as_f64)
@@ -81,9 +71,15 @@ pub(crate) fn parse_travel(v: &Value) -> Result<Step, ParseError> {
             ),
         });
     }
-    let speed_mps = map
-        .get(Value::String("speed_mps".into()))
-        .and_then(Value::as_f64);
+    at_most_one(map, "travel", &["speedMps", "speed_mps"])?;
+    let speed = get_spelled(map, "speedMps").or_else(|| get_spelled(map, "speed_mps"));
+    let speed_mps = match speed {
+        None => None,
+        Some(v) => Some(v.as_f64().ok_or_else(|| ParseError::InvalidValue {
+            field: "travel.speedMps".into(),
+            reason: format!("expected metres a second as a number, got {v:?}"),
+        })?),
+    };
     Ok(Step::Travel(crate::TravelArgs { points, speed_mps }))
 }
 

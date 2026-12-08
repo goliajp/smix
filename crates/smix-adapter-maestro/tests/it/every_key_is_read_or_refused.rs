@@ -93,6 +93,27 @@ fn every_verb_of_the_table_has_a_row_and_no_row_is_left_over() {
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), VERB_KEYS.len(), "a verb has two rows");
+    let mut dispatched = smix_adapter_maestro::dispatched_verbs();
+    dispatched.sort_unstable();
+    assert_eq!(dispatched, names, "the dispatch table and the rows differ");
+}
+
+/// Prints what the parser reads, one group a line, for
+/// `scripts/dev/verb-keys-match-the-reference.py` to compare with the
+/// reference page.
+#[test]
+fn print_the_table() {
+    let groups = smix_adapter_maestro::describe_keys();
+    for group in &groups {
+        println!("KEYS {group}");
+    }
+    let verbs = groups.iter().filter(|g| g.starts_with("VERB ")).count();
+    assert_eq!(verbs, VERB_KEYS.len());
+    assert_eq!(
+        groups.len(),
+        verbs + 3,
+        "header, selector, step and the verbs"
+    );
 }
 
 fn mapping_refusal(row: &VerbKeys) -> String {

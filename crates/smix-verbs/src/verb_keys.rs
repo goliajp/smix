@@ -295,10 +295,10 @@ pub static VERB_KEYS: &[VerbKeys] = &[
     row(
         "travel",
         0,
-        Keys::Only(&["points", "speed_mps"]),
+        Keys::Only(&["points", "speedMps", "speed_mps"]),
         &[(
             "speed",
-            "the speed is written `speed_mps`, in metres a second",
+            "the speed is written `speedMps`, in metres a second",
         )],
         "",
     ),
@@ -364,7 +364,17 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         BARE,
         &["launchArgs", "args", "launchEnv", "env"],
     ),
-    only("resetAppData", SCALAR, &["url", "waitFor", "timeoutMs"]),
+    row(
+        "resetAppData",
+        SCALAR,
+        Keys::Only(&["url", "waitFor", "timeoutMs"]),
+        &[(
+            "via",
+            "a url scheme is the only way smix resets an app's data, so there is nothing to \
+             choose. Drop the key and keep `url`",
+        )],
+        "",
+    ),
     only("clearUserDefaults", 0, &["keys", "bundleId"]),
     nothing(
         "expectLogClean",

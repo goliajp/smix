@@ -15,19 +15,6 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
             crop_on: None,
         })),
         Value::Mapping(map) => {
-            reject_unknown_keys(
-                map,
-                "assertScreenshot",
-                "assertScreenshot",
-                &["path", "threshold", "thresholdPercentage", "mask", "cropOn"],
-                &[
-                    ("label", "smix does not carry out a per-step label here"),
-                    (
-                        "optional",
-                        "smix does not carry out `optional` on assertScreenshot",
-                    ),
-                ],
-            )?;
             let path = map
                 .get(Value::String("path".into()))
                 .and_then(Value::as_str)
@@ -58,6 +45,11 @@ pub(crate) fn parse_assert_screenshot(v: &Value) -> Result<Step, ParseError> {
                                 "expected mapping {{x, y, width, height}}, got {item:?}"
                             ),
                         })?;
+                        only_keys(
+                            r,
+                            &format!("assertScreenshot.mask[{i}]"),
+                            &["x", "y", "width", "height"],
+                        )?;
                         let f = |k: &str| -> Result<f64, ParseError> {
                             r.get(Value::String(k.into()))
                                 .and_then(Value::as_f64)
@@ -162,21 +154,7 @@ pub(crate) fn parse_take_screenshot(v: &Value) -> Result<Step, ParseError> {
             window: false,
         })),
         Value::Mapping(m) => {
-            // Long form: { name? | path?, annotate?, cropOn? }. It used to
-            // read those and walk past every other key.
-            reject_unknown_keys(
-                m,
-                "takeScreenshot",
-                "takeScreenshot",
-                &["name", "path", "annotate", "cropOn", "window"],
-                &[
-                    ("label", "smix does not carry out a per-step label here"),
-                    (
-                        "optional",
-                        "smix does not carry out `optional` on takeScreenshot",
-                    ),
-                ],
-            )?;
+            at_most_one(m, "takeScreenshot", &["name", "path"])?;
             let crop_on = match m.get(Value::String("cropOn".into())) {
                 None => None,
                 Some(v) => Some(selector_under(v, "takeScreenshot.cropOn")?),

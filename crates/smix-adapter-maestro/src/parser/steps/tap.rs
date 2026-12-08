@@ -118,13 +118,14 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
         }
     };
 
-    reject_unknown_selector_keys(map, "tapOn")?;
+    locales_go_with_ocr(map, "tapOn")?;
 
     // point form is escape hatch — independent variant
     if let Some(point) = map
         .get(Value::String("point".into()))
         .and_then(Value::as_str)
     {
+        with_lead(map, "tapOn", "point", &[])?;
         let (nx, ny) = parse_point(point)?;
         return Ok(Step::TapAtPoint(crate::TapAtPointArgs { nx, ny }));
     }
@@ -196,7 +197,7 @@ pub(crate) fn parse_tap_on_map(map: &serde_norway::Mapping) -> Result<Step, Pars
     // OCR sense layer. Adapter dispatches directly via
     // App::find_by_text_ocr + tap_at_norm_coord, bypassing resolver.
     if let Some(raw) = map.get(Value::String("ocrText".into())) {
-        let (text, locales) = parse_ocr_text(raw, "tapOn.ocrText")?;
+        let (text, locales) = parse_ocr_text(raw, map, "tapOn.ocrText")?;
         return Ok(Step::TapOn(crate::TapOnArgs {
             selector: Selector::OcrText {
                 ocr_text: text,

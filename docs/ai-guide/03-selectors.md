@@ -257,7 +257,6 @@ being moved to the edge.
 - tapOn:
     ocrText: "Confirm"
     locales: ["en", "ja"]         # optional recognition language list
-    recognition_level: accurate   # iOS Vision (fast | accurate); ignored on Android
 ```
 
 - iOS: Apple Vision VNRecognizeTextRequest.

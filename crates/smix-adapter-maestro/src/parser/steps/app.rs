@@ -161,10 +161,7 @@ pub(crate) fn parse_launch_app(v: &Value) -> Result<Step, ParseError> {
 pub(crate) fn parse_open_link(v: &Value) -> Result<Step, ParseError> {
     match v {
         Value::String(s) => Ok(Step::OpenLink(s.to_string())),
-        // `openLink: { link: <url> }` — the mapping spelling the guides
-        // use. maestro's `browser:` / `autoVerify:` options are NOT
-        // implemented; refusing them loudly beats silently opening the
-        // link some other way than the flow asked for.
+        // `openLink: { link: <url> }` — the mapping spelling the guides use
         Value::Mapping(map) => {
             let link = map
                 .get(Value::String("link".into()))
@@ -173,17 +170,6 @@ pub(crate) fn parse_open_link(v: &Value) -> Result<Step, ParseError> {
                     field: "openLink".into(),
                     reason: "mapping form requires `link:`".into(),
                 })?;
-            for key in map.keys() {
-                if let Some(k) = key.as_str().filter(|k| *k != "link") {
-                    return Err(ParseError::InvalidValue {
-                        field: "openLink".into(),
-                        reason: format!(
-                            "`{k}` is not supported; only `link:` — use the plain \
-                             string form for a bare url"
-                        ),
-                    });
-                }
-            }
             Ok(Step::OpenLink(link.to_string()))
         }
         other => Err(ParseError::InvalidValue {
@@ -209,6 +195,8 @@ pub(crate) fn parse_clear_app_data(v: &Value) -> Result<Step, ParseError> {
         Value::Null => {}
         Value::Mapping(_) => {
             let map = v.as_mapping().expect("just matched");
+            at_most_one(map, "clearAppData", &["launchArgs", "args"])?;
+            at_most_one(map, "clearAppData", &["launchEnv", "env"])?;
             if let Some(args_v) = map
                 .get(Value::String("launchArgs".into()))
                 .or_else(|| map.get(Value::String("args".into())))
@@ -264,7 +252,6 @@ pub(crate) fn parse_clear_app_data(v: &Value) -> Result<Step, ParseError> {
 // ResetAppData shape:
 //   - resetAppData: 'myapp://dev-mutate?action=reset'   # short
 //   - resetAppData:                                        # map
-//       via: url-scheme          # future-proofing; only 'url-scheme' today
 //       url: 'myapp://dev-mutate?action=reset'
 //       waitFor:
 //         logLinePattern: '\[myapp-dev\] reset-complete token='
@@ -343,6 +330,11 @@ pub(crate) fn parse_reset_app_data(v: &Value) -> Result<Step, ParseError> {
                     field: "resetAppData.waitFor".into(),
                     reason: format!("expected mapping, got {wf_v:?}"),
                 })?;
+                only_keys(
+                    wf_map,
+                    "resetAppData.waitFor",
+                    &["logLinePattern", "sleepMs"],
+                )?;
                 if let Some(pattern) = wf_map
                     .get(Value::String("logLinePattern".into()))
                     .and_then(Value::as_str)

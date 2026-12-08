@@ -8,8 +8,8 @@
 use serde_norway::Value;
 
 use super::{
-    get_spelled, parse_block_options, parse_step_sequence, reject_unknown_keys,
-    split_bounds_mapping, video::millis, visible_to_selector,
+    at_most_one, get_spelled, parse_block_options, parse_step_sequence, split_bounds_mapping,
+    video::millis, visible_to_selector,
 };
 use crate::{Condition, ParseError, Shown, ShownBound, Span, Step};
 
@@ -22,7 +22,11 @@ pub(super) fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
         .get(Value::String("timeout".into()))
         .and_then(Value::as_u64)
         .ok_or_else(|| ParseError::MissingField("extendedWaitUntil.timeout".into()))?;
-    // visible XOR notVisible XOR shown, resolved at parse time
+    at_most_one(
+        map,
+        "extendedWaitUntil",
+        &["visible", "notVisible", "shown"],
+    )?;
     if let Some(visible) = map.get(Value::String("visible".into())) {
         Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
             selector: visible_to_selector(visible)?,
@@ -96,21 +100,6 @@ pub(super) fn parse_stays(v: &Value) -> Result<Step, ParseError> {
              during, got {v:?}"
         ),
     })?;
-    reject_unknown_keys(
-        map,
-        "stays",
-        "stays",
-        &[
-            "visible",
-            "notVisible",
-            "shown",
-            "for",
-            "during",
-            "optional",
-            "label",
-        ],
-        &[],
-    )?;
     let given: Vec<&str> = ["visible", "notVisible", "shown"]
         .into_iter()
         .filter(|k| get_spelled(map, k).is_some())
@@ -183,7 +172,7 @@ mod tests {
     use super::*;
 
     fn parse(yaml: &str) -> Result<Step, ParseError> {
-        parse_stays(&serde_norway::from_str(yaml).expect("yaml"))
+        crate::parser::dispatch_step("stays", &serde_norway::from_str(yaml).expect("yaml"))
     }
 
     fn wait(yaml: &str) -> Result<Step, ParseError> {

@@ -1197,7 +1197,6 @@ fn parse_reset_app_data_map_form_with_log_line_pattern() {
     let yaml = r#"appId: com.test.app
 ---
 - resetAppData:
-    via: url-scheme
     url: 'myapp://dev-mutate?action=reset'
     waitFor:
       logLinePattern: '\[myapp-dev\] reset-complete token='
@@ -2196,7 +2195,6 @@ fn selector_map_refuses_non_string_keys() {
 
 // ---- scrollUntilVisible: every maestro key is read or refused by name ----
 
-use smix_adapter_maestro::SCROLL_UNTIL_VISIBLE_KEYS;
 use smix_driver::{DEFAULT_SCROLL_TIMEOUT, ScrollUntil};
 use smix_host_coord_resolver::Reach;
 
@@ -2274,7 +2272,8 @@ fn scroll_until_visible_refuses_a_visibility_outside_one_to_a_hundred_and_unknow
 /// refuses two of them (`speed`, `waitToSettleTimeoutMs`) by name.
 #[test]
 fn scroll_until_visible_keys_are_maestros_nine_less_the_two_refused() {
-    assert_eq!(SCROLL_UNTIL_VISIBLE_KEYS.len(), 7);
+    let keys = smix_verbs::verb_keys("scrollUntilVisible").unwrap().known();
+    assert_eq!(keys.len(), 7);
     for k in [
         "element",
         "direction",
@@ -2284,7 +2283,7 @@ fn scroll_until_visible_keys_are_maestros_nine_less_the_two_refused() {
         "label",
         "optional",
     ] {
-        assert!(SCROLL_UNTIL_VISIBLE_KEYS.contains(&k), "{k}");
+        assert!(keys.contains(&k), "{k}");
     }
 }
 
@@ -2309,7 +2308,7 @@ fn clear_location_rejects_arguments_by_name() {
     let (field, reason) = parse_err("- clearLocation:\n    latitude: 1.0\n");
     assert_eq!(field, "clearLocation");
     assert!(
-        reason.contains("takes no arguments"),
+        reason.contains("takes no value"),
         "the refusal does not say what is wrong: {reason}"
     );
 }

@@ -10,7 +10,6 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
         //   - `runFlow: { when: { visible }, file, as }`        → RunFlowConditional
         //   - `runFlow: { when: { visible }, commands: [...] }` → RunFlowInline
         Value::Mapping(map) => {
-            reject_unknown_keys(map, "runFlow", "runFlow", RUN_FLOW_KEYS, &[])?;
             let has_file = map.get(Value::String("file".into())).is_some();
             let has_commands = map.get(Value::String("commands".into())).is_some();
             if has_file && has_commands {
@@ -87,14 +86,6 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
         }),
     }
 }
-
-pub(crate) const RUN_FLOW_KEYS: &[&str] =
-    &["file", "commands", "when", "as", "env", "label", "optional"];
-
-pub(crate) const REPEAT_KEYS: &[&str] = &["times", "while", "commands", "label", "optional"];
-
-/// maestro's `YamlRunScript` keys, all five of them.
-pub(crate) const RUN_SCRIPT_KEYS: &[&str] = &["file", "env", "when", "label", "optional"];
 
 /// maestro's own reading of `when.optional`: it is a field of
 /// `YamlCondition` that `toCondition` never copies, so it does nothing.
@@ -196,7 +187,6 @@ pub(crate) fn parse_repeat(v: &Value) -> Result<Step, ParseError> {
         field: "repeat".into(),
         reason: "expected a mapping".into(),
     })?;
-    reject_unknown_keys(map, "repeat", "repeat", REPEAT_KEYS, &[])?;
     let commands_val = map
         .get(Value::String("commands".into()))
         .ok_or_else(|| ParseError::MissingField("repeat.commands".into()))?;
@@ -294,7 +284,6 @@ pub(crate) fn parse_run_script(v: &Value) -> Result<Step, ParseError> {
             opts: BlockOptions::default(),
         })),
         Value::Mapping(map) => {
-            reject_unknown_keys(map, "runScript", "runScript", RUN_SCRIPT_KEYS, &[])?;
             let source = map
                 .get(Value::String("file".into()))
                 .ok_or_else(|| ParseError::MissingField("runScript.file".into()))

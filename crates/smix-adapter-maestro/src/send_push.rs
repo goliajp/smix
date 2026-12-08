@@ -17,7 +17,6 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_norway::{Mapping, Value};
 
-use crate::parser::reject_unknown_keys;
 use crate::{ParseError, Step};
 
 /// What a `sendPush` step delivers.
@@ -50,13 +49,6 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
             "expected `{{ title: …, body: …, data: … }}` or `{{ payload: <file> }}`, got {v:?}"
         ))
     })?;
-    reject_unknown_keys(
-        map,
-        "sendPush",
-        "sendPush",
-        &["title", "body", "data", "payload"],
-        &[],
-    )?;
     let text = |k: &str| {
         map.get(Value::String(k.into()))
             .map(|v| v.as_str().map(str::to_string))
@@ -187,7 +179,6 @@ mod tests {
                 .to_string()
                 .contains("aps")
         );
-        assert!(step("{ title: x, sound: y }").is_err());
     }
 
     #[test]

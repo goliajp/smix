@@ -549,14 +549,12 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 
 ```yaml
 - scroll
-- scroll:
-    direction: UP
 ```
 
-- Default: scroll viewport DOWN by one screen height (or by component's pageSize for paginated content).
-- Directions: UP / DOWN / LEFT / RIGHT.
-- iOS: `element.swipeUp()` / `coord.scroll(byDeltaX:deltaY:)`.
-- Android: `/swipe-once` with hardcoded distance ratios.
+- Scrolls the screen down once. It takes no value: a value is refused, not
+  ignored.
+- For another direction write `swipe: { direction: UP }`; to scroll until an
+  element shows, `scrollUntilVisible` below.
 
 ### Scroll until visible
 
@@ -610,10 +608,10 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - swipe:
     start: "10%,50%"
     end: "90%,50%"
-    duration: 400
 ```
 
-- nx, ny normalized 0–1.
+- nx, ny normalized 0–1. `from` / `to` are the same two keys.
+- A swipe is a fixed gesture and has no `duration`; a slow, held move is `drag`.
 - Useful for horizontal tab bars, carousels, gesture-driven menus.
 
 ## Press hardware key

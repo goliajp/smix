@@ -8,10 +8,7 @@ use crate::parser::*;
 pub(crate) fn parse_back(value: &Value) -> Result<Step, ParseError> {
     match value {
         Value::Null => Ok(Step::Back(BlockOptions::default())),
-        Value::Mapping(map) => {
-            reject_unknown_keys(map, "back", "back", &["label", "optional"], &[])?;
-            Ok(Step::Back(parse_block_options(map, "back")?))
-        }
+        Value::Mapping(map) => Ok(Step::Back(parse_block_options(map, "back")?)),
         other => Err(ParseError::InvalidValue {
             field: "back".into(),
             reason: format!("expected nothing or a mapping of label / optional, got {other:?}"),
@@ -154,13 +151,6 @@ pub(crate) fn input_method(map: &serde_norway::Mapping) -> Result<bool, ParseErr
 pub(crate) fn parse_press_key(v: &Value) -> Result<Step, ParseError> {
     if let Some(map) = v.as_mapping() {
         // `pressKey: { key, until, within?, retries? }`
-        reject_unknown_keys(
-            map,
-            "pressKey",
-            "pressKey",
-            &["key", "until", "within", "retries"],
-            &[],
-        )?;
         let key = map
             .get(Value::String("key".into()))
             .ok_or_else(|| ParseError::InvalidValue {
