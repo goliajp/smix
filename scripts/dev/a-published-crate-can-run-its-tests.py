@@ -56,7 +56,10 @@ MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\(\s*(?:format!\
 REACHES_ON_PURPOSE = {
     "smix-adapter-maestro": "pins verb-table assertions to the corpus and the guides",
     "smix-cli": "pins CLI help assertions to the guides that document them",
-    "smix-driver": "checks the SDK's failure sites go through the same door as the driver's",
+    "smix-driver": (
+        "checks the SDK's failure sites go through the same door as the driver's, "
+        "and that the key press a refusal suggests is one each SDK declares"
+    ),
     "smix-error": "pins failure-shape assertions to the Swift and Kotlin runners",
     "smix-mcp": "pins tool-surface assertions to the plugin manifest",
     "smix-runner-sources": "checks the embedded runner tarballs against the sources they were built from",
