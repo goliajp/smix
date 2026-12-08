@@ -321,6 +321,9 @@ python3 scripts/dev/a-message-keeps-its-line-joins.test.py
 # A key name is read in one place; three copies of the table drifted.
 python3 scripts/dev/one-key-table.py
 python3 scripts/dev/one-key-table.test.py
+# The reference's key tables against the parser's, sentences included.
+python3 scripts/dev/verb-keys-match-the-reference.py
+python3 scripts/dev/verb-keys-match-the-reference.test.py
 # And that the selector-surface gate can still go red. Its subject is an
 # axis nothing watched: `point` worked in flows and four SDKs and was
 # missing from MCP and the CLI for two majors, with every gate green.
