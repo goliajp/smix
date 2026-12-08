@@ -17,6 +17,14 @@ use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use tokio_util::sync::CancellationToken;
 
+/// Whose spelling a refusal is written in. The Kotlin SDK loads this
+/// library on Android only; every other build is the Swift SDK's.
+const CALLER: SwipeEntry = if cfg!(target_os = "android") {
+    SwipeEntry::Kotlin
+} else {
+    SwipeEntry::Swift
+};
+
 /// What can go wrong driving the runner.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum DriveError {
@@ -256,7 +264,7 @@ impl SmixSession {
         let sent = self.session.driver().swipe_at_norm_coord(from, to);
         until_cancelled(cancel, async {
             sent.await
-                .map_err(|e| swipe_refusal_for(e, SwipeEntry::Binding, from, to))
+                .map_err(|e| swipe_refusal_for(e, CALLER, from, to))
         })
         .await
     }

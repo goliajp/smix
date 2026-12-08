@@ -98,7 +98,7 @@ async fn a_swipe_up_is_told_the_down_arrow() {
 #[tokio::test]
 async fn a_binding_reads_the_refusal_in_its_own_spelling() {
     let mut checked = 0;
-    for entry in [SwipeEntry::Binding, SwipeEntry::Node] {
+    for entry in [SwipeEntry::Swift, SwipeEntry::Kotlin, SwipeEntry::Node] {
         let server = runner(television()).await;
         let (from, to) = SwipeDirection::Left.finger_path();
         let e = BindingDriver::new(server.address().port())
@@ -114,7 +114,7 @@ async fn a_binding_reads_the_refusal_in_its_own_spelling() {
         );
         checked += 1;
     }
-    assert_eq!(checked, 2);
+    assert_eq!(checked, 3);
 }
 
 /// A phone, a tablet, a watch and an Android device swipe: their runners

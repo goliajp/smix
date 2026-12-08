@@ -18,6 +18,38 @@ final class KeyNameWireTests: XCTestCase {
     }
   }
 
+  /// A television's refusal of a swipe tells a Swift caller to write
+  /// `app.pressKey(.arrowDown)`; the call has to type-check, and the key
+  /// has to go out under the name the runner reads.
+  func test_the_arrow_a_refusal_names_is_a_key_press_that_compiles() {
+    let written: [(App) async throws -> Void] = [
+      { app in try await app.pressKey(.arrowUp) },
+      { app in try await app.pressKey(.arrowDown) },
+      { app in try await app.pressKey(.arrowLeft) },
+      { app in try await app.pressKey(.arrowRight) },
+    ]
+    XCTAssertEqual(written.count, 4)
+    let sent: [(KeyName, String)] = [
+      (.arrowUp, "arrowUp"), (.arrowDown, "arrowDown"),
+      (.arrowLeft, "arrowLeft"), (.arrowRight, "arrowRight"),
+    ]
+    for (key, wire) in sent {
+      XCTAssertEqual(key.wireName, wire)
+    }
+    XCTAssertEqual(sent.count, 4)
+  }
+
+  func test_the_device_buttons_go_out_under_their_wire_names() {
+    let sent: [(KeyName, String)] = [
+      (.home, "home"), (.lock, "lock"), (.volumeUp, "volumeUp"),
+      (.volumeDown, "volumeDown"), (.back, "back"),
+    ]
+    for (key, wire) in sent {
+      XCTAssertEqual(key.wireName, wire)
+    }
+    XCTAssertEqual(KeyName.allCases.count, 15)
+  }
+
   func test_no_wire_name_is_the_unknown_enter_spelling() {
     // The runner has no "enter" key; nothing may ever send it.
     for key in KeyName.allCases {

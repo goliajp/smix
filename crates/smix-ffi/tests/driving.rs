@@ -301,7 +301,7 @@ async fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
         );
         assert!(detail.contains(UNSUPPORTED_ON_PLATFORM), "{detail}");
         assert!(
-            detail.contains(&SwipeEntry::Binding.press_key(remote_key(direction))),
+            detail.contains(&SwipeEntry::Swift.press_key(remote_key(direction))),
             "swipe {direction}: {detail}"
         );
         checked += 1;
