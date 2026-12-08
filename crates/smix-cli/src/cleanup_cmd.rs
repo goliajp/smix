@@ -118,7 +118,7 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> Ex
             Ok(_) => ExitCode::from(1),
             Err(e) => {
                 eprintln!("error: {e}");
-                ExitCode::from(2)
+                ExitCode::from(1)
             }
         };
     }

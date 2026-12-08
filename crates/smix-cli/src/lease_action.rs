@@ -64,7 +64,7 @@ pub enum LeaseAction {
     /// Take a scope: a group of devices one holder at a time, in the order
     /// they asked.
     ///
-    /// Exits 0 holding it. Held by somebody else: exits 75 at once naming
+    /// Exits 0 holding it. Held by somebody else: exits 7 at once naming
     /// them, or with `--wait` queues and returns when it is this holder's
     /// turn. Asking again as the same holder keeps the place it has.
     ///
@@ -76,7 +76,7 @@ pub enum LeaseAction {
     /// run by anyone else is refused.
     Acquire(crate::scope_lease::AcquireArgs),
     /// Renew a scope this holder has, for a long step that runs no device
-    /// command (a build). Exits 3 when it does not hold it.
+    /// command (a build). Exits 1 when it does not hold it.
     Renew {
         #[arg(long)]
         scope: String,

@@ -47,7 +47,7 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
         for d in &diff.drifted {
             println!("  DRIFT: {} \"{}\" → \"{}\"", d.key, d.baseline, d.current);
         }
-        Ok(ExitCode::from(2))
+        Ok(ExitCode::from(1))
     }
 }
 

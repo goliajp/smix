@@ -32,7 +32,7 @@ pub(super) fn read_flow(
         Ok(f) => f,
         Err(e) => {
             eprintln!("error: parse {}: {e}", args.flow.display());
-            return Err(2);
+            return Err(parse_error_exit(&e));
         }
     };
 

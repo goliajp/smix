@@ -90,7 +90,7 @@ pub(crate) enum AuthoringAction {
     },
     /// Diff the current sim a11y tree against a baseline JSON file
     /// and report structural differences. Exit code 0 = clean,
-    /// exit code 2 = diff found.
+    /// exit code 1 = diff found.
     DiffTree {
         /// Baseline a11y tree JSON path.
         baseline: PathBuf,

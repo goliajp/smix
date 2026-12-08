@@ -217,7 +217,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
             smix_lease::store::redacted(&c.holder.cmd),
             c.acquired_at
         );
-        return Ok(3);
+        return Ok(crate::device_in_use::EXIT_CODE);
     }
     if facts.existing.as_ref().is_some_and(|h| {
         h.lease

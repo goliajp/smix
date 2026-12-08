@@ -276,8 +276,8 @@ pub(crate) async fn run_batch(
             let new_ips: Option<String> =
                 ips_after.iter().find(|p| !ips_before.contains(*p)).cloned();
             // The adapter's real exit-code table (entry.rs
-            // run_error_to_exit): 2 parse, 3 expectation/SDK,
-            // 4 unknown verb, 5 cycle/IO, 6 unreachable. The old
+            // run_flow): 1 file IO, 3 expectation/SDK,
+            // 4 flow invalid, 6 unreachable. The old
             // mapping here invented 1=expectation and 2=timeout,
             // so parse errors were attributed as timeouts and
             // real expectation failures as bare EXIT_3.
@@ -332,10 +332,9 @@ pub(crate) fn per_flow_debug_output(
 pub(crate) fn attempt_status(code: u8) -> (String, Option<String>) {
     match code {
         0 => ("ok".to_string(), None),
-        2 => ("error".to_string(), Some("PARSE_ERROR".to_string())),
+        1 => ("error".to_string(), Some("FLOW_IO_ERROR".to_string())),
         3 => ("error".to_string(), Some("EXPECTATION_FAILURE".to_string())),
-        4 => ("error".to_string(), Some("UNKNOWN_VERB".to_string())),
-        5 => ("error".to_string(), Some("FLOW_IO_ERROR".to_string())),
+        4 => ("error".to_string(), Some("PARSE_ERROR".to_string())),
         6 => ("error".to_string(), Some("RUNNER_UNREACHABLE".to_string())),
         130 | 143 => ("interrupted".to_string(), Some("SIGNAL".to_string())),
         n => ("error".to_string(), Some(format!("EXIT_{n}"))),

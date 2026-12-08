@@ -102,12 +102,21 @@ pub(super) fn json_failure_payload(
     }
 }
 
+/// What `smix run` exits with for a flow file that is wrong, in any way.
+const FLOW_INVALID: u8 = 4;
+
+/// The exit code for a flow that did not parse: the file is wrong, or it
+/// (or a file it names) could not be read.
+pub fn parse_error_exit(e: &crate::ParseError) -> u8 {
+    if e.flow_is_invalid() { FLOW_INVALID } else { 1 }
+}
+
 pub(super) fn run_error_to_exit(e: &RunError) -> u8 {
     match e {
-        RunError::Parse(_) => 2,
+        RunError::Parse(e) => parse_error_exit(e),
         RunError::Sdk(_) => 3,
-        RunError::UnknownDirection(_) => 4,
-        RunError::RunFlowCycle(_) | RunError::Io(_) => 5,
+        RunError::UnknownDirection(_) | RunError::RunFlowCycle(_) => FLOW_INVALID,
+        RunError::Io(_) => 1,
     }
 }
 

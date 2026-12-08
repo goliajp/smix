@@ -215,12 +215,12 @@ async fn run_check(
                 }
                 Err(e) => {
                     eprintln!("smix run: parse FAIL {}: {e}", flow_path.display());
-                    fail = 2;
+                    fail = fail.max(smix_adapter_maestro::parse_error_exit(&e));
                 }
             },
             Err(e) => {
                 eprintln!("smix run: parse FAIL {}: read: {e}", flow_path.display());
-                fail = 2;
+                fail = fail.max(1);
             }
         }
     }

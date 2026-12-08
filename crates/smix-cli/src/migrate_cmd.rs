@@ -21,7 +21,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         let mut buf = String::new();
         if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
             eprintln!("smix migrate: failed to read stdin: {e}");
-            return Ok(ExitCode::from(2));
+            return Ok(ExitCode::from(1));
         }
         match migrator.migrate(&buf) {
             Ok((out, report)) => {
@@ -32,7 +32,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
             }
             Err(e) => {
                 eprintln!("smix migrate: <stdin>: {e}");
-                Ok(ExitCode::from(2))
+                Ok(ExitCode::from(1))
             }
         }
     } else {
@@ -43,7 +43,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("smix migrate: read {}: {e}", path.display());
-                    worst = worst.max(2);
+                    worst = 1;
                     continue;
                 }
             };
@@ -58,12 +58,12 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                         let tmp = path.with_extension("smix-migrate.tmp");
                         if let Err(e) = std::fs::write(&tmp, &out) {
                             eprintln!("smix migrate: write tmp {}: {e}", tmp.display());
-                            worst = worst.max(3);
+                            worst = 1;
                             continue;
                         }
                         if let Err(e) = std::fs::rename(&tmp, path) {
                             eprintln!("smix migrate: rename {}: {e}", tmp.display());
-                            worst = worst.max(3);
+                            worst = 1;
                             continue;
                         }
                         eprintln!(
@@ -82,7 +82,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                 }
                 Err(e) => {
                     eprintln!("smix migrate: {}: {e}", path.display());
-                    worst = worst.max(2);
+                    worst = 1;
                 }
             }
         }

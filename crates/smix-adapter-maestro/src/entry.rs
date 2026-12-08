@@ -15,6 +15,7 @@ pub(crate) use step_summary::summarize_step;
 mod prepare;
 use prepare::*;
 mod report;
+pub use report::parse_error_exit;
 use report::*;
 mod run;
 use run::*;
@@ -181,10 +182,10 @@ pub fn registered_device(udid: &str) -> Option<(smix_simctl::registry::DeviceKin
 /// Run a flow file end-to-end; the [`ExitCode`] goes straight back from
 /// `main`:
 /// - 0  success
-/// - 2  yaml parse error
-/// - 3  runtime SDK failure
-/// - 4  unknown verb / direction
-/// - 5  runFlow cycle / file IO
+/// - 1  a flow file, or one it names, could not be read
+/// - 2  no app to open, or an apps config that could not be used
+/// - 3  a step failed at runtime
+/// - 4  the flow file is invalid
 /// - 6  runner unreachable
 pub async fn run_flow(args: FlowArgs) -> ExitCode {
     ExitCode::from(run_flow_code(args).await)
