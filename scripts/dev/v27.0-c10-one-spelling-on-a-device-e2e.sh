@@ -10,9 +10,10 @@
 # the runner, the fixture's own label for a tap, a row's position for a
 # swipe and for a flow's bare `scroll`, which prints how far its row went
 # as one `scroll:` line per platform. `wait-for --timeout-ms 1500` on an
-# element that is not there exits 1 after at least 1.5 s and under 5 s. On Android the three screen
-# reads are asked once more by serial with `--platform android`, from a
-# machine directory in which that serial was never registered.
+# element that is not there exits 1 after at least 1.5 s and under 5 s.
+# On Android the three screen reads are asked once more by serial with
+# `--platform android`, from a machine directory in which that serial was
+# never registered.
 #
 # Only E2E_ANDROID and E2E_IOS are driven, both off on arrival and both
 # off again at the end; the emulator goes first and is shut down before
