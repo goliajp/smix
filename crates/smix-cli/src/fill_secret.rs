@@ -15,7 +15,8 @@ const SAFE_VALUES: &[&str] = &["--device", "--runner-port", "--platform"];
 /// for a stray argument — a password, on 2026-11-02. For `fill` every
 /// value but the selector and the device's own flags is masked first.
 pub(crate) fn parse_or_exit() -> Cli {
-    let env = |name: &str| std::env::var(name).ok();
+    // only whether a variable is set and non-empty is read, so bytes that are not UTF-8 still count as set
+    let env = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
     let argv = match selector_flags::rewrite(std::env::args().collect()) {
         Ok(a) => a,
         Err(why) => {

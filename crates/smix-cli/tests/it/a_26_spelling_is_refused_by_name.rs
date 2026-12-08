@@ -9,6 +9,7 @@
 //! written anywhere — the refusal reads the command line and the
 //! environment only.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -47,6 +48,11 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 /// Run `smix <args>` with its home, machine directory and working
 /// directory in a fresh tree, and report what it said and left there.
 fn smix(args: &[&str], env: &[(&str, &str)]) -> Said {
+    let env: Vec<(&str, &OsStr)> = env.iter().map(|(k, v)| (*k, OsStr::new(v))).collect();
+    smix_with(args, &env)
+}
+
+fn smix_with(args: &[&str], env: &[(&str, &OsStr)]) -> Said {
     let root = tempfile::tempdir().expect("a directory for the run");
     let out = tempfile::tempdir().expect("a directory for what it prints");
     let (home, machine, cwd) = (
@@ -282,4 +288,19 @@ fn the_old_variable_is_refused_only_where_it_would_have_been_read() {
         "SMIX_DEVICE was set, so SMIX_UDID was not what filled --device:\n{}",
         said.stderr
     );
+}
+
+/// The refusal asks only whether the old variable is set: a value that is
+/// not UTF-8 is still a 26 script's variable, and is named the same way.
+#[cfg(unix)]
+#[test]
+fn the_old_variable_is_refused_whatever_bytes_it_holds() {
+    use std::os::unix::ffi::OsStrExt;
+    let said = smix_with(
+        &["run", "/nonexistent/flow.yaml"],
+        &[("SMIX_UDID", OsStr::from_bytes(b"legacy-\xffdevice"))],
+    );
+    assert_eq!(said.code, Some(2), "{}", said.stderr);
+    assert_eq!(said.stderr, format!("{}\n", sentence("run", "SMIX_UDID")));
+    assert!(said.left.is_empty(), "left behind: {:?}", said.left);
 }
