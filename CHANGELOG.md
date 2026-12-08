@@ -85,6 +85,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **Clearing a text field on Android no longer waits for the device to go
+  idle before reading the field back**, and the wait for a focused text
+  field polls without an idle wait between looks. Both already end on what
+  the field says. On an Android 17 emulator clearing a field took 31 ms
+  where it took 599 ms (median of 20), and a field that takes focus late
+  was answered in 529 ms where it took 564 ms (95th percentile 577 ms,
+  was 1073 ms); every one of the 40 answers was read back correct.
 - **An Android run spends three `adb shell settings` commands on the
   animation scales, where it spent five**: one to read them, one to set
   them to zero and read them back, one to put them back and read them
