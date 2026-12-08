@@ -20,19 +20,6 @@ pub(crate) fn checkout_smix(from: &Path) -> PathBuf {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::checkout_smix;
-    use std::path::Path;
-
-    #[test]
-    fn a_checkout_is_named_by_its_directory_its_smix_or_its_leases() {
-        for from in ["/w/app", "/w/app/.smix", "/w/app/.smix/leases"] {
-            assert_eq!(checkout_smix(Path::new(from)), Path::new("/w/app/.smix"));
-        }
-    }
-}
-
 /// Fold per-checkout device registries into this machine's.
 pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
     let into = registry_path()?;
@@ -112,4 +99,17 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::checkout_smix;
+    use std::path::Path;
+
+    #[test]
+    fn a_checkout_is_named_by_its_directory_its_smix_or_its_leases() {
+        for from in ["/w/app", "/w/app/.smix", "/w/app/.smix/leases"] {
+            assert_eq!(checkout_smix(Path::new(from)), Path::new("/w/app/.smix"));
+        }
+    }
 }
