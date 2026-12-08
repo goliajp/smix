@@ -48,6 +48,8 @@ DRIVES_THE_APP = {
     "POST /hittable",
     "POST /find-text-by-ocr",
     "POST /swipe-at-norm-coord",
+    # the same finger path, or on an Apple TV the remote's arrow
+    "POST /scroll-screen",
     "POST /pinch-at-norm-coord",
     "POST /drag-at-norm-coord",
     "POST /hide-keyboard",

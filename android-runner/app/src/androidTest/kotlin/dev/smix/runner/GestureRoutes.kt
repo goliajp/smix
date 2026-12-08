@@ -52,6 +52,40 @@ internal fun SmixHttpServer.serveDrag(session: IHTTPSession): Response {
     return newFixedLengthResponse(Response.Status.OK, "application/json", RunnerWire.dragBody(ok))
 }
 
+/// One finger along `req`, shares of the display: the gesture of
+/// /swipe-at-norm-coord, and of /scroll-screen through the same call.
+private fun SmixHttpServer.swipeAlong(req: RunnerWire.SwipeCoords): Pair<Boolean, RunnerWire.SwipeQuad> {
+    val (w, h) = displaySize()
+    val q = RunnerWire.SwipeQuad(
+        RunnerWire.normToPixel(req.fromNx, w),
+        RunnerWire.normToPixel(req.fromNy, h),
+        RunnerWire.normToPixel(req.toNx, w),
+        RunnerWire.normToPixel(req.toNy, h),
+    )
+    return input.swipe(q.x1, q.y1, q.x2, q.y2) to q
+}
+
+internal fun SmixHttpServer.serveSwipeAtNormCoord(session: IHTTPSession): Response {
+    // OK MEANS: injected — every event of the swipe went in.
+    val (ok, q) = swipeAlong(RunnerWire.decodeSwipeAtNormCoord(readBodyString(session)))
+    val body = RunnerWire.swipeAtNormCoordBody(ok, q)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+}
+
+internal fun SmixHttpServer.serveScrollScreen(session: IHTTPSession): Response {
+    // OK MEANS: injected — every event of the finger path went in, through the call /swipe-at-norm-coord makes; whether anything scrolled is the caller's next assertion.
+    val req = try {
+        ScrollScreen.decode(readBodyString(session))
+    } catch (e: IllegalArgumentException) {
+        return errorJson(Response.Status.BAD_REQUEST, "bad_direction", e.message ?: "bad direction")
+    } catch (e: org.json.JSONException) {
+        return errorJson(Response.Status.BAD_REQUEST, "bad_request", e.message ?: "bad scroll request")
+    }
+    val (ok, q) = swipeAlong(req.path)
+    val body = RunnerWire.swipeAtNormCoordBody(ok, q)
+    return newFixedLengthResponse(Response.Status.OK, "application/json", body)
+}
+
 internal fun SmixHttpServer.serveSwipeOnce(session: IHTTPSession): Response {
     // OK MEANS: injected — same call and same meaning as
     // /swipe-at-norm-coord. The scroll loop driving this re-reads the

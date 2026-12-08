@@ -7,6 +7,7 @@ extension SmixRunnerServer {
     findTextByOcrHandler: FindTextByOcrHandler?,
     screenshotHandler: ScreenshotHandler?,
     swipeAtCoordHandler: SwipeAtCoordHandler?,
+    swipeOnceHandler: SwipeOnceHandler?,
     pinchHandler: PinchHandler?,
     dragHandler: DragHandler?
   ) async {
@@ -99,6 +100,33 @@ extension SmixRunnerServer {
           fallback: SwipeAtCoordRoute.success(ok: false)
         ) {
           let ok = await swipeAtCoordHandler(req.fromNx, req.fromNy, req.toNx, req.toNy)
+          return SwipeAtCoordRoute.success(ok: ok)
+        }
+      }
+    }
+
+    // POST /scroll-screen. One step of a bare scroll, through the handlers
+    // of the two routes it is made of: the finger path goes to the swipe
+    // handler, and on an Apple TV the direction goes to the one that
+    // presses the remote's arrow.
+    if let swipeAtCoordHandler, let swipeOnceHandler {
+      // OK MEANS: injected — the finger path was dispatched as /swipe-at-norm-coord dispatches it; on an Apple TV, the remote's arrow toward `direction` was pressed.
+      // LONGEST WAIT /scroll-screen: 0 ms
+      await server.appendRoute("POST /scroll-screen") { request in
+        let req: ScrollScreenRoute.ScrollScreenRequest
+        do {
+          req = try ScrollScreenRoute.decode(try await request.bodyData)
+        } catch {
+          return SwipeAtCoordRoute.badRequest(reason: "\(error)")
+        }
+        return await Self.contextGuardedResponse(request: request,
+          fallback: SwipeAtCoordRoute.success(ok: false)
+        ) {
+          let ok: Bool
+          switch ScrollScreenRoute.act(req, noTouchScreen: SwipeAtCoordRoute.noTouchScreen != nil) {
+          case .swipe(let p): ok = await swipeAtCoordHandler(p.fromNx, p.fromNy, p.toNx, p.toNy)
+          case .remoteArrow(let direction): ok = await swipeOnceHandler(direction.rawValue, nil)
+          }
           return SwipeAtCoordRoute.success(ok: ok)
         }
       }

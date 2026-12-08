@@ -315,7 +315,6 @@ public actor SmixRunnerServer {
   }
 
 
-
   public func runForever(
     port: UInt16,
     tapHandler: @escaping TapHandler,
@@ -414,6 +413,7 @@ public actor SmixRunnerServer {
       findTextByOcrHandler: findTextByOcrHandler,
       screenshotHandler: screenshotHandler,
       swipeAtCoordHandler: swipeAtCoordHandler,
+      swipeOnceHandler: swipeOnceHandler,
       pinchHandler: pinchHandler,
       dragHandler: dragHandler
     )

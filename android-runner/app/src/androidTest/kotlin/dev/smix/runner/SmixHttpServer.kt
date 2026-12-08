@@ -180,8 +180,9 @@ class SmixHttpServer(
                 uri == "/tap-at-norm-coord" && session.method == Method.POST ->
                     serveTapAtNormCoord(session)
                 // LONGEST WAIT /swipe-at-norm-coord: 500 ms — a 0.5 s idle wait
-                uri == "/swipe-at-norm-coord" && session.method == Method.POST ->
-                    serveSwipeAtNormCoord(session)
+                uri == "/swipe-at-norm-coord" && session.method == Method.POST -> serveSwipeAtNormCoord(session)
+                // LONGEST WAIT /scroll-screen: 500 ms — a 0.5 s idle wait
+                uri == "/scroll-screen" && session.method == Method.POST -> serveScrollScreen(session)
                 // LONGEST WAIT /pinch-at-norm-coord: from the request — durationMs + panMs and 0.4 s around them (PREROLL_MS, HOLD_MS), then a 0.5 s idle wait
                 uri == "/pinch-at-norm-coord" && session.method == Method.POST ->
                     servePinch(session)
@@ -195,8 +196,7 @@ class SmixHttpServer(
                 // LONGEST WAIT /window-bounds: 2000 ms — two shell commands, each within the route's limit
                 uri == "/window-bounds" && session.method == Method.POST -> serveWindowBounds(session)
                 // LONGEST WAIT /swipe-once: 500 ms — a 0.5 s idle wait
-                uri == "/swipe-once" && session.method == Method.POST ->
-                    serveSwipeOnce(session)
+                uri == "/swipe-once" && session.method == Method.POST -> serveSwipeOnce(session)
                 // LONGEST WAIT /press-key-combo: 500 ms — a 0.5 s idle wait
                 uri == "/press-key-combo" && session.method == Method.POST ->
                     servePressKeyCombo(session)
