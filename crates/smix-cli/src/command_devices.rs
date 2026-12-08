@@ -272,7 +272,15 @@ mod tests {
 
     /// Values to offer an argument until its own parser takes one.
     const SAMPLES: &[&str] = &[
-        "1", "id:x", "on", "K=V", "closed", "dark", "gesture", "portrait", "grant",
+        "1", "id:x", "on", "K=V", "closed", "dark", "gesture", "portrait", "grant", "compact",
+    ];
+
+    /// Commands that need one argument out of several, which clap does not
+    /// mark as required on any of them: the one to give.
+    const ONE_OF_SEVERAL: &[(&str, &[&str])] = &[
+        ("sim notification tap", &["--index", "0"]),
+        ("sim split", &["--exit"]),
+        ("hover", &["--away"]),
     ];
 
     /// One leaf command that takes a device: its path and the arguments a
@@ -327,6 +335,10 @@ mod tests {
                 } else {
                     SAMPLES[*i].to_string()
                 });
+            }
+            let path = leaf.path.join(" ");
+            if let Some((_, extra)) = ONE_OF_SEVERAL.iter().find(|(p, _)| *p == path) {
+                line.extend(extra.iter().map(|s| s.to_string()));
             }
             let said = match crate::Cli::try_parse_from(&line) {
                 Ok(cli) => return Ok(cli),
