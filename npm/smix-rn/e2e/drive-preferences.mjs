@@ -3,8 +3,8 @@
 // chain (smix-rn -> loadNodeDriver -> @goliapkg/smix-node .node -> smix-runner-
 // client wire -> runner -> Preferences on the sim) is exercised.
 //
-// Run by scripts/release/ts-driving-e2e.sh after `smix runner up <udid>
-// --bundle com.apple.Preferences`. Prints TS-DRIVE-E2E-PASS and exits 0 on
+// Run by scripts/release/ts-driving-e2e.sh after `smix runner up --device <udid>
+// --app com.apple.Preferences`. Prints TS-DRIVE-E2E-PASS and exits 0 on
 // success; any thrown step exits non-zero (unhandled rejection).
 //
 // The target ids are the locale-independent com.apple.settings.* identifiers

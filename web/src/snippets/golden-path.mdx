@@ -7,10 +7,10 @@ smix run --check examples/hello.yaml
 
 # Name a simulator once. The record is the machine's, so every
 # checkout on it resolves the same alias.
-smix sim register ios-17 --udid <UDID>
+smix sim register ios-17 --device <UDID>
 
 # Boot it and run for real
-smix sim boot ios-17
-smix runner up ios-17
+smix sim boot --device ios-17
+smix runner up --device ios-17
 smix run examples/hello.yaml --device ios-17
 ```
