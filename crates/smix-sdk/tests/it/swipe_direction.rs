@@ -5,15 +5,21 @@ use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver, SwipeDirection
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-async fn runner() -> (MockServer, App) {
+/// A runner that answers nothing yet, and an app driving it.
+async fn silent_runner() -> (MockServer, App) {
     let server = MockServer::start().await;
+    let mut client = HttpRunnerClient::with_base(server.uri());
+    client.set_session_id("test-session");
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    (server, app)
+}
+
+async fn runner() -> (MockServer, App) {
+    let (server, app) = silent_runner().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
         .mount(&server)
         .await;
-    let mut client = HttpRunnerClient::with_base(server.uri());
-    client.set_session_id("test-session");
-    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
     (server, app)
 }
 
@@ -137,7 +143,7 @@ async fn a_scroll_makes_the_gesture_it_always_made() {
 /// A runner on an Apple TV: it refuses a swipe by name and scrolls with
 /// the remote.
 async fn television() -> (MockServer, App) {
-    let server = MockServer::start().await;
+    let (server, app) = silent_runner().await;
     Mock::given(method("POST"))
         .and(path("/scroll-screen"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
@@ -152,9 +158,6 @@ async fn television() -> (MockServer, App) {
         })))
         .mount(&server)
         .await;
-    let mut client = HttpRunnerClient::with_base(server.uri());
-    client.set_session_id("test-session");
-    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
     (server, app)
 }
 
@@ -215,15 +218,12 @@ async fn an_apple_tv_takes_a_scroll_on_the_scroll_route() {
 /// answers any path it does not know; the failure names that cause.
 #[tokio::test]
 async fn a_runner_without_the_scroll_route_is_called_older_than_this_smix() {
-    let server = MockServer::start().await;
+    let (server, app) = silent_runner().await;
     Mock::given(method("POST"))
         .and(path("/scroll-screen"))
         .respond_with(ResponseTemplate::new(404))
         .mount(&server)
         .await;
-    let mut client = HttpRunnerClient::with_base(server.uri());
-    client.set_session_id("test-session");
-    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
     let said = app
         .scroll_screen(SwipeDirection::Down)
         .await

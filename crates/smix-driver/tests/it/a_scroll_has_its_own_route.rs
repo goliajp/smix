@@ -1,25 +1,70 @@
 //! One step of a bare scroll goes out on `/scroll-screen` from both
 //! drivers, and a runner built before that route is called what it is.
 
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+
 use smix_driver::{AndroidDriver, Driver, HttpRunnerClient, SimctlDriver};
 use smix_input::SwipeDirection;
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const ROUTE: &str = "/scroll-screen";
 
-async fn runner(answer: ResponseTemplate) -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path(ROUTE))
-        .respond_with(answer)
-        .mount(&server)
-        .await;
-    server
+type Asked = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+
+/// A runner that gives every request the one answer, and writes down the
+/// path and body of each.
+fn runner(status: &'static str, reply: &'static str) -> (u16, Asked) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let asked = Asked::default();
+    let log = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let log = Arc::clone(&log);
+            std::thread::spawn(move || serve(stream, &log, status, reply));
+        }
+    });
+    (port, asked)
 }
 
-fn drivers(server: &MockServer) -> [(&'static str, Box<dyn Driver>); 2] {
-    let client = || HttpRunnerClient::with_base(server.uri());
+fn serve(stream: std::net::TcpStream, log: &Asked, status: &str, reply: &str) {
+    let mut writer = stream.try_clone().expect("clone");
+    let mut reader = BufReader::new(stream);
+    loop {
+        let mut request_line = String::new();
+        if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+            return;
+        }
+        let path = request_line.split_whitespace().nth(1).unwrap_or_default();
+        let mut length = 0usize;
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).expect("header");
+            if header == "\r\n" || header.is_empty() {
+                break;
+            }
+            if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                length = v.trim().parse().expect("length");
+            }
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).expect("body");
+        let body = serde_json::from_slice(&body).expect("a json body");
+        log.lock().expect("log").push((path.to_string(), body));
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{reply}",
+            reply.len()
+        );
+        if writer.write_all(response.as_bytes()).is_err() {
+            return;
+        }
+    }
+}
+
+fn drivers(port: u16) -> [(&'static str, Box<dyn Driver>); 2] {
+    let client = || HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
     [
         ("ios", Box::new(SimctlDriver::new(client()))),
         ("android", Box::new(AndroidDriver::new(client()))),
@@ -28,26 +73,14 @@ fn drivers(server: &MockServer) -> [(&'static str, Box<dyn Driver>); 2] {
 
 #[tokio::test]
 async fn both_drivers_send_where_the_scroll_looks_and_the_finger_s_path() {
-    let server =
-        runner(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true}))).await;
-    for (platform, driver) in drivers(&server) {
+    let (port, asked) = runner("200 OK", r#"{"ok":true}"#);
+    for (platform, driver) in drivers(port) {
         let sent = driver
             .scroll_screen(&SwipeDirection::Down.screen_scroll())
             .await;
         assert!(sent.is_ok(), "{platform}: {sent:?}");
     }
-    let asked: Vec<(String, serde_json::Value)> = server
-        .received_requests()
-        .await
-        .expect("request recording is on")
-        .iter()
-        .map(|r| {
-            (
-                r.url.path().to_string(),
-                serde_json::from_slice(&r.body).expect("a json body"),
-            )
-        })
-        .collect();
+    let asked = asked.lock().expect("log").clone();
     let one = (
         ROUTE.to_string(),
         serde_json::json!({
@@ -87,18 +120,14 @@ fn the_android_runner_answers_an_unknown_path_with_a_named_501() {
 /// bare 404; the Android runner's with the 501 the test above reads.
 #[tokio::test]
 async fn a_runner_built_before_the_route_is_called_older_than_this_smix() {
-    let not_implemented =
-        serde_json::json!({"error": "not_implemented", "route": ROUTE, "method": "POST"});
+    let not_implemented = r#"{"error":"not_implemented","route":"/scroll-screen","method":"POST"}"#;
     let mut checked = 0;
-    for (platform, answer) in [
-        ("ios", ResponseTemplate::new(404)),
-        (
-            "android",
-            ResponseTemplate::new(501).set_body_json(not_implemented),
-        ),
+    for (platform, status, reply) in [
+        ("ios", "404 Not Found", ""),
+        ("android", "501 Not Implemented", not_implemented),
     ] {
-        let server = runner(answer).await;
-        let [ios, android] = drivers(&server);
+        let (port, _asked) = runner(status, reply);
+        let [ios, android] = drivers(port);
         let (_, driver) = if platform == "ios" { ios } else { android };
         let said = driver
             .scroll_screen(&SwipeDirection::Down.screen_scroll())

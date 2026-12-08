@@ -10,27 +10,29 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SCROLL_ROUTE: &str = "/scroll-screen";
 
-/// An app whose runner answers a swipe with `answer` and a scroll with yes.
-async fn app_on(server: &MockServer, answer: serde_json::Value) -> App {
+/// A runner that answers a swipe with `answer` and a scroll with yes, and
+/// an app driving it.
+async fn app_on(answer: serde_json::Value) -> (MockServer, App) {
+    let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path(SCROLL_ROUTE))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
-        .mount(server)
+        .mount(&server)
         .await;
     Mock::given(method("POST"))
         .and(path(smix_input::tv_swipe::SWIPE_ROUTE))
         .respond_with(ResponseTemplate::new(200).set_body_json(answer))
-        .mount(server)
+        .mount(&server)
         .await;
     let mut client = HttpRunnerClient::with_base(server.uri());
     client.set_session_id("test-session");
-    App::new(SimctlDriver::new(client), SimctlClient::new())
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    (server, app)
 }
 
 #[tokio::test]
 async fn every_swipe_form_is_refused_and_told_the_press_key_step() {
-    let server = MockServer::start().await;
-    let app = app_on(&server, television()).await;
+    let (_server, app) = app_on(television()).await;
     let mut checked = 0;
     for (step, wanted) in [
         ("- swipe: { direction: UP }", "- pressKey: arrowDown"),
@@ -76,8 +78,7 @@ fn television() -> serde_json::Value {
 /// on the scroll route, saying where it looks, and no swipe is sent.
 #[tokio::test]
 async fn a_bare_scroll_reaches_a_television_on_the_scroll_route() {
-    let server = MockServer::start().await;
-    let app = app_on(&server, television()).await;
+    let (server, app) = app_on(television()).await;
     let flow = parse_flow_yaml("appId: com.t\n---\n- scroll\n").expect("the step parses");
     let ran = Adapter::new(&app, std::env::temp_dir()).run(&flow).await;
     assert!(ran.is_ok(), "a television takes a bare scroll: {ran:?}");
@@ -100,8 +101,7 @@ async fn a_bare_scroll_reaches_a_television_on_the_scroll_route() {
 
 #[tokio::test]
 async fn a_device_with_a_touch_screen_swipes() {
-    let server = MockServer::start().await;
-    let app = app_on(&server, serde_json::json!({"ok": true})).await;
+    let (_server, app) = app_on(serde_json::json!({"ok": true})).await;
     let flow = parse_flow_yaml("appId: com.t\n---\n- swipe: { direction: UP }\n- scroll\n")
         .expect("the steps parse");
     Adapter::new(&app, std::env::temp_dir())
