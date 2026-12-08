@@ -31,6 +31,7 @@ pub type Asked = Arc<Log>;
 pub struct Answer {
     status: &'static str,
     body: String,
+    cut_short: bool,
 }
 
 impl Answer {
@@ -38,12 +39,21 @@ impl Answer {
         Answer {
             status,
             body: body.into(),
+            cut_short: false,
         }
+    }
+
+    /// This answer, declaring its whole body and closing the connection
+    /// after half of it.
+    pub fn cut_short(mut self) -> Self {
+        self.cut_short = true;
+        self
     }
 }
 
 /// A runner that gives each listed path its answer and every other path
-/// `otherwise`. Returns its port and what it was asked.
+/// `otherwise`. A path listed more than once gets its answers in that
+/// order, the last one from then on. Returns its port and what it was asked.
 pub fn runner(paths: &[(&str, Answer)], otherwise: Answer) -> (u16, Asked) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
@@ -96,19 +106,33 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         };
         let mut methods = log.methods.lock().expect("methods");
         methods.push(format!("{method} {path}"));
-        log.lock().expect("log").push((path.to_string(), body));
+        let mut requests = log.lock().expect("log");
+        let earlier = requests.iter().filter(|(p, _)| p == path).count();
+        requests.push((path.to_string(), body));
+        drop(requests);
         drop(methods);
-        let answer = paths
+        let listed: Vec<&Answer> = paths
             .iter()
-            .find(|(p, _)| p == path)
-            .map_or(otherwise, |(_, a)| a);
+            .filter(|(p, _)| p == path)
+            .map(|(_, a)| a)
+            .collect();
+        let answer = listed
+            .get(earlier)
+            .or(listed.last())
+            .copied()
+            .unwrap_or(otherwise);
+        let sent = if answer.cut_short {
+            &answer.body[..answer.body.len() / 2]
+        } else {
+            &answer.body[..]
+        };
         let response = format!(
             "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
             answer.status,
             answer.body.len(),
-            answer.body
+            sent
         );
-        if writer.write_all(response.as_bytes()).is_err() {
+        if writer.write_all(response.as_bytes()).is_err() || answer.cut_short {
             return;
         }
     }
