@@ -108,8 +108,8 @@ mod tests {
 
     #[test]
     fn a_checkout_is_named_by_its_directory_its_smix_or_its_leases() {
-        for from in ["/w/app", "/w/app/.smix", "/w/app/.smix/leases"] {
-            assert_eq!(checkout_smix(Path::new(from)), Path::new("/w/app/.smix"));
+        for from in ["w/app", "w/app/.smix", "w/app/.smix/leases"] {
+            assert_eq!(checkout_smix(Path::new(from)), Path::new("w/app/.smix"));
         }
     }
 }

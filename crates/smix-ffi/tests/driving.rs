@@ -205,7 +205,7 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
         .await
         .expect("request recording is on")
         .iter()
-        .filter(|r| r.url.path().starts_with("/swipe"))
+        .filter(|r| matches!(r.url.path(), "/swipe-once" | "/swipe-at-norm-coord"))
         .map(|r| {
             (
                 r.url.path().to_string(),
