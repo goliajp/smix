@@ -33,8 +33,17 @@ const SELECTORS: &[&str] = &[
 /// Keys whose value is a selector, a list of them, or a `point` standing
 /// in for one.
 const SELECTORS_OR_POINT: &[&str] = &["fallback", "from", "to"];
-/// Keys whose value is a mapping holding selectors under keys of its own.
-const HOLDERS: &[&str] = &["when", "while", "until", "anchored", "anchorRelative"];
+/// The nested mappings (rows of `smix_verbs::NESTED`) whose keys this scan
+/// holds to their row. The others sit under a key that elsewhere holds a
+/// selector (`from`, `to`, `text`), which only the parser can tell apart.
+const NESTED_HELD: &[&str] = &["condition", "until", "anchored"];
+
+/// What `label` beside another naming key does on a verb that takes a
+/// selector. maestro reads it as a note on the step; the parser accepts
+/// it, as part of the selector.
+pub const LABEL_NAMES_THE_ELEMENT: &str = "where a selector goes `label` is the element's \
+    accessibility label, so beside `id` or `text` the step looks for an element that has both; \
+    if it was maestro's note on the step, keep it as a `#` comment instead";
 
 pub(super) fn scan(docs: &[Value], report: &mut MigrateReport) {
     for (i, doc) in docs.iter().enumerate() {
@@ -87,10 +96,14 @@ fn steps(list: &Value, report: &mut MigrateReport) {
 }
 
 /// The row a verb is read by, under either of its spellings. `expect` is
-/// the smix spelling of `assertVisible` and a verb with a row of its own.
-fn row_of(written: &str) -> Option<&'static smix_verbs::VerbKeys> {
+/// the smix spelling of `assertVisible` and a verb with a row of its own;
+/// `scroll` with an `element` is the smix spelling of `scrollUntilVisible`.
+fn row_of(written: &str, value: &Value) -> Option<&'static smix_verbs::VerbKeys> {
     if written == "expect" {
         return smix_verbs::verb_keys(written);
+    }
+    if written == "scroll" && value.get("element").is_some() {
+        return smix_verbs::verb_keys("scrollUntilVisible");
     }
     let entry = smix_verbs::find_by_maestro(written).or_else(|| smix_verbs::find_by_smix(written));
     match entry {
@@ -102,15 +115,15 @@ fn row_of(written: &str) -> Option<&'static smix_verbs::VerbKeys> {
 
 fn step_keys(written: &str, value: &Value, report: &mut MigrateReport) {
     // a verb with no row is reported by the verb pass
-    let (Some(row), Some(map)) = (row_of(written), value.as_mapping()) else {
+    let (Some(row), Some(map)) = (row_of(written, value), value.as_mapping()) else {
         return;
     };
-    match row.keys {
-        // nothing to hold the keys to: the parser refuses the mapping whole,
-        // or reads every key as data
-        Keys::None | Keys::Open(_) => return,
-        Keys::Only(_) | Keys::Selector(_) => {}
-    }
+    let selector = match row.keys {
+        // every key is read as data
+        Keys::Open(_) => return,
+        Keys::None | Keys::Only(_) => false,
+        Keys::Selector(_) => true,
+    };
     let known = row.known();
     let refused = row.refusals();
     for (key, value) in map {
@@ -121,18 +134,31 @@ fn step_keys(written: &str, value: &Value, report: &mut MigrateReport) {
             note(report, written, key, &refused);
         }
     }
+    let has = |key: &str| map.get(key).is_some();
+    if selector && has("label") && (has("id") || has("text")) {
+        report.refused_keys.push(RefusedKey {
+            place: written.to_string(),
+            key: "label".to_string(),
+            why: LABEL_NAMES_THE_ELEMENT,
+        });
+    }
 }
 
-/// Go on into what a key the parser reads holds: steps, or selectors.
+/// Go on into what a key the parser reads holds: steps, selectors, or a
+/// nested mapping with a row of its own.
 fn under(key: &str, value: &Value, report: &mut MigrateReport) {
+    let nested = smix_verbs::NESTED
+        .iter()
+        .find(|n| NESTED_HELD.contains(&n.name) && n.under.contains(&key));
     if STEP_LISTS.contains(&key) {
         steps(value, report);
-    } else if HOLDERS.contains(&key) {
-        if let Some(map) = value.as_mapping() {
-            for (key, value) in map {
-                if let Some(key) = key.as_str() {
-                    under(key, value, report);
-                }
+    } else if let (Some(nested), Some(map)) = (nested, value.as_mapping()) {
+        for (key, value) in map {
+            let Some(key) = key.as_str() else { continue };
+            if nested.keys.contains(&key) {
+                under(key, value, report);
+            } else {
+                note(report, nested.name, key, nested.refused);
             }
         }
     } else if SELECTORS.contains(&key) {

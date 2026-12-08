@@ -79,8 +79,8 @@ that is why.
 | verb | iOS | Android | notes |
 |---|---|---|---|
 | `launchApp` | ✅ | ✅ | `clearState`, `clearKeychain`, `arguments`, `permissions` |
-| `stopApp` / `terminate` | ✅ | ✅ | The flow's app. `stopApp` takes no value; `terminate: <appId>` is `killApp` |
-| `killApp` / `terminate: <appId>` | ✅ | ✅ | Another app by id, or bare for the flow's |
+| `stopApp` / `terminate` | ✅ | ✅ | Bare, the flow's app; with `<appId>` or `{ appId }`, that app |
+| `killApp` / `terminate` | ✅ | ✅ | The same values and the same stop as `stopApp` |
 | `clearState` / `reset` | ✅ | ⚠️ | Android clears via `pm clear`, which also reverts the app's runtime permissions — app data is app-private, so the host has no way to wipe one without the other. iOS clears the sandbox and privacy separately |
 | `clearKeychain` / `resetKeychain` | ✅ | ❌ | Credentials live in each app's own KeyStore, out of the host's reach. Use `clearState` (a full `pm clear`), or have the app expose a sign-out path — `clearAppData` also errors on Android |
 | `clearUserDefaults` | ✅ | ❌ | v1.0.27 — per-key NSUserDefaults deletion via `simctl spawn defaults delete`; Android SharedPreferences has no host-side per-key path (explicit error; use `clearState` for a full wipe — `clearAppData` is iOS-only) |

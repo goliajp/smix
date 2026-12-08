@@ -103,11 +103,7 @@ pub enum ScreenshotThreshold {
     Percentage(String),
 }
 
-/// The keys a condition mapping (`runFlow.when`, `repeat.while`) may
-/// carry. maestro's `YamlCondition` has these five plus `optional`, which
-/// never reaches its `Condition` (`YamlFluentCommand.toCondition`), so
-/// smix refuses it rather than accept a key that does nothing.
-pub const CONDITION_KEYS: &[&str] = &["platform", "visible", "notVisible", "true", "label"];
+pub use smix_verbs::CONDITION_KEYS;
 
 pub(crate) fn is_default_until(u: &smix_driver::ScrollUntil) -> bool {
     *u == smix_driver::ScrollUntil::default()

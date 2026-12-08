@@ -13,7 +13,7 @@
 use serde_norway::{Mapping, Value};
 use smix_input::{Pan, Pinch, PinchSpans, RunUp};
 
-use crate::parser::{millis, parse_point, visible_to_selector};
+use crate::parser::{millis, nested_keys, parse_point, selector_under};
 use crate::runtime::AppLike;
 use crate::{ParseError, PinchAt, Step};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
@@ -45,7 +45,7 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
         .as_mapping()
         .ok_or_else(|| invalid("expected a mapping with `over:` or `at:` and `from`/`to`"))?;
     let at = match (get(map, "over"), get(map, "at")) {
-        (Some(over), None) => PinchAt::Over(visible_to_selector(over)?),
+        (Some(over), None) => PinchAt::Over(selector_under(over, "pinch.over")?),
         (None, Some(at)) => PinchAt::Point(point(at)?),
         (Some(_), Some(_)) => {
             return Err(invalid(
@@ -190,6 +190,7 @@ fn pair(v: &Value, field: &str) -> Result<(f64, f64), ParseError> {
         field: field.into(),
         reason: "expected a string `X%,Y%` or a `{x, y}` map".into(),
     })?;
+    nested_keys(map, field, "xy")?;
     let axis = |k: &str| {
         get(map, k)
             .and_then(Value::as_f64)

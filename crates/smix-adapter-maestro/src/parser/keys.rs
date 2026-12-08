@@ -52,13 +52,14 @@ pub(crate) fn reject_unknown_keys(
     Ok(())
 }
 
-/// A nested mapping that takes exactly `known`.
-pub(crate) fn only_keys(
+/// A nested mapping, held to its row in `smix_verbs::NESTED`.
+pub(crate) fn nested_keys(
     map: &serde_norway::Mapping,
     field: &str,
-    known: &[&str],
+    name: &str,
 ) -> Result<(), ParseError> {
-    reject_unknown_keys(map, field, field, known, &[])
+    let row = smix_verbs::nested_keys(name).expect("a nested mapping is read through its row");
+    reject_unknown_keys(map, field, field, row.keys, row.refused)
 }
 
 pub(crate) fn reject_unknown_selector_keys(
@@ -71,24 +72,7 @@ pub(crate) fn reject_unknown_selector_keys(
         "selector",
         smix_verbs::SELECTOR_KEYS,
         smix_verbs::SELECTOR_REFUSED,
-    )?;
-    locales_go_with_ocr(map, field)
-}
-
-/// `locales` is read beside `ocrText` and by nothing else.
-pub(crate) fn locales_go_with_ocr(
-    map: &serde_norway::Mapping,
-    field: &str,
-) -> Result<(), ParseError> {
-    if get_spelled(map, "locales").is_some() && get_spelled(map, "ocrText").is_none() {
-        return Err(ParseError::InvalidValue {
-            field: field.into(),
-            reason: "`locales` says which languages `ocrText` is read in; it goes beside \
-                     `ocrText` and names nothing by itself"
-                .into(),
-        });
-    }
-    Ok(())
+    )
 }
 
 /// Refuse a mapping that gives more than one of `keys`: each says the same
@@ -171,39 +155,82 @@ pub(crate) fn needs_its_form(
     Ok(())
 }
 
+/// What a verb takes, for a refusal of a form it does not: its own
+/// sentence, or the forms of its row.
+fn what_it_takes(row: &VerbKeys) -> String {
+    if !row.takes.is_empty() {
+        return row.takes.to_string();
+    }
+    let forms: Vec<String> = row
+        .forms()
+        .into_iter()
+        .map(|form| match form {
+            "nothing" => "no value".to_string(),
+            "scalar" => "a string or number".to_string(),
+            "list" => "a list".to_string(),
+            "selector" => "a selector mapping".to_string(),
+            "open" => "a mapping".to_string(),
+            _ => format!("a mapping of {}", row.own().join(", ")),
+        })
+        .collect();
+    format!("it takes {}", forms.join(", or "))
+}
+
 /// Check a step's value against its verb's row before the verb's parser
-/// sees it: a verb that takes nothing refuses a value, a verb with no
-/// mapping form refuses a mapping, and a mapping's keys are each read,
-/// refused by name, or unknown.
-pub(crate) fn check_value(row: &VerbKeys, value: &Value) -> Result<(), ParseError> {
+/// sees it: a form the row does not list is refused, and a mapping's keys
+/// are each read, refused by name, or unknown. `written` is the verb as the
+/// flow spells it.
+pub(crate) fn check_value(row: &VerbKeys, written: &str, value: &Value) -> Result<(), ParseError> {
     let invalid = |reason: String| ParseError::InvalidValue {
-        field: row.verb.into(),
+        field: written.into(),
         reason,
     };
-    let empty = value
-        .as_mapping()
-        .is_some_and(serde_norway::Mapping::is_empty);
-    if row.takes_nothing() {
-        return match value {
-            Value::Null => Ok(()),
-            _ if empty => Ok(()),
-            other => Err(invalid(format!(
-                "takes no value, got {other:?}: {}",
-                row.takes
-            ))),
-        };
-    }
-    let Value::Mapping(map) = value else {
-        return Ok(());
+    let (taken, form) = match value {
+        Value::Mapping(map) => return check_mapping(row, written, map),
+        Value::Null => (row.bare, "needs a value".to_string()),
+        _ if row.takes_nothing() => (false, format!("takes no value, got {value:?}")),
+        Value::Sequence(_) => (row.list, format!("does not take a list, got {value:?}")),
+        _ => (row.scalar, format!("does not take a scalar, got {value:?}")),
     };
+    if taken {
+        return Ok(());
+    }
+    Err(invalid(format!("{form}: {}", what_it_takes(row))))
+}
+
+fn check_mapping(
+    row: &VerbKeys,
+    written: &str,
+    map: &serde_norway::Mapping,
+) -> Result<(), ParseError> {
     match row.keys {
-        Keys::None => Err(invalid(format!(
-            "does not take a mapping, got {value:?}: {}",
-            row.takes
-        ))),
         Keys::Open(_) => Ok(()),
         Keys::Only(_) | Keys::Selector(_) => {
-            reject_unknown_keys(map, row.verb, row.verb, &row.known(), &row.refusals())
+            reject_unknown_keys(map, written, written, &row.known(), &row.refusals())
+        }
+        // an empty mapping on a verb that may stand bare says nothing
+        Keys::None if map.is_empty() && row.bare => Ok(()),
+        Keys::None => {
+            let refused = row.refusals();
+            let named = map.keys().map(key_spelling).find_map(|k| {
+                let (_, why) = refused.iter().find(|(name, _)| *name == k)?;
+                Some(format!("`{k}`: {why}"))
+            });
+            let form = if row.takes_nothing() {
+                "takes no value"
+            } else {
+                "does not take a mapping"
+            };
+            Err(ParseError::InvalidValue {
+                field: written.into(),
+                reason: named.unwrap_or_else(|| {
+                    format!(
+                        "{form}, got {:?}: {}",
+                        Value::Mapping(map.clone()),
+                        what_it_takes(row)
+                    )
+                }),
+            })
         }
     }
 }
@@ -218,66 +245,4 @@ pub(crate) fn selector_beside_own<'a>(
         .expect("a verb's parser is reached only through its row")
         .own();
     split_bounds_mapping(v, verb, own)
-}
-
-/// What the parser reads, one line a group, for a scan to compare with the
-/// reference: `HEADER`, `SELECTOR`, `STEP` and one `VERB <name>` per
-/// dispatched verb, each followed by ` | takes …`, ` | key …` and
-/// ` | refused …` for the parts it has.
-#[doc(hidden)]
-pub fn describe_keys() -> Vec<String> {
-    let line = |group: String, parts: &[(&str, &[&str])]| {
-        let mut out = group;
-        for (kind, names) in parts.iter().filter(|(_, names)| !names.is_empty()) {
-            out.push_str(&format!(" | {kind} {}", names.join(" ")));
-        }
-        out
-    };
-    let names = |refused: &[smix_verbs::Refusal]| -> Vec<&'static str> {
-        refused.iter().map(|(k, _)| *k).collect()
-    };
-    let mut out = vec![
-        line(
-            "HEADER".into(),
-            &[
-                ("key", smix_verbs::HEADER_KEYS),
-                ("refused", &names(smix_verbs::HEADER_REFUSED)),
-            ],
-        ),
-        line(
-            "SELECTOR".into(),
-            &[
-                ("key", smix_verbs::SELECTOR_KEYS),
-                ("refused", &names(smix_verbs::SELECTOR_REFUSED)),
-            ],
-        ),
-        line(
-            "STEP".into(),
-            &[("refused", &names(smix_verbs::STEP_REFUSED))],
-        ),
-    ];
-    for verb in dispatched_verbs() {
-        let row = smix_verbs::verb_keys(verb).expect("dispatch_step refuses a verb with no row");
-        let forms = [
-            (row.bare, "nothing"),
-            (row.scalar, "scalar"),
-            (row.list, "list"),
-        ];
-        let mut takes: Vec<&str> = forms.iter().filter(|f| f.0).map(|f| f.1).collect();
-        match row.keys {
-            Keys::None => {}
-            Keys::Only(_) => takes.push("mapping"),
-            Keys::Selector(_) => takes.push("selector"),
-            Keys::Open(_) => takes.push("open"),
-        }
-        out.push(line(
-            format!("VERB {verb}"),
-            &[
-                ("takes", &takes),
-                ("key", row.own()),
-                ("refused", &names(row.refused)),
-            ],
-        ));
-    }
-    out
 }

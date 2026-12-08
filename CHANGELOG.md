@@ -31,15 +31,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
   keys `childOf`, `containsChild`, `containsDescendants`, `traits`, `width`,
   `height`, `tolerance`, `css`, `swipe.duration`, and the header's `name`,
   `tags`, `env`, `onFlowStart`, `onFlowComplete`, `jsEngine`, `ext`.
-  `smix migrate` reports the same keys with the same sentences. The list of
-  what was ignored is in [Migrating to smix 27](docs/migrating-to-27.md);
-  what each verb reads is in the YAML reference.
-- `terminate: <appId>` stops the named app (it is `killApp`); it used to stop
+  The same holds inside a value: a nested mapping takes exactly its keys, a
+  selector with two ways of finding an element (`id` beside `ocrText`,
+  `fallback` beside anything) is refused instead of dropping one, and a
+  value of the wrong type (`clearState: "yes"`, `nth: one`) is refused
+  instead of reading as the default. `role` beside `id` / `label` / `text`
+  is read now and narrows the match. `smix migrate` prints the refusals it
+  finds with the parser's sentences, then parses the flow it wrote and
+  prints the parser's first complaint. The list of what was ignored is in
+  [Migrating to smix 27](docs/migrating-to-27.md); what each verb, each form
+  of `expect` and each nested mapping reads is in the YAML reference.
+- `stopApp`, `killApp` and `terminate` take the same values: bare they stop
+  the flow's app, with an app id that app. `terminate: <appId>` used to stop
   the flow's own app and drop the id.
+- `scroll: { element: <selector> }` is `scrollUntilVisible`, and `expect`
+  takes `shown` with `timeoutMs`, so the smix spellings `smix migrate`
+  writes for `scrollUntilVisible` and `extendedWaitUntil` parse. The codemod
+  renames `timeout` and `max` in a mapping written on the step's line too,
+  and leaves `back` with a value as `back`.
 - Rust: `smix_adapter_maestro::SCROLL_UNTIL_VISIBLE_KEYS` is removed and
   `smix_verbs::SELECTOR_KEYS` holds selector keys only; a verb's keys are
   `smix_verbs::verb_keys(verb)`. `MigrateReport` has a new public field,
-  `refused_keys`.
+  `refused_keys`. `smix_verbs` gains `NESTED`, `nested_keys`,
+  `CONDITION_KEYS`, `VerbKeys::forms` and `describe_keys`.
 
 - Rust callers constructing or matching a named-field Maestro step now use its
   exported argument struct. See [Migrating to smix 27](docs/migrating-to-27.md)

@@ -53,7 +53,17 @@ one element that satisfies both:
 
 The more specific key becomes the form (`id` > `label` > `text`, the
 same order as the specificity list above); the rest narrow it. Any verb
-that takes a selector reads it the same way.
+that takes a selector reads it the same way. `role` joins the same way:
+`{ id: save, role: button }` is the element with that id that is also a
+button.
+
+The other forms are each a way of *finding* an element, not something it
+is, and one of them is the whole selector: `ocrText`, `localizedText`,
+`anchored`, `fallback`. Beside `id` / `label` / `text` / `role`, or beside
+each other, the second would be read by nobody, so the map is refused; to
+try one and then the other write a `fallback:` chain. `anchored` and
+`fallback` take no other key at all beside them — the modifiers go on the
+selectors inside.
 
 **What this is not.** The spatial keys (`near`, `below`, `inside`, …)
 constrain a candidate by *another* node's geometry, and `ancestor`
@@ -61,7 +71,8 @@ constrains it by its parent chain. This constrains the candidate
 itself.
 
 `role` + `name` is one form spelled with two keys, not a conjunction —
-`name` has only ever been role's optional qualifier.
+`name` has only ever been role's optional qualifier, and without `role`
+it is refused.
 
 > Before 3.0 the second key was read by nobody: `{ id: X, text: Y }`
 > parsed to `Text { Y }` and the id was dropped, so it matched any

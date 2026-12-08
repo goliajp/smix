@@ -188,6 +188,15 @@ fn rewrite_step_line(
             pending_arg_maestro_name: None,
         };
     };
+    // a verb the codemod completes with an argument (`back` becomes
+    // `pressKey: back`) has no place for a value of its own: with one it
+    // stays as written, which the parser reads
+    if rule.supplies_arg.is_some() && info.has_colon {
+        return RewrittenStep {
+            line: line.to_string(),
+            pending_arg_maestro_name: None,
+        };
+    }
     let new_verb = rule.to;
     let old_verb = &info.verb_name;
     // Splice the verb portion.
@@ -195,14 +204,12 @@ fn rewrite_step_line(
     rewritten.push_str(&line[..info.verb_start]);
     rewritten.push_str(new_verb);
     match rule.supplies_arg {
-        // Only when the step carried no argument of its own; `back: true`
-        // is not a thing, but a line-based codemod should not assume.
-        Some(arg) if !info.has_colon => {
+        Some(arg) => {
             rewritten.push_str(": ");
             rewritten.push_str(arg);
             rewritten.push_str(&line[info.verb_end..]);
         }
-        _ => rewritten.push_str(&line[info.verb_end..]),
+        None => rewritten.push_str(&rename_inline_keys(&line[info.verb_end..], rule.from)),
     }
     if new_verb != old_verb {
         report.renamed.push(Rename {
@@ -251,10 +258,8 @@ fn rewrite_arg_line(line: &str, maestro_name: &str) -> ArgLineResult {
     if maestro_name == "launchApp" && key == "clearState" && value == "false" {
         return ArgLineResult::Strip;
     }
-    let new_key = match (maestro_name, key) {
-        ("extendedWaitUntil", "timeout") => "timeoutMs",
-        ("retry", "max") => "maxRetries",
-        _ => return ArgLineResult::Rewritten(line.to_string()),
+    let Some(new_key) = renamed_key(maestro_name, key) else {
+        return ArgLineResult::Rewritten(line.to_string());
     };
     let rest = &trimmed[colon_pos..];
     let mut out = String::with_capacity(line.len() + 4);
@@ -271,4 +276,63 @@ fn rewrite_arg_line(line: &str, maestro_name: &str) -> ArgLineResult {
 /// continuation lines).
 fn verb_has_arg_transform(maestro_name: &str) -> bool {
     matches!(maestro_name, "extendedWaitUntil" | "retry" | "launchApp")
+}
+
+/// The smix spelling of a key of `maestro_name`'s mapping, when it differs.
+fn renamed_key(maestro_name: &str, key: &str) -> Option<&'static str> {
+    match (maestro_name, key) {
+        ("extendedWaitUntil", "timeout") => Some("timeoutMs"),
+        ("retry", "max") => Some("maxRetries"),
+        _ => None,
+    }
+}
+
+/// Rename the keys of a mapping written on the step's own line
+/// (`: { visible: X, timeout: 5 }`). Only the keys of the verb's own
+/// mapping are renamed, not those of a mapping nested in it or text inside
+/// quotes.
+fn rename_inline_keys(rest: &str, maestro_name: &str) -> String {
+    let mut out = String::with_capacity(rest.len() + 8);
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    // true from `{` or `,` of the verb's own mapping until its key is read
+    let mut key_next = false;
+    let mut chars = rest.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if let Some(q) = quote {
+            out.push(c);
+            if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' => quote = Some(c),
+            '#' if depth == 0 => {
+                out.push_str(&rest[i..]);
+                return out;
+            }
+            '{' | '[' => {
+                depth += 1;
+                key_next = depth == 1 && c == '{';
+            }
+            '}' | ']' => depth = depth.saturating_sub(1),
+            ',' => key_next = depth == 1,
+            c if key_next && c.is_ascii_alphabetic() => {
+                let end = rest[i..]
+                    .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .map_or(rest.len(), |n| i + n);
+                let key = &rest[i..end];
+                out.push_str(renamed_key(maestro_name, key).unwrap_or(key));
+                while chars.peek().is_some_and(|(j, _)| *j < end) {
+                    chars.next();
+                }
+                key_next = false;
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
 }

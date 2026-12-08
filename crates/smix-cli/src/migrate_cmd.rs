@@ -25,8 +25,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         }
         match migrator.migrate(&buf) {
             Ok((out, report)) => {
-                warn_unknown(&report.unknown_verbs, "<stdin>");
-                warn_unknown_selector_keys(&report.unknown_selector_keys, "<stdin>");
+                warn(&warnings(&report, &out, "<stdin>"));
                 print!("{out}");
                 std::io::stdout().flush().ok();
                 Ok(ExitCode::SUCCESS)
@@ -50,11 +49,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
             };
             match migrator.migrate(&input) {
                 Ok((out, report)) => {
-                    warn_unknown(&report.unknown_verbs, &path.display().to_string());
-                    warn_unknown_selector_keys(
-                        &report.unknown_selector_keys,
-                        &path.display().to_string(),
-                    );
+                    warn(&warnings(&report, &out, &path.display().to_string()));
                     if in_place {
                         // Atomic-ish rewrite. Write to sibling
                         // `.smix-migrate.tmp` then rename, so a process
@@ -165,27 +160,116 @@ fn describe_changes(report: &smix_migrate::MigrateReport) -> String {
     )
 }
 
-fn warn_unknown(unknown: &[String], src: &str) {
-    if !unknown.is_empty() {
-        eprintln!(
-            "smix migrate: WARN {}: unknown verb(s) preserved verbatim: {}",
-            src,
-            unknown.join(", ")
-        );
+fn warn(lines: &[String]) {
+    for line in lines {
+        eprintln!("{line}");
     }
 }
 
-/// Selector keys v2 refuses. Distinct from unknown verbs: those are
-/// preserved and may still be smix-native, while these WILL fail to
-/// parse — so the wording says so rather than "preserved verbatim".
-fn warn_unknown_selector_keys(keys: &[String], src: &str) {
-    if !keys.is_empty() {
-        eprintln!(
-            "smix migrate: WARN {}: selector key(s) v2 does not accept: {} \
-             — flows using them fail to parse; remove them or use a \
-             supported selector",
-            src,
-            keys.join(", ")
+/// What the user has to act on before `out` runs: the verbs left as they
+/// were, each key the parser refuses with the parser's own sentence, the
+/// keys it does not know, and the parser's first complaint about `out`
+/// when it does not parse.
+fn warnings(report: &smix_migrate::MigrateReport, out: &str, src: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !report.unknown_verbs.is_empty() {
+        lines.push(format!(
+            "smix migrate: WARN {src}: unknown verb(s) preserved verbatim: {}",
+            report.unknown_verbs.join(", ")
+        ));
+    }
+    for refused in &report.refused_keys {
+        lines.push(format!("smix migrate: WARN {src}: {refused}"));
+    }
+    let unknown: Vec<&str> = report
+        .unknown_selector_keys
+        .iter()
+        .map(String::as_str)
+        .filter(|key| !report.refused_keys.iter().any(|r| r.key == *key))
+        .collect();
+    if !unknown.is_empty() {
+        lines.push(format!(
+            "smix migrate: WARN {src}: key(s) the parser does not read where they are written: \
+             {} — the flow fails to parse until they are removed or respelled",
+            unknown.join(", ")
+        ));
+    }
+    // the AI tier is refused at parse time unless it is on, before any key
+    // is read; that is a setting of the run, not something wrong with the flow
+    smix_adapter_maestro::set_ai_assertions_override(Some(true));
+    let parsed = smix_adapter_maestro::parse_flow_yaml(out);
+    smix_adapter_maestro::set_ai_assertions_override(None);
+    if let Err(e) = parsed {
+        lines.push(format!(
+            "smix migrate: WARN {src}: the migrated flow does not parse yet: {e}"
+        ));
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::warnings;
+
+    fn said(flow: &str) -> Vec<String> {
+        let (out, report) = smix_migrate::Migrator::default()
+            .migrate(flow)
+            .expect("codemod ran");
+        warnings(&report, &out, "f.yaml")
+    }
+
+    #[test]
+    fn a_flow_that_migrates_cleanly_says_nothing() {
+        let lines = said("appId: com.t\n---\n- tapOn: OK\n- back\n");
+        assert_eq!(lines, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_refused_key_is_said_with_the_parsers_sentence() {
+        let flow = "appId: com.t\nname: smoke\n---\n- hideKeyboard:\n    optional: true\n";
+        let (out, report) = smix_migrate::Migrator::default()
+            .migrate(flow)
+            .expect("codemod ran");
+        let lines = warnings(&report, &out, "f.yaml");
+        let places: Vec<&str> = report
+            .refused_keys
+            .iter()
+            .map(|r| r.place.as_str())
+            .collect();
+        assert_eq!(places, ["header", "hideKeyboard"]);
+        for (line, refused) in lines.iter().zip(&report.refused_keys) {
+            assert!(refused.why.len() > 20, "{refused:?}");
+            assert!(
+                line.contains(&format!("`{}`", refused.key)) && line.contains(refused.why),
+                "{line}"
+            );
+        }
+        // the two refusals and the parser's own complaint about the output
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        assert!(lines[2].contains("does not parse yet"), "{lines:?}");
+    }
+
+    #[test]
+    fn a_key_nobody_reads_is_listed_once_and_the_output_is_parsed() {
+        let lines = said("appId: com.t\n---\n- tapOn:\n    id: a\n    zzNotAKey: 1\n");
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(
+            lines[0].contains("does not read where they are written: zzNotAKey"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("does not parse yet") && lines[1].contains("zzNotAKey"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_form_the_scan_does_not_see_is_caught_by_parsing_the_output() {
+        let lines = said("appId: com.t\n---\n- hideKeyboard: 3\n");
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].contains("does not parse yet") && lines[0].contains("hideKeyboard"),
+            "{lines:?}"
         );
     }
 }

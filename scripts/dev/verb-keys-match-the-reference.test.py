@@ -19,6 +19,13 @@ KEYS STEP | refused label
 KEYS VERB tapOn | takes scalar selector | key point retries | refused waitUntilVisible
 KEYS VERB scroll | takes nothing
 KEYS VERB setPermissions | takes open
+KEYS FORM expect.signal | key signal window
+KEYS NESTED condition | takes mapping | key visible true | refused optional
+SAYS HEADER\ttags\tpass the paths
+SAYS SELECTOR\tcss\tname the element
+SAYS STEP\tlabel\tdrop the key
+SAYS VERB tapOn\twaitUntilVisible\tdrop the key, or write `a|b`
+SAYS NESTED condition\toptional\tput it on the step
 """
 
 DOC = """# reference
@@ -46,6 +53,18 @@ DOC = """# reference
 | `scroll` | nothing | — |
 | `setPermissions` | open | — |
 
+### Forms of expect
+
+| Form | Keys |
+|---|---|
+| `signal` | `signal` `window` |
+
+### Nested mappings
+
+| Mapping | Value | Keys |
+|---|---|---|
+| `condition` | mapping | `visible` `true` |
+
 ### Keys refused by name
 
 | Where | Keys | Write instead |
@@ -53,7 +72,8 @@ DOC = """# reference
 | header | `tags` | pass the paths |
 | selector | `css` | name the element |
 | any step | `label` | drop the key |
-| `tapOn` | `waitUntilVisible` | drop the key |
+| `tapOn` | `waitUntilVisible` | drop the key, or write `a\\|b` |
+| `condition` | `optional` | put it on the step |
 
 ## Exit codes
 """
@@ -76,14 +96,14 @@ def cut(text, piece):
 
 
 CASES = [
-    ("the two agree", TABLE, DOC, 0, "clean — 3 verbs, 14 cells"),
+    ("the two agree", TABLE, DOC, 0, "clean — 3 verbs, 20 cells, 5 sentences"),
     ("a key gone from the page", TABLE, cut(DOC, " `retries`"), 1,
      "VERB tapOn: key `retries` is in the parser and not in the reference"),
     ("a key gone from the parser", cut(TABLE, " retries"), DOC, 1,
      "VERB tapOn: key `retries` is in the reference and not in the parser"),
     ("a value form gone from the page", TABLE, DOC.replace("scalar, selector", "selector"), 1,
      "VERB tapOn: takes `scalar` is in the parser and not in the reference"),
-    ("a refused key gone from the page", TABLE, cut(DOC, "| `tapOn` | `waitUntilVisible` | drop the key |\n"), 1,
+    ("a refused key gone from the page", TABLE, cut(DOC, "| `tapOn` | `waitUntilVisible` | drop the key, or write `a\\|b` |\n"), 1,
      "VERB tapOn: refused `waitUntilVisible` is in the parser and not in the reference"),
     ("a refused key gone from the parser", cut(TABLE, " | refused css"), DOC, 1,
      "SELECTOR: refused `css` is in the reference and not in the parser"),
@@ -99,6 +119,18 @@ CASES = [
      "a row of the verb table cannot be read"),
     ("a row of the refused-keys table with one cell", TABLE, DOC.replace("| header | `tags` | pass the paths |", "| header |"), 1,
      "a row of the refused-keys table cannot be read"),
+    ("a refused key the page gives another sentence for", TABLE, DOC.replace("| name the element |", "| name it |"), 1,
+     "SELECTOR: `css` is refused with one sentence and the reference has another"),
+    ("two refused keys in one row", TABLE, DOC.replace("| `tags` |", "| `tags` `env` |"), 1,
+     "a row of the refused-keys table cannot be read"),
+    ("a key gone from a nested mapping on the page", TABLE, cut(DOC, " `true`"), 1,
+     "NESTED condition: key `true` is in the parser and not in the reference"),
+    ("a nested mapping's refused key gone from the page", TABLE, cut(DOC, "| `condition` | `optional` | put it on the step |\n"), 1,
+     "NESTED condition: refused `optional` is in the parser and not in the reference"),
+    ("a key gone from a form of expect in the parser", cut(TABLE, " window"), DOC, 1,
+     "FORM expect.signal: key `window` is in the reference and not in the parser"),
+    ("a page without the nested table", TABLE, DOC.replace("### Nested mappings", "### Nested"), 1,
+     "the section has no `### Nested mappings` table"),
     ("a refused key with nothing to write instead", TABLE, DOC.replace("| pass the paths |", "| |"), 1,
      "a row of the refused-keys table cannot be read"),
 ]

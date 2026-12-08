@@ -201,7 +201,9 @@ pub const SELECTOR_REFUSED: &[Refusal] = &[
     ),
 ];
 
-/// maestro's per-step keys, refused on a verb that does not carry them out.
+/// maestro's per-step keys, refused on a verb that takes no selector and
+/// does not carry them out. (Where a selector goes, `label` is the element's
+/// accessibility label and `optional` is refused as a selector key.)
 pub const STEP_REFUSED: &[Refusal] = &[
     (
         "label",
@@ -271,8 +273,8 @@ impl VerbKeys {
     /// first: a key in two lists gets the first sentence.
     pub fn refusals(&self) -> Vec<Refusal> {
         let shared: &[Refusal] = match self.keys {
-            Keys::None | Keys::Open(_) => &[],
-            Keys::Only(_) => STEP_REFUSED,
+            Keys::Open(_) => &[],
+            Keys::None | Keys::Only(_) => STEP_REFUSED,
             Keys::Selector(_) => SELECTOR_REFUSED,
         };
         let known = self.known();
@@ -285,6 +287,23 @@ impl VerbKeys {
         out
     }
 
+    /// The forms the value takes, as the reference names them.
+    pub fn forms(&self) -> Vec<&'static str> {
+        let flags = [
+            (self.bare, "nothing"),
+            (self.scalar, "scalar"),
+            (self.list, "list"),
+        ];
+        let mut forms: Vec<&str> = flags.iter().filter(|f| f.0).map(|f| f.1).collect();
+        match self.keys {
+            Keys::None => {}
+            Keys::Only(_) => forms.push("mapping"),
+            Keys::Selector(_) => forms.push("selector"),
+            Keys::Open(_) => forms.push("open"),
+        }
+        forms
+    }
+
     /// True when the verb takes nothing at all.
     pub fn takes_nothing(&self) -> bool {
         self.bare && !self.scalar && !self.list && self.keys == Keys::None
@@ -295,13 +314,3 @@ impl VerbKeys {
 pub fn verb_keys(verb: &str) -> Option<&'static VerbKeys> {
     crate::VERB_KEYS.iter().find(|r| r.verb == verb)
 }
-
-/// The keys `expect:` reads, by the key that picks the form. Without any
-/// of them the value is a selector, as in `assertVisible`.
-pub const EXPECT_FORMS: &[(&str, &[&str])] = &[
-    ("signal", &["signal", "timeoutMs", "window"]),
-    ("signals", &["signals", "order", "timeoutMs", "window"]),
-    ("logClean", &["logClean"]),
-    ("visible", &["visible", "timeoutMs"]),
-    ("notVisible", &["notVisible", "timeoutMs"]),
-];

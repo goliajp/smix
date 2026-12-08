@@ -15,7 +15,7 @@ use serde_norway::{Mapping, Value};
 use smix_input::Drag;
 use smix_selector::Selector;
 
-use crate::parser::{millis, parse_point, visible_to_selector};
+use crate::parser::{millis, parse_point, selector_under};
 use crate::runtime::AppLike;
 use crate::{ParseError, Step};
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
@@ -46,7 +46,7 @@ fn end(v: &Value, field: &str) -> Result<Selector, ParseError> {
                 field: format!("{field}.point"),
                 reason: "expected `point: \"X%,Y%\"` and nothing beside it".into(),
             }),
-            None => visible_to_selector(v),
+            None => selector_under(v, field),
         },
         other => Err(ParseError::InvalidValue {
             field: field.into(),

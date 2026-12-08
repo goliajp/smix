@@ -8,8 +8,8 @@
 use serde_norway::Value;
 
 use super::{
-    at_most_one, get_spelled, parse_block_options, parse_step_sequence, split_bounds_mapping,
-    video::millis, visible_to_selector,
+    at_most_one, get_spelled, opt_u64, parse_block_options, parse_step_sequence, selector_under,
+    split_bounds_mapping, video::millis,
 };
 use crate::{Condition, ParseError, Shown, ShownBound, Span, Step};
 
@@ -18,9 +18,7 @@ pub(super) fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
         field: "extendedWaitUntil".into(),
         reason: "expected a mapping".into(),
     })?;
-    let timeout_ms = map
-        .get(Value::String("timeout".into()))
-        .and_then(Value::as_u64)
+    let timeout_ms = opt_u64(map, "extendedWaitUntil", "timeout")?
         .ok_or_else(|| ParseError::MissingField("extendedWaitUntil.timeout".into()))?;
     at_most_one(
         map,
@@ -29,13 +27,13 @@ pub(super) fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
     )?;
     if let Some(visible) = map.get(Value::String("visible".into())) {
         Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
-            selector: visible_to_selector(visible)?,
+            selector: selector_under(visible, "extendedWaitUntil.visible")?,
             timeout_ms,
             expect_visible: true,
         }))
     } else if let Some(not_visible) = map.get(Value::String("notVisible".into())) {
         Ok(Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
-            selector: visible_to_selector(not_visible)?,
+            selector: selector_under(not_visible, "extendedWaitUntil.notVisible")?,
             timeout_ms,
             expect_visible: false,
         }))
@@ -56,8 +54,9 @@ pub(super) fn parse_extended_wait_until(v: &Value) -> Result<Step, ParseError> {
 
 /// `{ <selector>, atLeast: 0.9 }` or `{ <selector>, below: 0.7 }`: one of
 /// the two, a fraction of the element's frame from 0 to 1.
-fn parse_shown(v: &Value, field: &str) -> Result<Shown, ParseError> {
-    let (selector, map) = split_bounds_mapping(v, field, &["atLeast", "below"])?;
+pub(super) fn parse_shown(v: &Value, field: &str) -> Result<Shown, ParseError> {
+    let own = smix_verbs::nested_keys("shown").expect("shown has a row");
+    let (selector, map) = split_bounds_mapping(v, field, own.keys)?;
     let fraction = |key: &str| -> Result<Option<f64>, ParseError> {
         let Some(n) = get_spelled(map, key) else {
             return Ok(None);
@@ -119,8 +118,8 @@ pub(super) fn parse_stays(v: &Value) -> Result<Step, ParseError> {
     };
     let value = get_spelled(map, key).expect("filtered on it");
     let condition = match key {
-        "visible" => Condition::Visible(visible_to_selector(value)?),
-        "notVisible" => Condition::NotVisible(visible_to_selector(value)?),
+        "visible" => Condition::Visible(selector_under(value, "stays.visible")?),
+        "notVisible" => Condition::NotVisible(selector_under(value, "stays.notVisible")?),
         _ => Condition::Shown(parse_shown(value, "stays.shown")?),
     };
     let span = match (get_spelled(map, "for"), get_spelled(map, "during")) {

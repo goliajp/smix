@@ -98,24 +98,6 @@ fn every_verb_of_the_table_has_a_row_and_no_row_is_left_over() {
     assert_eq!(dispatched, names, "the dispatch table and the rows differ");
 }
 
-/// Prints what the parser reads, one group a line, for
-/// `scripts/dev/verb-keys-match-the-reference.py` to compare with the
-/// reference page.
-#[test]
-fn print_the_table() {
-    let groups = smix_adapter_maestro::describe_keys();
-    for group in &groups {
-        println!("KEYS {group}");
-    }
-    let verbs = groups.iter().filter(|g| g.starts_with("VERB ")).count();
-    assert_eq!(verbs, VERB_KEYS.len());
-    assert_eq!(
-        groups.len(),
-        verbs + 3,
-        "header, selector, step and the verbs"
-    );
-}
-
 fn mapping_refusal(row: &VerbKeys) -> String {
     refusal(&format!("{}: {{ {NOT_A_KEY}: 1 }}", row.verb))
 }
@@ -217,10 +199,10 @@ fn a_verb_that_takes_nothing_refuses_a_value() {
         );
         walked.push(row.verb);
     }
-    // stopApp, scroll, hideKeyboard, clearKeychain, stopRecording,
-    // expectLogClean, clearLocation, hoverAway
-    assert_eq!(walked.len(), 8, "{walked:?}");
-    assert!(walked.contains(&"stopApp"), "{walked:?}");
+    // scroll, hideKeyboard, clearKeychain, stopRecording, expectLogClean,
+    // clearLocation, hoverAway
+    assert_eq!(walked.len(), 7, "{walked:?}");
+    assert!(walked.contains(&"scroll"), "{walked:?}");
 }
 
 #[test]

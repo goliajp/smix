@@ -10,7 +10,7 @@ pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> 
     let element = map
         .get(Value::String("element".into()))
         .ok_or_else(|| ParseError::MissingField("scrollUntilVisible.element".into()))?;
-    let selector = visible_to_selector(element)?;
+    let selector = selector_under(element, "scrollUntilVisible.element")?;
     let direction = match map.get(Value::String("direction".into())) {
         Some(d) => string_value(d, "scrollUntilVisible.direction")?,
         None => "down".to_string(),
@@ -20,13 +20,8 @@ pub(crate) fn parse_scroll_until_visible(v: &Value) -> Result<Step, ParseError> 
         Some(p) => visibility_share(p)?,
         None => defaults.reach.visibility,
     };
-    let center_element = match map.get(Value::String("centerElement".into())) {
-        Some(c) => c.as_bool().ok_or_else(|| ParseError::InvalidValue {
-            field: "scrollUntilVisible.centerElement".into(),
-            reason: format!("expected true or false, got {c:?}"),
-        })?,
-        None => defaults.reach.center_element,
-    };
+    let center_element = opt_bool(map, "scrollUntilVisible", "centerElement")?
+        .unwrap_or(defaults.reach.center_element);
     let timeout = match map.get(Value::String("timeout".into())) {
         Some(t) => std::time::Duration::from_millis(millis(t, "scrollUntilVisible.timeout")?),
         None => defaults.timeout,
@@ -55,10 +50,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
     // the same from/to coordinates maestro uses, so both forms ride
     // one Step. This form used to be rejected with MissingField
     // ("swipe.from") — a maestro-parity gap.
-    if let Some(dir) = map
-        .get(Value::String("direction".into()))
-        .and_then(Value::as_str)
-    {
+    if let Some(dir) = opt_str(map, "swipe", "direction")? {
         with_lead(map, "swipe", "direction", &[])?;
         let (from, to) = match dir.to_ascii_lowercase().as_str() {
             "up" => ((0.5, 0.7), (0.5, 0.3)),
@@ -85,7 +77,7 @@ pub(crate) fn parse_swipe(v: &Value) -> Result<Step, ParseError> {
     at_most_one(map, "swipe", &["from", "start"])?;
     at_most_one(map, "swipe", &["to", "end"])?;
     if let Some(over) = map.get(Value::String("over".into())) {
-        let selector = visible_to_selector(over)?;
+        let selector = selector_under(over, "swipe.over")?;
         let from = parse_share(
             map.get(Value::String("from".into()))
                 .or_else(|| map.get(Value::String("start".into())))
@@ -134,7 +126,7 @@ pub(crate) fn parse_double_tap_on(v: &Value) -> Result<Step, ParseError> {
             text: text_to_pattern(s),
             modifiers: Modifiers::default(),
         },
-        Value::Mapping(_) => visible_to_selector(v)?,
+        Value::Mapping(_) => selector_under(v, "doubleTapOn")?,
         other => {
             return Err(ParseError::InvalidValue {
                 field: "doubleTapOn".into(),
@@ -207,14 +199,9 @@ pub(crate) fn parse_long_press_on(v: &Value) -> Result<Step, ParseError> {
                 }
                 None => selector_beside_own(v, "longPressOn")?.0,
             };
-            let duration_ms = m
-                .get(Value::String("duration".into()))
-                .and_then(Value::as_u64)
-                .unwrap_or(LONG_PRESS_DEFAULT_MS);
-            let capture_during = m
-                .get(Value::String("captureDuring".into()))
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
+            let duration_ms =
+                opt_u64(m, "longPressOn", "duration")?.unwrap_or(LONG_PRESS_DEFAULT_MS);
+            let capture_during = opt_bool(m, "longPressOn", "captureDuring")?.unwrap_or(false);
             // Refuse a window nothing can be captured inside rather
             // than run and hand back frames that are all "could not be
             // placed". Resolving the element runs before the touch goes

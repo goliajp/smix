@@ -79,15 +79,9 @@ pub(crate) fn extract_app_header(doc: &Value) -> Result<(String, Option<String>)
         smix_verbs::HEADER_KEYS,
         smix_verbs::HEADER_REFUSED,
     )?;
-    let app_id = map
-        .get(Value::String("appId".into()))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_default();
-    let app = map
-        .get(Value::String("app".into()))
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let app_id = opt_str(map, "<header>", "appId")?.unwrap_or_default();
+    let app = opt_str(map, "<header>", "app")?.map(str::to_string);
+    let app_id = app_id.to_string();
     Ok((app_id, app))
 }
 

@@ -168,10 +168,7 @@ pub static VERB_KEYS: &[VerbKeys] = &[
             "waitForInteractiveMs",
         ],
     ),
-    nothing(
-        "stopApp",
-        "it stops the flow's app; to stop another write `killApp: <appId>`",
-    ),
+    only("stopApp", BARE | SCALAR, &["appId"]),
     only("killApp", BARE | SCALAR, &["appId"]),
     only("clearState", BARE, &["appId"]),
     nothing(
@@ -203,8 +200,8 @@ pub static VERB_KEYS: &[VerbKeys] = &[
     ),
     nothing(
         "scroll",
-        "it is one swipe up the screen; to scroll to an element write \
-         `scrollUntilVisible: { element: <selector> }`, and for a direction `swipe`",
+        "bare it is one swipe up the screen; to scroll to an element write \
+         `scroll: { element: <selector> }`, and for a direction `swipe`",
     ),
     row(
         "scrollUntilVisible",
@@ -343,20 +340,27 @@ pub static VERB_KEYS: &[VerbKeys] = &[
     only("webViewEval", SCALAR, WEBVIEW_EVAL),
     only("webviewEval", SCALAR, WEBVIEW_EVAL),
     only("fixture", SCALAR, &["id", "timeoutMs"]),
-    selector(
+    row(
         "expect",
         SCALAR,
-        &[
+        Keys::Selector(&[
             "signal",
             "signals",
             "logClean",
             "visible",
             "notVisible",
+            "shown",
             "timeoutMs",
             "window",
             "order",
             "optional",
-        ],
+        ]),
+        &[(
+            "timeout",
+            "on `expect` the wait is written `timeoutMs` — \
+             `expect: { visible: <selector>, timeoutMs: <ms> }`",
+        )],
+        "",
     ),
     only("waitForAnimationToEnd", BARE | SCALAR, &["timeout"]),
     only(

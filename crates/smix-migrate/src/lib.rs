@@ -50,6 +50,7 @@ use thiserror::Error;
 
 mod args;
 mod scan;
+pub use scan::LABEL_NAMES_THE_ELEMENT;
 mod verbs;
 use verbs::default_rules;
 

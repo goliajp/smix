@@ -28,10 +28,8 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
             parse_input_secret(map)
         }
         Value::Mapping(map) => {
-            let text = map
-                .get(Value::String("text".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::InvalidValue {
+            let text =
+                opt_str(map, "inputText", "text")?.ok_or_else(|| ParseError::InvalidValue {
                     field: "inputText".into(),
                     reason: "mapping form requires `text:` (what to type) or `secret:` \
                              (the environment variable holding it)"
@@ -57,7 +55,7 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
                 let selector = if target.is_empty() {
                     None
                 } else {
-                    Some(visible_to_selector(&Value::Mapping(target))?)
+                    Some(selector_from_map(&target, "inputText")?)
                 };
                 return Ok(Step::SetText(crate::SetTextArgs {
                     selector,
@@ -76,7 +74,7 @@ pub(crate) fn parse_input_text(v: &Value) -> Result<Step, ParseError> {
                 });
             }
             Ok(Step::InputTextInto(crate::InputTextIntoArgs {
-                selector: visible_to_selector(&Value::Mapping(target))?,
+                selector: selector_from_map(&target, "inputText")?,
                 text: text.to_string(),
             }))
         }
@@ -120,7 +118,7 @@ pub(crate) fn parse_input_secret(map: &serde_norway::Mapping) -> Result<Step, Pa
     let selector = if target.is_empty() {
         None
     } else {
-        Some(visible_to_selector(&Value::Mapping(target))?)
+        Some(selector_from_map(&target, "inputText")?)
     };
     Ok(Step::InputSecret(crate::InputSecretArgs {
         selector,
@@ -233,7 +231,7 @@ pub(crate) fn parse_copy_text_from(v: &Value) -> Result<Step, ParseError> {
             text: text_to_pattern(s),
             modifiers: Modifiers::default(),
         },
-        Value::Mapping(_) => visible_to_selector(v)?,
+        Value::Mapping(_) => selector_under(v, "copyTextFrom")?,
         other => {
             return Err(ParseError::InvalidValue {
                 field: "copyTextFrom".into(),

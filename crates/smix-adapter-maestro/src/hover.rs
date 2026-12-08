@@ -13,7 +13,7 @@ use serde_norway::Value;
 use smix_input::Mouse;
 use smix_sdk::{ExpectationFailure, FailureCode, FailureInit, Selector};
 
-use crate::parser::visible_to_selector;
+use crate::parser::selector_under;
 use crate::runtime::AppLike;
 use crate::{ParseError, Step};
 
@@ -24,7 +24,7 @@ const APPEAR_WITHIN: Duration = Duration::from_secs(5);
 pub(crate) fn parse_on(v: &Value) -> Result<Step, ParseError> {
     match v {
         Value::String(_) | Value::Mapping(_) => Ok(Step::HoverOn(crate::HoverOnArgs {
-            selector: visible_to_selector(v)?,
+            selector: selector_under(v, "hoverOn")?,
         })),
         other => Err(ParseError::InvalidValue {
             field: "hoverOn".into(),

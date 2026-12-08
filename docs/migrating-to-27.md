@@ -218,8 +218,10 @@ key, an option written on a verb that does not take it, a value given to a
 verb that takes none. The flow ran and the key did nothing. In 27 every key
 is read, refused by name with what to write instead, or refused as unknown
 with the keys that are read there, and the flow stops before its first step.
-`smix migrate <file>` reports the same keys with the same sentences, so run
-it over your flows first; the full table of what each verb reads is in the
+`smix migrate <file>` prints each key it finds that the parser refuses by
+name, with the parser's sentence, then parses the flow it wrote and prints
+the parser's first complaint if there is one — so run it over your flows
+first; the full table of what each verb reads is in the
 [YAML reference](ai-guide/02-yaml-reference.md#every-key-a-flow-file-takes).
 
 What was accepted and ignored, and is refused now:
@@ -228,21 +230,38 @@ What was accepted and ignored, and is refused now:
 |---|---|---|
 | header | every key except `appId`, `app`, `steps` — `name`, `tags`, `env`, `onFlowStart`, `onFlowComplete`, `jsEngine`, `ext` are refused by name | `smix run --env NAME=value` for `env`; put hook steps first / last in the step list; drop the rest |
 | any selector | `focused`, `pattern`, `recognition_level`, `timeout`, `requireOnScreen` | drop the key; to wait, `extendedWaitUntil: { visible: <selector>, timeout: <ms> }` |
-| any selector | `locales` without `ocrText` | `locales` goes beside `ocrText` |
+| any selector | `locales` without `ocrText`; `name` without `role` | `locales` goes beside `ocrText`, `name` beside `role` |
+| any selector | `ocrText`, `localizedText`, `fallback` or `anchored` beside `id` / `label` / `text` / `role` or beside each other (the first was read, the rest dropped); a `role` beside `id` / `label` / `text` (dropped) | a way of finding stands alone — to try one and then another write `fallback: [ { id: … }, { ocrText: … } ]`; `role` beside a name is read now and narrows the match |
+| any selector | both spellings of one key (`nth` and `index`, `anchored` and `anchorRelative`, `localizedText` and `localized_text`); any key beside `fallback` or `anchored` | keep one spelling; put modifiers on the selectors inside |
+| any key | a value of the wrong type, which used to read as the default: `clearState: "yes"`, `nth: one`, `first: "1"`, `timeoutMs: soon`, `id: 5`, `order: sideways` | write the type the key takes; quote an id or text that is a number |
 | a verb's selector | another verb's option: `optional`, `dispatch`, `duration`, `captureDuring`, `times`, `intervalMs`, `holdMs`, `point` | keep it on the verb that reads it (`tapOn`, `longPressOn`, `repeatTap`); for `optional` elsewhere wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
-| `stopApp`, `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean` | any value | these take none. `stopApp: <appId>` is `killApp: <appId>`; `scroll: { direction }` is `swipe: { direction }` |
+| `scroll`, `hideKeyboard`, `clearKeychain`, `stopRecording`, `expectLogClean`, `clearLocation`, `hoverAway` | any value | these take none. `scroll: { direction }` is `swipe: { direction }`; `scroll: { element: <selector> }` scrolls to an element |
+| a verb with no mapping form (those above, `eraseText`, `pasteText`, `setClipboard`, `assertTrue`, `startRecording`, `addMedia`, `setOrientation`, `setPosture`) | `label`, `optional` | drop `label`; for `optional` wrap the step in `runFlow: { optional: true, commands: [ … ] }` |
+| any verb | a form it does not take — a bare verb that needs a value, a list or a scalar where it takes neither | the forms each verb takes are in the reference's verb table |
 | `swipe` | `duration`; `from` / `to` beside `direction` | a swipe is a fixed gesture; the slow, held move is `drag` |
 | `travel` | `speedMps` (the documented spelling was not read; only `speed_mps` was) | both spellings are read now |
 | `extendedWaitUntil`, `launchApp`, `clearAppData`, `clearUserDefaults`, `resetAppData`, `killApp`, `clearState`, `retry`, `setLocation`, `travel`, `fixture`, `waitForAnimationToEnd`, `extractTextWithAI`, `webViewEval`, `expect` | any key the verb does not read, `label` included; `resetAppData.via` | drop the key |
-| nested mappings | unknown keys in `ocrText: { text, locales }`, `anchored: { anchor, dx, dy }`, `text: { regex, flags }`, `{ x, y }`, `expect.signal`, `expect.window`, `resetAppData.waitFor`, a `travel` point, an `assertScreenshot` mask | drop the key |
+| nested mappings | unknown keys in `ocrText: { text, locales }`, `anchored: { anchor, dx, dy }`, `text: { regex, flags }`, `{ x, y }`, `expect.signal`, `expect.window`, `resetAppData.waitFor`, a `travel` point, an `assertScreenshot` mask, an annotation of `takeScreenshot` and its positions | drop the key |
+| nested mappings | two keys of which one was read: `resetAppData.waitFor` with both `logLinePattern` and `sleepMs`; `timeoutMs` or `window` inside `expect.signal` and beside it; an annotation position with both `x, y` and `nx, ny`; a `fallback` item with `point` and a selector | keep one |
 
-Two spellings changed meaning rather than being refused. `terminate: <appId>`
-(what `smix migrate` writes for maestro's `killApp: <appId>` and
-`stopApp: <appId>`) stops that app; it used to stop the flow's own app and
-drop the id. `expect: { window: … }` with a window smix cannot read is
+Some spellings changed meaning rather than being refused. `stopApp`,
+`killApp` and `terminate` (what `smix migrate` writes for both) take the
+same values now: bare they stop the flow's app, and with an app id —
+`terminate: com.other.app` or `terminate: { appId: com.other.app }` — they
+stop that app. `terminate: <appId>` used to stop the flow's own app and drop
+the id. `scroll` with an `element` is `scrollUntilVisible`, and
+`expect: { shown: { <selector>, atLeast: 0.5 }, timeoutMs: <ms> }` is
+`extendedWaitUntil` with `shown`, so what `smix migrate` writes for those
+two verbs parses. `expect: { window: … }` with a window smix cannot read is
 refused; it used to fall back to the whole run.
+
+`smix migrate` rewrites one line at a time. It renames a verb's keys in a
+block mapping and in a mapping written on the step's own line; a flow-style
+mapping that runs over several lines keeps its maestro keys, and the parse
+of the output names the first of them.
 
 In Rust, `ParseError::flow_is_invalid()` tells a flow file that is wrong
 from one that could not be read, `SCROLL_UNTIL_VISIBLE_KEYS` and
 `smix_verbs::SELECTOR_KEYS`' per-verb entries are gone (a verb's keys are
 `smix_verbs::verb_keys(verb)`), and `MigrateReport` gains `refused_keys`.
+The nested mappings are `smix_verbs::NESTED`.

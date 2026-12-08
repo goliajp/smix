@@ -24,13 +24,17 @@
 
 #![forbid(unsafe_code)]
 
+mod describe;
 mod keys;
+mod nested;
 mod table;
 mod verb_keys;
+pub use describe::describe_keys;
 pub use keys::{
-    EXPECT_FORMS, HEADER_KEYS, HEADER_REFUSED, Keys, Refusal, SELECTOR_KEYS, SELECTOR_REFUSED,
-    STEP_REFUSED, VerbKeys, verb_keys,
+    HEADER_KEYS, HEADER_REFUSED, Keys, Refusal, SELECTOR_KEYS, SELECTOR_REFUSED, STEP_REFUSED,
+    VerbKeys, verb_keys,
 };
+pub use nested::{CONDITION_KEYS, EXPECT_FORMS, NESTED, Nested, nested_keys};
 pub use table::VERB_TABLE;
 pub use verb_keys::VERB_KEYS;
 

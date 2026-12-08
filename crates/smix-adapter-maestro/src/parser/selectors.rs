@@ -109,6 +109,7 @@ pub(crate) fn parse_fallback_element(v: &Value, field: &str) -> Result<Selector,
         }
     };
     if let Some(p) = map.get(Value::String("point".into())) {
+        with_lead(map, field, "point", &[])?;
         let (nx, ny) = match p {
             Value::String(s) => parse_point(s)?,
             Value::Sequence(seq) if seq.len() == 2 => {
@@ -141,13 +142,7 @@ pub(crate) fn parse_fallback_element(v: &Value, field: &str) -> Result<Selector,
                 .into(),
         });
     }
-    visible_to_selector(v).map_err(|e| match e {
-        ParseError::InvalidValue { field: f, reason } => ParseError::InvalidValue {
-            field: format!("{field}.{f}"),
-            reason,
-        },
-        other => other,
-    })
+    selector_under(v, field)
 }
 
 // `fallback: [...]`: each element any selector map, or `point`; an empty
@@ -187,14 +182,14 @@ pub(crate) fn parse_anchored(v: &Value, field: &str) -> Result<(Selector, f64, f
             });
         }
     };
-    only_keys(map, field, &["anchor", "dx", "dy"])?;
+    nested_keys(map, field, "anchored")?;
     let anchor_raw =
         map.get(Value::String("anchor".into()))
             .ok_or_else(|| ParseError::InvalidValue {
                 field: format!("{field}.anchor"),
                 reason: "anchored.anchor required".into(),
             })?;
-    let anchor = visible_to_selector(anchor_raw)?;
+    let anchor = selector_under(anchor_raw, &format!("{field}.anchor"))?;
     let dx = map
         .get(Value::String("dx".into()))
         .and_then(Value::as_f64)
@@ -228,7 +223,7 @@ pub(crate) fn parse_ocr_text(
         }
         Value::String(s) => (s.as_str(), outer),
         Value::Mapping(m) => {
-            only_keys(m, field, &["text", "locales"])?;
+            nested_keys(m, field, "ocrText")?;
             let inner = m.get(Value::String("locales".into()));
             if inner.is_some() && outer.is_some() {
                 let twice = "`locales` is given inside `ocrText` and beside it; keep one";
@@ -309,34 +304,23 @@ pub(crate) fn parse_localized_table(
 ///
 /// The mapping is how a regex is asked for on purpose: widening the
 /// detection would turn `Delete?` and `3.5` into patterns, silently.
-///
-/// `None` means the key is absent or not one of the two forms, which
-/// leaves the caller's other selector arms to try.
-pub(crate) fn text_pattern_from(raw: &Value, field: &str) -> Option<Result<Pattern, ParseError>> {
+pub(crate) fn text_pattern_from(raw: &Value, field: &str) -> Result<Pattern, ParseError> {
     match raw {
-        Value::String(s) => Some(Ok(text_to_pattern(s))),
+        Value::String(s) => Ok(text_to_pattern(s)),
         Value::Mapping(m) => {
-            let regex = m.get(Value::String("regex".into()))?;
-            if let Err(e) = only_keys(m, field, &["regex", "flags"]) {
-                return Some(Err(e));
-            }
-            let Some(regex) = regex.as_str() else {
-                return Some(Err(ParseError::InvalidValue {
-                    field: format!("{field}.regex"),
-                    reason: "regex must be a string".into(),
-                }));
-            };
-            let flags = m
-                .get(Value::String("flags".into()))
-                .and_then(Value::as_str)
-                .unwrap_or("i")
-                .to_string();
-            Some(Ok(Pattern::Regex {
-                regex: regex.to_string(),
-                flags,
-            }))
+            nested_keys(m, field, "text")?;
+            Ok(Pattern::Regex {
+                regex: required_str(m, field, "regex")?.to_string(),
+                flags: opt_str(m, field, "flags")?.unwrap_or("i").to_string(),
+            })
         }
-        _ => None,
+        other => Err(ParseError::InvalidValue {
+            field: field.into(),
+            reason: format!(
+                "expected the text as a string (quote a number: \"5\") or \
+                 `{{ regex: \"…\", flags: \"i\" }}`, got {other:?}"
+            ),
+        }),
     }
 }
 

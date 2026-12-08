@@ -47,11 +47,7 @@ pub(crate) fn parse_travel(v: &Value) -> Result<Step, ParseError> {
             field: format!("travel.points[{i}]"),
             reason: format!("expected mapping {{latitude, longitude}}, got {pt:?}"),
         })?;
-        only_keys(
-            pm,
-            &format!("travel.points[{i}]"),
-            &["latitude", "longitude"],
-        )?;
+        nested_keys(pm, &format!("travel.points[{i}]"), "travel.points[]")?;
         let lat = pm
             .get(Value::String("latitude".into()))
             .and_then(Value::as_f64)

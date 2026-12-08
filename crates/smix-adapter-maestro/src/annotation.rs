@@ -1,4 +1,5 @@
 use super::*;
+use crate::parser::{nested_keys, opt_str, required_str};
 
 /// One annotation composed onto a screenshot output. Position
 /// resolves against pixel/normalized coords or a smix `Selector`
@@ -130,108 +131,110 @@ fn default_annotation_font_size() -> f32 {
     20.0
 }
 
-/// Parse an [`AnnotationSpec`] from a yaml annotation
-/// entry like `circle: { at: ..., color: ..., radius: ... }`. `kind`
-/// is the outer key (`circle`/`arrow`/`text`/`box`/`line`); `body` is
-/// the mapping value. Returns human-readable error string on shape
-/// mismatch for the parser to wrap into `ParseError::InvalidValue`.
+/// A number an annotation reads as pixels or as a share.
+fn number(m: &serde_norway::Mapping, field: &str, key: &str) -> Result<Option<f64>, ParseError> {
+    let Some(v) = m.get(serde_norway::Value::String(key.into())) else {
+        return Ok(None);
+    };
+    match v.as_f64().or_else(|| v.as_i64().map(|n| n as f64)) {
+        Some(n) => Ok(Some(n)),
+        None => Err(ParseError::InvalidValue {
+            field: format!("{field}.{key}"),
+            reason: format!("expected a number, got {v:?}"),
+        }),
+    }
+}
+
+/// `{ x, y }` in pixels or `{ nx, ny }` as shares of the screen; one pair,
+/// since the other would be dropped.
+fn position(
+    m: &serde_norway::Mapping,
+    field: &str,
+    key: &str,
+) -> Result<AnnotationPos, ParseError> {
+    let field = format!("{field}.{key}");
+    let v = m
+        .get(serde_norway::Value::String(key.into()))
+        .ok_or_else(|| ParseError::MissingField(field.clone()))?;
+    let bad = || ParseError::InvalidValue {
+        field: field.clone(),
+        reason: format!("expected `{{ x, y }}` in pixels or `{{ nx, ny }}` as shares, got {v:?}"),
+    };
+    let vm = v.as_mapping().ok_or_else(bad)?;
+    nested_keys(vm, &field, "annotate.position")?;
+    let at = |k: &str| number(vm, &field, k);
+    match (at("x")?, at("y")?, at("nx")?, at("ny")?) {
+        (Some(x), Some(y), None, None) if x.fract() == 0.0 && y.fract() == 0.0 => {
+            Ok(AnnotationPos::Pixel {
+                x: x as i32,
+                y: y as i32,
+            })
+        }
+        (None, None, Some(nx), Some(ny)) => Ok(AnnotationPos::Normalized {
+            nx: nx as f32,
+            ny: ny as f32,
+        }),
+        _ => Err(bad()),
+    }
+}
+
+/// Parse one annotation, `circle: { at: ..., color: ..., radius: ... }`:
+/// `kind` is the outer key, `body` its mapping, `field` where it sits.
 pub(crate) fn parse_annotation_from_kind(
     kind: &str,
     body: &serde_norway::Value,
-) -> Result<AnnotationSpec, String> {
-    let m = body
-        .as_mapping()
-        .ok_or_else(|| format!("expected mapping body for `{kind}`, got {body:?}"))?;
-    let get_str = |field: &str| -> Option<String> {
-        m.get(serde_norway::Value::String(field.into()))?
-            .as_str()
-            .map(String::from)
+    field: &str,
+) -> Result<AnnotationSpec, ParseError> {
+    let m = body.as_mapping().ok_or_else(|| ParseError::InvalidValue {
+        field: field.into(),
+        reason: format!("expected mapping body for `{kind}`, got {body:?}"),
+    })?;
+    nested_keys(m, field, &format!("annotate.{kind}"))?;
+    let color = |default: fn() -> String| -> Result<String, ParseError> {
+        Ok(opt_str(m, field, "color")?.map_or_else(default, String::from))
     };
-    let get_i32 = |field: &str, default: i32| -> Result<i32, String> {
-        match m.get(serde_norway::Value::String(field.into())) {
+    let whole = |key: &str, default: i32| -> Result<i32, ParseError> {
+        match number(m, field, key)? {
             None => Ok(default),
-            Some(v) => v
-                .as_i64()
-                .map(|n| n as i32)
-                .ok_or_else(|| format!("`{field}` must be integer, got {v:?}")),
+            Some(n) if n.fract() == 0.0 => Ok(n as i32),
+            Some(n) => Err(ParseError::InvalidValue {
+                field: format!("{field}.{key}"),
+                reason: format!("expected a whole number, got {n}"),
+            }),
         }
     };
-    let get_f32 = |field: &str, default: f32| -> Result<f32, String> {
-        match m.get(serde_norway::Value::String(field.into())) {
-            None => Ok(default),
-            Some(v) => v
-                .as_f64()
-                .or_else(|| v.as_i64().map(|n| n as f64))
-                .map(|n| n as f32)
-                .ok_or_else(|| format!("`{field}` must be number, got {v:?}")),
-        }
-    };
-    let get_pos = |field: &str| -> Result<AnnotationPos, String> {
-        let v = m
-            .get(serde_norway::Value::String(field.into()))
-            .ok_or_else(|| format!("missing `{field}`"))?;
-        let vm = v
-            .as_mapping()
-            .ok_or_else(|| format!("`{field}` must be mapping, got {v:?}"))?;
-        if let (Some(x), Some(y)) = (
-            vm.get(serde_norway::Value::String("x".into()))
-                .and_then(|v| v.as_i64()),
-            vm.get(serde_norway::Value::String("y".into()))
-                .and_then(|v| v.as_i64()),
-        ) {
-            return Ok(AnnotationPos::Pixel {
-                x: x as i32,
-                y: y as i32,
-            });
-        }
-        if let (Some(nx), Some(ny)) = (
-            vm.get(serde_norway::Value::String("nx".into()))
-                .and_then(|v| v.as_f64().or_else(|| v.as_i64().map(|n| n as f64))),
-            vm.get(serde_norway::Value::String("ny".into()))
-                .and_then(|v| v.as_f64().or_else(|| v.as_i64().map(|n| n as f64))),
-        ) {
-            return Ok(AnnotationPos::Normalized {
-                nx: nx as f32,
-                ny: ny as f32,
-            });
-        }
-        Err(format!(
-            "`{field}` must have {{x, y}} (pixel) or {{nx, ny}} (normalized) — got {v:?}"
-        ))
-    };
-
-    match kind {
-        "circle" => Ok(AnnotationSpec::Circle {
-            at: get_pos("at")?,
-            color: get_str("color").unwrap_or_else(default_annotation_color),
-            radius: get_i32("radius", default_annotation_radius())?,
-            stroke: get_i32("stroke", default_annotation_stroke())?,
-        }),
-        "arrow" => Ok(AnnotationSpec::Arrow {
-            from: get_pos("from")?,
-            to: get_pos("to")?,
-            color: get_str("color").unwrap_or_else(default_annotation_color_line),
-            stroke: get_i32("stroke", default_annotation_stroke_arrow())?,
-        }),
-        "text" => Ok(AnnotationSpec::Text {
-            at: get_pos("at")?,
-            content: get_str("content").ok_or_else(|| "missing `content`".to_string())?,
-            color: get_str("color").unwrap_or_else(default_annotation_color_text),
-            size: get_f32("size", default_annotation_font_size())?,
-        }),
-        "box" => Ok(AnnotationSpec::Box {
-            at: get_pos("at")?,
-            width: get_i32("width", 100)?,
-            height: get_i32("height", 100)?,
-            color: get_str("color").unwrap_or_else(default_annotation_color_line),
-            stroke: get_i32("stroke", default_annotation_stroke_line())?,
-        }),
-        "line" => Ok(AnnotationSpec::Line {
-            from: get_pos("from")?,
-            to: get_pos("to")?,
-            color: get_str("color").unwrap_or_else(default_annotation_color_line),
-            stroke: get_i32("stroke", default_annotation_stroke_line())?,
-        }),
-        other => Err(format!("unknown annotation kind `{other}`")),
-    }
+    let pos = |key: &str| position(m, field, key);
+    Ok(match kind {
+        "circle" => AnnotationSpec::Circle {
+            at: pos("at")?,
+            color: color(default_annotation_color)?,
+            radius: whole("radius", default_annotation_radius())?,
+            stroke: whole("stroke", default_annotation_stroke())?,
+        },
+        "arrow" => AnnotationSpec::Arrow {
+            from: pos("from")?,
+            to: pos("to")?,
+            color: color(default_annotation_color_line)?,
+            stroke: whole("stroke", default_annotation_stroke_arrow())?,
+        },
+        "text" => AnnotationSpec::Text {
+            at: pos("at")?,
+            content: required_str(m, field, "content")?.to_string(),
+            color: color(default_annotation_color_text)?,
+            size: number(m, field, "size")?.map_or_else(default_annotation_font_size, |n| n as f32),
+        },
+        "box" => AnnotationSpec::Box {
+            at: pos("at")?,
+            width: whole("width", 100)?,
+            height: whole("height", 100)?,
+            color: color(default_annotation_color_line)?,
+            stroke: whole("stroke", default_annotation_stroke_line())?,
+        },
+        _ => AnnotationSpec::Line {
+            from: pos("from")?,
+            to: pos("to")?,
+            color: color(default_annotation_color_line)?,
+            stroke: whole("stroke", default_annotation_stroke_line())?,
+        },
+    })
 }

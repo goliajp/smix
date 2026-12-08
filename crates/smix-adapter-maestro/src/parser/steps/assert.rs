@@ -8,7 +8,7 @@ pub(crate) fn parse_assert_visible(v: &Value) -> Result<Step, ParseError> {
             text: text_to_pattern(s),
             modifiers: Modifiers::default(),
         },
-        Value::Mapping(_) => visible_to_selector(v)?,
+        Value::Mapping(_) => selector_under(v, "assertVisible")?,
         other => {
             return Err(ParseError::InvalidValue {
                 field: "assertVisible".into(),
@@ -42,13 +42,12 @@ pub(crate) fn parse_wait_for_animation_to_end(v: &Value) -> Result<Step, ParseEr
             ))
         }
         Value::Mapping(map) => {
-            let ms = map
-                .get(Value::String("timeout".into()))
-                .and_then(Value::as_u64)
-                .ok_or_else(|| ParseError::InvalidValue {
+            let ms = opt_u64(map, "waitForAnimationToEnd", "timeout")?.ok_or_else(|| {
+                ParseError::InvalidValue {
                     field: "waitForAnimationToEnd".into(),
                     reason: "map form expects a `timeout` key with integer ms".into(),
-                })?;
+                }
+            })?;
             Ok(Step::WaitForAnimationToEnd(
                 crate::WaitForAnimationToEndArgs { ceiling_ms: ms },
             ))
@@ -71,7 +70,7 @@ pub(crate) fn parse_assert_not_visible(v: &Value) -> Result<Step, ParseError> {
             text: text_to_pattern(s),
             modifiers: Modifiers::default(),
         },
-        Value::Mapping(_) => visible_to_selector(v)?,
+        Value::Mapping(_) => selector_under(v, "assertNotVisible")?,
         other => {
             return Err(ParseError::InvalidValue {
                 field: "assertNotVisible".into(),
@@ -104,11 +103,7 @@ pub(crate) fn parse_extract_with_ai(v: &Value) -> Result<Step, ParseError> {
         field: "extractWithAI".into(),
         reason: "expected a mapping with `into` and `fields`".into(),
     })?;
-    let into = map
-        .get(Value::String("into".into()))
-        .and_then(Value::as_str)
-        .ok_or_else(|| ParseError::MissingField("extractWithAI.into".into()))?
-        .to_string();
+    let into = required_str(map, "extractWithAI", "into")?.to_string();
     if into.trim().is_empty() {
         return Err(ParseError::InvalidValue {
             field: "extractWithAI.into".into(),
@@ -258,9 +253,7 @@ pub(crate) fn parse_expect(value: &Value) -> Result<Step, ParseError> {
     let beside: Vec<&str> = keys.iter().copied().filter(|k| *k != lead).collect();
     with_lead(m, "expect", lead, &beside)?;
     let given = &m[&Value::String(lead.into())];
-    let timeout_ms = m
-        .get(Value::String("timeoutMs".into()))
-        .and_then(Value::as_u64);
+    let timeout_ms = opt_u64(m, "expect", "timeoutMs")?;
     let waited = |selector: Selector, expect_visible: bool| match timeout_ms {
         Some(timeout_ms) => Step::ExtendedWaitUntil(crate::ExtendedWaitUntilArgs {
             selector,
@@ -278,9 +271,32 @@ pub(crate) fn parse_expect(value: &Value) -> Result<Step, ParseError> {
             field: "expect.logClean".into(),
             reason: format!("expected `true`, got {given:?}"),
         }),
-        "visible" => Ok(waited(visible_to_selector(given)?, true)),
-        _ => Ok(waited(visible_to_selector(given)?, false)),
+        "visible" => Ok(waited(selector_under(given, "expect.visible")?, true)),
+        "notVisible" => Ok(waited(selector_under(given, "expect.notVisible")?, false)),
+        _ => Ok(Step::ExtendedWaitUntilShown(
+            crate::ExtendedWaitUntilShownArgs {
+                shown: stays::parse_shown(given, "expect.shown")?,
+                // how much of an element shows is settled by waiting, so
+                // this form has no check without a wait
+                timeout_ms: timeout_ms.ok_or_else(|| ParseError::InvalidValue {
+                    field: "expect.timeoutMs".into(),
+                    reason: "`shown` is waited for: give `timeoutMs`, the longest to wait".into(),
+                })?,
+            },
+        )),
     }
+}
+
+/// A key written inside `signal` and beside it: one of the two would win
+/// and the other be dropped.
+fn once(inner: bool, outer: bool, key: &str) -> Result<(), ParseError> {
+    if inner && outer {
+        return Err(ParseError::InvalidValue {
+            field: format!("expect.{key}"),
+            reason: format!("`{key}` is given inside `signal` and beside it; keep one"),
+        });
+    }
+    Ok(())
 }
 
 pub(crate) fn parse_expect_signal(
@@ -292,21 +308,11 @@ pub(crate) fn parse_expect_signal(
     let (regex, level, sig_timeout, sig_window) = match signal {
         Value::String(s) => (s.clone(), None, None, None),
         Value::Mapping(mm) => {
-            only_keys(
-                mm,
-                "expect.signal",
-                &["regex", "level", "timeoutMs", "window"],
-            )?;
-            let regex = mm
-                .get(Value::String("regex".into()))
-                .and_then(|v| v.as_str().map(String::from))
-                .ok_or_else(|| ParseError::MissingField("expect.signal.regex".into()))?;
-            let level = mm
-                .get(Value::String("level".into()))
-                .and_then(|v| v.as_str().map(String::from));
-            let timeout = mm
-                .get(Value::String("timeoutMs".into()))
-                .and_then(|v| v.as_u64());
+            let field = "expect.signal";
+            nested_keys(mm, field, "expect.signal")?;
+            let regex = required_str(mm, field, "regex")?.to_string();
+            let level = opt_str(mm, field, "level")?.map(String::from);
+            let timeout = opt_u64(mm, field, "timeoutMs")?;
             let window = mm
                 .get(Value::String("window".into()))
                 .map(parse_signal_window)
@@ -320,18 +326,15 @@ pub(crate) fn parse_expect_signal(
             });
         }
     };
-    // Outer-level `timeoutMs` overrides inner (matches maestro style
-    // for `extendedWaitUntil`).
-    let outer_timeout = outer
-        .get(Value::String("timeoutMs".into()))
-        .and_then(|v| v.as_u64());
+    let outer_timeout = opt_u64(outer, "expect", "timeoutMs")?;
+    once(sig_timeout.is_some(), outer_timeout.is_some(), "timeoutMs")?;
     let timeout_ms = outer_timeout.or(sig_timeout).unwrap_or(8000);
-    let window = outer
+    let outer_window = outer
         .get(Value::String("window".into()))
         .map(parse_signal_window)
-        .transpose()?
-        .or(sig_window)
-        .unwrap_or_default();
+        .transpose()?;
+    once(sig_window.is_some(), outer_window.is_some(), "window")?;
+    let window = outer_window.or(sig_window).unwrap_or_default();
     Ok(Step::ExpectSignal(crate::ExpectSignalArgs {
         regex,
         level,
@@ -358,17 +361,12 @@ pub(crate) fn parse_expect_signals(
                 level: None,
             },
             Value::Mapping(mm) => {
-                only_keys(mm, &format!("expect.signals[{i}]"), &["regex", "level"])?;
-                let regex = mm
-                    .get(Value::String("regex".into()))
-                    .and_then(|v| v.as_str().map(String::from))
-                    .ok_or_else(|| {
-                        ParseError::MissingField(format!("expect.signals[{i}].regex"))
-                    })?;
-                let level = mm
-                    .get(Value::String("level".into()))
-                    .and_then(|v| v.as_str().map(String::from));
-                crate::SignalMatch { regex, level }
+                let field = format!("expect.signals[{i}]");
+                nested_keys(mm, &field, "expect.signals[]")?;
+                crate::SignalMatch {
+                    regex: required_str(mm, &field, "regex")?.to_string(),
+                    level: opt_str(mm, &field, "level")?.map(String::from),
+                }
             }
             _ => {
                 return Err(ParseError::InvalidValue {
@@ -379,18 +377,18 @@ pub(crate) fn parse_expect_signals(
         };
         matchers.push(m);
     }
-    let order = outer
-        .get(Value::String("order".into()))
-        .and_then(|v| v.as_str())
-        .map(|s| match s.to_lowercase().as_str() {
-            "strict" => crate::SignalOrderKind::Strict,
-            _ => crate::SignalOrderKind::Any,
-        })
-        .unwrap_or_default();
-    let timeout_ms = outer
-        .get(Value::String("timeoutMs".into()))
-        .and_then(|v| v.as_u64())
-        .unwrap_or(30_000);
+    let order = match opt_str(outer, "expect", "order")? {
+        None => crate::SignalOrderKind::default(),
+        Some(s) if s.eq_ignore_ascii_case("strict") => crate::SignalOrderKind::Strict,
+        Some(s) if s.eq_ignore_ascii_case("any") => crate::SignalOrderKind::Any,
+        Some(other) => {
+            return Err(ParseError::InvalidValue {
+                field: "expect.order".into(),
+                reason: format!("expected strict or any, got `{other}`"),
+            });
+        }
+    };
+    let timeout_ms = opt_u64(outer, "expect", "timeoutMs")?.unwrap_or(30_000);
     let window = outer
         .get(Value::String("window".into()))
         .map(parse_signal_window)
@@ -412,16 +410,10 @@ pub(crate) fn parse_fixture(value: &Value) -> Result<Step, ParseError> {
             id: id.clone(),
             timeout_ms: None,
         })),
-        Value::Mapping(m) => {
-            let id = m
-                .get(Value::String("id".into()))
-                .and_then(|v| v.as_str().map(String::from))
-                .ok_or_else(|| ParseError::MissingField("fixture.id".into()))?;
-            let timeout_ms = m
-                .get(Value::String("timeoutMs".into()))
-                .and_then(|v| v.as_u64());
-            Ok(Step::Fixture(crate::FixtureArgs { id, timeout_ms }))
-        }
+        Value::Mapping(m) => Ok(Step::Fixture(crate::FixtureArgs {
+            id: required_str(m, "fixture", "id")?.to_string(),
+            timeout_ms: opt_u64(m, "fixture", "timeoutMs")?,
+        })),
         _ => Err(ParseError::InvalidValue {
             field: "fixture".into(),
             reason: "expected string (id) or mapping {id, timeoutMs}".into(),
@@ -432,23 +424,31 @@ pub(crate) fn parse_fixture(value: &Value) -> Result<Step, ParseError> {
 /// `window: sinceRun`, `{ sinceStep: N }` or `{ lastMs: N }`.
 pub(crate) fn parse_signal_window(value: &Value) -> Result<crate::SignalWindow, ParseError> {
     use crate::SignalWindow::{LastMs, SinceRun, SinceStep};
-    let one = value.as_mapping().filter(|m| m.len() == 1);
-    let entry = one.and_then(|m| m.iter().next());
-    let entry = entry.map(|(k, v)| (key_spelling(k), v.as_u64()));
-    match (
-        value.as_str(),
-        entry.as_ref().map(|(k, n)| (k.as_str(), *n)),
-    ) {
-        (Some("sinceRun"), _) | (_, Some(("sinceRun", _))) => Ok(SinceRun),
-        (_, Some(("sinceStep", Some(n)))) => Ok(SinceStep {
+    let field = "expect.window";
+    let bad = || ParseError::InvalidValue {
+        field: field.into(),
+        reason: format!(
+            "expected `sinceRun`, `{{ sinceStep: N }}` or `{{ lastMs: N }}`, got {value:?}"
+        ),
+    };
+    let Some(map) = value.as_mapping() else {
+        return match value.as_str() {
+            Some("sinceRun") => Ok(SinceRun),
+            _ => Err(bad()),
+        };
+    };
+    nested_keys(map, field, "expect.window")?;
+    let mut entries = map.iter();
+    let (Some((key, n)), None) = (entries.next(), entries.next()) else {
+        return Err(bad());
+    };
+    match (key_spelling(key).as_str(), n.as_u64()) {
+        // the whole run has no number to give
+        ("sinceRun", None) if n.is_null() => Ok(SinceRun),
+        ("sinceStep", Some(n)) => Ok(SinceStep {
             since_step: n as usize,
         }),
-        (_, Some(("lastMs", Some(last_ms)))) => Ok(LastMs { last_ms }),
-        _ => Err(ParseError::InvalidValue {
-            field: "expect.window".into(),
-            reason: format!(
-                "expected `sinceRun`, `{{ sinceStep: N }}` or `{{ lastMs: N }}`, got {value:?}"
-            ),
-        }),
+        ("lastMs", Some(last_ms)) => Ok(LastMs { last_ms }),
+        _ => Err(bad()),
     }
 }

@@ -136,7 +136,7 @@ pub(crate) fn parse_share(v: &Value, field: &str) -> Result<(f64, f64), ParseErr
         field: field.into(),
         reason: "expected a number (share along the axis) or `{x, y}`".into(),
     })?;
-    only_keys(map, field, &["x", "y"])?;
+    nested_keys(map, field, "xy")?;
     let x = map
         .get(Value::String("x".into()))
         .and_then(Value::as_f64)
@@ -157,7 +157,7 @@ pub(crate) fn parse_xy(v: &Value, field: &str) -> Result<(f64, f64), ParseError>
         field: field.into(),
         reason: "expected string `X%,Y%` or `{x,y}` map".into(),
     })?;
-    only_keys(map, field, &["x", "y"])?;
+    nested_keys(map, field, "xy")?;
     let x = map
         .get(Value::String("x".into()))
         .and_then(Value::as_f64)
@@ -198,8 +198,7 @@ pub(crate) fn split_bounds_mapping<'a>(
     for k in own {
         selector_part.remove(Value::String((*k).into()));
     }
-    let selector = visible_to_selector(&Value::Mapping(selector_part))?;
-    Ok((selector, map))
+    Ok((selector_from_map(&selector_part, verb)?, map))
 }
 
 pub(crate) fn required_name(

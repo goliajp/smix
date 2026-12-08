@@ -25,12 +25,14 @@ mod keys;
 mod selector_keys;
 mod selectors;
 mod steps;
+mod typed;
 pub(crate) use args::*;
 pub use header::*;
-pub use keys::*;
+pub(crate) use keys::*;
 pub use selector_keys::*;
 pub use selectors::*;
 pub(crate) use steps::*;
+pub(crate) use typed::*;
 
 // Env-var opt-in for the bare-string auto-OCR desugar.
 // Reading the env at parse time (not at run time) keeps the emitted
@@ -219,7 +221,7 @@ const DISPATCH: &[(&str, ParseStep)] = &[
     // they are, so `- back` works here and not only after a migrate
     ("back", parse_back),
     ("launchApp", parse_launch_app),
-    ("stopApp", |_| Ok(Step::StopApp)),
+    ("stopApp", parse_stop_app),
     ("killApp", parse_kill_app),
     ("clearState", parse_clear_state),
     ("clearKeychain", |_| Ok(Step::ClearKeychain)),
@@ -277,14 +279,34 @@ pub fn dispatched_verbs() -> Vec<&'static str> {
     DISPATCH.iter().map(|(verb, _)| *verb).collect()
 }
 
+/// An error about `verb`'s value, said under the spelling the flow wrote:
+/// a flow with `terminate: {}` reads `terminate.appId`, not `killApp.appId`.
+fn respelled(e: ParseError, verb: &str, written: &str) -> ParseError {
+    let spell = |field: String| match field.strip_prefix(verb) {
+        Some(rest) if rest.is_empty() || rest.starts_with('.') => format!("{written}{rest}"),
+        _ => field,
+    };
+    match e {
+        ParseError::InvalidValue { field, reason } => ParseError::InvalidValue {
+            field: spell(field),
+            reason,
+        },
+        ParseError::MissingField(field) => ParseError::MissingField(spell(field)),
+        other @ (ParseError::Io(_)
+        | ParseError::Yaml(_)
+        | ParseError::UnsupportedCommand(_)
+        | ParseError::RunFlowCycle { .. }) => other,
+    }
+}
+
 pub(crate) fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError> {
-    // `expect` is the smix spelling of `assertVisible` and a verb of its
-    // own with more forms; its own row is the one that reads them
     let verb = match key {
+        // the smix spelling of `assertVisible`, and a verb of its own with
+        // more forms; its own row is the one that reads them
         "expect" => key,
-        // smix's one name for maestro's two: bare it stops the flow's app,
-        // with an app id it stops that one
-        "terminate" if !value.is_null() => "killApp",
+        // smix's one name for maestro's two: bare it is one swipe, with an
+        // `element` it scrolls until that element shows
+        "scroll" if value.get("element").is_some() => "scrollUntilVisible",
         _ => normalize_verb_name(key),
     };
     let parse = DISPATCH.iter().find(|(name, _)| *name == verb);
@@ -294,11 +316,13 @@ pub(crate) fn dispatch_step(key: &str, value: &Value) -> Result<Step, ParseError
     if let Some((_, smix_name)) = AI_TIER.iter().find(|(name, _)| *name == verb) {
         ai_gate(smix_name)?;
     }
-    check_value(row, value)?;
-    if let Some(step) = optional_check(verb, value)? {
-        return Ok(step);
-    }
-    parse(value)
+    check_value(row, key, value)?;
+    let step = match optional_check(verb, value) {
+        Ok(Some(step)) => Ok(step),
+        Ok(None) => parse(value),
+        Err(e) => Err(e),
+    };
+    step.map_err(|e| respelled(e, verb, key))
 }
 
 fn parse_step_item(item: &Value) -> Result<Step, ParseError> {

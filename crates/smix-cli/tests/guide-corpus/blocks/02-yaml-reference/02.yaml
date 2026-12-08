@@ -7,7 +7,7 @@
 
 - killApp                                # force-quit current app
 - killApp: com.acme.other               # force-quit specific
-- stopApp                                # graceful background
+- stopApp                                # stop the flow's app (stopApp: <appId> stops another, as killApp does)
 - clearState                             # wipe state without restart
 - clearKeychain                          # wipe keychain (iOS only)
 

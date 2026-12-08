@@ -54,9 +54,7 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
                 }));
             }
 
-            let file = map
-                .get(Value::String("file".into()))
-                .and_then(Value::as_str)
+            let file = opt_str(map, "runFlow", "file")?
                 .ok_or_else(|| ParseError::MissingField("runFlow.file OR runFlow.commands".into()))?
                 .to_string();
 
@@ -87,27 +85,13 @@ pub(crate) fn parse_run_flow(v: &Value) -> Result<Step, ParseError> {
     }
 }
 
-/// maestro's own reading of `when.optional`: it is a field of
-/// `YamlCondition` that `toCondition` never copies, so it does nothing.
-pub(crate) const CONDITION_REFUSED: &[(&str, &str)] = &[(
-    "optional",
-    "maestro accepts `when.optional` but never applies it (`YamlFluentCommand.toCondition` drops it); \
-     put `optional: true` on the `runFlow` / `repeat` itself",
-)];
-
 // One condition shape for `runFlow.when` and `repeat.while`.
 pub(crate) fn parse_condition(v: &Value, field: &str) -> Result<FlowCondition, ParseError> {
     let map = v.as_mapping().ok_or_else(|| ParseError::InvalidValue {
         field: field.into(),
         reason: "expected a mapping".into(),
     })?;
-    reject_unknown_keys(
-        map,
-        field,
-        "condition",
-        crate::CONDITION_KEYS,
-        CONDITION_REFUSED,
-    )?;
+    nested_keys(map, field, "condition")?;
     let selector_at = |key: &str| -> Result<Option<Selector>, ParseError> {
         match map.get(Value::String(key.into())) {
             Some(v) => selector_under(v, &format!("{field}.{key}")).map(Some),
@@ -250,9 +234,7 @@ pub(crate) fn parse_retry(v: &Value) -> Result<Step, ParseError> {
         field: "retry".into(),
         reason: "expected a mapping".into(),
     })?;
-    let max_retries = map
-        .get(Value::String("maxRetries".into()))
-        .and_then(Value::as_u64)
+    let max_retries = opt_u64(map, "retry", "maxRetries")?
         .ok_or_else(|| ParseError::MissingField("retry.maxRetries".into()))?;
     if max_retries > u32::MAX as u64 {
         return Err(ParseError::InvalidValue {
@@ -330,13 +312,10 @@ pub(crate) fn parse_webview_eval(v: &Value) -> Result<Step, ParseError> {
             }))
         }
         Value::Mapping(m) => {
-            let js = m
-                .get(Value::String("js".into()))
-                .and_then(Value::as_str)
-                .ok_or_else(|| ParseError::InvalidValue {
-                    field: "webview_eval.js".into(),
-                    reason: "js field required (string)".into(),
-                })?;
+            let js = opt_str(m, "webview_eval", "js")?.ok_or_else(|| ParseError::InvalidValue {
+                field: "webview_eval.js".into(),
+                reason: "js field required (string)".into(),
+            })?;
             if js.is_empty() {
                 return Err(ParseError::InvalidValue {
                     field: "webview_eval.js".into(),
