@@ -1,3 +1,4 @@
+mod a_26_spelling_is_refused_by_name;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_is_resolved_once;
 mod a_reader_that_left;
@@ -20,6 +21,7 @@ mod lease_status_answers_in_json;
 mod list_sessions_no_nested_runtime;
 mod ocr_dispatch;
 mod one_alias_one_answer;
+mod one_name_per_meaning;
 mod parallel_run;
 mod runner_down_asks_who_holds_it;
 mod sim_list_writes_nothing;
