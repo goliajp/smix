@@ -41,22 +41,22 @@ cleanup() {
     said="$("$SMIX" runner down --device "$SERIAL" --platform android --runner-port "$PORT" 2>&1)" \
       || printf '[c9h-focus] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$ALIAS" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no Android fixture — run: bash scripts/dev/build-android-fixture.sh"
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ] || ! adb devices 2>/dev/null | grep -q "^$SERIAL[[:space:]]*device"; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')"
 fi
 case "$SERIAL" in emulator-*) ;; *) cannot_judge "'$ALIAS' resolved to '$SERIAL', not an emulator" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || cannot_judge "could not install the fixture: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || cannot_judge "the runner would not start: $(tail -5 "$WORK/up.log" | tr '\n' ' ')"
 UPPED=1
 

@@ -36,7 +36,7 @@ cannot_judge() { printf '[c3-h] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 UDID="" UP=0 WE_BOOTED=0
 cleanup() {
   if [ "$UP" = 1 ]; then "$SMIX" runner down --device "$UDID" --runner-port "$PORT" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -50,15 +50,15 @@ passes() {
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture at $FIXTURE (bash scripts/dev/build-fixture-app.sh)"
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  with_deadline 2000 "$SMIX" sim boot "$UDID" --no-window --wait 1800 >"$WORK/boot.log" 2>&1 \
+  with_deadline 2000 "$SMIX" sim boot --device "$UDID" --wait-ms 1800000 >"$WORK/boot.log" 2>&1 \
     || cannot_judge "boot: $(tail -3 "$WORK/boot.log")"
 fi
-with_deadline 180 "$SMIX" sim install "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "install the iOS fixture"
-SMIX_RUNNER_PORT="$PORT" with_deadline 600 "$SMIX" runner up "$UDID" --bundle jp.golia.smix.fixture --runner-port "$PORT" \
+with_deadline 180 "$SMIX" sim install --device "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "install the iOS fixture"
+SMIX_RUNNER_PORT="$PORT" with_deadline 600 "$SMIX" runner up --device "$UDID" --app jp.golia.smix.fixture --runner-port "$PORT" \
   --runner-project "$PROJECT" >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 HEAD="appId: jp.golia.smix.fixture

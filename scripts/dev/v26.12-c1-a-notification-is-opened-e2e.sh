@@ -45,14 +45,14 @@ cleanup() {
     log "warning: the Android runner on $AND_PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 # --- iOS
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
@@ -60,53 +60,53 @@ case "$(simulator_name "$UDID")" in
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_IOS=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 printf '{"aps":{"alert":{"title":"%s","body":"B"}},"body":{"a":{"b":1}}}' One >"$WORK/one.json"
 printf '{"aps":{"alert":{"title":"%s","body":"B"}},"body":{"a":{"b":1}}}' Two >"$WORK/two.json"
 code() { local rc=0; "$@" >"$WORK/out.log" 2>&1 || rc=$?; echo "$rc"; }
-ios_push() { code "$SMIX" sim push "$UDID" --bundle "$IOS_APP" --payload "$1"; }
-ios_titles() { "$SMIX" sim notification list "$UDID" --bundle "$IOS_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
+ios_push() { code "$SMIX" sim push --device "$UDID" --app "$IOS_APP" --payload "$1"; }
+ios_titles() { "$SMIX" sim notification list --device "$UDID" --app "$IOS_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
 
 log "1. iOS: permission and payload"
-"$SMIX" sim permission "$UDID" "$IOS_APP" notifications deny >"$WORK/deny.log" 2>&1 || fail "1: deny: $(tail -3 "$WORK/deny.log")"
+"$SMIX" sim permission --device "$UDID" --app "$IOS_APP" notifications deny >"$WORK/deny.log" 2>&1 || fail "1: deny: $(tail -3 "$WORK/deny.log")"
 [ "$(ios_push "$WORK/one.json")" = 5 ] || fail "1: pushed to an app that may not be: $(cat "$WORK/out.log")"
-"$SMIX" sim permission "$UDID" "$IOS_APP" notifications allow >"$WORK/allow.log" 2>&1 || fail "1: allow: $(tail -3 "$WORK/allow.log")"
+"$SMIX" sim permission --device "$UDID" --app "$IOS_APP" notifications allow >"$WORK/allow.log" 2>&1 || fail "1: allow: $(tail -3 "$WORK/allow.log")"
 printf '{"body":{}}' >"$WORK/bad.json"
 [ "$(ios_push "$WORK/bad.json")" = 6 ] || fail "1: a payload without aps: $(cat "$WORK/out.log")"
-[ "$(code "$SMIX" sim push "$UDID" --bundle com.example.none --payload "$WORK/one.json")" = 4 ] || fail "1: no such app: $(cat "$WORK/out.log")"
+[ "$(code "$SMIX" sim push --device "$UDID" --app com.example.none --payload "$WORK/one.json")" = 4 ] || fail "1: no such app: $(cat "$WORK/out.log")"
 
-"$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
   || fail "iOS runner up: $(tail -5 "$WORK/up.log")"
 IOS_UP=1
 
 
 log "2. iOS: the older of two folded together"
-"$SMIX" press-key home --device "$UDID" --port "$IOS_PORT" >/dev/null 2>&1 || fail "2: home"
-"$SMIX" sim terminate "$UDID" "$IOS_APP" >/dev/null 2>&1 || true
+"$SMIX" press-key home --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || fail "2: home"
+"$SMIX" sim terminate --device "$UDID" --app "$IOS_APP" >/dev/null 2>&1 || true
 [ "$(ios_push "$WORK/one.json")" = 0 ] || fail "2: push: $(cat "$WORK/out.log")"
 [ "$(ios_push "$WORK/two.json")" = 0 ] || fail "2: push: $(cat "$WORK/out.log")"
 sleep 8 # the banners leave the screen
 [ "$(ios_titles)" = "Two One" ] || fail "2: delivered: $(ios_titles)"
-[ "$(code "$SMIX" sim notification tap "$UDID" --bundle "$IOS_APP" --title One --port "$IOS_PORT")" = 0 ] || fail "2: $(cat "$WORK/out.log")"
+[ "$(code "$SMIX" sim notification tap --device "$UDID" --app "$IOS_APP" --title One --runner-port "$IOS_PORT")" = 0 ] || fail "2: $(cat "$WORK/out.log")"
 [ "$(ios_titles)" = "Two" ] || fail "2: left: $(ios_titles)"
-"$SMIX" tree --device "$UDID" --port "$IOS_PORT" 2>/dev/null | grep -q "smix fixture" || fail "2: the app is not in front"
+"$SMIX" tree --device "$UDID" --runner-port "$IOS_PORT" 2>/dev/null | grep -q "smix fixture" || fail "2: the app is not in front"
 
 log "3. iOS: on the lock screen"
-"$SMIX" sim terminate "$UDID" "$IOS_APP" >/dev/null 2>&1 || true
-"$SMIX" sim lock "$UDID" >/dev/null || fail "3: lock"
-[ "$(code "$SMIX" sim notification tap "$UDID" --bundle "$IOS_APP" --index 0 --port "$IOS_PORT")" = 0 ] || fail "3: $(cat "$WORK/out.log")"
+"$SMIX" sim terminate --device "$UDID" --app "$IOS_APP" >/dev/null 2>&1 || true
+"$SMIX" sim lock --device "$UDID" >/dev/null || fail "3: lock"
+[ "$(code "$SMIX" sim notification tap --device "$UDID" --app "$IOS_APP" --index 0 --runner-port "$IOS_PORT")" = 0 ] || fail "3: $(cat "$WORK/out.log")"
 [ -z "$(ios_titles)" ] || fail "3: left: $(ios_titles)"
-"$SMIX" tree --device "$UDID" --port "$IOS_PORT" 2>/dev/null | grep -q "smix fixture" || fail "3: the app is not in front"
+"$SMIX" tree --device "$UDID" --runner-port "$IOS_PORT" 2>/dev/null | grep -q "smix fixture" || fail "3: the app is not in front"
 
 # --- Android
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_AND=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/aboot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
 for _ in $(seq 1 60); do
@@ -114,26 +114,26 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-"$SMIX" runner up "$SERIAL" --platform android --bundle "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --app "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
   || fail "Android runner up: $(tail -5 "$WORK/aup.log")"
 AND_UP=1
 adb -s "$SERIAL" shell su 0 id -u 2>/dev/null | grep -q '^0' || cannot_judge "$SERIAL gives no root shell"
-and_push() { printf '{"message":{"notification":{"title":"%s","body":"it'"'"'s $x"},"data":{"body":"{\\"type\\":\\"invoice\\"}"}}}' "$1" | "$SMIX" sim push "$SERIAL" --bundle "$AND_APP" --payload - >"$WORK/out.log" 2>&1; }
-and_titles() { "$SMIX" sim notification list "$SERIAL" --bundle "$AND_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
+and_push() { printf '{"message":{"notification":{"title":"%s","body":"it'"'"'s $x"},"data":{"body":"{\\"type\\":\\"invoice\\"}"}}}' "$1" | "$SMIX" sim push --device "$SERIAL" --app "$AND_APP" --payload - >"$WORK/out.log" 2>&1; }
+and_titles() { "$SMIX" sim notification list --device "$SERIAL" --app "$AND_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
 
 log "4. Android: an FCM message"
-"$SMIX" press-key home --device "$SERIAL" --port "$AND_PORT" >/dev/null 2>&1 || fail "4: home"
+"$SMIX" press-key home --device "$SERIAL" --runner-port "$AND_PORT" >/dev/null 2>&1 || fail "4: home"
 for t in One Two Three; do and_push "$t" || fail "4: $(cat "$WORK/out.log")"; done
 [ "$(and_titles)" = "Three Two One" ] || fail "4: posted: $(and_titles)"
-[ "$(code "$SMIX" sim push "$SERIAL" --bundle "$AND_APP" --payload "$WORK/one.json")" = 6 ] || fail "4: took an APNs payload"
+[ "$(code "$SMIX" sim push --device "$SERIAL" --app "$AND_APP" --payload "$WORK/one.json")" = 6 ] || fail "4: took an APNs payload"
 
 log "5. Android: the oldest of three folded together"
-"$SMIX" sim terminate "$SERIAL" "$AND_APP" --reclaim >"$WORK/out.log" 2>&1 || fail "5: $(cat "$WORK/out.log")"
+"$SMIX" sim terminate --device "$SERIAL" --app "$AND_APP" --reclaim >"$WORK/out.log" 2>&1 || fail "5: $(cat "$WORK/out.log")"
 [ -z "$(adb -s "$SERIAL" shell pidof "$AND_APP")" ] || fail "5: it still runs"
 sleep 8 # the heads-ups leave the screen
-[ "$(code "$SMIX" sim notification tap "$SERIAL" --bundle "$AND_APP" --title One --port "$AND_PORT")" = 0 ] || fail "5: $(cat "$WORK/out.log")"
+[ "$(code "$SMIX" sim notification tap --device "$SERIAL" --app "$AND_APP" --title One --runner-port "$AND_PORT")" = 0 ] || fail "5: $(cat "$WORK/out.log")"
 [ "$(and_titles)" = "Three Two" ] || fail "5: left: $(and_titles)"
-"$SMIX" tree --device "$SERIAL" --port "$AND_PORT" >"$WORK/tree.log" 2>&1 || fail "5: tree"
+"$SMIX" tree --device "$SERIAL" --runner-port "$AND_PORT" >"$WORK/tree.log" 2>&1 || fail "5: tree"
 grep push_opened "$WORK/tree.log" | grep -q 'gcm.notification.title.*One' || fail "5: the app did not open with it: $(grep push_opened "$WORK/tree.log")"
 grep push_opened "$WORK/tree.log" | grep -q 'invoice' || fail "5: its data did not arrive: $(grep push_opened "$WORK/tree.log")"
 

@@ -62,7 +62,7 @@ cleanup() {
       printf '[c2-whose-screen] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -71,12 +71,12 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
 # An alias names an AVD, and an AVD that is not running has no serial to
 # resolve to (an emulator serial is a port, not an identity). So boot by
 # the alias first when it is not up, and ask for the serial afterwards.
-resolve() { "$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1; }
+resolve() { "$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1; }
 SERIAL="$(resolve)" || true
 if [ -z "$SERIAL" ]; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   SERIAL="$(resolve)" || true
 fi
 [ -n "$SERIAL" ] || cannot_judge "$ALIAS did not resolve to a running emulator, even after booting it"
@@ -98,7 +98,7 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi

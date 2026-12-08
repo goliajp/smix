@@ -52,7 +52,7 @@ cleanup() {
       >/dev/null || printf '[v13.1-c2] warning: the runner was not stopped\n' >&2
   fi
   [ -n "$WORK" ] && rm -rf "$WORK"
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -62,12 +62,12 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -90,7 +90,7 @@ adb -s "$SERIAL" shell appops set "$APPID" SYSTEM_ALERT_WINDOW allow || fail "co
 # A runner that answers before the overlay goes up: the already-running path.
 "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >/dev/null \
   || log "no runner of ours was answering on $PORT"
-"$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+"$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "the runner would not start on $SERIAL:$PORT before the overlay"
 adb -s "$SERIAL" shell am start -W -S -n "$APPID/.OverlayActivity" >/dev/null 2>&1 \
   || fail "could not start the overlay screen"
@@ -124,7 +124,7 @@ judge() {
   ( until curl -s -m 1 -o /dev/null "http://localhost:$PORT/health"; do sleep 0.2; done
     now_s >"$WORK/$path.healthy" ) &
   watcher=$!
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/$path.log" 2>&1 || rc=$?
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/$path.log" 2>&1 || rc=$?
   ended=$(now_s)
   kill "$watcher" 2>/dev/null || true
   wait "$watcher" 2>/dev/null || true
@@ -156,7 +156,7 @@ judge fresh
 
 log "--- and with the overlay gone"
 adb -s "$SERIAL" shell am force-stop "$APPID"
-"$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/after.log" 2>&1 \
+"$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/after.log" 2>&1 \
   || { tail -5 "$WORK/after.log" >&2; fail "the runner would not come up once the overlay had gone"; }
 log "  the runner came up"
 

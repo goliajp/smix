@@ -144,14 +144,14 @@ cleanup() {
   if [ -n "$UDID_M" ]; then
     rssh "cd '$REMOTE_REPO' && target/release/smix runner down --device $UDID_M --runner-port $NODE_PORT" || true
     if [ "$WAS_BOOTED_REMOTE" != "yes" ]; then
-      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown $UDID_M" || true
+      rssh "cd '$REMOTE_REPO' && target/release/smix sim shutdown --device $UDID_M" || true
     fi
   fi
   rssh "cd '$REMOTE_REPO' && rm -rf $ARTIFACT_DIR && rm -f launch-capture.png shot-1.png shot-2.png" || true
   if [ -n "$UDID_S" ]; then
     stop_studio_runner
     if [ "$WAS_BOOTED_LOCAL" != "yes" ]; then
-      ( cd "$ROOT" && target/release/smix sim shutdown "$UDID_S" ) || true
+      ( cd "$ROOT" && target/release/smix sim shutdown --device "$UDID_S" ) || true
     fi
   fi
   rm -rf "$ROOT/$ARTIFACT_DIR"
@@ -212,8 +212,8 @@ UDID_S="$(printf '%s\n' "$SIM_LINES_S" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A
 # The device, not the machine (2026-09-26).
 SMIX="$ROOT/target/release/smix" e2e_yield_if_held "$UDID_S"
 log "studio sim boot + runner up ($UDID_S, port $STUDIO_PORT)"
-( cd "$ROOT" && target/release/smix sim boot "$UDID_S" ) || true
-( cd "$ROOT" && target/release/smix runner up "$UDID_S" --bundle com.apple.Preferences --runner-port "$STUDIO_PORT" ) \
+( cd "$ROOT" && target/release/smix sim boot --device "$UDID_S" ) || true
+( cd "$ROOT" && target/release/smix runner up --device "$UDID_S" --app com.apple.Preferences --runner-port "$STUDIO_PORT" ) \
   || fail "runner up did not reach ready on studio port $STUDIO_PORT"
 
 log "resolve $MINI_SIM UDID on $HOST"
@@ -226,8 +226,8 @@ UDID_M="$(printf '%s\n' "$SIM_LINES_M" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A
 [ "$(simulator_state "$UDID_M" rssh)" = Booted ] && WAS_BOOTED_REMOTE=yes
 e2e_yield_if_held "$UDID_M" rssh "cd '$REMOTE_REPO' && target/release/smix"
 log "$HOST sim boot + runner up ($UDID_M, port $NODE_PORT)"
-rssh "cd '$REMOTE_REPO' && target/release/smix sim boot $UDID_M" || true
-rssh "cd '$REMOTE_REPO' && target/release/smix runner up $UDID_M --bundle com.apple.Preferences --runner-port $NODE_PORT" \
+rssh "cd '$REMOTE_REPO' && target/release/smix sim boot --device $UDID_M" || true
+rssh "cd '$REMOTE_REPO' && target/release/smix runner up --device $UDID_M --app com.apple.Preferences --runner-port $NODE_PORT" \
   || fail "runner up did not reach ready on $HOST"
 
 # --- 7. the real CLI, one command through the whole lane ---
@@ -245,11 +245,11 @@ nodes:
     devices: [{ device: $UDID_M, platform: ios }]
     runnerPort: $NODE_PORT
 YAML
-# clap reads SMIX_UDID / SMIX_RUNNER_PORT as if --device / --runner-port
+# clap reads SMIX_DEVICE / SMIX_RUNNER_PORT as if --device / --runner-port
 # were given, and either conflicts with --nodes. gate-port.sh exports the
 # port for this script's own calls, and a caller may export either, so
 # the one command that must not see them is run without them.
-( cd "$ROOT" && env -u SMIX_UDID -u SMIX_RUNNER_PORT target/release/smix run "$FLOW_A" "$FLOW_B" \
+( cd "$ROOT" && env -u SMIX_DEVICE -u SMIX_RUNNER_PORT target/release/smix run "$FLOW_A" "$FLOW_B" \
     --nodes "$WORK/nodes.yaml" --debug-output "$WORK/pull" >"$WORK/merged.json" ) \
   || fail "smix run --nodes exited non-zero — the federation lane did not close"
 

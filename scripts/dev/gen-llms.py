@@ -279,7 +279,7 @@ def gen_llms():
     out.append("")
     out.append(
         "- [To 4.0](docs/migrating-to-4.md): device records and leases moved to "
-        "the machine; `smix sim migrate` and `smix lease migrate` copy the old "
+        "the machine; `smix lease migrate` and `smix lease migrate` copy the old "
         "ones over. Two Rust signatures changed."
     )
     out.append(

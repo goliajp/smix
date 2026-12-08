@@ -39,9 +39,9 @@ cleanup() {
   if [ "$UP" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
   if [ "$IOS_UP" = 1 ]; then "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -72,14 +72,14 @@ case "$PLATFORMS" in android | ios | both) : ;; *) fail "SMIX_C3D_PLATFORMS is '
 # ---- Android ----------------------------------------------------------
 if [ "$PLATFORMS" != ios ]; then
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" >/dev/null 2>&1 || cannot_judge "sim boot $E2E_ANDROID"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >/dev/null 2>&1 || cannot_judge "sim boot --device $E2E_ANDROID"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install "$E2E_ANDROID" "$APK" >/dev/null 2>&1 || fail "sim install"
-with_deadline 300 "$SMIX" runner up "$E2E_ANDROID" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$E2E_ANDROID" "$APK" >/dev/null 2>&1 || fail "sim install"
+with_deadline 300 "$SMIX" runner up --device "$E2E_ANDROID" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -3 "$WORK/up.log")"
 UP=1
 run_android() {
@@ -97,14 +97,14 @@ fi
 # ---- iOS --------------------------------------------------------------
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture at $FIXTURE (bash scripts/dev/build-fixture-app.sh)"
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   IOS_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "boot: $(tail -3 "$WORK/ios-boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "boot: $(tail -3 "$WORK/ios-boot.log")"
 fi
-with_deadline 180 "$SMIX" sim install "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "install the iOS fixture"
-SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 600 "$SMIX" runner up "$UDID" --bundle jp.golia.smix.fixture --runner-port "$IOS_PORT" \
+with_deadline 180 "$SMIX" sim install --device "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "install the iOS fixture"
+SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 600 "$SMIX" runner up --device "$UDID" --app jp.golia.smix.fixture --runner-port "$IOS_PORT" \
   --runner-project "$PROJECT" >"$WORK/ios-up.log" 2>&1 || fail "iOS runner up: $(tail -5 "$WORK/ios-up.log")"
 IOS_UP=1
 run_ios() { SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 120 "$SMIX_RUN" --device "$UDID" "$1"; }

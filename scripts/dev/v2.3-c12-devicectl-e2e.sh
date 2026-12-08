@@ -58,9 +58,9 @@ step "1. is there a device to ask?"
 # this listed its apps. It is our own simulator, or a phone a person named.
 if [ -n "${SMIX_E2E_PHYSICAL_IOS:-}" ]; then
   e2e_physical_or_skip ios c12-devicectl
-  UDID="$("$SMIX" sim resolve "$E2E_PHYSICAL" 2>/dev/null | tail -1 || true)"
+  UDID="$("$SMIX" sim resolve --device "$E2E_PHYSICAL" 2>/dev/null | tail -1 || true)"
 else
-  UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 || true)"
+  UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 || true)"
 fi
 if [ -n "$UDID" ] && ! xcrun devicectl device info apps --device "$UDID" --timeout 30 >/dev/null 2>&1; then
   log "devicectl lists $UDID but cannot reach it — treating that as no device"

@@ -14,7 +14,7 @@
 #   1. runner up on A (port PA)
 #   2. runner up on B (port PB)
 #   3. runner down --runner-port PB  → B stops; A still answers, its row stays
-#   4. runner up A --force on PA     → recognises A (up, or cycled in place)
+#   4. runner up --device A --force on PA     → recognises A (up, or cycled in place)
 #   5. runner up on B again
 #   6. runner down --runner-port PA  → A stops, and only A: B still answers
 #
@@ -56,8 +56,8 @@ cleanup() {
       --include-unrecorded) >/dev/null 2>&1
     healthy "$p" && log "warning: the runner on port $p was not stopped"
   done
-  if [ "$A_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown "$A_UDID" >/dev/null 2>&1 || true; fi
-  if [ "$B_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown "$B_UDID" >/dev/null 2>&1 || true; fi
+  if [ "$A_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown --device "$A_UDID" >/dev/null 2>&1 || true; fi
+  if [ "$B_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown --device "$B_UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -108,7 +108,7 @@ up() { # up <udid> <port> [flags...] — output to $WORK/up.out, status to $UP_R
   local udid="$1" port="$2"
   shift 2
   UP_RC=0
-  (cd "$ROOT" && with_deadline 900 "$SMIX" runner up "$udid" --bundle "$BUNDLE" \
+  (cd "$ROOT" && with_deadline 900 "$SMIX" runner up --device "$udid" --app "$BUNDLE" \
     --runner-port "$port" "$@") >"$WORK/up.out" 2>&1 || UP_RC=$?
   cat "$WORK/up.out" >&2 || true
   [ "$UP_RC" = "$DEADLINE_STATUS" ] && cannot_judge "runner up on $udid did not return in 900 s"
@@ -124,7 +124,7 @@ down() { # down <port> — output to $WORK/down.out, status to $DOWN_RC
 }
 
 # --- the two simulators, and that they are ours to drive ------------------
-A_UDID="$("$SMIX" sim resolve "$A_REF" 2>/dev/null | tail -1)"
+A_UDID="$("$SMIX" sim resolve --device "$A_REF" 2>/dev/null | tail -1)"
 [ -n "$A_UDID" ] || cannot_judge "no iOS simulator registered as $A_REF"
 [ "$A_UDID" != "$B_UDID" ] || cannot_judge "A and B are the same simulator ($A_UDID)"
 for u in "$A_UDID" "$B_UDID"; do
@@ -139,7 +139,7 @@ for p in "$PA" "$PB"; do healthy "$p" && cannot_judge "port $p already answers �
 
 needs_boot() { case "$(sim_state "$1")" in Booted*) return 1 ;; *) return 0 ;; esac; }
 boot() {
-  with_deadline 900 "$SMIX" sim boot "$1" --wait 600 >"$WORK/boot.log" 2>&1 \
+  with_deadline 900 "$SMIX" sim boot --device "$1" --wait-ms 600000 >"$WORK/boot.log" 2>&1 \
     || cannot_judge "could not boot $1: $(tail -3 "$WORK/boot.log" | tr '\n' ' ')"
 }
 if needs_boot "$A_UDID"; then boot "$A_UDID"; A_WE_BOOTED=1; fi
@@ -166,7 +166,7 @@ healthy "$PA" || fail "3: taking B down stopped A's runner on $PA"
 [ "$(ledger_runner_port "$A_UDID")" = "$PA" ] || fail "3: taking B down erased A's runner row"
 log "3=B-stopped, A answering and recorded"
 
-step "4. runner up A --force on $PA (the consumer's step 4)"
+step "4. runner up --device A --force on $PA (the consumer's step 4)"
 up "$A_UDID" "$PA" --force
 if grep -q "not killing blindly" "$WORK/up.out"; then
   fail "4: runner up --force refused A's own runner as unrecorded — the consumer's report, reproduced"

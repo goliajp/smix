@@ -82,7 +82,7 @@ grep -q "$UDID" "$WORK/doctor.txt" || { cat "$WORK/doctor.txt"; fail "doctor did
 
 step "iOS 3. runner up and run refuse it, before building anything"
 start=$(date +%s)
-"$SMIX" runner up "$UDID" --bundle com.apple.Preferences --runner-port "$RUNNER_PORT" > "$WORK/up.txt" 2>&1
+"$SMIX" runner up --device "$UDID" --app com.apple.Preferences --runner-port "$RUNNER_PORT" > "$WORK/up.txt" 2>&1
 rc=$?
 took=$(( $(date +%s) - start ))
 [ "$rc" != 0 ] && grep -q "$FENCE_TEXT" "$WORK/up.txt" \
@@ -95,17 +95,17 @@ rc=$?
   || { cat "$WORK/run.txt"; fail "run was not refused by the fence (rc=$rc)"; }
 
 step "iOS 4. a claim needs a reason, and is logged"
-"$SMIX" lease claim "$UDID" > "$WORK/claim0.txt" 2>&1 && fail "a claim with no --reason was accepted"
-"$SMIX" lease claim "$UDID" --reason "fence e2e takes it on" > "$WORK/claim.txt" 2>&1 \
+"$SMIX" lease claim --device "$UDID" > "$WORK/claim0.txt" 2>&1 && fail "a claim with no --reason was accepted"
+"$SMIX" lease claim --device "$UDID" --reason "fence e2e takes it on" > "$WORK/claim.txt" 2>&1 \
   || { cat "$WORK/claim.txt"; fail "the claim was refused"; }
 [ "$(grep -c '"reason":"fence e2e takes it on"' "$EXCEPTIONS" 2>/dev/null)" = 1 ] \
   || fail "the claim was not logged once in $EXCEPTIONS"
-"$SMIX" lease status "$UDID" 2>&1 | grep -q "fence e2e takes it on" || fail "lease status does not show the reason"
+"$SMIX" lease status --device "$UDID" 2>&1 | grep -q "fence e2e takes it on" || fail "lease status does not show the reason"
 "$SMIX" sim list 2>&1 | sed -n '/not started by smix/,$p' | grep -q "$UDID" && fail "sim list still names a claimed device"
 
 step "iOS 5. runner up goes through once it is claimed"
 RUNNER_UP=yes
-"$SMIX" runner up "$UDID" --bundle com.apple.Preferences --runner-port "$RUNNER_PORT" > "$WORK/up2.txt" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app com.apple.Preferences --runner-port "$RUNNER_PORT" > "$WORK/up2.txt" 2>&1 \
   || { tail -20 "$WORK/up2.txt"; fail "runner up on a claimed device failed"; }
 "$SMIX" runner down --runner-port "$RUNNER_PORT" > "$WORK/down1.txt" 2>&1 \
   || { cat "$WORK/down1.txt"; fail "runner down failed"; }
@@ -139,14 +139,14 @@ step "Android 2. named, and run refuses it"
 # raw run: what is judged is the fence's refusal, which comes before any flow runs
 "$SMIX" run --platform android --device "$SERIAL" "$WORK/flow.yaml" > "$WORK/arun.txt" 2>&1
 grep -q "$FENCE_TEXT" "$WORK/arun.txt" || { cat "$WORK/arun.txt"; fail "run on $SERIAL was not refused by the fence"; }
-"$SMIX" sim register "$ALIAS" --udid "$SERIAL" --kind emulator > "$WORK/reg.txt" 2>&1 \
+"$SMIX" sim register "$ALIAS" --device "$SERIAL" --kind emulator > "$WORK/reg.txt" 2>&1 \
   || { cat "$WORK/reg.txt"; fail "could not register $AVD"; }
 e2e_stop_emulator "$SERIAL" || fail "the hand-started $SERIAL did not quit"
 SERIAL=""
 
 step "Android 3. smix sim boot, no flags: no window, and drivable"
 unset SMIX_EMULATOR_NO_WINDOW
-"$SMIX" sim boot "$ALIAS" --wait 600 > "$WORK/boot.txt" 2>&1 || { cat "$WORK/boot.txt"; fail "smix sim boot $ALIAS failed"; }
+"$SMIX" sim boot --device "$ALIAS" --wait-ms 600000 > "$WORK/boot.txt" 2>&1 || { cat "$WORK/boot.txt"; fail "smix sim boot --device $ALIAS failed"; }
 args="$(ps -axo args | grep -E -- "-avd $AVD( |$)" | grep -v grep | head -1)"
 [ -n "$args" ] || fail "no emulator process for $AVD after smix sim boot"
 SERIAL="emulator-$(printf '%s\n' "$args" | sed -nE 's/.*-port ([0-9]+).*/\1/p')"
@@ -156,7 +156,7 @@ case " $args " in *" -no-window "*) ;; *) fail "smix sim boot started a window: 
 # raw run: what is judged is only that the fence lets it past
 "$SMIX" run --platform android --device "$SERIAL" "$WORK/flow.yaml" > "$WORK/arun2.txt" 2>&1
 grep -q "$FENCE_TEXT" "$WORK/arun2.txt" && { cat "$WORK/arun2.txt"; fail "run refused an emulator smix booted"; }
-"$SMIX" sim shutdown "$ALIAS" > "$WORK/down.txt" 2>&1 || { cat "$WORK/down.txt"; fail "smix sim shutdown $ALIAS failed"; }
+"$SMIX" sim shutdown --device "$ALIAS" > "$WORK/down.txt" 2>&1 || { cat "$WORK/down.txt"; fail "smix sim shutdown --device $ALIAS failed"; }
 SERIAL=""
 
 log "PASS"

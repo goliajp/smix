@@ -67,7 +67,7 @@ cleanup() {
   ( cd "$WORK" && SMIX_RUNNER_PORT="$PORT" "$SMIX" runner down >/dev/null 2>&1 ) || true
   # Put the simulator back the way it was found: off, when this script
   # turned it on.
-  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -77,7 +77,7 @@ bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fixture.log" 2>&1 \
   || { tail -5 "$WORK/fixture.log" >&2; fail "fixture build failed"; }
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
 fi
 xcrun simctl install "$UDID" "$APP" >"$WORK/install.log" 2>&1 \
   || { cat "$WORK/install.log" >&2; fail "install failed"; }

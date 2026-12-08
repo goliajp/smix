@@ -122,12 +122,12 @@ cleanup() {
     said="$("$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$AND_PORT" 2>&1)" \
       || printf '[c9f-keys] warning: the Android runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
   if [ "$IOS_UPPED" = 1 ]; then
     said="$("$SMIX" runner down --device "$IOS_UDID" --runner-port "$IOS_PORT" 2>&1)" \
       || printf '[c9f-keys] warning: the iOS runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$IOS_UDID" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$IOS_UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -147,12 +147,12 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || { printf '[c9f-keys] FAIL: the fixture apk on disk is not the one this tree builds\n' >&2; exit 1; }
 
-if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $AND_ALIAS"
   AND_WE_BOOTED=1
-  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
+  "$SMIX" sim boot --device "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -171,7 +171,7 @@ log "android $SERIAL volumes before (streams $STREAMS): ${VOL_BEFORE[*]}"
 [ "$(screen_state)" = "Awake/ON" ] || cannot_judge "the display is not on before the lock step: $(screen_state)"
 
 adb -s "$SERIAL" install -r -g "$AND_APK" >/dev/null 2>&1 || cannot_judge "could not install the fixture on $SERIAL"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
   || cannot_judge "the runner would not start on $SERIAL:$AND_PORT: $(tail -3 "$WORK/and-up.log" | tr '\n' ' ')"
 AND_UPPED=1
 
@@ -228,16 +228,16 @@ log "android restored: display $state, volumes $(for st in $STREAMS; do printf '
 
 # ---- iOS -------------------------------------------------------------
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun — the iOS leg needs a Mac with Xcode"
-IOS_UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+IOS_UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$IOS_UDID" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
 [ -d "$IOS_FIXTURE" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
   IOS_WE_BOOTED=1
-  "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "could not boot $IOS_UDID"
+  "$SMIX" sim boot --device "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || cannot_judge "could not boot $IOS_UDID"
 fi
-"$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
+"$SMIX" sim install --device "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 \
   || cannot_judge "could not install the iOS fixture: $(tail -3 "$WORK/ios-install.log" | tr '\n' ' ')"
-SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" \
+SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$IOS_UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" \
   --runner-project "$IOS_PROJECT" >"$WORK/ios-up.log" 2>&1 \
   || cannot_judge "the iOS runner would not start: $(tail -5 "$WORK/ios-up.log" | tr '\n' ' ')"
 IOS_UPPED=1

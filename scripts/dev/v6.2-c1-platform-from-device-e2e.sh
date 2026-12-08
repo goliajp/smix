@@ -63,13 +63,13 @@ cleanup() {
       [ -n "$P" ] && { kill -INT $P 2>/dev/null || true; sleep 1; kill -9 $P 2>/dev/null || true; }
     fi
   fi
-  [ "$IOS_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$IOS_UDID" >/dev/null 2>&1 || true
+  [ "$IOS_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$IOS_UDID" >/dev/null 2>&1 || true
   if [ "$AND_WE_UPPED" = 1 ]; then
     if ! down_said="$("$SMIX" runner down --platform android --device "$AND_SERIAL" --runner-port "$AND_PORT" 2>&1)"; then
       printf 'warning: the Android runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
     fi
   fi
-  [ "$AND_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$AND_SERIAL" >/dev/null 2>&1 || true
+  [ "$AND_WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$AND_SERIAL" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -95,17 +95,17 @@ DIFF_LINES="$(diff <(grep -v '^appId:' "$WORK/ios.yaml") <(grep -v '^appId:' "$W
 # ---- iOS half -------------------------------------------------------
 run_ios() {
   command -v xcrun >/dev/null 2>&1 || { log "no xcrun — skipping iOS half"; return 0; }
-  IOS_UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  IOS_UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$IOS_UDID" ] || { log "no sim registered as '$IOS_ALIAS' — skipping iOS half"; return 0; }
   [ -d "$IOS_FIXTURE" ] || { log "no iOS fixture at $IOS_FIXTURE — skipping iOS half"; return 0; }
 
   step "iOS: boot $IOS_ALIAS ($IOS_UDID), install fixture, runner up"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
     IOS_WE_BOOTED=1
-    "$SMIX" sim boot "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS sim boot failed: $(tail -3 "$WORK/ios-boot.log")"
+    "$SMIX" sim boot --device "$IOS_UDID" >"$WORK/ios-boot.log" 2>&1 || fail "iOS sim boot failed: $(tail -3 "$WORK/ios-boot.log")"
   fi
-  "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 || fail "iOS install failed: $(tail -3 "$WORK/ios-install.log")"
-  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 || fail "iOS runner up failed: $(tail -5 "$WORK/ios-up.log")"
+  "$SMIX" sim install --device "$IOS_UDID" "$IOS_FIXTURE" >"$WORK/ios-install.log" 2>&1 || fail "iOS install failed: $(tail -3 "$WORK/ios-install.log")"
+  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$IOS_UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" >"$WORK/ios-up.log" 2>&1 || fail "iOS runner up failed: $(tail -5 "$WORK/ios-up.log")"
   IOS_WE_UPPED=1
 
   step "iOS: run the shared flow with NO --platform — platform must come from the sim's kind"
@@ -118,7 +118,7 @@ run_ios() {
 # ---- Android half ---------------------------------------------------
 run_android() {
   command -v adb >/dev/null 2>&1 || { log "no adb — skipping Android half"; return 0; }
-  AND_SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+  AND_SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
   [ -n "$AND_SERIAL" ] || { log "no emulator registered as '$AND_ALIAS' — skipping Android half"; return 0; }
   [ -f "$AND_APK" ] || { log "no Android fixture apk at $AND_APK (scripts/dev/build-android-fixture.sh) — skipping Android half"; return 0; }
   # And the one THESE sources build: the path existing says a build
@@ -129,10 +129,10 @@ run_android() {
   step "Android: ensure $AND_ALIAS ($AND_SERIAL) up, install fixture, runner up"
   if ! adb devices 2>/dev/null | grep -q "^${AND_SERIAL}[[:space:]]*device"; then
     AND_WE_BOOTED=1
-    "$SMIX" sim boot "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot failed: $(tail -3 "$WORK/and-boot.log")"
+    "$SMIX" sim boot --device "$AND_SERIAL" >"$WORK/and-boot.log" 2>&1 || fail "emulator boot failed: $(tail -3 "$WORK/and-boot.log")"
   fi
   adb -s "$AND_SERIAL" install -r "$AND_APK" >"$WORK/and-install.log" 2>&1 || fail "Android install failed: $(tail -3 "$WORK/and-install.log")"
-  if ! "$SMIX" runner up "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1; then
+  if ! "$SMIX" runner up --device "$AND_SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1; then
     # A runner already on that port from a prior half is fine to reuse.
     grep -qiE 'already|in use|running' "$WORK/and-up.log" || fail "Android runner up failed: $(tail -5 "$WORK/and-up.log")"
   fi

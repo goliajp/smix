@@ -26,11 +26,11 @@ MUST_FLAG = {
     "a PATH default for SMIX_BIN": ('SMIX_BIN="${SMIX_BIN:-$(command -v smix)}"\n', "sh"),
     "which smix": ('BIN=$(which smix)\n', "sh"),
     "shutil.which in Python": ('import shutil\nBIN = shutil.which("smix")\n', "py"),
-    "a bare verb at the start of a line": ('smix runner up "$U"\n', "sh"),
-    "a bare verb after then": ('if [ x ]; then smix sim shutdown "$U"; fi\n', "sh"),
+    "a bare verb at the start of a line": ('smix runner up --device "$U"\n', "sh"),
+    "a bare verb after then": ('if [ x ]; then smix sim shutdown --device "$U"; fi\n', "sh"),
     "a bare verb inside a quoted substitution": ('said="$(smix runner down 2>&1)"\n', "sh"),
-    "a bare verb after ||": ('true || smix sim boot "$U"\n', "sh"),
-    "a wrapper that does not run $SMIX": ('smix() { command smix "$@"; }\nsmix sim boot x\n', "sh"),
+    "a bare verb after ||": ('true || smix sim boot --device "$U"\n', "sh"),
+    "a wrapper that does not run $SMIX": ('smix() { command smix "$@"; }\nsmix sim boot --device x\n', "sh"),
     # A build of this tree chosen as the script's own default (M2): the
     # release one here, the debug one next door.
     "a default to the release build": ('SMIX="${SMIX_BIN:-$ROOT/target/release/smix}"\n', "sh"),
@@ -49,13 +49,13 @@ MUST_FLAG = {
 }
 
 MUST_PASS = {
-    "a wrapper around $SMIX": ('smix() { "$SMIX" "$@" 2>&1; }\nsmix sim boot x\n', "sh"),
-    "the resolved binary": ('"$SMIX" runner up "$U"\n', "sh"),
+    "a wrapper around $SMIX": ('smix() { "$SMIX" "$@" 2>&1; }\nsmix sim boot --device x\n', "sh"),
+    "the resolved binary": ('"$SMIX" runner up --device "$U"\n', "sh"),
     "a longer name": ('command -v smix-mcp >/dev/null\nsmix-mcp --help\n', "sh"),
     "a comment": ('# smix runner up, then command -v smix\n', "sh"),
     "a trailing comment": ('true # then smix runner down\n', "sh"),
     "quoted prose": ('log "run smix runner up first"\n', "sh"),
-    "prose spanning lines": ('fail "register one first:\n  smix sim register a --udid x"\n', "sh"),
+    "prose spanning lines": ('fail "register one first:\n  smix sim register a --device x"\n', "sh"),
     "a heredoc body": ("cat <<EOF\nsmix runner up\nEOF\necho done\n", "sh"),
     "a quoted heredoc body": ("cat <<'FLOW'\nsmix sim boot\nFLOW\n", "sh"),
     "a herestring is not a heredoc": ('read -r a <<<"$x"\n"$SMIX" tree\n', "sh"),

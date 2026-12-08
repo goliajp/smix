@@ -37,9 +37,9 @@ ABSENT="dev.smix.fixture"
 
 fail() { echo "a-foreground-that-cannot-happen-says-so: FAIL"; echo "  - $*"; exit 1; }
 
-if ! "$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$APP" --force >/dev/null 2>&1; then
+if ! "$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$APP" --force >/dev/null 2>&1; then
   sleep 5
-  "$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$APP" --force >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$APP" --force >/dev/null 2>&1 \
     || fail "the runner would not come up on $UDID:$PORT, twice"
 fi
 # A runner left behind is not a tidiness problem. The next gate that
@@ -70,7 +70,7 @@ trap teardown EXIT
 FLOW="$(mktemp -t smix-absent-app-XXXXXX).yaml"
 printf 'appId: %s\n---\n- launchApp\n' "$ABSENT" > "$FLOW"
 # raw run: the app is absent on purpose; the refusal naming it is what this script judges
-OUT="$("$SMIX" run --device "$UDID" --port "$PORT" "$FLOW" 2>&1)"
+OUT="$("$SMIX" run --device "$UDID" --runner-port "$PORT" "$FLOW" 2>&1)"
 rm -f "$FLOW"
 
 echo "$OUT" | grep -q "$ABSENT" \
@@ -84,7 +84,7 @@ echo "  refused, and named the condition"
 
 # The half that was broken. `/tree` needs the main actor; a wedged runner
 # answers `/health` and nothing else, so health is not the witness here.
-"$SMIX" tree --device "$UDID" --port "$PORT" --json >/dev/null 2>&1 \
+"$SMIX" tree --device "$UDID" --runner-port "$PORT" --json >/dev/null 2>&1 \
   || fail "the runner no longer answers /tree -- the refusal did not
   prevent the wedge, and every later step will fail about the wrong thing"
 echo "  the runner is still drivable afterwards"

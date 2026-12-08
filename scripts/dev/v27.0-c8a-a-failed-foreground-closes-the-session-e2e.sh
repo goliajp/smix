@@ -44,14 +44,14 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then env -u SMIX_MACHINE_DIR "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then env -u SMIX_MACHINE_DIR "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
 
 [ -x "$SMIX" ] || cannot_judge "no smix binary at $SMIX (cargo build -p smix-cli)"
 [ -d "$FIXTURE" ] || cannot_judge "no fixture app — run: bash scripts/dev/build-fixture-app.sh"
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
@@ -59,10 +59,10 @@ case "$(simulator_name "$UDID")" in
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-"$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" runner up --device "$UDID" --app "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 

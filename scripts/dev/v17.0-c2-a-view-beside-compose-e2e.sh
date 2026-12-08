@@ -39,7 +39,7 @@ cleanup() {
       printf '%s\n' "$said" | tail -3 >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -48,10 +48,10 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
 [ -f "$APK" ] || fail "no fixture apk (bash scripts/dev/build-android-fixture.sh)"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -62,7 +62,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 WE_UPPED=1
 adb -s "$SERIAL" shell am start -W -S -n "$APPID/.BadgeActivity" >/dev/null 2>&1 \

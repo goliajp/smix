@@ -50,7 +50,7 @@ OURS_SERIAL=""
 cleanup() {
   [ -n "$THEIRS_ANDROID" ] && { e2e_stop_emulator "$THEIRS_ANDROID" || true; }
   [ -n "$THEIRS_IOS" ] && xcrun simctl shutdown "$THEIRS_IOS" >/dev/null 2>&1 || true
-  [ -n "$OURS_SERIAL" ] && "$SMIX" sim shutdown "$OURS_ALIAS" >/dev/null 2>&1 || true
+  [ -n "$OURS_SERIAL" ] && "$SMIX" sim shutdown --device "$OURS_ALIAS" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -107,14 +107,14 @@ ready_android() {
 step "A0. our AVD, registered in this ledger and then booted by smix"
 e2e_start_emulator "$WORK/ours-hand.log" -avd "$OURS_AVD" -port "$OURS_PORT" -no-boot-anim
 ready_android "emulator-$OURS_PORT" || { tail -5 "$WORK/ours-hand.log" >&2; fail "$OURS_AVD did not come up to be registered"; }
-"$SMIX" sim register "$OURS_ALIAS" --udid "emulator-$OURS_PORT" --kind emulator > "$WORK/reg.log" 2>&1 \
+"$SMIX" sim register "$OURS_ALIAS" --device "emulator-$OURS_PORT" --kind emulator > "$WORK/reg.log" 2>&1 \
   || { cat "$WORK/reg.log" >&2; fail "could not register $OURS_AVD in this script's ledger"; }
 e2e_stop_emulator "emulator-$OURS_PORT" || fail "the registration boot of $OURS_AVD did not stop"
 
 # ---------------------------------------------------------------- Android
 step "A1. ours through smix, theirs by hand"
-"$SMIX" sim boot "$OURS_ALIAS" --wait 600 > "$WORK/boot.log" 2>&1 || { cat "$WORK/boot.log" >&2; fail "smix could not boot $OURS_ALIAS"; }
-OURS_SERIAL="$("$SMIX" sim resolve "$OURS_ALIAS" 2>/dev/null | tr -d '[:space:]')"
+"$SMIX" sim boot --device "$OURS_ALIAS" --wait-ms 600000 > "$WORK/boot.log" 2>&1 || { cat "$WORK/boot.log" >&2; fail "smix could not boot $OURS_ALIAS"; }
+OURS_SERIAL="$("$SMIX" sim resolve --device "$OURS_ALIAS" 2>/dev/null | tr -d '[:space:]')"
 [ -n "$OURS_SERIAL" ] || fail "smix booted $OURS_ALIAS and cannot say which serial it is on"
 ready_android "$OURS_SERIAL" || fail "$OURS_SERIAL did not finish booting"
 e2e_start_emulator "$WORK/theirs-android.log" -avd "$THEIRS_AVD" \
@@ -129,8 +129,8 @@ PICKED="$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh" 2>"$WORK/pick.err")" \
 log "picked $PICKED"
 
 step "A3. stopping theirs through smix is refused, and theirs stays up"
-"$SMIX" sim register c5-theirs --udid "$THEIRS_ANDROID" --kind emulator >/dev/null 2>&1 || true
-if "$SMIX" sim shutdown c5-theirs > "$WORK/refuse-a.log" 2>&1; then
+"$SMIX" sim register c5-theirs --device "$THEIRS_ANDROID" --kind emulator >/dev/null 2>&1 || true
+if "$SMIX" sim shutdown --device c5-theirs > "$WORK/refuse-a.log" 2>&1; then
   cat "$WORK/refuse-a.log" >&2; fail "smix stopped an emulator it did not boot"
 fi
 grep -q "$THEIRS_ANDROID" "$WORK/refuse-a.log" || fail "the refusal does not name $THEIRS_ANDROID"
@@ -164,7 +164,7 @@ for rt in json.load(sys.stdin)["devices"].values():
 [ -n "$THEIRS_IOS" ] || cannot_judge "no shut-down sim-smix-* to stand in for somebody else's"
 xcrun simctl boot "$THEIRS_IOS" >/dev/null 2>&1 || fail "could not hand-boot $THEIRS_IOS"
 sleep 15
-if "$SMIX" sim shutdown "$THEIRS_IOS" > "$WORK/refuse-i.log" 2>&1; then
+if "$SMIX" sim shutdown --device "$THEIRS_IOS" > "$WORK/refuse-i.log" 2>&1; then
   cat "$WORK/refuse-i.log" >&2; fail "smix stopped a simulator it did not boot"
 fi
 grep -q "$THEIRS_IOS" "$WORK/refuse-i.log" || fail "the iOS refusal does not name the device"

@@ -96,8 +96,8 @@ cleanup() {
     local rc=$? said
     if [ "$WE_BOOTED" = yes ]; then
         echo "  restoring $IDLE to shut down"
-        if ! said="$("$SMIX" sim shutdown "$IDLE" 2>&1)"; then
-            echo "  FAIL: sim shutdown $IDLE did not finish: $said"
+        if ! said="$("$SMIX" sim shutdown --device "$IDLE" 2>&1)"; then
+            echo "  FAIL: sim shutdown --device $IDLE did not finish: $said"
             [ "$rc" = 0 ] && rc=1
         fi
         if ! said="$("$SMIX" lease prune 2>&1)"; then
@@ -110,7 +110,7 @@ cleanup() {
 trap cleanup EXIT
 
 step "3. boot it from this checkout"
-"$SMIX" sim boot "$IDLE" --wait 600 >/dev/null 2>&1 || { echo "boot failed"; exit 2; }
+"$SMIX" sim boot --device "$IDLE" --wait-ms 600000 >/dev/null 2>&1 || { echo "boot failed"; exit 2; }
 WE_BOOTED=yes
 ok "booted $IDLE"
 
@@ -229,7 +229,7 @@ else
         # ledger can outlive the device it was about. Under `set -e` that
         # refusal ended the script mid-section; it is a device this cannot
         # ask about, and is said as one.
-        pid="$("$SMIX" lease status "$id" 2>/dev/null | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p' | head -1)" || pid=""
+        pid="$("$SMIX" lease status --device "$id" 2>/dev/null | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p' | head -1)" || pid=""
         if [ -z "$pid" ]; then UNASKED="$UNASKED $id"; continue; fi
         CHECKED=$((CHECKED + 1))
         state="$(ps -p "$pid" -o state= 2>/dev/null || true)"

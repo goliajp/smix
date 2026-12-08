@@ -70,7 +70,7 @@ cd "$WORK"
 mkdir -p .smix
 
 step "1. a UUID nobody registered is refused before anything runs"
-smix sim erase 99999999-8888-7777-6666-555555555555 > "$OUT"
+smix sim erase --device 99999999-8888-7777-6666-555555555555 > "$OUT"
 grep -q "is not a device smix may address" "$OUT" || { cat "$OUT"; fail "not refused"; }
 grep -q "smix sim register" "$OUT" || { cat "$OUT"; fail "refusal names no way forward"; }
 # It must not have reached simctl. If it had, the message would be
@@ -80,7 +80,7 @@ grep -q "Invalid device" "$OUT" && fail "reached simctl — the guard did not fi
 log "refused at resolution, not by the executor"
 
 step "2. a simulator the platform lists stays addressable unregistered"
-# `smix sim boot <a udid nobody registered>` is an ordinary thing to do.
+# `smix sim boot --device <a udid nobody registered>` is an ordinary thing to do.
 # Guarding it would buy no safety and break the common case.
 SIM_UDID="$(xcrun simctl list devices -j 2>/dev/null \
   | python3 -c "
@@ -93,7 +93,7 @@ for rt,ds in d.get('devices',{}).items():
             print(x['udid']); sys.exit()
 " || true)"
 if [ -n "$SIM_UDID" ]; then
-  smix sim screenshot "$SIM_UDID" /dev/null > "$OUT"
+  smix sim screenshot --device "$SIM_UDID" /dev/null > "$OUT"
   grep -q "is not a device smix may address" "$OUT" \
     && { cat "$OUT"; fail "an unregistered real simulator was refused — the common case broke"; }
   log "unregistered simulator $SIM_UDID resolved (its own failure downstream is fine)"
@@ -102,9 +102,9 @@ else
 fi
 
 step "3. registering a device lifts the refusal"
-smix sim register ghost --udid 99999999-8888-7777-6666-555555555555 --kind physical-ios > "$OUT"
+smix sim register ghost --device 99999999-8888-7777-6666-555555555555 --kind physical-ios > "$OUT"
 grep -q "registered:" "$OUT" || { cat "$OUT"; fail "registration failed"; }
-smix sim erase ghost > "$OUT"
+smix sim erase --device ghost > "$OUT"
 grep -q "is not a device smix may address" "$OUT" \
   && { cat "$OUT"; fail "still unaddressable after registration"; }
 # Addressable, and now the *other* gate speaks — the two are different
@@ -143,7 +143,7 @@ if [ -z "${SMIX_E2E_PHYSICAL_ANDROID:-}" ]; then
 fi
 e2e_physical_or_skip android c15-address
 SERIAL="$E2E_PHYSICAL"
-if "$SMIX" sim resolve "$SERIAL" >/dev/null 2>&1; then
+if "$SMIX" sim resolve --device "$SERIAL" >/dev/null 2>&1; then
   fail "premise does not hold: $SERIAL resolves in this script's own ledger ($SMIX_MACHINE_DIR), so a call expected to be refused would run — nothing was sent"
 fi
 log "attached physical device: $SERIAL (only refused calls are made against it)"
@@ -166,7 +166,7 @@ for verb in "runner uninstall --platform android --device $SERIAL" \
   log "refused: smix $verb"
 done
 
-smix runner up --platform android NOSUCHSERIAL0001 > "$OUT"
+smix runner up --platform android --device NOSUCHSERIAL0001 > "$OUT"
 grep -q "is not a device smix may address" "$OUT" \
   || { cat "$OUT"; fail "'runner up' did not refuse an unregistered serial"; }
 log "refused: smix runner up (aimed at a serial that reaches nothing)"
@@ -179,9 +179,9 @@ step "6. and the refusal is about registration, not about being physical"
 # Proven with a destructive verb, which stops at the *second* gate: past
 # addressability, refused for being an un-opted-in phone. That shows both
 # gates are live and distinct, and it reaches no device to show it.
-smix sim register attached --udid "$SERIAL" --kind physical-android > "$OUT"
+smix sim register attached --device "$SERIAL" --kind physical-android > "$OUT"
 grep -q "registered:" "$OUT" || { cat "$OUT"; fail "registration failed"; }
-smix sim uninstall attached com.example.nothing > "$OUT"
+smix sim uninstall --device attached --app com.example.nothing > "$OUT"
 grep -q "is not a device smix may address" "$OUT" \
   && { cat "$OUT"; fail "registered and still unaddressable"; }
 grep -q "destructive actions are not allowed" "$OUT" \

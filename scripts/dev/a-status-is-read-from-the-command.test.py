@@ -26,7 +26,7 @@ MUST_FLAG = {
         'out="$("$SMIX" run --device "$D" "$flow" 2>&1 | grep -v \'^noise:\')" || rc=$?\n'
     ),
     "substitution ending in tail, status on the next line": (
-        'out="$(with_deadline 240 "$SMIX" sim boot "$A" 2>&1 | tail -3)"\nrc=$?\n'
+        'out="$(with_deadline 240 "$SMIX" sim boot --device "$A" 2>&1 | tail -3)"\nrc=$?\n'
     ),
     "plain pipeline ending in head, status next": (
         '"$SMIX" tree --json | head -1\nstatus=$?\n'

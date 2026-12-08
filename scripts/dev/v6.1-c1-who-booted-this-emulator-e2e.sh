@@ -50,7 +50,7 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb — this needs the Androi
 # An emulator alias names an AVD, and an AVD that is not running has no
 # serial yet — resolving it says so. That is the arrival state this check
 # wants; anything else is somebody's running device.
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 log "device $ALIAS (on arrival: ${SERIAL:-not running})"
 
 ready() {
@@ -81,9 +81,9 @@ if [ -n "$SERIAL" ]; then
 fi
 
 step "1. smix boots it, and the ledger says so"
-"$SMIX" sim boot "$ALIAS" --wait 600 > "$WORK/boot.log" 2>&1 \
+"$SMIX" sim boot --device "$ALIAS" --wait-ms 600000 > "$WORK/boot.log" 2>&1 \
   || { cat "$WORK/boot.log" >&2; fail "smix could not boot $ALIAS"; }
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$SERIAL" ] || fail "smix booted $ALIAS and cannot say which serial it is on"
 running || fail "smix reported a boot and adb does not list $SERIAL — a report of
 something that did not happen is the defect this version is about"
@@ -93,7 +93,7 @@ grep -qi "booted by smix" "$WORK/owner.log" \
 log "ledger: $(head -1 "$WORK/owner.log")"
 
 step "2. smix stops what it started, and the row goes with it"
-"$SMIX" sim shutdown "$ALIAS" > "$WORK/down.log" 2>&1 \
+"$SMIX" sim shutdown --device "$ALIAS" > "$WORK/down.log" 2>&1 \
   || { cat "$WORK/down.log" >&2; fail "smix refused to stop a device it booted"; }
 sleep 5
 running && fail "smix reported a shutdown and $SERIAL is still listed"
@@ -111,7 +111,7 @@ e2e_start_emulator "$WORK/manual.log" -avd "${SMIX_C1_AVD:-$ALIAS}" \
 WE_STARTED_MANUAL=1
 ready || { tail -5 "$WORK/manual.log" >&2; fail "the hand-started emulator did not come up"; }
 
-if "$SMIX" sim shutdown "$ALIAS" > "$WORK/refuse.log" 2>&1; then
+if "$SMIX" sim shutdown --device "$ALIAS" > "$WORK/refuse.log" 2>&1; then
   cat "$WORK/refuse.log" >&2
   fail "smix stopped an emulator it did not start"
 fi

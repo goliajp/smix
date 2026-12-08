@@ -63,7 +63,7 @@ def main() -> int:
         return json.dumps(read_until(msg_id, name))
 
     def lease() -> dict:
-        out = subprocess.run([smix, "lease", "status", udid, "--json"],
+        out = subprocess.run([smix, "lease", "status", "--device", udid, "--json"],
                              capture_output=True, text=True, cwd=work)
         try:
             return json.loads(out.stdout)
@@ -101,7 +101,7 @@ def main() -> int:
     # The server took its runner down with the lease, so a second session
     # brings its own up before it drives.
     up = subprocess.run([smix, "runner", "up", "--device", udid, "--runner-port", port,
-                         "--bundle", bundle], capture_output=True, text=True, cwd=work)
+                         "--app", bundle], capture_output=True, text=True, cwd=work)
     seen["upAfterIdle"] = {"exit": up.returncode, "stderr": up.stderr[-1500:]}
     seen["runAfterIdle"] = run_flow()
     subprocess.run([smix, "runner", "down", "--runner-port", port], capture_output=True, cwd=work)

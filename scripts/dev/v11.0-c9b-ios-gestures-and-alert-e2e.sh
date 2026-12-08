@@ -50,27 +50,27 @@ cleanup() {
       || printf '[c9b-ios] warning: the runner on %s:%s was not stopped:\n%s\n' \
         "$UDID" "$PORT" "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -d "$FIXTURE" ] || cannot_judge "no fixture app — run: bash scripts/dev/build-fixture-app.sh"
-UDID="$("$SMIX" sim resolve "$TARGET" 2>/dev/null | tail -1)" || true
+UDID="$("$SMIX" sim resolve --device "$TARGET" 2>/dev/null | tail -1)" || true
 [ -n "$UDID" ] || cannot_judge "no simulator registered as $TARGET"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $TARGET"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $TARGET"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $TARGET"
 fi
-with_deadline 180 "$SMIX" sim install "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "could not install the fixture"
-with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$APPID" --runner-port "$PORT" --force >/dev/null 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$UDID" "$FIXTURE" >/dev/null 2>&1 || fail "could not install the fixture"
+with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$APPID" --runner-port "$PORT" --force >/dev/null 2>&1 \
   || cannot_judge "the runner would not start on $UDID:$PORT"
 WE_UPPED=1
 
 number_of() { # number_of <identifier> — the first number in its label
   local tree
-  tree="$(with_deadline 60 "$SMIX" tree --device "$UDID" --port "$PORT" --json 2>/dev/null)" || return 1
+  tree="$(with_deadline 60 "$SMIX" tree --device "$UDID" --runner-port "$PORT" --json 2>/dev/null)" || return 1
   TREE_JSON="$tree" python3 - "$1" <<'PY'
 import json, os, re, sys
 d = json.loads(os.environ["TREE_JSON"])
@@ -94,7 +94,7 @@ run_flow() { # run_flow <file> — sets OUT and RC
 fresh() {
   # Not running is fine: this only makes the launch below a fresh one.
   with_deadline 30 xcrun simctl terminate "$UDID" "$APPID" >/dev/null 2>&1 || true
-  with_deadline 60 "$SMIX" sim launch "$UDID" "$APPID" >/dev/null 2>&1 \
+  with_deadline 60 "$SMIX" sim launch --device "$UDID" --app "$APPID" >/dev/null 2>&1 \
     || fail "could not launch the fixture"
   local ok=0
   for _ in $(seq 1 30); do

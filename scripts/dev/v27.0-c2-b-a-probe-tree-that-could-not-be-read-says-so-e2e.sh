@@ -47,7 +47,7 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    if ! said="$("$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"; then
+    if ! said="$("$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$AND_ALIAS" "$said" >&2
     fi
   fi
@@ -77,10 +77,10 @@ cp -R "$REAL_MACHINE/devices" "$SMIX_MACHINE_DIR/devices" \
   || cannot_judge "could not copy the registrations from $REAL_MACHINE/devices"
 # it was not running on arrival, so whatever this boot starts is ours to stop
 WE_BOOTED=1
-out="$(with_deadline 900 "$SMIX" sim boot "$AND_ALIAS" --wait 600 2>"$WORK/boot.err")"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$AND_ALIAS" --wait-ms 600000 2>"$WORK/boot.err")"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $AND_ALIAS did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $AND_ALIAS failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $AND_ALIAS did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $AND_ALIAS failed (exit $rc):
 $out
 $(cat "$WORK/boot.err")"
 SERIAL="$(printf '%s\n' "$out" | sed -n 's/^booted: \(emulator-[0-9]*\).*/\1/p' | tail -1)"
@@ -91,16 +91,16 @@ $out" ;;
 esac
 out="$(adb -s "$SERIAL" install -r -g "$APK" 2>&1)" || cannot_judge "could not install the fixture on $SERIAL:
 $out"
-out="$(with_deadline 300 "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$PORT" 2>&1)"
+out="$(with_deadline 300 "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$PORT" 2>&1)"
 rc=$?
 [ "$rc" = 0 ] || fail "runner up on $SERIAL failed (exit $rc):
 $out"
 UPPED=1
 
 step "the fixture's probe answers 200 with roots"
-out="$(with_deadline 120 "$SMIX" sim launch "$SERIAL" "$APPID" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim launch --device "$SERIAL" --app "$APPID" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim launch $APPID exited $rc:
+[ "$rc" = 0 ] || fail "sim launch --app $APPID exited $rc:
 $out"
 # the activity is resumed before Compose has composed: wait for a tree
 # with something in it rather than guess at how long that takes
@@ -134,11 +134,11 @@ esac
 log "Settings: 404, $why"
 
 step "smix tree --reader probe with Settings in front fails and says why"
-out="$(with_deadline 120 "$SMIX" sim launch "$SERIAL" "$OTHER" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim launch --device "$SERIAL" --app "$OTHER" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim launch $OTHER exited $rc:
+[ "$rc" = 0 ] || fail "sim launch --app $OTHER exited $rc:
 $out"
-with_deadline 120 "$SMIX" tree --device "$SERIAL" --port "$PORT" --reader probe >"$WORK/tree.out" 2>"$WORK/tree.err"
+with_deadline 120 "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --reader probe >"$WORK/tree.out" 2>"$WORK/tree.err"
 rc=$?
 [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "smix tree did not return in 120 s"
 [ "$rc" != 0 ] || fail "smix tree --reader probe exited 0 with $OTHER in front:
@@ -155,9 +155,9 @@ rc=$?
 [ "$rc" = 0 ] || fail "runner down exited $rc:
 $out"
 UPPED=0
-out="$(with_deadline 120 "$SMIX" sim shutdown "$AND_ALIAS" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim shutdown --device "$AND_ALIAS" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim shutdown $AND_ALIAS exited $rc:
+[ "$rc" = 0 ] || fail "sim shutdown --device $AND_ALIAS exited $rc:
 $out"
 WE_BOOTED=0
 

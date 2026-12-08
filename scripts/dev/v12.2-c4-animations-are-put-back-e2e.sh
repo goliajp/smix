@@ -63,7 +63,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null 2>&1 || printf '[v12.2-c4] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -71,12 +71,12 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 [ -x "$SMIX" ] || fail "no smix binary at $SMIX (cargo build -p smix-cli)"
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -93,7 +93,7 @@ ORIGINAL="$(scales)"
 log "the device's own scales: $ORIGINAL"
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi

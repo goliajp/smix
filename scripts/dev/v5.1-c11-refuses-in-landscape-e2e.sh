@@ -60,12 +60,12 @@ log "device $UDID, runner port $PORT"
 step "1. build and install the fixture"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" > "$WORK/build.log" 2>&1 \
   || { tail -20 "$WORK/build.log"; fail "the fixture app did not build"; }
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
-"$SMIX" sim install "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >/dev/null 2>&1 \
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
+"$SMIX" sim install --device "$UDID" "$ROOT/test-fixtures/demo-app/build/SmixFixture.app" >/dev/null 2>&1 \
   || fail "could not install the fixture"
 
 step "2. runner up"
-"$SMIX" runner up "$UDID" --bundle "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
   || { tail -20 "$WORK/up.log"; fail "runner did not come up"; }
 started_runner=1
 
@@ -78,25 +78,25 @@ if ! curl -fsS -o "$WORK/space.json" \
 fi
 
 step "3. portrait: the check must not fire"
-"$SMIX" tap "id:portrait-enter" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap "id:portrait-enter" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not reach the portrait counter screen"
-"$SMIX" wait-for "id:portrait-counter" --port "$PORT" --timeout 10 >/dev/null 2>&1 \
+"$SMIX" wait-for "id:portrait-counter" --runner-port "$PORT" --timeout-ms 10000 >/dev/null 2>&1 \
   || fail "the portrait counter screen did not come up"
-if ! "$SMIX" tap "id:portrait-increment" --port "$PORT" > "$WORK/portrait.log" 2>&1; then
+if ! "$SMIX" tap "id:portrait-increment" --runner-port "$PORT" > "$WORK/portrait.log" 2>&1; then
   cat "$WORK/portrait.log" >&2
   fail "a portrait tap was refused — the check fires where nothing is wrong"
 fi
 grep -q "aimed inside" "$WORK/portrait.log" \
   || fail "the portrait tap did not report what it verified: $(cat "$WORK/portrait.log")"
 log "portrait taps proceed"
-"$SMIX" tap "id:portrait-exit" --port "$PORT" >/dev/null 2>&1 || true
+"$SMIX" tap "id:portrait-exit" --runner-port "$PORT" >/dev/null 2>&1 || true
 
 step "4. landscape under the repaired delivery: taps land"
-"$SMIX" tap "id:landscape-enter" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap "id:landscape-enter" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not reach the landscape screen"
-"$SMIX" wait-for "id:landscape-counter" --port "$PORT" --timeout 10 >/dev/null 2>&1 \
+"$SMIX" wait-for "id:landscape-counter" --runner-port "$PORT" --timeout-ms 10000 >/dev/null 2>&1 \
   || fail "the landscape screen did not come up"
-"$SMIX" tap "id:landscape-increment" --port "$PORT" > "$WORK/landed.log" 2>&1 \
+"$SMIX" tap "id:landscape-increment" --runner-port "$PORT" > "$WORK/landed.log" 2>&1 \
   || { cat "$WORK/landed.log" >&2; fail "a landscape tap was refused under the repaired delivery"; }
 log "landscape taps proceed"
 
@@ -107,8 +107,8 @@ step "5. the guard still fires when the delivery is not compensated"
 if ! down_said="$("$SMIX" runner down --runner-port "$PORT" 2>&1)"; then
   printf '[c11] warning: the runner on %s was not stopped:\n%s\n' "$PORT" "$(printf '%s' "$down_said" | tail -3)" >&2
 fi
-TEST_RUNNER_SMIX_EVENT_STAMP=legacyAlwaysPortrait "$SMIX" runner up "$UDID" \
-  --bundle "$BUNDLE" --runner-port "$PORT" > "$WORK/up-legacy.log" 2>&1 \
+TEST_RUNNER_SMIX_EVENT_STAMP=legacyAlwaysPortrait "$SMIX" runner up --device "$UDID" \
+  --app "$BUNDLE" --runner-port "$PORT" > "$WORK/up-legacy.log" 2>&1 \
   || { tail -20 "$WORK/up-legacy.log"; fail "runner did not come up under the legacy delivery"; }
 
 active="$(curl -fsS "http://127.0.0.1:$PORT/coordinate-space?nx=0.5&ny=0.5" 2>/dev/null \
@@ -117,12 +117,12 @@ active="$(curl -fsS "http://127.0.0.1:$PORT/coordinate-space?nx=0.5&ny=0.5" 2>/d
   || fail "asked the runner for the legacy delivery and it reports $active — this
 step would pass or fail for a reason other than the one it names"
 
-"$SMIX" tap "id:landscape-enter" --port "$PORT" >/dev/null 2>&1 \
+"$SMIX" tap "id:landscape-enter" --runner-port "$PORT" >/dev/null 2>&1 \
   || fail "could not reach the landscape screen under the legacy delivery"
-"$SMIX" wait-for "id:landscape-counter" --port "$PORT" --timeout 10 >/dev/null 2>&1 \
+"$SMIX" wait-for "id:landscape-counter" --runner-port "$PORT" --timeout-ms 10000 >/dev/null 2>&1 \
   || fail "the landscape screen did not come up under the legacy delivery"
 
-if "$SMIX" tap "id:landscape-increment" --port "$PORT" > "$WORK/landscape.log" 2>&1; then
+if "$SMIX" tap "id:landscape-increment" --runner-port "$PORT" > "$WORK/landscape.log" 2>&1; then
   cat "$WORK/landscape.log" >&2
   fail "an uncompensated landscape tap reported success — the guard did not fire"
 fi

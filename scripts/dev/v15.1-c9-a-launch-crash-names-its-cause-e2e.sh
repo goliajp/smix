@@ -38,13 +38,13 @@ cannot_judge() { printf '[v15.1-c9] cannot judge: %s\n' "$*" >&2; exit 2; }
 UDID="" WE_BOOTED=0 WE_INSTALLED=0
 cleanup() {
   if [ "$WE_INSTALLED" = 1 ]; then xcrun simctl uninstall "$UDID" "$APPID" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
-UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
 # The app: a delegate that makes its own window, and no scene manifest.
 APP="$WORK/NoScene.app"
@@ -90,15 +90,15 @@ PLIST
 
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 runtime="$(xcrun simctl getenv "$UDID" SIMULATOR_RUNTIME_VERSION 2>/dev/null || true)"
 case "$runtime" in 27.*) : ;; *) cannot_judge "$IOS_ALIAS runs iOS '${runtime:-?}'; the stop at launch is iOS 27's" ;; esac
-"$SMIX" sim install "$UDID" "$APP" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" sim install --device "$UDID" "$APP" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 WE_INSTALLED=1
 
 rc=0
-SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$UDID" --bundle "$APPID" --runner-port "$IOS_PORT" \
+SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$UDID" --app "$APPID" --runner-port "$IOS_PORT" \
   --runner-project "$PROJECT" >"$WORK/up.log" 2>&1 || rc=$?
 [ "$rc" != 0 ] || { tail -10 "$WORK/up.log" >&2; fail "runner up succeeded for an app iOS 27 stops at launch"; }
 grep -q "does not adopt the scene lifecycle" "$WORK/up.log" \

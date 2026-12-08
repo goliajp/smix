@@ -37,43 +37,43 @@ cleanup() {
     "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
       || printf '[v26.10-c1] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WAS" = off ]; then "$SMIX" sim keyboard "$UDID" --full-access off >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WAS" = off ]; then "$SMIX" sim keyboard --device "$UDID" --full-access off >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
 
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
-UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
 [ -d "$FIXTURE" ] || fail "no iOS fixture at $FIXTURE (bash scripts/dev/build-fixture-app.sh)"
 
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-case "$("$SMIX" sim keyboard "$UDID")" in
+case "$("$SMIX" sim keyboard --device "$UDID")" in
   *"access on") : ;;
   *)
     [ "$WE_BOOTED" = 1 ] || cannot_judge "$UDID was already booted with full keyboard access off; switching it on needs a reboot"
     WAS=off
-    "$SMIX" sim keyboard "$UDID" --full-access on --reboot >"$WORK/on.log" 2>&1 || fail "full access: $(tail -3 "$WORK/on.log")"
+    "$SMIX" sim keyboard --device "$UDID" --full-access on --reboot >"$WORK/on.log" 2>&1 || fail "full access: $(tail -3 "$WORK/on.log")"
     ;;
 esac
 
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
 xcrun simctl terminate "$UDID" "$APPID" >/dev/null 2>&1 || true
 xcrun simctl launch "$UDID" "$APPID" -keyboard-focus >"$WORK/launch.log" 2>&1 || fail "launch: $(tail -3 "$WORK/launch.log")"
 # nothing can be asked while no runner is up, so the screen is given time
 sleep 5
 
-"$SMIX" sim keyboard "$UDID" tab up up space down space down space shift+tab >"$WORK/press.log" 2>&1 \
+"$SMIX" sim keyboard --device "$UDID" tab up up space down space down space shift+tab >"$WORK/press.log" 2>&1 \
   || fail "press: $(tail -5 "$WORK/press.log")"
 
-SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$UDID" --bundle "$APPID" --no-launch --runner-port "$IOS_PORT" \
+SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$UDID" --app "$APPID" --no-launch --runner-port "$IOS_PORT" \
   --runner-project "$PROJECT" >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 WE_UPPED=1
-got="$("$SMIX" tree --json --port "$IOS_PORT" --device "$UDID" --platform ios 2>/dev/null | python3 -c '
+got="$("$SMIX" tree --json --runner-port "$IOS_PORT" --device "$UDID" --platform ios 2>/dev/null | python3 -c '
 import json, sys
 def walk(n):
     if n.get("identifier") == "kf_result":
@@ -86,7 +86,7 @@ walk(json.load(sys.stdin)["root"]) or print("no kf_result on screen")')"
 log "keys: the app counted one activation of each, the plain view with a tap gesture among them"
 
 rc=0
-"$SMIX" sim keyboard "$UDID" tab >"$WORK/refused.log" 2>&1 || rc=$?
+"$SMIX" sim keyboard --device "$UDID" tab >"$WORK/refused.log" 2>&1 || rc=$?
 [ "$rc" -ne 0 ] || fail "a key press beside a runner was reported as pressed"
 grep -q "runner up on port $IOS_PORT" "$WORK/refused.log" || fail "the refusal does not name the runner: $(cat "$WORK/refused.log")"
 log "beside a runner: refused, naming it"

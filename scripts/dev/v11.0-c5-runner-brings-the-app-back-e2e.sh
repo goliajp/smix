@@ -14,11 +14,11 @@
 # the device says (`dumpsys activity activities`, the runner's own
 # `/windows`), never by what smix prints about itself:
 #   A. runner up, shade pulled down           → it puts the shade away
-#   B. the app killed (what an install does)  → `--bundle` brings it back
-#   C. the home screen in front, no `--bundle` → it stays in front
-#   D. `--bundle` of a package not installed  → refused, naming it
-#   E. fresh bring-up, shade down, `--bundle` → up, app in front
-#   iOS: Settings in front, `runner up --bundle` → the fixture's own
+#   B. the app killed (what an install does)  → `--app` brings it back
+#   C. the home screen in front, no `--app` → it stays in front
+#   D. `--app` of a package not installed  → refused, naming it
+#   E. fresh bring-up, shade down, `--app` → up, app in front
+#   iOS: Settings in front, `runner up --app` → the fixture's own
 #        counter moves when tapped (the same sentence on both platforms)
 #
 # Exit 0 judged and passed, 1 judged and failed, 2 could not judge.
@@ -52,12 +52,12 @@ cleanup() {
   if [ -n "$SERIAL" ]; then
     with_deadline 10 adb -s "$SERIAL" shell cmd statusbar collapse >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   if [ "$IOS_UPPED" = 1 ]; then
     with_deadline 60 "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
       || log "warning: the iOS runner was not stopped"
   fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then with_deadline 60 "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -69,12 +69,12 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 
 # The device by alias first, so the ledger records that smix booted it and
 # which AVD it is; the serial only after — it is the port it took today.
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >"$WORK/boot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >"$WORK/boot.log" 2>&1 \
     || cannot_judge "could not boot $ALIAS: $(tail -3 "$WORK/boot.log" | tr '\n' ' ')"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) ;; *) cannot_judge "$ALIAS resolved to '$SERIAL', which is not an emulator" ;; esac
 avd="$(with_deadline 10 adb -s "$SERIAL" emu avd name 2>/dev/null | head -1 | tr -d '\r')"
@@ -83,7 +83,7 @@ for i in $(seq 1 60); do
   [ "$(with_deadline 5 adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
   sleep 2
 done
-with_deadline 120 "$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
+with_deadline 120 "$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 \
   || cannot_judge "fixture install: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"
 
 # --- what the device says ------------------------------------------------
@@ -113,7 +113,7 @@ shade_down() {
 }
 up() { # up <args...> — runner up on this device, output to $WORK/up.out, exit code to $UP_RC
   UP_RC=0
-  with_deadline 300 "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" "$@" \
+  with_deadline 300 "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" "$@" \
     >"$WORK/up.out" 2>&1 || UP_RC=$?
   cat "$WORK/up.out" >&2 || true
   [ "$UP_RC" = "$DEADLINE_STATUS" ] && cannot_judge "runner up did not return in 300 s"
@@ -140,14 +140,14 @@ said "notification shade was over the screen" || fail "A: it answered without sa
 app_window_readable || fail "A: runner up returned and the runner still reads no app window"
 log "A=collapsed (runner reads an app window again)"
 
-step "B. the app killed, then runner up --bundle $APPID"
+step "B. the app killed, then runner up --app $APPID"
 with_deadline 10 adb -s "$SERIAL" shell am force-stop "$APPID" >/dev/null 2>&1
 [ "$(resumed)" != "$APPID" ] || cannot_judge "B: force-stop left $APPID resumed — the subject was not built"
 before="$(resumed)"
-up --bundle "$APPID"
-[ "$UP_RC" = 0 ] || fail "B: runner up --bundle $APPID failed (exit $UP_RC)"
+up --app "$APPID"
+[ "$UP_RC" = 0 ] || fail "B: runner up --app $APPID failed (exit $UP_RC)"
 now="$(resumed)"
-[ "$now" = "$APPID" ] || fail "B: after runner up --bundle the device resumes '$now', not $APPID"
+[ "$now" = "$APPID" ] || fail "B: after runner up --app the device resumes '$now', not $APPID"
 said "brought $APPID forward" || fail "B: it brought the app back without saying so"
 # The shade was never down here. A screen between two apps once read as
 # a covered one, and the bring-up announced putting away a shade that
@@ -155,7 +155,7 @@ said "brought $APPID forward" || fail "B: it brought the app back without saying
 ! said "notification shade" || fail "B: it says it put a shade away, and no shade was down"
 log "B=brought-back ($before → $now)"
 
-step "C. the home screen in front, runner up without --bundle"
+step "C. the home screen in front, runner up without --app"
 # Not a system app driven by its ids — which ones exist depends on the
 # emulator image. The home screen is an app like any other to this
 # question, and which package it is comes from the device.
@@ -167,32 +167,32 @@ resumed_is "$HOME_PKG" 10 || cannot_judge "C: $HOME_PKG did not come to the fron
 up
 [ "$UP_RC" = 0 ] || fail "C: runner up failed with $HOME_PKG in front (exit $UP_RC)"
 now="$(resumed)"
-[ "$now" = "$HOME_PKG" ] || fail "C: runner up without --bundle moved the front from $HOME_PKG to '$now' — an app nobody named"
+[ "$now" = "$HOME_PKG" ] || fail "C: runner up without --app moved the front from $HOME_PKG to '$now' — an app nobody named"
 log "C=left-alone ($now)"
 
-step "D. runner up --bundle of a package that is not installed"
-up --bundle com.example.nosuchapp
-[ "$UP_RC" != 0 ] || fail "D: runner up --bundle com.example.nosuchapp exited 0"
+step "D. runner up --app of a package that is not installed"
+up --app com.example.nosuchapp
+[ "$UP_RC" != 0 ] || fail "D: runner up --app com.example.nosuchapp exited 0"
 said "com.example.nosuchapp" || fail "D: the refusal does not name the package"
 said "not installed" || fail "D: the refusal does not say what is wrong with it"
 log "D=refused (exit $UP_RC)"
 
-step "E. a fresh bring-up with the shade down and --bundle"
+step "E. a fresh bring-up with the shade down and --app"
 with_deadline 60 "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
   >/dev/null 2>&1 || cannot_judge "E: could not take the runner down to bring it up fresh"
 UPPED=0
 with_deadline 10 adb -s "$SERIAL" shell cmd statusbar expand-notifications >/dev/null 2>&1
-up --bundle "$APPID"
+up --app "$APPID"
 UPPED=1
 [ "$UP_RC" = 0 ] || fail "E: a fresh runner up with the shade down failed (exit $UP_RC)"
 now="$(resumed)"
-[ "$now" = "$APPID" ] || fail "E: after a fresh runner up --bundle the device resumes '$now'"
+[ "$now" = "$APPID" ] || fail "E: after a fresh runner up --app the device resumes '$now'"
 app_window_readable || fail "E: the fresh runner reads no app window"
 log "E=up-and-in-front ($now)"
 
 # --- iOS: the same sentence ----------------------------------------------
-step "iOS: Settings in front, runner up --bundle $IOS_APPID"
-if ! UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
+step "iOS: Settings in front, runner up --app $IOS_APPID"
+if ! UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
   cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 fi
 ios_state() {
@@ -200,16 +200,16 @@ ios_state() {
 }
 if [ "$(ios_state)" != "Booted" ]; then
   IOS_WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
 with_deadline 30 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null 2>&1 \
   || cannot_judge "could not put Settings in front on $UDID"
-with_deadline 600 "$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" \
-  >"$WORK/ios-up.out" 2>&1 || fail "iOS: runner up --bundle failed: $(tail -3 "$WORK/ios-up.out" | tr '\n' ' ')"
+with_deadline 600 "$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" \
+  >"$WORK/ios-up.out" 2>&1 || fail "iOS: runner up --app failed: --device $(tail -3 "$WORK/ios-up.out" | tr '\n' ' ')"
 IOS_UPPED=1
 count() {
   local tree
-  tree="$("$SMIX" tree --device "$UDID" --port "$IOS_PORT" --reader a11y --json 2>/dev/null)" || return 1
+  tree="$("$SMIX" tree --device "$UDID" --runner-port "$IOS_PORT" --reader a11y --json 2>/dev/null)" || return 1
   TREE_JSON="$tree" python3 - <<'PY'
 import json, os, re, sys
 def walk(n):
@@ -227,7 +227,7 @@ walk(d.get("root", d))
 sys.exit(1)
 PY
 }
-b="$(count)" || fail "iOS: after runner up --bundle the fixture's counter is not on the screen"
+b="$(count)" || fail "iOS: after runner up --app the fixture's counter is not on the screen"
 printf 'appId: %s\n---\n- tapOn: { label: Pause }\n' "$IOS_APPID" >"$WORK/ios-tap.yaml"
 SMIX_RUNNER_PORT="$IOS_PORT" with_deadline 120 "$SMIX_RUN" --device "$UDID" "$WORK/ios-tap.yaml" \
   >"$WORK/ios-tap.log" 2>&1 || fail "iOS: the tap on the fixture did not run: $(tail -3 "$WORK/ios-tap.log" | tr '\n' ' ')"

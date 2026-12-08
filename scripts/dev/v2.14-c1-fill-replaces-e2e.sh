@@ -63,9 +63,9 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED" = 1 ]; then
-    "$SMIX" sim shutdown "$UDID" >"$WORK/shutdown.log" 2>&1 \
+    "$SMIX" sim shutdown --device "$UDID" >"$WORK/shutdown.log" 2>&1 \
       || { printf '[c1-fill] %s was not shut down:\n' "$UDID" >&2; tail -3 "$WORK/shutdown.log" >&2; }
-    "$SMIX" sim delete "$UDID" >"$WORK/delete.log" 2>&1 \
+    "$SMIX" sim delete --device "$UDID" >"$WORK/delete.log" 2>&1 \
       || { printf '[c1-fill] %s was not deleted:\n' "$UDID" >&2; tail -3 "$WORK/delete.log" >&2; }
   fi
   rm -rf "${WORK:?}" "${SMIX_MACHINE_DIR:?}"
@@ -84,7 +84,7 @@ command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun — this needs a simu
 if [ -z "$UDID" ]; then
   # A simulator of this run's own, never whichever one is booted:
   # somebody else's device is somebody else's work.
-  "$SMIX" sim create --ios --device "iPhone 16" --name "smix-e2e-fill-$$" \
+  "$SMIX" sim create --ios --profile "iPhone 16" --name "smix-e2e-fill-$$" \
     >"$WORK/create.log" 2>"$WORK/create.err" \
     || { tail -5 "$WORK/create.err" >&2; fail "could not make a simulator to run on"; }
   UDID="$(tail -1 "$WORK/create.log")"
@@ -104,28 +104,28 @@ bash "$ROOT/scripts/dev/build-fixture-app.sh" > "$WORK/build.log" 2>&1 \
   || { tail -20 "$WORK/build.log"; fail "the fixture app did not build"; }
 APP="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
 [ -d "$APP" ] || fail "no fixture app at $APP after a successful build"
-smix sim boot "$UDID" >/dev/null || fail "could not boot $UDID"
-smix sim install "$UDID" "$APP" >/dev/null || fail "could not install the fixture"
+smix sim boot --device "$UDID" >/dev/null || fail "could not boot $UDID"
+smix sim install --device "$UDID" "$APP" >/dev/null || fail "could not install the fixture"
 
 step "2. runner up"
-smix runner up "$UDID" --bundle "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
+smix runner up --device "$UDID" --app "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
   || { tail -20 "$WORK/up.log"; fail "runner did not come up"; }
 started_runner=1
 log "runner answering on $PORT"
 
 step "3. fill a named field twice"
-smix fill "id:fixture-input" --text "first" --port "$PORT" >/dev/null \
+smix fill "id:fixture-input" --text "first" --runner-port "$PORT" >/dev/null \
   || fail "the first fill failed"
-smix fill "id:fixture-input" --text "second" --port "$PORT" >/dev/null \
+smix fill "id:fixture-input" --text "second" --runner-port "$PORT" >/dev/null \
   || fail "the second fill failed"
-smix tap "id:fixture-submit" --port "$PORT" >/dev/null || fail "submit did not tap"
+smix tap "id:fixture-submit" --runner-port "$PORT" >/dev/null || fail "submit did not tap"
 
 # Read the label, not the field: the label is written by the app from
 # what it actually received.
 # Not the `smix` helper: it folds stderr into stdout, and one stray
 # diagnostic line would make this JSON unparseable in a way that reads
 # like a broken tree.
-"$SMIX" tree --port "$PORT" --json 2>"$WORK/tree.err" > "$WORK/tree.json" || true
+"$SMIX" tree --runner-port "$PORT" --json 2>"$WORK/tree.err" > "$WORK/tree.json" || true
 head -c 1 "$WORK/tree.json" | grep -q '{' \
   || { head -5 "$WORK/tree.err"; fail "the runner did not return a tree — see above"; }
 RESULT="$(python3 -c '

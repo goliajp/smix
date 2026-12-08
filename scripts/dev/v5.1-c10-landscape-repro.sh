@@ -102,11 +102,11 @@ bash "$ROOT/scripts/dev/build-fixture-app.sh" > "$WORK/build.log" 2>&1 \
   || { tail -20 "$WORK/build.log"; fail "the fixture app did not build"; }
 APP="$ROOT/test-fixtures/demo-app/build/SmixFixture.app"
 [ -d "$APP" ] || fail "no fixture app at $APP after a successful build"
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
-"$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the fixture"
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "could not boot $UDID"
+"$SMIX" sim install --device "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the fixture"
 
 step "2. runner up"
-"$SMIX" runner up "$UDID" --bundle "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$BUNDLE" --runner-port "$PORT" > "$WORK/up.log" 2>&1 \
   || { tail -20 "$WORK/up.log"; fail "runner did not come up"; }
 started_runner=1
 
@@ -115,7 +115,7 @@ PREFIX="$ORIENTATION"
 read_counter() {
   # Not the `smix` pipe helper: this value decides the verdict, and a
   # stray diagnostic line folded into stdout would read as a broken tree.
-  "$SMIX" tree --port "$PORT" --json 2>/dev/null | python3 -c "
+  "$SMIX" tree --runner-port "$PORT" --json 2>/dev/null | python3 -c "
 import json,sys
 want=sys.argv[1]
 def walk(n):
@@ -139,7 +139,7 @@ tap_and_judge() {
   local id="$1" before after reported bbox
   before="$(read_counter)"
   shot "$WORK/before.png"
-  reported="$("$SMIX" tap "id:$id" --port "$PORT" 2>&1 | tr '\n' ' ' | sed 's/  */ /g')"
+  reported="$("$SMIX" tap "id:$id" --runner-port "$PORT" 2>&1 | tr '\n' ' ' | sed 's/  */ /g')"
   sleep 1
   shot "$WORK/after.png"
   after="$(read_counter)"
@@ -156,18 +156,18 @@ print(ImageChops.difference(a,b).getbbox() or 'None')
 }
 
 step "3. open the counter screen"
-"$SMIX" tap "id:$PREFIX-enter" --port "$PORT" > "$WORK/enter.log" 2>&1 \
+"$SMIX" tap "id:$PREFIX-enter" --runner-port "$PORT" > "$WORK/enter.log" 2>&1 \
   || { cat "$WORK/enter.log"; fail "could not reach the $ORIENTATION counter screen"; }
 # `wait-for`, not `find`: presenting the controller and the rotation
 # that follows it are not instantaneous, and a one-shot probe would make
 # this script's verdict depend on how fast the machine is.
-"$SMIX" wait-for "id:$PREFIX-counter" --port "$PORT" --timeout 10 > "$WORK/there.log" 2>&1 \
+"$SMIX" wait-for "id:$PREFIX-counter" --runner-port "$PORT" --timeout-ms 10000 > "$WORK/there.log" 2>&1 \
   || { cat "$WORK/there.log"; fail "the $ORIENTATION counter screen did not come up"; }
 
 # The space the tree is describing, recorded either way — it is the
 # number the next checkpoint compares against, and it costs nothing to
 # take here.
-ROOT_BOUNDS="$("$SMIX" tree --port "$PORT" --json 2>/dev/null | python3 -c "
+ROOT_BOUNDS="$("$SMIX" tree --runner-port "$PORT" --json 2>/dev/null | python3 -c "
 import json,sys
 t=json.load(sys.stdin); n=t if isinstance(t,dict) else t[0]
 b=n.get('bounds') or {}

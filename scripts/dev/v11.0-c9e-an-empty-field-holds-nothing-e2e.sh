@@ -51,7 +51,7 @@ cleanup() {
     said="$("$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" 2>&1)" \
       || printf '[c9e-empty] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$ALIAS" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -61,12 +61,12 @@ command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || { printf '[c9e-empty] FAIL: the fixture apk on disk is not the one this tree builds\n' >&2; exit 1; }
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -78,7 +78,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || cannot_judge "could not install the fixture on $SERIAL"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || cannot_judge "the runner would not start on $SERIAL:$PORT: $(tail -3 "$WORK/up.log" | tr '\n' ' ')"
 UPPED=1
 adb -s "$SERIAL" shell am start -S -W -n "$APPID/.MainActivity" >/dev/null 2>&1 \
@@ -91,7 +91,7 @@ sleep 2
 # other reader the same question.
 field() {
   local tree
-  tree="$("$SMIX" tree --device "$SERIAL" --port "$PORT" --reader "${1:-a11y}" --json 2>/dev/null)" \
+  tree="$("$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --reader "${1:-a11y}" --json 2>/dev/null)" \
     || { echo "unreadable"; return 0; }
   TREE_JSON="$tree" python3 - <<'PY'
 import json, os
@@ -116,7 +116,7 @@ clear_text() {
     "http://127.0.0.1:$PORT/clear-text" || echo "no answer"
 }
 
-"$SMIX" tap --device "$SERIAL" --port "$PORT" id:fixture_input >"$WORK/tap.log" 2>&1 \
+"$SMIX" tap --device "$SERIAL" --runner-port "$PORT" id:fixture_input >"$WORK/tap.log" 2>&1 \
   || cannot_judge "could not focus the field: $(tail -3 "$WORK/tap.log" | tr '\n' ' ')"
 sleep 1
 
@@ -137,14 +137,14 @@ log "empty  probe tree → text/placeholderValue = $(printf '%s' "$got" | tr '\t
 [ "$got" = "-	$HINT" ] || fail "the probe's tree node is '$got', want no text and placeholderValue '$HINT'"
 
 # 3. The hint still finds the field.
-out="$("$SMIX" find --device "$SERIAL" --port "$PORT" "text:$HINT" 2>&1)" || true
+out="$("$SMIX" find --device "$SERIAL" --runner-port "$PORT" "text:$HINT" 2>&1)" || true
 case "$out" in
   *"exists=true"*|*'"exists":true'*) log "text:\"$HINT\" finds the field" ;;
   *) fail "text:\"$HINT\" no longer finds the empty field: $(printf '%s' "$out" | tail -2 | tr '\n' ' ')" ;;
 esac
 
 # 4. Filled: the tree's text is what was typed, and the app received it.
-"$SMIX" fill --device "$SERIAL" --port "$PORT" --text "$TYPED" id:fixture_input >"$WORK/fill.log" 2>&1 \
+"$SMIX" fill --device "$SERIAL" --runner-port "$PORT" --text "$TYPED" id:fixture_input >"$WORK/fill.log" 2>&1 \
   || fail "fill into the empty field failed: $(tail -3 "$WORK/fill.log" | tr '\n' ' ')"
 got="$(field)"
 log "filled tree → text/placeholderValue = $(printf '%s' "$got" | tr '\t' '/')"
@@ -152,10 +152,10 @@ case "$got" in
   "$TYPED	"*) : ;;
   *) fail "after the fill the field's text is '$got', want '$TYPED'" ;;
 esac
-"$SMIX" tap --device "$SERIAL" --port "$PORT" id:fixture_submit >"$WORK/submit.log" 2>&1 \
+"$SMIX" tap --device "$SERIAL" --runner-port "$PORT" id:fixture_submit >"$WORK/submit.log" 2>&1 \
   || fail "could not press Submit: $(tail -3 "$WORK/submit.log" | tr '\n' ' ')"
 sleep 1
-result="$("$SMIX" tree --device "$SERIAL" --port "$PORT" --reader a11y --json 2>/dev/null \
+result="$("$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --reader a11y --json 2>/dev/null \
   | python3 -c "
 import json,sys
 d=json.load(sys.stdin)
@@ -168,7 +168,7 @@ log "the app received: $result"
 [ "$result" = "$TYPED" ] || fail "the app received '$result', want '$TYPED'"
 
 # 5. Cleared again: the hint is back as a placeholder and text is gone.
-"$SMIX" tap --device "$SERIAL" --port "$PORT" id:fixture_input >/dev/null 2>&1 || true
+"$SMIX" tap --device "$SERIAL" --runner-port "$PORT" id:fixture_input >/dev/null 2>&1 || true
 sleep 1
 said="$(clear_text)"
 log "filled /clear-text → $said"

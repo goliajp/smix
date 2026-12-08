@@ -80,7 +80,7 @@ step "1. one device, two books, two runners"
 # from "smix has never heard of it": step 4 passed with its own subject
 # commented out until this line existed.
 SMIX_MACHINE_DIR="$M" "$SMIX" sim register fixture \
-    --udid "$DEV" --kind physical-ios >/dev/null 2>&1 \
+    --device "$DEV" --kind physical-ios >/dev/null 2>&1 \
     || { echo "cannot register the fixture device"; exit 2; }
 ledger "$M/leases" 999100
 ledger "$W/.smix/leases" 999200
@@ -106,7 +106,7 @@ fi
 step "4. LOAD-BEARING — reconcile refuses, and writes nothing"
 BEFORE="$(shasum -a 256 "$M/leases/$DEV.json" | awk '{print $1}')"
 set +e
-( cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease reconcile "$DEV" >/dev/null 2>&1 )
+( cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease reconcile --device "$DEV" >/dev/null 2>&1 )
 RC=$?
 set -e
 AFTER="$(shasum -a 256 "$M/leases/$DEV.json" | awk '{print $1}')"

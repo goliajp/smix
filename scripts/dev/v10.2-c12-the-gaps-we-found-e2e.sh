@@ -67,8 +67,8 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$AND_SERIAL" --runner-port "$AND_PORT" \
       >/dev/null 2>&1 || log "warning: the Android runner was not stopped"
   fi
-  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_SERIAL" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$IOS_UDID" >/dev/null 2>&1 || true; fi
+  if [ "$AND_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$IOS_UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -82,9 +82,9 @@ run_ios() {
   [ -d "$IOS_FIXTURE" ] || fail "no iOS fixture at $IOS_FIXTURE (build it first)"
   if [ "$(simulator_state "$IOS_UDID")" != Booted ]; then
     IOS_WE_BOOTED=1
-    "$SMIX" sim boot "$IOS_UDID" >/dev/null 2>&1 || fail "could not boot $IOS_UDID"
+    "$SMIX" sim boot --device "$IOS_UDID" >/dev/null 2>&1 || fail "could not boot $IOS_UDID"
   fi
-  "$SMIX" sim install "$IOS_UDID" "$IOS_FIXTURE" >/dev/null 2>&1 \
+  "$SMIX" sim install --device "$IOS_UDID" "$IOS_FIXTURE" >/dev/null 2>&1 \
     || fail "could not install the iOS fixture"
 
   # A file the app itself would have written. `clearState` promises the
@@ -97,7 +97,7 @@ run_ios() {
   printf 'written before clearState\n' > "$container/Documents/c12-witness.txt"
   [ -f "$container/Documents/c12-witness.txt" ] || fail "could not seed the sandbox"
 
-  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up "$IOS_UDID" --bundle "$IOS_APPID" \
+  SMIX_RUNNER_PORT="$IOS_PORT" "$SMIX" runner up --device "$IOS_UDID" --app "$IOS_APPID" \
     --runner-port "$IOS_PORT" --runner-project "$IOS_PROJECT" >"$WORK/ios-up.log" 2>&1 \
     || fail "the iOS runner would not start: $(tail -5 "$WORK/ios-up.log")"
   IOS_WE_UPPED=1
@@ -135,7 +135,7 @@ FLOW
 
 # ---- Android: a permission only Android has, and one tree -----------
 run_android() {
-  AND_SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" || true
+  AND_SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" || true
   [ -n "$AND_SERIAL" ] || fail "nothing is registered as $AND_ALIAS"
   # Never a phone: this grants and revokes a permission and installs an
   # app, none of which belongs on somebody's own handset.
@@ -152,10 +152,10 @@ run_android() {
 
   if ! adb -s "$AND_SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
     AND_WE_BOOTED=1
-    "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || fail "could not boot $AND_ALIAS"
+    "$SMIX" sim boot --device "$AND_ALIAS" >/dev/null 2>&1 || fail "could not boot $AND_ALIAS"
     adb -s "$AND_SERIAL" wait-for-device
   fi
-  "$SMIX" sim install "$AND_ALIAS" "$AND_APK" >/dev/null 2>&1 \
+  "$SMIX" sim install --device "$AND_ALIAS" "$AND_APK" >/dev/null 2>&1 \
     || fail "could not install the fixture apk"
 
   # Revoked first. A permission that was already granted would let a
@@ -170,7 +170,7 @@ run_android() {
   esac
 
   # The runner first: every flow below goes through it.
-  "$SMIX" runner up "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
+  "$SMIX" runner up --device "$AND_ALIAS" --platform android --runner-port "$AND_PORT" >"$WORK/and-up.log" 2>&1 \
     || fail "the Android runner would not start on $AND_SERIAL:$AND_PORT: $(tail -5 "$WORK/and-up.log")"
   AND_WE_UPPED=1
 
@@ -212,7 +212,7 @@ FLOW
   # tree read in that gap is of a screen that has not arrived.
   local source=""
   for _ in $(seq 1 30); do
-    "$SMIX" tree --json --device "$AND_SERIAL" --port "$AND_PORT" 2>/dev/null \
+    "$SMIX" tree --json --device "$AND_SERIAL" --runner-port "$AND_PORT" 2>/dev/null \
  > "$WORK/tree.json" || true
     if head -c 1 "$WORK/tree.json" | grep -q '{'; then
       source="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source"])' "$WORK/tree.json" 2>/dev/null || true)"

@@ -46,7 +46,7 @@ cleanup() {
     said="$("$SMIX" runner down --device "$UDID" --runner-port "$PORT" 2>&1)" \
       || printf '[c1-way-in] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -54,15 +54,15 @@ trap cleanup EXIT
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture — run: bash scripts/dev/build-fixture-app.sh"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" --wait 600 >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $UDID"
+  "$SMIX" sim boot --device "$UDID" --wait-ms 600000 >"$WORK/boot.log" 2>&1 || cannot_judge "could not boot $UDID"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 \
   || cannot_judge "could not install the fixture: $(tail -3 "$WORK/install.log" | tr '\n' ' ')"
 xcrun simctl spawn "$UDID" defaults write "$DOMAIN" "$KEY" -bool true \
   || cannot_judge "could not write $KEY"
 [ "$(xcrun simctl spawn "$UDID" defaults read "$DOMAIN" "$KEY" 2>/dev/null)" = "1" ] \
   || cannot_judge "$KEY did not read back as 1"
-SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up "$UDID" --bundle "$APPID" --runner-port "$PORT" \
+SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up --device "$UDID" --app "$APPID" --runner-port "$PORT" \
   --runner-project "$PROJECT" >"$WORK/up.log" 2>&1 \
   || cannot_judge "the runner would not start: $(tail -5 "$WORK/up.log" | tr '\n' ' ')"
 UPPED=1

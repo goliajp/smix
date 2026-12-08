@@ -33,25 +33,25 @@ cannot_judge() { printf '[c3-i] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 SERIAL="" UP=0 WE_BOOTED=0 TURNED=0
 cleanup() {
   if [ "$TURNED" = 1 ]; then
-    SMIX_RUNNER_PORT="$PORT" "$SMIX" sim orientation "$SERIAL" portrait --port "$PORT" >/dev/null 2>&1 || true
+    SMIX_RUNNER_PORT="$PORT" "$SMIX" sim orientation --device "$SERIAL" portrait --runner-port "$PORT" >/dev/null 2>&1 || true
   fi
   if [ "$UP" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$E2E_ANDROID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 2000 "$SMIX" sim boot "$E2E_ANDROID" --wait 1800 >/dev/null 2>&1 || cannot_judge "sim boot $E2E_ANDROID"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)"
+  with_deadline 2000 "$SMIX" sim boot --device "$E2E_ANDROID" --wait-ms 1800000 >/dev/null 2>&1 || cannot_judge "sim boot --device $E2E_ANDROID"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$E2E_ANDROID is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install "$E2E_ANDROID" "$APK" >/dev/null 2>&1 || fail "sim install"
-with_deadline 300 "$SMIX" runner up "$E2E_ANDROID" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$E2E_ANDROID" "$APK" >/dev/null 2>&1 || fail "sim install"
+with_deadline 300 "$SMIX" runner up --device "$E2E_ANDROID" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -3 "$WORK/up.log")"
 UP=1
 with_deadline 60 "$ADB" -s "$SERIAL" shell am start -S -W -n dev.smix.fixture/.SensorActivity >/dev/null 2>&1 \

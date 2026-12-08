@@ -45,15 +45,15 @@ cleanup() {
     log "warning: the Android runner on $AND_PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_AND" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 # $1 device, $2 port, $3 id → the element's name, empty when absent
 name_of() {
-  "$SMIX" describe --json --device "$1" --port "$2" 2>/dev/null | python3 -c "
+  "$SMIX" describe --json --device "$1" --runner-port "$2" 2>/dev/null | python3 -c "
 import json, sys
 for e in json.load(sys.stdin)['elements']:
     if e.get('id') == sys.argv[1]:
@@ -62,7 +62,7 @@ for e in json.load(sys.stdin)['elements']:
 }
 
 # --- iOS
-UDID="$("$SMIX" sim resolve "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$E2E_IOS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no simulator resolves '$E2E_IOS'"
 case "$(simulator_name "$UDID")" in
   sim-smix-*) ;;
@@ -70,10 +70,10 @@ case "$(simulator_name "$UDID")" in
 esac
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED_IOS=1
-  with_deadline 300 "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  with_deadline 300 "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-"$SMIX" runner up "$UDID" --bundle "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+"$SMIX" runner up --device "$UDID" --app "$IOS_APP" --runner-port "$IOS_PORT" >"$WORK/up.log" 2>&1 \
   || fail "iOS runner up: $(tail -5 "$WORK/up.log")"
 IOS_UP=1
 
@@ -81,7 +81,7 @@ log "1. iOS: a point touch at once on a screen still arriving presses its button
 printf 'appId: %s\n---\n- tapOn: { point: "50%%,50%%" }\n- tapOn: { point: "50%%,50%%" }\n' \
   "$IOS_APP" >"$WORK/arrive.yaml"
 xcrun simctl terminate "$UDID" "$IOS_APP" >/dev/null 2>&1 || true
-"$SMIX" sim launch "$UDID" "$IOS_APP" -- -arrive >/dev/null || fail "could not launch the fixture"
+"$SMIX" sim launch --device "$UDID" --app "$IOS_APP" -- -arrive >/dev/null || fail "could not launch the fixture"
 for _ in $(seq 1 20); do
   [ "$(name_of "$UDID" "$IOS_PORT" arrive-open)" = "Open slowly" ] && break
   sleep 0.5
@@ -107,7 +107,7 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$IOS_PORT/healt
   || fail "iOS runner down: $(tail -3 "$WORK/ios-down.log")"
 IOS_UP=0
 if [ "$WE_BOOTED_IOS" = 1 ]; then
-  "$SMIX" sim shutdown "$UDID" >"$WORK/ios-shutdown.log" 2>&1 \
+  "$SMIX" sim shutdown --device "$UDID" >"$WORK/ios-shutdown.log" 2>&1 \
     || fail "iOS shutdown: $(tail -3 "$WORK/ios-shutdown.log")"
   WE_BOOTED_IOS=0
 fi
@@ -115,15 +115,15 @@ fi
 # --- Android
 unset SMIX_RUNNER_PROJECT
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb"
-if ! SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED_AND=1
-  with_deadline 300 "$SMIX" sim boot "$E2E_ANDROID" --no-window >"$WORK/aboot.log" 2>&1 \
+  with_deadline 300 "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/aboot.log" 2>&1 \
     || fail "boot: $(tail -3 "$WORK/aboot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tail -1)" || fail "$E2E_ANDROID does not resolve"
 fi
 case "$SERIAL" in emulator-*) : ;; *) fail "$E2E_ANDROID resolves to '$SERIAL' — refusing" ;; esac
-"$SMIX" sim install "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-"$SMIX" runner up "$SERIAL" --platform android --bundle "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
+"$SMIX" runner up --device "$SERIAL" --platform android --app "$AND_APP" --runner-port "$AND_PORT" >"$WORK/aup.log" 2>&1 \
   || fail "Android runner up: $(tail -5 "$WORK/aup.log")"
 AND_UP=1
 
@@ -134,13 +134,13 @@ for _ in $(seq 1 20); do
   sleep 0.5
 done
 # the middle of card 3's row, read from the screen rather than assumed
-at="$("$SMIX" describe --json --device "$SERIAL" --port "$AND_PORT" 2>/dev/null | python3 -c "
+at="$("$SMIX" describe --json --device "$SERIAL" --runner-port "$AND_PORT" 2>/dev/null | python3 -c "
 import json, sys
 b = {e.get('id'): e['bounds'] for e in json.load(sys.stdin)['elements'] if e.get('id')}
 s, c = b['nav_scaffold'], b['nav_card_3']
 print(f\"{(c['x'] + c['w'] / 2) / s['w'] * 100:.1f}%,{(c['y'] + c['h'] / 2) / s['h'] * 100:.1f}%\")
 ")" || cannot_judge "the nav fixture's cards are not on screen"
-"$SMIX" tap "point:$at" --device "$SERIAL" --port "$AND_PORT" >"$WORK/atap.log" 2>&1 \
+"$SMIX" tap "point:$at" --device "$SERIAL" --runner-port "$AND_PORT" >"$WORK/atap.log" 2>&1 \
   || fail "3: $(tail -3 "$WORK/atap.log")"
 sleep 1
 detail="$(name_of "$SERIAL" "$AND_PORT" nav_detail_title)"

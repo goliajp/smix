@@ -53,13 +53,13 @@ mkdir -p .smix
 # Registering the phone through the real command is what turned up the
 # actual gap: there was no way to register a physical device at all.
 # `sim register` looked every device up in simctl, which lists no phones.
-"$SMIX" sim register phone --udid "$E2E_FAKE_IOS_UDID" \
+"$SMIX" sim register phone --device "$E2E_FAKE_IOS_UDID" \
   --kind physical-ios --name panda-phone >/dev/null 2>&1 \
   || fail "could not register a physical device"
 
 step "1. an unregistered physical serial cannot be addressed"
 set +e
-OUT="$("$SMIX" sim resolve "$E2E_FAKE_ANDROID_SERIAL" 2>&1)"
+OUT="$("$SMIX" sim resolve --device "$E2E_FAKE_ANDROID_SERIAL" 2>&1)"
 RC=$?
 set -e
 [ "$RC" -ne 0 ] || fail "an unregistered device resolved: $OUT"
@@ -68,18 +68,18 @@ echo "$OUT" | grep -qi "unknown device\|register" \
 log "unregistered device refused, pointed at the registry"
 
 step "2. a registered phone is addressable — registration is the gate, not a ban"
-OUT="$("$SMIX" sim resolve phone 2>&1 | tail -1)" || true
+OUT="$("$SMIX" sim resolve --device phone 2>&1 | tail -1)" || true
 echo "$OUT" | grep -q "$E2E_FAKE_IOS_UDID" || fail "registered phone did not resolve: $OUT"
 log "registered phone resolves"
 
 step "3. destructive on that phone is refused, by name and with the way out"
 set +e
-OUT="$("$SMIX" sim keychain-reset phone 2>&1)"
+OUT="$("$SMIX" sim keychain-reset --device phone 2>&1)"
 RC=$?
 set -e
 [ "$RC" -ne 0 ] || fail "keychain-reset ran on a phone with no opt-in"
 echo "$OUT" | grep -q "phone" || fail "refusal does not name the device: $OUT"
-echo "$OUT" | grep -q "smix sim allow-destructive phone" \
+echo "$OUT" | grep -q "smix sim allow-destructive --device phone" \
   || fail "refusal does not give the command that lifts it: $OUT"
 echo "$OUT" | grep -qi "not undoable" \
   || fail "refusal does not say why: $OUT"
@@ -94,7 +94,7 @@ step "4. the two registration paths differ in exactly the right way"
 # says more.
 FAKE="11111111-2222-3333-4444-555555555555"
 set +e
-OUT="$("$SMIX" sim register ghost --udid "$FAKE" 2>&1)"
+OUT="$("$SMIX" sim register ghost --device "$FAKE" 2>&1)"
 RC=$?
 set -e
 [ "$RC" -ne 0 ] || fail "a simulator that simctl never listed was registered anyway"
@@ -102,31 +102,31 @@ echo "$OUT" | grep -qi "simctl knows no device" \
   || fail "the simulator path stopped checking simctl: $OUT"
 log "simulator path still verified against simctl"
 
-"$SMIX" sim register ghost-phone --udid "$FAKE" --kind physical-android >/dev/null 2>&1 \
+"$SMIX" sim register ghost-phone --device "$FAKE" --kind physical-android >/dev/null 2>&1 \
   || fail "a physical device could not be registered by its identifier"
 log "physical path takes the identifier as given — there is no catalogue of phones"
 
 # And the guard follows the kind, not the name.
 set +e
-OUT="$("$SMIX" sim keychain-reset ghost-phone 2>&1)"
+OUT="$("$SMIX" sim keychain-reset --device ghost-phone 2>&1)"
 RC=$?
 set -e
 [ "$RC" -ne 0 ] || fail "destructive ran on a freshly registered phone"
-echo "$OUT" | grep -q "allow-destructive ghost-phone" \
+echo "$OUT" | grep -q "allow-destructive --device ghost-phone" \
   || fail "guard did not fire on the physical registration: $OUT"
 log "guard follows the recorded kind"
 
 step "5. opt-in is recorded once, and is idempotent"
-OUT="$("$SMIX" sim allow-destructive phone 2>&1 | tail -1)"
+OUT="$("$SMIX" sim allow-destructive --device phone 2>&1 | tail -1)"
 echo "$OUT" | grep -q "allowed" || fail "opt-in did not report success: $OUT"
-OUT="$("$SMIX" sim allow-destructive phone 2>&1 | tail -1)"
+OUT="$("$SMIX" sim allow-destructive --device phone 2>&1 | tail -1)"
 echo "$OUT" | grep -qi "already" \
   || fail "second opt-in did not report it was already allowed: $OUT"
 log "recorded once, second time says so"
 
 step "6. after opt-in the action is no longer refused by the guard"
 set +e
-OUT="$("$SMIX" sim keychain-reset phone 2>&1)"
+OUT="$("$SMIX" sim keychain-reset --device phone 2>&1)"
 set -e
 echo "$OUT" | grep -q "allow-destructive" \
   && fail "still gated after opt-in: $OUT"

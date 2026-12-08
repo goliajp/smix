@@ -57,7 +57,7 @@ def smix(device, port, *args):
     # release build whatever the e2e beside it drove.
     return subprocess.run(
         [_e2e_binary.this_tree_smix(), *args,
-         "--device", device, "--port", str(port)],
+         "--device", device, "--runner-port", str(port)],
         capture_output=True, text=True, cwd=ROOT)
 
 

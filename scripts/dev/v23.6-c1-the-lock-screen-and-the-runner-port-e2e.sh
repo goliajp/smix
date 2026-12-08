@@ -8,7 +8,7 @@
 # lock screen up and nothing entered; an app launched under it was then
 # reported as being in the background behind the home screen. And a
 # runner brought up on a port of its own was dialled on another one by
-# every verb not given `--port`.
+# every verb not given `--runner-port`.
 #
 # With the emulator's own PIN set for the run, judged by what the device
 # says (`dumpsys window`, `dumpsys user`):
@@ -57,7 +57,7 @@ cleanup() {
       printf '[v23.6-c1] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -67,7 +67,7 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$SERIAL" ] || fail "no emulator registered as '$ALIAS' — register one, or set SMIX_C1_ANDROID"
 case "$SERIAL" in
   emulator-*) ;;
@@ -77,7 +77,7 @@ esac
 
 if ! adb devices | grep -q "^${SERIAL}[[:space:]]*device"; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$SERIAL" --no-window >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$SERIAL" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
 fi
 
 keyguard() { adb -s "$SERIAL" shell dumpsys window | sed -n 's/^ *isKeyguardShowing=//p' | tr -d '\r'; }
@@ -102,7 +102,7 @@ relock() {
     || cannot_judge "the user is $(user_state) under the lock screen, not RUNNING_UNLOCKED — not the case this judges"
 }
 
-"$SMIX" sim wake "$SERIAL" >"$WORK/wake.log" 2>&1 || fail "wake: $(tail -3 "$WORK/wake.log")"
+"$SMIX" sim wake --device "$SERIAL" >"$WORK/wake.log" 2>&1 || fail "wake: $(tail -3 "$WORK/wake.log")"
 [ "$(keyguard)" = false ] || cannot_judge "$SERIAL shows a lock screen before this run set a PIN"
 adb -s "$SERIAL" shell dumpsys lock_settings | grep -q "CredentialType: NONE" \
   || cannot_judge "$SERIAL already has a lock-screen credential, which is not this run's to replace"
@@ -111,8 +111,8 @@ adb -s "$SERIAL" shell locksettings set-pin "$PIN" >/dev/null || fail "could not
 WE_SET_PIN=1
 adb -s "$SERIAL" shell dumpsys lock_settings | grep -q "CredentialType: PIN" || fail "the PIN set for this run did not take"
 
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up "$SERIAL" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up --device "$SERIAL" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 WE_UPPED=1
 
@@ -129,7 +129,7 @@ grep -q "the lock screen is showing over it" "$WORK/run.err" \
 [ "$(keyguard)" = true ] || cannot_judge "the lock screen went away during the flow"
 
 # ---- 1b. runner up again under the lock screen ----
-rc=0; SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up "$SERIAL" --runner-port "$PORT" >"$WORK/reup.log" 2>&1 || rc=$?
+rc=0; SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up --device "$SERIAL" --runner-port "$PORT" >"$WORK/reup.log" 2>&1 || rc=$?
 log "runner up again under the lock screen: exit $rc"
 [ "$rc" != 0 ] || fail "runner up answered with the lock screen over the app"
 grep -q "the lock screen is showing" "$WORK/reup.log" && grep -q -- "--unlock-pin" "$WORK/reup.log" \
@@ -138,11 +138,11 @@ grep -q "the lock screen is showing" "$WORK/reup.log" && grep -q -- "--unlock-pi
 [ "$(keyguard)" = true ] || cannot_judge "the lock screen went away during runner up"
 
 # ---- 2. without the PIN, and with a wrong one ----
-rc=0; "$SMIX" sim boot "$SERIAL" >"$WORK/nopin.log" 2>&1 || rc=$?
+rc=0; "$SMIX" sim boot --device "$SERIAL" >"$WORK/nopin.log" 2>&1 || rc=$?
 log "sim boot without the PIN: exit $rc"
 [ "$rc" != 0 ] || fail "sim boot answered for a device its lock screen is over, given no PIN"
 grep -q "shows its lock screen again" "$WORK/nopin.log" || { cat "$WORK/nopin.log" >&2; fail "the refusal does not say the lock screen is back"; }
-rc=0; "$SMIX" sim boot "$SERIAL" --unlock-pin "$WRONG" >"$WORK/wrong.log" 2>&1 || rc=$?
+rc=0; "$SMIX" sim boot --device "$SERIAL" --unlock-pin "$WRONG" >"$WORK/wrong.log" 2>&1 || rc=$?
 log "sim boot with a wrong PIN: exit $rc"
 [ "$rc" != 0 ] || fail "sim boot answered with a wrong PIN"
 grep -q "is still locked" "$WORK/wrong.log" || { cat "$WORK/wrong.log" >&2; fail "a wrong PIN is not reported as still locked"; }
@@ -150,7 +150,7 @@ grep -q "is still locked" "$WORK/wrong.log" || { cat "$WORK/wrong.log" >&2; fail
 
 # ---- 3. with the right one ----
 relock
-"$SMIX" sim boot "$SERIAL" --unlock-pin "$PIN" >"$WORK/pin.log" 2>&1 || fail "sim boot with the PIN: $(tail -3 "$WORK/pin.log")"
+"$SMIX" sim boot --device "$SERIAL" --unlock-pin "$PIN" >"$WORK/pin.log" 2>&1 || fail "sim boot with the PIN: $(tail -3 "$WORK/pin.log")"
 shown="$(keyguard)" state="$(user_state)"
 log "sim boot with the PIN: $(grep -c '^unlocked:' "$WORK/pin.log") unlock line, then isKeyguardShowing=$shown, user $state"
 grep -q "^unlocked: $SERIAL" "$WORK/pin.log" || fail "sim boot did not say it entered the PIN"

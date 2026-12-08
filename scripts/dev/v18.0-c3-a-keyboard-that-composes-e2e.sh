@@ -48,7 +48,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null || printf '[v18.0-c3] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -61,17 +61,17 @@ WORK="$(mktemp -d)"
 
 # ---- 4 first: it needs no device ----
 rc=0
-"$SMIX" fill --platform ios --port 1 "id:anything" --text "$TEXT" --set-text >"$WORK/ios.log" 2>&1 || rc=$?
+"$SMIX" fill --platform ios --runner-port 1 "id:anything" --text "$TEXT" --set-text >"$WORK/ios.log" 2>&1 || rc=$?
 log "ios fill --set-text: exit $rc: $(tail -1 "$WORK/ios.log")"
 [ "$rc" != 0 ] || fail "iOS accepted --set-text"
 grep -q "Android-only" "$WORK/ios.log" || fail "iOS refused --set-text without saying it is Android-only"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -84,7 +84,7 @@ done
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -98,7 +98,7 @@ open_screen() {
 }
 
 reading() { # $1 the line's prefix; prints the rest of the app's own line, "-" when it is not on screen
-  "$SMIX" tree --json --port "$PORT" --device "$SERIAL" --platform android 2>/dev/null | python3 -c '
+  "$SMIX" tree --json --runner-port "$PORT" --device "$SERIAL" --platform android 2>/dev/null | python3 -c '
 import json, sys
 prefix = sys.argv[1]
 def walk(n):
@@ -114,14 +114,14 @@ print("-")' "$1"
 open_screen
 
 # ---- 0. the plain field, typed: the path a failure below is told from ----
-"$SMIX" fill --device "$SERIAL" --port "$PORT" "id:fixture_text_input" --text "$TEXT" \
+"$SMIX" fill --device "$SERIAL" --runner-port "$PORT" "id:fixture_text_input" --text "$TEXT" \
   >"$WORK/plain.log" 2>&1 || cannot_judge "typing into the plain field failed: $(tail -3 "$WORK/plain.log")"
 [ "$(reading "field holds ")" = "$TEXT" ] \
   || cannot_judge "the plain field holds '$(reading "field holds ")' after typing '$TEXT'"
 
 # ---- 1. typed into the composing field: fails, and says why ----
 rc=0
-"$SMIX" fill --device "$SERIAL" --port "$PORT" "id:fixture_text_composing" --text "$TEXT" \
+"$SMIX" fill --device "$SERIAL" --runner-port "$PORT" "id:fixture_text_composing" --text "$TEXT" \
   >"$WORK/typed.log" 2>&1 || rc=$?
 held="$(reading "composing field holds ")"
 log "typed fill: exit $rc, the app's field holds \"$held\""
@@ -136,7 +136,7 @@ log "  said: $(grep -o 'The field gained[^`]*' "$WORK/typed.log" | head -1)"
 
 # ---- 2. smix fill --set-text into it ----
 rc=0
-"$SMIX" fill --device "$SERIAL" --port "$PORT" "id:fixture_text_composing" --text "$TEXT" --set-text \
+"$SMIX" fill --device "$SERIAL" --runner-port "$PORT" "id:fixture_text_composing" --text "$TEXT" --set-text \
   >"$WORK/set.log" 2>&1 || rc=$?
 held="$(reading "composing field holds ")"
 log "fill --set-text: exit $rc, the app's field holds \"$held\"; said: $(tail -1 "$WORK/set.log")"

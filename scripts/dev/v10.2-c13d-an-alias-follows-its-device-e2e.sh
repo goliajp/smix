@@ -54,7 +54,7 @@ command -v adb >/dev/null 2>&1 || cannot_judge "adb is not on PATH"
 step "the device this run owns"
 MINE="${SMIX_ANDROID_SERIAL:-$(bash "$ROOT/scripts/dev/pick-dev-emulator.sh" 2>/dev/null || true)}"
 [ -n "$MINE" ] || cannot_judge "no emulator this machine's ledger says smix booted. \
-Start yours (\`smix sim boot <alias>\`) or name it with SMIX_ANDROID_SERIAL"
+Start yours (\`smix sim boot --device <alias>\`) or name it with SMIX_ANDROID_SERIAL"
 case "$MINE" in
   emulator-*) : ;;
   *) cannot_judge "$MINE is not an emulator; this gate is about emulator ports" ;;
@@ -101,7 +101,7 @@ cat >"$WORK/sims.json" <<JSON
 JSON
 export SMIX_SIMS_JSON="$WORK/sims.json"
 
-resolve() { "$SMIX" sim resolve "$1" 2>"$WORK/$1.err" | tail -1; }
+resolve() { "$SMIX" sim resolve --device "$1" 2>"$WORK/$1.err" | tail -1; }
 
 step "an alias follows its AVD to whatever port it took"
 got="$(resolve c13d-probe || true)"

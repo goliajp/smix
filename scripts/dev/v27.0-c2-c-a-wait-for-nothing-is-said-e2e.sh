@@ -46,7 +46,7 @@ cleanup() {
     fi
   fi
   if [ "$WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then
-    if ! said="$("$SMIX" sim shutdown "$UDID" 2>&1)"; then
+    if ! said="$("$SMIX" sim shutdown --device "$UDID" 2>&1)"; then
       printf 'warning: %s was not shut down:\n%s\n' "$UDID" "$said" >&2
     fi
   fi
@@ -56,14 +56,14 @@ trap cleanup EXIT
 
 # run flow $1, stderr in $WORK/$1.err; the exit code is the function's
 run_flow() {
-  with_deadline 300 "$SMIX_RUN" --device "$UDID" --port "$PORT" "$WORK/$1.yaml" \
+  with_deadline 300 "$SMIX_RUN" --device "$UDID" --runner-port "$PORT" "$WORK/$1.yaml" \
     >"$WORK/$1.out" 2>"$WORK/$1.err"
 }
 
 step "$IOS, booted by smix in an isolated machine directory, with a runner on $PORT"
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
 # resolved in the real registry, before the machine directory is swapped
-UDID="$("$SMIX" sim resolve "$IOS" 2>/dev/null | tail -1)" \
+UDID="$("$SMIX" sim resolve --device "$IOS" 2>/dev/null | tail -1)" \
   || cannot_judge "no iOS simulator registered as $IOS"
 [ -n "$UDID" ] || cannot_judge "$IOS resolves to nothing"
 case "$(simulator_name "$UDID")" in
@@ -75,15 +75,15 @@ esac
 e2e_isolate_machine "$WORK"
 mkdir -p "$WORK/ws/.smix"
 cd "$WORK/ws" || cannot_judge "no workspace at $WORK/ws"
-out="$("$SMIX" sim register c2c-ios --udid "$UDID" 2>&1)" || fail "sim register failed:
+out="$("$SMIX" sim register c2c-ios --device "$UDID" 2>&1)" || fail "sim register failed:
 $out"
 WE_BOOTED=1
-out="$(with_deadline 900 "$SMIX" sim boot "$UDID" --wait 600 2>&1)"
+out="$(with_deadline 900 "$SMIX" sim boot --device "$UDID" --wait-ms 600000 2>&1)"
 rc=$?
-[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot $UDID did not return in 900 s"
-[ "$rc" = 0 ] || fail "sim boot $UDID failed (exit $rc):
+[ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "sim boot --device $UDID did not return in 900 s"
+[ "$rc" = 0 ] || fail "sim boot --device $UDID failed (exit $rc):
 $out"
-out="$(with_deadline 600 "$SMIX" runner up "$UDID" --runner-port "$PORT" --bundle "$APP" 2>&1)"
+out="$(with_deadline 600 "$SMIX" runner up --device "$UDID" --runner-port "$PORT" --app "$APP" 2>&1)"
 rc=$?
 [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "runner up did not return in 600 s"
 [ "$rc" = 0 ] || fail "runner up on $UDID failed (exit $rc):
@@ -91,12 +91,12 @@ $out"
 UPPED=1
 
 step "an element Settings carries, to wait on in the second flow"
-out="$(with_deadline 120 "$SMIX" sim launch "$UDID" "$APP" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim launch --device "$UDID" --app "$APP" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim launch $APP exited $rc:
+[ "$rc" = 0 ] || fail "sim launch --app $APP exited $rc:
 $out"
 # stdout only: notes and warnings go to stderr, and mixed in they are not JSON
-with_deadline 120 "$SMIX" tree --device "$UDID" --port "$PORT" --json >"$WORK/tree.json" 2>"$WORK/tree.err"
+with_deadline 120 "$SMIX" tree --device "$UDID" --runner-port "$PORT" --json >"$WORK/tree.json" 2>"$WORK/tree.err"
 rc=$?
 [ "$rc" = 0 ] || cannot_judge "smix tree --json exited $rc: $(cat "$WORK/tree.err")"
 THERE="$(python3 -c '
@@ -169,9 +169,9 @@ rc=$?
 [ "$rc" = 0 ] || fail "runner down exited $rc:
 $out"
 UPPED=0
-out="$(with_deadline 120 "$SMIX" sim shutdown "$UDID" 2>&1)"
+out="$(with_deadline 120 "$SMIX" sim shutdown --device "$UDID" 2>&1)"
 rc=$?
-[ "$rc" = 0 ] || fail "sim shutdown $UDID exited $rc:
+[ "$rc" = 0 ] || fail "sim shutdown --device $UDID exited $rc:
 $out"
 WE_BOOTED=0
 

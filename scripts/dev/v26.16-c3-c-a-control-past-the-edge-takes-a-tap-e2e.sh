@@ -38,21 +38,21 @@ cleanup() {
   if [ "$UP" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$ALIAS" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot --device $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$ALIAS is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install "$ALIAS" "$APK" >/dev/null 2>&1 || fail "sim install"
-with_deadline 300 "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$ALIAS" "$APK" >/dev/null 2>&1 || fail "sim install"
+with_deadline 300 "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -3 "$WORK/up.log")"
 UP=1
 with_deadline 60 "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" -s "$SERIAL" shell am start -S -W -n dev.smix.fixture/.EdgeActivity >/dev/null 2>&1 \
@@ -60,7 +60,7 @@ with_deadline 60 "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
 
 # `count` the button's clicks; `widths` its frame's width and its shown width
 look() {
-  "$SMIX" tree --device "$SERIAL" --port "$PORT" --platform android --json 2>/dev/null | python3 -c '
+  "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --platform android --json 2>/dev/null | python3 -c '
 import json, sys
 def walk(n):
     i = n.get("identifier") or ""
@@ -89,7 +89,7 @@ read -r whole shown <<< "$(of widths "$WORK/before")"
 log "frame ${whole} wide, ${shown} of it on screen"
 
 tap_counts() {
-  with_deadline 60 "$SMIX" tap --device "$SERIAL" --port "$PORT" --platform android "id:edge_button" \
+  with_deadline 60 "$SMIX" tap --device "$SERIAL" --runner-port "$PORT" --platform android "id:edge_button" \
     >/dev/null 2>"$WORK/tap.err" || fail "$1: tap on edge_button failed: $(grep -m1 -i -E 'error|kept moving' "$WORK/tap.err")"
   for _ in $(seq 1 10); do
     look > "$WORK/a"
@@ -104,7 +104,7 @@ tap_counts 1 1
 log "one click"
 
 log "2. back on screen but for a few pixels, a tap is one more"
-with_deadline 60 "$SMIX" tap --device "$SERIAL" --port "$PORT" --platform android "id:edge_inset" >/dev/null 2>&1 \
+with_deadline 60 "$SMIX" tap --device "$SERIAL" --runner-port "$PORT" --platform android "id:edge_inset" >/dev/null 2>&1 \
   || cannot_judge "could not bring the button back on screen"
 tap_counts 2 2
 log "two clicks"

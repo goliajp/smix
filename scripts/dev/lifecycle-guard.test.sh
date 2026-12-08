@@ -57,8 +57,8 @@ allowed=(
   "adb devices"
   "emulator -list-avds"
   "avdmanager list avd"
-  "smix sim boot qip-test-01 --unlock-pin 1234"
-  "smix sim exec $UDID boot"
+  "smix sim boot --device qip-test-01 --unlock-pin 1234"
+  "smix sim exec --device $UDID boot"
   "ls -la"
 )
 for path in "$WITH_SMIX" "$WITHOUT_SMIX"; do

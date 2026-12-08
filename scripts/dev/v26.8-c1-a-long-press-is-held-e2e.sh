@@ -44,7 +44,7 @@ cleanup() {
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null || printf '[v26.8-c1] warning: the runner was not stopped\n' >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -54,12 +54,12 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || fail "$ALIAS was booted and does not resolve"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -74,13 +74,13 @@ done
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
 
 read_id() { # $1 resource id; prints the text the app shows there
-  "$SMIX" tree --device "$SERIAL" --platform android --port "$PORT" --json | python3 -c '
+  "$SMIX" tree --device "$SERIAL" --platform android --runner-port "$PORT" --json | python3 -c '
 import json, sys
 want = sys.argv[1]
 def walk(n):
@@ -94,7 +94,7 @@ walk(json.load(sys.stdin)["root"]) or print("no " + want + " on screen")' "$1"
 press() { # $1 ms, $2 target; fails the gate when it errors or a 1.5 s press is slow
   local t0 t1 out
   t0=$(python3 -c 'import time; print(time.monotonic())')
-  out="$("$SMIX" long-press "id:$2" --device "$SERIAL" --platform android --port "$PORT" \
+  out="$("$SMIX" long-press "id:$2" --device "$SERIAL" --platform android --runner-port "$PORT" \
     --duration-ms "$1" 2>&1)" || { printf '%s\n' "$out" >&2; fail "a $1 ms long press failed"; }
   t1=$(python3 -c 'import time; print(time.monotonic())')
   python3 -c "import sys; e=$t1-$t0; print(f'{e:.2f}'); sys.exit(0 if $1 < 1500 or e < 4 else 1)" >&2 \

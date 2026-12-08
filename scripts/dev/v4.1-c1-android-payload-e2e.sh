@@ -74,7 +74,7 @@ step "1. fabricate the devices — nothing is listening on any of them"
 # addressable without a record — `is_emulator_serial` in the resolver —
 # which is also how somebody would really type it.
 SMIX_MACHINE_DIR="$M" "$SMIX" sim register phone \
-    --udid FAKESERIAL0001 --kind physical-android >/dev/null 2>&1 \
+    --device FAKESERIAL0001 --kind physical-android >/dev/null 2>&1 \
     || { echo "cannot register the fixture phone"; exit 2; }
 # The proof they are fabrications: adb has never heard of them. Without
 # this the cases below could be passing against something real.
@@ -88,7 +88,7 @@ step "2. LOAD-BEARING — install reaches for adb, not simctl"
 # The old refusal was the transfer gate's: "this command runs through
 # simctl, and <device> is a physical Android device". Its absence is the
 # whole change; the presence of adb's own words is the confirmation.
-run sim install emulator-9999 "$WORK/none.apk"
+run sim install --device emulator-9999 "$WORK/none.apk"
 if has "$OUT" "runs through simctl"; then
     bad "still refused by the simctl transfer gate: $OUT"
 elif has "$OUT" "adb" && has "$OUT" "emulator-9999"; then
@@ -104,7 +104,7 @@ step "3. uninstall on a phone hits the opt-in gate"
 # proved by putting it back to Apple-only and watching this stay green.
 # What it does check is that the gate is in front, which is the order
 # that matters when the answer is "no".
-run sim uninstall phone com.example.app
+run sim uninstall --device phone --app com.example.app
 if [ "$RC" = 0 ]; then
     bad "an unopted-in phone was uninstalled from"
 elif has "$OUT" "allow-destructive"; then
@@ -117,8 +117,8 @@ step "4. LOAD-BEARING — past the gate, it is adb that answers"
 # This is where the routing shows. With uninstall back at Apple-only,
 # the opened gate hands the call to the next refusal — the transfer gate
 # saying simctl cannot reach an Android device — instead of to adb.
-run sim allow-destructive phone
-run sim uninstall phone com.example.app
+run sim allow-destructive --device phone
+run sim uninstall --device phone --app com.example.app
 if has "$OUT" "allow-destructive"; then
     bad "still gated after opting in: $OUT"
 elif has "$OUT" "runs through simctl"; then
@@ -136,8 +136,8 @@ step "5. a physical iPhone goes to devicectl, never to simctl or adb"
 # behind it, so the attempt fails, and it must fail in devicectl's words:
 # the question is where the call went, not whether a phone was there.
 SMIX_MACHINE_DIR="$M" "$SMIX" sim register iphone \
-    --udid 00008120-000000000000000E --kind physical-ios >/dev/null 2>&1 || true
-run sim install iphone "$WORK/none.app"
+    --device 00008120-000000000000000E --kind physical-ios >/dev/null 2>&1 || true
+run sim install --device iphone "$WORK/none.app"
 if [ "$RC" = 0 ]; then
     bad "claimed to install on an iPhone that does not exist"
 elif has "$OUT" "adb" || has "$OUT" "simctl"; then
@@ -149,7 +149,7 @@ else
 fi
 
 step "6. the simulator path is untouched"
-run sim install 00000000-1111-2222-3333-444444444444 "$WORK/none.app"
+run sim install --device 00000000-1111-2222-3333-444444444444 "$WORK/none.app"
 if has "$OUT" "adb"; then
     bad "a simulator was sent to adb: $OUT"
 else

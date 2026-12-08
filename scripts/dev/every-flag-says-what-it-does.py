@@ -50,7 +50,7 @@ EXPECTED_HIDDEN = 11
 # so the descriptions wait for the checkpoint that derives `--help` from code.
 # Each entry must still name a real field, and the table holds exactly four.
 BLANK_UNTIL_C12 = {
-    "lease_action.rs::LeaseAction::Release::device": "`lease release <DEVICE>` has no description",
+    "lease_action.rs::LeaseAction::Release::device": "`lease release --device <DEVICE>` has no description",
     "lease_action.rs::LeaseAction::Renew::scope": "`lease renew --scope` has no description",
     "lease_action.rs::LeaseAction::Renew::holder": "`lease renew --holder` has no description",
     "lease_action.rs::LeaseAction::Scope::devices": (

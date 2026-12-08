@@ -69,9 +69,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# --- runner up (Android takes its target per-request, no --bundle) ---
-log "runner up $SERIAL"
-"$SMIX" runner up "$SERIAL" --platform android >"$WORK/up.log" 2>&1 &
+# --- runner up (Android takes its target per-request, no --app) ---
+log "runner up --device $SERIAL"
+"$SMIX" runner up --device "$SERIAL" --platform android >"$WORK/up.log" 2>&1 &
 for i in $(seq 1 90); do
   sleep 2
   curl -sf --max-time 2 "$R/health" >/dev/null 2>&1 && break

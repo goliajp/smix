@@ -67,7 +67,7 @@ fail() { log "FAIL: $*"; exit 1; }
 command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Android route and cannot"
 [ -x "$SMIX" ] || fail "no smix binary at $SMIX (cargo build -p smix-cli)"
 
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 if [ -z "$SERIAL" ]; then
   log "nothing is registered as $ALIAS"
   # 2, not 0: nothing was judged. A run that could not look and a run
@@ -90,7 +90,7 @@ esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   adb -s "$SERIAL" wait-for-device
 fi
 
@@ -138,7 +138,7 @@ cleanup() {
   [ -n "$STUB_PID" ] && kill "$STUB_PID" >/dev/null 2>&1
   # Only what we started. A script that switches off a device it was
   # lent is how one run fails the four after it.
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   return 0
 }
 trap cleanup EXIT
@@ -196,7 +196,7 @@ something else is routing it, and nothing below would mean anything" ;;
   *) log "before=unreachable       ($(echo "$before" | tr -d '\r' | head -1))" ;;
 esac
 
-"$SMIX" sim reverse "$SERIAL" "$DEVICE_PORT" --to "$HOST_PORT" >/tmp/smix-c8-open.log 2>&1 \
+"$SMIX" sim reverse --device "$SERIAL" "$DEVICE_PORT" --to "$HOST_PORT" >/tmp/smix-c8-open.log 2>&1 \
   || fail "smix sim reverse failed: $(tail -2 /tmp/smix-c8-open.log)"
 
 row="$(ledger_row)"
@@ -210,7 +210,7 @@ case "$after" in
   *) fail "with the route open the device dialling $DEVICE_PORT does not reach the stub on $HOST_PORT: $(echo "$after" | tr -d '\r' | head -1)" ;;
 esac
 
-"$SMIX" sim reverse "$SERIAL" "$DEVICE_PORT" --remove >/tmp/smix-c8-close.log 2>&1 \
+"$SMIX" sim reverse --device "$SERIAL" "$DEVICE_PORT" --remove >/tmp/smix-c8-close.log 2>&1 \
   || fail "smix sim reverse --remove failed: $(tail -2 /tmp/smix-c8-close.log)"
 
 row="$(ledger_row)"

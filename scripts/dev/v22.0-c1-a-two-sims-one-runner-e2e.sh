@@ -41,13 +41,13 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED_A" = 1 ]; then "$SMIX" sim shutdown "$UDID_A" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_B" = 1 ]; then "$SMIX" sim shutdown "$UDID_B" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_A" = 1 ]; then "$SMIX" sim shutdown --device "$UDID_A" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_B" = 1 ]; then "$SMIX" sim shutdown --device "$UDID_B" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-resolve() { "$SMIX" sim resolve "$1" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
+resolve() { "$SMIX" sim resolve --device "$1" 2>/dev/null | tail -1 | tr -d '[:space:]'; }
 UDID_A="$(resolve "$A")" || true
 UDID_B="$(resolve "$B")" || true
 [ -n "$UDID_A" ] && [ -n "$UDID_B" ] || cannot_judge "two simulators are needed: '$A' and '$B'"
@@ -61,20 +61,20 @@ for pair in "A $UDID_A" "B $UDID_B"; do
 done
 if [ "$(simulator_state "$UDID_A")" != Booted ]; then
   WE_BOOTED_A=1
-  with_deadline 900 "$SMIX" sim boot "$UDID_A" --wait 600 >"$WORK/boot-a.log" 2>&1 || fail "boot A: $(tail -3 "$WORK/boot-a.log")"
+  with_deadline 900 "$SMIX" sim boot --device "$UDID_A" --wait-ms 600000 >"$WORK/boot-a.log" 2>&1 || fail "boot A: $(tail -3 "$WORK/boot-a.log")"
 fi
 if [ "$(simulator_state "$UDID_B")" != Booted ]; then
   WE_BOOTED_B=1
-  with_deadline 900 "$SMIX" sim boot "$UDID_B" --wait 600 >"$WORK/boot-b.log" 2>&1 || fail "boot B: $(tail -3 "$WORK/boot-b.log")"
+  with_deadline 900 "$SMIX" sim boot --device "$UDID_B" --wait-ms 600000 >"$WORK/boot-b.log" 2>&1 || fail "boot B: $(tail -3 "$WORK/boot-b.log")"
 fi
 for u in "$UDID_A" "$UDID_B"; do
-  "$SMIX" sim install "$u" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install on $u: $(tail -3 "$WORK/install.log")"
+  "$SMIX" sim install --device "$u" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install on $u: $(tail -3 "$WORK/install.log")"
 done
 xcrun simctl terminate "$UDID_B" "$APP" >/dev/null 2>&1 || true
 xcrun simctl launch "$UDID_B" "$APP" >/dev/null 2>&1 || fail "could not launch the fixture on B"
 
 log "1. a runner on A, text submitted on A"
-"$SMIX" runner up "$UDID_A" --bundle "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+"$SMIX" runner up --device "$UDID_A" --app "$APP" --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 printf 'appId: %s\n---\n- launchApp: { clearState: true }\n- tapOn: { id: fixture-input }\n- inputText: "only-on-A"\n- tapOn: { id: fixture-submit }\n- assertVisible: { id: fixture-result, text: "only-on-A" }\n' "$APP" >"$WORK/a.yaml"
@@ -105,7 +105,7 @@ log "4. B was never touched"
 xcrun simctl io "$UDID_B" screenshot "$WORK/b.png" >/dev/null 2>&1 || cannot_judge "no screenshot of B"
 # B has no runner; its own screen is read with a runner of its own, on another port
 gate_free_port PORT_B
-"$SMIX" runner up "$UDID_B" --bundle "$APP" --runner-port "$PORT_B" >"$WORK/up-b.log" 2>&1 \
+"$SMIX" runner up --device "$UDID_B" --app "$APP" --runner-port "$PORT_B" >"$WORK/up-b.log" 2>&1 \
   || fail "4: runner up on B: $(tail -5 "$WORK/up-b.log")"
 b_tree="$("$SMIX" tree --device "$UDID_B" --runner-port "$PORT_B" 2>&1 || true)"
 if ! said_b="$("$SMIX" runner down --device "$UDID_B" --runner-port "$PORT_B" 2>&1)"; then

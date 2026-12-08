@@ -42,7 +42,7 @@ step "0. resolve the device, and refuse to run next to somebody's session"
 # rest ("failed printing to stdout: Broken pipe", exit 101), and under
 # `pipefail` the script died at step 0 without a word — one run in
 # thirty, on 2026-09-25. That panic is smix's own defect (open-items).
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1 || true)"
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1 || true)"
 
 # Only shut down what this script booted.
 #
@@ -85,7 +85,7 @@ e2e_isolate_machine "$WORK"
 cd "$WORK"
 # A workspace of its own for `runner up` to build in; its registry is the
 # isolated one above.
-"$SMIX" init --device "$UDID" --alias c7-admission >/dev/null 2>&1 \
+"$SMIX" sim register c7-admission --device "$UDID" >/dev/null 2>&1 \
   || fail "could not make a workspace for $UDID in $WORK"
 
 
@@ -96,25 +96,25 @@ cleanup() {
   if ! down_said="$("$SMIX" runner down --device "$UDID" --runner-port "$PORT" 2>&1)"; then
     printf 'warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$down_said" | tail -3)" >&2
   fi
-  "$SMIX" lease reconcile "$UDID" >/dev/null 2>&1 || true
+  "$SMIX" lease reconcile --device "$UDID" >/dev/null 2>&1 || true
   # Through smix, not `xcrun simctl` — a shutdown that goes around
   # smix leaves the boot row behind, pointing at a device that is
   # already off. Our own scripts should not be the example of the
   # thing this whole mechanism is about.
   if [ "$WAS_BOOTED" != "yes" ]; then
-    "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+    "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 step "1. a free device lets a destructive command through"
-"$SMIX" sim boot "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
+"$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || fail "sim boot failed"
 if [ "$WAS_BOOTED" = yes ]; then
   e2e_answer_for "$UDID" "running on arrival, driven from this script's ledger" \
     || fail "could not take $UDID on in this script's ledger"
 fi
-OUT="$("$SMIX" sim keychain-reset "$UDID" 2>&1)" \
+OUT="$("$SMIX" sim keychain-reset --device "$UDID" 2>&1)" \
   || fail "keychain-reset refused on a free device: $OUT"
 echo "$OUT" | grep -q "keychain reset" || fail "unexpected output: $OUT"
 log "free device: allowed"
@@ -122,12 +122,12 @@ log "free device: allowed"
 step "2. the lease is given back, not held onto"
 # A command that kept the lease would make every later command fail, and
 # the failure would look like contention rather than like a leak.
-OUT="$("$SMIX" sim keychain-reset "$UDID" 2>&1)" \
+OUT="$("$SMIX" sim keychain-reset --device "$UDID" 2>&1)" \
   || fail "second keychain-reset refused — the first one never released: $OUT"
 log "lease released after the command"
 
 step "3. bring a session up, so the device is genuinely in use"
-"$SMIX" runner up "$UDID" --bundle "$BUNDLE" --runner-port "$PORT" >/dev/null 2>&1 || fail "runner up failed"
+"$SMIX" runner up --device "$UDID" --app "$BUNDLE" --runner-port "$PORT" >/dev/null 2>&1 || fail "runner up failed"
 LEDGER="$(e2e_ledger_path "$UDID")"
 [ -f "$LEDGER" ] || fail "no ledger — runner up did not record the session"
 
@@ -138,7 +138,7 @@ step "4. the runner up's own lease is adopted, not a wall"
 # pairing on every device kind, and was found the first time a full
 # flow ran against a physical phone. The old worry (do not tear down a
 # working runner) is answered by step 5, not by locking everyone out.
-OUT="$("$SMIX" sim keychain-reset "$UDID" 2>&1)" \
+OUT="$("$SMIX" sim keychain-reset --device "$UDID" 2>&1)" \
   || fail "keychain-reset was refused after runner up — the lease was not adopted: $OUT"
 log "adopted: a later command proceeds through the runner's lease"
 
@@ -158,7 +158,7 @@ lease["holder"] = {"pid": pid, "startedAt": started, "cmd": "c7-admission-e2e (t
 json.dump(lease, open(path, "w"))
 PYEOF
 
-for attempt in "sim keychain-reset $UDID" "sim uninstall $UDID $ABSENT_BUNDLE"; do
+for attempt in "sim keychain-reset --device $UDID" "sim uninstall --device $UDID --app $ABSENT_BUNDLE"; do
   set +e
   # shellcheck disable=SC2086
   OUT="$("$SMIX" $attempt 2>&1)"
@@ -196,7 +196,7 @@ if ! down_said="$("$SMIX" runner down --device "$UDID" --runner-port "$PORT" 2>&
   printf '%s\n' "$down_said" | tail -3 >&2
   fail "runner down failed"
 fi
-OUT="$("$SMIX" sim keychain-reset "$UDID" 2>&1)" \
+OUT="$("$SMIX" sim keychain-reset --device "$UDID" 2>&1)" \
   || fail "still refused after the session ended: $OUT"
 log "allowed again"
 
@@ -209,7 +209,7 @@ set +e
 # raw run: the flow does not exist on purpose; what is judged is the lease afterwards
 "$SMIX" run /nonexistent/flow.yaml --device "$UDID" >/dev/null 2>&1
 set -e
-OUT="$("$SMIX" lease status "$UDID" 2>/dev/null | grep "^$UDID:")"
+OUT="$("$SMIX" lease status --device "$UDID" 2>/dev/null | grep "^$UDID:")"
 echo "$OUT" | grep -q "free" || fail "a failed run left the device held: $OUT"
 log "failed run released the device"
 

@@ -36,21 +36,21 @@ cleanup() {
   if [ "$UP" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$ALIAS" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
 
 [ -f "$APK" ] || cannot_judge "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 
-if ! SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
+if ! SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  with_deadline 300 "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot $ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)"
+  with_deadline 300 "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || cannot_judge "sim boot --device $ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in emulator-*) : ;; *) cannot_judge "$ALIAS is '$SERIAL', not an emulator" ;; esac
-with_deadline 180 "$SMIX" sim install "$ALIAS" "$APK" >/dev/null 2>&1 || fail "sim install"
-with_deadline 300 "$SMIX" runner up "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+with_deadline 180 "$SMIX" sim install --device "$ALIAS" "$APK" >/dev/null 2>&1 || fail "sim install"
+with_deadline 300 "$SMIX" runner up --device "$ALIAS" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
   || fail "runner up: $(tail -3 "$WORK/up.log")"
 UP=1
 with_deadline 60 "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" -s "$SERIAL" shell am start -W -n dev.smix.fixture/.PressActivity >/dev/null 2>&1 \
@@ -58,7 +58,7 @@ with_deadline 60 "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
 
 # the counts line as `name=count` words, one per line
 counts() {
-  "$SMIX" tree --device "$SERIAL" --port "$PORT" --platform android --json 2>/dev/null | python3 -c '
+  "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --platform android --json 2>/dev/null | python3 -c '
 import json, sys
 def walk(n):
     if n.get("identifier") == "press_counts":
@@ -83,7 +83,7 @@ log "1. a tap is one click to each of eight kinds of control"
 judged=0
 for kind in vbtn vview vcheck cbtn cclick ctap ccombined web; do
   counts > "$WORK/b"
-  with_deadline 60 "$SMIX" tap --device "$SERIAL" --port "$PORT" --platform android "id:press_$kind" \
+  with_deadline 60 "$SMIX" tap --device "$SERIAL" --runner-port "$PORT" --platform android "id:press_$kind" \
     >/dev/null 2>"$WORK/tap.err" || fail "1: tap on press_$kind failed: $(grep -m1 -i error "$WORK/tap.err")"
   # a web page's click reaches the app through the page's script: let it
   for _ in $(seq 1 10); do

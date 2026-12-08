@@ -69,7 +69,7 @@ cleanup() {
       printf '[c1-press] warning: the runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
     fi
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 WORK="$(mktemp -d)"
@@ -98,7 +98,7 @@ set_nav() {
 }
 
 command -v adb >/dev/null 2>&1 || cannot_judge "no adb on PATH"
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || true
 [ -n "$SERIAL" ] || cannot_judge "no device registered as $ALIAS"
 case "$SERIAL" in
   emulator-*) : ;;
@@ -109,7 +109,7 @@ esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $SERIAL"
   WE_BOOTED=1
-  "$SMIX" sim boot "$SERIAL" >/dev/null 2>&1 || fail "could not boot $SERIAL"
+  "$SMIX" sim boot --device "$SERIAL" >/dev/null 2>&1 || fail "could not boot $SERIAL"
   adb -s "$SERIAL" wait-for-device
 fi
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
@@ -120,7 +120,7 @@ nav_overlay "$NAV_BEFORE" >/dev/null || cannot_judge "navigation_mode reads '$NA
 
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
 if ! curl -s -m 5 "http://localhost:$PORT/health" >/dev/null 2>&1; then
-  "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
+  "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" >/dev/null 2>&1 \
     || fail "the runner would not start on $SERIAL:$PORT"
   WE_UPPED=1
 fi
@@ -129,7 +129,7 @@ fi
 # the accessibility reader — a reading of the app, not of smix's tap.
 confirmed_count() {
   local tree
-  tree="$("$SMIX" tree --device "$SERIAL" --port "$PORT" --reader a11y --json 2>"$WORK/count.err")" \
+  tree="$("$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --reader a11y --json 2>"$WORK/count.err")" \
     || return 1
   TREE_JSON="$tree" python3 - <<'PY'
 import json, os, re, sys
@@ -150,7 +150,7 @@ PY
 # a tap that printed success, so what it said is part of the evidence.
 tap() { # $1 selector → sets TAP_RC, TAP_SAID
   TAP_RC=0
-  TAP_SAID="$("$SMIX" tap "$1" --device "$SERIAL" --port "$PORT" 2>&1)" || TAP_RC=$?
+  TAP_SAID="$("$SMIX" tap "$1" --device "$SERIAL" --runner-port "$PORT" 2>&1)" || TAP_RC=$?
 }
 
 # The press happened (the app says so); smix must say the same thing.

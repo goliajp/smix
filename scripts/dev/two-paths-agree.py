@@ -72,7 +72,7 @@ def fetch_a11y(binary, device, port):
     # plain call on a probe-carrying app hands back the semantics tree,
     # and this gate would compare that tree with itself and find perfect
     # agreement on every screen forever.
-    out = sh(binary, "tree", "--device", device, "--port", str(port), "--json",
+    out = sh(binary, "tree", "--device", device, "--runner-port", str(port), "--json",
              "--reader", "a11y")
     if out is None:
         return None
@@ -211,7 +211,7 @@ def main():
             time.sleep(0.5)
 
     if args.focus and args.device and not (args.a11y or args.semantics):
-        subprocess.run([args.binary, "tap", "--device", args.device, "--port",
+        subprocess.run([args.binary, "tap", "--device", args.device, "--runner-port",
                         str(args.port), f"id:{args.focus}"],
                        capture_output=True, text=True)
         # The keyboard coming up is what focus looks like on the device,

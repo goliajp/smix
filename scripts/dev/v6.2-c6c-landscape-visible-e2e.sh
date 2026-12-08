@@ -38,27 +38,27 @@ cleanup() {
     P="$(pgrep -f "xcodebuild.*$UDID" 2>/dev/null || true)"
     [ -n "$P" ] && { kill -INT $P 2>/dev/null || true; sleep 1; kill -9 $P 2>/dev/null || true; }
   fi
-  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true
+  [ "$WE_BOOTED" = 1 ] && "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
 [ -x "$SMIX" ] || fail "no smix binary at $SMIX"
 command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun — this needs Xcode"
-UDID="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
+UDID="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')" || true
 [ -n "$UDID" ] || cannot_judge "no sim registered as '$ALIAS'"
 [ -d "$FIXTURE" ] || cannot_judge "no iOS fixture at $FIXTURE"
 
-step "boot $ALIAS ($UDID), install fixture, runner up --bundle $BUNDLE"
+step "boot $ALIAS ($UDID), install fixture, runner up --app $BUNDLE"
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
+  "$SMIX" sim boot --device "$UDID" >"$WORK/boot.log" 2>&1 || fail "sim boot failed: $(tail -3 "$WORK/boot.log")"
 fi
-"$SMIX" sim install "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install failed: $(tail -3 "$WORK/install.log")"
+"$SMIX" sim install --device "$UDID" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install failed: $(tail -3 "$WORK/install.log")"
 # Build from the repo's own runner project so this gate tests the checked-out
 # swift-bridge (with the C6c fix), not the install-shipped copy that only
 # re-syncs on version drift.
-SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up "$UDID" --bundle "$BUNDLE" --runner-port "$PORT" \
+SMIX_RUNNER_PORT="$PORT" "$SMIX" runner up --device "$UDID" --app "$BUNDLE" --runner-port "$PORT" \
   --runner-project "$ROOT/swift-bridge/SmixRunner.xcodeproj" >"$WORK/up.log" 2>&1 \
   || fail "runner up failed: $(tail -6 "$WORK/up.log")"
 WE_UPPED=1

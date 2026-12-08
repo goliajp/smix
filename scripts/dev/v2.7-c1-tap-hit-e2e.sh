@@ -75,7 +75,7 @@ trap cleanup EXIT
 # --- run -----------------------------------------------------------------
 
 log "runner up on $UDID (bundle $BUNDLE)"
-"$SMIX_BIN" runner up "$UDID" --bundle "$BUNDLE" >/dev/null 2>&1 \
+"$SMIX_BIN" runner up --device "$UDID" --app "$BUNDLE" >/dev/null 2>&1 \
   || fail "runner up failed on $UDID"
 
 # No --retry: a navigating tap must pass on its first attempt. Retrying

@@ -54,8 +54,8 @@ runner_down() {
 }
 cleanup() {
   runner_down
-  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown "$IOS_DEVICE" >/dev/null 2>&1 || true; fi
-  if [ "$WE_BOOTED_ANDROID" = 1 ]; then "$SMIX" sim shutdown "$ANDROID_DEVICE" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_IOS" = 1 ]; then "$SMIX" sim shutdown --device "$IOS_DEVICE" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED_ANDROID" = 1 ]; then "$SMIX" sim shutdown --device "$ANDROID_DEVICE" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -154,17 +154,17 @@ PY
 
 ios_leg() {
   command -v xcrun >/dev/null 2>&1 || cannot_judge "no xcrun"
-  DEVICE="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
+  DEVICE="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1 | tr -d '[:space:]')" || true
   [ -n "$DEVICE" ] || cannot_judge "no simulator resolves '$IOS_ALIAS'"
   [ -d "$FIXTURE" ] || fail "no iOS fixture (bash scripts/dev/build-fixture-app.sh)"
   PLATFORM=ios APP="$IOS_APP"
   if [ "$(simulator_state "$DEVICE")" != Booted ]; then
     WE_BOOTED_IOS=1
-    with_deadline 300 "$SMIX" sim boot "$DEVICE" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+    with_deadline 300 "$SMIX" sim boot --device "$DEVICE" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
     IOS_DEVICE="$DEVICE"
   fi
-  "$SMIX" sim install "$DEVICE" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-  "$SMIX" runner up "$DEVICE" --bundle "$IOS_APP" --runner-port "$PORT" --runner-project "$PROJECT" \
+  "$SMIX" sim install --device "$DEVICE" "$FIXTURE" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+  "$SMIX" runner up --device "$DEVICE" --app "$IOS_APP" --runner-port "$PORT" --runner-project "$PROJECT" \
     >"$WORK/up.log" 2>&1 || fail "ios runner up: $(tail -5 "$WORK/up.log")"
   UP=1
   judge
@@ -177,10 +177,10 @@ android_leg() {
   python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
     || fail "the fixture apk on disk is not the one this tree builds"
   PLATFORM=android APP="$ANDROID_APP"
-  if ! DEVICE="$("$SMIX" sim resolve "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || [ -z "$DEVICE" ]; then
+  if ! DEVICE="$("$SMIX" sim resolve --device "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || [ -z "$DEVICE" ]; then
     WE_BOOTED_ANDROID=1
-    with_deadline 300 "$SMIX" sim boot "$ANDROID_ALIAS" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
-    DEVICE="$("$SMIX" sim resolve "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || fail "$ANDROID_ALIAS was booted and does not resolve"
+    with_deadline 300 "$SMIX" sim boot --device "$ANDROID_ALIAS" >"$WORK/boot.log" 2>&1 || fail "boot: $(tail -3 "$WORK/boot.log")"
+    DEVICE="$("$SMIX" sim resolve --device "$ANDROID_ALIAS" 2>/dev/null | tail -1)" || fail "$ANDROID_ALIAS was booted and does not resolve"
     ANDROID_DEVICE="$DEVICE"
   fi
   case "$DEVICE" in
@@ -192,7 +192,7 @@ android_leg() {
     sleep 2
   done
   adb -s "$DEVICE" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture"
-  "$SMIX" runner up "$DEVICE" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
+  "$SMIX" runner up --device "$DEVICE" --platform android --runner-port "$PORT" >"$WORK/up.log" 2>&1 \
     || fail "android runner up: $(tail -5 "$WORK/up.log")"
   UP=1
   judge

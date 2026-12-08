@@ -50,7 +50,7 @@ cleanup() {
 trap cleanup EXIT
 
 xcrun simctl install "$UDID" "$FIXTURE" || fail "could not install the fixture"
-"$SMIX" runner up "$UDID" --bundle "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
+"$SMIX" runner up --device "$UDID" --app "$APP" --runner-port "$PORT" --force >/dev/null 2>&1 \
   || fail "the runner would not start on $UDID:$PORT"
 WE_UPPED=1
 

@@ -53,8 +53,8 @@ cleanup() {
     said="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
       || printf '[c3-names] warning: the iOS runner was not stopped:\n%s\n' "$(printf '%s' "$said" | tail -3)" >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$AND_ALIAS" >/dev/null 2>&1 || true; fi
-  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$UDID" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$AND_ALIAS" >/dev/null 2>&1 || true; fi
+  if [ "$IOS_WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -69,7 +69,7 @@ python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
 # the device, $2 the port, $3 the identifier suffix of the count's text.
 count_of() {
   local tree
-  tree="$("$SMIX" tree --device "$1" --port "$2" --reader a11y --json 2>/dev/null)" \
+  tree="$("$SMIX" tree --device "$1" --runner-port "$2" --reader a11y --json 2>/dev/null)" \
     || return 1
   TREE_JSON="$tree" WANT="$3" python3 - <<'PY'
 import json, os, re, sys
@@ -91,7 +91,7 @@ PY
 # $3 reader, $4 name.
 fields_of() {
   local tree
-  tree="$("$SMIX" tree --device "$1" --port "$2" --reader "$3" --json 2>/dev/null)" \
+  tree="$("$SMIX" tree --device "$1" --runner-port "$2" --reader "$3" --json 2>/dev/null)" \
     || { echo "unreadable"; return 0; }
   TREE_JSON="$tree" NAME="$4" python3 - <<'PY'
 import json, os
@@ -125,7 +125,7 @@ press_delta() {
 # $1 device, $2 port, $3 name
 found_by() {
   local out
-  out="$("$SMIX" find --device "$1" --port "$2" "$3" 2>/dev/null)" || true
+  out="$("$SMIX" find --device "$1" --runner-port "$2" "$3" 2>/dev/null)" || true
   case "$out" in *"exists=true"*|*'"exists":true'*) echo yes ;; *) echo no ;; esac
 }
 
@@ -135,15 +135,15 @@ row() { # platform control reader-fields text-find label-find text-press label-p
 }
 
 # ---------------------------------------------------------------- Android
-if ! SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)" \
+if ! SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)" \
    || [ -z "$SERIAL" ] || ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   # By alias, so the ledger records smix booted it and the AVD it is,
   # and only then is the serial read: a serial is the port it happened to
   # take this time.
   log "booting $AND_ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
-  SERIAL="$("$SMIX" sim resolve "$AND_ALIAS" 2>/dev/null | tail -1)"
+  "$SMIX" sim boot --device "$AND_ALIAS" >/dev/null 2>&1 || cannot_judge "could not boot $AND_ALIAS"
+  SERIAL="$("$SMIX" sim resolve --device "$AND_ALIAS" 2>/dev/null | tail -1)"
 fi
 case "$SERIAL" in
   emulator-*) : ;;
@@ -155,7 +155,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install the fixture on $SERIAL"
-"$SMIX" runner up "$SERIAL" --platform android --runner-port "$AND_PORT" >/dev/null 2>&1 \
+"$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$AND_PORT" >/dev/null 2>&1 \
   || cannot_judge "the Android runner would not start on $SERIAL:$AND_PORT"
 AND_UPPED=1
 adb -s "$SERIAL" shell am start -W -n "$AND_APPID/.IconActivity" >/dev/null 2>&1 \
@@ -183,16 +183,16 @@ for spec in "Pause:icon_pause_count:Compose" "Stop:icon_stop_count:AndroidView";
 done
 
 # ---------------------------------------------------------------- iOS
-if ! UDID="$("$SMIX" sim resolve "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
+if ! UDID="$("$SMIX" sim resolve --device "$IOS_ALIAS" 2>/dev/null | tail -1)" || [ -z "$UDID" ]; then
   cannot_judge "no iOS simulator registered as $IOS_ALIAS"
 fi
 if [ "$(simulator_state "$UDID")" != Booted ]; then
   log "booting $IOS_ALIAS"
   IOS_WE_BOOTED=1
-  "$SMIX" sim boot "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
+  "$SMIX" sim boot --device "$UDID" >/dev/null 2>&1 || cannot_judge "could not boot $IOS_ALIAS"
 fi
-"$SMIX" sim install "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
-"$SMIX" runner up "$UDID" --bundle "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
+"$SMIX" sim install --device "$UDID" "$APP" >/dev/null 2>&1 || fail "could not install the iOS fixture on $UDID"
+"$SMIX" runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
   || cannot_judge "the iOS runner would not start on $UDID:$IOS_PORT"
 IOS_UPPED=1
 printf 'appId: %s\n---\n- launchApp\n' "$IOS_APPID" > "$WORK/ios-open.yaml"

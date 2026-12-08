@@ -154,6 +154,13 @@ LISTING_NOT_A_STATE = {
     ("scripts/release/corpus-gate.sh", 'SIM_RUNTIME="$(xcrun simctl list devices'):
         "reads the device's runtime for the log, not whether it is up",
 }
+# Registry writes that are meant for the ledger they land in, each named by
+# the text of its line. Every entry must match a line, like the listings.
+REGISTRY_WRITE_ON_PURPOSE = {
+    ("scripts/release/portable-tier.sh", 'sim register "$(basename "$ROOT")" --device "$SMIX_CORPUS_SIM"'):
+        "registers the one simulator its caller named, in a checkout with no workspace; "
+        "the corpus gate it hands over to reads the same ledger",
+}
 # A loop that runs every e2e script is a place nobody names a device. The
 # device tier takes the list from e2e-lanes.py (which lanes can run side by
 # side) rather than from a glob of its own, and that list is every script.
@@ -162,7 +169,7 @@ CLEARED = re.compile(
     r"\bunset\b.*\bSMIX_E2E_PHYSICAL_ANDROID\b.*\bSMIX_E2E_PHYSICAL_IOS\b"
 )
 APPLE_UDID = re.compile(r"\b[0-9A-Fa-f]{8}-([0-9A-Fa-f]{16})\b")
-ANDROID_LITERAL = re.compile(r"--udid\s+['\"]?([A-Za-z0-9._-]+)['\"]?")
+ANDROID_LITERAL = re.compile(r"--device\s+['\"]?([A-Za-z0-9._-]+)['\"]?")
 # A line that only says something: the words may name a command without
 # running it ("register it: smix sim register …").
 SPEECH = re.compile(r"^\s*(log|echo|printf|step|fail|bad|ok|cannot_judge|note|say)\b")
@@ -205,8 +212,13 @@ def scan(text: str, rel: str, seen: dict[str, int]) -> list[str]:
             consent_at = consent_at or n
         speech = bool(SPEECH.match(line))
         if REGISTRY_WRITE.search(line) and not speech:
+            on_purpose = next(
+                (k for k in REGISTRY_WRITE_ON_PURPOSE if k[0] == rel and k[1] in line), None
+            )
             if "SMIX_MACHINE_DIR=" in line or isolated_at is not None:
                 seen["isolated-write"] += 1
+            elif on_purpose is not None:
+                seen.setdefault("write-exempt-hit", set()).add(on_purpose)
             else:
                 problems.append(
                     f"{rel}:{n}: writes the device registry with no isolated machine "
@@ -344,6 +356,14 @@ def main() -> int:
         if key not in listing_hit and os.path.isfile(os.path.join(root, key[0])):
             problems.append(
                 f"{key[0]} is exempted from the simulator-state rule for "
+                f"`{key[1]}` ({why}) and no line of it matches — the exemption "
+                f"excuses nothing; remove it"
+            )
+    write_hit = seen.pop("write-exempt-hit", set())
+    for key, why in REGISTRY_WRITE_ON_PURPOSE.items():
+        if key not in write_hit and os.path.isfile(os.path.join(root, key[0])):
+            problems.append(
+                f"{key[0]} is exempted from the isolated-ledger rule for "
                 f"`{key[1]}` ({why}) and no line of it matches — the exemption "
                 f"excuses nothing; remove it"
             )

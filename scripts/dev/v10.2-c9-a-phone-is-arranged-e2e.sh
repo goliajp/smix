@@ -55,7 +55,7 @@ cleanup() {
     # Leave the screen on whatever happened above.
     adb -s "$SERIAL" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 
@@ -67,7 +67,7 @@ command -v adb >/dev/null 2>&1 || fail "no adb on PATH — this judges an Androi
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
 
-SERIAL="$("$SMIX" sim resolve "$ALIAS" 2>/dev/null | tail -1)" || true
+SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tail -1)" || true
 if [ -z "$SERIAL" ]; then
   log "nothing is registered as $ALIAS"
   # 2, not 0: nothing was judged. A run that could not look and a run
@@ -90,7 +90,7 @@ esac
 if ! adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
   log "booting $ALIAS"
   WE_BOOTED=1
-  "$SMIX" sim boot "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
+  "$SMIX" sim boot --device "$ALIAS" >/dev/null 2>&1 || fail "could not boot $ALIAS"
   adb -s "$SERIAL" wait-for-device
 fi
 step "device: $ALIAS ($SERIAL)"
@@ -132,7 +132,7 @@ STAY_AWAKE_WAS="$(stay_setting)"
 # The app has to be installed for the permission and crash judgements to
 # have a subject at all.
 adb -s "$SERIAL" shell pm list packages | grep -q "$APPID" \
-  || "$SMIX" sim install "$ALIAS" "$APK" >/dev/null 2>&1 \
+  || "$SMIX" sim install --device "$ALIAS" "$APK" >/dev/null 2>&1 \
   || fail "could not install the fixture"
 
 # --- 1. the screen comes on ------------------------------------------
@@ -152,19 +152,19 @@ case "$before" in
 esac
 log "  screen-off=yes            ($before)"
 
-smix_sim wake "$ALIAS" >/dev/null
+smix_sim wake --device "$ALIAS" >/dev/null
 after="$(wakefulness)"
 [ "$after" = "mWakefulness=Awake" ] || fail "after 'smix sim wake' the device reads '$after'"
 log "  awake=yes                 ($after)"
 
 # --- 2. stay-awake, both ways ----------------------------------------
 step "the stay-awake setting is written and reads back"
-smix_sim stay-awake "$ALIAS" off >/dev/null
+smix_sim stay-awake --device "$ALIAS" off >/dev/null
 off_reads="$(stay_setting)"
 [ "$off_reads" = "0" ] || fail "'stay-awake off' left the setting at '$off_reads', expected 0"
 log "  stay-awake-off=0          (settings get stay_on_while_plugged_in)"
 
-smix_sim stay-awake "$ALIAS" on >/dev/null
+smix_sim stay-awake --device "$ALIAS" on >/dev/null
 on_reads="$(stay_setting)"
 [ -n "$on_reads" ] && [ "$on_reads" != "0" ] && [ "$on_reads" != "null" ] \
   || fail "'stay-awake on' left the setting at '$on_reads', expected non-zero"
@@ -174,14 +174,14 @@ log "  stay-awake-on=$on_reads          (settings get stay_on_while_plugged_in)"
 step "the resumed activity is read, and follows what is in front"
 adb -s "$SERIAL" shell am start -W -n "$APPID/.ComposeActivity" >/dev/null 2>&1
 sleep 2
-front="$(smix_sim frontmost "$ALIAS" --json)"
+front="$(smix_sim frontmost --device "$ALIAS" --json)"
 echo "$front" | grep -q "\"package\":\"$APPID\"" \
   || fail "with the fixture in front, frontmost says: $front"
 log "  frontmost-app=$APPID  ($front)"
 
 adb -s "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null 2>&1
 sleep 2
-home_front="$(smix_sim frontmost "$ALIAS" --json)"
+home_front="$(smix_sim frontmost --device "$ALIAS" --json)"
 # Reading a value once proves nothing about whether it was read at all;
 # it has to follow the screen.
 echo "$home_front" | grep -q "\"package\":\"$APPID\"" \
@@ -190,12 +190,12 @@ log "  frontmost-follows=yes     ($home_front)"
 
 # --- 4. a runtime permission, both ways ------------------------------
 step "a permission is granted and revoked, read from the package manager"
-smix_sim permission "$ALIAS" "$APPID" camera revoke >/dev/null
+smix_sim permission --device "$ALIAS" --app "$APPID" camera revoke >/dev/null
 revoked="$(granted)"
 [ "$revoked" = "false" ] || fail "after revoke the package manager says granted=$revoked"
 log "  camera-revoked=true       (dumpsys package: granted=false)"
 
-smix_sim permission "$ALIAS" "$APPID" camera grant >/dev/null
+smix_sim permission --device "$ALIAS" --app "$APPID" camera grant >/dev/null
 regranted="$(granted)"
 [ "$regranted" = "true" ] || fail "after grant the package manager says granted=$regranted"
 log "  camera-granted=true       (dumpsys package: granted=true)"
@@ -203,10 +203,10 @@ log "  camera-granted=true       (dumpsys package: granted=true)"
 # --- 5. the crash buffer ---------------------------------------------
 step "a crash the device records is read back, and an empty buffer is not a failure"
 adb -s "$SERIAL" logcat -b crash -c >/dev/null 2>&1
-empty_out="$(smix_sim crashes "$ALIAS" --app "$APPID")"
+empty_out="$(smix_sim crashes --device "$ALIAS" --app "$APPID")"
 # Exit code on its own line: a read that found nothing must not end a
 # run under `set -e`, and that is the first thing a caller will bet on.
-if ! "$SMIX" sim crashes "$ALIAS" --app "$APPID" >/dev/null 2>&1; then
+if ! "$SMIX" sim crashes --device "$ALIAS" --app "$APPID" >/dev/null 2>&1; then
   fail "'smix sim crashes' exited non-zero on a device with no crashes"
 fi
 echo "$empty_out" | grep -q "0 of 0 report" \
@@ -232,7 +232,7 @@ adb -s "$SERIAL" shell am crash "$APPID" >/dev/null 2>&1
 found=""
 for _ in $(seq 1 15); do
   sleep 1
-  out="$(smix_sim crashes "$ALIAS" --app "$APPID")"
+  out="$(smix_sim crashes --device "$ALIAS" --app "$APPID")"
   if echo "$out" | grep -qE "[1-9][0-9]* of [0-9]+ report"; then
     found="$out"
     break

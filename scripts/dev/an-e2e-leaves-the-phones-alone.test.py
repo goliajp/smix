@@ -21,7 +21,7 @@ GATE = os.path.join(HERE, "an-e2e-leaves-the-phones-alone.py")
 # and a case isolates the one thing it varies.
 BASELINE = """\
 e2e_isolate_machine "$WORK"
-"$SMIX" sim register ok --udid 00008120-0000000000C0FFEE --kind physical-ios
+"$SMIX" sim register ok --device 00008120-0000000000C0FFEE --kind physical-ios
 e2e_physical_or_skip ios base
 SMIX_E2E_PHYSICAL_IOS="$E2E_PHYSICAL" cargo test -p smix-usbmux --test live
 unset SMIX_E2E_PHYSICAL_ANDROID SMIX_E2E_PHYSICAL_IOS SMIX_E2E_PHYSICAL_IOS_PORT
@@ -32,7 +32,7 @@ mkdir -p "$W/.smix/leases"
 e2e_start_emulator "$WORK/e.log" -avd sim-smix-android-03 -port 5640
 e2e_stop_emulator emulator-5640
 "$SMIX" down >/dev/null 2>&1 || true
-if [ "$(simulator_state "$UDID")" != Booted ]; then "$SMIX" sim boot "$UDID"; fi
+if [ "$(simulator_state "$UDID")" != Booted ]; then "$SMIX" sim boot --device "$UDID"; fi
 e2e_yield_if_held "$UDID"
 """
 
@@ -128,7 +128,7 @@ CASES = [
     ),
     (
         "a registry write with no isolation is named",
-        {"base.sh": BASELINE, "bad.sh": '"$SMIX" sim register x --udid emulator-5554 --kind emulator\n'},
+        {"base.sh": BASELINE, "bad.sh": '"$SMIX" sim register x --device emulator-5554 --kind emulator\n'},
         1,
         "bad.sh:1: writes the device registry",
     ),
@@ -136,14 +136,14 @@ CASES = [
         "isolation after the write does not count",
         {
             "base.sh": BASELINE,
-            "late.sh": 'smix sim allow-destructive x\ne2e_isolate_machine "$WORK"\n',
+            "late.sh": 'smix sim allow-destructive --device x\ne2e_isolate_machine "$WORK"\n',
         },
         1,
         "late.sh:1",
     ),
     (
         "a per-command SMIX_MACHINE_DIR is isolation",
-        {"base.sh": BASELINE, "inline.sh": 'SMIX_MACHINE_DIR="$M" smix sim register x --udid emulator-5554 --kind emulator\n'},
+        {"base.sh": BASELINE, "inline.sh": 'SMIX_MACHINE_DIR="$M" smix sim register x --device emulator-5554 --kind emulator\n'},
         0,
         "clean",
     ),
@@ -175,7 +175,7 @@ CASES = [
         "a real-looking Android serial registered as a phone is named",
         {
             "base.sh": BASELINE,
-            "ser.sh": 'e2e_isolate_machine "$W"\nsmix sim register c --udid R5XX00000AA --kind physical-android\n',
+            "ser.sh": 'e2e_isolate_machine "$W"\nsmix sim register c --device R5XX00000AA --kind physical-android\n',
         },
         1,
         "ser.sh:2: R5XX00000AA",
@@ -184,7 +184,7 @@ CASES = [
         "a command named inside a multi-line message runs nothing",
         {
             "base.sh": BASELINE,
-            "msg.sh": 'cannot_judge "not registered — register one first:\n  smix sim register a --udid emulator-5554 --kind emulator"\n',
+            "msg.sh": 'cannot_judge "not registered — register one first:\n  smix sim register a --device emulator-5554 --kind emulator"\n',
         },
         0,
         "clean",
@@ -266,7 +266,7 @@ CASES = [
     ),
     (
         "no script asking the library is reported",
-        {"only.sh": BASELINE.replace('if [ "$(simulator_state "$UDID")" != Booted ]; then "$SMIX" sim boot "$UDID"; fi\n', "")},
+        {"only.sh": BASELINE.replace('if [ "$(simulator_state "$UDID")" != Booted ]; then "$SMIX" sim boot --device "$UDID"; fi\n', "")},
         1,
         "no script has a state-asked",
     ),
@@ -290,7 +290,7 @@ CASES = [
     ),
     (
         "a rule with no compliant member anywhere is reported",
-        {"only.sh": 'e2e_isolate_machine "$W"\nsmix sim register a --udid emulator-5554 --kind emulator\n'},
+        {"only.sh": 'e2e_isolate_machine "$W"\nsmix sim register a --device emulator-5554 --kind emulator\n'},
         1,
         "no script has a consented-discovery",
     ),

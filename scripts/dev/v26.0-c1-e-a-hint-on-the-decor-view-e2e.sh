@@ -32,7 +32,7 @@ cleanup() {
     log "warning: the runner on $PORT was not stopped:"
     printf '%s\n' "$said" | tail -3 >&2
   fi
-  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown "$SERIAL" >/dev/null 2>&1 || true; fi
+  if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$SERIAL" >/dev/null 2>&1 || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -40,41 +40,41 @@ trap cleanup EXIT
 [ -f "$APK" ] || fail "no fixture apk — run: bash scripts/dev/build-android-fixture.sh"
 python3 "$ROOT/scripts/dev/fixture-apk-stamp.py" --check >&2 \
   || fail "the fixture apk on disk is not the one this tree builds"
-SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
+SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" 2>/dev/null | tr -d '[:space:]')" || true
 if [ -z "$SERIAL" ]; then
   WE_BOOTED=1
-  "$SMIX" sim boot "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
-  SERIAL="$("$SMIX" sim resolve "$E2E_ANDROID" | tr -d '[:space:]')"
+  "$SMIX" sim boot --device "$E2E_ANDROID" >"$WORK/boot.log" 2>&1 || fail "emulator boot: $(tail -3 "$WORK/boot.log")"
+  SERIAL="$("$SMIX" sim resolve --device "$E2E_ANDROID" | tr -d '[:space:]')"
 fi
 case "$SERIAL" in
   emulator-*) ;;
   *) fail "'$E2E_ANDROID' resolves to $SERIAL, which is not an emulator" ;;
 esac
-"$SMIX" sim install "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
-ANDROID_SERIAL="$SERIAL" "$SMIX" runner up "$SERIAL" --platform android --runner-port "$PORT" \
+"$SMIX" sim install --device "$SERIAL" "$APK" >"$WORK/install.log" 2>&1 || fail "install: $(tail -3 "$WORK/install.log")"
+ANDROID_SERIAL="$SERIAL" "$SMIX" runner up --device "$SERIAL" --platform android --runner-port "$PORT" \
   >"$WORK/up.log" 2>&1 || fail "runner up: $(tail -5 "$WORK/up.log")"
 UP=1
 
 adb -s "$SERIAL" shell am start -W -n "$APPID/.DecorHintActivity" >"$WORK/start.log" 2>&1 \
   || fail "starting DecorHintActivity: $(tail -3 "$WORK/start.log")"
 i=0
-until "$SMIX" find id:decor_screen_title --device "$SERIAL" --port "$PORT" 2>/dev/null | grep -q "exists=true"; do
+until "$SMIX" find id:decor_screen_title --device "$SERIAL" --runner-port "$PORT" 2>/dev/null | grep -q "exists=true"; do
   i=$((i + 1))
   [ "$i" -lt 20 ] || cannot_judge "the decor-hint screen did not come up"
   sleep 0.5
 done
 
 for reader in auto probe a11y; do
-  "$SMIX" tree --device "$SERIAL" --port "$PORT" --reader "$reader" >"$WORK/tree-$reader.txt" 2>&1 \
+  "$SMIX" tree --device "$SERIAL" --runner-port "$PORT" --reader "$reader" >"$WORK/tree-$reader.txt" 2>&1 \
     || fail "smix tree --reader $reader: $(tail -3 "$WORK/tree-$reader.txt")"
   grep -q 'id="fixture_decor_hint" label="" text="Offline, retrying"' "$WORK/tree-$reader.txt" \
     || fail "the $reader reader does not list the hint on the decor view"
   log "ok    the $reader reader lists the hint"
 done
 
-"$SMIX" find "text:Offline, retrying" --device "$SERIAL" --port "$PORT" 2>&1 | grep -q "exists=true" \
+"$SMIX" find "text:Offline, retrying" --device "$SERIAL" --runner-port "$PORT" 2>&1 | grep -q "exists=true" \
   || fail "find by the hint's text found nothing"
-"$SMIX" tap "text:Offline, retrying" --device "$SERIAL" --port "$PORT" >"$WORK/tap.log" 2>&1 \
+"$SMIX" tap "text:Offline, retrying" --device "$SERIAL" --runner-port "$PORT" >"$WORK/tap.log" 2>&1 \
   || fail "tap on the hint: $(tail -3 "$WORK/tap.log")"
 grep -q "fixture_decor_hint" "$WORK/tap.log" || fail "the tap did not aim inside the hint: $(cat "$WORK/tap.log")"
 log "ok    find and tap reach the hint by its text"

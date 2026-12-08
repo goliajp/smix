@@ -99,14 +99,14 @@ measure() {
     exit 2
   fi
 
-  "$SMIX" sim boot "$udid" 2>/dev/null
-  wait_for_state "$udid" Booted || { say "$udid did not reach Booted" >&2; "$SMIX" sim shutdown "$udid" 2>/dev/null || true; exit 2; }
+  "$SMIX" sim boot --device "$udid" 2>/dev/null
+  wait_for_state "$udid" Booted || { say "$udid did not reach Booted" >&2; "$SMIX" sim shutdown --device "$udid" 2>/dev/null || true; exit 2; }
   sleep 5
 
   after="$(read_hub "$bin" "$udid")"
   IFS=$'\t' read -r title_after sel_after lists_after <<<"$after"
 
-  "$SMIX" sim shutdown "$udid" 2>/dev/null
+  "$SMIX" sim shutdown --device "$udid" 2>/dev/null
   wait_for_state "$udid" Shutdown || say "warning: $udid still not Shutdown" >&2
   if [ "$was_running" = 0 ]; then
     osascript -e 'tell application "DeviceHub" to quit' >/dev/null 2>&1 || true
