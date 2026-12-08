@@ -4,6 +4,7 @@ mod a_device_is_resolved_once;
 mod a_phone_is_never_the_default_device;
 mod a_reader_that_left;
 mod a_scope_is_taken_in_turn;
+mod an_exit_code_means_one_thing;
 mod android_up_refuses_ios_flags;
 mod bench_gate;
 mod config_json_hints;

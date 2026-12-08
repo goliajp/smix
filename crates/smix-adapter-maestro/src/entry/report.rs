@@ -153,11 +153,11 @@ mod tests {
     use super::*;
     use smix_sdk::{ExpectationFailure, FailureInit};
 
-    /// The exit code is how a script tells a flow it could not read from a
-    /// device that said no: 2 is the flow, 3 the device, 4 a direction the
-    /// verb does not know, 5 a cycle or a file that could not be read.
+    /// The exit code is how a script tells a flow file that is wrong from a
+    /// step that failed on the device: 4 is the file, whichever way it is
+    /// wrong, 3 the step, 1 a file that could not be read.
     #[test]
-    fn each_run_error_has_its_own_exit_code() {
+    fn a_run_error_exits_by_what_went_wrong() {
         let sdk = ExpectationFailure::new(FailureInit {
             message: "m".to_string(),
             ..Default::default()
@@ -165,12 +165,13 @@ mod tests {
         let cases = [
             (
                 RunError::Parse(crate::ParseError::MissingField("appId".into())),
-                2,
+                4,
             ),
+            (RunError::Parse(crate::ParseError::Io("gone".into())), 1),
             (RunError::Sdk(sdk), 3),
             (RunError::UnknownDirection("sideways".into()), 4),
-            (RunError::RunFlowCycle("a.yaml".into()), 5),
-            (RunError::Io("gone".into()), 5),
+            (RunError::RunFlowCycle("a.yaml".into()), 4),
+            (RunError::Io("gone".into()), 1),
         ];
         for (e, code) in &cases {
             assert_eq!(run_error_to_exit(e), *code, "{e}");
