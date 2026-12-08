@@ -8,7 +8,8 @@
 # so each state-changing command is followed by a reading that does not
 # come from it: simctl or adb for the device and the app, `/health` for
 # the runner, the fixture's own label for a tap, a row's position for a
-# swipe. `wait-for --timeout-ms 1500` on an element that is not there
+# swipe and for a flow's bare `scroll`, which prints how far its row went
+# as one `scroll:` line per platform. `wait-for --timeout-ms 1500` on an element that is not there
 # exits 1 after at least 1.5 s and under 5 s. On Android the three screen
 # reads are asked once more by serial with `--platform android`, from a
 # machine directory in which that serial was never registered.
@@ -136,12 +137,34 @@ if sys.argv[3] not in [v for v in hit[0].values() if isinstance(v, str)]:
 print(len(elements))' "$1" "$2" "$3"
 }
 
+# $1 a tree's JSON → `<N> <y>` for the scroll_row_N drawn lowest while
+# still whole on the screen, nothing when no row is
+row_low_in() {
+  python3 -c '
+import json, sys
+root = json.load(open(sys.argv[1]))["root"]
+floor = root["bounds"]["y"] + root["bounds"]["h"]
+rows = []
+def walk(n):
+    name = (n.get("identifier") or "").split("/")[-1]
+    b = n.get("bounds")
+    if name.startswith("scroll_row_") and name[11:].isdigit() and b and b["h"] > 0 and b["y"] + b["h"] <= floor:
+        rows.append((round(b["y"]), int(name[11:])))
+    for c in n.get("children") or []:
+        walk(c)
+walk(root)
+if rows:
+    y, n = max(rows)
+    print("%d %d" % (n, y))' "$1"
+}
+
 # The screen half, the same on both platforms: the two fixtures carry the
 # same scrolling screen (`scroll_row_N` under a `scroll_result` that says
 # which row was tapped). $1 platform, $2 device, $3 runner port, $4 the
-# selector that opens the scrolling screen, $5 an id on the first screen.
+# selector that opens the scrolling screen, $5 an id on the first screen,
+# $6 the app's id.
 screen_walk() {
-  local p="$1" dev="$2" port="$3" open="$4" first="$5" at y0 now took rc n
+  local p="$1" dev="$2" port="$3" open="$4" first="$5" appid="$6" at y0 now took rc n row top y1
   # the tree of the screen as it is now, into $WORK/$p-tree.out
   look() { ran "$p-tree" 120 tree --json --device "$dev" --runner-port "$port"; }
   says() { look && [ "$(element_in "$WORK/$p-tree.out" scroll_result | cut -d' ' -f3-)" = "$1" ]; }
@@ -177,6 +200,32 @@ screen_walk() {
   python3 -c 'import json, sys; sys.exit(not isinstance(json.load(open(sys.argv[1])), list))' "$WORK/$p-popups.out" \
     || fail "$p: system-popups --json did not print a JSON list: $(head -c 300 "$WORK/$p-popups.out")"
   log "$p: describe listed $n element(s) with scroll_result saying \"tapped 0\"; system-popups answered a list"
+
+  # A flow's bare `scroll` looks down, so the content goes up. It is read
+  # on the row lowest on the screen, which is still on it afterwards: the
+  # line printed is a distance, the same on two builds that make the same
+  # gesture. Then the list is put back at its top for the swipe below.
+  step "$p: run a flow whose one step is a bare scroll"
+  row_drawn || fail "$p: scroll_row_0 is not in the tree before the scroll"
+  top="$(echo "$at" | cut -d' ' -f1)"
+  at="$(row_low_in "$WORK/$p-tree.out")"
+  [ -n "$at" ] || fail "$p: the tree has no scroll_row_N drawn whole on the screen"
+  row="${at%% *}"
+  y0="${at#* }"
+  row_at() { look && element_in "$WORK/$p-tree.out" "scroll_row_$row" | cut -d' ' -f1; }
+  row_rests() { y1="$(row_at)" && [ -n "$y1" ] && sleep 0.5 && [ "$(row_at)" = "$y1" ]; }
+  row_scrolled_up() { row_rests && [ "$y1" -lt "$y0" ]; }
+  back_at_top() { look && [ "$(element_in "$WORK/$p-tree.out" scroll_row_0 | cut -d' ' -f1)" = "$top" ]; }
+  printf 'appId: %s\n---\n- scroll\n' "$appid" >"$WORK/$p-scroll.yaml"
+  must "$p-scroll" 120 run --device "$dev" --runner-port "$port" --no-launch "$WORK/$p-scroll.yaml"
+  until_ok 15 row_scrolled_up || fail "$p: a flow's bare scroll exited 0 and scroll_row_$row went from y=$y0 to y=${y1:-out of the tree}, which is not up"
+  log "scroll: $p scroll_row_$row y $y0 -> $y1"
+  n=0
+  until until_ok 3 back_at_top; do
+    [ "$n" -lt 4 ] || cannot_judge "$p: the list did not come back to its top (scroll_row_0 at y=$top) after the scroll"
+    must "$p-back" 60 swipe --direction down --device "$dev" --runner-port "$port"
+    n=$((n + 1))
+  done
 
   # `--direction` is the way the finger moves. The list is at its top, so
   # only a finger travelling up moves it: the content follows the finger and
@@ -253,7 +302,7 @@ android_leg() {
   AND_UP=1
   health_answers "$AND_PORT" || fail "android: runner up exited 0 and nothing answers /health on $AND_PORT"
 
-  screen_walk android "$SERIAL" "$AND_PORT" label:open-scroll fixture_submit
+  screen_walk android "$SERIAL" "$AND_PORT" label:open-scroll fixture_submit "$AND_APPID"
 
   step "android: the three screen reads by serial with --platform android, the serial never registered"
   iso="$WORK/unregistered"
@@ -332,7 +381,7 @@ ios_leg() {
   IOS_UP=1
   health_answers "$IOS_PORT" || fail "ios: runner up exited 0 and nothing answers /health on $IOS_PORT"
 
-  screen_walk ios "$UDID" "$IOS_PORT" id:fixture-open-scroll fixture-submit
+  screen_walk ios "$UDID" "$IOS_PORT" id:fixture-open-scroll fixture-submit "$IOS_APPID"
 
   step "ios: runner cycle --device, runner down --device, sim shutdown --device"
   must ios-cycle 300 runner cycle --device "$UDID"
