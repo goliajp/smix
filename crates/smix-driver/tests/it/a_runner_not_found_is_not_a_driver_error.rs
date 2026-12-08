@@ -61,3 +61,56 @@ fn a_500_is_still_a_driver_error() {
     let f = transport_to_failure(status("/fill", 500, r#"{"error":"boom"}"#));
     assert_eq!(f.code, FailureCode::DriverError);
 }
+
+/// What each runner's server answers for a path it does not serve: the
+/// Apple runner a bare 404, the Android runner a 501 that names the route.
+fn unknown_route_answers(route: &str) -> [RunnerTransportError; 2] {
+    [
+        status(route, 404, ""),
+        status(
+            route,
+            501,
+            &format!(r#"{{"error":"not_implemented","route":"{route}","method":"POST"}}"#),
+        ),
+    ]
+}
+
+#[test]
+fn a_route_the_runner_does_not_have_names_an_older_runner() {
+    let mut checked = 0;
+    for answer in unknown_route_answers("/scroll-screen") {
+        let f = transport_to_failure(answer);
+        assert_eq!(f.code, FailureCode::DriverError);
+        let said = f.to_prompt();
+        for part in [
+            "`/scroll-screen`",
+            "older than this smix",
+            "smix runner down --device <device>",
+            "smix runner up --device <device>",
+        ] {
+            assert!(said.contains(part), "wants {part:?}: {said}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 2);
+}
+
+#[test]
+fn an_answer_a_route_gave_is_not_called_an_older_runner() {
+    let mut checked = 0;
+    for answer in [
+        status(
+            "/session/renew-activation",
+            404,
+            r#"{"ok":false,"error":"not_found","reason":"unknown session id"}"#,
+        ),
+        status("/fill", 404, "no such route"),
+        status("/tap", 501, r#"{"error":"internal_error","message":"x"}"#),
+        status("/tree", 500, ""),
+    ] {
+        let said = transport_to_failure(answer).to_prompt();
+        assert!(!said.contains("older than this smix"), "{said}");
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}

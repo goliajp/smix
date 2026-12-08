@@ -51,6 +51,9 @@ const ROSTER: &[&str] = &[
     // An Apple Watch's or Apple Vision Pro's Digital Crown; every other
     // device refuses by name.
     "rotate_crown",
+    // One step of a bare scroll, on its own route: a television answers
+    // it with the remote, every other device with the finger path given.
+    "scroll_screen",
     "set_orientation",
     // `fill` without the keyboard (v18.0-C3): an input method in a CJK
     // mode composes typed keys into its own script. iOS refuses it.

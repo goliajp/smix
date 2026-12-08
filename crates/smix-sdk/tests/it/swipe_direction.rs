@@ -2,7 +2,7 @@
 //! which way to look for content. Both are read off what reaches the runner.
 
 use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver, SwipeDirection};
-use wiremock::matchers::method;
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 async fn runner() -> (MockServer, App) {
@@ -41,6 +41,21 @@ fn a_coordinate_swipe(path: ((f64, f64), (f64, f64))) -> (String, serde_json::Va
     )
 }
 
+/// One step of a screen scroll: where it looks and the finger's path.
+fn a_screen_scroll(
+    looking: SwipeDirection,
+    path: ((f64, f64), (f64, f64)),
+) -> (String, serde_json::Value) {
+    let (from, to) = path;
+    (
+        "/scroll-screen".to_string(),
+        serde_json::json!({
+            "direction": looking.as_str(),
+            "fromNx": from.0, "fromNy": from.1, "toNx": to.0, "toNy": to.1
+        }),
+    )
+}
+
 #[tokio::test]
 async fn swipe_once_moves_the_finger_the_way_the_word_says() {
     for direction in SwipeDirection::ALL {
@@ -63,7 +78,10 @@ async fn scroll_screen_still_moves_the_finger_away_from_what_it_looks_for() {
             .expect("the scroll is sent");
         assert_eq!(
             asked(&server).await,
-            vec![a_coordinate_swipe(direction.opposite().finger_path())],
+            vec![a_screen_scroll(
+                direction,
+                direction.opposite().finger_path()
+            )],
             "scroll_screen({direction}) looks {direction}, so the finger goes the other way"
         );
     }
@@ -72,7 +90,10 @@ async fn scroll_screen_still_moves_the_finger_away_from_what_it_looks_for() {
     app.scroll_screen(SwipeDirection::Down).await.expect("sent");
     assert_eq!(
         asked(&server).await,
-        vec![a_coordinate_swipe(((0.5, 0.7), (0.5, 0.3)))]
+        vec![a_screen_scroll(
+            SwipeDirection::Down,
+            ((0.5, 0.7), (0.5, 0.3))
+        )]
     );
 }
 
@@ -97,8 +118,9 @@ async fn a_scroll_makes_the_gesture_it_always_made() {
         assert_eq!(
             asked(&server).await,
             vec![(
-                "/swipe-at-norm-coord".to_string(),
+                "/scroll-screen".to_string(),
                 serde_json::json!({
+                    "direction": looking.as_str(),
                     "fromNx": from_nx, "fromNy": from_ny, "toNx": to_nx, "toNy": to_ny
                 }),
             )],
@@ -112,10 +134,17 @@ async fn a_scroll_makes_the_gesture_it_always_made() {
     assert_eq!(looked, SwipeDirection::ALL, "one row for each direction");
 }
 
-/// A runner on an Apple TV: it refuses a swipe by name.
+/// A runner on an Apple TV: it refuses a swipe by name and scrolls with
+/// the remote.
 async fn television() -> (MockServer, App) {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
+        .and(path("/scroll-screen"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"ok": true})))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path(smix_input::tv_swipe::SWIPE_ROUTE))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "ok": false,
             "error": smix_input::tv_swipe::UNSUPPORTED_ON_PLATFORM,
@@ -142,10 +171,6 @@ async fn an_apple_tv_refuses_every_swipe_and_names_the_key_press() {
         for (form, refused) in [
             ("swipe_once", app.swipe_once(direction).await),
             ("swipe_at_coord", app.swipe_at_coord(from, to).await),
-            (
-                "scroll_screen",
-                app.scroll_screen(direction.opposite()).await,
-            ),
         ] {
             let said = refused
                 .expect_err("a television takes no swipe")
@@ -158,7 +183,7 @@ async fn an_apple_tv_refuses_every_swipe_and_names_the_key_press() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 12, "three forms, four directions");
+    assert_eq!(checked, 8, "two forms, four directions");
     // typed once
     let said = app.swipe_once(SwipeDirection::Up).await.unwrap_err();
     assert!(
@@ -166,4 +191,49 @@ async fn an_apple_tv_refuses_every_swipe_and_names_the_key_press() {
             .contains("app.press_key(KeyName::ArrowDown)"),
         "{said}"
     );
+}
+
+/// A television has no finger and still scrolls: the scroll goes out on
+/// its own route, which the runner answers with the remote.
+#[tokio::test]
+async fn an_apple_tv_takes_a_scroll_on_the_scroll_route() {
+    let mut checked = 0;
+    for looking in SwipeDirection::ALL {
+        let (server, app) = television().await;
+        let sent = app.scroll_screen(looking).await;
+        assert!(sent.is_ok(), "scroll_screen({looking}): {sent:?}");
+        assert_eq!(
+            asked(&server).await,
+            vec![a_screen_scroll(looking, looking.opposite().finger_path())]
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}
+
+/// A runner built before the scroll route answers the way its server
+/// answers any path it does not know; the failure names that cause.
+#[tokio::test]
+async fn a_runner_without_the_scroll_route_is_called_older_than_this_smix() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/scroll-screen"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let mut client = HttpRunnerClient::with_base(server.uri());
+    client.set_session_id("test-session");
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    let said = app
+        .scroll_screen(SwipeDirection::Down)
+        .await
+        .expect_err("the runner has no such route")
+        .to_prompt();
+    for part in [
+        "`/scroll-screen`",
+        "older than this smix",
+        "smix runner up --device",
+    ] {
+        assert!(said.contains(part), "wants {part:?}: {said}");
+    }
 }
