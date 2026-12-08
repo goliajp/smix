@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[allow(
     dead_code,
@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 #[path = "../../src/legacy/table.rs"]
 mod table;
 
+use smix_adb::wait::Deadline;
 use table::{GONE_COMMANDS, Kind, ROWS, Row};
 
 struct Said {
@@ -72,12 +73,13 @@ fn smix(args: &[&str], env: &[(&str, &str)]) -> Said {
         .stderr(std::fs::File::create(&stderr_path).expect("stderr file"))
         .spawn()
         .expect("smix starts");
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Deadline::after(Duration::from_secs(30));
     let status = loop {
+        let look = deadline.look();
         if let Some(status) = child.try_wait().expect("wait") {
             break status;
         }
-        if Instant::now() > deadline {
+        if deadline.passed_by(look) {
             child.kill().expect("kill");
             child.wait().expect("reap");
             panic!(
