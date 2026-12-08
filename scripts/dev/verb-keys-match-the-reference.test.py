@@ -95,6 +95,10 @@ CASES = [
      "VERB scroll: the reference has it and the parser does not"),
     ("an empty parser table", "", DOC, 1, "the parser's table has no verb in it"),
     ("a page without the section", TABLE, "# reference\n", 1, "the page has no `## Every key a flow file takes` section"),
+    ("a row of the verb table with one cell", TABLE, DOC.replace("| `scroll` | nothing | — |", "| `scroll` |"), 1,
+     "a row of the verb table cannot be read"),
+    ("a row of the refused-keys table with one cell", TABLE, DOC.replace("| header | `tags` | pass the paths |", "| header |"), 1,
+     "a row of the refused-keys table cannot be read"),
     ("a refused key with nothing to write instead", TABLE, DOC.replace("| pass the paths |", "| |"), 1,
      "a row of the refused-keys table cannot be read"),
 ]

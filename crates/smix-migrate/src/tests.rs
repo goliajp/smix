@@ -225,3 +225,53 @@ fn a_key_that_is_data_is_not_reported() {
     assert!(report.unknown_selector_keys.is_empty(), "{report:?}");
     assert!(report.refused_keys.is_empty(), "{report:?}");
 }
+
+/// A verb with no mapping form has no keys to hold a mapping to, and the
+/// parser still refuses maestro's per-step keys on it by name.
+#[test]
+fn a_per_step_key_on_a_verb_that_takes_no_mapping_is_reported() {
+    let mut missing = Vec::new();
+    let mut cells = 0;
+    for row in smix_verbs::VERB_KEYS {
+        if !matches!(row.keys, smix_verbs::Keys::None) {
+            continue;
+        }
+        for (key, why) in smix_verbs::STEP_REFUSED {
+            let yaml = format!(
+                "appId: com.example\n---\n- {}:\n    {key}: true\n",
+                row.verb
+            );
+            let report = report_of(&yaml);
+            if refused(&report, row.verb, key).map(|r| r.why) != Some(*why) {
+                missing.push(format!("{}.{key}", row.verb));
+            }
+            cells += 1;
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "{} of {cells} not reported: {}",
+        missing.len(),
+        missing.join(", ")
+    );
+    assert!(cells >= 30, "walked {cells} cells");
+}
+
+#[test]
+fn a_key_of_a_nested_mapping_is_reported() {
+    let report = report_of(
+        "appId: com.example\n---\n- runFlow:\n    when:\n      visible: Splash\n      optional: true\n    commands:\n      - tapOn:\n          id: a\n          until:\n            visible: b\n            zzNotAKey: 1\n",
+    );
+    let optional = report.refused_keys.iter().find(|r| r.key == "optional");
+    assert!(
+        optional.is_some_and(|r| r.why.contains("toCondition")),
+        "`when.optional` is not reported with its sentence: {report:?}"
+    );
+    assert!(
+        report
+            .unknown_selector_keys
+            .iter()
+            .any(|k| k == "zzNotAKey"),
+        "a key `until` does not read is not reported: {report:?}"
+    );
+}
