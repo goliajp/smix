@@ -1,6 +1,8 @@
 //! What a `smix_swipe` call asks for, as the path the finger travels.
 
 use smix_input::SwipeDirection;
+use smix_sdk::ExpectationFailure;
+use smix_sdk::tv_swipe::{SwipeEntry, swipe_failure_for};
 
 /// A direction word the way an agent writes one, in any case.
 pub fn direction_of(word: &str) -> Result<SwipeDirection, String> {
@@ -37,4 +39,10 @@ pub fn swipe_path(
             Err("swipe takes a direction or a swipe_from/swipe_to pair, not both".to_string())
         }
     }
+}
+
+/// A swipe's failure as the tool reports it: an Apple TV's refusal names
+/// the `smix_press_key` call to make instead.
+pub fn swipe_refused(e: ExpectationFailure, from: (f64, f64), to: (f64, f64)) -> String {
+    swipe_failure_for(e, SwipeEntry::Mcp, from, to).to_prompt()
 }

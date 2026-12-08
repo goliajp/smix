@@ -34,6 +34,7 @@ use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 mod orientation;
+pub mod tv_swipe;
 pub use orientation::Orientation;
 
 pub use smix_runner_client::{

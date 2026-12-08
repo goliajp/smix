@@ -17,4 +17,4 @@ pub use session::{
     Bound, SessionState, UNBOUND_HINT, resolve_use, session_state_report, use_may_start,
     use_needs_a_bundle,
 };
-pub use swipe::{direction_of, swipe_path};
+pub use swipe::{direction_of, swipe_path, swipe_refused};

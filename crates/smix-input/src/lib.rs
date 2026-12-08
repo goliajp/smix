@@ -15,6 +15,7 @@ mod direction;
 mod drag;
 mod mouse;
 mod pinch;
+pub mod tv_swipe;
 mod window;
 pub use combo::{ComboKey, KeyCombo};
 pub use direction::SwipeDirection;

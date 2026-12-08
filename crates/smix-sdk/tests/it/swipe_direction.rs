@@ -75,3 +75,59 @@ async fn scroll_screen_still_moves_the_finger_away_from_what_it_looks_for() {
         vec![a_coordinate_swipe(((0.5, 0.7), (0.5, 0.3)))]
     );
 }
+
+/// A runner on an Apple TV: it refuses a swipe by name.
+async fn television() -> (MockServer, App) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ok": false,
+            "error": smix_input::tv_swipe::UNSUPPORTED_ON_PLATFORM,
+            "saw": "an Apple TV has no touch screen"
+        })))
+        .mount(&server)
+        .await;
+    let mut client = HttpRunnerClient::with_base(server.uri());
+    client.set_session_id("test-session");
+    let app = App::new(SimctlDriver::new(client), SimctlClient::new());
+    (server, app)
+}
+
+/// An Apple TV has no touch screen: every swipe the SDK can send is
+/// refused by name, and the refusal names the key press to write.
+#[tokio::test]
+async fn an_apple_tv_refuses_every_swipe_and_names_the_key_press() {
+    use smix_input::tv_swipe::{SwipeEntry, remote_key};
+    let (_server, app) = television().await;
+    let mut checked = 0;
+    for direction in SwipeDirection::ALL {
+        let (from, to) = direction.finger_path();
+        let wanted = SwipeEntry::Rust.press_key(remote_key(direction));
+        for (form, refused) in [
+            ("swipe_once", app.swipe_once(direction).await),
+            ("swipe_at_coord", app.swipe_at_coord(from, to).await),
+            (
+                "scroll_screen",
+                app.scroll_screen(direction.opposite()).await,
+            ),
+        ] {
+            let said = refused
+                .expect_err("a television takes no swipe")
+                .to_prompt();
+            assert!(
+                said.contains("Apple TV") && said.contains("tvOS"),
+                "{form}: {said}"
+            );
+            assert!(said.contains(&wanted), "{form} {direction}: {said}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 12, "three forms, four directions");
+    // typed once
+    let said = app.swipe_once(SwipeDirection::Up).await.unwrap_err();
+    assert!(
+        said.to_prompt()
+            .contains("app.press_key(KeyName::ArrowDown)"),
+        "{said}"
+    );
+}

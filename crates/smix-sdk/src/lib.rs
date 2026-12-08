@@ -120,7 +120,7 @@ pub use smix_driver::ScreenAtTouch;
 pub use smix_driver::port_owner;
 pub use smix_driver::{
     ActOutcome, ActVerdict, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope, OcrFrame,
-    RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
+    RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode, tv_swipe,
 };
 pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};

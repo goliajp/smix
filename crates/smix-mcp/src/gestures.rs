@@ -104,7 +104,7 @@ impl SmixMcpService {
         let app = self.bound_app().await?;
         app.swipe_at_coord(from, to)
             .await
-            .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+            .map_err(|e| McpError::internal_error(smix_mcp::swipe_refused(e, from, to), None))?;
         Ok(CallToolResult::success(vec![ContentBlock::text(format!(
             "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
             from.0, from.1, to.0, to.1

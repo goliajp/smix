@@ -271,3 +271,40 @@ async fn open_session(server: &MockServer) -> Arc<smix_ffi::driving::SmixSession
         .await
         .expect("session opens")
 }
+
+/// An Apple TV's runner refuses a swipe by name, and the binding's error
+/// names the key press to send through the session instead.
+#[tokio::test]
+async fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
+    use smix_input::tv_swipe::{SwipeEntry, UNSUPPORTED_ON_PLATFORM, remote_key};
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/swipe-at-norm-coord"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "ok": false, "error": UNSUPPORTED_ON_PLATFORM, "saw": "an Apple TV has no touch screen"
+        })))
+        .mount(&server)
+        .await;
+    let session = open_session(&server).await;
+    let mut checked = 0;
+    for direction in smix_input::SwipeDirection::ALL {
+        let err = session
+            .swipe_once(direction.as_str().to_string(), None)
+            .await
+            .expect_err("a television takes no swipe");
+        let DriveError::Transport { detail } = &err else {
+            panic!("expected Transport, got {err:?}");
+        };
+        assert!(
+            detail.contains("Apple TV") && detail.contains("tvOS"),
+            "{detail}"
+        );
+        assert!(detail.contains(UNSUPPORTED_ON_PLATFORM), "{detail}");
+        assert!(
+            detail.contains(&SwipeEntry::Binding.press_key(remote_key(direction))),
+            "swipe {direction}: {detail}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 4);
+}

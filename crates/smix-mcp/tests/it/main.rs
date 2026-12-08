@@ -1,4 +1,5 @@
 mod a_stray_print_stays_off_the_channel;
+mod a_television_refuses_a_swipe;
 mod documented_tools_exist;
 mod point_selector;
 mod schema;

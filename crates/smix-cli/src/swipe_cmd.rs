@@ -62,3 +62,14 @@ pub async fn cmd_swipe(args: SwipeArgs, port: u16, platform: Platform) -> Result
         }
     }
 }
+
+/// A swipe's failure as the command line reads it: a television's refusal
+/// names the `smix press-key` to run instead.
+pub(crate) fn refused(
+    e: smix_sdk::ExpectationFailure,
+    from: (f64, f64),
+    to: (f64, f64),
+) -> act::ActError {
+    use smix_driver::tv_swipe::{SwipeEntry, swipe_failure_for};
+    act::ActError::Transport(swipe_failure_for(e, SwipeEntry::CommandLine, from, to).to_string())
+}

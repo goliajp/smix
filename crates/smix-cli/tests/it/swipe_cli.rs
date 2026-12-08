@@ -107,6 +107,11 @@ type Asked = std::sync::Arc<std::sync::Mutex<Vec<(String, serde_json::Value)>>>;
 /// A runner that answers every request with `{"ok":true}` and keeps what
 /// it was asked: (route, body) per POST, in order.
 fn recording_runner() -> (u16, Asked) {
+    runner_answering(r#"{"ok":true}"#.to_string())
+}
+
+/// The same, answering every request with `answer`.
+fn runner_answering(answer: String) -> (u16, Asked) {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral port");
     let port = listener.local_addr().expect("local addr").port();
@@ -140,7 +145,6 @@ fn recording_runner() -> (u16, Asked) {
                 let body = serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null);
                 sink.lock().expect("recorder").push((route, body));
             }
-            let answer = r#"{"ok":true}"#;
             let _ = write!(
                 reader.get_mut(),
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
@@ -200,4 +204,68 @@ fn a_direction_is_sent_as_the_fingers_path_on_both_platforms() {
         }
     }
     assert_eq!(checked, 8, "four directions on two platforms");
+}
+
+/// An Apple TV has no touch screen. Its runner refuses a swipe by name, and
+/// the command line names the `smix press-key` to run instead, for a
+/// direction and for a pair of points alike.
+#[test]
+fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
+    use smix_input::SwipeDirection;
+    use smix_input::tv_swipe::{SwipeEntry, UNSUPPORTED_ON_PLATFORM, remote_key};
+    let television = serde_json::json!({
+        "ok": false, "error": UNSUPPORTED_ON_PLATFORM, "saw": "an Apple TV has no touch screen"
+    })
+    .to_string();
+    let mut checked = 0;
+    for direction in SwipeDirection::ALL {
+        let (from, to) = direction.finger_path();
+        let points = [
+            format!("{},{}", from.0, from.1),
+            format!("{},{}", to.0, to.1),
+        ];
+        for how in [
+            vec!["--direction", direction.as_str()],
+            vec!["--from", &points[0], "--to", &points[1]],
+        ] {
+            let (port, seen) = runner_answering(television.clone());
+            let machine = tempfile::tempdir().expect("isolated device ledger");
+            let out = smix()
+                .env("SMIX_MACHINE_DIR", machine.path())
+                .env_remove("SMIX_RUNNER_PORT")
+                .arg("swipe")
+                .args(&how)
+                .args(["--runner-port", &port.to_string(), "--platform", "ios"])
+                .output()
+                .expect("run smix");
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                !out.status.success(),
+                "`smix swipe {how:?}` passed on a television"
+            );
+            assert!(
+                said.contains("Apple TV") && said.contains("tvOS"),
+                "`smix swipe {how:?}`: {said}"
+            );
+            let wanted = SwipeEntry::CommandLine.press_key(remote_key(direction));
+            assert!(
+                said.contains(&wanted),
+                "`smix swipe {how:?}` wants `{wanted}`: {said}"
+            );
+            assert_eq!(
+                seen.lock().expect("recorder").len(),
+                1,
+                "one request, no second try"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(
+        checked, 8,
+        "four directions, each as a word and as two points"
+    );
+    assert_eq!(
+        SwipeEntry::CommandLine.press_key(remote_key(SwipeDirection::Up)),
+        "smix press-key arrowDown"
+    );
 }

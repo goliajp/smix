@@ -311,7 +311,7 @@ pub async fn cmd_swipe_between(
     let d = driver_for(platform, port);
     d.swipe_at_norm_coord(from_pt, to_pt)
         .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+        .map_err(|e| crate::swipe_cmd::refused(e, from_pt, to_pt))?;
     println!(
         "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
         from_pt.0, from_pt.1, to_pt.0, to_pt.1
@@ -337,7 +337,7 @@ pub async fn cmd_swipe(
     let (from, to) = direction.finger_path();
     d.swipe_at_norm_coord(from, to)
         .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+        .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
     println!("swiped {direction_str}");
     Ok(())
 }

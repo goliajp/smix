@@ -155,7 +155,7 @@ impl AppLike for App {
         from: (f64, f64),
         to: (f64, f64),
     ) -> Result<(), ExpectationFailure> {
-        App::swipe_at_coord(self, from, to).await
+        super::refused::swipe(App::swipe_at_coord(self, from, to).await, from, to)
     }
     async fn pinch(&self, pinch: &smix_input::Pinch) -> Result<(), ExpectationFailure> {
         App::pinch(self, pinch).await
@@ -180,7 +180,7 @@ impl AppLike for App {
         App::window_bounds(self, app_id).await
     }
     async fn scroll_screen(&self, direction: SwipeDirection) -> Result<(), ExpectationFailure> {
-        App::scroll_screen(self, direction).await
+        super::refused::scroll(App::scroll_screen(self, direction).await, direction)
     }
     async fn assert_not_visible(&self, selector: &Selector) -> Result<(), ExpectationFailure> {
         App::assert_not_visible(self, selector).await
