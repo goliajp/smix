@@ -237,12 +237,20 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             include_unrecorded,
             take_over,
             runner_port,
-        } => runner_down::run(platform, device, include_unrecorded, take_over, runner_port)?,
+            runner_port_from_env,
+        } => runner_down::run(
+            platform,
+            device,
+            include_unrecorded,
+            take_over,
+            runner_down::PortSaid::new(runner_port, runner_port_from_env),
+        )?,
         RunnerAction::Cycle {
             platform,
             device,
             runner_project,
             runner_port: port_flag,
+            runner_port_from_env,
         } => {
             // a capability that is not there is refused by name
             let platform = said_or_registered(platform, device.as_deref(), RunPlatform::Ios)
@@ -260,7 +268,8 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             }
             let port = match &device {
                 Some(d) => {
-                    runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, port_flag)
+                    let typed = runner_down::PortSaid::new(port_flag, runner_port_from_env).typed();
+                    runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, typed)
                         .map_err(CliError::Other)?
                 }
                 None => act::runner_port(port_flag)?,

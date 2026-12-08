@@ -130,11 +130,17 @@ pub(crate) enum RunnerAction {
         /// the case here is one the ledger knows perfectly well and says is not yours.
         #[arg(long = "take-over", default_value_t = false)]
         take_over: bool,
-        /// The runner to stop, by its port, when no `--device` names it.
-        /// With neither a device nor a port nothing is stopped: the whole
-        /// machine is `smix down`.
+        /// The runner to stop, by its port, when no `--device` names it;
+        /// `SMIX_RUNNER_PORT` names it the same way, and the command says
+        /// when it took the port from there. Beside `--device` a typed
+        /// port has to be that device's runner's. With neither a device
+        /// nor a port nothing is stopped: the whole machine is `smix down`.
         #[arg(long, env = "SMIX_RUNNER_PORT")]
         runner_port: Option<u16>,
+        /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
+        /// typed on the command line.
+        #[arg(skip)]
+        runner_port_from_env: bool,
     },
     /// Hold a port forward open to a physical device. Runs in the
     /// foreground until killed.
@@ -184,9 +190,14 @@ pub(crate) enum RunnerAction {
         /// `runner up` — see `resolve_runner_project`.
         #[arg(long = "runner-project", env = "SMIX_RUNNER_PROJECT")]
         runner_project: Option<PathBuf>,
-        /// The runner to cycle, by its port.
+        /// The runner to cycle, by its port. Beside `--device` it has to be
+        /// the port that device's runner is recorded on.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT")]
         runner_port: Option<u16>,
+        /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
+        /// typed on the command line.
+        #[arg(skip)]
+        runner_port_from_env: bool,
     },
     /// Attach a supervisor to a running runner: tail its log and
     /// auto-`cycle` on interrupt patterns (`** TEST INTERRUPTED **` /

@@ -1,7 +1,7 @@
 //! What `smix fill` types is never said back: not on success, not in a
 //! refusal, and not when its own command line is wrong.
 
-use crate::{Cli, Cmd, legacy};
+use crate::{Cli, Cmd, RunnerAction, legacy};
 use clap::{CommandFactory, FromArgMatches, parser::ValueSource};
 
 mod selector_flags;
@@ -26,13 +26,27 @@ pub(crate) fn parse_or_exit() -> Cli {
     let parsed = Cli::command()
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {
-            let env_port = matches.subcommand_matches("run").is_some_and(|run| {
-                run.value_source("runner_port") == Some(ValueSource::EnvVariable)
-            });
+            let run_env_port = runner_port_from_env(&matches, &["run"]);
+            let runner_env_port = runner_port_from_env(&matches, &["runner", "cycle"])
+                || runner_port_from_env(&matches, &["runner", "down"]);
             let mut cli = Cli::from_arg_matches_mut(&mut matches)?;
             // Clap validates both forms. Only a command-line port outranks the environment.
-            if env_port && let Cmd::Run(args) = &mut cli.cmd {
+            if run_env_port && let Cmd::Run(args) = &mut cli.cmd {
                 args.runner_port = None;
+            }
+            if let Cmd::Runner {
+                action:
+                    RunnerAction::Cycle {
+                        runner_port_from_env,
+                        ..
+                    }
+                    | RunnerAction::Down {
+                        runner_port_from_env,
+                        ..
+                    },
+            } = &mut cli.cmd
+            {
+                *runner_port_from_env = runner_env_port;
             }
             Ok(cli)
         });
@@ -56,6 +70,19 @@ pub(crate) fn parse_or_exit() -> Cli {
         }
         Err(e) => e.exit(),
     }
+}
+
+/// Whether the `--runner-port` of the command at `path` was read from
+/// `SMIX_RUNNER_PORT` instead of typed.
+fn runner_port_from_env(matches: &clap::ArgMatches, path: &[&str]) -> bool {
+    let mut at = matches;
+    for name in path {
+        match at.subcommand_matches(name) {
+            Some(sub) => at = sub,
+            None => return false,
+        }
+    }
+    at.value_source("runner_port") == Some(ValueSource::EnvVariable)
 }
 
 /// `said` with every value of the `fill` arguments masked except the
