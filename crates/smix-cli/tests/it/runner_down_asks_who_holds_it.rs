@@ -92,3 +92,23 @@ fn down_refuses_while_another_live_process_holds_the_device() {
         "the runner row is still recorded after a refused down"
     );
 }
+
+/// `down` stops one runner. With neither a device nor a port it used to
+/// stop whatever answered on the default port, somebody else's included.
+#[test]
+fn down_with_neither_a_device_nor_a_port_stops_nothing() {
+    let machine = tempfile::tempdir().expect("tempdir");
+    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        .args(["runner", "down"])
+        .env("SMIX_MACHINE_DIR", machine.path())
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("run smix");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("--device <DEVICE> or --runner-port <PORT>")
+            && said.contains("Nothing was stopped"),
+        "the refusal says how to name the runner:\n{said}"
+    );
+}
