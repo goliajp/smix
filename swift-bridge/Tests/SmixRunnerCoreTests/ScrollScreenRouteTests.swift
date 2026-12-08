@@ -203,7 +203,8 @@ final class ScrollScreenRouteTests: XCTestCase {
     try await waitUp(port)
 
     let served = "/scroll-screen"
-    let noSuchPath = try await post(port, served + "/nothing-here", Data("{}".utf8))
+    // one suffix away from a served path, so no route is named here
+    let noSuchPath = try await post(port, served + "-is-not-served", Data("{}".utf8))
     XCTAssertEqual(noSuchPath.0, 404)
     XCTAssertEqual(noSuchPath.1, "")
 
