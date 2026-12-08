@@ -47,9 +47,9 @@ if best:
 '
 }
 
-# each is the lowest during sample of an undisturbed round of that platform on the perf runner (90.62, 44.61), rounded down, less five
-IDLE_FLOOR_DURING_IOS="${IDLE_FLOOR_DURING_IOS:-85}"
-IDLE_FLOOR_DURING_ANDROID="${IDLE_FLOOR_DURING_ANDROID:-39}"
+# each is the lowest during sample of an undisturbed round of that platform on the perf runner (83.89 of 86 samples, 43.9 of 13), rounded down, less five
+IDLE_FLOOR_DURING_IOS="${IDLE_FLOOR_DURING_IOS:-78}"
+IDLE_FLOOR_DURING_ANDROID="${IDLE_FLOOR_DURING_ANDROID:-38}"
 
 # judge_round <ios|android> <file>: judge_idle with that platform's during floor
 judge_round() {

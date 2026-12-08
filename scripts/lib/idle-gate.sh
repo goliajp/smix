@@ -19,7 +19,8 @@
 #
 # macOS only: the reading is `top`'s.
 
-# both floors are the lowest sample of an undisturbed run on the perf runner, rounded down, less five points
+# the lowest sample of an undisturbed run on the perf runner, rounded down, less five points: 94.72 before and
+# after; 59.11 during, from device rounds of both platforms together, which now have a floor each
 # before and after samples, and the wait for a quiet machine
 IDLE_FLOOR="${IDLE_FLOOR:-89}"
 # during samples
