@@ -115,3 +115,35 @@ pub fn forwards(leases: &LeaseDir, device: &str) -> Vec<(u16, ProcIdentity)> {
         })
         .collect()
 }
+
+/// A port that takes connections from the moment `marker` exists, and
+/// says nothing on them: it stands where the forwarder's listener would
+/// be once the stand-in forwarder has started, as a pipe to a device with
+/// no runner does.
+pub fn a_port_answering_once(marker: PathBuf) -> u16 {
+    let port = a_port_answering_now(false);
+    std::thread::spawn(move || {
+        while !marker.exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        hold(std::net::TcpListener::bind(("127.0.0.1", port)).expect("bind the port again"));
+    });
+    port
+}
+
+/// A free port; with `held`, one a listener of this process already
+/// takes connections on.
+pub fn a_port_answering_now(held: bool) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    if held {
+        std::thread::spawn(move || hold(listener));
+    }
+    port
+}
+
+fn hold(listener: std::net::TcpListener) {
+    for stream in listener.incoming() {
+        drop(stream);
+    }
+}

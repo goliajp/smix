@@ -20,7 +20,8 @@ use smix_capsule::runner::{
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use standins::{
-    CASE, Started, WAITS, bring_up_in, executable, forwards, gone_within, pids_in, running,
+    CASE, Started, WAITS, a_port_answering_once, bring_up_in, executable, forwards, gone_within,
+    pids_in, running,
 };
 use std::path::Path;
 use std::process::Command;
@@ -32,15 +33,7 @@ const EMULATOR: &str = "emulator-5998";
 /// The bring-up itself, in the process `bring_up_in` started.
 fn the_phone_bring_up() {
     let root = std::env::current_dir().expect("cwd");
-    // stands where the forwarder's listener would be: takes a connection
-    // and says nothing, as a pipe to a device with no runner does
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            drop(stream);
-        }
-    });
+    let port = a_port_answering_once(root.join("forwarder.pids"));
     let result = up_on_with(
         &mut BringUpForwardingThrough(&root.join("forwarder")),
         &machine_leases().expect("a machine directory"),

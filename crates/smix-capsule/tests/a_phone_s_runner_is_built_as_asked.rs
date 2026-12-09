@@ -14,12 +14,17 @@ use smix_capsule::runner::{
     BringUpForwardingThrough, RunnerTarget, UpOptions, machine_leases, up_on_with,
 };
 use smix_lease::store::LeaseDir;
-use standins::{CASE, Started, WAITS, bring_up_in, executable, forwards, gone_within, pids_in};
+use smix_lease::{ProcIdentity, Resource};
+use standins::{
+    CASE, Started, WAITS, a_port_answering_now, a_port_answering_once, bring_up_in, executable,
+    forwards, gone_within, pids_in,
+};
 use std::path::Path;
 use std::time::Duration;
 
 const PHONE: &str = "00008999-000A11C0FFEE003E";
 const TEAM: &str = "ZZTEAM0002";
+const SIMULATOR: &str = "0F0F0F0F-1111-2222-3333-5555AAAA0C11";
 const PREFIX: &str = "SMIX_TEST_BUNDLE_PREFIX";
 
 /// What the device is known to say when it refuses the install.
@@ -34,14 +39,10 @@ const RECORDS_AND_FAILS: &str =
 /// The bring-up itself, in the process `bring_up_in` started.
 fn the_bring_up() {
     let root = std::env::current_dir().expect("cwd");
-    // stands where the forwarder's listener would be
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            drop(stream);
-        }
-    });
+    let port = match std::env::var(CASE).as_deref() {
+        Ok("held") => a_port_answering_now(true),
+        _ => a_port_answering_once(root.join("forwarder.pids")),
+    };
     let prefix = std::env::var(PREFIX).ok();
     let result = up_on_with(
         &mut BringUpForwardingThrough(&root.join("forwarder")),
@@ -195,5 +196,196 @@ fn a_build_with_no_prefix_is_given_none() {
         count(&argv, |a| a.contains("SMIX_RUNNER_BUNDLE_PREFIX")),
         0,
         "a prefix nobody asked for was given: {argv:#?}"
+    );
+}
+
+/// The wait for "the port answers" was satisfied by whoever held the
+/// port first: the forwarder could not bind it, and the build went on
+/// through a listener no ledger records.
+#[test]
+fn a_port_somebody_already_holds_stops_the_bring_up_before_a_forwarder_is_started() {
+    if std::env::var(CASE).is_ok() {
+        return the_bring_up();
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_port_somebody_already_holds_stops_the_bring_up_before_a_forwarder_is_started",
+        "held",
+        &[],
+    );
+    assert!(
+        said.contains("bring-up error: port ") && said.contains(" already takes connections"),
+        "the bring-up did not refuse by naming the port that is held:\n{said}"
+    );
+    assert_eq!(
+        pids_in(&root.join("forwarder.pids")),
+        Vec::<u32>::new(),
+        "a forwarder was started on a port it could not bind:\n{said}"
+    );
+    assert!(
+        !root.join("xcodebuild.argv").exists(),
+        "the build was started through a listener that is not the forwarder:\n{said}"
+    );
+    let rows = forwards(&LeaseDir::at(root.join("leases")), PHONE);
+    assert!(rows.is_empty(), "{rows:?}\n{said}");
+}
+
+/// A process that has ended, for a row to name.
+fn ended() -> ProcIdentity {
+    let mut child = std::process::Command::new("true").spawn().expect("true");
+    let pid = child.id();
+    child.wait().expect("reap");
+    ProcIdentity {
+        pid,
+        started_at: "Thu Jan  1 00:00:00 1970".into(),
+        cmd: "xcodebuild test".into(),
+    }
+}
+
+/// A hard cycle, in the process `bring_up_in` started: the ledger the
+/// case names is written first, around a runner that is gone.
+fn the_cycle(case: &str) {
+    let root = std::env::current_dir().expect("cwd");
+    let leases = machine_leases().expect("a machine directory");
+    let (device, port) = match case {
+        "simulator" => (SIMULATOR, a_port_answering_now(false)),
+        _ => (PHONE, a_port_answering_once(root.join("forwarder.pids"))),
+    };
+    let add = |row| smix_lease::store::add_resource(&leases, device, row).expect("record a row");
+    smix_lease::store::record_claim(&leases, device, "a made-up device behind stand-ins")
+        .expect("claim it");
+    add(Resource::Runner {
+        port,
+        proc: ended(),
+        bundle: Some("dev.fixture".into()),
+        log: None,
+    });
+    if case != "simulator" {
+        add(Resource::PortForward {
+            local_port: port,
+            device_port: port,
+            proc: ended(),
+        });
+    }
+    if case == "built" {
+        add(Resource::RunnerBuild {
+            team: TEAM.into(),
+            bundle_prefix: Some("com.example.team".into()),
+        });
+    }
+    let result = smix_capsule::runner::cycle(&root, port, Some(&root.join("Runner.xcodeproj")));
+    match result {
+        Ok(()) => println!("cycle ended: up"),
+        Err(why) => println!("cycle error: {why}"),
+    }
+}
+
+fn rows(root: &Path, device: &str, is: impl Fn(&Resource) -> bool) -> usize {
+    smix_lease::store::read(&LeaseDir::at(root.join("leases")), device)
+        .expect("read the ledger")
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .filter(|r| is(r))
+        .count()
+}
+
+/// A hard cycle built the runner for a simulator destination with the
+/// phone's id, signed by nobody.
+#[test]
+fn a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built() {
+    if let Ok(case) = std::env::var(CASE) {
+        return the_cycle(&case);
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built",
+        "built",
+        &[],
+    );
+    let argv = argv_given(root, &said);
+    signed_for_the_phone(&argv);
+    assert_eq!(
+        count(&argv, |a| a.starts_with("SMIX_RUNNER_BUNDLE_PREFIX=")),
+        1,
+        "{argv:#?}"
+    );
+    assert_eq!(
+        count(&argv, |a| a == "SMIX_RUNNER_BUNDLE_PREFIX=com.example.team"),
+        1,
+        "the rebuild is not under the prefix the runner was built under: {argv:#?}"
+    );
+}
+
+#[test]
+fn a_hard_cycle_on_a_phone_whose_ledger_does_not_say_how_it_was_built_is_refused_by_name() {
+    if let Ok(case) = std::env::var(CASE) {
+        return the_cycle(&case);
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_hard_cycle_on_a_phone_whose_ledger_does_not_say_how_it_was_built_is_refused_by_name",
+        "unsaid",
+        &[],
+    );
+    assert!(
+        !root.join("xcodebuild.argv").exists(),
+        "a build was started for a phone nobody said how to sign:\n{said}"
+    );
+    for part in [
+        "cycle error: the runner on ".to_string(),
+        "does not say which team signed it".to_string(),
+        format!("smix runner down --device {PHONE}"),
+        format!("smix runner up --device {PHONE} --team <TEAM>"),
+    ] {
+        assert!(said.contains(&part), "{part:?} is missing:\n{said}");
+    }
+    assert_eq!(
+        rows(root, PHONE, |r| matches!(r, Resource::Runner { .. })),
+        1,
+        "the runner's row went with a refusal:\n{said}"
+    );
+    assert_eq!(
+        rows(root, PHONE, |r| matches!(r, Resource::PortForward { .. })),
+        1,
+        "the forward's row went with a refusal:\n{said}"
+    );
+}
+
+#[test]
+fn a_hard_cycle_on_a_simulator_is_built_unsigned_for_its_id() {
+    if let Ok(case) = std::env::var(CASE) {
+        return the_cycle(&case);
+    }
+    let (dir, _started) = a_phone_checkout();
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_hard_cycle_on_a_simulator_is_built_unsigned_for_its_id",
+        "simulator",
+        &[],
+    );
+    let argv = argv_given(root, &said);
+    let destination = argv.iter().position(|a| a == "-destination");
+    assert_eq!(
+        destination.and_then(|at| argv.get(at + 1)),
+        Some(&format!("id={SIMULATOR}")),
+        "{argv:#?}"
+    );
+    assert_eq!(
+        count(&argv, |a| a.starts_with("DEVELOPMENT_TEAM=")
+            || a.starts_with("SMIX_RUNNER_BUNDLE_PREFIX=")),
+        0,
+        "a simulator's runner was signed: {argv:#?}"
+    );
+    assert_eq!(
+        pids_in(&root.join("forwarder.pids")),
+        Vec::<u32>::new(),
+        "a port forwarder was started for a simulator:\n{said}"
     );
 }
