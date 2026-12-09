@@ -88,7 +88,7 @@ const CHANGING: [Changing; 12] = [
 /// `text` with comments removed and the inside of every string and
 /// character literal blanked, so a word in one is not taken for code and a
 /// brace in one is not counted.
-fn code_only(text: &str) -> String {
+pub(super) fn code_only(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
@@ -128,12 +128,8 @@ fn code_only(text: &str) -> String {
 fn tools() -> BTreeMap<String, String> {
     let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut out = BTreeMap::new();
-    for entry in std::fs::read_dir(&src_dir).expect("src/").flatten() {
-        let path = entry.path();
-        if path.extension().is_none_or(|x| x != "rs") {
-            continue;
-        }
-        let code = code_only(&std::fs::read_to_string(&path).expect("a source file"));
+    for (_, text) in super::source_tree::files(&src_dir, "rs") {
+        let code = code_only(&text);
         for part in code.split("async fn smix_").skip(1) {
             let name: String = part
                 .chars()
@@ -370,52 +366,5 @@ fn the_reasons_shared_with_the_command_line_are_defined_once() {
             .count(),
         1,
         "the three reasons are handed on from the crate both surfaces read"
-    );
-}
-
-/// `verified: true` is answered only by the constructor that is handed
-/// what was read, and nothing outside its file builds an answer by hand.
-#[test]
-fn a_verified_answer_is_built_only_from_a_value_that_was_read() {
-    let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let (mut files, mut calls, mut own) = (0, 0, None);
-    for entry in std::fs::read_dir(&src_dir).expect("src/").flatten() {
-        let path = entry.path();
-        if path.extension().is_none_or(|x| x != "rs") {
-            continue;
-        }
-        files += 1;
-        let code = code_only(&std::fs::read_to_string(&path).expect("a source file"));
-        assert_eq!(
-            code.matches("ReadBack::verified()").count(),
-            0,
-            "{} answers verified: true and hands over nothing it read",
-            path.display()
-        );
-        if path.file_name().is_some_and(|n| n == "read_back.rs") {
-            own = Some(code);
-            continue;
-        }
-        calls += code.matches("ReadBack::verified(").count();
-        assert_eq!(
-            code.matches("ReadBack {").count(),
-            0,
-            "{} builds an answer by hand",
-            path.display()
-        );
-    }
-    assert_eq!(files, 15, "source files read");
-    assert_eq!(calls, 1, "tools that answer verified: true themselves");
-    let own = own.expect("src/read_back.rs");
-    let production = own.split("#[cfg(test)]").next().expect("the first part");
-    assert_eq!(
-        production.matches("verified: true").count(),
-        1,
-        "read_back.rs writes verified: true in one place"
-    );
-    assert_eq!(
-        production.matches("pub verified:").count(),
-        0,
-        "the answer's fields can be written from outside read_back.rs"
     );
 }

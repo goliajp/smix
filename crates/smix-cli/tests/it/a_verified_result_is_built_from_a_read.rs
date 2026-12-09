@@ -3,6 +3,13 @@
 //! A result's `verified` was a variant any command could write, read or
 //! not. It is now built by one constructor that is handed what was read
 //! back, and a command names the variant only to match on it.
+//!
+//! What it is handed is checked as far as text goes: a literal, a unit or
+//! a constant written out in the call is refused. A name is not followed
+//! to what it was bound to, so the request itself, a value computed before
+//! the change, a literal given a name first, or a verdict another crate
+//! made of its own read all pass here; those are held by each command's
+//! own tests of what it reads.
 
 use super::source_tree;
 use std::path::Path;
@@ -26,7 +33,7 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let src = source_tree::files(&root, "rs");
     assert!(src.len() > 100, "only {} files read under src/", src.len());
-    let mut direct = Vec::new();
+    let (mut direct, mut written_out) = (Vec::new(), Vec::new());
     let (mut calls, mut matched, mut own) = (0, 0, None);
     for (path, text) in &src {
         let inside = path.strip_prefix(&root).expect("under src/");
@@ -34,9 +41,16 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
             own = Some(text);
             continue;
         }
+        let whole: String = text.lines().map(code).collect::<Vec<_>>().join("\n");
+        for handed in source_tree::arguments_of(&whole, "Verified::read_as_asked(") {
+            calls += 1;
+            let handed = handed.unwrap_or_else(|| panic!("{}: a call is cut", inside.display()));
+            if source_tree::is_written_out(handed) {
+                written_out.push(format!("{}: `{handed}`", inside.display()));
+            }
+        }
         for (n, line) in text.lines().enumerate() {
             let line = code(line);
-            calls += line.matches("Verified::read_as_asked(").count();
             let named = line.matches("Verified::Yes").count();
             let patterns = line.matches("Verified::Yes(_)").count();
             matched += patterns;
@@ -52,6 +66,13 @@ fn a_verified_yes_is_built_only_by_the_constructor_that_takes_what_was_read() {
         direct.join("\n")
     );
     assert_eq!(calls, CALLS, "places that build a verified result");
+    assert!(
+        written_out.is_empty(),
+        "{} place(s) hand the constructor a value written out where it is passed, which \
+         nothing read can be in:\n{}",
+        written_out.len(),
+        written_out.join("\n")
+    );
     assert_eq!(matched, MATCHED, "places that match on a verified result");
     let own = own.unwrap_or_else(|| panic!("no {BUILT_IN} under src/"));
     let own: String = own.lines().map(code).collect::<Vec<_>>().join("\n");
