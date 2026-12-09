@@ -126,6 +126,7 @@ pub struct SimctlRuntime {
     /// Version string (e.g. `"17.0"`).
     pub version: String,
     /// Whether the runtime is available for booting devices.
+    #[serde(rename = "isAvailable")]
     pub is_available: bool,
 }
 
@@ -139,6 +140,7 @@ pub struct SimctlDevice {
     /// Current state (`"Booted"` / `"Shutdown"` / `"Creating"` / etc.).
     pub state: String,
     /// Whether the device is available for booting.
+    #[serde(rename = "isAvailable")]
     pub is_available: bool,
     /// Device-type identifier (e.g. `"com.apple.CoreSimulator.SimDeviceType.iPhone-15"`).
     #[serde(rename = "deviceTypeIdentifier", default)]

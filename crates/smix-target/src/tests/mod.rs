@@ -40,7 +40,7 @@ impl Sources for &Fake {
             .iter()
             .map(|u| {
                 serde_json::from_value(serde_json::json!({
-                    "udid": u, "name": "sim", "state": "Booted", "is_available": true,
+                    "udid": u, "name": "sim", "state": "Booted", "isAvailable": true,
                 }))
                 .expect("a simctl row")
             })
