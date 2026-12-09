@@ -86,7 +86,7 @@ pub fn xcodebuild_argv_for(project: &Path, udid: &str, target: RunnerTarget<'_>)
         argv.push("-allowProvisioningUpdates".into());
         // One setting moves every target: PRODUCT_BUNDLE_IDENTIFIER= here
         // would give the app and the test bundle the same id.
-        if let Some(prefix) = bundle_prefix.filter(|_| false) {
+        if let Some(prefix) = bundle_prefix {
             argv.push(format!("{BUNDLE_PREFIX_SETTING}={prefix}"));
         }
     }

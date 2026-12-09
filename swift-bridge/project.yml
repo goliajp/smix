@@ -8,6 +8,15 @@ options:
     watchOS: "10.0"
   developmentLanguage: en
 
+# Every target's bundle id is this prefix plus the target's own suffix.
+# A build for a physical device may pass SMIX_RUNNER_BUNDLE_PREFIX=<prefix>
+# on the xcodebuild command line, which moves all of them under the
+# caller's team at once; PRODUCT_BUNDLE_IDENTIFIER= there would give every
+# target the same id.
+settings:
+  base:
+    SMIX_RUNNER_BUNDLE_PREFIX: dev.smix
+
 packages:
   SmixRunnerCore:
     path: .
@@ -25,7 +34,7 @@ targets:
         UILaunchScreen: {}
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.smix.SmixRunner
+        PRODUCT_BUNDLE_IDENTIFIER: $(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner
 
   SmixRunnerUITests:
     type: bundle.ui-testing
@@ -47,7 +56,7 @@ targets:
         product: SmixRunnerCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.smix.SmixRunnerUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests
         TEST_TARGET_NAME: SmixRunner
         SWIFT_OBJC_BRIDGING_HEADER: SmixRunnerUITests/SmixRunnerUITests-Bridging-Header.h
 
@@ -65,7 +74,7 @@ targets:
         WKApplication: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.smix.SmixRunner.watch
+        PRODUCT_BUNDLE_IDENTIFIER: $(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner.watch
 
   SmixRunnerWatchUITests:
     type: bundle.ui-testing
@@ -81,7 +90,7 @@ targets:
         product: SmixRunnerCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.smix.SmixRunnerUITests.watch
+        PRODUCT_BUNDLE_IDENTIFIER: $(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests.watch
         TEST_TARGET_NAME: SmixRunnerWatch
         SWIFT_OBJC_BRIDGING_HEADER: SmixRunnerUITests/SmixRunnerUITests-Bridging-Header.h
 
