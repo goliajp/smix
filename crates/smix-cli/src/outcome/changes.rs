@@ -27,7 +27,7 @@ pub(crate) struct ReadInPart {
 macro_rules! said_by {
     ($($kind:ident { $($field:ident),* })*) => {
         $(impl $kind {
-            $(pub(super) const fn $field(&self) -> &'static str {
+            $(pub(crate) const fn $field(&self) -> &'static str {
                 self.$field
             })*
         })*

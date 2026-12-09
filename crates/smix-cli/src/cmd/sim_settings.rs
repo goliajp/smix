@@ -40,7 +40,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 Folded::Read => println!("posture: {udid} is {name}"),
                 Folded::CannotTell => println!(
                     "posture: {udid} was sent {name}, not read back: {}",
-                    changes::SIM_POSTURE.why
+                    changes::SIM_POSTURE.why()
                 ),
                 Folded::NotRead(_) => println!("posture: {udid} was sent {name}"),
             }
@@ -87,7 +87,7 @@ mod tests {
         let got = said(Posture::HalfOpen, Folded::CannotTell);
         assert_eq!(got["ok"], true, "{got}");
         assert_eq!(got["verified"], false, "{got}");
-        assert_eq!(got["why"], changes::SIM_POSTURE.why, "{got}");
+        assert_eq!(got["why"], changes::SIM_POSTURE.why(), "{got}");
         assert!(got["after"].is_null(), "{got}");
 
         let why =
