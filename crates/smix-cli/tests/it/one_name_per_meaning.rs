@@ -116,34 +116,38 @@ const GONE_OPTIONS: &[&str] = &[
     "gate-signal-timeout",
 ];
 
-/// Old names that are still there, each for a reason that is not this walk's
-/// to decide: `session state` and `lease owner` fold into `status` together
-/// with what replaces them, and `lease acquire --wait` is a switch, not a
-/// duration.
-const STILL_THERE: &[(&str, &str)] = &[
-    ("session state", "--port"),
-    ("lease owner", "<DEVICE>"),
-    ("lease acquire", "--wait"),
+/// An old name that is still there: `lease acquire --wait` is a switch,
+/// not a duration.
+const STILL_THERE: &[(&str, &str)] = &[("lease acquire", "--wait")];
+
+/// Commands 26 had and 27 does not, each answered by another command.
+const GONE: &[&str] = &[
+    "init",
+    "sim migrate",
+    "run-script",
+    "authoring tap-record",
+    "authoring record",
+    "session state",
+    "runner list",
+    "runner list-sessions",
+    "lease list",
+    "lease owner",
+    "sim appearance",
 ];
 
 #[test]
 fn the_binary_offers_exactly_the_leaf_commands_27_has() {
     let leaves = leaves();
     let names: Vec<String> = leaves.iter().map(|(p, _)| p.join(" ")).collect();
-    // 26 had 107; `init`, `sim migrate` and `run-script` are gone
-    assert_eq!(leaves.len(), 104, "leaf commands: {names:?}");
-    for gone in [
-        "init",
-        "sim migrate",
-        "run-script",
-        "authoring tap-record",
-        "authoring record",
-    ] {
-        assert!(
-            !names.iter().any(|n| n == gone),
-            "`smix {gone}` is still a command"
-        );
-    }
+    let still: Vec<&&str> = GONE
+        .iter()
+        .filter(|gone| names.iter().any(|n| n == *gone))
+        .collect();
+    assert!(still.is_empty(), "still a command: {still:?}");
+    // 26 had 107: nine of them are gone, and the two `authoring` ones in
+    // the list above came back under new names
+    assert_eq!(GONE.len(), 11);
+    assert_eq!(leaves.len(), 98, "leaf commands: {names:?}");
     for there in ["authoring capture-taps", "authoring sample-tree"] {
         assert!(
             names.iter().any(|n| n == there),
@@ -209,7 +213,7 @@ fn every_runner_port_reads_the_same_variable() {
             }
         }
     }
-    assert_eq!(seen, 38, "commands with --runner-port");
+    assert_eq!(seen, 37, "commands with --runner-port");
     assert!(
         unbound.is_empty(),
         "--runner-port and SMIX_RUNNER_PORT disagree on: {unbound:?}"
@@ -271,6 +275,8 @@ fn the_renamed_and_the_new_flags_are_there() {
         ("lease acquire", "idle-ms"),
         ("authoring capture-taps", "duration-ms"),
         ("authoring sample-tree", "duration-ms"),
+        ("status", "device"),
+        ("status", "all"),
     ] {
         if !has_long(help_of(&leaves, path), flag) {
             missing.push(format!("`smix {path}` has no --{flag}"));
