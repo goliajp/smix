@@ -1,6 +1,8 @@
 //! What was read of a foldable after a report was sent to it.
 
+#[cfg(any(target_os = "macos", test))]
 use super::{Posture, Readback, describe, read_back};
+#[cfg(any(target_os = "macos", test))]
 use crate::displays::Screen;
 
 /// What folding a simulator came to, once the hinge report was sent.
@@ -23,6 +25,7 @@ pub enum Folded {
 /// Closed is the only posture that lights the outer panel, so reading it
 /// lit is a read of closed; the inner panel says open or half-open, not
 /// which.
+#[cfg(any(target_os = "macos", test))]
 pub(super) fn held(posture: Posture, after: Result<Vec<Screen>, String>) -> Folded {
     if !posture.lights_main() {
         return Folded::CannotTell;
@@ -40,6 +43,7 @@ pub(super) fn held(posture: Posture, after: Result<Vec<Screen>, String>) -> Fold
 }
 
 /// Why a report that was sent was not read: devicectl failed.
+#[cfg(any(target_os = "macos", test))]
 pub(super) fn unreadable(sent: &str, e: &str) -> String {
     format!("the {sent} was sent and the device could not be read afterwards: {e}")
 }
