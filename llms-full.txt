@@ -3729,6 +3729,22 @@ smix sim register <ALIAS> --device <UDID> --kind physical-ios --runner-bundle-pr
 smix sim register <ALIAS> --device <SERIAL> --kind physical-android
 ```
 
+One iPhone has one runner bundle id prefix, however many aliases name it.
+The prefix is kept for the device's id, not for the alias, so:
+
+- registering a second alias for the same iPhone with a different
+  `--runner-bundle-prefix` replaces the prefix for every alias of it;
+- registering an alias that already exists again without the flag removes
+  the prefix for every alias of it;
+- registering a new alias without the flag, for an iPhone that already
+  has a prefix, leaves the prefix as it is.
+
+Whenever this changes or removes the prefix under another alias, the
+command prints one line that names the device, the other aliases and the
+prefix before and after. Two aliases of one iPhone cannot have two
+different prefixes; a build that needs another prefix once is given it
+with `smix runner up --runner-bundle-prefix`, which changes nothing kept.
+
 The identifier is taken as given for a physical device — a UDID for iOS, an
 adb serial for Android — and is not checked against a catalogue, because
 there is no catalogue of phones to check against. Registration is the
