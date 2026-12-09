@@ -174,12 +174,25 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
             let signature = body.split('{').next().expect("a signature");
             if READS.iter().any(|r| body.contains(r)) {
                 read += 1;
-            } else if signature.contains("RunnerTransportError>")
-                // a key's failure carries the runner's error to whoever takes it apart:
-                // `every_runner_error_in_a_key_failure_is_read` holds each of those to a read
-                || signature.contains("KeyFailure>")
-            {
+            } else if signature.contains("RunnerTransportError>") {
                 handed_back += 1;
+            } else if signature.contains("KeyFailure>") {
+                // a key's failure can also hold a sentence, so the error is only
+                // handed back where the call passes it on as it is;
+                // `every_runner_error_in_a_key_failure_is_read` holds whoever
+                // takes the failure apart to reading it
+                let statement = text[at..].split(';').next().expect("a statement");
+                if statement
+                    .split_whitespace()
+                    .collect::<String>()
+                    .ends_with(").await?")
+                {
+                    handed_back += 1;
+                } else {
+                    unread.push(format!(
+                        "{rel}: {function} calls {method} and keeps its error"
+                    ));
+                }
             } else if let Some(i) = MAKES_NO_FAILURE
                 .iter()
                 .position(|(f, g, m, _)| (*f, *g, *m) == (rel, function, method))
@@ -201,9 +214,12 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
 
 /// `KeyFailure::Runner` carries a runner error out of the key path, so the
 /// scan above counts the key path as handing it back. That is only true
-/// while every place that takes a `KeyFailure` apart reads the error it
-/// carried: the driver for a runner without the route, the binding as it
-/// reads every other runner error it gets.
+/// while everything that receives a `KeyFailure` reads the error it carried.
+/// The driver asks the runner who it is, as for any other call. The binding
+/// has no platform to ask about and says the route is absent without asking:
+/// more than it does for its other calls, whose errors go to its caller as
+/// they are. Every mention of the type and every call of the key path is
+/// counted, so a receiver of any other shape is seen by a person first.
 #[test]
 fn every_runner_error_in_a_key_failure_is_read() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -243,5 +259,30 @@ fn every_runner_error_in_a_key_failure_is_read() {
         arms,
         ["binding.rs", "ios_driver/keys.rs"],
         "each place a key failure is taken apart"
+    );
+    let counted = |what: &str| -> Vec<(String, usize)> {
+        files
+            .iter()
+            .filter_map(|file| {
+                let text = production(&fs::read_to_string(file).expect("driver source"));
+                let text: String = text.split_whitespace().collect();
+                let rel = file.strip_prefix(&src).expect("under src");
+                let n = text.matches(what).count();
+                (n > 0).then(|| (rel.to_str().expect("utf-8").to_string(), n))
+            })
+            .collect()
+    };
+    let at = |pairs: &[(&str, usize)]| -> Vec<(String, usize)> {
+        pairs.iter().map(|(f, n)| ((*f).to_string(), *n)).collect()
+    };
+    assert_eq!(
+        counted("KeyFailure"),
+        at(&[("binding.rs", 3), ("ios_driver/keys.rs", 11)]),
+        "every mention of a key failure"
+    );
+    assert_eq!(
+        counted("keys.press(&self.runner,"),
+        at(&[("binding.rs", 1), ("ios_driver/keys.rs", 1)]),
+        "every call of the key path"
     );
 }
