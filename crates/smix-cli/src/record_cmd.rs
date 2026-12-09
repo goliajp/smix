@@ -20,6 +20,26 @@ use smix_sdk::device_control::DeviceControl;
 /// Pure so the wording can be tested. "Is it recording" is not the
 /// question people actually have — they want to know where the file is
 /// going, and a yes/no answer sends them to `ls` to guess.
+/// What `smix record status --json` prints beside `ok`: whether the ledger
+/// holds a recording whose recorder is still running, and the file it
+/// writes.
+fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Value {
+    let recording = lease.and_then(|l| {
+        l.known_resources().find_map(|r| match r {
+            Resource::Recording { path, proc } => Some((path, proc)),
+            _ => None,
+        })
+    });
+    let live = recording.filter(|(_, proc)| {
+        smix_lease::holder::probe_checked(proc)
+            .is_ok_and(|live| live.pid_exists && live.identity_matches)
+    });
+    serde_json::json!({
+        "recording": live.is_some(),
+        "output": live.map(|(path, _)| path),
+    })
+}
+
 pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> String {
     let recording = lease.and_then(|l| {
         l.known_resources().find_map(|r| match r {
@@ -164,6 +184,9 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
         RecordAction::Status { device } => {
             let udid = crate::resolve_device(&device)?;
             let lease = store::read(&leases, &udid).map_err(to_cli_error)?;
+            if crate::outcome::json() {
+                crate::outcome::print_read(true, &status_fields(lease.as_ref()));
+            }
             println!("{}", describe_status(&udid, lease.as_ref()));
         }
     }

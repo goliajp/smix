@@ -1,6 +1,11 @@
 use super::*;
 
-pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, junit: &mut Option<String>) -> u8 {
+pub(super) async fn run_flow_inner(
+    by: FrontEnd,
+    args: FlowArgs,
+    junit: &mut Option<String>,
+    reported_json: &mut bool,
+) -> u8 {
     let run_began = std::time::Instant::now();
     let (flow, apps, bundle_id) = match read_flow(&args, by) {
         Ok(v) => v,
@@ -106,35 +111,10 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, junit: &mut Opt
             None => eprintln!("WARN: --app-log needs --device to know whose log to read"),
         }
     }
-    let _subscriber_guard = if let Some(url) = &args.metro_log_url {
-        let tail = tail.clone();
-        if let Some(path) = url.strip_prefix("file://") {
-            Some(smix_metro_log::FileTailSubscriber::start(
-                std::path::PathBuf::from(path),
-                tail,
-            ))
-        } else if url.starts_with("ws://") || url.starts_with("wss://") {
-            Some(smix_metro_log::WebSocketSubscriber::start(
-                url.clone(),
-                tail,
-            ))
-        } else if url == "-" || url.starts_with("stdin://") {
-            // Consumer pipes metro log lines to stdin (e.g.
-            // `bun run metro-tail | smix run --metro-log-url -`).
-            // Uses the same FileTailSubscriber but polls /dev/stdin.
-            Some(smix_metro_log::FileTailSubscriber::start(
-                std::path::PathBuf::from("/dev/stdin"),
-                tail,
-            ))
-        } else {
-            eprintln!(
-                "WARN: --metro-log-url {url} not recognized (expected ws:// | wss:// | file:// | - | stdin://); metro tail not started"
-            );
-            None
-        }
-    } else {
-        None
-    };
+    let _subscriber_guard = args
+        .metro_log_url
+        .as_deref()
+        .and_then(|url| metro_source(url, tail.clone()));
 
     // Race the flow
     // execution against SIGINT / SIGTERM. On signal we abandon the
@@ -184,6 +164,7 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, junit: &mut Opt
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
     let debug_records: Vec<crate::StepDebugRecord> = adapter.debug_records().to_vec();
+    let last_step = adapter.steps_begun();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
     let steps_ended = std::time::Instant::now();
     drop(adapter);
@@ -195,7 +176,48 @@ pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, junit: &mut Opt
         steps: step_timings,
     };
 
-    exit_code_of(&args, junit, result, interrupted_by, debug_records, timing)
+    *reported_json = args.format == OutputFormat::Json;
+    exit_code_of(
+        &args,
+        junit,
+        result,
+        last_step,
+        interrupted_by,
+        debug_records,
+        timing,
+    )
+}
+
+/// Start reading the log source `url` names into `tail`; `None`, with a
+/// warning, for a URL of no known kind.
+fn metro_source(
+    url: &str,
+    tail: smix_metro_log::MetroLogTail,
+) -> Option<smix_metro_log::SubscriberHandle> {
+    if let Some(path) = url.strip_prefix("file://") {
+        Some(smix_metro_log::FileTailSubscriber::start(
+            std::path::PathBuf::from(path),
+            tail,
+        ))
+    } else if url.starts_with("ws://") || url.starts_with("wss://") {
+        Some(smix_metro_log::WebSocketSubscriber::start(
+            url.to_string(),
+            tail,
+        ))
+    } else if url == "-" || url.starts_with("stdin://") {
+        // Consumer pipes metro log lines to stdin (e.g.
+        // `bun run metro-tail | smix run --metro-log-url -`).
+        // Uses the same FileTailSubscriber but polls /dev/stdin.
+        Some(smix_metro_log::FileTailSubscriber::start(
+            std::path::PathBuf::from("/dev/stdin"),
+            tail,
+        ))
+    } else {
+        eprintln!(
+            "WARN: --metro-log-url {url} not recognized (expected ws:// | wss:// | file:// | - | stdin://); metro tail not started"
+        );
+        None
+    }
 }
 
 async fn close_down(holder: AppHolder, holds_animations: bool) {
@@ -228,6 +250,7 @@ fn exit_code_of(
     args: &FlowArgs,
     junit: &mut Option<String>,
     result: Result<RunReport, RunError>,
+    last_step: Option<usize>,
     interrupted_by: Option<&'static str>,
     debug_records: Vec<crate::StepDebugRecord>,
     timing: crate::RunTiming,
@@ -246,7 +269,7 @@ fn exit_code_of(
     print_time(&timing);
     match result {
         Ok(report) => {
-            // With --format json, stdout is reserved for the single
+            // With `OutputFormat::Json`, stdout is reserved for the single
             // top-level report JSON object. Skip the legacy human/stats
             // summary line (which was already JSON-shaped but under a
             // different schema).
@@ -268,7 +291,9 @@ fn exit_code_of(
         Err(e) => {
             eprintln!("error: {e}");
             match args.format {
-                OutputFormat::Json => emit_json_failure(&args.flow, &e, &debug_records, &timing),
+                OutputFormat::Json => {
+                    emit_json_failure(&args.flow, &e, last_step, &debug_records, &timing)
+                }
                 OutputFormat::Junit => {
                     *junit = Some(crate::junit::testsuite(
                         &args.flow,

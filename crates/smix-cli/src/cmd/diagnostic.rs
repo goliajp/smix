@@ -25,6 +25,11 @@ async fn store(root: PathBuf) -> Result<(), CliError> {
     let dumped = store
         .dump_json()
         .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
+    if crate::outcome::json() {
+        let stores: serde_json::Value = serde_json::from_str(&dumped)
+            .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
+        crate::outcome::print_read(true, &serde_json::json!({ "stores": stores }));
+    }
     println!("{dumped}");
     Ok(())
 }
@@ -115,10 +120,7 @@ async fn dump(
                     .map(|d| d.as_millis() as u64).unwrap_or(0),
             })).collect::<Vec<_>>(),
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&payload).unwrap_or_default()
-        );
+        crate::outcome::print_read(true, &payload);
         return Ok(());
     }
 

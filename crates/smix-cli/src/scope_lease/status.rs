@@ -36,11 +36,11 @@ pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     }
     if json {
         let out = if name.is_empty() {
-            serde_json::Value::Array(shown_as_json)
+            serde_json::json!({ "scopes": shown_as_json })
         } else {
             shown_as_json.remove(0)
         };
-        println!("{out:#}");
+        crate::outcome::print_read(true, &out);
     }
     Ok(0)
 }

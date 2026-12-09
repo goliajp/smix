@@ -10,6 +10,26 @@ pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliErro
     let tree: A11yNode = serde_json::from_value(tree_json)
         .map_err(|e| CliError::Other(format!("parse tree: {e}")))?;
     let candidates = suggest_selectors(&tree, &partial);
+    if crate::outcome::json() {
+        let suggestions: Vec<serde_json::Value> = candidates
+            .iter()
+            .take(50)
+            .map(|c| {
+                serde_json::json!({
+                    "selector": c.spec,
+                    "role": c.role,
+                    "bounds": {
+                        "x": c.bounds.0, "y": c.bounds.1,
+                        "width": c.bounds.2, "height": c.bounds.3,
+                    },
+                })
+            })
+            .collect();
+        crate::outcome::print_read(
+            !candidates.is_empty(),
+            &serde_json::json!({ "suggestions": suggestions }),
+        );
+    }
     if candidates.is_empty() {
         eprintln!("no candidates found for `{partial}`");
         return Ok(ExitCode::from(1));
@@ -34,6 +54,28 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
     let curr: A11yNode = serde_json::from_value(curr_json)
         .map_err(|e| CliError::Other(format!("parse current tree: {e}")))?;
     let diff = diff_a11y_trees(&base, &curr);
+    if crate::outcome::json() {
+        let differences: Vec<serde_json::Value> = diff
+            .missing
+            .iter()
+            .map(|m| serde_json::json!({ "kind": "missing", "key": m }))
+            .chain(
+                diff.extra
+                    .iter()
+                    .map(|e| serde_json::json!({ "kind": "extra", "key": e })),
+            )
+            .chain(diff.drifted.iter().map(|d| {
+                serde_json::json!({
+                    "kind": "drift", "key": d.key,
+                    "baseline": d.baseline, "current": d.current,
+                })
+            }))
+            .collect();
+        crate::outcome::print_read(
+            diff.is_clean(),
+            &serde_json::json!({ "differences": differences }),
+        );
+    }
     if diff.is_clean() {
         println!("tree: clean (no missing / extra / drifted)");
         Ok(ExitCode::SUCCESS)

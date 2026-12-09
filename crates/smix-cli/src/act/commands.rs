@@ -119,6 +119,19 @@ pub async fn cmd_tap(
     Ok(())
 }
 
+/// What `smix find --json` prints beside `ok`. Not finding the element is
+/// an answer, so `ok` does not follow `exists`.
+pub(crate) fn find_fields(selector: &str, exists: bool) -> serde_json::Value {
+    serde_json::json!({ "exists": exists, "selector": selector })
+}
+
+fn said_whether_it_exists(selector: &str, exists: bool) {
+    if crate::outcome::json() {
+        crate::outcome::print_read(true, &find_fields(selector, exists));
+    }
+    println!("exists={exists}");
+}
+
 /// `smix find <selector>` — boolean existence probe. Same routing path as
 /// `smix tap`: text → swift /find shortcut, anything else → /tree resolve.
 pub async fn cmd_find(
@@ -140,7 +153,7 @@ pub async fn cmd_find(
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
         let exists = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
-        println!("exists={exists}");
+        said_whether_it_exists(&selector_str, exists);
         return Ok(());
     }
     // Existence and reach are two facts, and `find` answers the first.
@@ -153,7 +166,7 @@ pub async fn cmd_find(
         .find_one(&selector, None)
         .await
         .map_err(|e| ActError::Transport(format!("{e}")))?;
-    println!("exists={}", node.is_some());
+    said_whether_it_exists(&selector_str, node.is_some());
     if let Some(n) = node
         && n.hittable == Some(false)
     {
@@ -342,6 +355,12 @@ pub async fn cmd_swipe(
     Ok(())
 }
 
+/// What `smix system-popups --json` prints beside `ok`: the list the runner
+/// gave, under `popups`.
+pub(crate) fn popups_fields<T: serde::Serialize>(popups: &[T]) -> serde_json::Value {
+    serde_json::json!({ "popups": popups })
+}
+
 /// `smix system-popups [--json]` — print the runner's current SpringBoard
 /// system-popup list (camera permission alerts, "Open in `<App>`?", etc.).
 /// `--json` emits the wire JSON; default emits a pretty-printed Debug
@@ -353,9 +372,7 @@ pub async fn cmd_system_popups(json: bool, port: u16) -> Result<(), ActError> {
         .await
         .map_err(|e| ActError::Transport(format!("{e}")))?;
     if json {
-        let s = serde_json::to_string_pretty(&popups)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
+        crate::outcome::print_read(true, &popups_fields(&popups));
     } else {
         if popups.is_empty() {
             println!("(no system popups in scope)");

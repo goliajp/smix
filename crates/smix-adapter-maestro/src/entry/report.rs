@@ -60,25 +60,48 @@ pub(super) fn emit_json_success(
     debug_records: &[crate::StepDebugRecord],
     timing: &crate::RunTiming,
 ) {
+    println!(
+        "{}",
+        serde_json::to_string(&json_success_payload(flow, report, debug_records, timing))
+            .unwrap_or_default()
+    );
+}
+
+pub(super) fn json_success_payload(
+    flow: &Path,
+    report: &crate::RunReport,
+    debug_records: &[crate::StepDebugRecord],
+    timing: &crate::RunTiming,
+) -> serde_json::Value {
     let mut payload = build_summary_json(flow, Ok(report), debug_records);
+    let (mut total, mut skipped, mut expanded) = (0, 0, 0);
+    aggregate(report, &mut total, &mut skipped, &mut expanded);
+    payload["ok"] = true.into();
+    payload["skipped"] = skipped.into();
+    payload["expandedSubflows"] = expanded.into();
     payload["timing"] = timing.to_json();
-    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
+    payload
 }
 
 pub(super) fn emit_json_failure(
     flow: &Path,
     err: &crate::RunError,
+    failed_step: Option<usize>,
     debug_records: &[crate::StepDebugRecord],
     timing: &crate::RunTiming,
 ) {
-    let mut payload = json_failure_payload(flow, err, debug_records);
+    let mut payload = json_failure_payload(flow, err, failed_step, debug_records);
+    payload["ok"] = false.into();
     payload["timing"] = timing.to_json();
     println!("{}", serde_json::to_string(&payload).unwrap_or_default());
 }
 
+/// `failed_step` is the step the run stopped in, counted as the `STEP n`
+/// lines count; `None` when it stopped before the first.
 pub(super) fn json_failure_payload(
     flow: &Path,
     err: &crate::RunError,
+    failed_step: Option<usize>,
     debug_records: &[crate::StepDebugRecord],
 ) -> serde_json::Value {
     use serde_json::json;
@@ -92,6 +115,7 @@ pub(super) fn json_failure_payload(
                 "code": format!("{:?}", f.code),
                 "judgesTheScreen": f.code.judges_the_screen(),
                 "message": f.message,
+                "stepIndex": failed_step,
                 "selector": f.selector.as_ref().map(|s| format!("{s:?}")),
                 "suggestions": f.suggestions,
                 "visibleCount": f.visible_elements.len(),
@@ -149,7 +173,7 @@ pub(super) fn print_summary(report: &RunReport) {
         "steps": total,
         "warnings": warnings,
         "skipped": skipped,
-        "expanded_subflows": expanded,
+        "expandedSubflows": expanded,
     });
     println!("{payload}");
     eprintln!(

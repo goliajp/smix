@@ -45,15 +45,36 @@ fn parse_class(s: &str) -> Result<Class, String> {
     })
 }
 
+/// What `smix sim budget --json` prints beside `ok`: the memory smix gives
+/// to devices and how much of it running ones hold, and what was asked for
+/// that does not fit (empty when it all does).
+fn fields(budget_gib: u64, used_gib: u64, short: &[&str]) -> serde_json::Value {
+    serde_json::json!({
+        "room": {
+            "budgetGib": budget_gib,
+            "usedGib": used_gib,
+            "freeGib": budget_gib.saturating_sub(used_gib),
+        },
+        "short": short,
+    })
+}
+
 /// Print the room, and check it against `args.need`.
 pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
+    let m = machine();
+    let l = limits(m.total_gib)?;
     if let Some(device) = &args.device {
-        crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await?;
+        let fits =
+            crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await;
+        if crate::outcome::json() {
+            let used: u64 = running().await?.iter().map(|r| r.class.weight()).sum();
+            let short: &[&str] = if fits.is_ok() { &[] } else { &[device] };
+            crate::outcome::print_read(fits.is_ok(), &fields(l.budget_gib, used, short));
+        }
+        fits?;
         println!("room for: {device}");
         return Ok(());
     }
-    let m = machine();
-    let l = limits(m.total_gib)?;
     let up = running().await?;
     let used: u64 = up.iter().map(|r| r.class.weight()).sum();
     println!(
@@ -74,7 +95,13 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
             )
         );
     }
-    match room_for(&args.need, up, l.budget_gib, |c, r| decide(c, r, m, l)) {
+    let fits = room_for(&args.need, up, l.budget_gib, |c, r| decide(c, r, m, l));
+    if crate::outcome::json() {
+        let asked: Vec<&str> = args.need.iter().map(|c| c.name()).collect();
+        let short: &[&str] = if fits.is_ok() { &[] } else { &asked };
+        crate::outcome::print_read(fits.is_ok(), &fields(l.budget_gib, used, short));
+    }
+    match fits {
         Ok(()) if args.need.is_empty() => Ok(()),
         Ok(()) => {
             println!("room for: {}", names(&args.need));

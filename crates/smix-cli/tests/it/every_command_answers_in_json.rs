@@ -241,7 +241,10 @@ fn a_screenshot_to_stdout_with_json_is_refused_by_name() {
     .output()
     .expect("smix runs");
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    assert!(out.stdout.is_empty(), "{}", text(&out));
+    // what is on stdout is the refusal's object and no picture
+    let said: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("stdout is not one JSON object ({e}): {}", text(&out)));
+    assert_eq!(said["ok"], false, "{said}");
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(
         err.contains("smix sim screenshot") && err.contains("--json") && err.contains("stdout"),

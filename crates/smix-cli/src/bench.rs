@@ -45,6 +45,17 @@ impl BenchSet {
     }
 }
 
+/// What `smix bench --json` prints beside `ok`: each metric measured, and
+/// whether any of them fails against the baseline.
+fn fields(current: &BenchSet, regressed: bool) -> serde_json::Value {
+    let metrics: Vec<serde_json::Value> = current
+        .metrics
+        .iter()
+        .map(|(name, ns)| serde_json::json!({ "name": name, "ns": ns }))
+        .collect();
+    serde_json::json!({ "metrics": metrics, "regressed": regressed })
+}
+
 /// One way `current` diverges from `baseline`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finding {
@@ -238,6 +249,9 @@ pub fn run(
     }
 
     let failures = findings.iter().filter(|f| f.is_failure()).count();
+    if crate::outcome::json() {
+        crate::outcome::print_read(failures == 0, &fields(&current, failures > 0));
+    }
     if failures == 0 {
         println!(
             "smix bench: {} metric(s) within {TOLERANCE_PCT:.0}% of baseline",

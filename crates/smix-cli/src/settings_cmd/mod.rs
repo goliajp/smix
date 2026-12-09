@@ -219,15 +219,15 @@ fn print(
                     .map(|why| (k.name().to_owned(), why.into()))
             })
             .collect();
-        println!(
-            "{}",
-            serde_json::json!({
+        crate::outcome::print_read_compact(
+            true,
+            &serde_json::json!({
                 "device": id,
                 "platform": platform.name(),
                 "settings": settings,
                 "notOnThisPlatform": missing,
                 "app": app,
-            })
+            }),
         );
         return;
     }

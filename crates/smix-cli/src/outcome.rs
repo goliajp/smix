@@ -3,6 +3,104 @@
 
 use serde::Serialize;
 use smix_simctl::registry::DeviceKind;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The commands that cannot answer in an object: one hands through what
+/// simctl prints, two stay in the foreground until killed, one speaks a
+/// hook's protocol on stdin and its exit code.
+pub(crate) const NO_JSON: [&str; 4] = [
+    "guard lifecycle",
+    "runner forward",
+    "runner supervise",
+    "sim exec",
+];
+
+/// The command this process runs, as `sim boot`, once `--json` asked for
+/// an object; unset while the command prints text.
+static ASKED: OnceLock<String> = OnceLock::new();
+/// Set once the command has printed its object.
+static ANSWERED: AtomicBool = AtomicBool::new(false);
+/// Set once the command has printed a line of a stream.
+static STREAMED: AtomicBool = AtomicBool::new(false);
+
+/// `cli` with `--json` on every leaf command that does not declare one,
+/// [`NO_JSON`] excepted.
+pub(crate) fn with_json_everywhere(cli: clap::Command) -> clap::Command {
+    fn walk(cmd: clap::Command, path: &str) -> clap::Command {
+        if cmd.has_subcommands() {
+            let names: Vec<String> = cmd
+                .get_subcommands()
+                .map(|sub| sub.get_name().to_string())
+                .collect();
+            return names.into_iter().fold(cmd, |cmd, name| {
+                let below = format!("{path} {name}");
+                cmd.mut_subcommand(name, |sub| walk(sub, below.trim_start()))
+            });
+        }
+        if NO_JSON.contains(&path) || cmd.get_arguments().any(|a| a.get_id() == "json") {
+            return cmd;
+        }
+        cmd.arg(
+            clap::Arg::new("json")
+                .long("json")
+                .action(clap::ArgAction::SetTrue)
+                .help("Print one JSON object, `ok` among its fields, instead of text"),
+        )
+    }
+    walk(cli, "")
+}
+
+/// Read off the parsed line whether its command was given `--json`, and
+/// from then on print nothing but its object on stdout.
+pub(crate) fn adopt(matches: &clap::ArgMatches) {
+    let mut path = Vec::new();
+    let mut at = matches;
+    while let Some((name, below)) = at.subcommand() {
+        path.push(name);
+        at = below;
+    }
+    if matches!(at.try_get_one::<bool>("json"), Ok(Some(true))) {
+        ASKED
+            .set(path.join(" "))
+            .expect("one command line is parsed per process");
+    }
+}
+
+/// Whether this command answers in JSON, so its text is not printed.
+pub(crate) fn json() -> bool {
+    ASKED.get().is_some()
+}
+
+fn put(value: &serde_json::Value, pretty: bool) {
+    let text = if pretty {
+        serde_json::to_string_pretty(value)
+    } else {
+        serde_json::to_string(value)
+    }
+    .expect("an object prints");
+    crate::put_stdout(format_args!("{text}\n"));
+}
+
+/// What a command that printed no object of its own says at its end:
+/// whether it did what was asked, and which command it was. After a stream
+/// it is the stream's last line.
+pub(crate) fn finish(code: std::process::ExitCode) {
+    let Some(verb) = ASKED.get() else {
+        return;
+    };
+    if ANSWERED.load(Ordering::Relaxed) {
+        return;
+    }
+    #[derive(Serialize)]
+    struct Done<'a> {
+        verb: &'a str,
+    }
+    put(
+        &read_object(code == std::process::ExitCode::SUCCESS, &Done { verb }),
+        !STREAMED.load(Ordering::Relaxed),
+    );
+}
 
 /// The object a read command prints: `fields` with `ok` beside them.
 ///
@@ -23,9 +121,33 @@ pub(crate) fn read_object<T: Serialize>(ok: bool, fields: &T) -> serde_json::Val
 
 /// Print [`read_object`] on stdout.
 pub(crate) fn print_read<T: Serialize>(ok: bool, fields: &T) {
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&read_object(ok, fields)).expect("an object prints")
+    ANSWERED.store(true, Ordering::Relaxed);
+    put(&read_object(ok, fields), true);
+}
+
+/// [`print_read`] on one line, for the commands whose object 26 printed
+/// that way: a reader matching its text finds it as it was.
+pub(crate) fn print_read_compact<T: Serialize>(ok: bool, fields: &T) {
+    ANSWERED.store(true, Ordering::Relaxed);
+    put(&read_object(ok, fields), false);
+}
+
+/// The command prints its objects itself, one a line.
+pub(crate) fn stream() {
+    STREAMED.store(true, Ordering::Relaxed);
+}
+
+/// The command has printed an object of its own.
+pub(crate) fn answered() {
+    ANSWERED.store(true, Ordering::Relaxed);
+}
+
+/// Print one object of a stream on a line of its own.
+pub(crate) fn print_line<T: Serialize>(fields: &T) {
+    STREAMED.store(true, Ordering::Relaxed);
+    put(
+        &serde_json::to_value(fields).expect("a line's fields serialize"),
+        false,
     );
 }
 
@@ -51,6 +173,34 @@ mod tests {
         }
         let said = read_object(false, &Fields { devices: vec![1] });
         assert_eq!(said, serde_json::json!({ "devices": [1], "ok": false }));
+    }
+
+    #[test]
+    fn a_leaf_gains_json_unless_it_has_one_or_is_excepted() {
+        use clap::CommandFactory;
+        fn leaf<'a>(cli: &'a clap::Command, path: &str) -> &'a clap::Command {
+            path.split(' ').fold(cli, |at, name| {
+                at.find_subcommand(name)
+                    .unwrap_or_else(|| panic!("no `{name}` of `{path}`"))
+            })
+        }
+        let jsons = |cmd: &clap::Command| {
+            cmd.get_arguments()
+                .filter(|a| a.get_long() == Some("json"))
+                .count()
+        };
+        let before = crate::Cli::command();
+        let after = with_json_everywhere(crate::Cli::command());
+        assert_eq!(jsons(leaf(&before, "sim boot")), 0);
+        assert_eq!(jsons(leaf(&after, "sim boot")), 1);
+        // one it declares itself is not given a second
+        assert_eq!(jsons(leaf(&before, "tree")), 1);
+        assert_eq!(jsons(leaf(&after, "tree")), 1);
+        for path in NO_JSON {
+            assert_eq!(jsons(leaf(&after, path)), 0, "smix {path}");
+        }
+        // a group of commands is not a command
+        assert_eq!(jsons(leaf(&after, "sim")), 0);
     }
 
     #[test]

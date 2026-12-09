@@ -689,7 +689,7 @@ mod tests {
     #[test]
     fn the_command_tree_is_one_clap_can_build() {
         use clap::CommandFactory;
-        Cli::command().debug_assert();
+        crate::outcome::with_json_everywhere(Cli::command()).debug_assert();
     }
 
     /// `--animations` exists on `smix run` and is off by default.

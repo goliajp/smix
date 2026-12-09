@@ -116,6 +116,13 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             runner_port: port_flag,
         } => {
             use smix_simctl::registry::DeviceKind;
+            if out.as_os_str() == "-" && crate::outcome::json() {
+                eprintln!(
+                    "error: smix sim screenshot - --json: `-` writes the PNG to stdout and \
+                     --json prints its object there; name a file, or leave --json out"
+                );
+                return Ok(ExitCode::from(2));
+            }
             let udid = resolve_device(&device)?;
             // Sense is a flat capability: which tool takes the
             // picture is smix's problem, not the caller's. What is
@@ -167,6 +174,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             } else {
                 std::fs::write(&out, &png)
                     .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
+                if crate::outcome::json() {
+                    crate::outcome::print_read(
+                        true,
+                        &serde_json::json!({
+                            "result": { "path": out, "bytes": png.len() },
+                        }),
+                    );
+                }
                 println!(
                     "screenshot: {udid} → {} ({} bytes)",
                     out.display(),

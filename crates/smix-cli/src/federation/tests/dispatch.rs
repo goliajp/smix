@@ -67,12 +67,12 @@ fn remote_argv_wraps_child_argv_in_ssh_with_explicit_json_format() {
             "BatchMode=yes".to_string(),
             "mini".to_string(),
             "cd '/Users/doracawl/workspace/goliajp/smix' && target/release/smix \
-                 run 'a.yaml' --device 'sim-smix-001' '--platform' 'ios' --no-launch --format json"
+                 run 'a.yaml' --device 'sim-smix-001' '--platform' 'ios' --no-launch --json"
                 .to_string(),
         ]
     );
     let remote = &argv[3];
-    assert!(remote.contains("--format json"));
+    assert!(remote.contains("--json"));
     assert!(!remote.contains("--parallel"));
     assert!(!remote.contains("--also-device"));
 }

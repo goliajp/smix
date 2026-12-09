@@ -314,8 +314,9 @@ fn a_status_as_json_says_who_holds_it_and_null_when_nobody_does() {
     assert_eq!(held["released"], serde_json::json!([]));
 
     let all = read(&["lease", "status", "--json", "--scope"]);
-    assert_eq!(all.as_array().map(Vec::len), Some(1));
-    assert_eq!(all[0]["scope"], "s");
+    assert_eq!(all["ok"], true);
+    assert_eq!(all["scopes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(all["scopes"][0]["scope"], "s");
     b.kill().expect("kill");
     b.wait().expect("reap");
 }

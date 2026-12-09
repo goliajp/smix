@@ -63,6 +63,12 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &self.debug_records
     }
 
+    /// The number of the last step begun, as the `STEP n` lines count
+    /// them; `None` before the first.
+    pub fn steps_begun(&self) -> Option<usize> {
+        (self.step_index > 0).then_some(self.step_index)
+    }
+
     /// The time each of the flow's steps took, with the steps each ran
     /// under it. Kept for every run, and after a failed one up to the
     /// step that failed.

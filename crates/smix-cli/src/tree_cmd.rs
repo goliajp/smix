@@ -44,9 +44,7 @@ pub async fn cmd_tree(
         let mut out = serde_json::to_value(&perceived)
             .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
         out["unitsPerPoint"] = units_per_point(&client, ios).await?.into();
-        let s = serde_json::to_string_pretty(&out)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
+        crate::outcome::print_read(true, &out);
     } else {
         // The accessibility reader's blind spot is a Compose dialog, and
         // the way out is an Android dependency: on iOS the note is noise.

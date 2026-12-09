@@ -6,6 +6,22 @@ use smix_sdk::device_control::CrashReport;
 
 use crate::CliError;
 
+/// What `--json` prints beside `ok`: the reports, under `crashes`.
+fn fields(shown: &[&CrashReport]) -> serde_json::Value {
+    let rows: Vec<_> = shown
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "when": r.when,
+                "process": r.process,
+                "summary": r.summary,
+                "lines": r.lines,
+            })
+        })
+        .collect();
+    serde_json::json!({ "crashes": rows })
+}
+
 pub(crate) fn print(
     all: &[CrashReport],
     app: Option<&str>,
@@ -17,21 +33,7 @@ pub(crate) fn print(
         None => all.iter().collect(),
     };
     if json {
-        let rows: Vec<_> = shown
-            .iter()
-            .map(|r| {
-                serde_json::json!({
-                    "when": r.when,
-                    "process": r.process,
-                    "summary": r.summary,
-                    "lines": r.lines,
-                })
-            })
-            .collect();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&rows).map_err(|e| CliError::Other(e.to_string()))?
-        );
+        crate::outcome::print_read(true, &fields(&shown));
         return Ok(());
     }
     for report in &shown {
@@ -71,4 +73,33 @@ pub(crate) fn print(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reports_are_a_field_of_one_object() {
+        let report = CrashReport {
+            when: "12-09 10:00:00.000".into(),
+            process: "com.example.app".into(),
+            summary: "java.lang.IllegalStateException".into(),
+            lines: vec!["at a.b.C.d(C.kt:1)".into()],
+        };
+        let said = crate::outcome::read_object(true, &fields(&[&report]));
+        assert_eq!(
+            said,
+            serde_json::json!({
+                "ok": true,
+                "crashes": [{
+                    "when": "12-09 10:00:00.000",
+                    "process": "com.example.app",
+                    "summary": "java.lang.IllegalStateException",
+                    "lines": ["at a.b.C.d(C.kt:1)"],
+                }],
+            })
+        );
+        assert_eq!(fields(&[])["crashes"], serde_json::json!([]));
+    }
 }

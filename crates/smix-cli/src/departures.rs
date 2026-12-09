@@ -203,9 +203,7 @@ fn one_line(v: &Vanished) -> String {
 pub fn print_history(leases: &LeaseDir, json: bool) -> Result<(), crate::CliError> {
     let kept = vanish::history(leases).map_err(|e| crate::CliError::Other(e.to_string()))?;
     if json {
-        let text = serde_json::to_string_pretty(&kept)
-            .map_err(|e| crate::CliError::Other(e.to_string()))?;
-        println!("{text}");
+        crate::outcome::print_read(true, &kept);
         return Ok(());
     }
     if kept.is_empty() {

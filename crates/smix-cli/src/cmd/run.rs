@@ -5,11 +5,11 @@ mod fanout;
 
 use crate::CliError;
 use crate::RunArgs;
-use crate::args::RunOutputFormat;
 use crate::parallel;
 use crate::settle_flags::settle_from_flags;
 use batch::run_sequential;
 use fanout::{run_nodes, run_parallel};
+use smix_adapter_maestro::OutputFormat;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -29,7 +29,8 @@ pub(crate) async fn run(
         env,
         debug_output,
         verbose,
-        format,
+        json,
+        junit,
         activate,
         fail_fast,
         retry,
@@ -49,6 +50,11 @@ pub(crate) async fn run(
     }: RunArgs,
 ) -> Result<ExitCode, CliError> {
     let settle = settle_from_flags(settle_max_ms, settle_frames);
+    let format = match (json, junit) {
+        (true, _) => OutputFormat::Json,
+        (false, true) => OutputFormat::Junit,
+        (false, false) => OutputFormat::Human,
+    };
     // v2 break #3: resolve the four behavior switches once, here
     // at the CLI edge. Priority: `.smix/config.yaml switches.*` >
     // `SMIX_*` env > default(false). This resolver is the ONLY
@@ -85,7 +91,7 @@ pub(crate) async fn run(
     // Federation lane: shard the flows across the nodes in a
     // roster yaml. Devices come from the roster (`--nodes`
     // conflicts with `--device`/`--also-device`/`--parallel`),
-    // the leaves run remotely under `--format json`, and the
+    // the leaves run remotely under `--json`, and the
     // merged report is one JSON document on stdout — exit is
     // the worst of nodes. Sync/rebuild never happen here: the
     // readiness gate only judges (repair is the sync script's

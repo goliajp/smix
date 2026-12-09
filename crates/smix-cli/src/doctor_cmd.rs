@@ -71,9 +71,7 @@ pub(crate) async fn cmd_doctor(
     });
     fence::doctor_checks(&mut verdict.checks).await;
     if json {
-        let out = serde_json::to_string_pretty(&verdict)
-            .map_err(|e| CliError::Other(format!("serialize: {e}")))?;
-        println!("{out}");
+        crate::outcome::print_read(true, &verdict);
         return Ok(());
     }
 

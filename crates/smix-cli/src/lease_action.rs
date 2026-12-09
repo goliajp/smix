@@ -24,7 +24,7 @@ pub enum LeaseAction {
         /// With `--scope NAME`, the scope: `{"scope", "devices",
         /// "requireHolder", "holder", "queue", "released"}`, where `holder`
         /// is `{"holder", "since", "lastSeen", "idleSecs", "until", "pid"}`
-        /// or null. With a bare `--scope`, an array of these.
+        /// or null. With a bare `--scope`, `{"scopes"}`: an array of these.
         #[arg(long)]
         json: bool,
     },

@@ -2,7 +2,9 @@
 
 use smix_simctl::{DeviceControlError, SimctlDevice};
 
+use crate::outcome::{device_kind_word, print_read};
 use crate::{CliError, android_devices, load_registry, may_ask_release};
+use smix_simctl::registry::DeviceKind;
 
 mod form_factor;
 
@@ -15,10 +17,10 @@ mod form_factor;
 /// that does not exist: it answers the question wrongly instead of
 /// sending you to ask elsewhere.
 ///
-/// The JSON stays an array and every element gains a `platform` field.
-/// Android entries are not dressed in simctl's clothes — there is no
-/// runtime identifier on an emulator, and inventing one would make the
-/// listing agree with a schema by lying about the device.
+/// The JSON is an object whose `devices` holds a row per device. Android
+/// rows are not dressed in simctl's clothes — there is no runtime
+/// identifier on an emulator, and inventing one would make the listing
+/// agree with a schema by lying about the device.
 async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
     let devices: &[SimctlDevice] = match crate::host_view::simulators().await {
         Ok(d) => d,
@@ -51,6 +53,11 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             let mut v =
                 serde_json::to_value(d).map_err(|e| CliError::Other(format!("serialize: {e}")))?;
             if let Some(obj) = v.as_object_mut() {
+                obj.insert("id".into(), d.udid.as_str().into());
+                obj.insert(
+                    "kind".into(),
+                    device_kind_word(DeviceKind::Simulator).into(),
+                );
                 obj.insert("platform".into(), "ios".into());
                 obj.insert("startedOutsideSmix".into(), is_outside(&d.udid).into());
                 if let Some(form) = form_factor::of_simulator(&d.device_type_identifier) {
@@ -60,7 +67,14 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             all.push(v);
         }
         for a in &android {
+            let kind = if smix_simctl::registry::is_emulator_serial(&a.serial) {
+                DeviceKind::Emulator
+            } else {
+                DeviceKind::PhysicalAndroid
+            };
             let mut row = serde_json::json!({
+                "id": a.serial,
+                "kind": device_kind_word(kind),
                 "platform": "android",
                 "udid": a.serial,
                 "name": if a.model.is_empty() { a.serial.clone() } else { a.model.clone() },
@@ -78,9 +92,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             }
             all.push(row);
         }
-        let out = serde_json::to_string_pretty(&all)
-            .map_err(|e| CliError::Other(format!("serialize: {e}")))?;
-        println!("{}", out);
+        print_read(true, &serde_json::json!({ "devices": all }));
         return Ok(());
     }
     // Compact human-readable table.
@@ -142,6 +154,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
             .all()
             .map(|(alias, sim)| {
                 serde_json::json!({
+                    "id": sim.udid,
                     "alias": alias,
                     "udid": sim.udid,
                     "name": sim.device_name,
@@ -160,11 +173,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                 })
             })
             .collect();
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&rows)
-                .map_err(|e| CliError::Other(format!("serialize: {e}")))?
-        );
+        print_read(true, &serde_json::json!({ "devices": rows }));
         return Ok(());
     }
     if view.registry.sims().is_empty() {

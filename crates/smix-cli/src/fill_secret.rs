@@ -24,9 +24,10 @@ pub(crate) fn parse_or_exit() -> Cli {
             std::process::exit(2);
         }
     };
-    let parsed = Cli::command()
+    let parsed = crate::outcome::with_json_everywhere(Cli::command())
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {
+            crate::outcome::adopt(&matches);
             let run_env_port = runner_port_from_env(&matches, &["run"]);
             let runner_env_port = runner_port_from_env(&matches, &["runner", "cycle"])
                 || runner_port_from_env(&matches, &["runner", "down"]);

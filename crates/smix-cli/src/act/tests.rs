@@ -277,3 +277,38 @@ fn parse_direction_four_compass_dirs() {
     assert_eq!(parse_direction("nope"), None);
     assert_eq!(parse_direction("UP"), None); // case-sensitive
 }
+
+#[test]
+fn the_popups_are_a_field_of_one_object_with_every_field_the_runner_gave() {
+    let wire = serde_json::json!({
+        "id": "popup-0", "type": "alert", "source": "com.apple.springboard",
+        "title": "\u{201c}App\u{201d} Would Like to Send You Notifications", "body": "",
+        "buttons": [{
+            "id": "b-0", "label": "Allow", "role": "default",
+            "dangerous": false, "outcomeHint": null,
+        }],
+    });
+    let popup: smix_runner_wire::SystemPopup =
+        serde_json::from_value(wire.clone()).expect("the runner's shape");
+    let said = crate::outcome::read_object(true, &popups_fields(&[popup]));
+    assert_eq!(said, serde_json::json!({ "ok": true, "popups": [wire] }));
+    let none: [smix_runner_wire::SystemPopup; 0] = [];
+    assert_eq!(popups_fields(&none)["popups"], serde_json::json!([]));
+}
+
+#[test]
+fn find_says_whether_it_exists_and_which_selector_it_was_asked() {
+    assert_eq!(
+        find_fields("id:login", false),
+        serde_json::json!({ "exists": false, "selector": "id:login" })
+    );
+    assert_eq!(find_fields("id:login", true)["exists"], true);
+}
+
+#[test]
+fn a_wait_says_what_it_found_and_how_long_it_took() {
+    assert_eq!(
+        wait_fields(true, 250),
+        serde_json::json!({ "found": true, "waitedMs": 250 })
+    );
+}

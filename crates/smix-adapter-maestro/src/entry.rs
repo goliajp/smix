@@ -215,8 +215,13 @@ impl FrontEnd {
 /// one every other entry here speaks for.
 pub async fn run_flow_from(front: FrontEnd, args: FlowArgs) -> ExitCode {
     let mut junit = None;
-    let code = run_flow_inner(front, args, &mut junit).await;
-    ExitCode::from(printed(FlowOutcome { code, junit }))
+    let mut reported_json = false;
+    let code = run_flow_inner(front, args, &mut junit, &mut reported_json).await;
+    ExitCode::from(printed(FlowOutcome {
+        code,
+        junit,
+        reported_json,
+    }))
 }
 
 /// [`run_flow`] returning the raw exit code. `ExitCode` deliberately
@@ -248,6 +253,10 @@ pub struct FlowOutcome {
     pub code: u8,
     /// The flow's `<testsuite>` when the format is JUnit.
     pub junit: Option<String>,
+    /// Whether the run printed its JSON object: with the JSON format a run
+    /// that got as far as its steps does, and one refused before that (a
+    /// flow file that does not parse, no runner answering) does not.
+    pub reported_json: bool,
 }
 
 /// [`run_flow_code`] without printing the JUnit document: the flow's
@@ -255,8 +264,13 @@ pub struct FlowOutcome {
 /// is printed as before.
 pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
     let mut junit = None;
-    let code = run_flow_inner(FrontEnd::SmixRun, args, &mut junit).await;
-    FlowOutcome { code, junit }
+    let mut reported_json = false;
+    let code = run_flow_inner(FrontEnd::SmixRun, args, &mut junit, &mut reported_json).await;
+    FlowOutcome {
+        code,
+        junit,
+        reported_json,
+    }
 }
 
 #[cfg(test)]
@@ -270,7 +284,39 @@ mod json_failure {
             message: "m".to_string(),
             ..Default::default()
         });
-        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), &[])
+        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), Some(3), &[])
+    }
+
+    /// The step a run stopped in is named the way every other field is.
+    #[test]
+    fn a_failure_names_its_step_in_camel_case() {
+        let said = payload(FailureCode::ElementNotFound);
+        assert_eq!(said["failure"]["stepIndex"], 3, "{said}");
+        assert!(said["failure"].get("step_index").is_none(), "{said}");
+    }
+
+    /// A run that ended in success counts its subflows under a camelCase
+    /// name, beside `ok`.
+    #[test]
+    fn a_success_counts_its_subflows_in_camel_case() {
+        let report = crate::RunReport {
+            steps: vec![crate::RunStepReport::ExpandedSubflow {
+                path: "sub.yaml".into(),
+                inner: Box::default(),
+            }],
+            warnings: Vec::new(),
+        };
+        let timing = crate::RunTiming {
+            total_ms: 0,
+            setup_ms: 0,
+            teardown_ms: 0,
+            steps: Vec::new(),
+        };
+        let said = json_success_payload(Path::new("f.yaml"), &report, &[], &timing);
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["expandedSubflows"], 1, "{said}");
+        assert_eq!(said["skipped"], 0, "{said}");
+        assert!(said.get("expanded_subflows").is_none(), "{said}");
     }
 
     /// A reader of the JSON report can tell a verdict about the screen

@@ -58,7 +58,7 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
         std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     if json {
-        println!("{}", serde_json::json!({ "defaults": d }));
+        crate::outcome::print_read_compact(true, &serde_json::json!({ "defaults": d }));
     } else if d.is_empty() {
         println!("defaults: none — a booted device keeps what it starts with");
     } else {

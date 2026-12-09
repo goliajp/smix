@@ -23,6 +23,16 @@ pub async fn cmd_wait_for(
     }
     let d = driver_for(platform, port);
     let timeout = Duration::from_millis(timeout_ms);
+    let began = std::time::Instant::now();
+    // the wait ended as asked: the element is there, or with --absent gone
+    let ended = |as_asked: bool| {
+        if crate::outcome::json() {
+            crate::outcome::print_read(
+                as_asked,
+                &wait_fields(as_asked != absent, began.elapsed().as_millis() as u64),
+            );
+        }
+    };
     // Waiting for text to appear is what the vision path is for, so this
     // polls rather than refusing. It cannot go through `wait_for`: that
     // resolves, and a resolve of an OCR needle is a no every time.
@@ -32,10 +42,12 @@ pub async fn cmd_wait_for(
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
             if seen != absent {
+                ended(true);
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
             if budget.spent_by(look) {
+                ended(false);
                 return Err(ActError::Timeout {
                     selector: selector_str,
                     timeout_ms: timeout.as_millis() as u64,
@@ -54,12 +66,22 @@ pub async fn cmd_wait_for(
     };
     match outcome {
         Ok(()) => {
+            ended(true);
             println!("{} {selector_str}", if absent { "gone" } else { "visible" });
             Ok(())
         }
-        Err(_) => Err(ActError::Timeout {
-            selector: selector_str,
-            timeout_ms: timeout.as_millis() as u64,
-        }),
+        Err(_) => {
+            ended(false);
+            Err(ActError::Timeout {
+                selector: selector_str,
+                timeout_ms: timeout.as_millis() as u64,
+            })
+        }
     }
+}
+
+/// What `smix wait-for --json` prints beside `ok`: whether the element was
+/// on screen when the wait ended, and how long the wait took.
+pub(crate) fn wait_fields(found: bool, waited_ms: u64) -> serde_json::Value {
+    serde_json::json!({ "found": found, "waitedMs": waited_ms })
 }

@@ -24,12 +24,10 @@ pub async fn cmd_describe(json: bool, compact: bool, port: u16) -> Result<(), Ac
         .describe()
         .await
         .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if compact {
+    if json {
+        crate::outcome::print_read(true, &desc);
+    } else if compact {
         print!("{}", desc.compact());
-    } else if json {
-        let s = serde_json::to_string_pretty(&desc)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
     } else {
         println!("{desc:#?}");
     }

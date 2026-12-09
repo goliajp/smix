@@ -177,31 +177,39 @@ fn which(
     }
 }
 
-fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {
-    let place = |i: usize| {
-        rows.map(|rows| match row_of(all, i, rows) {
-            Some(r) if r.banner => "banner",
-            Some(_) => "list",
-            None => "hidden",
-        })
-    };
-    if json {
-        let out: Vec<serde_json::Value> = all
-            .iter()
-            .enumerate()
-            .map(|(i, n)| {
-                serde_json::json!({
-                    "index": i,
-                    "id": n.id,
-                    "title": n.title,
-                    "subtitle": n.subtitle,
-                    "body": n.body,
-                    "at": n.at.map(|t| t.to_rfc3339()),
-                    "where": place(i),
-                })
+/// Where notification `i` shows on the screen, when a runner looked.
+fn place(all: &[Notice], i: usize, rows: Option<&[Row]>) -> Option<&'static str> {
+    rows.map(|rows| match row_of(all, i, rows) {
+        Some(r) if r.banner => "banner",
+        Some(_) => "list",
+        None => "hidden",
+    })
+}
+
+/// What `--json` prints beside `ok`: the list, under `notifications`.
+fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Value {
+    let out: Vec<serde_json::Value> = all
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            serde_json::json!({
+                "index": i,
+                "id": n.id,
+                "title": n.title,
+                "subtitle": n.subtitle,
+                "body": n.body,
+                "at": n.at.map(|t| t.to_rfc3339()),
+                "where": place(all, i, rows),
             })
-            .collect();
-        println!("{:#}", serde_json::Value::Array(out));
+        })
+        .collect();
+    serde_json::json!({ "notifications": out })
+}
+
+fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {
+    let place = |i: usize| place(all, i, rows);
+    if json {
+        crate::outcome::print_read(true, &list_fields(all, rows));
         return;
     }
     if all.is_empty() {
@@ -325,6 +333,29 @@ mod tests {
             banner: false,
             unfold: None,
         }
+    }
+
+    #[test]
+    fn the_list_is_a_field_of_one_object() {
+        let all = [notice("A", "1"), notice("B", "2")];
+        let rows = [row("B", "2", 0.2)];
+        let said = crate::outcome::read_object(true, &list_fields(&all, Some(&rows)));
+        assert_eq!(said["ok"], true);
+        let listed = said["notifications"].as_array().expect("an array");
+        assert_eq!(listed.len(), 2, "{said}");
+        assert_eq!(
+            listed[1],
+            serde_json::json!({
+                "index": 1, "id": "", "title": "B", "subtitle": "", "body": "2",
+                "at": null, "where": "list",
+            })
+        );
+        assert_eq!(listed[0]["where"], "hidden");
+        // no runner looked, so where each one shows is not known
+        assert_eq!(
+            list_fields(&all, None)["notifications"][0]["where"],
+            serde_json::Value::Null
+        );
     }
 
     #[test]

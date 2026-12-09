@@ -1,7 +1,6 @@
 //! Running flows one after another on one device, with retries and crash attribution per attempt.
 
 use crate::CliError;
-use crate::cmd::run::RunOutputFormat;
 use crate::fence;
 use crate::hold_run_lease;
 use crate::log_sources;
@@ -33,7 +32,7 @@ pub(crate) async fn run_sequential(
     env: Vec<(String, String)>,
     debug_output: Option<PathBuf>,
     verbose: bool,
-    format: RunOutputFormat,
+    out_fmt: smix_adapter_maestro::OutputFormat,
     activate: bool,
     fail_fast: bool,
     retry: u32,
@@ -97,7 +96,6 @@ pub(crate) async fn run_sequential(
         smix_driver::Platform::Ios => smix_adapter_maestro::FlowPlatform::Ios,
         smix_driver::Platform::Android => smix_adapter_maestro::FlowPlatform::Android,
     };
-    let out_fmt = format.to_adapter();
     // The run path consumes all four switches. Warn once for any
     // sourced from a deprecated env var, then inject Some(value)
     // into every flow's FlowArgs below.
@@ -193,9 +191,14 @@ pub(crate) async fn run_batch(
     // keyed by flow basename.
     let multi_flow = flows.len() > 1;
     let mut worst_exit: u8 = 0;
-    // With `--format junit`, each flow's last attempt, printed as
-    // one document once every flow has run.
+    // With `--junit`, each flow's last attempt, printed as one document
+    // once every flow has run.
     let mut junit_suites: Vec<String> = Vec::new();
+    // with `--json` the adapter prints an object a flow, each on its line
+    let answers = out_fmt == smix_adapter_maestro::OutputFormat::Json;
+    if answers {
+        crate::outcome::stream();
+    }
     for (idx, flow_path) in flows.iter().enumerate() {
         // Per-flow debug-output subdir when running multiple
         // flows. Single-flow batches keep the raw dir for
@@ -269,6 +272,9 @@ pub(crate) async fn run_batch(
                 launch_fresh_force_reinstall: Some(sw_launch_reinstall.value),
             })
             .await;
+            if outcome.reported_json {
+                crate::outcome::answered();
+            }
             let code = outcome.code;
             final_suite = outcome.junit;
             let wall_ms = started.elapsed().as_millis() as u64;

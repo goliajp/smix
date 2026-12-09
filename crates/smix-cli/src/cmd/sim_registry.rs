@@ -83,9 +83,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .as_ref()
                 .map_or(smix_simctl::registry::Source::Literal, |r| r.source.clone());
             if json {
-                println!(
-                    "{}",
-                    resolution_json(&device, &id, resolved.as_ref(), sim, &source)
+                crate::outcome::print_read_compact(
+                    true,
+                    &resolution_json(&device, &id, resolved.as_ref(), sim, &source),
                 );
             } else {
                 eprintln!("{}", resolution_line(&device, sim, &source));

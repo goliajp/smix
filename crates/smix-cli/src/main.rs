@@ -158,6 +158,15 @@ static STDOUT_READER_LEFT: std::sync::atomic::AtomicBool =
 ///
 /// Any other write error is std's panic, unchanged.
 fn write_stdout(args: std::fmt::Arguments<'_>) {
+    // with `--json` stdout carries the command's object and nothing else
+    if outcome::json() {
+        return;
+    }
+    put_stdout(args);
+}
+
+/// Write to stdout whatever the output mode; see [`write_stdout`].
+fn put_stdout(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
     use std::sync::atomic::Ordering;
     if STDOUT_READER_LEFT.load(Ordering::Relaxed) {
@@ -185,14 +194,16 @@ async fn run_main() -> ExitCode {
         eprintln!("error: {e}");
         return ExitCode::from(2);
     }
-    match run(cli).await {
+    let code = match run(cli).await {
         Ok(code) => code,
         Err(CliError::DeviceInUse(e)) => {
             eprintln!("error: {e}");
             ExitCode::from(device_in_use::EXIT_CODE)
         }
         Err(e) => runner_target::fail(&e.to_string()),
-    }
+    };
+    outcome::finish(code);
+    code
 }
 
 /// The command as typed, verb and first argument: `smix sim boot`,

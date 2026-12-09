@@ -26,7 +26,7 @@ pub struct StepTiming {
 }
 
 impl StepTiming {
-    /// The wire spelling, the same in `--format json` and `run-summary.json`.
+    /// The wire spelling, the same in `--json` and `run-summary.json`.
     pub fn to_json(&self) -> Value {
         json!({
             "index": self.index,
