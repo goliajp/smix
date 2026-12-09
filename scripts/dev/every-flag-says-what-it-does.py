@@ -41,7 +41,7 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # the whole crate: described and exempt apart. A split that only moves code
 # leaves both numbers where they are, so a change here means a field came or
 # went, and which one is the first thing to find out.
-EXPECTED_FIELDS = (369, 4)
+EXPECTED_FIELDS = (371, 4)
 EXPECTED_HIDDEN = 13
 
 # Fields that reach the surface blank today, by `<file>::<type>::<variant>::<field>`

@@ -67,7 +67,7 @@ printf '{"aps":{"alert":{"title":"%s","body":"B"}},"body":{"a":{"b":1}}}' One >"
 printf '{"aps":{"alert":{"title":"%s","body":"B"}},"body":{"a":{"b":1}}}' Two >"$WORK/two.json"
 code() { local rc=0; "$@" >"$WORK/out.log" 2>&1 || rc=$?; echo "$rc"; }
 ios_push() { code "$SMIX" sim push --device "$UDID" --app "$IOS_APP" --payload "$1"; }
-ios_titles() { "$SMIX" sim notification list --device "$UDID" --app "$IOS_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
+ios_titles() { "$SMIX" sim notification list --device "$UDID" --app "$IOS_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)["notifications"]))'; }
 
 log "1. iOS: permission and payload"
 "$SMIX" sim permission --device "$UDID" --app "$IOS_APP" notifications deny >"$WORK/deny.log" 2>&1 || fail "1: deny: $(tail -3 "$WORK/deny.log")"
@@ -119,7 +119,7 @@ adb -s "$SERIAL" install -r -g "$APK" >/dev/null 2>&1 || fail "could not install
 AND_UP=1
 adb -s "$SERIAL" shell su 0 id -u 2>/dev/null | grep -q '^0' || cannot_judge "$SERIAL gives no root shell"
 and_push() { printf '{"message":{"notification":{"title":"%s","body":"it'"'"'s $x"},"data":{"body":"{\\"type\\":\\"invoice\\"}"}}}' "$1" | "$SMIX" sim push --device "$SERIAL" --app "$AND_APP" --payload - >"$WORK/out.log" 2>&1; }
-and_titles() { "$SMIX" sim notification list --device "$SERIAL" --app "$AND_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)))'; }
+and_titles() { "$SMIX" sim notification list --device "$SERIAL" --app "$AND_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)["notifications"]))'; }
 
 log "4. Android: an FCM message"
 "$SMIX" press-key home --device "$SERIAL" --runner-port "$AND_PORT" >/dev/null 2>&1 || fail "4: home"
