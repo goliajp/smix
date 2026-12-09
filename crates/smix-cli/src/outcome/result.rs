@@ -1,0 +1,251 @@
+//! What a command that changes state prints with `--json`: whether it did
+//! what was asked, and whether what it changed was read back.
+
+use super::Fields;
+use super::changes::{Read, ReadInPart, Unread};
+use serde::Serialize;
+use serde::ser::SerializeStruct;
+use smix_simctl::registry::DeviceKind;
+use std::sync::atomic::Ordering;
+
+/// The device a command acted on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Device {
+    pub(crate) id: String,
+    pub(crate) kind: DeviceKind,
+}
+
+impl Serialize for Device {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut device = to.serialize_struct("Device", 2)?;
+        device.serialize_field("id", &self.id)?;
+        device.serialize_field("kind", super::device_kind_word(self.kind))?;
+        device.end()
+    }
+}
+
+/// Whether what the command changed was read back and is what was asked
+/// for; when not, why it could not be read or what was read instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Verified {
+    Yes,
+    No(String),
+}
+
+type Object = serde_json::Map<String, serde_json::Value>;
+
+/// One command's result. Built from the command's constant in
+/// [`super::changes`], so a command that cannot read its change back has
+/// no way to say it did.
+#[derive(Debug)]
+#[must_use = "a result says nothing until it is printed"]
+pub(crate) struct Outcome {
+    ok: bool,
+    device: Option<Device>,
+    verb: &'static str,
+    before: Option<Object>,
+    after: Option<Object>,
+    verified: Verified,
+    /// The command's own text already says the change was not verified.
+    noted: bool,
+}
+
+impl Serialize for Outcome {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let (verified, why) = match &self.verified {
+            Verified::Yes => (true, None),
+            Verified::No(why) => (false, Some(why)),
+        };
+        let mut result = to.serialize_struct("Outcome", 7)?;
+        result.serialize_field("ok", &self.ok)?;
+        result.serialize_field("device", &self.device)?;
+        result.serialize_field("verb", self.verb)?;
+        result.serialize_field("before", &self.before)?;
+        result.serialize_field("after", &self.after)?;
+        result.serialize_field("verified", &verified)?;
+        result.serialize_field("why", &why)?;
+        result.end()
+    }
+}
+
+fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
+    Outcome {
+        ok: true,
+        device,
+        verb,
+        before: None,
+        after: None,
+        verified,
+        noted,
+    }
+}
+
+impl Read {
+    /// The command did what was asked; `verified` is what reading it back
+    /// found. `device` is `None` for a command that acts on no device.
+    pub(crate) fn done(&self, device: Option<Device>, verified: Verified) -> Outcome {
+        done(self.verb, device, verified, false)
+    }
+}
+
+impl Unread {
+    /// The command did what was asked, and nothing can read it back.
+    pub(crate) fn done(&self, device: Option<Device>) -> Outcome {
+        done(self.verb, device, Verified::No(self.why.to_string()), true)
+    }
+}
+
+impl ReadInPart {
+    /// The command did what was asked, in a case where it is read back.
+    pub(crate) fn read(&self, device: Option<Device>, verified: Verified) -> Outcome {
+        done(self.verb, device, verified, false)
+    }
+
+    /// The command did what was asked, in a case nothing can read back.
+    pub(crate) fn unread(&self, device: Option<Device>) -> Outcome {
+        done(self.verb, device, Verified::No(self.why.to_string()), true)
+    }
+}
+
+/// `fields` as an object with something in it.
+///
+/// # Panics
+///
+/// When it is empty or not an object: a state that was not read is left
+/// out, which is a mistake in the command and not something a run causes.
+fn state<T: Fields>(fields: &T) -> Object {
+    let serde_json::Value::Object(object) =
+        serde_json::to_value(fields).expect("a command's fields serialize")
+    else {
+        panic!("a state read before or after a change is an object");
+    };
+    assert!(
+        !object.is_empty(),
+        "a state that was not read is left out, not written as an empty object"
+    );
+    object
+}
+
+impl Outcome {
+    /// The state read before the change.
+    pub(crate) fn before<T: Fields>(mut self, fields: &T) -> Self {
+        self.before = Some(state(fields));
+        self
+    }
+
+    /// The state read after the change.
+    pub(crate) fn after<T: Fields>(mut self, fields: &T) -> Self {
+        self.after = Some(state(fields));
+        self
+    }
+
+    /// The command did not do what was asked, and exits non-zero: the
+    /// change is not there to verify either.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "no command printing a result so far fails after it has acted; this line goes with the first that does"
+        )
+    )]
+    pub(crate) fn failed(mut self, why: String) -> Self {
+        self.ok = false;
+        self.verified = Verified::No(why);
+        self
+    }
+
+    /// The command's text already says the change was not verified, so the
+    /// text mode adds no line of its own.
+    pub(crate) fn noted(mut self) -> Self {
+        self.noted = true;
+        self
+    }
+
+    /// Print the result: with `--json` the object; in text, one line when
+    /// a change that is read back was not verified and the command's own
+    /// text has not said so.
+    ///
+    /// # Panics
+    ///
+    /// When the result was built from another command's constant.
+    pub(crate) fn print(self) {
+        let Some(asked) = super::ASKED.get() else {
+            if let (false, Verified::No(why)) = (self.noted, &self.verified) {
+                println!("  not verified: {why}");
+            }
+            return;
+        };
+        assert_eq!(
+            asked, self.verb,
+            "a result is printed by the command it names"
+        );
+        super::ANSWERED.store(true, Ordering::Relaxed);
+        super::put(&self, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::changes;
+    use super::*;
+
+    fn printed(outcome: &Outcome) -> String {
+        serde_json::to_string(outcome).expect("a result serializes")
+    }
+
+    #[test]
+    fn a_verified_result_has_no_reason_and_nulls_where_nothing_was_read() {
+        let said = printed(&changes::TAP.done(None, Verified::Yes));
+        assert_eq!(
+            said,
+            r#"{"ok":true,"device":null,"verb":"tap","before":null,"after":null,"verified":true,"why":null}"#
+        );
+    }
+
+    #[test]
+    fn an_unread_change_gives_the_table_s_reason() {
+        let device = Device {
+            id: "emulator-5998".into(),
+            kind: DeviceKind::Emulator,
+        };
+        let said = printed(&changes::SWIPE.done(Some(device)));
+        assert_eq!(
+            said,
+            r#"{"ok":true,"device":{"id":"emulator-5998","kind":"emulator"},"verb":"swipe","before":null,"after":null,"verified":false,"why":"a swipe names no target to read back"}"#
+        );
+        let said = printed(&changes::PRESS_KEY.unread(None));
+        assert!(said.contains(r#""verified":false,"why":"most keys change nothing"#));
+        let said = printed(&changes::PRESS_KEY.read(None, Verified::Yes));
+        assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
+    }
+
+    #[test]
+    fn what_was_read_is_carried_and_a_failure_is_never_verified() {
+        let read = changes::WINDOW_SIZE
+            .done(None, Verified::No("reads back at 800x600 dp".into()))
+            .before(&crate::outcome::fields!({ "widthDp": 400 }))
+            .after(&crate::outcome::fields!({ "widthDp": 800 }));
+        let said = printed(&read);
+        assert!(
+            said.contains(r#""before":{"widthDp":400},"after":{"widthDp":800},"verified":false,"why":"reads back at 800x600 dp""#),
+            "{said}"
+        );
+        let failed = changes::SIM_BOOT
+            .done(None, Verified::Yes)
+            .failed("the device went offline".into());
+        let said = printed(&failed);
+        assert!(said.starts_with(r#"{"ok":false,"#), "{said}");
+        assert!(
+            said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
+            "{said}"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "not written as an empty object")]
+    fn a_state_with_nothing_in_it_is_refused() {
+        let _ = changes::TAP
+            .done(None, Verified::Yes)
+            .after(&crate::outcome::fields!({}));
+    }
+}

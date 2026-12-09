@@ -5,7 +5,9 @@ use smix_driver::Platform;
 use smix_input::WindowSize;
 
 use crate::act::driver_for;
+use crate::outcome::{Verified, changes, fields};
 use crate::platform::RunPlatform;
+use crate::runner_target::acted_on;
 
 /// What the command line said, before anything is resolved.
 #[derive(clap::Args, Debug)]
@@ -37,7 +39,15 @@ pub async fn cmd_window_size(
         .set_window_size(args.app.as_deref(), args.size)
         .await
         .map_err(|e| e.to_prompt())?;
-    args.size.read_back(got)?;
     println!("window reads back at {got}");
+    // a window the app or the system kept at another size was still resized
+    let verified = match args.size.read_back(got) {
+        Ok(()) => Verified::Yes,
+        Err(why) => Verified::No(why),
+    };
+    changes::WINDOW_SIZE
+        .done(acted_on(), verified)
+        .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
+        .print();
     Ok(())
 }

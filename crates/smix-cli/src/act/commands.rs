@@ -43,9 +43,9 @@ pub async fn cmd_tap_then_screenshot(
         captured.png.len(),
         out.display()
     );
-    if let smix_driver::ActVerdict::Unconfirmable(why) = &outcome.verdict {
-        println!("  not verified: {why}");
-    }
+    changes::TAP
+        .done(acted_on(), hit_check(&outcome.verdict))
+        .print();
     Ok(())
 }
 
@@ -69,6 +69,11 @@ pub async fn cmd_tap(
                     f.mid_x(),
                     f.mid_y()
                 );
+                let unresolved = "an OCR hit is a text frame, not a resolved element";
+                changes::TAP
+                    .done(acted_on(), Verified::No(unresolved.into()))
+                    .noted()
+                    .print();
                 Ok(())
             }
             None => Err(ActError::Timeout {
@@ -113,9 +118,9 @@ pub async fn cmd_tap(
         // out in the app's space and delivered stamped with the device's.
         println!("  aimed inside: {}", inside.join(" < "));
     }
-    if let smix_driver::ActVerdict::Unconfirmable(why) = &outcome.verdict {
-        println!("  not verified: {why}");
-    }
+    changes::TAP
+        .done(acted_on(), hit_check(&outcome.verdict))
+        .print();
     Ok(())
 }
 
@@ -251,6 +256,14 @@ pub async fn cmd_fill(
         "filled {selector_str} ({} chars{how})",
         text.chars().count()
     );
+    let read = d.find_one(&selector, None).await;
+    let (held, verified) = typed_read_back(&selector_str, read, &text);
+    let result = changes::FILL.done(acted_on(), verified);
+    match held {
+        Some(held) => result.after(&held),
+        None => result,
+    }
+    .print();
     Ok(())
 }
 
@@ -264,6 +277,13 @@ pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Re
         .await
         .map_err(|e| ActError::Transport(format!("{e}")))?;
     println!("pressed key:{key_str}");
+    // the runner answers a back press only once it has seen the screen move
+    if key == KeyName::Back {
+        changes::PRESS_KEY.read(acted_on(), Verified::Yes)
+    } else {
+        changes::PRESS_KEY.unread(acted_on())
+    }
+    .print();
     Ok(())
 }
 
@@ -302,6 +322,8 @@ pub async fn cmd_scroll(
     .await
     .map_err(|e| ActError::Transport(format!("{e}")))?;
     println!("scrolled {direction_str} to {selector_str}");
+    // the scroll returns only once a look found the target wholly in view
+    changes::SCROLL.done(acted_on(), Verified::Yes).print();
     Ok(())
 }
 
@@ -333,6 +355,7 @@ pub async fn cmd_swipe_between(
         "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
         from_pt.0, from_pt.1, to_pt.0, to_pt.1
     );
+    changes::SWIPE.done(acted_on()).print();
     Ok(())
 }
 
@@ -356,60 +379,7 @@ pub async fn cmd_swipe(
         .await
         .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
     println!("swiped {direction_str}");
-    Ok(())
-}
-
-/// What `smix system-popups --json` prints beside `ok`: the list the runner
-/// gave, under `popups`.
-pub(crate) fn popups_fields<T: serde::Serialize>(
-    popups: &[T],
-) -> serde_json::Map<String, serde_json::Value> {
-    crate::outcome::fields!({ "popups": popups })
-}
-
-/// `smix system-popups [--json]` — print the runner's current SpringBoard
-/// system-popup list (camera permission alerts, "Open in `<App>`?", etc.).
-/// `--json` emits the wire JSON; default emits a pretty-printed Debug
-/// summary keyed by popup id + buttons.
-pub async fn cmd_system_popups(json: bool, port: u16) -> Result<(), ActError> {
-    let d = SimctlDriver::new(runner_client(port));
-    let popups = d
-        .system_popups(None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if json {
-        crate::outcome::print_read(true, &popups_fields(&popups));
-    } else {
-        if popups.is_empty() {
-            println!("(no system popups in scope)");
-        } else {
-            println!("{popups:#?}");
-        }
-    }
-    Ok(())
-}
-
-/// `smix system-popup-action` — press a named button on a SpringBoard
-/// popup. Both ids come from `smix system-popups` output. Exit is an
-/// error when the runner reports no such popup/button (404), so shell
-/// callers can branch on it.
-pub async fn cmd_system_popup_action(
-    popup_id: &str,
-    button_id: &str,
-    port: u16,
-) -> Result<(), ActError> {
-    let d = SimctlDriver::new(runner_client(port));
-    let pressed = d
-        .system_popup_action(popup_id, button_id)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if !pressed {
-        return Err(ActError::Transport(format!(
-            "no popup {popup_id:?} with button {button_id:?} — list current \
-             popups via `smix system-popups`"
-        )));
-    }
-    println!("pressed: {button_id} on {popup_id}");
+    changes::SWIPE.done(acted_on()).print();
     Ok(())
 }
 
@@ -424,5 +394,12 @@ pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActE
         Some(how) => println!("keyboard hidden — {how}"),
         None => println!("keyboard hidden"),
     }
+    let (after, verified) = keyboard_gone(d.tree(None).await);
+    let result = changes::HIDE_KEYBOARD.done(acted_on(), verified);
+    match after {
+        Some(after) => result.after(&after),
+        None => result,
+    }
+    .print();
     Ok(())
 }

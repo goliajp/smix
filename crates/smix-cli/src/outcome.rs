@@ -1,6 +1,10 @@
 //! What a command prints with `--json`: one object, the command's own
 //! fields and `ok` on the same level, with nothing wrapped around them.
 
+pub(crate) mod changes;
+pub(crate) mod result;
+
+pub(crate) use result::{Device, Verified};
 use serde::Serialize;
 use smix_simctl::registry::DeviceKind;
 use std::sync::OnceLock;
@@ -74,7 +78,7 @@ pub(crate) fn json() -> bool {
     ASKED.get().is_some()
 }
 
-fn put(value: &serde_json::Value, pretty: bool) {
+fn put<T: Serialize>(value: &T, pretty: bool) {
     let text = if pretty {
         serde_json::to_string_pretty(value)
     } else {

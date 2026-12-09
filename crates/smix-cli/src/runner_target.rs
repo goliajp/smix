@@ -309,6 +309,17 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
     Ok(())
 }
 
+/// The device the command line named, for its result: `None` when it
+/// named none, or one whose kind nothing on this machine tells.
+pub(crate) fn acted_on() -> Option<crate::outcome::Device> {
+    let (id, _) = NAMED_DEVICE.get()?;
+    let kind = known_device_kind(id)?;
+    Some(crate::outcome::Device {
+        id: id.clone(),
+        kind,
+    })
+}
+
 /// Print a command's failure, with how to start its runner when no runner
 /// ever answered, and exit 1.
 pub(crate) fn fail(error: &str) -> std::process::ExitCode {

@@ -5,7 +5,9 @@ use smix_driver::Platform;
 use smix_input::Mouse;
 
 use crate::act::{ActError, driver_for, parse_selector};
+use crate::outcome::changes;
 use crate::platform::RunPlatform;
+use crate::runner_target::acted_on;
 
 /// What the command line said, before anything is resolved.
 #[derive(clap::Args, Debug)]
@@ -38,6 +40,7 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
             .await
             .map_err(|e| ActError::Transport(e.to_prompt()))?;
         println!("pointer taken off the app");
+        changes::HOVER.done(acted_on()).print();
         return Ok(());
     };
     let selector = parse_selector(&raw).map_err(|why| ActError::BadSelector(raw.clone(), why))?;
@@ -67,5 +70,6 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
          with the next step",
         at.0, at.1
     );
+    changes::HOVER.done(acted_on()).print();
     Ok(())
 }

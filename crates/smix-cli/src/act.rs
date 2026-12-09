@@ -30,6 +30,14 @@ use crate::runner_target::runner_client;
 
 mod commands;
 pub use commands::*;
+mod popups;
+pub use popups::*;
+mod read_back;
+pub(crate) use read_back::hit_check;
+use read_back::{keyboard_gone, popup_gone, typed_read_back};
+
+use crate::outcome::{Verified, changes};
+use crate::runner_target::acted_on;
 mod wait;
 pub use wait::*;
 

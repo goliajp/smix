@@ -40,5 +40,8 @@ pub async fn cmd_rotate_crown(
         .await
         .map_err(|e| e.to_prompt())?;
     println!("turned the crown {} turns", args.rotations);
+    crate::outcome::changes::ROTATE_CROWN
+        .done(crate::runner_target::acted_on())
+        .print();
     Ok(())
 }

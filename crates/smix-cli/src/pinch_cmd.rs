@@ -132,6 +132,9 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
          not verified: check the app's zoom with the next step",
         centre.0, centre.1, from_span, to_span, args.duration_ms
     );
+    crate::outcome::changes::PINCH
+        .done(crate::runner_target::acted_on())
+        .print();
     Ok(())
 }
 
