@@ -251,7 +251,7 @@ both_phases() {
   "$@" "$dir/remove-by-its-title.yaml" >"$dir/remove-by-its-title.log" 2>&1 || true
   if gone_after "$dir"; then ok "$tag flow remove-by-its-title (the app took the elements away)"
   else
-    miss "$tag flow remove-by-its-title: $(grep -m2 -E 'FAIL|error|code' "$dir/remove-by-its-title.log" | tr '\n' ' ') $(tr '\n' ';' <"$dir/witness-gone.log")"
+    miss "$tag flow remove-by-its-title: $(grep -m2 -E 'FAIL|error|code' "$dir/remove-by-its-title.log" | tr '\n' ' ') $(tr '\n' ';' <"$dir/witness-gone.log") the tree's nodes that say Remove: $(grep -o '"[a-zA-Z]*": *"[^"]*Remove[^"]*"' "$dir/shown.json" | sort -u | tr '\n' ';')"
     cli_on tap "id:$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["remove"])' "$dir/labels.json")" \
       >"$dir/remove.log" 2>&1 || fail "$tag: the Remove button was not tapped by its id either: $(tail -2 "$dir/remove.log")"
     gone_after "$dir" || fail "$tag: the fixture did not take the elements away: $(tr '\n' ';' <"$dir/witness-gone.log")"

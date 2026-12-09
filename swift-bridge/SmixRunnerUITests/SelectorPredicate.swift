@@ -87,6 +87,20 @@ func firstSeeThroughMatch(
       fields: fields, value: value,
       label: { el.label }, identifier: { el.identifier })
   }
+  // A value with a line break is asked of a query first. The flat
+  // enumeration below reads each element's attributes as they are now,
+  // and for a UIKit label over several lines those do not hold the label
+  // the tree shows; a query's block predicate reads the snapshot, which
+  // does. What the enumeration alone reaches (content a modal masks out
+  // of that snapshot) is still asked of it afterwards.
+  if fromSnapshot {
+    let predicate = smixPredicate(for: selector)
+    let roots = [app] + app.windows.allElementsBoundByIndex.filter { $0.exists } + [smixSystemUI()]
+    for root in roots {
+      let el = root.descendants(matching: .any).matching(predicate).firstMatch
+      if el.exists { return el }
+    }
+  }
   // 1. Flat fallback first: the layer that reaches content masked out of
   //    BOTH the app snapshot AND the per-window snapshots (content behind
   //    any opaque native modal overlay). Same enumeration as
