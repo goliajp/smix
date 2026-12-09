@@ -428,6 +428,11 @@ smix sim settings --device <udid> hardware-keyboard=on    # off to disconnect
 - `smix sim keyboard <keys>` is refused beside a runner only while Full
   Keyboard Access is on; in 26.16 it was refused beside any runner. It
   sends keys and does not connect a keyboard.
+- In a combination `delete` is forward delete and `backspace` deletes
+  backwards (`ctrl+backspace`); `smix press-key delete` and
+  `pressKey: DELETE` alone delete backwards, as in 26. `smix sim keyboard`
+  keeps its own key words: its modifiers are `ctrl`, `shift`, `alt` and
+  `cmd` only, and `ctrl+delete` there is Ctrl-Backspace.
 - Rust: `App::press_key` and `App::press_key_combo` keep their signatures
   and route the same way; `App::press_key_saying` returns how the key was
   sent and the keyboard state read before and after it.

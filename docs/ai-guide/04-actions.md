@@ -529,6 +529,13 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   <udid> hardware-keyboard=on`); `shift+tab`, `cmd+a` and the rest. With
   none connected the step fails and names that setting. On a physical
   iPhone or iPad a combination is refused: not measured there.
+- In a combination `delete` is forward delete and `backspace` is the key
+  that deletes backwards (`ctrl+backspace`), on every platform, while
+  `pressKey: DELETE` alone deletes backwards. `smix sim keyboard` has its
+  own older words: there `ctrl+delete` is Ctrl-Backspace.
+- `smix press-key` and `smix_press_key` name a refused combination as it
+  was typed (`cmd+a`); a flow's refused step names it in the one
+  spelling smix keeps (`meta+a`).
 - Apple TV, Apple Watch, Apple Vision Pro: refused by name.
 
 ## Window size

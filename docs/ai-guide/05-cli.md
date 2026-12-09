@@ -75,7 +75,7 @@ one line, `  not verified: <why>`.
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list). False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
 | `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
-| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another one than before it. False when it is the same, with `why`: `the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state` | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`; `after.sentAs`: `hardware key` or `software keyboard` |
+| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`; `after.sentAs`: `hardware key` or `software keyboard` |
 
 These never read back, and say why in `why`, word for word:
 
@@ -657,6 +657,15 @@ Keys: `tab`, `space`, `return`, `escape`, `delete`, `up`, `down`, `left`,
 `right`, the letters, the digits and `f1`–`f12`, each alone or with
 `ctrl`, `shift`, `alt`, `cmd` and `+`. They are sent from the Mac as
 Simulator.app sends the Mac's keys.
+
+`sim keyboard` keeps its own key words, older than `smix press-key`'s
+combinations and not the same: its modifiers are `ctrl`, `shift`, `alt`
+and `cmd` only (no `control`, `option`, `command` or `meta`), and `delete`
+after a modifier is still the key that deletes backwards, so
+`ctrl+delete` here is Ctrl-Backspace. In `smix press-key` and a flow's
+`pressKey`, `delete` alone deletes backwards, and in a combination
+`delete` is forward delete and `backspace` is the key that deletes
+backwards (`ctrl+backspace`).
 
 `sim keyboard` sends keys; it does not connect a hardware keyboard to the
 simulator. Whether one is connected is a setting of the device,
@@ -1853,6 +1862,7 @@ smix fill id:form-email-input --text alice@example.com --set-text   # Android: w
 smix fill id:input-password --text-env E2E_PASSWORD   # the value from the environment, off the command line
 smix press-key return                      # positional key name, read as a flow's pressKey reads it
 smix press-key shift+tab                   # a combination; on an iPhone / iPad simulator after `sim settings hardware-keyboard=on`
+smix press-key ctrl+backspace               # in a combination `backspace` deletes backwards and `delete` is forward delete; `press-key delete` alone deletes backwards
 smix press-key back                        # navigation back — fails when the runner saw that nothing went back
 smix scroll "text:Row #5000" --direction down   # stops when it is wholly in view
 smix scroll "ocrText:Row #5000" --direction down # looks with OCR too
