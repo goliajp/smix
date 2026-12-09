@@ -345,26 +345,3 @@ fn a_release_with_nothing_bound_is_not_verified_and_says_so() {
         "the text says what the fields say: {text}"
     );
 }
-
-/// The reasons the command line gives for the same three commands are not
-/// written a second time here: this crate hands on the ones both read.
-#[test]
-fn the_reasons_shared_with_the_command_line_are_defined_once() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/read_back.rs");
-    let code = code_only(&std::fs::read_to_string(src).expect("src/read_back.rs"));
-    let mut walked = 0;
-    for name in ["DRAG", "PRESS_KEY", "SWIPE"] {
-        assert!(
-            !code.contains(&format!("const {name}:")),
-            "read_back.rs writes {name} itself, apart from the sentence `smix` gives"
-        );
-        walked += 1;
-    }
-    assert_eq!(walked, 3);
-    assert_eq!(
-        code.matches("pub use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};")
-            .count(),
-        1,
-        "the three reasons are handed on from the crate both surfaces read"
-    );
-}

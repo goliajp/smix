@@ -762,6 +762,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   quotes, the element's text and id as well as its label), a `label:` to
   the label as written, and a regular expression, where `\n` is a break
   already, is not told so.
+- `language=zh-hans` (and a flow's `setEnvironment`) reads a script typed in
+  any case as the script it names, `zh-Hans`; it was passed on as typed.
 - The selectors guide named NSRegularExpression and `java.util.regex` as the
   regex syntax. A pattern is matched on the host with the Rust `regex` crate
   on both platforms; the guide says so, and that a regex is a search.

@@ -770,7 +770,8 @@ smix sim settings --default language=en region=US        # what every boot here 
   the `simctl ui content_size` names; Android: a font scale 0.85–2.0), the
   three Android animator scales each on its own, display-size (Android
   density, or `default`), appearance (dark / light; Android also `auto`, the
-  schedule), language, region, hour-cycle (12 / 24 / auto), first-weekday
+  schedule), language (a tag such as `en`, `ja`, `zh-Hans`, read whatever
+  its case: `ZH-hans` is `zh-Hans`), region, hour-cycle (12 / 24 / auto), first-weekday
   and units (iOS), time-zone (Android), rtl (Android's forced
   right-to-left). A setting a platform has no counterpart for is refused
   with why: a simulator has no Display Zoom, keeps the Mac's time zone, and

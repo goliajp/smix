@@ -8,17 +8,25 @@
 pub const EXPECTS: &str = "a language tag such as en, ja-JP, zh-Hans";
 
 /// A tag's language and script, its region left off: `ja-JP` is `ja`,
-/// `zh-Hans-CN` is `zh-Hans`. `None` when it does not start with a
-/// language of two or three letters.
+/// `zh-Hans-CN` is `zh-Hans`. Case is the tag's own however it was typed:
+/// `ZH-hans` is `zh-Hans`. `None` when it does not start with a language
+/// of two or three letters.
 #[must_use]
 pub fn language(tag: &str) -> Option<String> {
     let parts: Vec<&str> = tag.split(['-', '_']).collect();
     let first = parts
         .first()
         .filter(|p| (2..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphabetic()))?;
-    let script = parts.get(1).filter(|p| p.len() == 4);
+    let script = parts
+        .get(1)
+        .filter(|p| p.len() == 4 && p.chars().all(|c| c.is_ascii_alphabetic()));
     Some(match script {
-        Some(s) => format!("{}-{s}", first.to_ascii_lowercase()),
+        Some(s) => format!(
+            "{}-{}{}",
+            first.to_ascii_lowercase(),
+            s[..1].to_ascii_uppercase(),
+            s[1..].to_ascii_lowercase()
+        ),
         None => first.to_ascii_lowercase(),
     })
 }
