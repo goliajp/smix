@@ -338,8 +338,16 @@ export SMIX_IDLE_DEVICE_SECS=0
 # cheaper question off the same ledger -- is anything holding this
 # device -- and when the wait ends, lets the product speak.
 android_device_is_busy() {
-  "$ROOT/target/release/smix" status --all 2>/dev/null \
-    | grep -qE "[[:space:]]$ANDROID_DEVICE[[:space:]]" && return 0
+  # a runner row of this device that is not known to have ended; the text
+  # of `status` also carries dead holders' command lines, which can name it
+  local said
+  said="$("$ROOT/target/release/smix" status --all --json 2>/dev/null)"
+  printf '%s' "$said" | python3 -c '
+import json, sys
+ended = ("ledger-only", "process-gone")
+rows = json.load(sys.stdin)["runners"]
+sys.exit(0 if any(r["deviceId"] == sys.argv[1] and r["seen"] not in ended for r in rows) else 1)
+' "$ANDROID_DEVICE" 2>/dev/null && return 0
   python3 - "$ANDROID_DEVICE" <<'PYBUSY'
 import json, os, subprocess, sys
 serial = sys.argv[1]

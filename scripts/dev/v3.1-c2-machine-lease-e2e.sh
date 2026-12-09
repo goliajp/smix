@@ -50,6 +50,16 @@ for d in json.load(sys.stdin)["devices"]:
     if d.get("since"):
         print(d["id"], d["since"], (d.get("holder") or {}).get("pid"))'; }
 
+# what `status --all --json` printed, and success only when the command
+# exited 0 and said `ok`: no rows is an answer only from a command that ran
+status_all() {
+    local out
+    out="$("$SMIX" status --all --json 2>/dev/null)" || return 1
+    printf '%s' "$out" | python3 -c 'import json, sys
+sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)' || return 1
+    printf '%s\n' "$out"
+}
+
 step "1. every ledger this machine has"
 # Devices with a ledger are off limits: they belong to whoever is holding
 # them, and this script is not it. A listing that failed says nothing about
@@ -141,7 +151,12 @@ TREES="$(printf '%s\n%s\n' "$ROOT" "$TREES" | sort -u)"
 MACHINE="${SMIX_MACHINE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/smix}"
 FROZEN="$(mktemp -d)"
 cp -R "$MACHINE/." "$FROZEN/" 2>/dev/null || true
-read_in() { (cd "$1" && SMIX_MACHINE_DIR="$FROZEN" "$SMIX" status --all --json 2>/dev/null | ledger_rows | sort | shasum | awk '{print $1}'); }
+# a read that failed is its own answer, never the hash of no rows
+read_in() { (
+    cd "$1" || { echo "no-such-tree"; exit; }
+    said="$(SMIX_MACHINE_DIR="$FROZEN" status_all)" || { echo "status-failed"; exit; }
+    printf '%s\n' "$said" | ledger_rows | sort | shasum | awk '{print $1}'
+); }
 SEEN=0
 DISAGREE=""
 UNSTABLE=""
@@ -153,6 +168,7 @@ while read -r w; do
     for round in 1 2 3; do
         before="$(read_in "$ROOT")"; theirs="$(read_in "$w")"; after="$(read_in "$ROOT")"
         [ "$before" = "$after" ] || continue
+        [ "$before" != status-failed ] || continue
         judged=yes
         echo "  $(basename "$w"): $theirs (this checkout: $before)"
         [ "$theirs" = "$before" ] || DISAGREE="$DISAGREE $(basename "$w")"
@@ -178,11 +194,15 @@ step "5. the device this script booted is on the books"
 # SIGPIPE, and `pipefail` called the pipeline failed" — which is what the
 # first run of this script reported, one step before the next question found
 # the very ledger it had just said was missing.
-LIST="$("$SMIX" status --all --json 2>/dev/null | ledger_rows)"
-case "$LIST" in
-    *"$IDLE"*) ok "$IDLE has a ledger" ;;
-    *) bad "$IDLE was booted through smix and has no ledger" ;;
-esac
+if ! SAID="$(status_all)"; then
+    bad "smix status did not answer, so whether $IDLE has a ledger was not read"
+else
+    LIST="$(printf '%s\n' "$SAID" | ledger_rows)"
+    case "$LIST" in
+        *"$IDLE"*) ok "$IDLE has a ledger" ;;
+        *) bad "$IDLE was booted through smix and has no ledger" ;;
+    esac
+fi
 
 step "6. from a checkout that never held it, ask who booted it"
 # Any tree that is not this one. Named by discovery for the same reason
@@ -214,24 +234,36 @@ fi
 
 step "8. the list comes from the ledgers, not from the devices"
 EMPTY="$(mktemp -d)"
-OUT="$(SMIX_MACHINE_DIR="$EMPTY" "$SMIX" status --all --json 2>/dev/null | ledger_rows)"
+if ! SAID="$(SMIX_MACHINE_DIR="$EMPTY" status_all)"; then
+    bad "smix status did not answer for an empty machine dir, so no rows proves nothing"
+else
+    OUT="$(printf '%s\n' "$SAID" | ledger_rows)"
+    case "$OUT" in
+        "") ok "pointed at an empty machine dir, no device has a ledger" ;;
+        *) bad "an empty machine dir still gave a device a ledger — this is reading the devices: $OUT" ;;
+    esac
+fi
 rmdir "$EMPTY" 2>/dev/null || true
-case "$OUT" in
-    "") ok "pointed at an empty machine dir, no device has a ledger" ;;
-    *) bad "an empty machine dir still gave a device a ledger — this is reading the devices: $OUT" ;;
-esac
 
 step "9. a live holder is not something to reclaim"
 # Every ledger on this machine whose holder is alive must read as held,
 # not as gone. A `reconcile` acting on the other verdict would tear
 # down somebody's session, and until the ledgers were shared only their
 # own tree could make that mistake.
-GONE="$("$SMIX" status --all --json 2>/dev/null | python3 -c 'import json, sys
+GONE=""
+ASKED=yes
+if SAID="$(status_all)"; then
+    GONE="$(printf '%s\n' "$SAID" | python3 -c 'import json, sys
 for d in json.load(sys.stdin)["devices"]:
     h = d.get("holder") or {}
     if h.get("alive") is False:
         print(d["id"], h["pid"])')"
-if [ -z "$GONE" ]; then
+else
+    ASKED=no
+fi
+if [ "$ASKED" = no ]; then
+    bad "smix status did not answer, so no holder was read"
+elif [ -z "$GONE" ]; then
     ok "no holder on this machine is called gone"
 else
     LIVE=""

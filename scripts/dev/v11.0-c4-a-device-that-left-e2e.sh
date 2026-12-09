@@ -148,9 +148,11 @@ step "kill $SERIAL from outside smix"
 e2e_stop_emulator "$SERIAL" 30 || cannot_judge "$SERIAL was still listed 30 s after emu kill"
 
 step "the next smix command notices"
-said="$(with_deadline 60 "$SMIX" status 2>&1 >/dev/null)"
+# a command that compares the ledgers with what is here before it runs;
+# `status` only reads and reports no departure
+said="$(with_deadline 60 "$SMIX" lease status --device "$SERIAL" 2>&1 >/dev/null)"
 printf '%s\n' "$said" | grep -q "$SERIAL.*left without smix hearing about it" \
-  || fail "\`smix status\` did not say $SERIAL left:
+  || fail "\`smix lease status --device $SERIAL\` did not say $SERIAL left:
 $said"
 log "noticed=yes"
 
