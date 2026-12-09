@@ -755,6 +755,33 @@ All notable changes to the `smix` workspace are documented here. The format foll
   patterns. A bare string is a literal unless it contains `|`; both examples
   are written `text: { regex: … }`.
 
+- **A `runner up` on a physical iPhone or iPad that ends without a runner
+  stops the port forwarder it started.** The forwarder is a process of its
+  own (`smix runner forward`) so that it outlives a `runner up` that
+  worked; after a failed build, a runner that never answered or a version
+  mismatch it stayed on the port with nothing behind it. It is now stopped
+  and its ledger row dropped before the command returns, and the error
+  says so.
+- **`runner down` finds a port forward recorded with no runner.**
+  `runner down --runner-port <port>` and `runner down --device <device>`
+  stop it by the pid the ledger recorded and drop its row, after asking
+  who holds the device (a forward on a device another live process is
+  driving is refused by name; `--take-over` stops it). By port it used to
+  report the port closed and leave the forwarder; by device it said no
+  runner was recorded. With `--json` the result of an iOS `runner down`
+  has `before.forward` and `after.forward`, the forwarder's pid or `null`,
+  and is not verified while a forward is still recorded.
+- **`runner up` on a phone refuses to start a second port forwarder for a
+  device whose ledger records one that is still running**, naming its pid
+  and port. A second one could not bind the port the first holds, the
+  bring-up went on through the first, and the ledger's one row was
+  rewritten to name a process that had already exited.
+- **An Android `runner up` whose instrumentation ends early or never
+  answers takes back what it started**: the `am instrument` it launched,
+  the runner's process on the device, the `adb forward` of the host port
+  and the ledger row. It used to leave the forward and the row, and after
+  a timeout the `am instrument` as well.
+
 - Android `sim delete` refuses deletion when a listed emulator has an unknown
   AVD name. It keeps the ownership record if avdmanager leaves the AVD index
   or device directory behind.

@@ -195,7 +195,7 @@ nothing, so there is nothing to read back`.
 |---|---|---|
 | `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix this command built the runner under (`dev.smix` unless one was given or registered). It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
-| `runner down` | the ledger no longer records the runner and its port refuses the connection. On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); Android: `after.running`, `null` when the device could not be asked |
+| `runner down` | the ledger no longer records the runner and its port refuses the connection. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
 | `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
 | `capsule up` | the capsule's record is there, names the runner port asked for, and that port answers `/health` | `after.active`, `after.runnerPort`, `after.answers` (as for `runner down`) |
@@ -1092,6 +1092,16 @@ $ smix runner down --device sim-smix-02
 error: no runner is recorded for sim-smix-02, so nothing was stopped.
 ```
 
+A port forward recorded with no runner is found both ways. A phone's
+`runner up` records its forwarder before the runner exists, so a ledger can
+name a forward and no runner; `runner down --runner-port <port>` and
+`runner down --device <device>` then stop that forwarder by the pid the
+ledger recorded, drop its row, and say so (`stopping port forward on
+<port>: pid=<pid>`; with `--json`, `before.forward` is that pid). The
+device's holder is asked first, as for a runner: a forward on a device
+another live process is driving is left alone and that process is named,
+until `--take-over` says otherwise.
+
 On Android the unit is the **device**, not the port. The instrumentation is
 one package and the device-side port is fixed, so every host port forwards
 onto the same server: a device has exactly one runner, and `runner down`
@@ -1293,7 +1303,13 @@ configure anything:
   because it has to outlive the command that started it, and it is
   recorded in the device ledger so a later teardown can find it.
   `runner down` closes both, in that order — the runner's last requests
-  still travel through the pipe.
+  still travel through the pipe. A `runner up` that ends without a runner
+  (the build failed, the runner never answered, its version did not
+  match) stops the forwarder it started and drops its record before it
+  returns, and says so. A device whose ledger already records a forwarder
+  that is still running gets no second one: `runner up` names its pid and
+  port and stops, and `smix runner down --device <ALIAS>` is what clears
+  it.
 
 `--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a
@@ -1311,6 +1327,12 @@ port, and `am instrument`s the Kotlin runner:
 smix runner up --device emulator-5554 --platform android
 smix runner down --platform android --device emulator-5554
 ```
+
+An `up` whose instrumentation ends before it answers, or never answers
+within the time limit, takes back what it started before it returns: the
+`am instrument` it launched, the runner's process on the device, the
+`adb forward` of the host port and the ledger row. The error says whether
+all of that went.
 
 Nothing to fetch or build first: the runner project ships inside smix,
 the same way the Swift one does. The first `up` of a smix build on a
