@@ -4478,9 +4478,11 @@ async fn without_a_percentage_the_comparison_is_the_hash_with_its_threshold() {
 /// (100, 200, 800×400) at pixels 6..58 × 12..39.
 #[tokio::test]
 async fn take_screenshot_with_crop_on_writes_only_the_element() {
-    let dir = std::env::temp_dir().join(format!("smix-c9b-take-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let out = dir.join("crop.png");
+    let dir = tempfile::Builder::new()
+        .prefix("smix-c9b-take-")
+        .tempdir()
+        .unwrap();
+    let out = dir.path().join("crop.png");
     let flow = parse_inline(&format!(
         "appId: x\n---\n- takeScreenshot:\n    path: {}\n    cropOn: {{ id: fixture-input }}\n",
         out.display()
@@ -4496,7 +4498,6 @@ async fn take_screenshot_with_crop_on_writes_only_the_element() {
         .read_info()
         .unwrap();
     assert_eq!((reader.info().width, reader.info().height), (52, 27));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `takeScreenshot` with `window: true` writes only the app's window, cut
@@ -4505,9 +4506,11 @@ async fn take_screenshot_with_crop_on_writes_only_the_element() {
 /// The window asked for is the app last launched.
 #[tokio::test]
 async fn take_screenshot_of_the_window_writes_only_the_window_of_the_app_last_launched() {
-    let dir = std::env::temp_dir().join(format!("smix-v21-window-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let out = dir.join("window.png");
+    let dir = tempfile::Builder::new()
+        .prefix("smix-v21-window-")
+        .tempdir()
+        .unwrap();
+    let out = dir.path().join("window.png");
     let flow = parse_inline(&format!(
         "appId: com.t\n---\n- launchApp: {{ appId: com.u }}\n- takeScreenshot:\n    path: {}\n    window: true\n",
         out.display()
@@ -4534,7 +4537,6 @@ async fn take_screenshot_of_the_window_writes_only_the_window_of_the_app_last_la
         })
         .collect();
     assert_eq!(asked, vec![Some("com.u".to_string())]);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// A `when:` whose look failed is not a `when:` that saw nothing.

@@ -22,8 +22,9 @@ fn a_condition_that_always_holds_ends_in_a_named_failure() {
             .enable_all()
             .build()
             .unwrap();
+        let base = tempfile::tempdir().expect("a base directory");
         let ran = runtime.block_on(async {
-            Adapter::new(&app, std::env::temp_dir())
+            Adapter::new(&app, base.path().to_path_buf())
                 .run(&flow)
                 .await
                 .map(|_| ())

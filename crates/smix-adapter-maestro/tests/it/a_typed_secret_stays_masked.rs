@@ -15,7 +15,8 @@ async fn a_later_failure_that_quotes_a_typed_secret_shows_it_masked() {
         "appId: com.t\n---\n- inputText: { secret: E2E_PW }\n- assertVisible: \"Signed in as hunter2-secret\"\n",
     )
     .unwrap();
-    let err = Adapter::new(&app, std::env::temp_dir())
+    let base = tempfile::tempdir().expect("a base directory");
+    let err = Adapter::new(&app, base.path().to_path_buf())
         .with_env(env)
         .run(&flow)
         .await

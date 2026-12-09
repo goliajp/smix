@@ -97,9 +97,12 @@ fn write_flow(dir: &std::path::Path, app_id: &str) -> std::path::PathBuf {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_bundle_flag_the_yaml_app_id_opens_the_session() {
     let server = mock_runner_expecting("com.smix.yamlapp").await;
-    let dir = std::env::temp_dir().join("smix-bundle-from-yaml-none");
-    std::fs::create_dir_all(&dir).unwrap();
-    let flow = write_flow(&dir, "com.smix.yamlapp");
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-bundle-from-yaml-none-")
+        .tempdir()
+        .unwrap();
+    let dir = scratch.path();
+    let flow = write_flow(dir, "com.smix.yamlapp");
 
     let exit = run_flow(args_for(flow, server.address().port(), None)).await;
     assert_eq!(
@@ -113,9 +116,12 @@ async fn without_a_bundle_flag_the_yaml_app_id_opens_the_session() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_explicit_bundle_flag_still_overrides_the_yaml() {
     let server = mock_runner_expecting("com.smix.flagged").await;
-    let dir = std::env::temp_dir().join("smix-bundle-from-yaml-flag");
-    std::fs::create_dir_all(&dir).unwrap();
-    let flow = write_flow(&dir, "com.smix.yamlapp");
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-bundle-from-yaml-flag-")
+        .tempdir()
+        .unwrap();
+    let dir = scratch.path();
+    let flow = write_flow(dir, "com.smix.yamlapp");
 
     let exit = run_flow(args_for(
         flow,
@@ -134,8 +140,11 @@ async fn an_explicit_bundle_flag_still_overrides_the_yaml() {
 async fn no_flag_and_no_app_id_is_a_loud_parse_time_error() {
     // No mocks mounted: the refusal must happen before any wire call.
     let server = MockServer::start().await;
-    let dir = std::env::temp_dir().join("smix-bundle-from-yaml-empty");
-    std::fs::create_dir_all(&dir).unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-bundle-from-yaml-empty-")
+        .tempdir()
+        .unwrap();
+    let dir = scratch.path();
     let path = dir.join("flow.yaml");
     std::fs::write(&path, "---\n- assertTrue: ${1 == 1}\n").unwrap();
 
