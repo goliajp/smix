@@ -1,4 +1,4 @@
-use super::extract::install_tree;
+use super::extract::{install_tree, lock_path_beside};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -85,4 +85,29 @@ fn two_installers_taking_turns_leave_one_version_whole() {
         .filter(|n| n.contains(".staging-"))
         .collect();
     assert!(staging.is_empty(), "scratch left behind: {staging:?}");
+}
+
+#[test]
+fn an_install_into_a_directory_of_ones_own_keeps_its_lock_there() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let dst = root.path().join("runner");
+    install_tree(&dst, &archive(&[("a.txt", "a")]), ".stamp", "A", &[]).expect("install");
+    let lock = lock_path_beside(&dst);
+    assert!(
+        lock.is_file(),
+        "no lock where the installer says it takes one: {}",
+        lock.display()
+    );
+    assert_eq!(
+        lock.parent(),
+        Some(root.path()),
+        "the lock is outside the directory the test owns: {}",
+        lock.display()
+    );
+    let mut beside: Vec<_> = std::fs::read_dir(root.path())
+        .expect("read the parent")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    beside.sort();
+    assert_eq!(beside, [lock, dst], "the tree, its lock, and nothing else");
 }

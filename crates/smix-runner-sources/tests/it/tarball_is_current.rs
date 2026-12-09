@@ -70,12 +70,13 @@ fn the_embedded_tarball_matches_the_swift_sources_in_this_repository() {
         .expect("swift-bridge must exist next to the crate");
 
     let dir = tempfile::tempdir().expect("tempdir");
-    extract_to(dir.path(), false).expect("extract");
+    let dst = dir.path().join("runner");
+    extract_to(&dst, false).expect("extract");
 
     let mut on_disk = BTreeMap::new();
     collect(&repo_swift, &repo_swift, &mut on_disk);
     let mut embedded = BTreeMap::new();
-    collect(dir.path(), dir.path(), &mut embedded);
+    collect(&dst, &dst, &mut embedded);
     // `extract_to` writes its own version stamp, which has no
     // counterpart in the source tree.
     embedded.remove(Path::new(smix_runner_sources::VERSION_FILE));

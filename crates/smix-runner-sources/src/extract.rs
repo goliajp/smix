@@ -114,13 +114,10 @@ const SWAP_ATTEMPTS: usize = 16;
 /// mutual exclusion a second installer's tree lands between them, and with
 /// several installers at once each keeps undoing the others' swap: eight
 /// threads installing five times each lost 28 runs in 200 to that trade.
+/// The file stays afterwards: removing it would let one installer lock the
+/// unlinked file while the next creates and locks a new one.
 fn lock_beside(dst: &Path) -> Result<std::fs::File, ExtractError> {
-    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
-    let base = dst
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "runner".to_string());
-    let path = parent.join(format!(".{base}.install-lock"));
+    let path = lock_path_beside(dst);
     let file = std::fs::File::options()
         .create(true)
         .write(true)
@@ -130,6 +127,21 @@ fn lock_beside(dst: &Path) -> Result<std::fs::File, ExtractError> {
     file.lock()
         .map_err(|e| ExtractError::io(format!("locking {}", path.display()), e))?;
     Ok(file)
+}
+
+pub(crate) fn lock_path_beside(dst: &Path) -> PathBuf {
+    let (parent, base) = placed(dst);
+    parent.join(format!(".{base}.install-lock"))
+}
+
+/// The directory `dst` is in and its name there.
+fn placed(dst: &Path) -> (&Path, String) {
+    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
+    let base = dst
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "runner".to_string());
+    (parent, base)
 }
 
 /// Put `archive` at `dst` as one whole tree: unpacked beside it, stamped,
@@ -301,11 +313,7 @@ pub(crate) struct Staging {
 
 impl Staging {
     pub(crate) fn beside(dst: &Path) -> Result<Self, ExtractError> {
-        let parent = dst.parent().unwrap_or_else(|| Path::new("."));
-        let base = dst
-            .file_name()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "runner".to_string());
+        let (parent, base) = placed(dst);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -384,11 +392,7 @@ fn is_directory_empty(p: &Path) -> io::Result<bool> {
 /// changed by anything that touches the tree afterwards. A directory
 /// whose suffix is not a number is not one of ours and is left alone.
 fn existing_backups(dst: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
-    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
-    let base = dst
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "runner".to_string());
+    let (parent, base) = placed(dst);
     let prefix = format!("{base}.bak-");
 
     let mut found = Vec::new();
@@ -434,11 +438,7 @@ fn fresh_backup_path(dst: &Path) -> PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let parent = dst.parent().unwrap_or_else(|| Path::new("."));
-    let base = dst
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "runner".to_string());
+    let (parent, base) = placed(dst);
     let mut n = now;
     loop {
         let candidate = parent.join(format!("{base}.bak-{n}"));
