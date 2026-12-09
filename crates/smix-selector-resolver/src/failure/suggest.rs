@@ -17,7 +17,8 @@ pub fn build_suggestions(target: Option<&str>, visible: &[ElementSummary]) -> Ve
         return Vec::new();
     };
     let lower_target = target.to_lowercase();
-    let mut out = led_by(target, visible);
+    let mut out = written_as_two_characters(target, visible);
+    out.extend(led_by(target, visible));
     let mut candidates: Vec<(f64, &'static str, String, usize)> = Vec::new();
     for (i, el) in visible.iter().enumerate() {
         let mut best: Option<(f64, &'static str, String)> = None;
@@ -106,6 +107,30 @@ fn led_by(target: &str, visible: &[ElementSummary]) -> Vec<String> {
         }
     }
     out
+}
+
+/// An element that reads what was asked for once each backslash-and-`n`
+/// in it is taken as a line break. Printed as a near miss, its text shows
+/// the break as `\n` too and looks the same as what was asked for.
+fn written_as_two_characters(target: &str, visible: &[ElementSummary]) -> Vec<String> {
+    if !target.contains("\\n") {
+        return Vec::new();
+    }
+    let broken = target.replace("\\r\\n", "\r\n").replace("\\n", "\n");
+    visible
+        .iter()
+        .flat_map(|e| [e.name.as_deref(), e.text.as_deref()])
+        .flatten()
+        .find(|said| said.eq_ignore_ascii_case(&broken))
+        .map(|said| {
+            format!(
+                "{said:?} is on screen with a line break where what you asked for has a \
+                 backslash and an `n`. Write the break itself: in a flow, `\\n` between \
+                 double quotes or a `|-` block; on the command line, `$'…\\n…'`"
+            )
+        })
+        .into_iter()
+        .collect()
 }
 
 /// `s` with the characters a regular expression gives meaning to escaped.
