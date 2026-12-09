@@ -107,13 +107,6 @@ pub fn compare(
                             None => format!("claimed at {at}"),
                         },
                         Row::Known(Resource::Emulator { avd, .. }) => format!("emulator {avd}"),
-                        Row::Known(Resource::RunnerBuild {
-                            team,
-                            bundle_prefix,
-                        }) => match bundle_prefix {
-                            Some(prefix) => format!("runner built by team {team} as {prefix}"),
-                            None => format!("runner built by team {team}"),
-                        },
                         Row::Known(Resource::Environment { changes }) => {
                             format!("environment ({} changed)", changes.len())
                         }

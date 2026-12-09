@@ -2,6 +2,7 @@
 //! supervisor and its port forwarder, written as each starts and dropped
 //! as each is confirmed stopped.
 
+use crate::runner::build_record;
 use smix_lease::Resource;
 use smix_lease::holder::identify_checked;
 use smix_lease::store::{self, LeaseDir, proc_row};
@@ -86,17 +87,18 @@ pub(crate) fn record_runner_lease(
     target: crate::runner::RunnerTarget<'_>,
 ) -> Result<(), String> {
     let proc = proc_row(pid, identify_checked(pid))?;
-    // how a phone's runner was signed, before the row a rebuild starts from
+    // how a phone's runner was signed, before the row a rebuild starts from:
+    // in a file of its own, the ledger's kinds being what every smix here reads
     if let crate::runner::RunnerTarget::Physical {
         team,
         bundle_prefix,
     } = target
     {
-        let build = Resource::RunnerBuild {
+        let signed = build_record::Signed {
             team: team.to_string(),
             bundle_prefix: bundle_prefix.map(str::to_string),
         };
-        store::add_resource(leases, udid, build).map_err(|e| e.to_string())?;
+        build_record::write(leases, udid, Some(&signed))?;
     }
     store::add_resource(
         leases,
@@ -224,22 +226,22 @@ pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) {
         Resource::Supervisor {
             proc: store::identify_self(),
         },
-        build_sample(),
     ] {
         if let Err(e) = store::drop_resource_kind(leases, udid, &sample) {
             eprintln!("runner down: lease ledger not updated: {e}");
         }
     }
+    forget_build(leases, udid);
 }
 
-fn build_sample() -> Resource {
-    Resource::RunnerBuild {
-        team: String::new(),
-        bundle_prefix: None,
+/// The runner is gone, so nothing should still say how it was signed.
+fn forget_build(leases: &LeaseDir, udid: &str) {
+    if let Err(e) = build_record::write(leases, udid, None) {
+        eprintln!("runner: the record of how the runner on {udid} was signed is still there: {e}");
     }
 }
 
-/// Drop this device's runner row, and the row saying how it was built,
+/// Drop this device's runner row, and the record of how it was built,
 /// after a bring-up that did not finish. Reported rather than discarded:
 /// a stale row makes the next `up` believe a runner is already there.
 pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
@@ -249,9 +251,8 @@ pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
         bundle: None,
         log: None,
     };
-    for sample in [runner, build_sample()] {
-        if let Err(e) = store::drop_resource_kind(ledger, udid, &sample) {
-            eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
-        }
+    if let Err(e) = store::drop_resource_kind(ledger, udid, &runner) {
+        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
     }
+    forget_build(ledger, udid);
 }

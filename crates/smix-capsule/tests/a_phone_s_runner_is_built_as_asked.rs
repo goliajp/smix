@@ -11,7 +11,7 @@
 mod standins;
 
 use smix_capsule::runner::{
-    BringUpForwardingThrough, RunnerTarget, UpOptions, machine_leases, up_on_with,
+    BringUpForwardingThrough, RunnerTarget, UpOptions, build_record, machine_leases, up_on_with,
 };
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
@@ -176,6 +176,11 @@ fn a_prefix_reaches_xcodebuild_once_and_a_refused_install_is_said_first() {
         rows.is_empty(),
         "a port forward is still recorded: {rows:?}\n{said}"
     );
+    assert_eq!(
+        build_record::read(&LeaseDir::at(root.join("leases")), PHONE),
+        Ok(None),
+        "how the runner was signed is still recorded after the bring-up that failed:\n{said}"
+    );
 }
 
 #[test]
@@ -270,10 +275,11 @@ fn the_cycle(case: &str) {
         });
     }
     if case == "built" {
-        add(Resource::RunnerBuild {
+        let signed = build_record::Signed {
             team: TEAM.into(),
             bundle_prefix: Some("com.example.team".into()),
-        });
+        };
+        build_record::write(&leases, device, Some(&signed)).expect("record the build");
     }
     let result = smix_capsule::runner::cycle_with(
         &mut BringUpForwardingThrough(&root.join("forwarder")),
@@ -300,7 +306,7 @@ fn rows(root: &Path, device: &str, is: impl Fn(&Resource) -> bool) -> usize {
 /// A hard cycle built the runner for a simulator destination with the
 /// phone's id, signed by nobody.
 #[test]
-fn a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built() {
+fn a_hard_cycle_on_a_phone_builds_the_runner_as_it_was_recorded_built() {
     if let Ok(case) = std::env::var(CASE) {
         return the_cycle(&case);
     }
@@ -308,7 +314,7 @@ fn a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built(
     let root = dir.path();
     let said = bring_up_in(
         root,
-        "a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built",
+        "a_hard_cycle_on_a_phone_builds_the_runner_as_it_was_recorded_built",
         "built",
         &[],
     );
@@ -327,7 +333,7 @@ fn a_hard_cycle_on_a_phone_builds_the_runner_as_its_ledger_records_it_was_built(
 }
 
 #[test]
-fn a_hard_cycle_on_a_phone_whose_ledger_does_not_say_how_it_was_built_is_refused_by_name() {
+fn a_hard_cycle_on_a_phone_with_no_record_of_how_it_was_built_is_refused_by_name() {
     if let Ok(case) = std::env::var(CASE) {
         return the_cycle(&case);
     }
@@ -335,7 +341,7 @@ fn a_hard_cycle_on_a_phone_whose_ledger_does_not_say_how_it_was_built_is_refused
     let root = dir.path();
     let said = bring_up_in(
         root,
-        "a_hard_cycle_on_a_phone_whose_ledger_does_not_say_how_it_was_built_is_refused_by_name",
+        "a_hard_cycle_on_a_phone_with_no_record_of_how_it_was_built_is_refused_by_name",
         "unsaid",
         &[],
     );

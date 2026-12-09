@@ -316,7 +316,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
         let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
         if bad.is_empty() {
             eprintln!("reclaimed {what}");
-            if let Err(e) = smix_lease::store::remove(&leases, &id) {
+            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
                 eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
             }
         } else {

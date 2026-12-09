@@ -796,13 +796,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   rebuild a physical iPhone's runner as it was built.** A hard cycle
   started `xcodebuild` for a simulator destination with the phone's id and
   no signing team. `runner up` now records the team and the bundle id
-  prefix it built with in the device's ledger (a `runnerBuild` row beside
-  the runner's), and every rebuild reads them there: `platform=iOS`, the
-  same team, the same prefix. A phone's runner whose ledger does not say
-  how it was signed is not rebuilt on a guess: the cycle stops before it
-  stops anything and names `runner down` then `runner up --team <TEAM>
-  [--runner-bundle-prefix <PREFIX>]`. A soft cycle, which builds nothing,
-  is unchanged.
+  prefix it built with in a file of the device's own in the machine
+  directory, `runner-builds/<UDID>.json`, and every rebuild reads them
+  there: `platform=iOS`, the same team, the same prefix. The device's
+  ledger gains no row for it, so an smix 26.x installed on the same
+  machine reads that ledger as before. `runner down` removes the file
+  with the runner, as does a `runner up` that ends without one. A phone's
+  runner with no such record is not rebuilt on a guess: the cycle stops
+  before it stops anything and names `runner down` then `runner up --team
+  <TEAM> [--runner-bundle-prefix <PREFIX>]`; a record that is there and
+  cannot be read stops it the same way and is named by its path. A soft
+  cycle, which builds nothing, is unchanged.
 - **iOS `runner down` prints `port <N> closed` only when the port refuses
   the connection.** A port that took the connection and did not answer
   `/health` was reported closed. The command now prints `port <N> was not

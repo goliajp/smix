@@ -77,7 +77,7 @@ pub(super) fn reconcile(
                 all_clean &= o.is_clean();
             }
             if all_clean {
-                store::remove(leases, &udid).map_err(to_cli_error)?;
+                smix_capsule::runner::forget_device(leases, &udid).map_err(to_cli_error)?;
                 println!("{udid}: settled, ledger cleared");
             } else {
                 // Keeping the ledger is the point: the next

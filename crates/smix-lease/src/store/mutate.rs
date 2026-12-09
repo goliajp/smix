@@ -163,9 +163,7 @@ fn worth_keeping(lease: &Lease) -> bool {
             // Rows that say something about a device without holding
             // anything that must be cleaned up. A new kind of row has to
             // be put on one side of this line by whoever adds it.
-            Resource::Booted { by_us: false }
-            | Resource::Emulator { .. }
-            | Resource::RunnerBuild { .. } => false,
+            Resource::Booted { by_us: false } | Resource::Emulator { .. } => false,
             Resource::Booted { by_us: true }
             // what it records is still to be put back
             | Resource::Environment { .. }

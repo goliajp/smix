@@ -174,7 +174,7 @@ pub(super) async fn prune(
         let Some(held) = &facts.existing else {
             println!("  {id}: empty ledger — removing");
             if !dry_run {
-                store::remove(leases, &id).map_err(to_cli_error)?;
+                smix_capsule::runner::forget_device(leases, &id).map_err(to_cli_error)?;
                 pruned.ledgers.push(id);
             }
             gone += 1;
@@ -204,7 +204,7 @@ pub(super) async fn prune(
             held.lease.holder.pid
         );
         if !dry_run {
-            store::remove(leases, &id).map_err(to_cli_error)?;
+            smix_capsule::runner::forget_device(leases, &id).map_err(to_cli_error)?;
             pruned.ledgers.push(id);
         }
         gone += 1;

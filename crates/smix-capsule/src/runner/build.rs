@@ -5,6 +5,8 @@
 //! its own target built a phone's runner for a simulator destination, and
 //! would have dropped the prefix its bundle ids were signed under.
 
+pub mod build_record;
+
 use super::RunnerTarget;
 use smix_lease::Resource;
 use smix_lease::store::LeaseDir;
@@ -54,16 +56,16 @@ pub enum BuildAsked<'a> {
         /// The bundle id prefix said or registered.
         bundle_prefix: Option<&'a str>,
     },
-    /// The runner the device's ledger records, built again as it was.
+    /// The runner recorded on the device, built again as it was.
     Recorded,
 }
 
-/// What the ledger says of how the runner on a device was built.
+/// What this machine recorded of how the runner on a device was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Record {
-    /// The build's own row.
+    /// The build's own record.
     Build(RunnerBuild),
-    /// No such row, and a port forward: a phone, and nothing says who
+    /// No such record, and a port forward: a phone, and nothing says who
     /// signed its runner.
     PhoneUnsaid,
     /// Neither: a simulator.
@@ -73,20 +75,20 @@ enum Record {
 fn record(leases: &LeaseDir, udid: &str) -> Result<Record, String> {
     let lease = smix_lease::store::read(leases, udid)
         .map_err(|e| format!("read the ledger for {udid}: {e}"))?;
-    let mut forwarded = false;
-    for r in lease.iter().flat_map(|l| l.known_resources()) {
-        if let Resource::RunnerBuild {
-            team,
-            bundle_prefix,
-        } = r
-        {
-            return Ok(Record::Build(RunnerBuild::Physical {
-                team: team.clone(),
-                bundle_prefix: bundle_prefix.clone(),
-            }));
-        }
-        forwarded |= matches!(r, Resource::PortForward { .. });
+    // the record stands beside a ledger: with none, no runner is recorded
+    // for a file left behind to describe
+    let Some(lease) = lease else {
+        return Ok(Record::Simulator);
+    };
+    if let Some(signed) = build_record::read(leases, udid)? {
+        return Ok(Record::Build(RunnerBuild::Physical {
+            team: signed.team,
+            bundle_prefix: signed.bundle_prefix,
+        }));
     }
+    let forwarded = lease
+        .known_resources()
+        .any(|r| matches!(r, Resource::PortForward { .. }));
     Ok(if forwarded {
         Record::PhoneUnsaid
     } else {
@@ -94,13 +96,19 @@ fn record(leases: &LeaseDir, udid: &str) -> Result<Record, String> {
     })
 }
 
-/// The refusal for a phone whose ledger does not say how its runner was
-/// signed.
+/// Drop a device's ledger, and with it the record of how its runner was
+/// signed: the runner that record describes is no longer written down.
+pub fn forget_device(leases: &LeaseDir, udid: &str) -> Result<(), smix_lease::store::LeaseError> {
+    smix_lease::store::remove(leases, udid)?;
+    build_record::remove(leases, udid)
+}
+
+/// The refusal for a phone with no record of how its runner was signed.
 fn unsaid(udid: &str) -> String {
     format!(
         "the runner on {udid} is reached through a port forward, so it runs on a physical \
-         device, and its ledger does not say which team signed it or under which bundle id \
-         prefix: it was brought up by an smix that did not record that. Building it again \
+         device, and what this machine recorded of it does not say which team signed it or \
+         under which bundle id prefix: it was brought up by an smix that did not record that. Building it again \
          here would guess both, and a guess iOS takes for another app is refused at \
          install. Nothing was stopped. Run `smix runner down --device {udid}`, then \
          `smix runner up --device {udid} --team <TEAM>`, with `--runner-bundle-prefix \
@@ -142,8 +150,8 @@ pub fn build_for(
 /// doing it would build `said`, and what to tell whoever reads the
 /// output when the two differ.
 ///
-/// The record wins: a cycle brings the same runner back. A phone whose
-/// ledger says nothing is built as `said` when that names a team.
+/// The record wins: a cycle brings the same runner back. A phone with no
+/// record is built as `said` when that names a team.
 pub(super) fn rebuild_for(
     leases: &LeaseDir,
     udid: &str,
@@ -166,7 +174,7 @@ pub(super) fn rebuild_for(
     };
     let note = said.filter(|said| *said != recorded.target()).map(|said| {
         format!(
-            "the runner on {udid} is built again as its ledger records it ({}), not as this \
+            "the runner on {udid} is built again as it was recorded ({}), not as this \
              command would build one ({}); `smix runner down` then `smix runner up` builds \
              it anew",
             words(recorded.target()),

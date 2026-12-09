@@ -189,7 +189,7 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems:
         // meant the same situation was judged two different ways
         // depending on which verb you reached for.
         if all_clean {
-            if let Err(e) = smix_lease::store::remove(leases, id) {
+            if let Err(e) = smix_capsule::runner::forget_device(leases, id) {
                 eprintln!("  {id}: ledger not updated: {e}");
             }
         } else {

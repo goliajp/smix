@@ -1316,18 +1316,22 @@ configure anything:
   not bind the port and the runner would be asked for through a listener
   that is not its forward.
 - **A rebuild is signed the way the runner was.** `runner up` writes the
-  team and the prefix it built with into the device's ledger, beside the
-  runner's row. `smix runner cycle`, the `--supervise` sidecar and `runner
-  up --force` read them there when they have to start `xcodebuild` again,
-  so the runner comes back for `platform=iOS` under the same team and the
-  same bundle ids; a `runner up --force` that would build differently
-  says which build it kept. A phone's runner whose ledger does not say
-  (one brought up by an smix before 27.0) is not rebuilt on a guess: the
-  cycle stops before it stops anything and names `smix runner down
-  --device <ALIAS>` then `smix runner up --device <ALIAS> --team <TEAM>`,
-  with `--runner-bundle-prefix <PREFIX>` when the runner on the device
-  was signed under one. A cycle the runner answers in place builds
-  nothing and needs neither.
+  team and the prefix it built with into a file of the device's own in
+  the machine directory, `runner-builds/<UDID>.json`; the device's ledger
+  holds no row for it. `smix runner cycle`, the `--supervise` sidecar and
+  `runner up --force` read them there when they have to start
+  `xcodebuild` again, so the runner comes back for `platform=iOS` under
+  the same team and the same bundle ids; a `runner up --force` that would
+  build differently says which build it kept. `runner down` removes the
+  file with the runner, and so does a `runner up` that ends without one.
+  A phone's runner with no such record (one brought up by an smix before
+  27.0) is not rebuilt on a guess: the cycle stops before it stops
+  anything and names `smix runner down --device <ALIAS>` then `smix
+  runner up --device <ALIAS> --team <TEAM>`, with `--runner-bundle-prefix
+  <PREFIX>` when the runner on the device was signed under one. A record
+  that is there and cannot be read stops the cycle the same way, named by
+  its path, and the same two commands replace it. A cycle the runner
+  answers in place builds nothing and needs neither.
 
 `--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a

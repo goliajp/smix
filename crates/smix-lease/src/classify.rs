@@ -63,7 +63,6 @@ fn answers_for_the_device(r: &Resource) -> bool {
         | Resource::Supervisor { .. }
         | Resource::ReversePort { .. }
         | Resource::Emulator { .. }
-        | Resource::RunnerBuild { .. }
         | Resource::Environment { .. }
         | Resource::Recording { .. } => false,
     }
@@ -94,7 +93,6 @@ pub fn is_service(r: &Resource) -> bool {
         // `Booted`, a fact about the device, not something a second
         // session could collide with.
         | Resource::Emulator { .. }
-        | Resource::RunnerBuild { .. }
         // Settings to put back, not something a session works through.
         | Resource::Environment { .. } => true,
         Resource::Recording { .. } => false,
@@ -118,7 +116,6 @@ pub fn is_process_backed(r: &Resource) -> bool {
         | Resource::Booted { .. }
         | Resource::Claimed { .. }
         | Resource::Emulator { .. }
-        | Resource::RunnerBuild { .. }
         | Resource::Environment { .. } => false,
     }
 }

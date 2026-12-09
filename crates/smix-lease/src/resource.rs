@@ -169,24 +169,6 @@ pub enum Resource {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         console_log: Option<String>,
     },
-    /// How the runner on a physical device was signed.
-    ///
-    /// A rebuild of the same runner (a cycle, a supervisor's restart) has
-    /// to sign it the same way: another team, or the project's bundle ids
-    /// where the device's runner has a prefix, is a different app to iOS,
-    /// which refuses to install it over the one already there. The team
-    /// may have been said on the command line and nowhere else, so the
-    /// build writes it down beside the runner row.
-    ///
-    /// Nothing to close: it describes a build, it opens nothing.
-    #[serde(rename_all = "camelCase")]
-    RunnerBuild {
-        /// The Apple developer team that signed the build.
-        team: String,
-        /// What the runner's bundle ids start with, when not the project's.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        bundle_prefix: Option<String>,
-    },
     /// Settings a run changed with `setEnvironment`, each with its value
     /// before; see [`environment`].
     #[serde(rename_all = "camelCase")]

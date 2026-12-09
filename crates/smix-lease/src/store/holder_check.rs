@@ -54,7 +54,6 @@ pub(super) fn held(lease: Lease) -> Result<Held, LeaseError> {
             | Resource::Claimed { .. }
             // A name, not a process.
             | Resource::Emulator { .. }
-            | Resource::RunnerBuild { .. }
             | Resource::Environment { .. }
             // A route is a row in the adb server. There is no process
             // to probe, so it can never make a device look busy — the

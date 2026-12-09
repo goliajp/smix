@@ -60,8 +60,28 @@ fn how_a_phone_s_runner_was_signed_is_recorded_with_it_and_dropped_with_it() {
         assert_eq!(
             build_for(&leases, PHONE, BuildAsked::Recorded),
             Ok(signed),
-            "the ledger does not say how the runner just recorded was signed"
+            "nothing says how the runner just recorded was signed"
         );
+        let file = dir
+            .path()
+            .join("runner-builds")
+            .join(format!("{PHONE}.json"));
+        assert!(file.is_file(), "it is not said in the device's own file");
+        // the ledger holds the runner's row and no row for how it was built:
+        // every smix on the machine reads this file, and a kind one of them
+        // has no name for is a ledger it cannot read
+        let ledger: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(smix_lease::store::lease_path(&leases, PHONE).expect("a path"))
+                .expect("the ledger file"),
+        )
+        .expect("json");
+        let kinds: Vec<&str> = ledger["resources"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| row["kind"].as_str().expect("a kind"))
+            .collect();
+        assert_eq!(kinds, ["runner"], "{ledger:#}");
 
         forget(&leases, PHONE);
         let left = smix_lease::store::read(&leases, PHONE).expect("read the ledger");
@@ -69,6 +89,10 @@ fn how_a_phone_s_runner_was_signed_is_recorded_with_it_and_dropped_with_it() {
             left.map(|l| l.resources.len()),
             None,
             "a row outlived the runner it describes"
+        );
+        assert!(
+            !file.exists(),
+            "the record of how the runner was signed outlived it"
         );
         dropped += 1;
     }
