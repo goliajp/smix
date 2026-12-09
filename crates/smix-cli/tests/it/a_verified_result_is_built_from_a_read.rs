@@ -21,7 +21,7 @@ const BUILT_IN: &str = "outcome/verified.rs";
 const CALLS: usize = 61;
 
 /// Places outside it that match on a verified result.
-const MATCHED: usize = 26;
+const MATCHED: usize = 29;
 
 /// A line of source with its comment taken off.
 fn code(line: &str) -> &str {
