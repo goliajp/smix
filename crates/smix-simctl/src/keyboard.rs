@@ -137,6 +137,32 @@ fn notify_state(said: &str) -> Option<u64> {
     said.split_whitespace().last()?.parse().ok()
 }
 
+/// What locking a simulator came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Locked {
+    /// It read as locked before anything was pressed.
+    Already,
+    /// The button was pressed and it then read as locked.
+    Read,
+    /// The button was pressed and the lock was not read: why.
+    NotRead(String),
+}
+
+/// One look at the lock state after the button: the answer when there is
+/// one, `None` to look again. `last` says the time to look has run out.
+fn after_the_button(udid: &str, read: Result<bool, String>, last: bool) -> Option<Locked> {
+    match read {
+        Ok(true) => Some(Locked::Read),
+        Ok(false) if last => Some(Locked::NotRead(format!(
+            "{udid} reads as not locked 5 s after its lock button"
+        ))),
+        Ok(false) => None,
+        Err(e) => Some(Locked::NotRead(format!(
+            "the lock button was pressed and the lock state could not be read: {e}"
+        ))),
+    }
+}
+
 const LOCK_STATE: &str = "com.apple.springboard.lockstate";
 const ACCESSIBILITY: &str = "com.apple.Accessibility";
 const FULL_ACCESS: &str = "FullKeyboardAccessEnabled";
@@ -155,25 +181,27 @@ impl crate::SimctlClient {
         }
     }
 
-    /// Lock the simulator's screen. Returns whether it was unlocked: the
-    /// button pressed on a locked one would only light it up.
-    pub async fn lock(&self, udid: &str) -> Result<bool, crate::DeviceControlError> {
+    /// Lock the simulator's screen. One already locked is left alone: the
+    /// button pressed on it would only light it up.
+    ///
+    /// # Errors
+    ///
+    /// The lock state could not be read before the button, or the button
+    /// could not be pressed. Once it has been, what follows is a
+    /// [`Locked`], not an error.
+    pub async fn lock(&self, udid: &str) -> Result<Locked, crate::DeviceControlError> {
         let failed = |e: String| crate::DeviceControlError::non_zero_exit("lock", 1, e);
         if self.is_locked(udid).await? {
-            return Ok(false);
+            return Ok(Locked::Already);
         }
         press_lock(udid).await.map_err(failed)?;
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             // a look that began before the deadline still counts
             let looked = std::time::Instant::now();
-            if self.is_locked(udid).await? {
-                return Ok(true);
-            }
-            if looked >= deadline {
-                return Err(failed(format!(
-                    "{udid} is not locked 5 s after its lock button"
-                )));
+            let read = self.is_locked(udid).await.map_err(|e| e.to_string());
+            if let Some(locked) = after_the_button(udid, read, looked >= deadline) {
+                return Ok(locked);
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -223,6 +251,29 @@ mod tests {
         assert_eq!(notify_state("com.apple.springboard.lockstate 0"), Some(0));
         assert_eq!(notify_state("Failed"), None);
         assert_eq!(notify_state(""), None);
+    }
+
+    #[test]
+    fn a_pressed_button_is_locked_only_once_the_state_reads_so() {
+        let look = |read: Result<bool, &str>, last| {
+            after_the_button("U", read.map_err(str::to_owned), last)
+        };
+        assert_eq!(look(Ok(true), false), Some(Locked::Read));
+        assert_eq!(look(Ok(true), true), Some(Locked::Read));
+        assert_eq!(look(Ok(false), false), None);
+        assert_eq!(
+            look(Ok(false), true),
+            Some(Locked::NotRead(
+                "U reads as not locked 5 s after its lock button".into()
+            ))
+        );
+        assert_eq!(
+            look(Err("notifyutil exited 1"), false),
+            Some(Locked::NotRead(
+                "the lock button was pressed and the lock state could not be read: notifyutil exited 1"
+                    .into()
+            ))
+        );
     }
 
     #[test]

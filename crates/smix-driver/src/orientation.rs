@@ -37,3 +37,84 @@ impl Orientation {
         }
     }
 }
+
+/// What an Android runner said of a turn it made.
+///
+/// Its route turns the device and then reads the display's rotation, so
+/// its answer says both: a refusal named `rotation_did_not_take` is a turn
+/// that was made and read otherwise, not a turn that could not be made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// The display's rotation read as asked.
+    Read,
+    /// The turn was made and the rotation read otherwise: what the runner
+    /// saw.
+    ReadOtherwise(String),
+}
+
+/// The runner's name for a turn that was made and did not show.
+const DID_NOT_TAKE: &str = "rotation_did_not_take";
+
+/// The answer to `/set-orientation` as a [`Turn`], or the error it is.
+fn turn_of(
+    sent: Result<(), smix_runner_client::RunnerTransportError>,
+) -> Result<Turn, smix_runner_client::RunnerTransportError> {
+    match sent {
+        Ok(()) => Ok(Turn::Read),
+        Err(smix_runner_client::RunnerTransportError::RefusedNaming { kind, saw, .. })
+            if kind == DID_NOT_TAKE =>
+        {
+            Ok(Turn::ReadOtherwise(saw))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+impl crate::AndroidDriver {
+    /// Turn the device and say what its rotation read as afterwards.
+    ///
+    /// # Errors
+    ///
+    /// The runner could not be asked, or refused for another reason than
+    /// the rotation it read.
+    pub async fn turn(
+        &self,
+        orientation: Orientation,
+    ) -> Result<Turn, smix_selector_resolver::failure::ExpectationFailure> {
+        let sent = self.runner().set_orientation(orientation.as_wire()).await;
+        match turn_of(sent) {
+            Ok(turn) => Ok(turn),
+            Err(e) => Err(self.failed("set_orientation", e).await),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_runner_client::RunnerTransportError;
+
+    #[test]
+    fn a_rotation_that_did_not_take_is_a_turn_made_and_read_otherwise() {
+        assert_eq!(turn_of(Ok(())).unwrap(), Turn::Read);
+        let did_not_take = RunnerTransportError::RefusedNaming {
+            endpoint: "/set-orientation".into(),
+            kind: DID_NOT_TAKE.into(),
+            saw: "the display stayed at rotation 0".into(),
+        };
+        assert_eq!(
+            turn_of(Err(did_not_take)).unwrap(),
+            Turn::ReadOtherwise("the display stayed at rotation 0".into())
+        );
+        let other = RunnerTransportError::RefusedNaming {
+            endpoint: "/set-orientation".into(),
+            kind: "bad_orientation".into(),
+            saw: "got 'sideways'".into(),
+        };
+        assert!(turn_of(Err(other)).is_err());
+        let unnamed = RunnerTransportError::Refused {
+            endpoint: "/set-orientation".into(),
+        };
+        assert!(turn_of(Err(unnamed)).is_err());
+    }
+}

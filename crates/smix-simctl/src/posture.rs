@@ -13,12 +13,17 @@
 //! so the connection stays open until the fold shows: the panel the posture
 //! lights reports itself active (measured 1.4–2.7 s).
 
+mod outcome;
+mod turn;
+
 use crate::displays::{Screen, read_screens};
 use crate::{DeviceControlError, SimctlClient};
-#[cfg(any(target_os = "macos", test))]
+pub use outcome::Folded;
+#[cfg(target_os = "macos")]
 use std::time::Duration;
 #[cfg(target_os = "macos")]
 use std::time::Instant;
+pub use turn::{Facing, Turned, picker_value};
 
 /// How long a fold may take to show before it is called failed. Sent once,
 /// folds showed in 0.9–4.7 s, in two clusters, the slow one a first report
@@ -131,14 +136,11 @@ impl SimctlClient {
     /// Fold or unfold the simulator `udid`, and return once the panel the
     /// posture lights is the lit one.
     ///
-    /// Nothing appears on screen: the hinge angle goes to the simulator
-    /// directly, the way Device Hub's own hinge control sends it.
-    ///
     /// # Errors
     ///
-    /// [`DeviceControlError::Posture`] when the device has one screen,
-    /// when its HID service cannot be reached, or when the lit panel has
-    /// not changed within fifteen seconds (naming the panel that is lit).
+    /// [`DeviceControlError::Posture`] as [`Self::fold`] gives it, and
+    /// when the fold was sent and the lit panel had not changed within
+    /// fifteen seconds (naming the panel that is lit).
     ///
     /// Since smix 20.1.0.
     pub async fn set_posture(
@@ -146,6 +148,27 @@ impl SimctlClient {
         udid: &str,
         posture: Posture,
     ) -> Result<(), DeviceControlError> {
+        match self.fold(udid, posture).await? {
+            Folded::Read | Folded::CannotTell => Ok(()),
+            Folded::NotRead(detail) => Err(DeviceControlError::Posture {
+                udid: udid.to_string(),
+                posture: posture.name(),
+                detail,
+            }),
+        }
+    }
+
+    /// Send the simulator `udid` the hinge angle of `posture` and say what
+    /// was read of it afterwards.
+    ///
+    /// Nothing appears on screen: the hinge angle goes to the simulator
+    /// directly, the way Device Hub's own hinge control sends it.
+    ///
+    /// # Errors
+    ///
+    /// [`DeviceControlError::Posture`] when the device has one screen or
+    /// its HID service cannot be reached: nothing was sent.
+    pub async fn fold(&self, udid: &str, posture: Posture) -> Result<Folded, DeviceControlError> {
         let refuse = |detail: String| DeviceControlError::Posture {
             udid: udid.to_string(),
             posture: posture.name(),
@@ -170,30 +193,38 @@ impl SimctlClient {
         udid: &str,
         posture: Posture,
         already: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Folded, String> {
+        const SENT: &str = "hinge report";
         let session = crate::posture_sys::HidSession::open(udid)?;
         let report = crate::posture_sys::Control::Hinge(posture.degrees());
         session.send(&report)?;
+        // from here the report has been sent: what follows is an answer
         if already {
             tokio::time::sleep(HOLD_WHEN_UNOBSERVABLE).await;
-            return Ok(());
+            let after = read_screens(udid).await.map_err(|e| e.to_string());
+            return Ok(outcome::held(posture, after));
         }
         let started = Instant::now();
         let mut sent = started;
         loop {
-            let screens = read_screens(udid).await.map_err(|e| e.to_string())?;
+            let screens = match read_screens(udid).await {
+                Ok(screens) => screens,
+                Err(e) => return Ok(Folded::NotRead(outcome::unreadable(SENT, &e.to_string()))),
+            };
             if read_back(posture, &screens) == Readback::Shown {
-                return Ok(());
+                return Ok(Folded::Read);
             }
             if started.elapsed() >= SHOWS_WITHIN {
-                return Err(format!(
+                return Ok(Folded::NotRead(format!(
                     "the hinge report was sent and after {} s the device still shows {}",
                     SHOWS_WITHIN.as_secs(),
                     describe(&screens)
-                ));
+                )));
             }
             if sent.elapsed() >= RESEND {
-                session.send(&report)?;
+                if let Err(e) = session.send(&report) {
+                    return Ok(Folded::NotRead(outcome::not_sent_again(SENT, &e)));
+                }
                 sent = Instant::now();
             }
             tokio::time::sleep(POLL).await;
@@ -201,192 +232,8 @@ impl SimctlClient {
     }
 
     #[cfg(not(target_os = "macos"))]
-    async fn send_and_hold(&self, _: &str, _: Posture, _: bool) -> Result<(), String> {
+    async fn send_and_hold(&self, _: &str, _: Posture, _: bool) -> Result<Folded, String> {
         Err("folding a simulator needs macOS".into())
-    }
-}
-
-/// Which way the lit screen faces, in devicectl's names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Facing {
-    /// Upright.
-    Portrait,
-    /// Upside down.
-    PortraitUpsideDown,
-    /// Turned so the device's left edge is down.
-    LandscapeLeft,
-    /// Turned so the device's right edge is down.
-    LandscapeRight,
-}
-
-impl Facing {
-    /// devicectl's `currentDeviceOrientation` for this facing.
-    pub fn devicectl_name(self) -> &'static str {
-        match self {
-            Facing::Portrait => "portrait",
-            Facing::PortraitUpsideDown => "portraitUpsideDown",
-            Facing::LandscapeLeft => "landscapeLeft",
-            Facing::LandscapeRight => "landscapeRight",
-        }
-    }
-}
-
-/// The orientation-picker value that faces the lit screen `facing`.
-///
-/// The picker names the orientation of the whole device, and devicectl
-/// measures against the lit screen, which on an unfolded Duo is the inner
-/// panel, a quarter turn from the body. Read on sim-smix-duo (iOS 27.1)
-/// 2026-10-31: folded, the names hold as they are; unfolded, `portrait`
-/// faces the panel landscape-right, `landscape-left` portrait and
-/// `landscape-right` upside down. `portrait-upside-down` changes nothing
-/// in either posture, so the facing it would give is out of reach: `None`.
-pub fn picker_value(folded: bool, facing: Facing) -> Option<&'static str> {
-    match (folded, facing) {
-        (true, Facing::Portrait) => Some("portrait"),
-        (true, Facing::LandscapeLeft) => Some("landscape-left"),
-        (true, Facing::LandscapeRight) => Some("landscape-right"),
-        (true, Facing::PortraitUpsideDown) => None,
-        (false, Facing::Portrait) => Some("landscape-left"),
-        (false, Facing::PortraitUpsideDown) => Some("landscape-right"),
-        (false, Facing::LandscapeRight) => Some("portrait"),
-        (false, Facing::LandscapeLeft) => None,
-    }
-}
-
-/// What turning a foldable came to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Turned {
-    /// The lit screen faces the way asked.
-    Done,
-    /// The device has one screen; turning it is the runner's business.
-    NotFoldable,
-    /// devicectl could not say how many screens the device has (an Xcode
-    /// without `devicectl device info displays`); the device was not
-    /// touched, and turning it is left to the runner as before.
-    CannotTell,
-}
-
-impl SimctlClient {
-    /// Turn a foldable simulator so its lit screen faces `facing`.
-    ///
-    /// On an iPhone Duo `XCUIDevice.orientation` is taken and nothing
-    /// turns, folded or not (measured 2026-10-31: the app's frame and the
-    /// panel's rotation stayed put for all four values). Device Hub's
-    /// orientation picker does turn it, so this sends what the picker
-    /// sends and waits until devicectl reads the facing back.
-    ///
-    /// A device with one screen returns [`Turned::NotFoldable`] without
-    /// touching it, and one devicectl cannot describe [`Turned::CannotTell`].
-    ///
-    /// # Errors
-    ///
-    /// [`DeviceControlError::Posture`] when the facing cannot be reached
-    /// in the current posture, or does not show within fifteen seconds.
-    ///
-    /// Since smix 20.1.0.
-    pub async fn turn_foldable(
-        &self,
-        udid: &str,
-        facing: Facing,
-    ) -> Result<Turned, DeviceControlError> {
-        let Ok(screens) = read_screens(udid).await else {
-            return Ok(Turned::CannotTell);
-        };
-        if screens.len() <= 1 {
-            return Ok(Turned::NotFoldable);
-        }
-        let refuse = |detail: String| DeviceControlError::Posture {
-            udid: udid.to_string(),
-            posture: facing.devicectl_name(),
-            detail,
-        };
-        let folded = screens.iter().any(|s| s.active && s.primary);
-        let Some(value) = picker_value(folded, facing) else {
-            return Err(refuse(format!(
-                "a foldable {} cannot face that way: Device Hub's orientation picker has no setting for it",
-                if folded { "folded" } else { "unfolded" }
-            )));
-        };
-        self.send_orientation_and_wait(udid, value, facing)
-            .await
-            .map_err(refuse)?;
-        Ok(Turned::Done)
-    }
-
-    #[cfg(target_os = "macos")]
-    async fn send_orientation_and_wait(
-        &self,
-        udid: &str,
-        value: &str,
-        facing: Facing,
-    ) -> Result<(), String> {
-        let session = crate::posture_sys::HidSession::open(udid)?;
-        let report = crate::posture_sys::Control::Orientation(value);
-        session.send(&report)?;
-        let started = Instant::now();
-        let mut sent = started;
-        let mut sends = 1u32;
-        let mut seen = Readings::default();
-        loop {
-            let json = crate::displays::read_displays_json(udid)
-                .await
-                .map_err(|e| e.to_string())?;
-            let now = crate::displays::device_orientation(&json);
-            seen.note(started.elapsed(), now.as_deref());
-            if now.as_deref() == Some(facing.devicectl_name()) {
-                return Ok(());
-            }
-            if started.elapsed() >= SHOWS_WITHIN {
-                return Err(format!(
-                    "the orientation report `{value}` was sent and after {} s devicectl reads {} \
-                     (sent {sends} times; it read {})",
-                    SHOWS_WITHIN.as_secs(),
-                    now.as_deref().unwrap_or("no orientation"),
-                    seen.describe()
-                ));
-            }
-            if sent.elapsed() >= RESEND {
-                session.send(&report)?;
-                sends += 1;
-                sent = Instant::now();
-            }
-            tokio::time::sleep(POLL).await;
-        }
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    async fn send_orientation_and_wait(&self, _: &str, _: &str, _: Facing) -> Result<(), String> {
-        Err("turning a simulator needs macOS".into())
-    }
-}
-
-/// What devicectl read while a turn was awaited: each change of reading,
-/// with when it was first read, so a failed turn shows whether the device
-/// never moved, moved elsewhere, or could not be read.
-#[cfg(any(target_os = "macos", test))]
-#[derive(Default)]
-struct Readings(Vec<(Duration, Option<String>)>);
-
-#[cfg(any(target_os = "macos", test))]
-impl Readings {
-    fn note(&mut self, at: Duration, now: Option<&str>) {
-        if self.0.last().map(|(_, r)| r.as_deref()) != Some(now) {
-            self.0.push((at, now.map(str::to_string)));
-        }
-    }
-
-    fn describe(&self) -> String {
-        self.0
-            .iter()
-            .map(|(at, r)| {
-                format!(
-                    "{} from {:.1} s",
-                    r.as_deref().unwrap_or("nothing"),
-                    at.as_secs_f64()
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", then ")
     }
 }
 
@@ -412,30 +259,6 @@ pub fn describe(screens: &[Screen]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::Duration;
-
-    #[test]
-    fn readings_keep_each_change_and_when() {
-        let mut r = super::Readings::default();
-        r.note(Duration::from_millis(100), Some("landscapeRight"));
-        r.note(Duration::from_millis(200), Some("landscapeRight"));
-        r.note(Duration::from_millis(4300), None);
-        r.note(Duration::from_millis(5000), Some("portrait"));
-        assert_eq!(
-            r.describe(),
-            "landscapeRight from 0.1 s, then nothing from 4.3 s, then portrait from 5.0 s"
-        );
-    }
-
-    #[test]
-    fn readings_that_never_change_are_one_entry() {
-        let mut r = super::Readings::default();
-        for ms in [0, 100, 200, 15000] {
-            r.note(Duration::from_millis(ms), Some("landscapeRight"));
-        }
-        assert_eq!(r.describe(), "landscapeRight from 0.0 s");
-    }
-
     use super::*;
     use crate::displays::screens;
 
@@ -487,21 +310,6 @@ mod tests {
                 .unwrap_err()
                 .contains("closed, half-open or open")
         );
-    }
-
-    #[test]
-    fn the_picker_value_depends_on_whether_the_device_is_folded() {
-        assert_eq!(picker_value(true, Facing::Portrait), Some("portrait"));
-        assert_eq!(
-            picker_value(false, Facing::Portrait),
-            Some("landscape-left")
-        );
-        assert_eq!(
-            picker_value(false, Facing::LandscapeRight),
-            Some("portrait")
-        );
-        assert_eq!(picker_value(true, Facing::PortraitUpsideDown), None);
-        assert_eq!(picker_value(false, Facing::LandscapeLeft), None);
     }
 
     #[test]

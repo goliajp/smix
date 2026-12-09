@@ -4,6 +4,7 @@
 use crate::outcome::{Device, Fields, Verified, changes};
 use smix_adb::{AdbClient, AdbError, Wakefulness};
 use smix_simctl::SimctlClient;
+use smix_simctl::keyboard::Locked;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
 
@@ -45,25 +46,34 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
         let locked =
             crate::device_for::holding(kind, &udid, async { Ok(simctl.lock(&udid).await?) })
                 .await?;
-        let word = if locked { "locked" } else { "already locked" };
-        println!("lock: {udid} {word}");
-        // either answer is a read of SpringBoard's lock state: locked
-        // already, or locked within 5 s of the button
-        changes::SIM_LOCK
-            .read(Some(Device { id: udid, kind }), Verified::Yes)
-            .after(&crate::outcome::fields!({ "locked": true }))
-            .print();
+        match &locked {
+            Locked::Already => println!("lock: {udid} already locked"),
+            Locked::Read => println!("lock: {udid} locked"),
+            Locked::NotRead(_) => println!("lock: {udid} was sent the lock button"),
+        }
+        simulator_locked(Device { id: udid, kind }, locked).print();
         return Ok(());
     }
     let serial = crate::resolve_android_serial(&args.device)?;
     let (after, verified) = crate::device_for::holding(kind, &serial, sleep(&serial)).await?;
-    let result = changes::SIM_LOCK.read(Some(Device { id: serial, kind }), verified);
+    let result = changes::SIM_LOCK.done(Some(Device { id: serial, kind }), verified);
     match after {
         Some(after) => result.after(&after),
         None => result,
     }
     .print();
     Ok(())
+}
+
+/// What a simulator's lock came to: both locked answers are a read of
+/// SpringBoard's lock state, before the button or within 5 s of it.
+fn simulator_locked(device: Device, locked: Locked) -> crate::outcome::result::Outcome {
+    match locked {
+        Locked::Already | Locked::Read => changes::SIM_LOCK
+            .done(Some(device), Verified::Yes)
+            .after(&crate::outcome::fields!({ "locked": true })),
+        Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
+    }
 }
 
 /// One look at a screen that was told to sleep: off, and whether locked,
@@ -279,6 +289,32 @@ pub async fn stay_awake(device: &str, state: bool) -> Result<(), crate::CliError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_simulator_is_locked_only_when_its_lock_state_read_so() {
+        let said = |locked| {
+            let device = Device {
+                id: "U".into(),
+                kind: DeviceKind::Simulator,
+            };
+            serde_json::to_value(simulator_locked(device, locked)).expect("a result serializes")
+        };
+        for read in [Locked::Already, Locked::Read] {
+            let got = said(read);
+            assert_eq!(got["verified"], true, "{got}");
+            assert_eq!(got["after"], serde_json::json!({ "locked": true }));
+        }
+        let got = said(Locked::NotRead(
+            "U reads as not locked 5 s after its lock button".into(),
+        ));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["verified"], false, "{got}");
+        assert_eq!(
+            got["why"],
+            "U reads as not locked 5 s after its lock button"
+        );
+        assert!(got["after"].is_null(), "{got}");
+    }
 
     #[test]
     fn the_setting_read_after_the_write_decides() {

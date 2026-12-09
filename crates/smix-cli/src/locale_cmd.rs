@@ -85,25 +85,63 @@ async fn set(
         return Ok(());
     }
     // a booted simulator always reports its appearance
-    if !read.contains_key(&Key::Appearance) {
-        println!("  {id} is shut down and starts with it");
-    } else if args.reboot {
-        simctl.shutdown(id).await?;
-        simctl.boot(id).await?;
-        println!("  rebooted, so every app starts with it");
-    } else {
-        println!(
+    let booted = read.contains_key(&Key::Appearance);
+    match then(booted, args.reboot, missed.is_empty()) {
+        Then::StartsWithIt => println!("  {id} is shut down and starts with it"),
+        Then::Reboot => {
+            simctl.shutdown(id).await?;
+            simctl.boot(id).await?;
+            println!("  rebooted, so every app starts with it");
+        }
+        Then::LeftAsRead => println!(
+            "  not rebooted: the locale does not read as asked, and {id} is left as it was read"
+        ),
+        Then::SayHow => println!(
             "  note: an app reads its locale when it starts; restart the app, or pass \
              --reboot to restart the simulator"
-        );
+        ),
     }
     result.print();
     Ok(())
 }
 
+/// What follows the write on a simulator.
+#[derive(Debug, PartialEq, Eq)]
+enum Then {
+    /// Shut down: nothing runs that would have to start again.
+    StartsWithIt,
+    /// Reboot, as asked.
+    Reboot,
+    /// A reboot was asked for and the locale does not read as asked: the
+    /// simulator stays as the read found it, so the result describes the
+    /// state it is left in.
+    LeftAsRead,
+    /// Say how a running app comes to see it.
+    SayHow,
+}
+
+fn then(booted: bool, reboot: bool, reads_as_asked: bool) -> Then {
+    match (booted, reboot, reads_as_asked) {
+        (false, _, _) => Then::StartsWithIt,
+        (true, true, true) => Then::Reboot,
+        (true, true, false) => Then::LeftAsRead,
+        (true, false, _) => Then::SayHow,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locale_that_does_not_read_as_asked_is_not_rebooted_over() {
+        assert_eq!(then(true, true, false), Then::LeftAsRead);
+        assert_eq!(then(true, true, true), Then::Reboot);
+        assert_eq!(then(true, false, false), Then::SayHow);
+        assert_eq!(then(true, false, true), Then::SayHow);
+        assert_eq!(then(false, true, true), Then::StartsWithIt);
+        assert_eq!(then(false, true, false), Then::StartsWithIt);
+    }
 
     #[test]
     fn a_tag_with_a_region_sets_both() {

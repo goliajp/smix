@@ -35,7 +35,7 @@ use tokio::time::sleep;
 
 mod orientation;
 pub mod tv_swipe;
-pub use orientation::Orientation;
+pub use orientation::{Orientation, Turn};
 
 pub use smix_runner_client::{
     HttpRunnerClient, IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode,

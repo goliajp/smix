@@ -150,8 +150,8 @@ pub(crate) enum SimAction {
         device: String,
     },
     /// Fold or unfold a foldable simulator (iPhone Duo): `closed`,
-    /// `half-open` or `open`. Returns once the panel the posture lights is
-    /// the lit one. Nothing appears on screen and no permission is needed:
+    /// `half-open` or `open`. The lit panel is read afterwards; it does not tell open from half-open.
+    /// Nothing appears on screen and no permission is needed:
     /// the hinge angle goes to the simulator the way Device Hub's own hinge
     /// control sends it.
     Posture {

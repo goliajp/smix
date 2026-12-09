@@ -8,28 +8,47 @@ use crate::locale_cmd;
 use crate::lock_cmd;
 use crate::navigation_cmd;
 use crate::orientation_cmd;
+use crate::outcome::result::Outcome;
+use crate::outcome::{Device, Verified, changes, fields};
 use crate::resolve_device;
 use crate::settings_cmd;
 use crate::sim_split;
 use smix_simctl::SimctlClient;
+use smix_simctl::posture::{Folded, Posture};
 use std::process::ExitCode;
+
+/// What a fold came to. Only [`Folded::Read`] is a read of the posture
+/// asked for: the lit panel tells closed from unfolded, and not open from
+/// half-open.
+fn folded(device: Device, posture: Posture, folded: Folded) -> Outcome {
+    match folded {
+        Folded::Read => changes::SIM_POSTURE
+            .read(Some(device), Verified::Yes)
+            .after(&fields!({ "posture": posture.name() })),
+        Folded::CannotTell => changes::SIM_POSTURE.unread(Some(device)),
+        Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::No(why)),
+    }
+}
+
 pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
     match action {
         SimAction::Posture { device, posture } => {
             let udid = resolve_device(&device)?;
-            // returns once devicectl reads the panel this posture lights as the lit one
-            simctl.set_posture(&udid, posture).await?;
-            println!("posture: {udid} is {}", posture.name());
-            crate::outcome::changes::SIM_POSTURE
-                .done(
-                    Some(crate::outcome::Device {
-                        id: udid,
-                        kind: crate::device_kind_of(&device),
-                    }),
-                    crate::outcome::Verified::Yes,
-                )
-                .after(&crate::outcome::fields!({ "posture": posture.name() }))
-                .print();
+            let read = simctl.fold(&udid, posture).await?;
+            let name = posture.name();
+            match &read {
+                Folded::Read => println!("posture: {udid} is {name}"),
+                Folded::CannotTell => println!(
+                    "posture: {udid} was sent {name}, not read back: {}",
+                    changes::SIM_POSTURE.why
+                ),
+                Folded::NotRead(_) => println!("posture: {udid} was sent {name}"),
+            }
+            let device = Device {
+                id: udid,
+                kind: crate::device_kind_of(&device),
+            };
+            folded(device, posture, read).print();
         }
         SimAction::Wake { device } => lock_cmd::wake(&device).await?,
         SimAction::StayAwake { device, state } => lock_cmd::stay_awake(&device, state).await?,
@@ -44,4 +63,39 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_simctl::registry::DeviceKind;
+
+    fn said(posture: Posture, read: Folded) -> serde_json::Value {
+        let device = Device {
+            id: "U".into(),
+            kind: DeviceKind::Simulator,
+        };
+        serde_json::to_value(folded(device, posture, read)).expect("a result serializes")
+    }
+
+    #[test]
+    fn a_fold_is_verified_only_by_a_panel_that_tells_it_apart() {
+        let got = said(Posture::Closed, Folded::Read);
+        assert_eq!(got["verified"], true, "{got}");
+        assert_eq!(got["after"], serde_json::json!({ "posture": "closed" }));
+
+        let got = said(Posture::HalfOpen, Folded::CannotTell);
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["verified"], false, "{got}");
+        assert_eq!(got["why"], changes::SIM_POSTURE.why, "{got}");
+        assert!(got["after"].is_null(), "{got}");
+
+        let why =
+            "the hinge report was sent and after 15 s the device still shows display 1 (outer) lit";
+        let got = said(Posture::Open, Folded::NotRead(why.into()));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["verified"], false, "{got}");
+        assert_eq!(got["why"], why, "{got}");
+        assert!(got["after"].is_null(), "{got}");
+    }
 }

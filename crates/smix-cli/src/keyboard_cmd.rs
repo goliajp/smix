@@ -51,9 +51,14 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
             println!("keyboard: {udid} full keyboard access {word}");
         }
         let (after, verified) = written(on, simctl.full_keyboard_access(&udid).await);
-        let result = changes::SIM_KEYBOARD.done(device, verified);
+        let result = changes::SIM_KEYBOARD.read(device, verified);
         match after {
-            Some(read) => result.after(&fields!({ "fullKeyboardAccess": read })),
+            // the preference is what is read; whether the system acts on it
+            // yet is a matter of when it last booted
+            Some(read) => result.after(&fields!({
+                "fullKeyboardAccess": read,
+                "takesEffect": takes_effect(read, args.reboot),
+            })),
             None => result,
         }
         .print();
@@ -79,17 +84,19 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
         "keyboard: {udid} pressed {} (full keyboard access {state})",
         keys.join(" ")
     );
-    changes::SIM_KEYBOARD
-        .done(device, Verified::No(KEYS_UNREAD.into()))
-        .noted()
-        .print();
+    changes::SIM_KEYBOARD.unread(device).print();
     Ok(())
 }
 
-/// Why pressed keys are never verified: only `--full-access` leaves
-/// something the host can read.
-const KEYS_UNREAD: &str =
-    "a key press leaves nothing the host can read; what it moved or typed is the app's state";
+/// When the preference read is the one the system acts on: on is taken up
+/// at a boot (measured, iPadOS 27), off at once.
+fn takes_effect(read: bool, rebooted: bool) -> &'static str {
+    if read && !rebooted {
+        "next boot"
+    } else {
+        "now"
+    }
+}
 
 /// The setting read after it was written, held against what was asked.
 fn written(
@@ -122,6 +129,14 @@ fn on_off(on: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn on_without_a_reboot_is_said_to_wait_for_one() {
+        assert_eq!(takes_effect(true, false), "next boot");
+        assert_eq!(takes_effect(true, true), "now");
+        assert_eq!(takes_effect(false, false), "now");
+        assert_eq!(takes_effect(false, true), "now");
+    }
 
     #[test]
     fn the_setting_read_after_the_write_decides() {

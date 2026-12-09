@@ -147,17 +147,17 @@ changes! {
     );
     SIM_EXEC = Unread("sim exec", "a passthrough cannot know what the verb changed");
     SIM_INSTALL = Read("sim install");
-    SIM_KEYBOARD = Read("sim keyboard");
+    SIM_KEYBOARD = ReadInPart(
+        "sim keyboard",
+        "a key press leaves nothing the host can read: what it moved or typed is the app's state; --full-access is read back"
+    );
     SIM_KEYCHAIN_RESET = Unread(
         "sim keychain-reset",
         "a keychain is not readable from outside the app that wrote it"
     );
     SIM_LAUNCH = Read("sim launch");
     SIM_LOCALE = Read("sim locale");
-    SIM_LOCK = ReadInPart(
-        "sim lock",
-        "an iOS simulator reports no lock state; Android is read back"
-    );
+    SIM_LOCK = Read("sim lock");
     SIM_NAVIGATION = Read("sim navigation");
     SIM_NOTIFICATION_TAP = Read("sim notification tap");
     SIM_OPENURL = Unread(
@@ -166,7 +166,10 @@ changes! {
     );
     SIM_ORIENTATION = Read("sim orientation");
     SIM_PERMISSION = Read("sim permission");
-    SIM_POSTURE = Read("sim posture");
+    SIM_POSTURE = ReadInPart(
+        "sim posture",
+        "open and half-open light the same panel, so on a device already unfolded neither can be read; closed, and any change of the lit panel, is read back"
+    );
     SIM_PUSH = Unread(
         "sim push",
         "delivery to the app is the app's to show; smix reads that the payload was accepted"
