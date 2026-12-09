@@ -153,6 +153,7 @@ pub use press_timing::*;
 pub use transport_failure::*;
 mod ios_driver {
     mod input;
+    mod long_press;
     mod read;
     mod touch;
     mod wait;

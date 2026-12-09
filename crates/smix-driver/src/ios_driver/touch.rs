@@ -321,19 +321,13 @@ impl IosDriver {
         self.landed(selector, aim, &landed).await.map(drop)
     }
 
-    /// Long-press a selector for `duration`: one touch held that long on
-    /// the tap route, judged like a tap. Same as Maestro `longPressOn`.
-    ///
-    /// Returns when the touch was held, anchored to this host's clock,
-    /// so a caller capturing frames alongside can tell whether they
-    /// fall inside the press. See [`press_frame_placement`]. A runner
-    /// that does not report the bounds gets [`PressTiming::unplaceable`].
-    pub async fn long_press(
+    /// [`Self::long_press`], with what the hit check said of the press.
+    pub async fn long_press_judged(
         &self,
         selector: &Selector,
         duration: Duration,
         include: Option<IncludeScope>,
-    ) -> Result<PressTiming, ExpectationFailure> {
+    ) -> Result<(PressTiming, ActVerdict), ExpectationFailure> {
         let aim = self.resolve_aimed(selector, include).await?;
         let hold_ms = u32::try_from(duration.as_millis()).unwrap_or(u32::MAX);
         let sent_ms = host_now_ms();
@@ -345,8 +339,8 @@ impl IosDriver {
         .await;
         let landed = self.told(landed).await?;
         let received_ms = host_now_ms();
-        self.landed(selector, aim, &landed).await?;
-        Ok(match landed.press() {
+        let verdict = self.landed(selector, aim, &landed).await?.verdict;
+        let timing = match landed.press() {
             Some(p) => PressTiming {
                 sent_ms,
                 received_ms,
@@ -355,6 +349,7 @@ impl IosDriver {
                 handler_wall_ms: p.handler_wall_ms,
             },
             None => PressTiming::unplaceable(),
-        })
+        };
+        Ok((timing, verdict))
     }
 }

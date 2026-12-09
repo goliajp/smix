@@ -67,6 +67,17 @@ impl AndroidDriver {
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
+        let pressed = self.long_press_judged(selector, duration, include).await;
+        pressed.map(|(timing, _)| timing)
+    }
+
+    /// A long press, with what the hit check said of it.
+    pub async fn long_press_judged(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+    ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
         let aim = resolve_aimed(self, selector, include).await?;
@@ -84,6 +95,6 @@ impl AndroidDriver {
         .await;
         let landed = self.told("long_press", sent).await?;
         let landing = self.landed(selector, aim, &landed).await;
-        landing.map(|_| crate::PressTiming::unplaceable())
+        landing.map(|landed| (crate::PressTiming::unplaceable(), landed.verdict))
     }
 }
