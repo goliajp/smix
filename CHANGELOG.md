@@ -776,6 +776,34 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and port. A second one could not bind the port the first holds, the
   bring-up went on through the first, and the ledger's one row was
   rewritten to name a process that had already exited.
+- **`runner cycle`, the `--supervise` sidecar and `runner up --force`
+  rebuild a physical iPhone's runner as it was built.** A hard cycle
+  started `xcodebuild` for a simulator destination with the phone's id and
+  no signing team. `runner up` now records the team and the bundle id
+  prefix it built with in the device's ledger (a `runnerBuild` row beside
+  the runner's), and every rebuild reads them there: `platform=iOS`, the
+  same team, the same prefix. A phone's runner whose ledger does not say
+  how it was signed is not rebuilt on a guess: the cycle stops before it
+  stops anything and names `runner down` then `runner up --team <TEAM>
+  [--runner-bundle-prefix <PREFIX>]`. A soft cycle, which builds nothing,
+  is unchanged.
+- **iOS `runner down` prints `port <N> closed` only when the port refuses
+  the connection.** A port that took the connection and did not answer
+  `/health` was reported closed. It is now a failure that says `port <N>
+  was not refused after teardown` and why, exit 1; with `--json` the
+  result is still printed, `ok: false`, with what was read after the
+  stop.
+- **`runner down --device <device> --runner-port <port>` on a device with
+  a port forward recorded and no runner says so** when the port is not
+  the forward's, instead of naming a runner the ledger does not record;
+  `runner cycle --device` on such a device says there is no runner to
+  cycle and how to stop the forward.
+- **`runner up` on a phone refuses a port that already takes connections**
+  when the ledger records no running forwarder for the device. The
+  forwarder could not bind it, and the wait for the port was satisfied by
+  whoever held it.
+- **`capsule up` on a physical iPhone names a command that exists**: the
+  refusal offered `runner up --physical`, a flag `runner up` never had.
 - **An Android `runner up` whose instrumentation ends early or never
   answers takes back what it started**: the `am instrument` it launched,
   the runner's process on the device, the `adb forward` of the host port

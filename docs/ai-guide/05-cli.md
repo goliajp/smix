@@ -195,7 +195,7 @@ nothing, so there is nothing to read back`.
 |---|---|---|
 | `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix this command built the runner under (`dev.smix` unless one was given or registered). It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
-| `runner down` | the ledger no longer records the runner and its port refuses the connection. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
+| `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` whose port still answers, or takes the connection and does not answer, exits 1 with `ok: false` and the same `before` and `after`; it prints `port <N> closed` only for a refused connection. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
 | `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
 | `capsule up` | the capsule's record is there, names the runner port asked for, and that port answers `/health` | `after.active`, `after.runnerPort`, `after.answers` (as for `runner down`) |
@@ -1309,7 +1309,24 @@ configure anything:
   returns, and says so. A device whose ledger already records a forwarder
   that is still running gets no second one: `runner up` names its pid and
   port and stops, and `smix runner down --device <ALIAS>` is what clears
-  it.
+  it. A port that already takes connections while the ledger records no
+  running forwarder is held by some other process: `runner up` says so
+  and starts neither a forwarder nor a build, since the forwarder could
+  not bind the port and the runner would be asked for through a listener
+  that is not its forward.
+- **A rebuild is signed the way the runner was.** `runner up` writes the
+  team and the prefix it built with into the device's ledger, beside the
+  runner's row. `smix runner cycle`, the `--supervise` sidecar and `runner
+  up --force` read them there when they have to start `xcodebuild` again,
+  so the runner comes back for `platform=iOS` under the same team and the
+  same bundle ids; a `runner up --force` that would build differently
+  says which build it kept. A phone's runner whose ledger does not say
+  (one brought up by an smix before 27.0) is not rebuilt on a guess: the
+  cycle stops before it stops anything and names `smix runner down
+  --device <ALIAS>` then `smix runner up --device <ALIAS> --team <TEAM>`,
+  with `--runner-bundle-prefix <PREFIX>` when the runner on the device
+  was signed under one. A cycle the runner answers in place builds
+  nothing and needs neither.
 
 `--app` is required: it binds the runner's `XCUIApplication`, and
 without it every `/tree` reads the wrong app. `--supervise` attaches a
@@ -2379,7 +2396,7 @@ permission of the app the command runs under (System Settings > Privacy &
 Security > Accessibility); without it, and with a Device Hub window on
 screen, the guard cannot tell, says so, and comes up soft —
 `--require-hard` refuses instead. Those are brought up with `smix runner up` instead
-(`--platform android` for an emulator, `--physical` for a phone).
+(`--platform android` for an emulator or an Android phone; an iPhone registered as `physical-ios` needs no flag for its kind).
 
 ### `smix diagnostic store` — read the persisted state
 
