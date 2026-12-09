@@ -5,8 +5,31 @@
 //! object a program was parsing: the command line muted its own printing
 //! and this crate's went straight to stdout.
 
-use super::source_tree;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// Every `.rs` file under `root` with its text. Read with nothing from
+/// outside this crate, so the test runs wherever the package is unpacked.
+fn rust_files(root: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = Vec::new();
+    let mut todo = vec![root.to_path_buf()];
+    while let Some(dir) = todo.pop() {
+        let entries = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display()));
+        for entry in entries {
+            let path = entry
+                .unwrap_or_else(|e| panic!("cannot read an entry of {}: {e}", dir.display()))
+                .path();
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+                out.push((path, text));
+            }
+        }
+    }
+    out
+}
 
 /// The files that write to stdout themselves, and why each may.
 const WRITES_STDOUT: [(&str, &str); 2] = [
@@ -23,7 +46,7 @@ const AROUND_THE_ENTRY: [&str; 4] = ["std::println!", "std::print!", " print!(",
 #[test]
 fn every_progress_line_goes_through_the_one_entry() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files = source_tree::files(&src, "rs");
+    let files = rust_files(&src);
     assert!(
         files.len() > 40,
         "read {} files of {}",
@@ -31,9 +54,17 @@ fn every_progress_line_goes_through_the_one_entry() {
         src.display()
     );
 
-    let lib = &source_tree::one_file_with(&files, "macro_rules! println")
-        .unwrap_or_else(|e| panic!("the crate's own `println!`: {e}"))
-        .1;
+    let defining: Vec<&(PathBuf, String)> = files
+        .iter()
+        .filter(|(_, text)| text.contains("macro_rules! println"))
+        .collect();
+    let [(defined_in, lib)] = defining.as_slice() else {
+        panic!(
+            "the crate's own `println!` is defined in {} files, and one definition is read",
+            defining.len()
+        );
+    };
+    assert_eq!(defined_in, &src.join("lib.rs"));
     let entry = lib.find("macro_rules! println").expect("found above");
     let first_module = lib.find("\nmod ").expect("lib.rs declares modules");
     assert!(
