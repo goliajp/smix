@@ -72,8 +72,6 @@ crates/smix-capsule/src/runner.rs	.ok()	optional	.smix/config.yaml is optional; 
 crates/smix-capsule/src/runner/health.rs	.ok()	optional	the None becomes the error string naming the port and path on the next lines, so no error is lost
 crates/smix-capsule/src/runner/health.rs	let (ok, body) = read_health_bytes(port, 4096).ok()?;	optional	older runners and unreadable bodies give None, documented as too old to tell and never treated as a mismatch
 crates/smix-capsule/src/runner/supervise.rs	let _ = out.flush();	fmt	flushes the RunnerCycled event line on stdout
-crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
-crates/smix-capsule/src/runner/bring_up.rs	let _ = std::io::stdout().flush();	fmt	flushes a progress line on stdout
 crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_read_timeout(Some(timeout));	best-effort	set_read_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
 crates/smix-capsule/src/runner/supervise.rs	let _ = stream.set_write_timeout(Some(timeout));	best-effort	set_write_timeout fails only for a zero Duration, and connect_timeout above already accepted the same nonzero value
 crates/smix-capsule/src/runner/supervise.rs	let _ = writeln!(	fmt	writes the RunnerCycled event line to stdout
@@ -91,10 +89,9 @@ crates/smix-capsule/src/runner_android/apk.rs	.ok_or_else(|| no_sdk(&smix_adb::s
 crates/smix-capsule/src/runner_android.rs	let text = std::str::from_utf8(head).ok()?;	optional	a header block that is not UTF-8 has no Content-Length, and the body is then read to EOF
 crates/smix-capsule/src/runner_android/forwards.rs	.then(|| host.strip_prefix("tcp:")?.parse().ok())	optional	adb forward --list also lists localabstract and other non-tcp forwards; a host side that is not a tcp port is not one of the runner's forwards
 crates/smix-capsule/src/runner_scheme.rs	.ok()	optional	simctl that cannot run means the device is not known as a watch, and the default SmixRunner scheme applies, as for a phone
-crates/smix-capsule/src/runner_view.rs	&& let Some(port) = line.rsplit(':').next().and_then(|s| s.parse::<u16>().ok())	optional	an lsof n-line without a numeric port is not a listening socket
-crates/smix-capsule/src/runner_view.rs	.filter_map(|l| l.trim().parse().ok())	optional	a pgrep line that is not a pid is not a match
-crates/smix-capsule/src/runner_view.rs	.filter_map(|p| crate::runner::pid_command(p).ok().flatten().map(|c| (p, c)))	optional	a pid that exited between pgrep and the read has no command and is not a runner session
-crates/smix-capsule/src/runner_view.rs	Some(b'p') => pid = line[1..].parse().ok(),	optional	an lsof p-line that is not a pid resets the current process to none
+crates/smix-capsule/src/runner_view/survey.rs	&& let Some(port) = line.rsplit(':').next().and_then(|s| s.parse::<u16>().ok())	optional	an lsof n-line without a numeric port is not a listening socket
+crates/smix-capsule/src/runner_view/survey.rs	.filter_map(|l| l.trim().parse().ok())	optional	a pgrep line that is not a pid is not a match
+crates/smix-capsule/src/runner_view/survey.rs	Some(b'p') => pid = line[1..].parse().ok(),	optional	an lsof p-line that is not a pid resets the current process to none
 crates/smix-capsule/src/signing.rs	.ok()	optional	a certificate security cannot print has no team; the caller reports the identity without one
 crates/smix-capsule/src/signing.rs	.ok()	optional	openssl that cannot start leaves the team unknown; the caller reports the identity without one
 crates/smix-capsule/src/signing.rs	child.stdin.take()?.write_all(&pem.stdout).ok()?;	optional	a failed pipe write to openssl leaves the team unknown; the caller reports the identity without one
@@ -326,4 +323,3 @@ crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledgers 
 crates/smix-cli/src/status_cmd/runners.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
 crates/smix-cli/src/status_cmd/ledger.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
 crates/smix-cli/src/status_cmd/display.rs	.and_then(|at| DateTime::parse_from_rfc3339(at).ok())	optional	a ledger time that does not parse cannot be called old, so its row stays listed; the display rule only hides what it could read
-crates/smix-cli/src/status_cmd/runners.rs	.filter_map(|id| c.read(&id).ok().flatten().map(|lease| (id, lease)))	optional	the checkout ledgers are read only to name the tree that records a runner this machine's ledgers do not; one that cannot be read names nothing and decides nothing

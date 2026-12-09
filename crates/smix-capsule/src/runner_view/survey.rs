@@ -80,23 +80,28 @@ pub fn survey() -> Survey {
             Vec::new()
         }
     };
-    let sessions: Vec<(u32, String)> = session_pids
-        .into_iter()
-        .filter_map(|p| crate::runner::pid_command(p).ok().flatten().map(|c| (p, c)))
-        .collect();
+    let sessions = with_commands(
+        session_pids.into_iter().map(|p| (p, ())).collect(),
+        crate::runner::pid_command,
+        "whether it is a runner's session",
+        &mut not_asked,
+    );
+    let holders = with_commands(
+        found,
+        crate::runner::pid_command,
+        "whether the socket it holds is a runner's",
+        &mut not_asked,
+    );
 
     let mut out_rows: Vec<Listener> = Vec::new();
-    for (app_pid, port) in found {
-        let Ok(Some(cmd)) = crate::runner::pid_command(app_pid) else {
-            continue;
-        };
+    for (app_pid, port, cmd) in holders {
         let Some(device_id) = crate::runner::udid_from_device_path(&cmd) else {
             continue;
         };
         let session_pid = sessions
             .iter()
-            .find(|(_, c)| crate::runner::xcodebuild_drives_udid(c, &device_id))
-            .map(|(p, _)| *p);
+            .find(|(_, (), c)| crate::runner::xcodebuild_drives_udid(c, &device_id))
+            .map(|(p, (), _)| *p);
         if out_rows
             .iter()
             .any(|l| l.port == port && l.device_id == device_id)
@@ -117,10 +122,59 @@ pub fn survey() -> Survey {
     }
 }
 
+/// Each pid still running, with what came beside it and its command line.
+/// A pid that is gone is left out; one the process table could not answer
+/// for is said in `not_asked`, since it was not found to be anything.
+fn with_commands<T>(
+    pids: Vec<(u32, T)>,
+    command_of: impl Fn(u32) -> Result<Option<String>, String>,
+    what: &str,
+    not_asked: &mut Vec<String>,
+) -> Vec<(u32, T, String)> {
+    let mut out = Vec::new();
+    for (pid, beside) in pids {
+        match command_of(pid) {
+            Ok(Some(cmd)) => out.push((pid, beside, cmd)),
+            Ok(None) => {}
+            Err(e) => not_asked.push(format!("{e}, so {what} was not read")),
+        }
+    }
+    out
+}
+
 fn pgrep_f(pattern: &str) -> std::io::Result<Vec<u32>> {
     let out = smix_lease::query::query(std::process::Command::new("pgrep").args(["-f", pattern]))?;
     Ok(String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| l.trim().parse().ok())
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_commands;
+
+    #[test]
+    fn a_pid_the_process_table_cannot_answer_for_is_said_and_not_dropped() {
+        let mut not_asked = Vec::new();
+        let read = with_commands(
+            vec![(1, 22087_u16), (2, 22088), (3, 22089)],
+            |pid| match pid {
+                1 => Ok(Some("SmixRunner".to_string())),
+                2 => Ok(None),
+                _ => Err(format!("cannot read pid {pid}: ps did not start")),
+            },
+            "whether the socket it holds is a runner's",
+            &mut not_asked,
+        );
+        assert_eq!(read, vec![(1, 22087, "SmixRunner".to_string())]);
+        assert_eq!(
+            not_asked,
+            vec![
+                "cannot read pid 3: ps did not start, so whether the socket it holds is a \
+                 runner's was not read"
+                    .to_string()
+            ]
+        );
+    }
 }
