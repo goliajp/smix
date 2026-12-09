@@ -435,7 +435,8 @@ fn find_entry<'a>(body: &'a serde_json::Value, udid: &str) -> Option<&'a serde_j
 /// each other.
 #[tokio::test]
 async fn starting_a_capture_registers_the_sim_for_the_live_view() {
-    let Some(state) = build_state("/tmp/smix-it-register").await else {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let Some(state) = build_state(tmp.path().to_str().unwrap()).await else {
         return;
     };
     let udid = format!("IT-REG-{}", uuid::Uuid::new_v4());
