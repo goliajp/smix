@@ -12,6 +12,9 @@ import sys
 import tempfile
 from _runner_sources import swift_sources
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-runner-waits-fit-the-host-test-")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GATE = os.path.join(ROOT, "scripts", "dev", "runner-waits-fit-the-host.py")
 
@@ -133,7 +136,7 @@ problems: list[str] = []
 
 
 def tree() -> str:
-    t = tempfile.mkdtemp()
+    t = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.dirname(os.path.join(t, TABLE)), exist_ok=True)
     shutil.copy(os.path.join(ROOT, TABLE), os.path.join(t, TABLE))
     for d in (IOS_DIR, ANDROID_DIR, ANDROID_MAIN):

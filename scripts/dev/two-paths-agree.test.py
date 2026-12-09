@@ -69,7 +69,8 @@ def find_id(payload, ident):
 
 def main():
     import tempfile
-    tmp = pathlib.Path(tempfile.mkdtemp())
+    scratch = tempfile.TemporaryDirectory(prefix="smix-two-paths-agree-test-")
+    tmp = pathlib.Path(scratch.name)
 
     base_a, base_s = load("base-a11y.json"), load("base-semantics.json")
     dlg_a, dlg_s = load("dialog-a11y.json"), load("dialog-semantics.json")

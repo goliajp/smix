@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-verb-keys-match-the-reference-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "verb-keys-match-the-reference.py")
 
@@ -80,7 +83,7 @@ DOC = """# reference
 
 
 def run(table, doc):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     tp, dp = os.path.join(d, "table.txt"), os.path.join(d, "doc.md")
     with open(tp, "w", encoding="utf-8") as f:
         f.write(table)

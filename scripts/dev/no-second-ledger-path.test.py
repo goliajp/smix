@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-no-second-ledger-path-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "no-second-ledger-path.py")
 CALLERS = {
@@ -25,7 +28,7 @@ HATCH = 'fn t() { let _ = LeaseDir::at("/tmp/x"); }\n'
 
 
 def tree(extra):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     files = {rel: f"fn f() {{ let _ = {call}; }}\n" for rel, call in CALLERS.items()}
     files.update(extra)
     for rel, body in files.items():

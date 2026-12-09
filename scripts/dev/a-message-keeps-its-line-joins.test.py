@@ -6,13 +6,16 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-message-keeps-its-line-joins-test-")
+
 GATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "a-message-keeps-its-line-joins.py")
 
 FILLER = "\n".join(f'fn f{i}() -> &\'static str {{ "line {i}" }}' for i in range(12))
 
 
 def tree(extra: str, at: str = "lib.rs") -> str:
-    root = tempfile.mkdtemp()
+    root = tempfile.mkdtemp(dir=SCRATCH.name)
     for i in range(120):
         d = os.path.join(root, "crates", f"c{i}", "src")
         os.makedirs(d)

@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-wiremock-only-shrinks-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "wiremock-only-shrinks.py")
 
@@ -27,7 +30,7 @@ TREE = {
 
 
 def tree(files, lines, manifests, servers):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     subprocess.run(["git", "init", "-q", d], check=True)
     for rel, body in files.items():
         p = os.path.join(d, rel)

@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-selftest-nobody-runs-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "a-selftest-nobody-runs.py")
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -30,7 +33,7 @@ def tree(drop_reference=None, extra_selftest=None):
     # import. preflight runs under a newer interpreter and the ship runs
     # under a login shell — a script that only loads in one of them
     # passes every rehearsal and fails the performance.
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(d, ".github", "workflows"))
     shutil.copytree(os.path.join(ROOT, "scripts"), os.path.join(d, "scripts"))
     for name in os.listdir(os.path.join(ROOT, ".github", "workflows")):

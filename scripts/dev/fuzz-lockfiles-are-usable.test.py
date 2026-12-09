@@ -19,6 +19,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-fuzz-lockfiles-are-usable-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "fuzz-lockfiles-are-usable.py")
 
@@ -46,7 +49,7 @@ path = "src/lib.rs"
 
 
 def build_tree(with_fuzz=True):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     if not with_fuzz:
         os.makedirs(os.path.join(d, "crates"))
         return d

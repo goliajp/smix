@@ -10,6 +10,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-sizes-only-shrink-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "sizes-only-shrink.py")
 
@@ -27,7 +30,7 @@ TRICKY_KOTLIN_BODY = '    val a = """\n    }\n    """\n    val b = \'}\'\n    va
 
 
 def tree(files, ceilings=None):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     subprocess.run(["git", "init", "-q", d], check=True)
     for rel, body in files.items():
         p = os.path.join(d, rel)

@@ -15,6 +15,9 @@ import tempfile
 
 from _shell_lines import release_text
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-publish-dag-is-complete-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "publish-dag-is-complete.py")
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -34,7 +37,7 @@ def tree_with_ship(ship_text: str) -> str:
     manifests, and the point of each case is that one side of the
     comparison is wrong while the other is genuine.
     """
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for name in os.listdir(ROOT):
         if name in (".git", "target"):
             continue

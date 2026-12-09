@@ -6,6 +6,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-device-gate-keeps-crash-evidence-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "a-device-gate-keeps-crash-evidence.py")
 
@@ -23,7 +26,7 @@ DRY = '''#!/usr/bin/env bash
 
 
 def run(files: dict) -> subprocess.CompletedProcess:
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(d, "scripts", "release"))
     for name, body in files.items():
         with open(os.path.join(d, "scripts", "release", name), "w") as f:

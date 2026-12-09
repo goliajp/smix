@@ -14,6 +14,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-verify-published-reads-registries-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 VERIFIER = os.path.join(ROOT, "scripts", "release", "verify-published.sh")
@@ -35,7 +38,7 @@ def npm_package_list(root: str) -> list[str]:
 
 def tree_with(packages: list[tuple[str, str, bool]]) -> str:
     """A tree of npm/<dir>/package.json entries: (dir, name, private)."""
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for sub, name, private in packages:
         os.makedirs(os.path.join(d, "npm", sub), exist_ok=True)
         body: dict = {"name": name, "version": "1.0.0"}
