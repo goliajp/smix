@@ -52,7 +52,6 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         | SimAction::StayAwake { .. }
         | SimAction::Lock(..)
         | SimAction::Orientation(..)
-        | SimAction::Appearance(..)
         | SimAction::Accessibility(..)
         | SimAction::Settings(..)
         | SimAction::Navigation(..)
@@ -88,9 +87,6 @@ pub(crate) async fn runner(action: RunnerAction) -> Result<ExitCode, CliError> {
         | RunnerAction::Cycle { .. }
         | RunnerAction::Supervise { .. }
         | RunnerAction::Install { .. }) => runner::runner(root, a).await,
-        a @ (RunnerAction::List { .. } | RunnerAction::ListSessions { .. }) => {
-            machine::runner(a).await
-        }
     }
 }
 

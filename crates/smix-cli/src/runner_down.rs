@@ -40,7 +40,7 @@ pub(crate) fn ios_down_port(
         (None, Some(f)) if include_unrecorded => Ok(f),
         (None, _) => Err(format!(
             "no runner is recorded for {device}, so nothing was stopped. \
-             `smix runner list` shows which runners are up and where; a runner \
+             `smix status` shows which runners are up and where; a runner \
              this machine has no record of is stopped with --runner-port <port> \
              --include-unrecorded."
         )),
@@ -130,7 +130,7 @@ pub(crate) fn unnamed_down_port(said: PortSaid) -> Result<(u16, Option<String>),
         )),
         PortSaid::Neither => Err(
             "runner down stops one runner: name it with --device <DEVICE> or \
-             --runner-port <PORT>. Nothing was stopped; `smix runner list` shows \
+             --runner-port <PORT>. Nothing was stopped; `smix status` shows \
              which are up, and `smix down` is the one that stops everything smix \
              started on this machine."
                 .to_string(),

@@ -68,8 +68,7 @@ is `--bundle-dir <DIR>`.
 `tree`, `swipe`, `scroll`, `screenshot`, `wait-for` and the rest of the
 acting and reading commands, the authoring commands, `sim notification tap`,
 `sim orientation`) is `--runner-port`. `smix run` accepted both; it takes
-only `--runner-port` now. `smix session state --port` is unchanged in this
-release.
+only `--runner-port` now.
 
 `smix runner forward --port` was a different port, the one on the device.
 It is `--device-port`.
@@ -109,6 +108,13 @@ number has to be converted, not only the flag:
 | `smix run-script <PATH>` | a shell script of `smix` commands, or `smix run` with a flow |
 | `smix swipe up` | `smix swipe --direction down`: the flag is the spelling `scroll` already used, and the word is swapped (see the next section) |
 | `smix sim boot --no-window` | leave it out: an emulator has no window unless `--window` asks |
+| `smix lease list` | `smix status` |
+| `smix runner list` | `smix status`: its `runners` lists every runner, recorded or not |
+| `smix runner list --prune` | `smix lease prune` |
+| `smix lease owner <DEVICE>` | `smix status --device <DEVICE> --json`, and read `owner` |
+| `smix session state --device <DEVICE>` | `smix status --device <DEVICE>` |
+| `smix session state --port <PORT>`, `smix runner list-sessions --runner-port <PORT>` | `smix status --device <DEVICE>`: status finds the runner by its device |
+| `smix sim appearance --device <DEVICE> dark` | `smix sim settings --device <DEVICE> appearance=dark` |
 
 `smix init` derived an alias from the directory name when none was given.
 `smix sim register` takes the alias as its argument and does not make one up.
@@ -123,6 +129,48 @@ its `.smix/leases`.
 
 `smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
 the port is not that device's runner, as `runner down` refuses it.
+
+`smix status` answers what five commands answered. `--json` prints one
+object, where 26 printed an array of device rows:
+
+```json
+{ "ok": true, "devices": [ … ], "runners": [ … ], "hidden": 0 }
+```
+
+A script that read the array reads `.devices`. Each device row keeps the
+fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
+`sessions`.
+
+- **Who answers for a device is a field, not an exit code.** `smix lease
+  owner` exited 0, 3 or 4. `smix status --device <DEVICE>` exits 0 whenever
+  it could ask, and `owner` is `"smix"` (a ledger says smix booted it),
+  `"claim"` (somebody claimed it), `"scope"` (a lease scope somebody else
+  holds covers it; `ownerWhy` names the scope and its holder) or `null`
+  (nobody here answers for it). A script that tested `$?` now reads the
+  field: `[ "$(smix status --device "$D" --json | jq -r '.devices[0].owner')" = smix ]`.
+- **A row long out of use is counted, not listed.** A device that is off,
+  whose holder process has exited and whose ledger has not been written for
+  7 days is left out of `devices` and counted in `hidden`. `smix status
+  --all` lists every row. No ledger is deleted by this; `smix lease prune`
+  is the command that deletes.
+- **Sessions are asked for one device.** `smix status --device <DEVICE>`
+  asks each runner that device's ledger records what it has open. A runner
+  no ledger records is listed in `runners` with its port, device and
+  `seen: "process-only"`, and its sessions are not listed. `smix session
+  state` with no device named answered for whichever runner the
+  environment's port reached; `status` does not.
+- **`smix lease list` also said, per device, `free`, `held` or `abandoned`
+  and what a reconcile would close.** `smix status` says whether the holder
+  is alive; `smix lease status --device <DEVICE>` still gives the rest.
+- **`smix lease prune` deletes the runner rows `runner list --prune`
+  deleted**, when the process a row records has ended and the ledger's own
+  holder is not alive. `--dry-run` reports each row and deletes nothing. A
+  row in a ledger whose holder is alive is reported and kept.
+- **`smix sim settings appearance=` is the one way to set light or dark.**
+  It reads the value back on both platforms and fails when the device does
+  not have it. On an Android emulator `smix sim appearance` returned once
+  the configuration apps receive had changed; `sim settings` returns once
+  the setting reads back.
 
 ### A swipe direction is the way the finger moves
 
@@ -234,9 +282,9 @@ The whole set, with the codes that did not change:
 | 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine | unchanged |
 
-`smix lease owner` is unchanged: 0 somebody here booted or claimed the
-device, 3 nobody did, 4 a scope somebody else holds covers it, 1 the
-question could not be asked. `smix sim push` keeps 4, 5 and 6 for an app
+`smix lease owner`, which answered in codes 0, 3 and 4, is gone: `smix
+status --device <DEVICE>` exits 0 and answers in its `owner` field (see
+"Commands merged, renamed and removed"). `smix sim push` keeps 4, 5 and 6 for an app
 that is not installed, one that may not show notifications and a payload
 the platform does not take. `smix lease status` exits as it did.
 

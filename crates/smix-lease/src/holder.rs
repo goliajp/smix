@@ -217,7 +217,7 @@ impl HolderUnreadable {
     /// The sentence `verb` stops with.
     #[must_use]
     pub fn refusal(&self, verb: &str) -> String {
-        let mut check = vec!["smix lease list".to_string()];
+        let mut check = vec![format!("smix status --device {}", self.device)];
         if let Some(path) = &self.ledger {
             check.push(format!("cat {}", path.display()));
         }

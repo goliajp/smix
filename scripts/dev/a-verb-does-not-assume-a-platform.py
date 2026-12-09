@@ -51,9 +51,7 @@ SRC = os.path.join("crates", "smix-cli", "src")
 #     the same port.
 #
 # Widened from evidence rather than to make the gate pass: `runner
-# forward` does resolve a device, `runner list` reads the shared
-# ledger, and `runner list-sessions` asks the runner. Only `cycle` was
-# the real thing.
+# forward` does resolve a device. Only `cycle` was the real thing.
 KNOWS_PLATFORM = re.compile(
     r"runner_android|Platform::|platform|resolve_device|serial"
     r"|machine_leases|HttpRunnerClient"

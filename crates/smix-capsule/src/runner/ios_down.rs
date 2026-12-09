@@ -49,7 +49,7 @@ pub(crate) fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str
 /// that is the trade: an unrecorded, wedged runner now has to be stopped
 /// by hand rather than by a sweep that could not tell whose it was.
 fn unrecorded_sessions_on(port: u16) -> Vec<u32> {
-    // Reads the same survey `smix runner list` reads. It used to run
+    // Reads the same survey `smix status` reads. It used to run
     // its own `lsof` and its own `pgrep`, which meant two answers to
     // "what counts as a smix runner process" — and two answers drift.
     // The machine root had six copies of its own question and three of

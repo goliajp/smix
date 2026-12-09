@@ -37,7 +37,6 @@ pub(crate) fn sim_action_device(action: &SimAction) -> Option<&str> {
         | SimAction::Log(crate::sim_log::LogArgs { device, .. })
         | SimAction::Split(crate::sim_split::SplitArgs { device, .. })
         | SimAction::Openurl { device, .. }
-        | SimAction::Appearance(crate::appearance_cmd::AppearanceArgs { device, .. })
         | SimAction::Accessibility(crate::accessibility_cmd::AccessibilityArgs {
             device, ..
         })

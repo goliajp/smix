@@ -68,7 +68,7 @@ pub(crate) fn sim_verb_supports(
                 POWERABLE
             }
             // both runners turn the display; both kinds have a night mode
-            SimAction::Orientation(_) | SimAction::Appearance(_) => POWERABLE,
+            SimAction::Orientation(_) => POWERABLE,
             // a phone's accessibility and language are its owner's
             SimAction::Accessibility(_) | SimAction::Settings(_) | SimAction::Locale(_) => POWERABLE,
             // a phone's notifications and pushes are its owner's
@@ -156,7 +156,6 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         | SimAction::Delete { .. }
         | SimAction::Erase { .. }
         | SimAction::Repair { .. }
-        | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
         | SimAction::Settings(_)
         | SimAction::Navigation(_)
@@ -297,7 +296,6 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
         | SimAction::Push(_)
         | SimAction::Notification(_)
         | SimAction::Lock(_)
-        | SimAction::Appearance(_)
         | SimAction::Accessibility(_)
         | SimAction::Settings(_)
         | SimAction::Navigation(_)

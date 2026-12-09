@@ -231,6 +231,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
     does the same. `smix swipe <DIRECTION>` is `smix swipe --direction`
     with the opposite word, because the direction is the finger's now (see
     the swipe entry above). `sim boot --no-window`, which did nothing, is gone.
+  - **`smix status` answers what five commands answered.** `smix lease
+    list`, `smix lease owner`, `smix runner list`, `smix runner
+    list-sessions` and `smix session state` are gone. `smix status` lists
+    every device and, in `runners`, every runner including the ones no
+    ledger records; `smix status --device <DEVICE>` adds who answers for
+    the device and what its runner has open. `status --json` prints one
+    object, `{ok, devices, runners, hidden}`, where it printed an array: a
+    script reads `.devices`. Each row gains `kind`, `owner`, `holder`,
+    `runnerPorts` and `sessions`. Who answers for a device is the `owner`
+    field (`"smix"`, `"claim"`, `"scope"` or `null`) and no longer an exit
+    code: `status --device` exits 0 for a device nobody booted, where
+    `lease owner` exited 3, and for one in a scope somebody else holds,
+    where it exited 4. A row whose device is off, whose holder has exited
+    and whose ledger has not been written for 7 days is counted in `hidden`
+    and not listed; `status --all` lists every row. Sessions are asked
+    through the runners a device's ledger records, so a runner no ledger
+    records is listed without them.
+  - **`smix lease prune` deletes ended runner rows.** `runner list
+    --prune` is gone. `lease prune` deletes an Android runner's row whose
+    recorded process has ended when the ledger's holder is not alive, and `--dry-run`
+    reports each row and deletes nothing.
+  - **`smix sim appearance` is `smix sim settings appearance=<light|dark>`**,
+    which reads the value back on a simulator as well as on an emulator.
 
 - **The binaries are built with serde_json 1.0.157**, which fixes
   RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (1.0.154 was
@@ -253,7 +276,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   not JSON or cannot be opened, or a pid the process table does not answer
   for. These used to read as "nobody holds it" and went ahead. The refusal
   names the device and the reason and gives the commands to check by hand
-  (`smix lease list`, `cat <ledger>`, `ps -o pid,lstart,command -p <pid>`).
+  (`smix status --device <device>`, `cat <ledger>`, `ps -o pid,lstart,command -p <pid>`).
 - **`--take-over` replaces only a holder that was read.** On Android it
   used to skip the read altogether; a holder that cannot be read is now
   refused with or without it.
@@ -349,19 +372,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   used to run on the iOS default, or pass the alias on as if it were a
   UDID.
 - **A device ledger, or the directory of them, that cannot be read is said
-  and counted.** `runner list` lists it as `unreadable` and exits 1;
-  `status` shows it on the device's row and exits 1; `cleanup` and the
-  settings restore count it as a failure and name the ledger to `cat`;
-  `lease list`, `lease prune` and `lease migrate` stop with the reason;
+  and counted.** `status` shows it on the device's row and exits 1;
+  `cleanup` and the settings restore count it as a failure and name the
+  ledger to `cat`; `lease prune` and `lease migrate` stop with the reason;
   `runner down` by port refuses. These used to skip the device without a
   word.
 - **A runner port picked from the ledger stops when the ledger, or whether
   the runner in it still runs, cannot be read**, instead of falling through
   to the registered or default port.
-- **`status` and `runner list` show a process the table could not answer
-  for as `unverifiable` with the reason**, not as gone; `runner list
-  --prune` leaves its row. In `status --json`, `holder.alive` is `null`
-  then.
+- **`status` shows a process the table could not answer for as
+  `unverifiable` with the reason**, not as gone; `lease prune` leaves its
+  row. In `status --json`, `holder.alive` is `null` then.
 - **`runner up`, `record start` and the SDK's `start_recording` stop the
   process they just started when it cannot be recorded in the ledger**
   (runner, supervisor, port forwarder, Android instrumentation, recording)

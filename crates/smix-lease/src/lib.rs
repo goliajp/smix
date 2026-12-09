@@ -153,7 +153,7 @@ pub enum PruneVerdict {
 /// field means — a boot is not a process and cannot be probed — and
 /// wrong as the last word on whether a ledger is empty. A device that is
 /// on, with a row saying smix turned it on, is a ledger holding the only
-/// answer to a question `lease owner` is asked and `pick-dev-sim` acts
+/// answer to a question `smix status` is asked and `pick-dev-sim` acts
 /// on.
 pub fn prune_verdict(held: &Held, device_is_on: Option<bool>) -> PruneVerdict {
     if held.holder.pid_exists && held.holder.identity_matches {

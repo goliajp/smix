@@ -39,20 +39,28 @@ cargo build -p smix-cli --manifest-path "$ROOT/Cargo.toml" >/dev/null 2>&1 \
     || { echo "cannot build smix-cli"; exit 2; }
 [ -x "$SMIX" ] || { echo "no smix at $SMIX"; exit 2; }
 
-LEASES="$("$SMIX" lease list --help >/dev/null 2>&1 && echo ok)"
-[ -n "$LEASES" ] || { echo "this smix has no \`lease list\` — wrong binary"; exit 2; }
+case "$("$SMIX" status --help 2>/dev/null)" in
+    *--all*) ;;
+    *) echo "this smix has no \`status --all\` — wrong binary"; exit 2 ;;
+esac
+# the devices a ledger describes, one per line: id, since when, holder pid.
+# `status` also lists devices that are merely running; those have no `since`
+ledger_rows() { python3 -c 'import json, sys
+for d in json.load(sys.stdin)["devices"]:
+    if d.get("since"):
+        print(d["id"], d["since"], (d.get("holder") or {}).get("pid"))'; }
 
 step "1. every ledger this machine has"
 # Devices with a ledger are off limits: they belong to whoever is holding
 # them, and this script is not it. A listing that failed says nothing about
 # which those are, so nothing is picked from it.
-if ! ALL_LEDGERS="$("$SMIX" lease list 2>&1)"; then
-    echo "lease list failed — which devices are somebody's cannot be told:"
+if ! ALL_LEDGERS="$("$SMIX" status --all --json 2>/dev/null)"; then
+    echo "smix status failed — which devices are somebody's cannot be told:"
     echo "$ALL_LEDGERS"
     exit 2
 fi
 echo "$ALL_LEDGERS"
-LEDGERED="$(printf '%s\n' "$ALL_LEDGERS" | awk '{print $1}' | tr -d ':')"
+LEDGERED="$(printf '%s\n' "$ALL_LEDGERS" | ledger_rows | awk '{print $1}')"
 has_ledger() { grep -qx "$1" <<< "$LEDGERED"; }
 
 step "2. pick two devices, neither of them anybody's"
@@ -133,7 +141,7 @@ TREES="$(printf '%s\n%s\n' "$ROOT" "$TREES" | sort -u)"
 MACHINE="${SMIX_MACHINE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/smix}"
 FROZEN="$(mktemp -d)"
 cp -R "$MACHINE/." "$FROZEN/" 2>/dev/null || true
-read_in() { (cd "$1" && SMIX_MACHINE_DIR="$FROZEN" "$SMIX" lease list 2>/dev/null | sort | shasum | awk '{print $1}'); }
+read_in() { (cd "$1" && SMIX_MACHINE_DIR="$FROZEN" "$SMIX" status --all --json 2>/dev/null | ledger_rows | sort | shasum | awk '{print $1}'); }
 SEEN=0
 DISAGREE=""
 UNSTABLE=""
@@ -165,12 +173,12 @@ else
 fi
 
 step "5. the device this script booted is on the books"
-# Captured, then searched. `lease list | grep -q` reads as "not found"
+# Captured, then searched. A listing piped into `grep -q` reads as "not found"
 # when it means "grep closed the pipe on its first match, the writer took
 # SIGPIPE, and `pipefail` called the pipeline failed" — which is what the
-# first run of this script reported, one step before `lease owner` found
+# first run of this script reported, one step before the next question found
 # the very ledger it had just said was missing.
-LIST="$("$SMIX" lease list 2>/dev/null)"
+LIST="$("$SMIX" status --all --json 2>/dev/null | ledger_rows)"
 case "$LIST" in
     *"$IDLE"*) ok "$IDLE has a ledger" ;;
     *) bad "$IDLE was booted through smix and has no ledger" ;;
@@ -181,9 +189,11 @@ step "6. from a checkout that never held it, ask who booted it"
 # as step 4.
 OTHER="$(printf '%s\n' "$TREES" | grep -v "^$ROOT\$" | head -1)"
 if [ -n "$OTHER" ] && [ -d "$OTHER" ]; then
-    ( cd "$OTHER" && "$SMIX" lease owner "$IDLE" ) && rc=0 || rc=$?
-    [ "$rc" = 0 ] && ok "answered from another tree (exit 0)" \
-                  || bad "another tree cannot see who booted it (exit $rc)"
+    SAID="$( cd "$OTHER" && "$SMIX" status --device "$IDLE" --json 2>/dev/null )" || SAID=""
+    case "$SAID" in
+        *'"owner":"smix"'*|*'"owner": "smix"'*) ok "answered from another tree (owner smix)" ;;
+        *) bad "another tree cannot see who booted it: $SAID" ;;
+    esac
 else
     echo "  SKIP: no second checkout on this machine"
 fi
@@ -193,55 +203,49 @@ step "7. a booted device nobody recorded is nobody's"
 # the same everywhere". BUSY is running right now; only a ledger can say
 # it is not smix's.
 if [ -n "$BUSY" ]; then
-    ( cd "$OTHER" 2>/dev/null || cd "$ROOT"; "$SMIX" lease owner "$BUSY" ) && rc=0 || rc=$?
-    [ "$rc" = 3 ] && ok "a booted device with no ledger reports as nobody's (exit 3)" \
-                  || bad "expected exit 3 for an unrecorded booted device, got $rc"
+    SAID="$( cd "$OTHER" 2>/dev/null || cd "$ROOT"; "$SMIX" status --device "$BUSY" --json 2>/dev/null )" || SAID=""
+    case "$SAID" in
+        *'"owner":null'*|*'"owner": null'*) ok "a booted device with no ledger reports as nobody's (owner null)" ;;
+        *) bad "expected owner null for an unrecorded booted device: $SAID" ;;
+    esac
 else
     echo "  SKIP: no booted device without a ledger to ask about"
 fi
 
 step "8. the list comes from the ledgers, not from the devices"
 EMPTY="$(mktemp -d)"
-OUT="$(SMIX_MACHINE_DIR="$EMPTY" "$SMIX" lease list 2>/dev/null)"
+OUT="$(SMIX_MACHINE_DIR="$EMPTY" "$SMIX" status --all --json 2>/dev/null | ledger_rows)"
 rmdir "$EMPTY" 2>/dev/null || true
 case "$OUT" in
-    *"no device ledgers"*) ok "pointed at an empty machine dir, it lists nothing" ;;
-    *) bad "an empty machine dir still listed something — this is reading the devices: $OUT" ;;
+    "") ok "pointed at an empty machine dir, no device has a ledger" ;;
+    *) bad "an empty machine dir still gave a device a ledger — this is reading the devices: $OUT" ;;
 esac
 
 step "9. a live holder is not something to reclaim"
-LIST="$("$SMIX" lease list 2>/dev/null)"
 # Every ledger on this machine whose holder is alive must read as held,
-# not as abandoned. A `reconcile` acting on the other verdict would tear
+# not as gone. A `reconcile` acting on the other verdict would tear
 # down somebody's session, and until the ledgers were shared only their
 # own tree could make that mistake.
-ABANDONED="$(printf '%s\n' "$LIST" | grep abandoned || true)"
-if [ -z "$ABANDONED" ]; then
-    ok "nothing on this machine is called abandoned"
+GONE="$("$SMIX" status --all --json 2>/dev/null | python3 -c 'import json, sys
+for d in json.load(sys.stdin)["devices"]:
+    h = d.get("holder") or {}
+    if h.get("alive") is False:
+        print(d["id"], h["pid"])')"
+if [ -z "$GONE" ]; then
+    ok "no holder on this machine is called gone"
 else
     LIVE=""
     CHECKED=0
-    UNASKED=""
-    while read -r line; do
-        [ -n "$line" ] || continue
-        id="${line%%:*}"
-        # `lease status` refuses a device nothing here has registered — a
-        # ledger can outlive the device it was about. Under `set -e` that
-        # refusal ended the script mid-section; it is a device this cannot
-        # ask about, and is said as one.
-        pid="$("$SMIX" lease status --device "$id" 2>/dev/null | sed -n 's/.*pid \([0-9][0-9]*\).*/\1/p' | head -1)" || pid=""
-        if [ -z "$pid" ]; then UNASKED="$UNASKED $id"; continue; fi
+    while read -r id pid; do
+        [ -n "$id" ] || continue
         CHECKED=$((CHECKED + 1))
         state="$(ps -p "$pid" -o state= 2>/dev/null || true)"
         case "$state" in "") ;; Z*) ;; *) LIVE="$LIVE $id" ;; esac
-    done <<< "$ABANDONED"
-    [ -z "$UNASKED" ] || echo "  could not ask about:$UNASKED"
+    done <<< "$GONE"
     if [ -n "$LIVE" ]; then
-        bad "called abandoned while its holder is alive:$LIVE"
-    elif [ "$CHECKED" = 0 ]; then
-        ok "nothing called abandoned could be asked about, so this checked none of them"
+        bad "holder called gone while a process has its pid:$LIVE"
     else
-        ok "all $CHECKED asked about have a dead holder"
+        ok "all $CHECKED holders called gone have no process"
     fi
 fi
 

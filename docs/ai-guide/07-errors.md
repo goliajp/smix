@@ -575,7 +575,7 @@ this answer fail at once, not at their timeout.
   version`` or ``What the runner is was not read here`` — the cause is
   not known. The hint names the two it may be, another version's runner
   or the other platform's runner on this port, and what to check for
-  each: `smix runner list`, the `runner down` / `runner up` pair above,
+  each: `smix status`, the `runner down` / `runner up` pair above,
   `--device` and `--platform`.
 
 On Android the message keeps its `AndroidDriver::<method>:` prefix and the

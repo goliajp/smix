@@ -27,22 +27,6 @@ impl DeviceKindArg {
 }
 
 #[derive(Subcommand, Debug)]
-pub(crate) enum SessionAction {
-    /// The runner port and device this invocation resolves to, plus the
-    /// runner's open sessions when it is reachable.
-    State {
-        /// Runner port. Overrides the flag/env/registry ladder; without
-        /// it the same resolution `smix run` uses applies.
-        #[arg(long)]
-        port: Option<u16>,
-        /// Device UDID or registry alias, used only to resolve the
-        /// runner port it is registered on. Read-only.
-        #[arg(long)]
-        device: Option<String>,
-    },
-}
-
-#[derive(Subcommand, Debug)]
 pub(crate) enum DiagnosticAction {
     /// Print everything smix has persisted, as JSON.
     ///

@@ -1,7 +1,6 @@
 use crate::DeviceKindArg;
 use crate::accessibility_cmd;
 use crate::app_data_cmd;
-use crate::appearance_cmd;
 use crate::budget_cmd;
 use crate::keyboard_cmd;
 use crate::locale_cmd;
@@ -357,8 +356,6 @@ pub(crate) enum SimAction {
     },
     /// Turn the device: portrait, landscape, landscapeLeft, landscapeRight or portraitUpsideDown (its runner must be up).
     Orientation(orientation_cmd::OrientationArgs),
-    /// Set light or dark appearance (an emulator: its system night mode).
-    Appearance(appearance_cmd::AppearanceArgs),
     /// Read, or change and read back, the accessibility settings apps on a simulator or emulator see: screen reader, switch control, reduce motion, reduce transparency, bold text, increase contrast, text size
     Accessibility(accessibility_cmd::AccessibilityArgs),
     /// Read every user setting a test may vary (accessibility, animations, display size, appearance, language, region, hour cycle, time zone, layout direction), or change some as name=value and read them all back; `--list` names them, `--default` sets what every boot here applies

@@ -7,7 +7,8 @@
 pub(crate) enum Kind {
     /// A long option the command no longer takes.
     Option,
-    /// A positional argument that became the option `now`.
+    /// A positional argument that became `now`: an option, or the command
+    /// that takes the word now.
     Positional { now: &'static str },
     /// A command that is gone; any use of it matches.
     Command,
@@ -48,6 +49,8 @@ macro_rules! legacy_rows {
 
 // rows of one command are tried in this order, and the first that matches answers
 legacy_rows! { ROWS:
+    opt "session state" "--port" | "session state --port 1" | "error: smix session state --port is gone in smix 27; use smix status --device <DEVICE>, status finds the runner by its device";
+    opt "session state" "--device" | "session state --device legacy-device" | "error: smix session state --device is gone in smix 27; use smix status --device, smix session state merged into smix status";
     opt "init" "--alias" | "init --alias legacy-alias" | "error: smix init --alias <A> is gone in smix 27; use smix sim register <A> --device <UDID>, sim register is the bootstrap";
     opt "init" "--device" | "init --device legacy-device" | "error: smix init --device is gone in smix 27; use smix sim register --device, smix init merged into smix sim register";
     opt "init" "--app" | "init --app /nonexistent/Legacy.app" | "error: smix init --app <PATH> is gone in smix 27; use smix sim install --device <DEVICE> <PATH>, installing is sim install's job";
@@ -91,6 +94,7 @@ legacy_rows! { ROWS:
     opt "sim orientation" "--port" | "sim orientation --port 1 legacy-device portrait" | "error: --port on smix sim orientation is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     pos "sim orientation" "DEVICE" => "--device" | "sim orientation legacy-device portrait" | "error: the positional device of smix sim orientation (smix sim orientation <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     pos "sim appearance" "DEVICE" => "--device" | "sim appearance legacy-device dark" | "error: the positional device of smix sim appearance (smix sim appearance <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
+    pos "sim appearance" "MODE" => "sim settings" | "sim appearance --device legacy-device dark" | "error: smix sim appearance <MODE> is gone in smix 27; use smix sim settings appearance=<MODE>, smix sim appearance merged into smix sim settings";
     pos "sim accessibility" "DEVICE" => "--device" | "sim accessibility legacy-device" | "error: the positional device of smix sim accessibility (smix sim accessibility <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     pos "sim settings" "DEVICE" => "--device" | "sim settings legacy-device appearance=dark" | "error: the positional device of smix sim settings (smix sim settings <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     pos "sim navigation" "DEVICE" => "--device" | "sim navigation legacy-device" | "error: the positional device of smix sim navigation (smix sim navigation <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
@@ -111,6 +115,9 @@ legacy_rows! { ROWS:
     pos "runner down" "DEVICE" => "--device" | "runner down legacy-device" | "error: the positional device of smix runner down (smix runner down <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     opt "runner forward" "--port" | "runner forward --port 1 legacy-device" | "error: smix runner forward --port is gone in smix 27; use --device-port, --port alone named the runner's port on every other command";
     pos "runner forward" "DEVICE" => "--device" | "runner forward legacy-device" | "error: the positional device of smix runner forward (smix runner forward <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
+    opt "runner list-sessions" "--runner-port" | "runner list-sessions --runner-port 1" | "error: smix runner list-sessions --runner-port is gone in smix 27; use smix status --device <DEVICE>, status finds the runner by its device";
+    opt "runner list" "--prune" | "runner list --prune" | "error: smix runner list --prune is gone in smix 27; use smix lease prune, deleting dead rows is the ledger's job";
+    pos "lease owner" "DEVICE" => "--device" | "lease owner legacy-device" | "error: smix lease owner <DEVICE> is gone in smix 27; use smix status --device <DEVICE>, smix lease owner merged into smix status";
     pos "lease status" "DEVICE" => "--device" | "lease status legacy-device" | "error: the positional device of smix lease status (smix lease status <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     pos "lease reconcile" "DEVICE" => "--device" | "lease reconcile legacy-device" | "error: the positional device of smix lease reconcile (smix lease reconcile <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
     pos "lease claim" "DEVICE" => "--device" | "lease claim legacy-device" | "error: the positional device of smix lease claim (smix lease claim <DEVICE>) is gone in smix 27; use --device <DEVICE>, the one way every command names a device";
@@ -170,4 +177,10 @@ legacy_rows! { GONE_COMMANDS:
     cmd "sim migrate" "sim migrate" | "sim migrate" | "error: smix sim migrate is gone in smix 27; use smix lease migrate, smix sim migrate merged into smix lease migrate";
     cmd "authoring tap-record" "authoring tap-record" | "authoring tap-record -o /nonexistent/out.yaml" | "error: smix authoring tap-record is gone in smix 27; use smix authoring capture-taps, record only means screen recording";
     cmd "authoring record" "authoring record" | "authoring record /nonexistent/out.json" | "error: smix authoring record is gone in smix 27; use smix authoring sample-tree, record only means screen recording";
+    cmd "session state" "session state" | "session state" | "error: smix session state is gone in smix 27; use smix status --device <DEVICE>, smix session state merged into smix status";
+    cmd "runner list-sessions" "runner list-sessions" | "runner list-sessions" | "error: smix runner list-sessions is gone in smix 27; use smix status --device <DEVICE>, smix runner list-sessions merged into smix status";
+    cmd "runner list" "runner list" | "runner list" | "error: smix runner list is gone in smix 27; use smix status, smix runner list merged into smix status";
+    cmd "lease list" "lease list" | "lease list" | "error: smix lease list is gone in smix 27; use smix status, smix lease list merged into smix status";
+    cmd "lease owner" "lease owner" | "lease owner --device legacy-device" | "error: smix lease owner is gone in smix 27; use smix status --device <DEVICE>, smix lease owner merged into smix status";
+    cmd "sim appearance" "sim appearance" | "sim appearance --device legacy-device" | "error: smix sim appearance is gone in smix 27; use smix sim settings appearance=<light|dark>, smix sim appearance merged into smix sim settings";
 }

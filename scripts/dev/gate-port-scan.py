@@ -62,7 +62,7 @@ SCRIPTS = os.path.join(ROOT, "scripts")
 # Commands that dial a runner. Each says so in its help.
 RUNNER_COMMANDS = {
     "runner up", "runner down", "runner supervise", "runner cycle",
-    "runner list-sessions", "capsule up", "capsule down", "down", "doctor", "run",
+    "capsule up", "capsule down", "down", "doctor", "run",
     "tap", "find", "wait-for", "fill", "press-key", "swipe", "pinch", "rotate-crown", "long-press", "drag", "hover", "window-size",
     "scroll", "hide-keyboard", "tree", "describe", "system-popups",
     "system-popup-action", "authoring suggest", "authoring capture-tree",

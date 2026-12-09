@@ -139,10 +139,6 @@ crates/smix-cli/src/host_remote/mod.rs	.and_then(|p| p.trim().parse().ok())	opti
 crates/smix-cli/src/host_remote/mod.rs	.ok()	optional	outside a tokio runtime there is no signal watcher to start; ctrl-C then ends ssh, and sshd hangs up the remote command
 crates/smix-cli/src/host_remote/mod.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
 crates/smix-cli/src/host_remote/mod.rs	let _ = writeln!(std::io::stdout(), "{line}");	fmt	forwards a remote stdout line to the local stdout
-crates/smix-cli/src/lease_cmd.rs	.and_then(|m| m.modified().ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a time that cannot be read is left out
-crates/smix-cli/src/lease_cmd.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
-crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
-crates/smix-cli/src/lease_cmd.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
 crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
 crates/smix-adb/src/listing.rs	.ok()	optional	the Android release is a display column in the device list; a device that will not say shows it empty
@@ -156,7 +152,6 @@ crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes t
 crates/smix-adb/src/system_ui.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-adb/src/system_ui.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-cli/src/parallel.rs	.ok()	reaped	a child whose wait fails counts as exit 1, so the parallel run fails rather than passes
-crates/smix-cli/src/runner_list.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
 crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
 crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.font_scale unset until changed, and 1.0 is its default
@@ -179,7 +174,6 @@ crates/smix-adb/src/listing.rs	let density: u32 = last_value(parts.next()?, "den
 crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().and_then(|n| n.checked_mul(unit));	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
 crates/smix-cli/src/sim_shutdown.rs	let devices = simctl.list_devices().await.ok()?;	optional	is_running answers None when simctl will not say; shutdown then goes on to the ownership check and the shutdown, which report their own errors
 crates/smix-cli/src/sim_shutdown.rs	smix_adb::AdbClient::new().serial_is_listed(udid).await.ok()	optional	is_running answers None when adb will not say; shutdown then goes on to the ownership check and the stop, which report their own errors
-crates/smix-cli/src/status_cmd.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
 crates/smix-cli/src/teardown_gate.rs	ledger: smix_lease::store::lease_path(leases, id).ok(),	optional	only names the ledger file inside the refusal message being returned; an id that cannot form a path leaves the name out
 crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
 crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
@@ -325,3 +319,11 @@ crates/smix-usbmux/src/forward.rs	let _ = device_write.flush();	best-effort	flus
 crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut client_read, &mut device_write);	best-effort	the upstream copy ends when either side closes; the client sees the connection end
 crates/smix-usbmux/src/forward.rs	let _ = io::copy(&mut device_read, &mut client_write);	best-effort	the downstream copy ends when either side closes; the client sees the connection end
 crates/smix-usbmux/src/forward.rs	let _ = up.join();	reaped	joins the upstream thread; its only result is the end of the copy, already seen as the connection ending
+crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|m| m.modified().ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a time that cannot be read is left out
+crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
+crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
+crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
+crates/smix-cli/src/status_cmd/runners.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
+crates/smix-cli/src/status_cmd/ledger.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
+crates/smix-cli/src/status_cmd/display.rs	.and_then(|at| DateTime::parse_from_rfc3339(at).ok())	optional	a ledger time that does not parse cannot be called old, so its row stays listed; the display rule only hides what it could read
+crates/smix-cli/src/status_cmd/runners.rs	.filter_map(|id| c.read(&id).ok().flatten().map(|lease| (id, lease)))	optional	the checkout ledgers are read only to name the tree that records a runner this machine's ledgers do not; one that cannot be read names nothing and decides nothing

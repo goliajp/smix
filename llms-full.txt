@@ -151,7 +151,7 @@ adb -s emulator-5554 emu kill
 |---|---|---|
 | `smix fence: this starts, stops, erases or creates a device outside smix` | A bare `simctl boot`, `emulator -avd` or similar. | Use `smix sim boot` / `smix sim shutdown` / `smix sim erase`, or `smix sim exec --device <udid> ...` for another simctl verb. |
 | `was not started by smix and nobody has claimed it` | The device came up outside smix, so smix will not drive it. | Have whoever started it stop it and `smix sim boot` it, or `smix lease claim --device <device> --reason "<why>"`. |
-| `runner /health` 502 / connection refused | Runner did not finish coming up. | Wait 3–5s after `smix runner up`, re-curl /health, or run `smix runner list` — it names every runner on this machine, its port, and whether the ledgers know about it. |
+| `runner /health` 502 / connection refused | Runner did not finish coming up. | Wait 3–5s after `smix runner up`, re-curl /health, or run `smix status` — it names every runner on this machine, its port, and whether the ledgers know about it. |
 | `tap_by_id: element not found` | Element off-screen (LazyRow / horizontal-scroll tab bar) | Scroll first (`adb shell input swipe`) or use a different selector. See [03-selectors.md](03-selectors.md). |
 | iOS build fails with `Cannot find 'FooScreen' in scope` | You added a new file to your Xcode project but the `.pbxproj` wasn't updated. | Add PBXBuildFile + PBXFileReference + PBXGroup + PBXSourcesBuildPhase entries. |
 | `webview_eval: runner webview-bridge unreachable (501)` | WebView shim not started | Navigate to the WebView-hosting screen at least once before exercising `webview_eval`, and ensure `adb forward tcp:28081` ran. |
@@ -2941,10 +2941,8 @@ A code means the same thing from every `smix` command:
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
 `smix run` over several flows exits with the largest code any of them
-gave. A run ended by SIGINT exits 130 and by SIGTERM 143. Two commands keep
-codes of their own in this release: `smix lease owner` (0 somebody here
-booted or claimed it, 3 nobody did, 4 a scope somebody else holds covers
-it) and `smix sim push` (below).
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143. One command keeps
+codes of its own in this release: `smix sim push` (below).
 
 ### Output formats
 
@@ -3189,7 +3187,7 @@ smix sim install --device <ALIAS|UDID> <path/to.app|.apk>   # every kind; reinst
 smix sim uninstall --device <ALIAS|UDID> --app <bundle-id|package>  # every kind; on a physical one, after allow-destructive; on a simulator the app's preferences (its defaults domain) go with it
 smix sim clear-data --device <ALIAS|UDID|SERIAL> --app <bundle-id|package>  # empty the app's data and keep it installed: files and preferences, on Android also its permission grants (`pm clear`); a running simulator app is stopped first; refused on a physical iPhone, after allow-destructive on an Android phone
 smix sim openurl --device <ALIAS|UDID> <url>   # every kind; deeplink, app-level, no device lease needed
-smix sim appearance --device <ALIAS|UDID|SERIAL> light|dark   # simulator and emulator (system night mode, returns once the configuration apps get has changed); no runner needed
+smix sim settings --device <ALIAS|UDID|SERIAL> appearance=light|dark   # simulator and emulator; read back after it is set; no runner needed (every setting: see `smix sim settings` below)
 smix sim accessibility --device <ALIAS|UDID|SERIAL> [--screen-reader on|off] [--switch-control on|off] [--reduce-motion on|off] [--reduce-transparency on|off] [--bold-text on|off] [--increase-contrast on|off] [--text-size <size>] [--json]   # the accessibility rows of `sim settings`; simulator and emulator; without a setting prints them all; each setting asked for is read back, and with a smix runner on the device, also as an app reads it
 smix sim locale --device <ALIAS|UDID|SERIAL> <tag> [--reboot]   # `sim settings` language (and region, when the tag has one) in one word: `ja-JP`; works on a shut-down simulator, which boots with it; --reboot restarts a running simulator so every app reads it
 smix sim navigation --device <ALIAS|SERIAL> [three-button|gesture]   # Android emulator only; without a mode prints the one in use (three-button, two-button or gesture); returns once the setting and the navigation bar have both changed; no runner needed
@@ -3709,7 +3707,7 @@ error: `runner down` stopped: cannot tell who holds emulator-5554 — lease
 ledger ~/.local/share/smix/leases/emulator-5554.json is malformed: … Not being
 able to read the holder is not the same as nobody holding the device, so
 nothing was ended, and `--take-over` does not cover this case: it replaces a
-holder that could be read. Check by hand: `smix lease list`,
+holder that could be read. Check by hand: `smix status --device emulator-5554`,
 `cat ~/.local/share/smix/leases/emulator-5554.json`.
 ```
 
@@ -3733,7 +3731,7 @@ and left the runner running.
 Every command that talks to a runner takes `--runner-port` (env
 `SMIX_RUNNER_PORT`) and lists it in its `--help`. Until 11.0 eight of them
 read the variable without offering the flag — `runner cycle`,
-`runner list-sessions`, `capsule up` / `down`, `diagnostic dump`,
+`capsule up` / `down`, `diagnostic dump`,
 `sim screenshot` (a phone photographed through the runner), `down` and
 `doctor` — so a script could not see from the help that they would reach
 whichever runner the environment named.
@@ -3797,11 +3795,11 @@ skipping the retry.
 ```bash
 smix runner up --device <ALIAS|UDID> --app com.example.app
 smix runner up --device <ALIAS|UDID> --app com.example.app --supervise
-smix runner list
+smix status
 smix runner down --device <ALIAS|UDID>
 ```
 
-`runner list` is the one to reach for before touching anything: it reads
+`smix status` is the one to reach for before touching anything: it reads
 this machine's ledgers *and* the listening sockets, and where only one of
 them has something it says which. A runner nobody wrote down is exactly
 the one you cannot decide about from the ledger alone.
@@ -3996,7 +3994,7 @@ while `down` is you saying "close what I started" — a running runner is exactl
 what it will close.
 
 If XCUITest / xcodebuild processes remain after teardown, start with `smix
-runner list`: it prints every runner on this machine with its port and its
+status`: it prints every runner on this machine with its port and its
 device, and says whether the ledgers know about it. `pkill xctrunner` reaches
 every runner on the machine including other people's sessions, which is the
 failure this ledger exists to prevent — end the one you meant by its pid.
@@ -4037,20 +4035,19 @@ never got to: SIGINT first, so `testmanagerd` ends the XCUITest session cleanly
 instead of the runner dying by SIGABRT and macOS raising a crash-report dialog.
 
 ```bash
-smix lease list                # every device with a ledger, and whether it is in use
+smix status                    # every device with a ledger or running, who holds it, and every runner
 smix lease status --device <DEVICE>     # the holder, what is open, and what is owed
 smix lease status --device <DEVICE> --json  # {device, path, lease, heldBy}: the ledger as stored, the file it lives in, and who holds the device now (null when free)
-smix lease owner <DEVICE>      # who answers for it — exit 0 yes, 3 no record, 4 in a scope someone else holds, 1 cannot ask
+smix status --device <DEVICE> --json   # who answers for it, in `owner`: "smix", "claim", "scope" or null
 smix lease claim --device <DEVICE> --reason "<why>"   # answer for one this machine did not boot; the reason is kept in the ledger and the fence log
 smix lease release --device <DEVICE>    # give that up again
 smix lease acquire --scope <S> --holder <H> --wait   # take a shared group of devices in turn (see below)
 smix lease reconcile --device <DEVICE>  # close what an abandoned session left open
-smix lease prune               # drop ledgers that no longer describe anything
-smix lease prune --dry-run     # ...or say what it would drop, and drop nothing
+smix lease prune               # drop ledgers that no longer describe anything, and runner rows whose process has ended
+smix lease prune --dry-run     # ...or say what it would drop, row by row, and drop nothing
 smix lease prune --device <DEVICE>   # ...looking at that one ledger and no other
 smix lease history             # devices that left while a ledger still described them (--json)
 smix lease migrate --from <DIR>  # fold a checkout's old ledgers and registry into this machine's; DIR is the checkout, its .smix or its .smix/leases
-smix runner list               # every runner here: port, device, and who knows about it
 ```
 
 `reconcile` never preempts a live session — it reports the holder and stops.
@@ -4101,7 +4098,7 @@ when it happened; `last heard from` is the other end of that window.
 
 ### Claiming a device nothing here booted
 
-Gates and scripts ask `lease owner` before they drive anything, and until
+Gates and scripts ask who answers for a device before they drive anything, and until
 7.0 the only answer that let them through was "smix booted it". A machine's
 own dedicated emulator, started by hand and sitting idle, was therefore
 drivable by nobody — and the way past it was an environment variable that
@@ -4111,7 +4108,7 @@ decided last time.
 
 ```bash
 smix lease claim --device emulator-5554 --reason "AVD kept running for the nightly"  # yours to drive; still not yours to switch off
-smix lease owner emulator-5554     # exit 0, and says "claimed", not "booted"
+smix status --device emulator-5554 --json   # "owner": "claim", not "smix"
 smix lease release --device emulator-5554   # or let the device going off end it
 ```
 
@@ -4199,8 +4196,10 @@ brings up is recorded as that task's:
 ```bash
 smix --owner qa-run-2 sim boot --device sim-smix-02      # or SMIX_OWNER=qa-run-2 for every command
 SMIX_OWNER=qa-run-2 smix run login.yaml --device sim-smix-02
-smix status                                     # every device on the machine
-smix status --json
+smix status                                     # every device and every runner on the machine
+smix status --device sim-smix-02                # one device: who answers for it, who holds it, its runner's sessions
+smix status --all                               # also the rows long out of use
+smix status --json                              # one object: ok, devices, runners, hidden
 ```
 
 `--owner` (or `SMIX_OWNER`) takes 1 to 64 letters, digits, `.`, `_`, `-` and
@@ -4221,6 +4220,54 @@ summed over the simulator's process tree, or the emulator's `qemu` process.
 An idle iPhone simulator is about 8.5 GiB, an Apple TV about 3.7 GiB, an
 Android 16 phone emulator about 6.7 GiB. It reads; it sends no device a
 command.
+
+Below the devices it lists every runner here, from this machine's ledgers
+and from the sockets that are listening, and says which side knows each:
+`both`, `ledger-only` (recorded, nothing listening), `process-gone` (the
+recorded process has ended; `smix lease prune` clears such rows),
+`process-only` (listening, and no ledger here records it), `not-probed` or
+`unverifiable`. A runner nobody wrote down is exactly the one you cannot
+decide about from the ledger alone.
+
+`--json` prints one object:
+
+```json
+{
+  "ok": true,
+  "devices": [
+    { "id": "…", "kind": "simulator", "name": "sim-smix-02", "running": true,
+      "owner": "smix", "owners": { "booted": "qa-run-2" }, "bootedBySmix": true,
+      "since": "2026-12-01T06:00:00Z",
+      "holder": { "pid": 4242, "alive": true, "cmd": "smix run login.yaml" },
+      "runnerPorts": [22088], "sessions": null, "memoryBytes": 9126805504,
+      "changed": [] }
+  ],
+  "runners": [
+    { "port": 22088, "deviceId": "…", "seen": "both", "appPid": 4250,
+      "ledgerPid": 4242, "sessionPid": 4242, "note": null }
+  ],
+  "hidden": 0
+}
+```
+
+- `kind` is `simulator`, `emulator`, `physical-ios` or `physical-android`.
+- `owner` is who answers for the device: `"smix"` when a ledger says smix
+  booted it, `"claim"` when somebody claimed it, `"scope"` when a lease
+  scope somebody else holds covers it (`ownerWhy` then names the scope and
+  its holder), and `null` when nobody here does. The command exits 0 on
+  each of these: the answer is the field. `owners` is the task names given
+  with `--owner`.
+- `holder.alive` is `null` when the process table could not say, with the
+  reason in `holder.unverifiable`.
+- `sessions` is what the device's runners have open, and is asked only with
+  `--device`: each runner the device's ledger records is asked, after
+  checking the port still reaches that device. It is `null` when no runner
+  was asked or none answered; `sessionsUnread` then says why a recorded
+  runner gave none.
+- `hidden` counts the rows left out: a device that is off, whose holder has
+  exited and whose ledger has not been written for 7 days. `--all` lists
+  them and `hidden` is 0. `--device` always shows its device. Nothing is
+  deleted by hiding.
 
 ### A machine's own lock around a boot (`SMIX_BOOT_LOCK`, `SMIX_DEVICE_HOLD`)
 
@@ -4818,18 +4865,6 @@ runner handles, capsule records and the diagnostic buffers. State used
 to be JSON files you could `cat`; this is what replaces that. A value
 that is not valid JSON is shown as hex rather than stopping the dump,
 because this is what you run when something is already wrong.
-
-### `smix session state` — which runner this session would dial
-
-```bash
-smix session state                    # the resolved runner port + device, and the runner's open sessions if reachable
-smix session state --port 22088       # ask about a specific port
-smix session state --device sim-smix-02
-```
-
-Read-only. The CLI counterpart of the `smix_session_state` MCP tool —
-the one query answerable before anything is bound. An unreachable runner
-is reported as a state, not an error.
 
 ## Common command recipes
 
@@ -5707,7 +5742,7 @@ this answer fail at once, not at their timeout.
   version`` or ``What the runner is was not read here`` — the cause is
   not known. The hint names the two it may be, another version's runner
   or the other platform's runner on this port, and what to check for
-  each: `smix runner list`, the `runner down` / `runner up` pair above,
+  each: `smix status`, the `runner down` / `runner up` pair above,
   `--device` and `--platform`.
 
 On Android the message keeps its `AndroidDriver::<method>:` prefix and the
@@ -7864,7 +7899,7 @@ To check where you stand:
 
 ```bash
 smix sim list --registered      # every recorded device, and whose book it is in
-smix runner list                # every runner on this machine, and who knows about it
+smix status                     # every runner on this machine, and who knows about it (`smix runner list` until 27)
 ```
 
 ---

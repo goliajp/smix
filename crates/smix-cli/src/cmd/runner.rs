@@ -292,7 +292,6 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 runner_install_default(force)?;
             }
         }
-        _ => unreachable!("cmd::runner routes only this family's verbs here"),
     }
     Ok(ExitCode::SUCCESS)
 }

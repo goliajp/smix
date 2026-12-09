@@ -3,7 +3,6 @@
 use crate::CliError;
 use crate::SimAction;
 use crate::accessibility_cmd;
-use crate::appearance_cmd;
 use crate::keyboard_cmd;
 use crate::locale_cmd;
 use crate::lock_cmd;
@@ -25,7 +24,6 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::StayAwake { device, state } => lock_cmd::stay_awake(&device, state).await?,
         SimAction::Lock(args) => lock_cmd::run(&simctl, args).await?,
         SimAction::Orientation(args) => orientation_cmd::run(&simctl, args).await?,
-        SimAction::Appearance(args) => appearance_cmd::run(&simctl, args).await?,
         SimAction::Accessibility(args) => accessibility_cmd::run(&simctl, args).await?,
         SimAction::Settings(args) => settings_cmd::run(&simctl, args).await?,
         SimAction::Navigation(args) => navigation_cmd::run(args).await?,

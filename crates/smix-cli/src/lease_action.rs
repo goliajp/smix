@@ -4,8 +4,6 @@ use std::path::PathBuf;
 
 #[derive(clap::Subcommand, Debug)]
 pub enum LeaseAction {
-    /// Every device with a ledger, and whether its holder is still there.
-    List,
     /// One device: the holder, what is open, and the verdict. With
     /// `--scope` instead, a scope's holder and queue (see `acquire`).
     Status {
@@ -109,25 +107,6 @@ pub enum LeaseAction {
         #[arg(long)]
         remove: bool,
     },
-    /// Who answers for this device, in one line and an exit code.
-    ///
-    /// `0` means a ledger says smix booted it, and names the session;
-    /// `3` means no ledger says that — somebody else turned it on, or
-    /// nobody wrote it down; `1` means the question could not be asked.
-    /// More codes than two: a check that answers "safe" when it
-    /// means "I do not know" is the shape this cycle keeps finding.
-    ///
-    /// A claim answers `0` as well, and says so: the same entitlement to
-    /// drive, deliberately not to shut down.
-    ///
-    /// `4` means a scope somebody else holds covers it, whoever booted it:
-    /// a device command on it, under this `SMIX_LEASE_HOLDER`, would be
-    /// refused.
-    ///
-    /// Not a teardown permission: it answers "did smix boot this", not
-    /// "did *you*" — which task a device is for is its owner, in
-    /// `smix status`.
-    Owner { device: String },
     /// Fold per-checkout ledgers into this machine's.
     ///
     /// Ledgers used to live in whichever `.smix/` was above the working
@@ -147,13 +126,15 @@ pub enum LeaseAction {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Delete ledgers that no longer describe anything.
+    /// Delete ledgers that no longer describe anything, and the runner
+    /// rows whose recorded process has ended.
     ///
     /// A ledger that can only be added to stops describing the machine:
     /// a holder that died without releasing, or a boot row for a device
     /// that is off, sits there for ever and every later command has to
     /// reason around it. Says what it deleted and why; keeps everything
-    /// else and says why too.
+    /// else and says why too. A ledger whose holder is alive is never
+    /// written.
     Prune {
         /// Report what would go, and delete nothing.
         #[arg(long)]

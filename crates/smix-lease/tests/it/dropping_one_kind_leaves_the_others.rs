@@ -7,7 +7,7 @@
 //! whether a device may be shut down — and one filling with dead rows
 //! makes that decision rest on a list nobody maintains.
 //!
-//! `smix runner list --prune` clears them, and the boundary is the part
+//! `smix lease prune` clears them, and the boundary is the part
 //! worth pinning: a boot row and a claim answer a different question —
 //! who may switch this device off — and a tidy-up that took them with it
 //! would hand the next teardown a device it has no record of starting.

@@ -526,7 +526,7 @@ mod android_liveness {
     use smix_lease::{Lease, ProcIdentity, Resource};
     use std::collections::HashSet;
 
-    // `runner list` describes itself as the command you run before
+    // `smix status` describes itself as the command you run before
     // touching anything, so the question it exists to answer is "is this
     // row still alive". The Android rows answered `not-probed` — always,
     // by construction: `Resource::AndroidRunner` mapped to `Probe::None`

@@ -9,7 +9,7 @@
 # not free.
 #
 # So the rule is now "a ledger says smix booted it", and these drive it
-# with fakes: a stub `smix` whose `lease owner` exit code is scripted,
+# with fakes: a stub `smix` whose `status --device` owner is scripted,
 # and a stub `xcrun` that reports whatever booted sims a case needs.
 # Nothing here touches a real device, which is the point — the rule has
 # to be checkable without one, or it is only ever checked by accident.
@@ -46,20 +46,22 @@ make_xcrun() {  # $@ = "UDID NAME" pairs
     chmod +x "$WORK/bin/xcrun"
 }
 
-# A `smix` whose `lease owner` exits with a per-UDID code.
-make_smix() {  # $@ = "UDID:RC" pairs
+# A `smix` whose `status --device <UDID> --json` names a per-UDID owner:
+# `smix`, `claim`, `scope` or `null`; `unasked` makes the command fail.
+make_smix() {  # $@ = "UDID:OWNER" pairs
     {
         echo '#!/usr/bin/env bash'
-        echo 'if [ "$1" = "lease" ] && [ "$2" = "owner" ] && [ "$3" = "--help" ]; then exit 0; fi'
-        echo 'if [ "$1" = "lease" ] && [ "$2" = "owner" ]; then'
-        echo '  case "$3" in'
+        echo 'if [ "$1 $2" = "status --help" ]; then echo "--device <DEVICE>"; exit 0; fi'
+        echo 'if [ "$1 $2 $4" != "status --device --json" ]; then exit 1; fi'
+        echo 'case "$3" in'
         for pair in "$@"; do
-            echo "    ${pair%%:*}) exit ${pair##*:} ;;"
+            echo "  ${pair%%:*}) owner='${pair##*:}' ;;"
         done
-        echo '    *) exit 3 ;;'
-        echo '  esac'
-        echo 'fi'
-        echo 'exit 1'
+        echo '  *) owner=null ;;'
+        echo 'esac'
+        echo '[ "$owner" != unasked ] || exit 1'
+        echo '[ "$owner" = null ] || owner="\"$owner\""'
+        echo 'printf "{\"ok\": true, \"devices\": [{\"id\": \"%s\", \"owner\": %s}], \"runners\": [], \"hidden\": 0}\n" "$3" "$owner"'
     } > "$WORK/bin/smix"
     chmod +x "$WORK/bin/smix"
 }
@@ -71,7 +73,7 @@ run_picker() {
 echo "=== 1. a booted sim nobody recorded is not taken ==="
 # The incident, exactly: the name matches and no ledger mentions it.
 make_xcrun "AAAA-02 sim-smix-02"
-make_smix "AAAA-02:3"
+make_smix "AAAA-02:null"
 OUT="$(run_picker)"; RC=$?
 ERR="$(cat "$WORK/err")"
 if [ "$RC" != 0 ] && [ -z "$OUT" ] && has "$ERR" "no ledger says smix booted"; then
@@ -82,7 +84,7 @@ fi
 
 echo "=== 2. one that a ledger records is handed over ==="
 make_xcrun "BBBB-03 sim-smix-03"
-make_smix "BBBB-03:0"
+make_smix "BBBB-03:smix"
 OUT="$(run_picker)"; RC=$?
 if [ "$RC" = 0 ] && [ "$OUT" = "BBBB-03" ]; then
     ok "printed the eligible UDID"
@@ -95,7 +97,7 @@ echo "=== 3. the recorded one is chosen over the unrecorded one ==="
 # would have called this ambiguous and refused — or, before that, taken
 # whichever came first.
 make_xcrun "AAAA-02 sim-smix-02" "BBBB-03 sim-smix-03"
-make_smix "AAAA-02:3" "BBBB-03:0"
+make_smix "AAAA-02:null" "BBBB-03:smix"
 OUT="$(run_picker)"; RC=$?
 if [ "$RC" = 0 ] && [ "$OUT" = "BBBB-03" ]; then
     ok "the busy one was skipped, not counted as ambiguity"
@@ -105,7 +107,7 @@ fi
 
 echo "=== 4. two on the books is still the caller's decision ==="
 make_xcrun "BBBB-03 sim-smix-03" "CCCC-04 sim-smix-04"
-make_smix "BBBB-03:0" "CCCC-04:0"
+make_smix "BBBB-03:smix" "CCCC-04:claim"
 OUT="$(run_picker)"; RC=$?
 ERR="$(cat "$WORK/err")"
 if [ "$RC" != 0 ] && has "$ERR" "name the"; then
@@ -115,11 +117,11 @@ else
 fi
 
 echo "=== 5. 'I cannot ask' is not 'go ahead' ==="
-# exit 1 from `lease owner` means the question failed — a resolution
+# a `status --device` that fails means the question failed — a resolution
 # error, an unreadable ledger. Reading that as eligible would be the
 # same mistake in a new place.
 make_xcrun "DDDD-05 sim-smix-05"
-make_smix "DDDD-05:1"
+make_smix "DDDD-05:unasked"
 OUT="$(run_picker)"; RC=$?
 if [ "$RC" != 0 ] && [ -z "$OUT" ]; then
     ok "an unanswerable question is not a licence"

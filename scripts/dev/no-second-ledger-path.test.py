@@ -17,9 +17,9 @@ CALLERS = {
     "crates/smix-mcp/src/device_tools.rs": "LeaseDir::machine()",
     "crates/smix-adapter-maestro/src/runtime/environment.rs": "LeaseDir::machine()",
     "crates/smix-target/src/host.rs": "LeaseDir::machine()",
-    "crates/smix-cli/src/lease_cmd.rs": "CheckoutLedgers::open()",
+    "crates/smix-cli/src/lease_cmd/divergence.rs": "CheckoutLedgers::open()",
     "crates/smix-cli/src/lease_cmd/upkeep.rs": "CheckoutLedgers::open()",
-    "crates/smix-cli/src/runner_list.rs": "CheckoutLedgers::open()",
+    "crates/smix-cli/src/status_cmd/runners.rs": "CheckoutLedgers::open()",
 }
 HATCH = 'fn t() { let _ = LeaseDir::at("/tmp/x"); }\n'
 
@@ -74,8 +74,8 @@ def main():
                {"crates/smix-cli/src/lease_cmd/reconcile.rs": "fn m() { let _ = CheckoutLedgers::at(p); }\n"},
                1, "crates/smix-cli/src/lease_cmd/reconcile.rs names a checkout's old ledger book")
     ok &= case("a listed reader that no longer reads is red",
-               {"crates/smix-cli/src/lease_cmd.rs": "fn f() {}\n"},
-               1, "crates/smix-cli/src/lease_cmd.rs is listed as reading")
+               {"crates/smix-cli/src/lease_cmd/upkeep.rs": "fn f() {}\n"},
+               1, "crates/smix-cli/src/lease_cmd/upkeep.rs is listed as reading")
     # The server's tools live in per-family files; the key names the file that reads.
     mcp_moved = {"crates/smix-mcp/src/main.rs": "fn f() {}\n",
                  "crates/smix-mcp/src/device_tools.rs": "fn u() { let _ = LeaseDir::machine(); }\n"}

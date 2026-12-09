@@ -4,7 +4,8 @@
 //! Who answers for a device used to be an exit code of `lease owner` (3
 //! nobody, 4 somebody else's scope), so a script could not tell "nobody
 //! booted it" from "the command failed" without a table of codes. It is a
-//! field now, and the exit code says only whether the command ran. Every
+//! field now (`owner`: `smix`, `claim`, `scope`, or null for nobody), and
+//! the exit code says only whether the command ran. Every
 //! ledger here is written into a machine directory of the test's own, with
 //! identifiers of a made-up shape; no device is asked anything.
 
@@ -14,7 +15,7 @@ use std::process::{Command, Output};
 use serde_json::{Value, json};
 
 const BOOTED: &str = "00000000-0000-4000-8000-00000000C1A1";
-const NO_LEDGER: &str = "00000000-0000-4000-8000-00000000C1A2";
+const NO_LEDGER: &str = "emulator-5988";
 const IN_A_SCOPE: &str = "emulator-5996";
 const OLD_AND_LEFT: &str = "00000000-0000-4000-8000-00000000C1A3";
 const LEFT_TODAY: &str = "00000000-0000-4000-8000-00000000C1A4";
@@ -203,7 +204,9 @@ fn a_device_in_somebody_else_s_scope_is_answered_with_exit_0() {
         "the scope is not held, so this is not the case 26 answered with 4: {scope}"
     );
     let row = row_of(&m, IN_A_SCOPE);
-    assert_eq!(row["owner"], Value::Null, "{row}");
+    assert_eq!(row["owner"], "scope", "{row}");
+    let why = row["ownerWhy"].as_str().expect("the scope and its holder");
+    assert!(why.contains("theirs") && why.contains("other"), "{why}");
     assert_eq!(row["kind"], "emulator", "{row}");
 }
 

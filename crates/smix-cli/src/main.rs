@@ -38,7 +38,6 @@ use sim_device::sim_action_device;
 mod accessibility_cmd;
 mod annotation_spec;
 mod app_data_cmd;
-mod appearance_cmd;
 mod authoring;
 mod bench;
 mod boot_avd;
@@ -59,6 +58,7 @@ mod log_sources;
 mod navigation_cmd;
 mod notification_cmd;
 mod orientation_cmd;
+mod outcome;
 mod permission_cmd;
 mod pinch_cmd;
 mod platform;
@@ -103,7 +103,6 @@ mod register_emulator;
 mod registry_migrate;
 mod run_device;
 mod runner_down;
-mod runner_list;
 mod sim_create;
 mod sim_create_ios;
 mod sim_delete;
@@ -125,11 +124,10 @@ mod sim_guard;
 
 pub(crate) use args::{
     AuthoringAction, CapsuleAction, Cli, Cmd, DeviceKindArg, DiagnosticAction, FillArgs, FindArgs,
-    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SessionAction, SimAction,
-    TapArgs, TreeArgs, WaitForArgs, parse_kv_pair, parse_on_off,
+    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs,
+    WaitForArgs, parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
-use cmd::machine::cmd_session;
 use cmd::yaml::cmd_annotate;
 use device_lease::hold_run_lease;
 pub(crate) use device_lease::with_device_lease;
@@ -239,7 +237,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
 
     let simctl = SimctlClient::new();
     match cli.cmd {
-        Cmd::Status { json } => return Ok(status_cmd::run(json).await),
+        Cmd::Status { device, all, json } => {
+            return status_cmd::run(status_cmd::Ask { device, all, json }).await;
+        }
         Cmd::Cleanup { dry_run, orphans } => return cmd::machine::cleanup(dry_run, orphans).await,
         Cmd::Doctor {
             json,
@@ -251,7 +251,6 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             baseline_file,
         } => return cmd::bench::bench(update_baseline, current_file, baseline_file).await,
         Cmd::Diagnostic { action } => cmd_diagnostic(action).await?,
-        Cmd::Session { action } => cmd_session(action).await?,
         Cmd::Sim { action } => return cmd::sim(simctl, action).await,
         Cmd::Runner { action } => return cmd::runner(action).await,
         Cmd::Down { runner_port: port } => return cmd::machine::down(port).await,

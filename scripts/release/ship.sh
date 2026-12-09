@@ -338,7 +338,7 @@ export SMIX_IDLE_DEVICE_SECS=0
 # cheaper question off the same ledger -- is anything holding this
 # device -- and when the wait ends, lets the product speak.
 android_device_is_busy() {
-  "$ROOT/target/release/smix" runner list 2>/dev/null \
+  "$ROOT/target/release/smix" status --all 2>/dev/null \
     | grep -qE "[[:space:]]$ANDROID_DEVICE[[:space:]]" && return 0
   python3 - "$ANDROID_DEVICE" <<'PYBUSY'
 import json, os, subprocess, sys

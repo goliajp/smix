@@ -6,7 +6,6 @@ mod tests {
     use crate::SimAction;
     use crate::accessibility_cmd;
     use crate::app_data_cmd;
-    use crate::appearance_cmd;
     use crate::budget_cmd;
     use crate::keyboard_cmd;
     use crate::locale_cmd;
@@ -135,13 +134,6 @@ mod tests {
                     device: d(),
                     url: d(),
                 },
-            ),
-            (
-                "appearance",
-                SimAction::Appearance(appearance_cmd::AppearanceArgs {
-                    device: d(),
-                    mode: smix_simctl::Appearance::Light,
-                }),
             ),
             (
                 "accessibility",

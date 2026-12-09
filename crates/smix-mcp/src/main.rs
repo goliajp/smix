@@ -220,7 +220,7 @@ impl SmixMcpService {
             works with nothing bound — it answers 'what am I driving?' that \
             smix_use sets up. Does not open or close sessions."
     )]
-    /// CLI: smix session state
+    /// CLI: smix status
     async fn smix_session_state(&self) -> Result<CallToolResult, McpError> {
         let json = smix_mcp::session_state_report(self.session.current().as_ref());
         Ok(CallToolResult::success(vec![ContentBlock::text(json)]))

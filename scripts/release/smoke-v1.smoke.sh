@@ -102,8 +102,8 @@ log "verify /session/list after cycle (§D1)"
 # A supervisor + the smoke yaml would have opened one session at least;
 # after cycle the session file rehydrates and the list should be
 # non-empty.
-"$SMIX" runner list-sessions >"$OUT_DIR/list-after-cycle.log" 2>&1
-if grep -q "no open sessions" "$OUT_DIR/list-after-cycle.log"; then
+"$SMIX" status --device "$SMOKE_UDID" >"$OUT_DIR/list-after-cycle.log" 2>&1
+if grep -q " 0 open session(s)" "$OUT_DIR/list-after-cycle.log"; then
   log "note: no persisted sessions after cycle. This can be the smoke's own"
   log '      client having closed on `smix run` exit (safe-exit). OK.'
 else

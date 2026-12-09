@@ -228,20 +228,32 @@ fn a_device_in_a_scope_somebody_else_holds_is_not_this_commands_to_drive() {
     declared(&m);
     let o = run(&m, &["lease", "acquire", "--scope", "s", "--holder", "a"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = run(&m, &["lease", "owner", "emulator-5998"]);
-    assert_eq!(o.status.code(), Some(4), "{}", text(&o));
-    assert!(text(&o).contains("scope s"), "{}", text(&o));
+    let who = ["status", "--device", "emulator-5998", "--json"];
+    let owner = |o: &std::process::Output| {
+        assert_eq!(o.status.code(), Some(0), "{}", text(o));
+        let said: serde_json::Value = serde_json::from_slice(&o.stdout).expect("json");
+        let rows = said["devices"].as_array().expect("devices");
+        assert_eq!(rows.len(), 1, "{said}");
+        rows[0].clone()
+    };
+    let row = owner(&run(&m, &who));
+    assert_eq!(row["owner"], "scope", "{row}");
+    assert!(
+        row["ownerWhy"]
+            .as_str()
+            .is_some_and(|w| w.contains("scope s")),
+        "{row}"
+    );
     // its holder gets the ledger's answer: nothing here booted it
-    let o = smix(&m, &["lease", "owner", "emulator-5998"])
+    let o = smix(&m, &who)
         .env("SMIX_LEASE_HOLDER", "a")
         .output()
         .unwrap();
-    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    assert_eq!(owner(&o)["owner"], serde_json::Value::Null);
     // and once the scope is given up, so does everyone
     let o = run(&m, &["lease", "release", "--scope", "s", "--holder", "a"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-    let o = run(&m, &["lease", "owner", "emulator-5998"]);
-    assert_eq!(o.status.code(), Some(3), "{}", text(&o));
+    assert_eq!(owner(&run(&m, &who))["owner"], serde_json::Value::Null);
     std::fs::remove_dir_all(&m).unwrap();
 }
 

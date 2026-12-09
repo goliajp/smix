@@ -179,7 +179,7 @@ fn a_departure_is_kept_once_and_read_back_whole() {
         &h,
         None,
         "2026-09-24T01:00:00Z",
-        "smix lease list",
+        "smix status",
         vec!["FATAL | qemu: something".into()],
     );
     assert!(
@@ -210,7 +210,7 @@ fn the_record_of_departures_is_not_mistaken_for_a_device() {
         "emulator-5560",
         vec![Resource::Booted { by_us: true }],
     ));
-    let v = vanish::vanished_from(&h, None, "2026-09-24T01:00:00Z", "smix lease list", vec![]);
+    let v = vanish::vanished_from(&h, None, "2026-09-24T01:00:00Z", "smix status", vec![]);
     vanish::record(&d, &v).expect("record");
     // Exactly one device: the ledger. A count rather than "contains", so
     // the history file appearing as a second device is red.

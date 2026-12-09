@@ -64,15 +64,15 @@ MACHINE_LEDGER_CALLERS = {
 # second appears, the question to ask is whether it is about to make a
 # decision from what a 3.0.0 binary wrote.
 CHECKOUT_LEDGER_READERS = {
-    "crates/smix-cli/src/lease_cmd.rs": "`lease migrate` and `lease list` read the source side",
-    "crates/smix-cli/src/lease_cmd/upkeep.rs": "`lease migrate` and `lease list` read the source side",
-    # Added deliberately: `runner list` reads a tree's book so it can say
+    "crates/smix-cli/src/lease_cmd/upkeep.rs": "`lease migrate` reads the source side",
+    "crates/smix-cli/src/lease_cmd/divergence.rs": "`status` and `lease migrate` say where a tree's book differs",
+    # Added deliberately: `status` reads a tree's book so it can say
     # which checkout has a record of a runner this machine's ledgers do
     # not — the question that could not be answered about port 22087.
     # It never classifies a row from it; the tree's path is printed
     # alongside, labelled as evidence. This list fails in both
     # directions, so an entry is an act rather than a relaxation.
-    "crates/smix-cli/src/runner_list.rs": "`runner list` names the tree that knows a runner",
+    "crates/smix-cli/src/status_cmd/runners.rs": "`status` names the tree that knows a runner",
 }
 
 problems: list[str] = []

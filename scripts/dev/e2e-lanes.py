@@ -42,7 +42,7 @@ IOS = re.compile(
 )
 # `smix down` and the sweeps act on every device this machine has, so a
 # script that runs one would stop the other lane's runner mid-script.
-# `lease list` / `reconcile` / `prune` settle what the machine's ledger
+# `status` / `lease reconcile` / `lease prune` settle what the machine's ledger
 # says about devices that left, once, for whichever smix command runs
 # next; a script that waits to see that notice is judging the machine, and
 # another lane's command can take it first.
@@ -52,7 +52,7 @@ IOS = re.compile(
 # that asks it skips: three did, the first time one ran beside them.
 MACHINE = re.compile(
     r'\$SMIX"?\s+down\b|\bsmix down\b|smix-sweep|simx-sweep'
-    r'|\blease (list|reconcile|prune)\b|\bSECOND_SIM\b'
+    r'|\$SMIX"?\s+status\b(?!\s+--device)|\blease (reconcile|prune)\b|\bSECOND_SIM\b'
 )
 
 
@@ -90,7 +90,7 @@ def selftest() -> int:
         ("smix down only in a comment", "# never smix down here\nadb -s e shell true", "android"),
         ("an iOS leg reached by a UDID default", 'adb -s e shell true\nIOS="${X_IOS:-5D087114-ECB3-443C-8DDB-40EEF9CFB90C}"', "serial"),
         ("an iOS alias variable", 'adb -s e shell true\nA="${SMIX_C5_IOS:-x}"', "serial"),
-        ("waits on the machine ledger's notice", 'adb -s e shell true\n"$SMIX" lease list', "serial"),
+        ("waits on the machine ledger's notice", 'adb -s e shell true\n"$SMIX" status 2>&1', "serial"),
         ("boots a second smix simulator", 'SECOND_SIM="${X_DUO:-sim-smix-duo}"', "serial"),
         ("makes its own simulator", '"$SMIX" sim create --ios --profile "iPhone 16" --name x', "ios"),
     ]

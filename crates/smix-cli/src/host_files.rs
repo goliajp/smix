@@ -88,7 +88,6 @@ pub(crate) fn of(cmd: &Cmd) -> Vec<File<'_>> {
         Cmd::Status { .. }
         | Cmd::Cleanup { .. }
         | Cmd::Doctor { .. }
-        | Cmd::Session { .. }
         | Cmd::Down { .. }
         | Cmd::Guard { .. }
         | Cmd::Capsule { .. }
@@ -143,7 +142,6 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         | SimAction::Crashes { .. }
         | SimAction::Openurl { .. }
         | SimAction::Orientation { .. }
-        | SimAction::Appearance { .. }
         | SimAction::Accessibility { .. }
         | SimAction::Settings(_)
         | SimAction::Navigation { .. }
@@ -169,9 +167,7 @@ fn runner(action: &RunnerAction) -> Vec<File<'_>> {
         RunnerAction::Install { path, .. } => path.iter().map(|p| File::Input(p)).collect(),
         RunnerAction::Down { .. }
         | RunnerAction::Forward { .. }
-        | RunnerAction::Uninstall { .. }
-        | RunnerAction::ListSessions { .. }
-        | RunnerAction::List { .. } => Vec::new(),
+        | RunnerAction::Uninstall { .. } => Vec::new(),
     }
 }
 
@@ -197,15 +193,13 @@ fn lease(action: &LeaseAction) -> Vec<File<'_>> {
     match action {
         // ledgers to fold in are that machine's own
         LeaseAction::Migrate { .. } => Vec::new(),
-        LeaseAction::List
-        | LeaseAction::Status { .. }
+        LeaseAction::Status { .. }
         | LeaseAction::Reconcile { .. }
         | LeaseAction::Claim { .. }
         | LeaseAction::Release { .. }
         | LeaseAction::Acquire { .. }
         | LeaseAction::Renew { .. }
         | LeaseAction::Scope { .. }
-        | LeaseAction::Owner { .. }
         | LeaseAction::Prune { .. }
         | LeaseAction::History { .. } => Vec::new(),
     }

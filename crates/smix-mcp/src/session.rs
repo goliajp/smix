@@ -201,7 +201,7 @@ impl SessionState {
 }
 
 /// A read-only JSON report of what this session is bound to, for the
-/// `smix_session_state` MCP tool and the `smix session state` CLI. It is
+/// `smix_session_state` MCP tool; `smix status --device` is the CLI's. It is
 /// the one report answerable with nothing bound — that is the point:
 /// "what am I driving?" before any tool that needs a binding.
 pub fn session_state_report(bound: Option<&Bound>) -> String {

@@ -89,7 +89,7 @@ echo "  listener will take :$FREE_PORT; the ledger-only row claims :$DEAD_PORT"
 
 step "3. a ledger with nothing behind it says so"
 ledger "$M/leases" "$DEV_A" "$DEAD_PORT" 999100
-OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" runner list 2>/dev/null || true)"
+OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>/dev/null || true)"
 if has "$OUT" "$DEV_A" && has "$OUT" "ledger-only" && has "$OUT" "999100"; then
     ok "the recorded runner nobody is holding reads as ledger-only"
 else
@@ -99,7 +99,7 @@ fi
 step "4. it reads and writes nothing"
 BEFORE="$(shasum -a 256 "$M/leases/$DEV_A.json" | awk '{print $1}')"
 set +e
-SMIX_MACHINE_DIR="$M" "$SMIX" runner list >/dev/null 2>&1
+SMIX_MACHINE_DIR="$M" "$SMIX" status --all >/dev/null 2>&1
 RC=$?
 set -e
 AFTER="$(shasum -a 256 "$M/leases/$DEV_A.json" | awk '{print $1}')"
@@ -129,7 +129,7 @@ for _ in $(seq 1 40); do
     if lsof -nP -t "-iTCP:$FREE_PORT" -sTCP:LISTEN >/dev/null 2>&1; then break; fi
     sleep 0.1
 done
-OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" runner list 2>/dev/null || true)"
+OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>/dev/null || true)"
 if has "$OUT" "$DEV_B" && has "$OUT" "process-only" && has "$OUT" "$LISTENER_PID"; then
     ok "a listener nothing recorded is found, named and attributed to $DEV_B"
 else
@@ -138,7 +138,7 @@ fi
 
 step "6. a tree that has a record of it is named, and called evidence"
 ledger "$W/.smix/leases" "$DEV_B" "$FREE_PORT" 999200
-OUT="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" runner list 2>/dev/null || true)"
+OUT="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>/dev/null || true)"
 if has "$OUT" "$W" && has "$OUT" "evidence"; then
     ok "the checkout is named as evidence, not as authority"
 else
@@ -151,7 +151,7 @@ step "7. LOAD-BEARING — one runner is one row, not two"
 # pid would split one live runner into a ledger-only row and a
 # process-only row.
 ledger "$M/leases" "$DEV_B" "$FREE_PORT" 999300
-OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" runner list 2>/dev/null || true)"
+OUT="$(SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>/dev/null || true)"
 ROWS="$(printf '%s\n' "$OUT" | grep -c ":$FREE_PORT " || true)"
 BROWS="$(printf '%s\n' "$OUT" | grep "$DEV_B" | grep -cE "ledger-only|process-only" || true)"
 if [ "$ROWS" = 1 ] && [ "$BROWS" = 0 ] && has "$OUT" "both"; then
@@ -162,7 +162,7 @@ fi
 
 step "8. with nothing on either side, it says so and names nothing"
 E_M="$(mktemp -d)"; E_W="$(mktemp -d)"
-OUT="$(cd "$E_W" && SMIX_MACHINE_DIR="$E_M" "$SMIX" runner list 2>/dev/null || true)"
+OUT="$(cd "$E_W" && SMIX_MACHINE_DIR="$E_M" "$SMIX" status --all 2>/dev/null || true)"
 rm -rf "$E_M" "$E_W"
 if has "$OUT" "$DEV_A" || has "$OUT" "$DEV_B"; then
     bad "an empty machine directory still named this script's fixtures: $OUT"

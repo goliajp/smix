@@ -83,7 +83,6 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
         | Cmd::Doctor { .. }
         | Cmd::Bench { .. }
         | Cmd::Diagnostic { .. }
-        | Cmd::Session { .. }
         | Cmd::Down { .. }
         | Cmd::Guard { .. }
         | Cmd::Record { .. }

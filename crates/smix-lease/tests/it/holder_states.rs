@@ -118,7 +118,7 @@ fn a_ledger_that_is_not_json_is_unreadable_and_names_the_device_and_the_file() {
     let text = unreadable.refusal("runner down");
     for needle in [
         SERIAL,
-        "smix lease list",
+        "smix status --device",
         &format!("cat {}", path.display()),
         "--take-over",
     ] {
