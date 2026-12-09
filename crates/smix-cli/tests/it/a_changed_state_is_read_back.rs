@@ -439,3 +439,35 @@ fn a_setting_adb_reads_back_different_is_not_verified() {
     }
     assert_eq!(read, 2);
 }
+
+/// The `sim` commands that set something on a device.
+const SET_ON_A_DEVICE: [&str; 14] = [
+    "sim accessibility",
+    "sim keyboard",
+    "sim keychain-reset",
+    "sim locale",
+    "sim lock",
+    "sim navigation",
+    "sim orientation",
+    "sim permission",
+    "sim posture",
+    "sim reverse",
+    "sim settings",
+    "sim split",
+    "sim stay-awake",
+    "sim wake",
+];
+
+#[test]
+fn the_commands_that_set_something_on_a_device_print_through_the_one_result_type() {
+    let listed = SET_ON_A_DEVICE
+        .iter()
+        .filter(|verb| ALL.iter().any(|row| row.verb == **verb))
+        .count();
+    assert_eq!(listed, 14, "device-setting commands in the table");
+    let missing: Vec<&Row> = not_printing()
+        .into_iter()
+        .filter(|row| SET_ON_A_DEVICE.contains(&row.verb))
+        .collect();
+    assert!(missing.is_empty(), "{}", said_missing(&missing));
+}
