@@ -195,22 +195,28 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Press a named key (return, delete, back, home, volume up, the arrows, maestro's spellings). `back` is navigation back and fails when nothing went back. Always answers verified: false: most keys change nothing that can be read. Needs smix_use, then the session smix_launch_app opens."
+        description = "Press a named key (return, delete, back, home, volume up, tab, escape, the arrows, maestro's spellings) or a combination (shift+tab, cmd+a). On an iPhone or iPad simulator the key goes where the device's keyboard state says: with a hardware keyboard connected (`smix sim settings --device <udid> hardware-keyboard=on`) every key and combination is a hardware key; without one, return, space and delete are the software keyboard's, and tab, escape, the arrows and combinations are refused naming that setting. A key press never connects a keyboard. Answers verified: true when the focused element read after the key is another one than before; verified: false with the reason when focus stayed, and for a device button. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix press-key
     async fn smix_press_key(
         &self,
         Parameters(params): Parameters<PressKeyParams>,
     ) -> Result<CallToolResult, McpError> {
-        let k = KeyName::from_name(&params.key)
-            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let asked: KeyAsked = params
+            .key
+            .parse()
+            .map_err(|e: String| McpError::invalid_params(e, None))?;
         let app = self.bound_app().await?;
-        app.press_key(k)
+        let pressed = app
+            .press_key_saying(&asked)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        let sent = pressed.as_ref().map_or(String::new(), |p| {
+            format!(" (sent as: {})", p.sent_as.as_str())
+        });
         Ok(tap_report::acted(
-            format!("pressed: {}", params.key),
-            &ReadBack::unverified(read_back::PRESS_KEY),
+            format!("pressed: {}{sent}", params.key),
+            &ReadBack::of_key(pressed.as_ref()),
         ))
     }
 }

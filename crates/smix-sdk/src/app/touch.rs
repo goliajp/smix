@@ -300,8 +300,8 @@ impl App {
         })
     }
 
-    /// Press a key with modifiers held — a keyboard shortcut such as
-    /// `ctrl+s`. Android only; iOS refuses by name.
+    /// Press a key with modifiers held, such as `ctrl+s`. An iPhone or iPad
+    /// simulator refuses it, naming the setting, with no keyboard connected.
     pub async fn press_key_combo(
         &self,
         combo: &smix_input::KeyCombo,

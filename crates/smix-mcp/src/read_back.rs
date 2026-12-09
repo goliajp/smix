@@ -7,7 +7,7 @@
 //! line uses for the same command.
 
 use smix_capsule::HealthRead;
-use smix_sdk::ActVerdict;
+use smix_sdk::{ActVerdict, KeyPressed};
 
 /// Why `smix_swipe` is never verified; `smix swipe` says the same.
 pub const SWIPE: &str = "a swipe names no target to read back";
@@ -15,9 +15,11 @@ pub const SWIPE: &str = "a swipe names no target to read back";
 /// Why `smix_drag` is never verified; `smix drag` says the same.
 pub const DRAG: &str = "where a drop lands is the app's to decide";
 
-/// Why `smix_press_key` is never verified; `smix press-key` says the same.
-pub const PRESS_KEY: &str =
-    "most keys change nothing that can be read; back is read (it fails when nothing went back)";
+/// Why `smix_press_key` is not verified where no focus was read around
+/// the key; `smix press-key` says the same.
+pub const PRESS_KEY: &str = "a device button, a key on Android and a key on a device whose runner reports no \
+     keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is \
+     read before and after the key; back is read from what the runner saw of the screen";
 
 /// Why `smix_long_press` on a named element is not verified: the check is
 /// made, and only its failure reaches the caller.
@@ -67,6 +69,18 @@ impl ReadBack {
         Self {
             verified: false,
             why: Some(why.into()),
+        }
+    }
+
+    /// A key: verified when the focused element read after it is another
+    /// one than before. `pressed` is `None` where the driver reads nothing
+    /// around a key.
+    #[must_use]
+    pub fn of_key(pressed: Option<&KeyPressed>) -> Self {
+        match pressed.and_then(KeyPressed::focus_moved) {
+            Some(Ok(())) => Self::verified(),
+            Some(Err(stayed)) => Self::unverified(stayed),
+            None => Self::unverified(PRESS_KEY),
         }
     }
 
@@ -224,10 +238,49 @@ mod tests {
     fn the_reasons_are_the_command_lines() {
         assert_eq!(SWIPE, "a swipe names no target to read back");
         assert_eq!(DRAG, "where a drop lands is the app's to decide");
+        assert!(PRESS_KEY.starts_with("a device button, a key on Android and a key on a device"));
+        assert!(PRESS_KEY.ends_with("back is read from what the runner saw of the screen"));
+    }
+
+    #[test]
+    fn a_key_is_verified_only_by_focus_read_on_another_element() {
+        use smix_sdk::SentAs;
+        // the state as the runner's /keyboard-state answers it
+        let state = |focused: Option<&str>| {
+            let focused = focused
+                .map(|id| serde_json::json!({"identifier": id, "label": id, "role": "button"}));
+            serde_json::from_value(serde_json::json!({
+                "hardwareKeyboard": "connected", "device": "simulator", "udid": "U",
+                "focused": focused,
+            }))
+            .expect("a keyboard state")
+        };
+        let pressed = |before: Option<&str>, after: Option<&str>| KeyPressed {
+            sent_as: SentAs::HardwareKey,
+            before: Some(state(before)),
+            after: Some(state(after)),
+        };
         assert_eq!(
-            PRESS_KEY,
-            "most keys change nothing that can be read; back is read (it fails when nothing went back)"
+            ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
+            ReadBack::verified()
         );
+        assert_eq!(
+            ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
+            ReadBack::unverified(
+                "the focused element is the same before and after the key (the button \"two\"); \
+                 what else the key did is the app's state"
+            )
+        );
+        let unread = KeyPressed {
+            sent_as: SentAs::DeviceButton,
+            before: None,
+            after: None,
+        };
+        assert_eq!(
+            ReadBack::of_key(Some(&unread)),
+            ReadBack::unverified(PRESS_KEY)
+        );
+        assert_eq!(ReadBack::of_key(None), ReadBack::unverified(PRESS_KEY));
     }
 
     #[test]

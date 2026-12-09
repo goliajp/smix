@@ -44,8 +44,8 @@ const CHANGING: [Changing; 12] = [
     },
     Changing {
         name: "smix_press_key",
-        reads: &["unverified"],
-        reasons: &["PRESS_KEY"],
+        reads: &["of_key"],
+        reasons: &[],
     },
     Changing {
         name: "smix_release",
