@@ -51,6 +51,16 @@ async fn a_launch_argument_is_said_not_to_be_read_back() {
             "{setting}: {why}"
         );
         assert!(why.contains(setting), "{why}");
+        // a simulator has a language of its own, which the command line
+        // sets: the reason is where this value went, not what the device lacks
+        assert!(
+            !why.contains("keeps no"),
+            "{setting}: the reason says the simulator lacks what `smix sim settings` sets: {why}"
+        );
+        assert!(
+            why.contains("written nowhere on the simulator"),
+            "{setting}: {why}"
+        );
     }
     let other = steps[1].to_json();
     assert!(

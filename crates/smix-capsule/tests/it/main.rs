@@ -1,3 +1,4 @@
+mod a_refused_port_is_not_a_silent_one;
 mod android_up_asks_what_the_runner_sees;
 mod attach_seam;
 mod ios_runner_down_asks_who_holds_it;

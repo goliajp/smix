@@ -1,5 +1,5 @@
 use crate::*;
-use smix_mcp::read_back::{self, ReadBack};
+use smix_mcp::read_back::{self, FieldRead, ReadBack};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -119,7 +119,10 @@ impl SmixMcpService {
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let read = match app.find_one(&sel).await {
-            Ok(Some(field)) => Ok(field.value),
+            Ok(Some(field)) => Ok(FieldRead {
+                value: field.value,
+                placeholder: field.placeholder_value,
+            }),
             Ok(None) => Err("no element answers to that selector any more".to_string()),
             Err(e) => Err(e.message),
         };

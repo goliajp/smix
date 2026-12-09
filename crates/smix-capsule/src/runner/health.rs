@@ -5,6 +5,35 @@ pub fn health_ok(port: u16) -> bool {
         .unwrap_or(false)
 }
 
+/// What `GET /health` on a port came to: gone, or only not heard from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HealthRead {
+    /// A 200.
+    Answers,
+    /// The connection was refused: nothing listens on the port.
+    Refused,
+    /// Neither: another connect failure, no answer in time, or not a 200.
+    Inconclusive(String),
+}
+
+/// `GET /health` on `localhost:<port>`, keeping apart the ways it can fail.
+pub fn read_health(port: u16) -> HealthRead {
+    let stream = match connect(port) {
+        Ok(stream) => stream,
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => return HealthRead::Refused,
+        Err(e) => {
+            return HealthRead::Inconclusive(format!("could not connect to 127.0.0.1:{port}: {e}"));
+        }
+    };
+    match exchange(stream, port, "/health", &[], 64, HEALTH_TIMEOUT) {
+        Ok((200, _)) => HealthRead::Answers,
+        Ok((status, _)) => {
+            HealthRead::Inconclusive(format!("/health on port {port} answered {status}"))
+        }
+        Err(why) => HealthRead::Inconclusive(why),
+    }
+}
+
 /// Read `runnerVersion` from the `GET /health` body. Returns
 /// `Some("<ver>")` when the runner emits the extended body (runners
 /// carrying `SmixRunnerServer.swift`'s `responseDetail` wiring);
@@ -191,9 +220,12 @@ pub fn probe_session_for(port: u16, bundle: Option<&str>) -> SessionProbe {
     }
 }
 
-/// `GET /health`, in the shape the three health readers below want.
+/// How long `/health` may take to answer.
+const HEALTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// `GET /health`, in the shape the three health readers above want.
 fn read_health_bytes(port: u16, cap: usize) -> Result<(bool, Vec<u8>), ()> {
-    read_get(port, "/health", &[], cap, std::time::Duration::from_secs(2))
+    read_get(port, "/health", &[], cap, HEALTH_TIMEOUT)
         .map(|(status, body)| (status == 200, body))
         .map_err(|_| ())
 }
@@ -214,11 +246,28 @@ fn read_get(
     cap: usize,
     timeout: std::time::Duration,
 ) -> Result<(u16, Vec<u8>), String> {
+    let stream =
+        connect(port).map_err(|e| format!("could not connect to 127.0.0.1:{port}: {e}"))?;
+    exchange(stream, port, path, headers, cap, timeout)
+}
+
+fn connect(port: u16) -> std::io::Result<std::net::TcpStream> {
+    std::net::TcpStream::connect_timeout(
+        &([127, 0, 0, 1], port).into(),
+        std::time::Duration::from_secs(1),
+    )
+}
+
+/// One GET over a connection already made; see [`read_get`].
+fn exchange(
+    mut s: std::net::TcpStream,
+    port: u16,
+    path: &str,
+    headers: &[(&str, &str)],
+    cap: usize,
+    timeout: std::time::Duration,
+) -> Result<(u16, Vec<u8>), String> {
     use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::time::Duration;
-    let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1))
-        .map_err(|e| format!("could not connect to 127.0.0.1:{port}: {e}"))?;
     s.set_read_timeout(Some(timeout))
         .map_err(|e| format!("could not set a read deadline: {e}"))?;
     let mut request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");

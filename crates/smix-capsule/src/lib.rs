@@ -46,4 +46,4 @@ pub mod simulator_boot;
 mod test_apk;
 mod xctest_log;
 
-pub use runner::{health_ok, xcodebuild_argv};
+pub use runner::{HealthRead, health_ok, read_health, xcodebuild_argv};

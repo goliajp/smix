@@ -6,6 +6,7 @@
 //! read answers `verified: false` and says why, in the words the command
 //! line uses for the same command.
 
+use smix_capsule::HealthRead;
 use smix_sdk::ActVerdict;
 
 /// Why `smix_swipe` is never verified; `smix swipe` says the same.
@@ -27,6 +28,16 @@ pub const LONG_PRESS: &str = "where the press landed was checked and a miss woul
 /// Why a touch at a point or at text found by OCR is not verified.
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
+
+/// A field as the tree gives it after a fill.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FieldRead {
+    /// Its value; `None` for a field with none.
+    pub value: Option<String>,
+    /// Its placeholder. An empty field on iOS commonly gives this as its
+    /// value too.
+    pub placeholder: Option<String>,
+}
 
 /// What a tool that changed something read afterwards.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,13 +77,13 @@ impl ReadBack {
         }
     }
 
-    /// A field after `typed` went into it. `read` is the field's value as
-    /// the tree gives it, `None` for a field with no value. The text is
-    /// never repeated: only how many characters each side has.
+    /// A field after `typed` went into it. A value that is the field's
+    /// placeholder is an empty field. The text is never repeated: only how
+    /// many characters each side has.
     #[must_use]
-    pub fn of_fill(typed: &str, read: Result<Option<String>, String>) -> Self {
+    pub fn of_fill(typed: &str, read: Result<FieldRead, String>) -> Self {
         let typed_len = typed.chars().count();
-        match read {
+        match read.map(|field| field.value) {
             Err(e) => Self::unverified(format!("the field could not be read after the fill: {e}")),
             Ok(None) => Self::unverified("the field has no value in the tree to read back"),
             Ok(Some(value)) if value == typed => Self::verified(),
@@ -115,9 +126,11 @@ impl ReadBack {
     }
 
     /// A runner after it was brought up (`wanted_up`) or taken down:
-    /// `answers` is whether `/health` on `port` answers.
+    /// `read` is what `/health` on `port` came to. Only a refused
+    /// connection says the runner is gone.
     #[must_use]
-    pub fn of_runner(port: u16, wanted_up: bool, answers: bool) -> Self {
+    pub fn of_runner(port: u16, wanted_up: bool, read: &HealthRead) -> Self {
+        let answers = matches!(read, HealthRead::Answers);
         match (answers, wanted_up) {
             (true, true) | (false, false) => Self::verified(),
             (false, true) => Self::unverified(format!(
@@ -149,6 +162,13 @@ impl ReadBack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn value(v: Option<&str>) -> Result<FieldRead, String> {
+        Ok(FieldRead {
+            value: v.map(str::to_string),
+            placeholder: None,
+        })
+    }
 
     #[test]
     fn verified_has_no_why_and_unverified_always_has_one() {
@@ -197,23 +217,20 @@ mod tests {
     fn a_fill_is_verified_by_the_same_text_and_never_repeats_it() {
         let typed = "hunter2-secret";
         assert_eq!(
-            ReadBack::of_fill(typed, Ok(Some(typed.into()))),
+            ReadBack::of_fill(typed, value(Some(typed))),
             ReadBack::verified()
         );
-        let cases: [(Result<Option<String>, String>, &str); 5] = [
+        let cases: [(Result<FieldRead, String>, &str); 5] = [
+            (value(Some("hunter2")), "7 characters where 14 were typed"),
             (
-                Ok(Some("hunter2".into())),
-                "7 characters where 14 were typed",
-            ),
-            (
-                Ok(Some("hunter2-secreT".into())),
+                value(Some("hunter2-secreT")),
                 "14 characters that are not the ones typed",
             ),
             (
-                Ok(Some("••••••••••••••".into())),
+                value(Some("••••••••••••••")),
                 "masked (14 characters, 14 typed)",
             ),
-            (Ok(None), "no value in the tree"),
+            (value(None), "no value in the tree"),
             (
                 Err("runner gone".into()),
                 "could not be read after the fill: runner gone",
@@ -229,6 +246,46 @@ mod tests {
             walked += 1;
         }
         assert_eq!(walked, 5);
+    }
+
+    #[test]
+    fn a_field_that_reads_back_its_placeholder_is_an_empty_field() {
+        let shows_placeholder = || {
+            Ok(FieldRead {
+                value: Some("Search".into()),
+                placeholder: Some("Search".into()),
+            })
+        };
+        // the input was dropped: the field is empty and shows its placeholder
+        let cases = [("Search", "6 were typed"), ("abc", "3 were typed")];
+        let mut walked = 0;
+        for (typed, said) in cases {
+            let dropped = ReadBack::of_fill(typed, shows_placeholder());
+            assert!(
+                !dropped.verified,
+                "{typed:?} typed, the placeholder read back, and it was taken as the text"
+            );
+            let why = dropped.why.expect("an unverified fill says why");
+            assert!(why.contains("its placeholder"), "{why}");
+            assert!(why.contains(said), "{why}");
+            assert!(!why.contains("Search"), "the text came back out: {why}");
+            walked += 1;
+        }
+        assert_eq!(walked, 2);
+        // emptied: the placeholder is what an empty field reads as
+        assert_eq!(
+            ReadBack::of_fill("", shows_placeholder()),
+            ReadBack::verified()
+        );
+        // another placeholder: the value is the field's own text
+        let filled = FieldRead {
+            value: Some("Search".into()),
+            placeholder: Some("Find".into()),
+        };
+        assert_eq!(
+            ReadBack::of_fill("Search", Ok(filled)),
+            ReadBack::verified()
+        );
     }
 
     #[test]
@@ -256,23 +313,40 @@ mod tests {
     }
 
     #[test]
-    fn a_runner_is_verified_by_whether_its_port_answers() {
-        assert_eq!(ReadBack::of_runner(22087, true, true), ReadBack::verified());
-        assert_eq!(
-            ReadBack::of_runner(22087, false, false),
-            ReadBack::verified()
-        );
-        let silent = ReadBack::of_runner(22087, true, false);
+    fn a_runner_is_up_when_its_port_answers_and_gone_only_when_it_refuses() {
+        let up = ReadBack::of_runner(22087, true, &HealthRead::Answers);
+        assert_eq!(up, ReadBack::verified());
+        let gone = ReadBack::of_runner(22087, false, &HealthRead::Refused);
+        assert_eq!(gone, ReadBack::verified());
+        let silent = ReadBack::of_runner(22087, true, &HealthRead::Refused);
         assert!(
             silent
                 .why
                 .is_some_and(|w| w.contains("nothing answers") && w.contains("22087"))
         );
-        let still = ReadBack::of_runner(22087, false, true);
+        let still = ReadBack::of_runner(22087, false, &HealthRead::Answers);
         assert!(
             still
                 .why
                 .is_some_and(|w| w.contains("still answers") && w.contains("22087"))
         );
+    }
+
+    #[test]
+    fn a_health_read_that_did_not_conclude_verifies_neither_up_nor_down() {
+        let timed_out = HealthRead::Inconclusive("no status line within 2s".into());
+        let mut walked = 0;
+        for wanted_up in [true, false] {
+            let back = ReadBack::of_runner(22087, wanted_up, &timed_out);
+            assert!(
+                !back.verified,
+                "wanted_up={wanted_up}: a read that timed out was taken as an answer"
+            );
+            let why = back.why.expect("an unverified read says why");
+            assert!(why.contains("no status line within 2s"), "{why}");
+            assert!(why.contains("22087"), "{why}");
+            walked += 1;
+        }
+        assert_eq!(walked, 2);
     }
 }

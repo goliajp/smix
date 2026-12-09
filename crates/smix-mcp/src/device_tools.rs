@@ -178,7 +178,7 @@ impl SmixMcpService {
         self.activity.reset_beat();
         Ok(tap_report::acted(
             format!("driving {udid} on port {port}"),
-            &ReadBack::of_runner(port, true, smix_capsule::health_ok(port)),
+            &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
         ))
     }
 
@@ -198,7 +198,7 @@ impl SmixMcpService {
         self.give_back(&mut *self.app.lock().await, port).await?;
         Ok(tap_report::acted(
             format!("released {} on port {port}", bound.udid),
-            &ReadBack::of_runner(port, false, smix_capsule::health_ok(port)),
+            &ReadBack::of_runner(port, false, &smix_capsule::read_health(port)),
         ))
     }
 }

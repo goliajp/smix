@@ -14,8 +14,10 @@ use smix_target::environment::{self, commands};
 use super::{Adapter, RunError, RunStepReport, refused::refused};
 use crate::{AppLike, SettingReadBack};
 
+/// Makes the `adb` command an Android setting is read and set through.
+type AdbMaker = std::sync::Arc<dyn Fn() -> Result<std::process::Command, String> + Send + Sync>;
+
 /// What this run changed, and what its iOS launches are to carry.
-#[derive(Debug, Default)]
 pub(super) struct EnvState {
     /// The device driven, when the caller said.
     device: Option<String>,
@@ -25,6 +27,20 @@ pub(super) struct EnvState {
     launch: BTreeMap<String, String>,
     /// Whether this run has launched the app yet.
     launched: bool,
+    /// This machine's adb, unless the caller gave another.
+    adb: AdbMaker,
+}
+
+impl Default for EnvState {
+    fn default() -> Self {
+        Self {
+            device: None,
+            changed: Vec::new(),
+            launch: BTreeMap::new(),
+            launched: false,
+            adb: std::sync::Arc::new(smix_adb::std_command),
+        }
+    }
 }
 
 /// Run a blocking settings command off the async runtime.
@@ -87,6 +103,17 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         self
     }
 
+    /// Read and set Android settings through the command `adb` makes, in
+    /// place of this machine's adb.
+    #[must_use]
+    pub fn with_settings_adb(
+        mut self,
+        adb: impl Fn() -> Result<std::process::Command, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.environment.adb = std::sync::Arc::new(adb);
+        self
+    }
+
     pub(super) async fn set_environment(
         &mut self,
         settings: &[(String, String)],
@@ -128,11 +155,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 .then(|| self.last_bundle.clone())
                 .flatten();
             let (d, s, a) = (device.clone(), setting.clone(), app.clone());
-            let before = blocking(move || {
-                environment::current(&d, &s, a.as_deref(), &smix_adb::std_command)
-            })
-            .await
-            .map_err(fail)?;
+            let adb = self.environment.adb.clone();
+            let before = blocking(move || environment::current(&d, &s, a.as_deref(), &*adb))
+                .await
+                .map_err(fail)?;
             let change = EnvChange {
                 setting: setting.clone(),
                 before,
@@ -143,11 +169,11 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
             let (d, s) = (device.clone(), setting.clone());
-            let read = blocking(move || {
-                environment::set_and_read(&d, &s, &wanted, app.as_deref(), &smix_adb::std_command)
-            })
-            .await
-            .map_err(fail)?;
+            let adb = self.environment.adb.clone();
+            let read =
+                blocking(move || environment::set_and_read(&d, &s, &wanted, app.as_deref(), &*adb))
+                    .await
+                    .map_err(fail)?;
             if let Some(why) = &read.why {
                 eprintln!("setEnvironment: not verified: {why}");
             }
@@ -195,11 +221,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         };
         let changes = std::mem::take(&mut self.environment.changed);
         let d = device.clone();
-        let failed = tokio::task::spawn_blocking(move || {
-            environment::restore(&d, &changes, &smix_adb::std_command)
-        })
-        .await
-        .unwrap_or_else(|e| vec![format!("putting the settings back panicked: {e}")]);
+        let adb = self.environment.adb.clone();
+        let failed = tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
+            .await
+            .unwrap_or_else(|e| vec![format!("putting the settings back panicked: {e}")]);
         if failed.is_empty()
             && let Err(e) = ledger()
                 .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
