@@ -19,6 +19,7 @@ const PHONE: &str = "00008999-000A11C0FFEE005E";
 /// have ended, then a hard cycle asked for: what it said and how it ended.
 fn a_cycle_of_a_recorded_phone_runner(
     tag: &str,
+    forward: bool,
     before: impl Fn(&std::path::Path),
 ) -> (super::scratch::Scratch, LeaseDir, std::process::Output) {
     let (m, port) = a_workspace(tag);
@@ -30,11 +31,13 @@ fn a_cycle_of_a_recorded_phone_runner(
         bundle: Some("dev.fixture".into()),
         log: None,
     });
-    add(Resource::PortForward {
-        local_port: port,
-        device_port: port,
-        proc: a_process_that_has_ended(),
-    });
+    if forward {
+        add(Resource::PortForward {
+            local_port: port,
+            device_port: port,
+            proc: a_process_that_has_ended(),
+        });
+    }
 
     let port_text = port.to_string();
     let mut c = smix(&m, &["runner", "cycle", "--runner-port", &port_text]);
@@ -61,7 +64,7 @@ fn rows_left(leases: &LeaseDir) -> Vec<&'static str> {
 
 #[test]
 fn a_phone_s_runner_nobody_said_how_to_sign_is_not_torn_down_to_be_rebuilt() {
-    let (_m, leases, out) = a_cycle_of_a_recorded_phone_runner("cycle-phone-unsaid", |_| {});
+    let (_m, leases, out) = a_cycle_of_a_recorded_phone_runner("cycle-phone-unsaid", true, |_| {});
     let said = text(&out);
 
     assert_eq!(out.status.code(), Some(1), "{said}");
@@ -84,7 +87,7 @@ fn a_phone_s_runner_nobody_said_how_to_sign_is_not_torn_down_to_be_rebuilt() {
 /// the file is named, and nothing is stopped for a build signed by a guess.
 #[test]
 fn a_record_of_the_build_that_does_not_parse_is_named_and_nothing_is_torn_down() {
-    let (m, leases, out) = a_cycle_of_a_recorded_phone_runner("cycle-phone-broken", |m| {
+    let (m, leases, out) = a_cycle_of_a_recorded_phone_runner("cycle-phone-broken", true, |m| {
         std::fs::create_dir(m.join("runner-builds")).expect("the machine directory is writable");
         std::fs::write(
             m.join("runner-builds").join(format!("{PHONE}.json")),
@@ -117,5 +120,41 @@ fn a_record_of_the_build_that_does_not_parse_is_named_and_nothing_is_torn_down()
         std::fs::read_to_string(&file).expect("the record file"),
         "{not json",
         "a refusal rewrote the record it could not read"
+    );
+}
+
+/// The forward row goes when its process ends; the registry still says
+/// the device is a phone, and its runner is not rebuilt for a simulator.
+#[test]
+fn a_registered_phone_whose_forward_row_is_gone_is_not_cycled_as_a_simulator() {
+    let (_m, leases, out) = a_cycle_of_a_recorded_phone_runner("cycle-phone-pruned", false, |m| {
+        let phone = smix_simctl::registry::RegisteredSim {
+            device_name: "fixture".into(),
+            kind: smix_simctl::registry::DeviceKind::PhysicalIos,
+            destructive_opt_in: false,
+            udid: PHONE.into(),
+            runtime: String::new(),
+            device_type: String::new(),
+            avd_name: None,
+            locale: None,
+            runner_port: None,
+        };
+        smix_simctl::registry::SimRegistry::register(&m.join("devices"), "phone", phone)
+            .expect("register the phone");
+    });
+    let said = text(&out);
+
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    for part in [
+        "is on a device registered as a physical one",
+        "does not say which team signed it",
+        "Nothing was stopped",
+    ] {
+        assert!(said.contains(part), "{part:?} is missing:\n{said}");
+    }
+    assert_eq!(
+        rows_left(&leases),
+        ["runner"],
+        "the row went with a refusal:\n{said}"
     );
 }

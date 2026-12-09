@@ -65,11 +65,54 @@ pub enum BuildAsked<'a> {
 enum Record {
     /// The build's own record.
     Build(RunnerBuild),
-    /// No such record, and a port forward: a phone, and nothing says who
-    /// signed its runner.
-    PhoneUnsaid,
+    /// No such record of a phone's runner: nothing says who signed it.
+    /// How the device is known for a phone is said in words.
+    PhoneUnsaid(&'static str),
     /// Neither: a simulator.
     Simulator,
+}
+
+/// How the runner the ledger records for `udid` was signed.
+///
+/// A record names the runner process it was written for. When the ledger
+/// now records another process, an smix that keeps no such record took
+/// that runner down and brought one up, signed however it was told: the
+/// record says nothing of the runner there, and is read as none.
+///
+/// # Errors
+///
+/// The ledger or the record could not be read.
+pub fn signed_as(leases: &LeaseDir, udid: &str) -> Result<Option<build_record::Signed>, String> {
+    let Some((signed, written_for)) = build_record::read_with_its_runner(leases, udid)? else {
+        return Ok(None);
+    };
+    let lease = smix_lease::store::read(leases, udid)
+        .map_err(|e| format!("read the ledger for {udid}: {e}"))?;
+    let there = lease
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .find_map(|r| {
+            if let Resource::Runner { proc, .. } = r {
+                Some(proc)
+            } else {
+                None
+            }
+        });
+    Ok(match (written_for, there) {
+        (Some(written_for), Some(there)) if !written_for.is(there) => None,
+        (Some(_) | None, Some(_) | None) => Some(signed),
+    })
+}
+
+/// Whether this machine's registry says `udid` is a physical device. The
+/// registry stands beside the ledgers, in the same machine directory.
+fn registered_as_physical(leases: &LeaseDir, udid: &str) -> Result<bool, String> {
+    let book = leases.path().with_file_name("devices");
+    let registry = smix_simctl::registry::SimRegistry::load(&book)
+        .map_err(|e| format!("read the device registry at {}: {e}", book.display()))?;
+    Ok(registry
+        .lookup(udid)
+        .is_some_and(|device| device.kind.is_physical()))
 }
 
 fn record(leases: &LeaseDir, udid: &str) -> Result<Record, String> {
@@ -80,7 +123,7 @@ fn record(leases: &LeaseDir, udid: &str) -> Result<Record, String> {
     let Some(lease) = lease else {
         return Ok(Record::Simulator);
     };
-    if let Some(signed) = build_record::read(leases, udid)? {
+    if let Some(signed) = signed_as(leases, udid)? {
         return Ok(Record::Build(RunnerBuild::Physical {
             team: signed.team,
             bundle_prefix: signed.bundle_prefix,
@@ -89,8 +132,12 @@ fn record(leases: &LeaseDir, udid: &str) -> Result<Record, String> {
     let forwarded = lease
         .known_resources()
         .any(|r| matches!(r, Resource::PortForward { .. }));
+    // a forward row is pruned when its process ends, and the runner an
+    // older smix brought up on a phone has no other row that says phone
     Ok(if forwarded {
-        Record::PhoneUnsaid
+        Record::PhoneUnsaid("is reached through a port forward")
+    } else if registered_as_physical(leases, udid)? {
+        Record::PhoneUnsaid("is on a device registered as a physical one")
     } else {
         Record::Simulator
     })
@@ -104,13 +151,13 @@ pub fn forget_device(leases: &LeaseDir, udid: &str) -> Result<(), smix_lease::st
 }
 
 /// The refusal for a phone with no record of how its runner was signed.
-fn unsaid(udid: &str) -> String {
+fn unsaid(udid: &str, phone_because: &str) -> String {
     format!(
-        "the runner on {udid} is reached through a port forward, so it runs on a physical \
-         device, and what this machine recorded of it does not say which team signed it or \
-         under which bundle id prefix: it was brought up by an smix that did not record that. Building it again \
-         here would guess both, and a guess iOS takes for another app is refused at \
-         install. Nothing was stopped. Run `smix runner down --device {udid}`, then \
+        "the runner on {udid} {phone_because}, so it runs on a physical device, and what \
+         this machine recorded of it does not say which team signed it or under which \
+         bundle id prefix: it was brought up by an smix that did not record that. Building \
+         it again here would guess both, and a guess iOS takes for another app is refused \
+         at install. Nothing was stopped. Run `smix runner down --device {udid}`, then \
          `smix runner up --device {udid} --team <TEAM>`, with `--runner-bundle-prefix \
          <PREFIX>` when the runner on the device was signed under one."
     )
@@ -131,8 +178,8 @@ pub fn build_for(
             team,
             bundle_prefix,
         } => {
-            let facts = crate::signing::collect_facts(udid);
-            let team = crate::signing::resolve_team(team, &facts).map_err(|e| e.to_string())?;
+            let team = crate::signing::team_for(team, || crate::signing::collect_facts(udid))
+                .map_err(|e| e.to_string())?;
             Ok(RunnerBuild::Physical {
                 team,
                 bundle_prefix: bundle_prefix.map(str::to_string),
@@ -141,7 +188,7 @@ pub fn build_for(
         BuildAsked::Recorded => match record(leases, udid)? {
             Record::Build(build) => Ok(build),
             Record::Simulator => Ok(RunnerBuild::Simulator),
-            Record::PhoneUnsaid => Err(unsaid(udid)),
+            Record::PhoneUnsaid(because) => Err(unsaid(udid, because)),
         },
     }
 }
@@ -161,7 +208,7 @@ pub(super) fn rebuild_for(
         (Record::Build(build), _) => build,
         (Record::Simulator, _) => RunnerBuild::Simulator,
         (
-            Record::PhoneUnsaid,
+            Record::PhoneUnsaid(_),
             Some(RunnerTarget::Physical {
                 team,
                 bundle_prefix,
@@ -170,7 +217,9 @@ pub(super) fn rebuild_for(
             team: team.to_string(),
             bundle_prefix: bundle_prefix.map(str::to_string),
         },
-        (Record::PhoneUnsaid, Some(RunnerTarget::Simulator) | None) => return Err(unsaid(udid)),
+        (Record::PhoneUnsaid(because), Some(RunnerTarget::Simulator) | None) => {
+            return Err(unsaid(udid, because));
+        }
     };
     let note = said.filter(|said| *said != recorded.target()).map(|said| {
         format!(

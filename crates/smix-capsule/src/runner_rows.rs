@@ -98,7 +98,7 @@ pub(crate) fn record_runner_lease(
             team: team.to_string(),
             bundle_prefix: bundle_prefix.map(str::to_string),
         };
-        build_record::write(leases, udid, Some(&signed))?;
+        build_record::write_for(leases, udid, &signed, &proc)?;
     }
     store::add_resource(
         leases,

@@ -10,6 +10,7 @@
 //! change of form.
 
 use serde::{Deserialize, Serialize};
+use smix_lease::ProcIdentity;
 use smix_lease::store::{LeaseDir, LeaseError, lease_path};
 use std::path::{Path, PathBuf};
 
@@ -22,6 +23,29 @@ pub struct Signed {
     pub bundle_prefix: Option<String>,
 }
 
+/// The runner process a record was written for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltFor {
+    /// Its pid.
+    pub pid: u32,
+    /// Its start time, as the ledger's row for it has it.
+    pub started_at: String,
+}
+
+impl BuiltFor {
+    /// Whether `runner` is the process the record was written for.
+    #[must_use]
+    pub fn is(&self, runner: &ProcIdentity) -> bool {
+        self.pid == runner.pid && self.started_at == runner.started_at
+    }
+}
+
+type Object = serde_json::Map<String, serde_json::Value>;
+
+/// The keys this build writes; every other key is another smix's.
+const WRITTEN_HERE: [&str; 3] = ["team", "bundlePrefix", "runner"];
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OnDisk {
@@ -29,9 +53,13 @@ struct OnDisk {
     team: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bundle_prefix: Option<String>,
+    /// The runner the two values above describe; a record written before
+    /// this was kept has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runner: Option<BuiltFor>,
     /// What this build has no name for.
     #[serde(flatten)]
-    rest: serde_json::Map<String, serde_json::Value>,
+    rest: Object,
 }
 
 /// Where the record of device `udid` is kept.
@@ -79,6 +107,19 @@ fn on_disk(at: &Path, udid: &str) -> Result<Option<OnDisk>, String> {
 ///
 /// The file is there and does not say it: never read as `None`.
 pub fn read(leases: &LeaseDir, udid: &str) -> Result<Option<Signed>, String> {
+    Ok(read_with_its_runner(leases, udid)?.map(|(signed, _)| signed))
+}
+
+/// [`read`], with the runner process the record was written for when it
+/// names one.
+///
+/// # Errors
+///
+/// The file is there and does not say how the runner was signed.
+pub fn read_with_its_runner(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<(Signed, Option<BuiltFor>)>, String> {
     let at = path(leases, udid).map_err(|e| e.to_string())?;
     match on_disk(&at, udid)? {
         None
@@ -90,11 +131,15 @@ pub fn read(leases: &LeaseDir, udid: &str) -> Result<Option<Signed>, String> {
         Some(OnDisk {
             team: Some(team),
             bundle_prefix,
+            runner,
             ..
-        }) => Ok(Some(Signed {
-            team,
-            bundle_prefix,
-        })),
+        }) => Ok(Some((
+            Signed {
+                team,
+                bundle_prefix,
+            },
+            runner,
+        ))),
         Some(OnDisk {
             team: None,
             bundle_prefix: Some(_),
@@ -114,16 +159,51 @@ pub fn read(leases: &LeaseDir, udid: &str) -> Result<Option<Signed>, String> {
 ///
 /// The file could not be read, written or removed.
 pub fn write(leases: &LeaseDir, udid: &str, signed: Option<&Signed>) -> Result<(), String> {
+    put(leases, udid, signed, None)
+}
+
+/// [`write`], naming the runner process the record describes, so that a
+/// runner another smix brings up later is not taken for it.
+///
+/// # Errors
+///
+/// The file could not be read or written.
+pub fn write_for(
+    leases: &LeaseDir,
+    udid: &str,
+    signed: &Signed,
+    runner: &ProcIdentity,
+) -> Result<(), String> {
+    let runner = BuiltFor {
+        pid: runner.pid,
+        started_at: runner.started_at.clone(),
+    };
+    put(leases, udid, Some(signed), Some(runner))
+}
+
+fn put(
+    leases: &LeaseDir,
+    udid: &str,
+    signed: Option<&Signed>,
+    runner: Option<BuiltFor>,
+) -> Result<(), String> {
     let at = path(leases, udid).map_err(|e| e.to_string())?;
-    // what another smix keeps here stays; a file that does not parse is
-    // replaced, and one that could not be read is not taken for either
+    // what another smix keeps here stays, whatever it made of the values
+    // written here; a file that is no object is replaced, and one that
+    // could not be read is not taken for either
     let rest = bytes(&at)?
-        .and_then(|bytes| serde_json::from_slice::<OnDisk>(&bytes).ok())
-        .map(|was| was.rest)
+        .and_then(|bytes| serde_json::from_slice::<Object>(&bytes).ok())
+        .map(|mut was| {
+            for key in WRITTEN_HERE {
+                was.remove(key);
+            }
+            was
+        })
         .unwrap_or_default();
     let next = OnDisk {
         team: signed.map(|s| s.team.clone()),
         bundle_prefix: signed.and_then(|s| s.bundle_prefix.clone()),
+        runner,
         rest,
     };
     if signed.is_none() && next.rest.is_empty() {
@@ -253,6 +333,88 @@ mod tests {
             "forgetting how the runner was signed took another value with it"
         );
         assert_eq!(read(&leases, PHONE), Ok(None));
+    }
+
+    #[test]
+    fn a_record_names_the_runner_it_was_written_for_and_forgets_it_with_the_rest() {
+        let (_dir, leases, file) = machine();
+        let built = Signed {
+            team: "ZZTEAM0002".into(),
+            bundle_prefix: None,
+        };
+        let runner = ProcIdentity {
+            pid: 4242,
+            started_at: "Thu Sep 24 10:00:00 2026".into(),
+            cmd: "xcodebuild test-without-building".into(),
+        };
+        write_for(&leases, PHONE, &built, &runner).expect("record");
+        assert_eq!(
+            on_disk_json(&file),
+            serde_json::json!({
+                "team": "ZZTEAM0002",
+                "runner": { "pid": 4242, "startedAt": "Thu Sep 24 10:00:00 2026" },
+            })
+        );
+        let (signed, written_for) = read_with_its_runner(&leases, PHONE)
+            .expect("reads")
+            .expect("a record");
+        assert_eq!(signed, built);
+        let written_for = written_for.expect("the record names no runner");
+        assert!(written_for.is(&runner));
+        let restarted = ProcIdentity {
+            started_at: "Thu Sep 24 11:00:00 2026".into(),
+            ..runner.clone()
+        };
+        assert!(
+            !written_for.is(&restarted),
+            "a pid reused is another runner"
+        );
+        let another = ProcIdentity {
+            pid: 4243,
+            ..runner
+        };
+        assert!(!written_for.is(&another));
+
+        // a record written without one names none, and drops the old one
+        write(&leases, PHONE, Some(&built)).expect("record again");
+        assert_eq!(
+            on_disk_json(&file),
+            serde_json::json!({ "team": "ZZTEAM0002" })
+        );
+        write_for(&leases, PHONE, &built, &another).expect("record");
+        write(&leases, PHONE, None).expect("forget");
+        assert!(
+            !file.exists(),
+            "the runner a record named outlived the record"
+        );
+    }
+
+    #[test]
+    fn a_value_this_build_cannot_read_does_not_take_the_others_with_it() {
+        let (_dir, leases, file) = machine();
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("mkdir");
+        let later = br#"{ "team": { "id": "ZZTEAM0002" }, "addedLater": { "n": 1 } }"#;
+        std::fs::write(&file, later).expect("a file a later smix wrote");
+        assert!(read(&leases, PHONE).is_err(), "a team that is no string");
+
+        let rebuilt = Signed {
+            team: "ZZTEAM0003".into(),
+            bundle_prefix: None,
+        };
+        write(&leases, PHONE, Some(&rebuilt)).expect("record");
+        assert_eq!(
+            on_disk_json(&file),
+            serde_json::json!({ "team": "ZZTEAM0003", "addedLater": { "n": 1 } }),
+            "a write over a team it could not read dropped what another smix keeps"
+        );
+
+        std::fs::write(&file, later).expect("the same file again");
+        write(&leases, PHONE, None).expect("forget");
+        assert_eq!(
+            on_disk_json(&file),
+            serde_json::json!({ "addedLater": { "n": 1 } }),
+            "forgetting a team it could not read removed the whole file"
+        );
     }
 
     #[test]

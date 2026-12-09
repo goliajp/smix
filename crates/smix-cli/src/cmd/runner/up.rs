@@ -32,6 +32,15 @@ impl BundlePrefix {
         }
     }
 
+    /// How a refusal names it: the flag and its value, or the value and
+    /// the alias it is registered for.
+    pub(super) fn named(&self) -> String {
+        match &self.registered_for {
+            Some(_) => format!("{} ({})", self.value, self.from()),
+            None => format!("{} {}", self.from(), self.value),
+        }
+    }
+
     /// The line `runner up` prints before bring-up, which builds a runner
     /// only when none is serving the device.
     fn says(&self) -> String {
@@ -223,11 +232,27 @@ pub(crate) async fn up(
     // a physical device needs a signing team and another
     // destination; the registry says which, never the id's shape
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let physical = row.as_ref().is_some_and(|sim| sim.kind.is_physical());
+    // a runner that is there is kept, or with --force cycled as it was
+    // recorded: what this command was given is compared before either
+    if physical
+        && let Some(recorded) =
+            built_as::of_the_runner_there(&leases, &udid).map_err(CliError::Other)?
+    {
+        built_as::serving(
+            &device,
+            physical,
+            recorded.as_ref(),
+            team.as_deref(),
+            prefix.as_ref(),
+        )
+        .map_err(CliError::Other)?;
+    }
     let build = smix_capsule::runner::build_for(
         &leases,
         &udid,
         smix_capsule::runner::BuildAsked::New {
-            physical: row.as_ref().is_some_and(|sim| sim.kind.is_physical()),
+            physical,
             team: team.as_deref(),
             bundle_prefix: prefix.as_ref().map(|p| p.value.as_str()),
         },
@@ -263,9 +288,8 @@ pub(crate) async fn up(
     })
     .await
     .map_err(CliError::Other)?;
-    let physical = row.as_ref().is_some_and(|sim| sim.kind.is_physical());
     let recorded = if physical {
-        smix_capsule::runner::build_record::read(&leases, &udid).map_err(CliError::Other)?
+        smix_capsule::runner::signed_as(&leases, &udid).map_err(CliError::Other)?
     } else {
         None
     };
@@ -275,7 +299,8 @@ pub(crate) async fn up(
         recorded.as_ref(),
         team.as_deref(),
         prefix.as_ref(),
-    );
+    )
+    .map_err(CliError::Other)?;
     if let Some(note) = &said.note {
         println!("runner up: {note}");
     }

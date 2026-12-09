@@ -90,6 +90,22 @@ pub fn resolve_team(explicit: Option<&str>, facts: &SigningFacts) -> Result<Stri
     }
 }
 
+/// [`resolve_team`], gathering the facts only when no team was said
+/// outright: a team that was said is not looked up in the keychain.
+///
+/// # Errors
+///
+/// No team was said and this machine's identities do not name one.
+pub fn team_for(
+    explicit: Option<&str>,
+    facts: impl FnOnce() -> SigningFacts,
+) -> Result<String, SigningError> {
+    match explicit.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(said) => Ok(said.to_string()),
+        None => resolve_team(None, &facts()),
+    }
+}
+
 /// Gather signing facts from this machine.
 ///
 /// Runs `security find-identity` and reads the provisioning profiles
@@ -241,6 +257,23 @@ mod tests {
             teams: teams.iter().map(|s| (*s).to_string()).collect(),
             teams_with_device: with_device.iter().map(|s| (*s).to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn a_team_said_outright_is_not_looked_up_on_this_machine() {
+        let looked = std::cell::Cell::new(0);
+        let gather = || {
+            looked.set(looked.get() + 1);
+            facts(&["ZZTEAM0001"], &[])
+        };
+        assert_eq!(
+            team_for(Some(" ZZTEAM0002 "), gather).as_deref(),
+            Ok("ZZTEAM0002")
+        );
+        assert_eq!(looked.get(), 0, "a team that was said was looked up anyway");
+        assert_eq!(team_for(None, gather).as_deref(), Ok("ZZTEAM0001"));
+        assert_eq!(team_for(Some("  "), gather).as_deref(), Ok("ZZTEAM0001"));
+        assert_eq!(looked.get(), 2);
     }
 
     #[test]

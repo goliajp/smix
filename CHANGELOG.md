@@ -701,8 +701,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `sim list --registered --json` show a registered prefix as
   `runnerBundlePrefix`, and `runner up --json` says which prefix the
   runner now serving was built under, read from the build's record: a
-  runner already up is not built again, and a `--team` or prefix that
-  differs from its own is named in one line as not applied. The
+  runner already up is not built again, and a `--team` or a prefix,
+  given or registered, that differs from the ones it was built with is
+  refused before anything is started, naming the value given and the
+  value in effect (`runner down` first, then `runner up`, builds it as
+  asked; with `--force` too). A runner whose build left no record, one an
+  smix before 27.0 started, refuses any such value the same way. The
   registered prefix is a file of its own in the machine
   directory, `runner-bundle-prefix/<UDID>`, and no part of the device's
   registry row, so an smix 26.x installed on the same machine reads and
@@ -814,8 +818,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   there: `platform=iOS`, the same team, the same prefix. The device's
   ledger gains no row for it, so an smix 26.x installed on the same
   machine reads that ledger as before. `runner down` removes the file
-  with the runner, as does a `runner up` that ends without one. A phone's
-  runner with no such record is not rebuilt on a guess: the cycle stops
+  with the runner, as does a `runner up` that ends without one. The file
+  names the runner process it was written for, so a runner an smix 26.x
+  brought up after it took that one down is not rebuilt, or compared, as
+  the one the file describes. A phone's runner with no such record,
+  whether its forwarder's row is still in the ledger or only the registry
+  says the device is a phone, is not rebuilt on a guess: the cycle stops
   before it stops anything and names `runner down` then `runner up --team
   <TEAM> [--runner-bundle-prefix <PREFIX>]`; a record that is there and
   cannot be read stops it the same way and is named by its path, and is

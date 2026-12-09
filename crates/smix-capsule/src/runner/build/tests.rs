@@ -198,3 +198,117 @@ fn a_ledger_that_is_dropped_whole_takes_the_record_with_it() {
     );
     forget_device(&leases, PHONE).expect("forgetting twice is not an error");
 }
+
+fn runner_row(leases: &LeaseDir, proc: ProcIdentity) {
+    let runner = Resource::Runner {
+        port: 22195,
+        proc,
+        bundle: Some("dev.fixture".into()),
+        log: None,
+    };
+    add_resource(leases, PHONE, runner).expect("record the runner");
+}
+
+fn a_runner(pid: u32) -> ProcIdentity {
+    ProcIdentity {
+        pid,
+        started_at: "Thu Sep 24 10:00:00 2026".into(),
+        cmd: "xcodebuild test-without-building".into(),
+    }
+}
+
+#[test]
+fn a_record_written_for_another_runner_says_nothing_of_the_one_there() {
+    let (_dir, leases) = ledger();
+    forwarded(&leases);
+    let build = build_record::Signed {
+        team: "ZZTEAM0002".into(),
+        bundle_prefix: Some("com.example.team".into()),
+    };
+    build_record::write_for(&leases, PHONE, &build, &a_runner(4242)).expect("record");
+
+    // the runner the record was written for
+    runner_row(&leases, a_runner(4242));
+    assert_eq!(signed_as(&leases, PHONE), Ok(Some(build.clone())));
+    assert_eq!(
+        build_for(&leases, PHONE, BuildAsked::Recorded),
+        Ok(signed(Some("com.example.team")))
+    );
+
+    // an smix that keeps no record took it down and brought another up
+    let (_dir, leases) = ledger();
+    forwarded(&leases);
+    build_record::write_for(&leases, PHONE, &build, &a_runner(4242)).expect("record");
+    runner_row(&leases, a_runner(5151));
+    assert_eq!(
+        signed_as(&leases, PHONE),
+        Ok(None),
+        "a record of a runner that is gone was read as the one there"
+    );
+    let why = build_for(&leases, PHONE, BuildAsked::Recorded)
+        .expect_err("a rebuild signed as a runner that is gone was");
+    assert!(why.contains("does not say which team signed it"), "{why}");
+    let said = RunnerTarget::Physical {
+        team: "ZZTEAM0009",
+        bundle_prefix: None,
+    };
+    assert_eq!(
+        rebuild_for(&leases, PHONE, Some(said)),
+        Ok((
+            RunnerBuild::Physical {
+                team: "ZZTEAM0009".into(),
+                bundle_prefix: None
+            },
+            None
+        ))
+    );
+}
+
+fn registered(dir: &std::path::Path, kind: smix_simctl::registry::DeviceKind) {
+    let device = smix_simctl::registry::RegisteredSim {
+        device_name: "fixture".into(),
+        kind,
+        destructive_opt_in: false,
+        udid: PHONE.into(),
+        runtime: String::new(),
+        device_type: String::new(),
+        avd_name: None,
+        locale: None,
+        runner_port: None,
+    };
+    smix_simctl::registry::SimRegistry::register(&dir.join("devices"), "fixture", device)
+        .expect("register");
+}
+
+#[test]
+fn a_registered_phone_whose_forward_row_is_gone_is_not_rebuilt_for_a_simulator() {
+    use smix_simctl::registry::DeviceKind;
+    let mut judged = 0;
+    for (kind, phone) in [
+        (Some(DeviceKind::PhysicalIos), true),
+        (Some(DeviceKind::Simulator), false),
+        (None, false),
+    ] {
+        let (dir, leases) = ledger();
+        if let Some(kind) = kind {
+            registered(dir.path(), kind);
+        }
+        runner_row(&leases, a_runner(4242));
+        let rebuilt = build_for(&leases, PHONE, BuildAsked::Recorded);
+        if phone {
+            let why = rebuilt.expect_err("a phone's runner was rebuilt for a simulator");
+            for part in [
+                "is on a device registered as a physical one",
+                "does not say which team signed it",
+                "Nothing was stopped",
+            ] {
+                assert!(why.contains(part), "{part:?} missing from: {why}");
+            }
+            assert!(rebuild_for(&leases, PHONE, None).is_err());
+        } else {
+            assert_eq!(rebuilt, Ok(RunnerBuild::Simulator), "{kind:?}");
+        }
+        judged += 1;
+    }
+    assert_eq!(judged, 3);
+}
