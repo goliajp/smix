@@ -78,6 +78,42 @@ pub fn ios_gate(
     Ok(Some(st))
 }
 
+/// May `runner down` stop the port forward recorded on `port`, when no
+/// runner is recorded there? The devices it is recorded for.
+///
+/// A bring-up on a phone records its forwarder before the runner exists,
+/// so a forward with no runner is either one a failed bring-up left or
+/// one a bring-up in progress is about to use. The holder says which.
+pub fn ios_forward_gate(
+    leases: &LeaseDir,
+    port: u16,
+    take_over: bool,
+) -> Result<Vec<String>, DownError> {
+    let on = crate::runner_rows::forwards_on(leases, port).map_err(|why| {
+        DownError::Refused(unreadable_port(leases, port, why).refusal("`runner down`"))
+    })?;
+    let mut devices = Vec::with_capacity(on.len());
+    for (udid, _) in on {
+        holder::may_end(holder::foreign_holder(leases, &udid), take_over).map_err(|r| match r {
+            Refusal::Foreign(h) => DownError::Refused(ios_forward_refusal(port, &udid, &h)),
+            Refusal::Unreadable(u) => DownError::Refused(u.refusal("`runner down`")),
+        })?;
+        devices.push(udid);
+    }
+    Ok(devices)
+}
+
+/// The refusal `runner down` gives for a port forward on a device
+/// somebody else is driving.
+pub fn ios_forward_refusal(port: u16, udid: &str, holder: &ProcIdentity) -> String {
+    format!(
+        "the port forward on port {port} leads to {udid}, a device another process is \
+         driving, so `runner down` would end a run that is not ours.\n\n  pid {}: {}\n\n\
+         Wait for it to finish, or say `--take-over` to stop it deliberately.",
+        holder.pid, holder.cmd,
+    )
+}
+
 /// Which device is behind `port` could not be read. The ledger that
 /// failed is named when one does, so the refusal can say which file to
 /// look at.

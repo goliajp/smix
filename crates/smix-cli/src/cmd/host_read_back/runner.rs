@@ -300,21 +300,11 @@ impl Runner {
     }
 
     /// What the ledger and the host's port say after the stop.
-    fn host_side(&self) -> (Option<Object>, Verified) {
+    pub(super) fn host_side(&self) -> (Option<Object>, Verified) {
         let by = if self.named { self.id.as_deref() } else { None };
         let recorded = row(by, self.port).map(|r| r.map(|(_, port, _)| port));
         let (after, verified) = stopped(self.port, recorded, smix_capsule::runner::read_health);
         (after, known_before(self.unread.as_deref(), verified))
-    }
-
-    /// `runner down` stopped an iOS runner.
-    pub(crate) fn stopped(self) {
-        let (after, verified) = self.host_side();
-        let on = self.id.as_deref().and_then(device);
-        changes::RUNNER_DOWN
-            .done(on, verified)
-            .after_read(after.as_ref())
-            .print();
     }
 
     /// `runner down` stopped the Android runner on `serial`.

@@ -6,7 +6,7 @@
 //! port was closed. `--device` now names the runner — its platform from
 //! the device, and on iOS the port its record gives.
 
-use crate::cmd::host_read_back::Runner;
+use crate::cmd::host_read_back::{Forward, Runner};
 use crate::platform::resolve_run_platform;
 use crate::{CliError, RunPlatform};
 use smix_simctl::registry::DeviceKind;
@@ -84,7 +84,13 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
         smix_capsule::runner_state::Lookup::Device(&udid),
     )
     .map_err(CliError::Other)?;
-    Ok(found.map(|st| st.port))
+    if let Some(st) = found {
+        return Ok(Some(st.port));
+    }
+    // a bring-up that failed leaves the forward it recorded and no runner
+    let forward =
+        smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::Other)?;
+    Ok(forward.map(|(port, _)| port))
 }
 
 /// What the command line and the environment said about the port.
@@ -177,6 +183,7 @@ pub(crate) async fn run(
             (None, port)
         }
     };
+    let forward = Forward::before(id.as_deref(), port);
     let runner = Runner::before(id.as_deref(), Some(port));
     if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)
@@ -186,7 +193,7 @@ pub(crate) async fn run(
         smix_capsule::runner::down(port)
     }
     .map_err(|e| CliError::Other(e.to_string()))?;
-    runner.stopped();
+    forward.stopped(runner);
     Ok(())
 }
 

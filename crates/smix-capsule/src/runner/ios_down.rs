@@ -173,6 +173,15 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
             Err(e) => problems.push(e),
         }
         forget_runner_lease(&leases, &st.udid);
+    } else {
+        // no runner on the port: a forward recorded there is what a
+        // bring-up that failed left, and its holder is asked the same way
+        for udid in crate::holder_gate::ios_forward_gate(&leases, port, take_over)? {
+            match stop_forwards(&leases, &udid) {
+                Ok(said) => said.iter().for_each(|l| println!("{l}")),
+                Err(e) => problems.push(e),
+            }
+        }
     }
 
     // Sessions started outside `smix runner up`, narrowed to whoever

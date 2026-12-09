@@ -5,7 +5,9 @@ use crate::outcome::{Device, Verified, changes, fields};
 use smix_capsule::runner::HealthRead;
 use std::path::Path;
 
+mod forward;
 pub(crate) mod runner;
+pub(crate) use forward::Forward;
 pub(crate) use runner::{Cycle, Runner, device_on};
 
 pub(crate) type Object = serde_json::Map<String, serde_json::Value>;

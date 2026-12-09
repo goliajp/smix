@@ -333,7 +333,7 @@ fn runner_down_asks_the_port_and_the_ledger_afterwards() {
     assert!(said["device"].is_null(), "{said}");
     assert_eq!(
         said["after"],
-        json!({ "port": port, "recorded": false, "answers": false }),
+        json!({ "port": port, "recorded": false, "answers": false, "forward": null }),
         "{said}"
     );
     std::fs::remove_dir_all(&m).unwrap();

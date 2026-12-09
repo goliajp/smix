@@ -68,7 +68,7 @@ fn a_port_that_takes_a_connection_and_says_nothing_is_not_called_closed() {
     );
     assert_eq!(
         said["after"],
-        json!({ "port": free, "recorded": false, "answers": false }),
+        json!({ "port": free, "recorded": false, "answers": false, "forward": null }),
         "{said}"
     );
 
@@ -88,7 +88,7 @@ fn a_port_that_takes_a_connection_and_says_nothing_is_not_called_closed() {
     );
     assert_eq!(
         said["after"],
-        json!({ "port": port, "recorded": false, "answers": null }),
+        json!({ "port": port, "recorded": false, "answers": null, "forward": null }),
         "{said}"
     );
     drop(silent);
