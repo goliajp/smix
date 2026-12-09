@@ -24,7 +24,7 @@ const LEFT_BEHIND: &str = "0C0C0C0C-1111-2222-3333-555555555555";
 
 /// The result `command` printed with `--json`, having exited 0: the seven
 /// fields of a result and, beside them, exactly `own`.
-fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Value {
+pub(super) fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Value {
     let out = command
         .arg("--json")
         .env_remove("SMIX_RUNNER_PORT")
@@ -59,18 +59,18 @@ fn result_with(mut command: Command, verb: &str, own: &[&str]) -> Value {
     said
 }
 
-fn result(m: &Path, verb: &str, args: &[&str]) -> Value {
+pub(super) fn result(m: &Path, verb: &str, args: &[&str]) -> Value {
     let mut line: Vec<&str> = verb.split(' ').collect();
     line.extend(args);
     result_with(smix(m, &line), verb, &[])
 }
 
-fn verified(said: &Value) {
+pub(super) fn verified(said: &Value) {
     assert_eq!(said["verified"], true, "{said}");
     assert!(said["why"].is_null(), "{said}");
 }
 
-fn a_process_that_has_ended() -> ProcIdentity {
+pub(super) fn a_process_that_has_ended() -> ProcIdentity {
     let mut child = Command::new("true").spawn().expect("spawn true");
     let pid = child.id();
     child.wait().expect("reap");
@@ -267,7 +267,7 @@ fn migrate_reads_the_moved_ledgers_from_the_machine_s_directory() {
 }
 
 /// A workspace to run a runner command in, and a port nothing listens on.
-fn a_workspace(tag: &str) -> (std::path::PathBuf, u16) {
+pub(super) fn a_workspace(tag: &str) -> (std::path::PathBuf, u16) {
     let m = machine(tag);
     std::fs::create_dir(m.join(".smix")).expect("the temp dir is writable");
     let port = std::net::TcpListener::bind("127.0.0.1:0")

@@ -275,7 +275,14 @@ mod tests {
             read(after),
             json!({ "claimed": true, "reason": "borrowed" })
         );
-        assert!(why(&claim(Some("lent"), held()).1).contains(r#"Some("borrowed")"#));
+        assert_eq!(
+            why(&claim(Some("lent"), held()).1),
+            r#"the ledger's claim gives the reason "borrowed", not the one asked for"#
+        );
+        assert_eq!(
+            why(&claim(Some("lent"), Ok(Some(None))).1),
+            "the ledger's claim gives no reason, not the one asked for"
+        );
         assert!(why(&claim(Some("borrowed"), Ok(None)).1).contains("no claim"));
 
         let (after, verified) = claim(None, Ok(None));
