@@ -11,6 +11,7 @@ mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_phone_is_never_the_default_device;
+mod a_push_or_an_opened_notification_is_read_back;
 mod a_reader_that_left;
 mod a_runner_bundle_prefix_is_for_a_physical_iphone;
 mod a_runner_bundle_prefix_is_kept_in_a_file_of_its_own;
