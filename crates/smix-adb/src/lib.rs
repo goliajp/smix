@@ -57,6 +57,7 @@ pub use binary::{
     AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
     sdk_root, std_command,
 };
+pub use boot_wait::{BootReading, same_boot};
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };

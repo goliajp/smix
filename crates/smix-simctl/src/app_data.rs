@@ -85,6 +85,20 @@ impl SimctlClient {
         Ok(())
     }
 
+    /// The parts of the app's sandbox that are on disk: none straight
+    /// after [`Self::clear_app_sandbox`], until the app runs again.
+    pub async fn app_sandbox_remains(
+        &self,
+        udid: &str,
+        bundle_id: &str,
+    ) -> Result<Vec<String>, DeviceControlError> {
+        let raw = simctl_run(&["get_app_container", udid, bundle_id, "data"]).await?;
+        Ok(sandbox_paths(raw.trim())
+            .into_iter()
+            .filter(|path| std::path::Path::new(path).exists())
+            .collect())
+    }
+
     /// Whether the app has a process on the simulator, from the
     /// simulator's launchd: an app is the job labelled
     /// `UIKitApplication:<bundle>[<tag>]…`, listed with its pid while it
