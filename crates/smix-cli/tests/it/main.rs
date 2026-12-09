@@ -44,6 +44,7 @@ mod parallel_run;
 mod plain_runner;
 mod runner_down_asks_who_holds_it;
 mod runner_down_finds_a_port_forward;
+mod runner_down_says_closed_for_a_refused_port_only;
 mod scratch;
 mod sim_list_writes_nothing;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]

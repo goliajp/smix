@@ -258,3 +258,49 @@ fn a_forward_on_a_device_somebody_else_drives_is_refused_by_name_until_taken_ove
     );
     assert_eq!(recorded_forwards(&m), 0, "{said}");
 }
+
+/// A port typed beside the device that is not the forward's was refused
+/// in the words for a runner, of which there is none.
+#[test]
+fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
+    let (m, port) = a_workspace("forward-other-port");
+    registered(&m, "a-phone");
+    let mut sleepers = Sleepers(Vec::new());
+    let forwarder = sleepers.one_more();
+    a_forward_left_recorded(&m, port, &forwarder, nobody());
+
+    let other = if port == 22087 { 22089 } else { 22087 }.to_string();
+    let mut c = smix(
+        &m,
+        &[
+            "runner",
+            "down",
+            "--device",
+            "a-phone",
+            "--runner-port",
+            &other,
+        ],
+    );
+    c.env("HOME", &*m)
+        .env_remove("SMIX_RUNNER_PORT")
+        .current_dir(&*m);
+    let out = c.output().expect("smix runs");
+    let said = text(&out);
+
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains(&format!(
+            "a-phone has no runner recorded, only a port forward on port {port}, not {other}"
+        )),
+        "the refusal does not say what is recorded:\n{said}"
+    );
+    assert!(
+        !said.contains("the runner recorded for a-phone"),
+        "the refusal speaks of a runner the ledger does not record:\n{said}"
+    );
+    assert!(
+        !sleepers.ended_within(forwarder.pid, Duration::from_millis(200)),
+        "the forwarder was stopped under a refusal:\n{said}"
+    );
+    assert_eq!(recorded_forwards(&m), 1, "{said}");
+}
