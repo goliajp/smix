@@ -40,6 +40,7 @@ mod parallel_run;
 #[path = "../../../smix-driver/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod runner_down_asks_who_holds_it;
+mod scratch;
 mod sim_list_writes_nothing;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;

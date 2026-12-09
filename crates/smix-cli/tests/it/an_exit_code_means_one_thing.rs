@@ -73,7 +73,7 @@ fn code(o: &Output) -> i32 {
         .unwrap_or_else(|| panic!("no exit code: {}", text(o)))
 }
 
-fn held_scope(tag: &str) -> PathBuf {
+fn held_scope(tag: &str) -> super::scratch::Scratch {
     let m = machine(tag);
     for args in [
         &["lease", "scope", "s", "--device", DEVICE][..],

@@ -23,7 +23,7 @@ pub(super) const APP: &str = "com.example.app";
 /// `adb.log`, `xcrun` beside it to `xcrun.log`.
 pub(super) struct Host {
     pub(super) dir: tempfile::TempDir,
-    pub(super) machine: std::path::PathBuf,
+    pub(super) machine: super::scratch::Scratch,
 }
 
 impl Host {
@@ -113,12 +113,6 @@ impl Host {
     /// Every call `xcrun` was given, in order.
     pub(super) fn asked_xcrun(&self) -> Vec<String> {
         self.calls("xcrun")
-    }
-}
-
-impl Drop for Host {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.machine);
     }
 }
 

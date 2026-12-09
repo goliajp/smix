@@ -267,7 +267,7 @@ fn migrate_reads_the_moved_ledgers_from_the_machine_s_directory() {
 }
 
 /// A workspace to run a runner command in, and a port nothing listens on.
-pub(super) fn a_workspace(tag: &str) -> (std::path::PathBuf, u16) {
+pub(super) fn a_workspace(tag: &str) -> (super::scratch::Scratch, u16) {
     let m = machine(tag);
     std::fs::create_dir(m.join(".smix")).expect("the temp dir is writable");
     let port = std::net::TcpListener::bind("127.0.0.1:0")

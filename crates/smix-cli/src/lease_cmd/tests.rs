@@ -153,8 +153,11 @@ fn a_free_device_says_so_plainly() {
 /// the refusal gone, reconcile would find nothing to settle and answer 0.
 #[test]
 fn reconcile_stops_at_a_device_the_two_books_disagree_about() {
-    let dir = std::env::temp_dir().join(format!("smix-reconcile-disagree-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-reconcile-disagree-")
+        .tempdir()
+        .unwrap();
+    let dir = scratch.path();
     let leases = LeaseDir::at(dir.join("machine"));
     let checkout = Some(CheckoutLedgers::at(dir.join("tree/.smix/leases")));
     let divergences = vec![LedgerDivergence::Disagrees {
@@ -162,6 +165,5 @@ fn reconcile_stops_at_a_device_the_two_books_disagree_about() {
         detail: "holder: machine says pid 70842, the tree says pid 47495".into(),
     }];
     let code = reconcile(&leases, &divergences, &checkout, "emulator-5998".into());
-    std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(code.ok(), Some(1), "reconcile went past a disagreement");
 }

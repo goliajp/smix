@@ -8,23 +8,16 @@
 //! `SMIX_TIMING` report.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 struct Machine {
-    dir: PathBuf,
+    dir: super::scratch::Scratch,
 }
 
 impl Machine {
     fn new(tag: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "smix-resolved-once-{tag}-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = super::scratch::scratch(&format!("resolved-once-{tag}"));
         for sub in ["machine", "work", "avd", "sdk/platform-tools"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
         }
@@ -52,12 +45,6 @@ impl Machine {
             .env("SMIX_TIMING", "1")
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Machine {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 

@@ -11,25 +11,17 @@
 //! machine directory of its own, so no ledger and no device of this host
 //! is read or touched.
 
-use std::path::PathBuf;
 use std::process::{Command, Output};
 
 const PHONE: &str = "00000000-0000000000C6FA1E";
 
 struct Machine {
-    dir: PathBuf,
+    dir: super::scratch::Scratch,
 }
 
 impl Machine {
     fn new() -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "smix-phone-refused-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = super::scratch::scratch("phone-refused");
         for sub in ["machine", "work"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
         }
@@ -44,12 +36,6 @@ impl Machine {
             .env_remove("SMIX_RUNNER_PORT")
             .output()
             .unwrap()
-    }
-}
-
-impl Drop for Machine {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
