@@ -321,3 +321,31 @@ fn the_flag_is_used_when_the_kept_prefix_does_not_read() {
         Some("not a prefix".to_string())
     );
 }
+
+#[test]
+fn a_kept_prefix_that_does_not_read_is_written_over_and_called_unreadable() {
+    let host = Host::with_adb("prefix-file-unread-shared", ADB);
+    register(&host, "a", PHONE, Some("com.example.a"));
+    register(&host, "b", PHONE, None);
+    let file = prefix_file(&host, PHONE);
+    std::fs::write(&file, "not a prefix").expect("the file is there");
+
+    let line = ["sim", "register", "a", "--device", PHONE];
+    let flags = ["--kind", "physical-ios", "--runner-bundle-prefix"];
+    let out = host.run(&[&line[..], &flags[..], &["com.example.a"]].concat());
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    let want = format!(
+        "{PHONE} is also registered as b: the runner bundle id prefix kept for it was \
+         unreadable and is now com.example.a"
+    );
+    assert!(said.contains(&want), "{want:?} missing from: {said}");
+    assert_eq!(
+        std::fs::read_to_string(&file)
+            .ok()
+            .as_deref()
+            .map(str::trim),
+        Some("com.example.a"),
+        "the file that did not read was left as it was"
+    );
+}

@@ -34,6 +34,7 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
 fn down(machine: &std::path::Path, port: u16) -> Output {
     Command::new(env!("CARGO_BIN_EXE_smix"))
         .args(["runner", "down", "--runner-port", &port.to_string()])
+        .current_dir(machine)
         .env("SMIX_MACHINE_DIR", machine)
         .env_remove("SMIX_RUNNER_PORT")
         .output()
@@ -42,7 +43,7 @@ fn down(machine: &std::path::Path, port: u16) -> Output {
 
 #[test]
 fn down_refuses_while_another_live_process_holds_the_device() {
-    let machine = tempfile::tempdir().expect("tempdir");
+    let machine = a_machine_to_run_in();
     let leases = LeaseDir::at(machine.path().join("leases"));
     // a port nothing listens on: the refusal is read from the ledger alone
     let port = {
