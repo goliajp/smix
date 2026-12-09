@@ -670,6 +670,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- The selectors guide has "Text over several lines": a line break in a label
+  is a character like any other for `text:` and `label:`, in every verb
+  that takes a selector, `assertNotVisible` included; which YAML styles
+  carry one; and how a regex crosses lines (`(?s)`, `[\s\S]`, `(?m)`).
+  Both fixture apps have a screen of such elements (iOS `-lines`, Android
+  `LinesActivity`), driven by
+  `scripts/dev/a-label-with-a-newline-is-matched-e2e.sh`.
+
 - `setEnvironment` with `locale` or `timeZone` after `launchApp` on an iOS
   simulator is still refused, and the refusal now names the command that
   sets the whole simulator's language (`smix sim settings --device <udid>
@@ -705,6 +713,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   KeeperStop}` for the watch below.
 
 ### Fixed
+
+- A `text:` or `label:` selector that misses because it holds a backslash
+  and an `n` where an element on screen has a line break says so, and how
+  to write the break: `\n` between double quotes or a `|-` block in a flow,
+  `$'…\n…'` on the command line. The near-miss line it replaces printed the
+  element's label with `\n` in it, identical to what had been asked for.
+- The selectors guide named NSRegularExpression and `java.util.regex` as the
+  regex syntax. A pattern is matched on the host with the Rust `regex` crate
+  on both platforms; the guide says so, and that a regex is a search.
+- The YAML reference showed `text: "Item.*"` and `text: "Sub.*"` as regex
+  patterns. A bare string is a literal unless it contains `|`; both examples
+  are written `text: { regex: … }`.
 
 - Android `sim delete` refuses deletion when a listed emulator has an unknown
   AVD name. It keeps the ownership record if avdmanager leaves the AVD index

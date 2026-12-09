@@ -229,7 +229,7 @@ one that stops.
 - tapOn:
     id: "home-increment-btn"
 - tapOn:
-    text: "Item.*"                       # regex pattern (anchored)
+    text: { regex: "^Item" }             # a regex is asked for by name; a bare string is a literal
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"
@@ -1107,13 +1107,20 @@ Wherever a step takes a selector (tapOn, assertVisible, etc.), the selector may 
   `tapOn: "Submit"`
 - **Object** → typed selector with modifiers
   `tapOn: { id: "tab-home" }`
-  `tapOn: { text: "Sub.*", nth: 1 }`
+  `tapOn: { text: { regex: "^Sub" }, nth: 1 }`
   `tapOn: { ocrText: "Done" }` (Vision/ML Kit)
   `tapOn: { text: "Edit", below: { text: "Settings" } }` (spatial)
   `tapOn: { point: "50%,50%" }` (coords)
   `tapOn: { fallback: [ {id: "foo"}, {text: "Foo"} ] }` (first hit wins)
 
 Full selector taxonomy is in [03-selectors.md](03-selectors.md).
+
+A text or label over several lines is written with its line breaks: `\n`
+between double quotes (`text: "First line\nSecond line"`), or a `|-`
+block. Single quotes, no quotes and a `>` block do not carry a line
+break, and a plain `|` block adds one at the end. A regex crosses lines
+with `(?s)` or `[\s\S]`. See "Text over several lines" in
+[03-selectors.md](03-selectors.md).
 
 ## Conditional + optional patterns
 

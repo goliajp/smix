@@ -1849,6 +1849,11 @@ as a flag, the way the MCP tools name it: `smix tap --text OK` is
 On `fill`, `--text` stays the text to type. A selector given both ways, or
 two flags, is refused.
 
+The value is taken as the shell passes it, character for character. A
+text or label over several lines needs a real line break in it, which
+bash and zsh write as `$'text:First line\nSecond line'`; inside ordinary
+quotes `\n` stays a backslash and an `n` and matches nothing.
+
 `role:` takes the word a person writes, the same vocabulary yaml and MCP
 read: `button`, `Button`, `text_field`, `heading`, `tab`.
 

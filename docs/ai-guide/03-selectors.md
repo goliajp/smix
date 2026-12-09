@@ -120,7 +120,11 @@ it is refused.
 ```
 
 - Matches displayed text (label, attributed string, button title, accessible label).
-- Regex syntax = NSRegularExpression on iOS, java.util.regex.Pattern on Android.
+- Regex syntax is the Rust `regex` crate's on both platforms: the pattern
+  is matched on the host, against the tree the runner returned. It has
+  inline flags (`(?s)`, `(?m)`), and no look-around or back-references.
+- A regex is a search: `Row #[0-9]+` matches an element whose text merely
+  contains it. `^` and `$` pin it to the ends of the text.
 - `flags` defaults to `"i"`; matching is case-insensitive either way.
 - Curly and straight quotes are the same character to a match: `text:
   "Don't allow"` finds a button that reads `Don’t allow`, which is how both
@@ -136,6 +140,54 @@ it is refused.
   alone: matching is on the whole text. Match the title with
   `text: { regex: "^Time Zone\\b" }`; a miss on the title alone offers
   exactly that as its first suggestion.
+
+#### Text over several lines
+
+A label that runs over several lines holds a line break where each line
+ends, and the break is a character like any other: it is never folded
+into a space, and nothing is trimmed from either end of the text.
+
+```yaml
+# The whole text. `\n` is a line break only between double quotes.
+- assertVisible:
+    text: "Clockwise: In (+1)\nCounter-clockwise: Out (-1)"
+
+# The same, typed as lines. `|-`, not `|`: a plain `|` block ends with one
+# more line break, which the label does not have.
+- assertNotVisible:
+    text: |-
+      Clockwise: In (+1)
+      Counter-clockwise: Out (-1)
+
+# One line of it. A regex is a search, so the first line alone matches.
+- assertVisible:
+    text: { regex: "^Clockwise: In" }
+
+# Across the lines. `.` stops at a line break unless the pattern starts
+# with `(?s)`; `[\s\S]` crosses one anywhere.
+- assertVisible:
+    text: { regex: "(?s)^Clockwise.*Out \\(-1\\)$" }
+```
+
+- `text: "Clockwise: In (+1)"` alone does not match: a literal is the
+  whole text, as with the settings row above.
+- Between single quotes, or with no quotes, `\n` is a backslash and an
+  `n`, and a folded block (`>`) turns each break into a space. Neither
+  matches. A text carried over from a report or a log with `\n` in it
+  needs the double quotes.
+- `^` and `$` are the ends of the whole text. `(?m)` makes them the ends
+  of each line: `{ regex: "(?m)^Counter-clockwise" }`.
+- Text built on Windows may end its lines with a carriage return and a
+  line feed. A literal has to carry both (`"\r\n"`); in a regex `\s+`
+  takes either.
+- `label:` follows the same rules as a literal `text:`, and both work in
+  `assertNotVisible`, `extendedWaitUntil` and every other verb that takes
+  a selector.
+- On the command line the shell has to produce the break:
+  `smix find $'text:Clockwise: In (+1)\nCounter-clockwise: Out (-1)'`.
+  Inside ordinary quotes `\n` stays two characters.
+- To see what a label really holds, read it from `smix tree --json`,
+  where a break is written `\n`.
 
 ### 3. Label (accessibility label)
 
