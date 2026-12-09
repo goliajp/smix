@@ -132,22 +132,15 @@ mod tests {
     const DEVICE: &str = "00000000-0000000000000C11";
 
     /// Apple's sentence as it is known from a report, with made-up teams:
-    /// not captured from a device log.
-    fn reconstructed_rejection_log() -> String {
-        let noise = "\tExecuted 0 tests, with 0 failures\n".repeat(3);
-        format!(
-            "Testing started\n{noise}error: Failed to install the app on the device. \
-             Upgrade's application-identifier entitlement string \
-             (ZZTEAM0002.dev.smix.SmixRunnerUITests.xctrunner) does not match installed \
-             application's application-identifier string \
-             (ZZTEAM0001.dev.smix.SmixRunnerUITests.xctrunner); rejecting upgrade.\n\
-             ** TEST FAILED **\n"
-        )
+    /// not captured from a device log. A file, so that a stand-in
+    /// `xcodebuild` can print the same text.
+    fn reconstructed_rejection_log() -> &'static str {
+        include_str!("../tests/data/a-refused-install.txt")
     }
 
     #[test]
     fn a_refused_upgrade_gives_both_application_identifiers() {
-        let found = install_rejection(&reconstructed_rejection_log());
+        let found = install_rejection(reconstructed_rejection_log());
         let id = |team: &str| AppIdentifier {
             team: team.into(),
             bundle_id: "dev.smix.SmixRunnerUITests.xctrunner".into(),
@@ -163,7 +156,7 @@ mod tests {
 
     #[test]
     fn the_sentence_names_both_teams_and_both_ways_out() {
-        let said = cause(&reconstructed_rejection_log(), DEVICE).expect("a refused upgrade");
+        let said = cause(reconstructed_rejection_log(), DEVICE).expect("a refused upgrade");
         for part in [
             "already has a runner signed by team ZZTEAM0001",
             "this build is signed by team ZZTEAM0002",

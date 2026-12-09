@@ -1,0 +1,117 @@
+//! Stand-ins for the tools a bring-up starts, and the process it is
+//! watched in. No device is asked anything.
+#![allow(dead_code, reason = "each test binary uses the part it needs")]
+
+use smix_lease::store::LeaseDir;
+use smix_lease::{ProcIdentity, Resource};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Duration;
+
+/// Set in the process that runs the bring-up itself.
+pub const CASE: &str = "SMIX_TEST_BRING_UP_CASE";
+
+pub fn executable(path: &Path, body: &str) {
+    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).expect("write a stand-in");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+}
+
+/// A stand-in that writes its pid beside itself and then only waits.
+pub const WAITS: &str = "echo $$ >> \"$0.pids\"\nexec sleep 300";
+
+pub fn pids_in(file: &Path) -> Vec<u32> {
+    std::fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.trim().parse().ok())
+        .collect()
+}
+
+/// Kills, when the test ends however it ends, every process whose pid a
+/// stand-in wrote into one of these files, and the children given to it.
+pub struct Started {
+    pub pid_files: Vec<PathBuf>,
+    pub children: Vec<std::process::Child>,
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        for pid in self.pid_files.iter().flat_map(|f| pids_in(f)) {
+            let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+        }
+        for child in &mut self.children {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+pub fn running(pid: u32) -> bool {
+    smix_lease::holder::identify_checked(pid)
+        .expect("the process table answers")
+        .is_some()
+}
+
+pub fn gone_within(pid: u32, limit: Duration) -> bool {
+    let deadline = smix_adb::wait::Deadline::after(limit);
+    loop {
+        let look = deadline.look();
+        if !running(pid) {
+            return true;
+        }
+        if deadline.passed_by(look) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Run the test `name` again in `root` as the process that brings a
+/// runner up, and give back everything it said.
+pub fn bring_up_in(root: &Path, name: &str, case: &str, env: &[(&str, &str)]) -> String {
+    let out: Output = Command::new(std::env::current_exe().expect("this test's binary"))
+        .args(["--exact", name, "--nocapture"])
+        .current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}:/usr/bin:/bin",
+                root.display(),
+                root.join("sdk/platform-tools").display()
+            ),
+        )
+        .env("ANDROID_HOME", root.join("sdk"))
+        .env("SMIX_MACHINE_DIR", root)
+        .env(CASE, case)
+        .envs(env.iter().copied())
+        .output()
+        .expect("run the bring-up");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "the bring-up process failed:\n{said}");
+    said
+}
+
+pub fn forwards(leases: &LeaseDir, device: &str) -> Vec<(u16, ProcIdentity)> {
+    smix_lease::store::read(leases, device)
+        .expect("read the ledger")
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .filter_map(|r| {
+            if let Resource::PortForward {
+                local_port, proc, ..
+            } = r
+            {
+                Some((*local_port, proc.clone()))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
