@@ -321,6 +321,14 @@ has (`faceid`, `homekit`, `health`, `reminders`) says `<name> is an iOS
 permission; an Android device has nothing to set for it` and sends
 nothing.
 
+Unchanged in its exit code, changed in what it says: `smix sim permission`
+on a simulator with `bluetooth`, `health`, `faceid` or `homekit` exited 1
+in 26 as well, after `simctl privacy` refused the change (`Operation not
+permitted`). 27 does not ask `simctl`: it exits 1 with `<name> cannot be
+set on a simulator: the simulator's privacy tool (`simctl privacy`) has no
+service for <name>, and smix has no other way to change it there. Nothing
+was sent`. A script that matched `simctl`'s words matches these instead.
+
 `smix sim boot` differs by platform. On an iOS simulator, a boot whose
 last read of simctl's device list is not `Booted` still prints
 `booted: <udid>` and exits 0, with `verified: false` and the state read.
