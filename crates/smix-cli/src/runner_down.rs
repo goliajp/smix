@@ -25,20 +25,38 @@ pub(crate) fn down_platform(
     }
 }
 
-/// The port of the iOS runner driving `device`, from its record.
+/// What this machine records for a device on the iOS side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Recorded {
+    /// A runner, on this port.
+    Runner(u16),
+    /// A port forward on this port and no runner: what a bring-up that
+    /// failed leaves.
+    ForwardOnly(u16),
+}
+
+/// The port of the iOS runner driving `device`, from its record, or of
+/// the forward recorded with no runner.
 ///
-/// A port given beside the device has to be that runner's: two that
-/// disagree name two runners, and stopping either one is a guess. With
+/// A port given beside the device has to be the recorded one: two that
+/// disagree name two things, and stopping either one is a guess. With
 /// no record, only `--include-unrecorded` with a port says which runner.
 pub(crate) fn ios_down_port(
     device: &str,
-    recorded: Option<u16>,
+    recorded: Option<Recorded>,
     flag: Option<u16>,
     include_unrecorded: bool,
 ) -> Result<u16, String> {
     match (recorded, flag) {
-        (Some(r), Some(f)) if r != f => Err(two_runners_named(device, r, f, "stopped", "stop")),
-        (Some(r), _) => Ok(r),
+        (Some(Recorded::Runner(r)), Some(f)) if r != f => {
+            Err(two_runners_named(device, r, f, "stopped", "stop"))
+        }
+        (Some(Recorded::ForwardOnly(r)), Some(f)) if r != f => Err(format!(
+            "{device} has no runner recorded, only a port forward on port {r}, not {f} — \
+             nothing was stopped. Name one: drop --runner-port to stop {device}'s port \
+             forward, or drop --device to stop the runner on {f}."
+        )),
+        (Some(Recorded::Runner(r) | Recorded::ForwardOnly(r)), _) => Ok(r),
         (None, Some(f)) if include_unrecorded => Ok(f),
         (None, _) => Err(format!(
             "no runner is recorded for {device}, so nothing was stopped. \
@@ -63,12 +81,19 @@ fn two_runners_named(device: &str, recorded: u16, typed: u16, done: &str, verb: 
 /// port typed beside the device has to be that runner's, as for `down`.
 pub(crate) fn ios_cycle_port(
     device: &str,
-    recorded: Option<u16>,
+    recorded: Option<Recorded>,
     typed: Option<u16>,
 ) -> Result<u16, String> {
     match (recorded, typed) {
-        (Some(r), Some(t)) if r != t => Err(two_runners_named(device, r, t, "cycled", "cycle")),
-        (Some(r), _) => Ok(r),
+        (Some(Recorded::Runner(r)), Some(t)) if r != t => {
+            Err(two_runners_named(device, r, t, "cycled", "cycle"))
+        }
+        (Some(Recorded::Runner(r)), _) => Ok(r),
+        (Some(Recorded::ForwardOnly(r)), _) => Err(format!(
+            "{device} has no runner recorded, only a port forward on port {r}, so there is \
+             none to cycle. `smix runner down --device {device}` stops the forward, and \
+             `smix runner up --device {device}` starts a runner."
+        )),
         (None, _) => Err(format!(
             "no runner is recorded for {device}, so there is none to cycle. \
              `smix runner up --device {device}` starts one."
@@ -76,8 +101,9 @@ pub(crate) fn ios_cycle_port(
     }
 }
 
-/// The port of the iOS runner this machine records for `device`.
-pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
+/// What this machine records for `device`: its iOS runner, else a port
+/// forward a bring-up that failed left.
+pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> {
     let udid = crate::resolve_device(device)?;
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
     let found = smix_capsule::runner_state::find(
@@ -86,12 +112,11 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<u16>, CliError> {
     )
     .map_err(CliError::Other)?;
     if let Some(st) = found {
-        return Ok(Some(st.port));
+        return Ok(Some(Recorded::Runner(st.port)));
     }
-    // a bring-up that failed leaves the forward it recorded and no runner
     let forward =
         smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::Other)?;
-    Ok(forward.map(|(port, _)| port))
+    Ok(forward.map(|(port, _)| Recorded::ForwardOnly(port)))
 }
 
 /// What the command line and the environment said about the port.
@@ -235,16 +260,20 @@ mod tests {
 
     #[test]
     fn an_ios_device_s_runner_is_the_one_its_record_names() {
-        assert_eq!(ios_down_port("sim-a", Some(22091), None, false), Ok(22091));
         assert_eq!(
-            ios_down_port("sim-a", Some(22091), Some(22091), false),
+            ios_down_port("sim-a", Some(Recorded::Runner(22091)), None, false),
+            Ok(22091)
+        );
+        assert_eq!(
+            ios_down_port("sim-a", Some(Recorded::Runner(22091)), Some(22091), false),
             Ok(22091)
         );
     }
 
     #[test]
     fn a_port_that_is_not_the_device_s_runner_stops_nothing() {
-        let e = ios_down_port("sim-a", Some(22091), Some(22087), true).unwrap_err();
+        let e =
+            ios_down_port("sim-a", Some(Recorded::Runner(22091)), Some(22087), true).unwrap_err();
         assert!(e.contains("22091") && e.contains("22087"), "{e}");
     }
 
@@ -253,14 +282,20 @@ mod tests {
     /// guess about which one was meant.
     #[test]
     fn a_port_that_is_not_the_device_s_runner_cycles_nothing() {
-        let got = ios_cycle_port("sim-a", Some(22091), Some(22087));
+        let got = ios_cycle_port("sim-a", Some(Recorded::Runner(22091)), Some(22087));
         assert!(
             got.as_ref()
                 .is_err_and(|e| e.contains("22091") && e.contains("22087") && e.contains("sim-a")),
             "a device on 22091 and --runner-port 22087 were both given: {got:?}"
         );
-        assert_eq!(ios_cycle_port("sim-a", Some(22091), Some(22091)), Ok(22091));
-        assert_eq!(ios_cycle_port("sim-a", Some(22091), None), Ok(22091));
+        assert_eq!(
+            ios_cycle_port("sim-a", Some(Recorded::Runner(22091)), Some(22091)),
+            Ok(22091)
+        );
+        assert_eq!(
+            ios_cycle_port("sim-a", Some(Recorded::Runner(22091)), None),
+            Ok(22091)
+        );
         let none = ios_cycle_port("sim-a", None, Some(22087)).unwrap_err();
         assert!(none.contains("no runner is recorded for sim-a"), "{none}");
     }
@@ -292,5 +327,28 @@ mod tests {
         assert!(e.contains("no runner is recorded for sim-a"), "{e}");
         assert!(ios_down_port("sim-a", None, Some(22087), false).is_err());
         assert_eq!(ios_down_port("sim-a", None, Some(22087), true), Ok(22087));
+    }
+
+    #[test]
+    fn a_forward_recorded_with_no_runner_is_called_a_forward() {
+        let only = Some(Recorded::ForwardOnly(22095));
+        assert_eq!(ios_down_port("a-phone", only, None, false), Ok(22095));
+        assert_eq!(
+            ios_down_port("a-phone", only, Some(22095), false),
+            Ok(22095)
+        );
+        let e = ios_down_port("a-phone", only, Some(22087), false).unwrap_err();
+        assert!(
+            e.contains(
+                "a-phone has no runner recorded, only a port forward on port 22095, not 22087"
+            ),
+            "{e}"
+        );
+        assert!(!e.contains("the runner recorded for"), "{e}");
+        let e = ios_cycle_port("a-phone", only, None).unwrap_err();
+        assert!(
+            e.contains("only a port forward on port 22095, so there is none to cycle"),
+            "{e}"
+        );
     }
 }

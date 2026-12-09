@@ -110,6 +110,11 @@ pub(super) fn spawn(
     if let Some(why) = already_forwarded(ledger, udid)? {
         return Err(why);
     }
+    // asked before the forwarder exists: afterwards an answer on the port
+    // cannot be told from the forwarder's own
+    if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        return Err(held_by_another(udid, port));
+    }
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
     let log = runner_dir.join(format!("forward-{udid}.log"));
@@ -147,6 +152,9 @@ pub(super) fn spawn(
     let mut ready = false;
     loop {
         let look = deadline.look();
+        // the port first, then the forwarder: one that has exited did not
+        // give the answer just heard
+        let answered = std::net::TcpStream::connect(("127.0.0.1", port)).is_ok();
         if let Ok(Some(status)) = child.try_wait() {
             return Err(format!(
                 "the port forwarder exited immediately ({status}). It is a \
@@ -156,7 +164,7 @@ pub(super) fn spawn(
                 tail_for_error(&log)
             ));
         }
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        if answered {
             ready = true;
             break;
         }
@@ -223,6 +231,22 @@ fn already_forwarded(
          this again.",
         proc.pid, proc.cmd
     )))
+}
+
+/// The refusal for a port that takes connections before this bring-up
+/// has started a forwarder on it.
+///
+/// The forwarder could not bind it, and the wait for "the port answers"
+/// would be satisfied by whoever holds it: the build would go on through
+/// a listener no ledger records.
+fn held_by_another(udid: &str, port: u16) -> String {
+    format!(
+        "port {port} already takes connections, and the ledger records no running port \
+         forward for {udid}: another process holds it, so a forwarder started now could not \
+         bind it and the runner would be asked for through a listener that is not its \
+         forward. `lsof -nP -iTCP:{port} -sTCP:LISTEN` names the process; stop it, or bring \
+         the runner up on another port with --runner-port."
+    )
 }
 
 /// Last few lines of a log, for putting inside an error message.
