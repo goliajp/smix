@@ -687,6 +687,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `LinesActivity`), driven by
   `scripts/dev/a-label-with-a-newline-is-matched-e2e.sh`.
 
+- `smix runner up --runner-bundle-prefix <PREFIX>` and `smix sim register
+  --kind physical-ios --runner-bundle-prefix <PREFIX>`: on a physical
+  iPhone the runner is signed as `<PREFIX>.SmixRunner` and
+  `<PREFIX>.SmixRunnerUITests`, bundle ids of the signing team's own,
+  instead of `dev.smix.*`. The flag wins over the registered prefix; with
+  neither the ids are the ones they were. `sim register`'s result and
+  `sim list --registered --json` show a registered prefix as
+  `runnerBundlePrefix`, and `runner up --json` says which prefix it built
+  under. A prefix for a simulator or an Android device, and a value that
+  is not a reverse-DNS string, are refused by name. The runner project
+  writes every target's bundle id through one build setting,
+  `SMIX_RUNNER_BUNDLE_PREFIX`.
+- When a physical iPhone already has a runner signed by another team and
+  refuses the install, `runner up` names the team of the installed
+  runner, the team that signed the build, and the two ways out (a prefix
+  of your own, or `smix sim uninstall` of the installed runner after
+  `smix sim allow-destructive`). A device build that stops on a signing
+  error names the prefix setting.
 - `setEnvironment` with `locale` or `timeZone` after `launchApp` on an iOS
   simulator is still refused, and the refusal now names the command that
   sets the whole simulator's language (`smix sim settings --device <udid>

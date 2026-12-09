@@ -108,7 +108,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
-| `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed` |
+| `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
 | `sim unregister` | the registry, read again from disk, no longer has the alias | — |
 | `sim allow-destructive` | the registry, read again from disk, allows destructive actions on the alias | `after.alias`, `after.destructiveAllowed` |
 
@@ -193,7 +193,7 @@ nothing, so there is nothing to read back`.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers` |
+| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix this command built the runner under (`dev.smix` unless one was given or registered). It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
@@ -698,6 +698,7 @@ never reaches "whatever happens to be plugged in":
 
 ```bash
 smix sim register <ALIAS> --device <UDID-or-SERIAL> --kind physical-ios --name "my phone"
+smix sim register <ALIAS> --device <UDID> --kind physical-ios --runner-bundle-prefix com.example.team   # the runner is signed under your team's ids
 smix sim register <ALIAS> --device <SERIAL> --kind physical-android
 ```
 
@@ -1255,6 +1256,7 @@ registered with `--kind physical-ios`:
 ```bash
 smix runner up --device <ALIAS> --app com.example.app
 smix runner up --device <ALIAS> --app com.example.app --team <TEAM_ID>
+smix runner up --device <ALIAS> --app com.example.app --runner-bundle-prefix com.example.team
 ```
 
 Two things happen that do not on a simulator, both without asking you to
@@ -1263,6 +1265,28 @@ configure anything:
 - **The build is signed.** The team is discovered from this machine's
   signing identities; `--team` is only needed when several could sign,
   which is a question smix refuses to answer for you.
+- **The runner's bundle ids can be your team's own.** The runner is an
+  app of its own, two of them: `dev.smix.SmixRunner` and
+  `dev.smix.SmixRunnerUITests`. `--runner-bundle-prefix <PREFIX>` signs
+  them as `<PREFIX>.SmixRunner` and `<PREFIX>.SmixRunnerUITests`
+  instead. The prefix is a reverse-DNS string your team may register
+  (`com.example.team`: two or more segments of ASCII letters, digits and
+  hyphens, separated by single dots); anything else is a usage error.
+  Priority: the flag, then the prefix the device was registered with
+  (`smix sim register … --kind physical-ios --runner-bundle-prefix
+  <PREFIX>`), then `dev.smix`. `runner up` prints the ids before it
+  builds when a prefix is in effect. A simulator's runner is unsigned and
+  an Android runner is an APK, so the flag, or a registered prefix, is
+  refused for either rather than dropped.
+- **A runner another team signed is not replaced.** iOS refuses to
+  install over an app with the same bundle id signed by another team.
+  `runner up` then names the team of the installed runner, the team
+  that signed this build, and the two ways out: a prefix of your own, or
+  `smix sim uninstall --device <ALIAS> --app <the installed bundle id>`,
+  which is a destructive action on a physical device (`smix sim
+  allow-destructive --device <ALIAS>` first). smix never removes the
+  installed runner by itself. A build that stops on a signing error
+  names the prefix setting too.
 - **A port forward opens first.** The runner listens on the *device's*
   loopback, so smix runs a forwarder that makes `127.0.0.1:<port>` reach
   it. It is a separate process (`smix runner forward`, visible in `ps`)
@@ -2098,7 +2122,9 @@ dev                  47ACEAE5-36BA-4C62-811B-F09B397910D7     simulator  machine
 `smix sim list --registered` prints it. Each row carries the device name,
 runtime, device type, and — for a physical device — whether destructive
 actions have been allowed on it. `--locale` and `--runner-port` are optional
-and set at registration.
+and set at registration. So is `--runner-bundle-prefix`, for a physical
+iPhone only (see *Physical devices*): `--json` rows carry it as
+`runnerBundlePrefix` when the device has one.
 
 These live in a store on this machine rather than in a file you edit.
 `smix sim register` and `smix sim unregister` are the way in and out.
