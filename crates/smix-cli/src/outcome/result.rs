@@ -260,7 +260,7 @@ mod tests {
             r#"{"ok":true,"device":{"id":"emulator-5998","kind":"emulator"},"verb":"swipe","before":null,"after":null,"verified":false,"why":"a swipe names no target to read back"}"#
         );
         let said = printed(&changes::PRESS_KEY.unread(None));
-        assert!(said.contains(r#""verified":false,"why":"most keys change nothing"#));
+        assert!(said.contains(r#""verified":false,"why":"a device button, a key on Android"#));
         let said = printed(&changes::PRESS_KEY.read(None, Verified::Yes));
         assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
     }

@@ -121,7 +121,7 @@ changes! {
     PINCH = Unread("pinch", "a zoom level is the app's own state");
     PRESS_KEY = ReadInPart(
         "press-key",
-        "most keys change nothing that can be read; back is read from what the runner saw of the screen"
+        "a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key; back is read from what the runner saw of the screen"
     );
     RECORD_START = Read("record start");
     RECORD_STOP = Read("record stop");

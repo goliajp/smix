@@ -50,7 +50,8 @@ fn in_the_preferences_file(k: Key) -> bool {
         | Key::BatterySaver
         | Key::DontKeepActivities
         | Key::BackgroundProcessLimit
-        | Key::AutoRotate => false,
+        | Key::AutoRotate
+        | Key::HardwareKeyboard => false,
     }
 }
 
@@ -123,6 +124,10 @@ pub(crate) async fn read(
             Value::Text(if m { "metric" } else { "us" }.into())
         }),
     );
+    // left out when no runner on the device answers: unknown, which is not off
+    if let Some(connected) = super::hardware_keyboard::read(udid).await {
+        m.insert(Key::HardwareKeyboard, Value::Bool(connected));
+    }
     Ok(m)
 }
 
@@ -187,6 +192,9 @@ pub(crate) async fn set(
                 .await
                 .map_err(e)?,
             (Key::Units, Value::Default) => simctl.set_metric(udid, None).await.map_err(e)?,
+            (Key::HardwareKeyboard, Value::Bool(on)) => {
+                super::hardware_keyboard::set(udid, *on)?;
+            }
             (Key::Language | Key::Region, _) => {}
             (k, v) => {
                 return Err(format!(

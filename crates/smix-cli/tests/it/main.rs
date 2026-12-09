@@ -7,6 +7,7 @@ mod a_device_is_resolved_once;
 mod a_device_setting_is_read_back;
 mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
+mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_phone_is_never_the_default_device;
 mod a_reader_that_left;
 mod a_scope_is_taken_in_turn;

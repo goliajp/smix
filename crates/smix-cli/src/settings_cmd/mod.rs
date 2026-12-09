@@ -9,6 +9,7 @@ mod android;
 mod app;
 pub(crate) mod defaults;
 mod device_keys;
+mod hardware_keyboard;
 mod ios;
 pub(crate) mod key;
 pub(crate) mod result;
@@ -145,20 +146,22 @@ pub(crate) async fn apply(
     let missed = asked
         .iter()
         .filter(|(k, want)| !after.get(k).is_some_and(|got| want.agrees(got)))
-        .map(|(k, want)| {
-            format!(
-                "{} was set to {} and reads {}",
-                k.name(),
-                want.words(),
-                after.get(k).map_or_else(|| "nothing".into(), Value::words)
-            )
-        })
+        .map(|(k, want)| missed_words(*k, want, after.get(k)))
         .collect();
     Ok(Applied {
         before: now,
         after,
         missed,
     })
+}
+
+/// What a change says of a setting that does not read as asked.
+fn missed_words(key: Key, want: &Value, read: Option<&Value>) -> String {
+    let asked = format!("{} was set to {}", key.name(), want.words());
+    match read {
+        Some(got) => format!("{asked} and reads {}", got.words()),
+        None => format!("{asked} and {}", hardware_keyboard::unread(key)),
+    }
 }
 
 /// [`apply`], holding the device's lease when anything is changed: a
@@ -249,6 +252,9 @@ fn print(
         let shown = match (read.get(&k), k.missing_on(platform)) {
             (Some(v), _) => v.words(),
             (None, Some(_)) => format!("— (not on {})", platform.name()),
+            (None, None) if k == Key::HardwareKeyboard => {
+                "— (unknown: it is read through a runner on the device, and none answered)".into()
+            }
             (None, None) => "— (could not be read)".into(),
         };
         println!("  {:<28} {shown}", k.name());

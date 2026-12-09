@@ -40,6 +40,9 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
             .split_once('=')
             .ok_or_else(|| format!("{w:?}: expected name=value"))?;
         let k = Key::named(name).ok_or_else(|| format!("no setting named {name:?}"))?;
+        if let Some(why) = super::hardware_keyboard::not_a_default(k) {
+            return Err(format!("{name} is not kept as a default: {why}"));
+        }
         if value.is_empty() {
             d.remove(name);
             continue;

@@ -77,7 +77,7 @@ fn a_change_that_cannot_be_read_says_the_table_s_reason() {
             "--platform",
             "android",
         ],
-        &["press-key", "enter", "--platform", "ios"],
+        &["press-key", "enter", "--platform", "android"],
     ];
     let mut read = 0;
     for args in asked {

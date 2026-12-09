@@ -1,31 +1,238 @@
 use super::*;
+use crate::outcome::result::Outcome;
+use crate::outcome::{Device, fields};
+use smix_driver::KeyPressed;
+use smix_driver::key_route::KeyAsked;
+use smix_runner_client::FocusedElement;
 
-/// `smix press-key <key-name>` — press a key named as a flow's
-/// `pressKey` names it ([`KeyName::from_name`]).
+/// The key the command line names: a key as a flow's `pressKey` names it
+/// ([`KeyName::from_name`]), or with a `+` a combination (`shift+tab`).
+fn asked(key_str: &str) -> Result<KeyAsked, ActError> {
+    key_str
+        .parse::<KeyAsked>()
+        .map_err(|e| ActError::BadSelector(format!("key:{key_str}"), e))
+}
+
+/// `smix press-key <key>` — press a key, or a key with modifiers held.
 pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Result<(), ActError> {
-    let key = KeyName::from_name(&key_str)
-        .map_err(|e| ActError::BadSelector(format!("key:{key_str}"), e.to_string()))?;
+    let key = asked(&key_str)?;
     let failed = |e| ActError::Transport(format!("{e}"));
-    if key != KeyName::Back {
-        let pressed = driver_for(platform, port).press_key(key).await;
-        pressed.map_err(failed)?;
+    if key == KeyAsked::Key(KeyName::Back) {
+        // the trait's back drops which of its readings the runner settled by
+        let settled_by = match platform {
+            Platform::Ios => {
+                let d = SimctlDriver::new(runner_client(port));
+                d.back_saying().await
+            }
+            Platform::Android => {
+                let d = AndroidDriver::new(runner_client(port));
+                d.back_saying().await
+            }
+        };
+        let verified = back_seen(settled_by.map_err(failed)?.as_deref());
         println!("pressed key:{key_str}");
-        changes::PRESS_KEY.unread(acted_on()).print();
+        changes::PRESS_KEY.read(acted_on(), verified).print();
         return Ok(());
     }
-    // the trait's back drops which of its readings the runner settled by
-    let settled_by = match platform {
-        Platform::Ios => {
-            let d = SimctlDriver::new(runner_client(port));
-            d.back_saying().await
-        }
+    match platform {
         Platform::Android => {
-            let d = AndroidDriver::new(runner_client(port));
-            d.back_saying().await
+            let driver = driver_for(platform, port);
+            match key {
+                KeyAsked::Key(name) => driver.press_key(name).await,
+                KeyAsked::Combo(combo) => driver.press_key_combo(&combo).await,
+            }
+            .map_err(failed)?;
+            println!("pressed key:{key_str}");
+            changes::PRESS_KEY.unread(acted_on()).print();
         }
-    };
-    let verified = back_seen(settled_by.map_err(failed)?.as_deref());
-    println!("pressed key:{key_str}");
-    changes::PRESS_KEY.read(acted_on(), verified).print();
+        Platform::Ios => {
+            let pressed = SimctlDriver::new(runner_client(port))
+                .press_key_saying(&key)
+                .await
+                .map_err(failed)?;
+            println!("pressed key:{key_str}");
+            println!("  sent as: {}", pressed.sent_as.as_str());
+            if let (Some(before), Some(after)) = (&pressed.before, &pressed.after) {
+                println!(
+                    "  focused: {} -> {}",
+                    named(before.focused.as_ref()),
+                    named(after.focused.as_ref())
+                );
+            }
+            pressed_on_ios(acted_on(), &pressed).print();
+        }
+    }
     Ok(())
+}
+
+fn named(focused: Option<&FocusedElement>) -> String {
+    focused.map_or_else(|| "nothing".into(), FocusedElement::to_string)
+}
+
+/// What a key press on an iPhone or iPad says: how the key was sent, and
+/// where the keyboard state was read, what had focus before and after.
+fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
+    let sent_as = pressed.sent_as.as_str();
+    let (Some(before), Some(after), Some(moved)) =
+        (&pressed.before, &pressed.after, pressed.focus_moved())
+    else {
+        // a device button, or a device whose runner reports no keyboard state
+        return changes::PRESS_KEY
+            .unread(device)
+            .after(&fields!({ "sentAs": sent_as }));
+    };
+    let verified = match moved {
+        Ok(()) => Verified::Yes,
+        Err(stayed) => Verified::No(stayed),
+    };
+    changes::PRESS_KEY
+        .read(device, verified)
+        .before(&fields!({ "focused": before.focused }))
+        .after(&fields!({
+            "focused": after.focused,
+            "hardwareKeyboard": after.hardware_keyboard,
+            "sentAs": sent_as,
+        }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_driver::key_route::SentAs;
+    use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
+
+    fn element(identifier: &str) -> FocusedElement {
+        FocusedElement {
+            identifier: identifier.into(),
+            label: "two".into(),
+            role: "button".into(),
+        }
+    }
+
+    fn state(focused: Option<&str>) -> KeyboardState {
+        KeyboardState {
+            hardware_keyboard: HardwareKeyboard::Connected,
+            device: KeyboardDevice::Simulator,
+            udid: Some("U".into()),
+            focused: focused.map(element),
+        }
+    }
+
+    fn said(outcome: &Outcome) -> serde_json::Value {
+        serde_json::to_value(outcome).expect("a result serializes")
+    }
+
+    #[test]
+    fn a_key_is_a_name_or_a_combination() {
+        assert_eq!(asked("Enter").unwrap(), KeyAsked::Key(KeyName::Return));
+        assert_eq!(
+            asked("volume-up").unwrap(),
+            KeyAsked::Key(KeyName::VolumeUp)
+        );
+        assert_eq!(
+            asked("Shift+Tab").unwrap(),
+            KeyAsked::Combo("shift+tab".parse().unwrap())
+        );
+        assert_eq!(
+            asked("cmd+a").unwrap(),
+            KeyAsked::Combo("meta+a".parse().unwrap())
+        );
+        let e = asked("shift+banana").unwrap_err().to_string();
+        assert!(
+            e.starts_with(
+                "invalid selector `key:shift+banana`: \"banana\" in \"shift+banana\" is not a key"
+            ),
+            "{e}"
+        );
+        let e = asked("banana").unwrap_err().to_string();
+        assert!(e.contains("unknown key \"banana\""), "{e}");
+    }
+
+    #[test]
+    fn a_key_that_moved_focus_is_verified_and_both_elements_are_carried() {
+        let pressed = KeyPressed {
+            sent_as: SentAs::HardwareKey,
+            before: Some(state(Some("hk_one"))),
+            after: Some(state(Some("hk_two"))),
+        };
+        assert_eq!(
+            said(&pressed_on_ios(None, &pressed)),
+            serde_json::json!({
+                "ok": true,
+                "device": null,
+                "verb": "press-key",
+                "before": { "focused": { "identifier": "hk_one", "label": "two", "role": "button" } },
+                "after": {
+                    "focused": { "identifier": "hk_two", "label": "two", "role": "button" },
+                    "hardwareKeyboard": "connected",
+                    "sentAs": "hardware key",
+                },
+                "verified": true,
+                "why": null,
+            })
+        );
+    }
+
+    #[test]
+    fn a_key_that_left_focus_where_it_was_is_not_verified_and_names_the_element() {
+        let pressed = |focused: Option<&str>| KeyPressed {
+            sent_as: SentAs::SoftwareKeyboard,
+            before: Some(state(focused)),
+            after: Some(state(focused)),
+        };
+        let got = said(&pressed_on_ios(None, &pressed(Some("hk_two"))));
+        assert_eq!(got["verified"], false);
+        assert_eq!(
+            got["why"],
+            "the focused element is the same before and after the key (the button \"hk_two\"); \
+             what else the key did is the app's state"
+        );
+        assert_eq!(got["after"]["sentAs"], "software keyboard");
+        let got = said(&pressed_on_ios(None, &pressed(None)));
+        assert_eq!(
+            got["why"],
+            "the focused element is the same before and after the key (nothing is focused); \
+             what else the key did is the app's state"
+        );
+        assert!(got["before"]["focused"].is_null());
+        assert!(got["after"]["focused"].is_null());
+    }
+
+    #[test]
+    fn focus_gained_or_lost_is_a_move() {
+        let verified = |before: Option<&str>, after: Option<&str>| {
+            let pressed = KeyPressed {
+                sent_as: SentAs::HardwareKey,
+                before: Some(state(before)),
+                after: Some(state(after)),
+            };
+            said(&pressed_on_ios(None, &pressed))["verified"].clone()
+        };
+        assert_eq!(verified(None, Some("a")), true);
+        assert_eq!(verified(Some("a"), None), true);
+        assert_eq!(verified(Some("a"), Some("b")), true);
+        assert_eq!(verified(Some("a"), Some("a")), false);
+    }
+
+    #[test]
+    fn a_key_with_no_keyboard_state_read_gives_the_table_s_reason_and_how_it_was_sent() {
+        let mut checked = 0;
+        for sent_as in [SentAs::DeviceButton, SentAs::RunnerKey] {
+            let pressed = KeyPressed {
+                sent_as,
+                before: None,
+                after: None,
+            };
+            let got = said(&pressed_on_ios(None, &pressed));
+            assert_eq!(got["verified"], false);
+            assert_eq!(got["why"], changes::PRESS_KEY.why());
+            assert!(got["before"].is_null());
+            assert_eq!(
+                got["after"],
+                serde_json::json!({ "sentAs": sent_as.as_str() })
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
+    }
 }

@@ -48,6 +48,7 @@ pub(crate) enum Key {
     DontKeepActivities,
     BackgroundProcessLimit,
     AutoRotate,
+    HardwareKeyboard,
 }
 
 /// A setting's value. `Default` is the platform's own: what the device
@@ -95,7 +96,7 @@ use super::tag::WEEKDAYS;
 pub(crate) use super::tag::{language, region, weekday_number, weekday_word};
 
 impl Key {
-    pub(crate) const ALL: [Key; 28] = [
+    pub(crate) const ALL: [Key; 29] = [
         Self::ScreenReader,
         Self::SwitchControl,
         Self::ReduceMotion,
@@ -124,6 +125,7 @@ impl Key {
         Self::DontKeepActivities,
         Self::BackgroundProcessLimit,
         Self::AutoRotate,
+        Self::HardwareKeyboard,
     ];
 
     /// The name on the command line, as `name=value`.
@@ -157,6 +159,7 @@ impl Key {
             Self::DontKeepActivities => "dont-keep-activities",
             Self::BackgroundProcessLimit => "background-process-limit",
             Self::AutoRotate => "auto-rotate",
+            Self::HardwareKeyboard => "hardware-keyboard",
         }
     }
 
@@ -193,6 +196,7 @@ impl Key {
                 "Android keeps these in the locale's regional preferences, which only \
                  Settings can write without root",
             ),
+            (Self::HardwareKeyboard, Android) => Some(super::hardware_keyboard::NOT_ON_ANDROID),
             (k, Ios) => super::device_keys::missing_on_ios(k),
             _ => None,
         }
@@ -221,7 +225,8 @@ impl Key {
             | Self::Charging
             | Self::BatterySaver
             | Self::DontKeepActivities
-            | Self::AutoRotate => match t.to_ascii_lowercase().as_str() {
+            | Self::AutoRotate
+            | Self::HardwareKeyboard => match t.to_ascii_lowercase().as_str() {
                 "on" | "true" | "yes" => Ok(Value::Bool(true)),
                 "off" | "false" | "no" => Ok(Value::Bool(false)),
                 _ => Err(bad("on or off")),
