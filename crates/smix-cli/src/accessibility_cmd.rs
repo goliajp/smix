@@ -103,8 +103,11 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     let err = crate::CliError::Other;
     let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
     let asked = crate::settings_cmd::parse(&args.settings_words(), platform).map_err(err)?;
-    let (read, mut missed) =
-        crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
+    let crate::settings_cmd::Applied {
+        before,
+        after: read,
+        mut missed,
+    } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
     let app = match crate::runner_target::recorded_runner_port(&id)? {
         Some(port) => match smix_runner_client::HttpRunnerClient::new(port)
@@ -124,12 +127,42 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     if let Some(app) = &app {
         missed.extend(app_disagrees(platform, &read, app));
     }
-    print(&id, platform, &read, app.as_ref(), args.json);
-    if missed.is_empty() {
-        Ok(())
-    } else {
-        Err(err(format!("{id}: {}", missed.join("; "))))
+    let device = crate::outcome::Device {
+        id: id.clone(),
+        kind: crate::device_kind_of(&args.device),
+    };
+    if asked.is_empty() {
+        print(&device, platform, &read, app.as_ref(), args.json);
+        return if missed.is_empty() {
+            Ok(())
+        } else {
+            Err(err(format!("{id}: {}", missed.join("; "))))
+        };
     }
+    // the text is the same listing; with --json the result stands in for it
+    print(&device, platform, &read, app.as_ref(), false);
+    let mut now = switches(&read);
+    now.insert("app".into(), app.unwrap_or(serde_json::Value::Null));
+    crate::outcome::changes::SIM_ACCESSIBILITY
+        .done(
+            Some(device),
+            crate::settings_cmd::result::read_as_asked(&missed),
+        )
+        .before(&switches(&before))
+        .after(&now)
+        .print();
+    Ok(())
+}
+
+/// The switches and the text size as the JSON fields this command prints.
+fn switches(read: &BTreeMap<Key, Value>) -> serde_json::Map<String, serde_json::Value> {
+    let shown = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
+    let mut o: serde_json::Map<String, serde_json::Value> = SWITCHES
+        .iter()
+        .map(|k| (camel(k.name()), shown(*k)))
+        .collect();
+    o.insert("textSize".into(), shown(Key::TextSize));
+    o
 }
 
 /// Where what an app reads differs from the settings: the app's runner
@@ -163,27 +196,16 @@ fn app_disagrees(
 }
 
 fn print(
-    id: &str,
+    device: &crate::outcome::Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
     app: Option<&serde_json::Value>,
     json: bool,
 ) {
-    let text_size = read.get(&Key::TextSize);
+    let id = device.id.as_str();
     if json {
-        let mut o = serde_json::Map::new();
-        o.insert("device".into(), id.into());
-        o.insert("platform".into(), platform.name().into());
-        for k in SWITCHES {
-            o.insert(
-                camel(k.name()),
-                read.get(&k).map_or(serde_json::Value::Null, Value::json),
-            );
-        }
-        o.insert(
-            "textSize".into(),
-            text_size.map_or(serde_json::Value::Null, Value::json),
-        );
+        let mut o = crate::outcome::fields!({ "device": device, "platform": platform.name() });
+        o.extend(switches(read));
         o.insert(
             "app".into(),
             app.cloned().unwrap_or(serde_json::Value::Null),

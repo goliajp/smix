@@ -3,10 +3,15 @@
 
 use std::time::{Duration, Instant};
 
-use smix_adb::{AdbClient, Bounds, StackTask, Stacks, split_pair};
+use smix_adb::{AdbClient, Bounds, Stacks, split_pair};
 use smix_sdk::device_control::DeviceControl;
 
 use crate::CliError;
+use crate::outcome::Verified;
+use result::Said;
+
+mod leave;
+mod result;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -54,13 +59,16 @@ fn fail(s: impl Into<String>) -> CliError {
 pub async fn run(args: SplitArgs) -> Result<(), CliError> {
     let serial = crate::resolve_android_serial(&args.device)?;
     let kind = crate::device_kind_of(&args.device);
-    crate::device_for::holding(kind, &serial, split(&args, &serial)).await
+    let said = crate::device_for::holding(kind, &serial, split(&args, &serial)).await?;
+    said.result(crate::outcome::Device { id: serial, kind })
+        .print();
+    Ok(())
 }
 
-async fn split(args: &SplitArgs, serial: &str) -> Result<(), CliError> {
+async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
     let adb = AdbClient::new();
     if args.exit {
-        return leave(&adb, serial, args.keep.as_deref()).await;
+        return leave::leave(&adb, serial, args.keep.as_deref()).await;
     }
     let primary = args.primary.as_deref().unwrap_or_default();
     let before = stacks(&adb, serial).await?;
@@ -104,18 +112,26 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<(), CliError> {
         .map_err(|e| fail(e.to_string()))?;
     let wanted =
         |s: &Stacks| split_pair(s).filter(|(a, b)| a.package == primary && b.package == other);
-    let mut now = settle(&adb, serial, |s| wanted(s).is_some())
-        .await?
-        .ok_or_else(|| {
-            fail(format!(
-                "{serial} did not split into {primary} | {other}: Android 12L or later \
-                 with a large screen is needed, and both apps must be resizable"
-            ))
-        })?;
+    // sent from here on: what does not read as asked is said, not failed
+    let unread = |why: String| {
+        println!("split on {serial}: {primary} | {other} was asked for");
+        Ok(Said::unread(result::unsplit(), why))
+    };
+    let Some(mut now) = settle(&adb, serial, |s| wanted(s).is_some()).await? else {
+        return unread(format!(
+            "{serial} did not split into {primary} | {other}: Android 12L or later \
+             with a large screen is needed, and both apps must be resizable"
+        ));
+    };
     if let Some(ratio) = args.ratio {
-        now = drag_divider(&adb, serial, &now, ratio).await?;
+        now = match drag_divider(&adb, serial, &now, ratio).await? {
+            Ok(now) => now,
+            Err(why) => return unread(why),
+        };
     }
-    let (a, b) = wanted(&now).ok_or_else(|| fail(format!("{serial} is no longer split")))?;
+    let Some((a, b)) = wanted(&now) else {
+        return unread(format!("{serial} is no longer split"));
+    };
     let screen = now.screen.unwrap_or(a.bounds);
     let dp = Dp::of(&adb, serial).await?;
     let (first, second) = sides(&screen);
@@ -126,17 +142,20 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<(), CliError> {
         b.package,
         dp.size(&b.bounds)
     );
-    if let Some(ratio) = args.ratio {
-        let got = share(&a.bounds, &screen);
-        if (got - ratio).abs() > RATIO_SLACK {
-            return Err(fail(format!(
-                "the divider stopped at {got:.2} of the screen, not {ratio:.2}: this \
-                 device lets it stop only at certain points (1/3, 1/2 and 2/3 on a \
-                 stock tablet); the screen is left split as printed above"
-            )));
-        }
-    }
-    Ok(())
+    let got = share(&a.bounds, &screen);
+    let verified = match args.ratio {
+        Some(ratio) if (got - ratio).abs() > RATIO_SLACK => Verified::No(format!(
+            "the divider stopped at {got:.2} of the screen, not {ratio:.2}: this \
+             device lets it stop only at certain points (1/3, 1/2 and 2/3 on a \
+             stock tablet); the screen is left split as printed above"
+        )),
+        Some(_) | None => Verified::Yes,
+    };
+    Ok(Said {
+        before: result::unsplit(),
+        after: Some(result::split(&a.package, &b.package, got)),
+        verified,
+    })
 }
 
 /// The app in front, when it is one that can share the screen with
@@ -202,7 +221,7 @@ async fn drag_divider(
     serial: &str,
     now: &Stacks,
     ratio: f64,
-) -> Result<Stacks, CliError> {
+) -> Result<Result<Stacks, String>, CliError> {
     let ((a, b), screen) = split_pair(now)
         .zip(now.screen)
         .ok_or_else(|| fail(format!("{serial} is no longer split")))?;
@@ -235,11 +254,11 @@ async fn drag_divider(
         tokio::time::sleep(POLL).await;
         let next = stacks(adb, serial).await?;
         if split_pair(&next) == split_pair(&last) {
-            return Ok(next);
+            return Ok(Ok(next));
         }
         last = next;
     }
-    Err(fail(format!(
+    Ok(Err(format!(
         "the divider on {serial} was still moving {}s after the drag",
         SETTLE_WITHIN.as_secs()
     )))
@@ -276,36 +295,6 @@ async fn stacks(adb: &AdbClient, serial: &str) -> Result<Stacks, CliError> {
         )));
     }
     Ok(s)
-}
-
-async fn leave(adb: &AdbClient, serial: &str, keep: Option<&str>) -> Result<(), CliError> {
-    let (a, b) = split_pair(&stacks(adb, serial).await?)
-        .ok_or_else(|| fail(format!("{serial} is not in split screen")))?;
-    let kept: StackTask = match keep {
-        None => a,
-        Some(pkg) if a.package == pkg => a,
-        Some(pkg) if b.package == pkg => b,
-        Some(pkg) => {
-            return Err(fail(format!(
-                "{pkg} is not one of the two apps split on {serial} ({} | {})",
-                a.package, b.package
-            )));
-        }
-    };
-    adb.exit_split_screen(serial, kept.task_id)
-        .await
-        .map_err(|e| fail(e.to_string()))?;
-    let filled = |s: &Stacks| {
-        split_pair(s).is_none()
-            && s.tasks
-                .iter()
-                .any(|t| t.task_id == kept.task_id && t.visible && Some(t.bounds) == s.screen)
-    };
-    let pkg = &kept.package;
-    let not_left = || fail(format!("{serial} is still split, {pkg} not filling it"));
-    settle(adb, serial, filled).await?.ok_or_else(not_left)?;
-    println!("split ended on {serial}: {pkg} fills the screen");
-    Ok(())
 }
 
 /// Pixels to density-independent pixels.
@@ -378,7 +367,7 @@ mod tests {
 
     #[test]
     fn only_an_app_in_front_shares_the_screen() {
-        let t = |pkg: &str, visible: bool, home: bool| StackTask {
+        let t = |pkg: &str, visible: bool, home: bool| smix_adb::StackTask {
             task_id: 1,
             package: pkg.into(),
             bounds: b(0, 0, 10, 10),

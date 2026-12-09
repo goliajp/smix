@@ -11,6 +11,7 @@ pub(crate) mod defaults;
 mod device_keys;
 mod ios;
 pub(crate) mod key;
+pub(crate) mod result;
 mod tag;
 
 use std::collections::BTreeMap;
@@ -112,16 +113,29 @@ pub(crate) async fn read(
     }
 }
 
+/// Every setting as read before and after a change, and each one asked
+/// for that does not read as asked. With nothing asked the two reads are
+/// the same one.
+pub(crate) struct Applied {
+    pub(crate) before: BTreeMap<Key, Value>,
+    pub(crate) after: BTreeMap<Key, Value>,
+    pub(crate) missed: Vec<String>,
+}
+
 /// Make `asked` so on the device and read every setting back.
 pub(crate) async fn apply(
     simctl: &SimctlClient,
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-) -> Result<(BTreeMap<Key, Value>, Vec<String>), String> {
+) -> Result<Applied, String> {
     let now = read(simctl, platform, id).await?;
     if asked.is_empty() {
-        return Ok((now, Vec::new()));
+        return Ok(Applied {
+            before: now.clone(),
+            after: now,
+            missed: Vec::new(),
+        });
     }
     match platform {
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
@@ -140,7 +154,11 @@ pub(crate) async fn apply(
             )
         })
         .collect();
-    Ok((after, missed))
+    Ok(Applied {
+        before: now,
+        after,
+        missed,
+    })
 }
 
 /// [`apply`], holding the device's lease when anything is changed: a
@@ -152,7 +170,7 @@ pub(crate) async fn applied(
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-) -> Result<(BTreeMap<Key, Value>, Vec<String>), crate::CliError> {
+) -> Result<Applied, crate::CliError> {
     let work = async {
         apply(simctl, platform, id, asked)
             .await
@@ -178,7 +196,11 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         .ok_or_else(|| err("name a device with --device, or pass --default or --list".into()))?;
     let (platform, id) = resolve(&device)?;
     let asked = parse(&args.set, platform).map_err(err)?;
-    let (read, mut missed) = applied(simctl, &device, platform, &id, &asked).await?;
+    let Applied {
+        before,
+        after: read,
+        mut missed,
+    } = applied(simctl, &device, platform, &id, &asked).await?;
     let app = match &args.app {
         Some(app) => Some(
             app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
@@ -192,43 +214,34 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
     {
         app::relaunch(simctl, platform, &device, &id, app).await?;
     }
-    print(&id, platform, &read, app.as_ref(), args.json);
-    if missed.is_empty() {
-        Ok(())
-    } else {
-        Err(err(format!("{id}: {}", missed.join("; "))))
+    let acted_on = crate::outcome::Device {
+        id: id.clone(),
+        kind: crate::device_kind_of(&device),
+    };
+    if asked.is_empty() {
+        print(&acted_on, platform, &read, app.as_ref(), args.json);
+        return if missed.is_empty() {
+            Ok(())
+        } else {
+            Err(err(format!("{id}: {}", missed.join("; "))))
+        };
     }
+    // the text is the same listing; with --json the result stands in for it
+    print(&acted_on, platform, &read, app.as_ref(), false);
+    result::changed(acted_on, &before, &read, app.as_ref(), &missed).print();
+    Ok(())
 }
 
 fn print(
-    id: &str,
+    device: &crate::outcome::Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
     app: Option<&serde_json::Value>,
     json: bool,
 ) {
+    let id = device.id.as_str();
     if json {
-        let settings: serde_json::Map<String, serde_json::Value> = read
-            .iter()
-            .map(|(k, v)| (k.name().to_owned(), v.json()))
-            .collect();
-        let missing: serde_json::Map<String, serde_json::Value> = Key::ALL
-            .iter()
-            .filter_map(|k| {
-                k.missing_on(platform)
-                    .map(|why| (k.name().to_owned(), why.into()))
-            })
-            .collect();
-        crate::outcome::print_read_compact(
-            true,
-            &crate::outcome::fields!({
-                "device": id,
-                "platform": platform.name(),
-                "settings": settings,
-                "notOnThisPlatform": missing,
-                "app": app,
-            }),
-        );
+        crate::outcome::print_read_compact(true, &result::read(device, platform, read, app));
         return;
     }
     println!("settings: {id} ({})", platform.name());

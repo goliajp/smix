@@ -34,6 +34,7 @@ fn load() -> Result<BTreeMap<String, String>, String> {
 /// `smix sim settings --default [name=value …]`: change, or read, them.
 pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
     let mut d = load()?;
+    let before = d.clone();
     for w in words {
         let (name, value) = w
             .split_once('=')
@@ -57,7 +58,10 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?;
         std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    if json {
+    let changed = !words.is_empty();
+    // after a change the text is the same listing; with --json the result
+    // stands in for it
+    if json && !changed {
         crate::outcome::print_read_compact(true, &crate::outcome::fields!({ "defaults": d }));
     } else if d.is_empty() {
         println!("defaults: none — a booted device keeps what it starts with");
@@ -66,6 +70,9 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
         for (k, v) in &d {
             println!("  {k}={v}");
         }
+    }
+    if changed {
+        super::result::defaults_changed(&before, &d, load()).print();
     }
     Ok(())
 }
@@ -119,9 +126,10 @@ pub(crate) async fn apply_at_boot(
         );
         return Ok(());
     }
-    let (_, missed) = super::apply(simctl, platform, id, &asked)
+    let missed = super::apply(simctl, platform, id, &asked)
         .await
-        .map_err(err)?;
+        .map_err(err)?
+        .missed;
     let applied: Vec<String> = asked
         .iter()
         .map(|(k, v)| format!("{}={}", k.name(), v.words()))

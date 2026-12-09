@@ -103,6 +103,7 @@ mod record_cmd;
 mod register_emulator;
 mod registry_migrate;
 mod registry_said;
+mod reverse_cmd;
 mod run_device;
 mod runner_down;
 mod sim_create;

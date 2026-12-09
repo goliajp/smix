@@ -150,6 +150,12 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             })
             .await?;
             println!("keychain reset: {udid}");
+            crate::outcome::changes::SIM_KEYCHAIN_RESET
+                .done(Some(crate::outcome::Device {
+                    id: udid,
+                    kind: device_kind_of(&device),
+                }))
+                .print();
         }
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }

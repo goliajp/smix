@@ -1,5 +1,6 @@
 //! `smix sim permission` — grant, revoke or reset one runtime permission.
 
+use crate::outcome::Verified;
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::{DeviceControl, Permission};
 use smix_simctl::notifications::Authorization;
@@ -68,20 +69,63 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
         PermissionAction::Revoke => "denied",
         PermissionAction::Reset => "not asked",
     };
-    match read_back(simctl, ios, &id, app, permission).await? {
-        Some(got) if got == want => println!("  reads back: {got}"),
-        Some(got) => {
-            return Err(crate::CliError::Other(format!(
-                "{id}: {app} {} was set to {want} and reads {got}",
-                permission.name()
-            )));
+    let read = read_back(simctl, ios, &id, app, permission)
+        .await
+        .map_err(|e| e.to_string());
+    let (state, verified) = verdict(permission.name(), app, want, ios, read);
+    let unreadable = state.is_none();
+    match (&state, &verified) {
+        (Some(got), Verified::Yes) => println!("  reads back: {got}"),
+        (None, Verified::No(why)) => println!("  not read back: {why}"),
+        (Some(_), Verified::No(_)) | (None, Verified::Yes) => {}
+    }
+    let device = crate::outcome::Device {
+        id,
+        kind: crate::device_kind_of(&args.device),
+    };
+    let mut result = crate::outcome::changes::SIM_PERMISSION.done(Some(device), verified);
+    if let Some(state) = state {
+        result = result.after(&crate::outcome::fields!({ "state": state }));
+    }
+    if unreadable {
+        result = result.noted();
+    }
+    result.print();
+    Ok(())
+}
+
+/// What was read of the permission after the change, held against what
+/// was asked: the state read, when one was, and whether it is the one.
+fn verdict(
+    permission: &str,
+    app: &str,
+    want: &str,
+    ios: bool,
+    read: Result<Option<String>, String>,
+) -> (Option<String>, Verified) {
+    match read {
+        Ok(Some(got)) if got == want => (Some(got), Verified::Yes),
+        Ok(Some(got)) => {
+            let why = format!("{app} {permission} was set to {want} and reads {got}");
+            (Some(got), Verified::No(why))
         }
-        None => println!(
-            "  not read back: iOS keeps {} where smix does not read",
-            permission.name()
+        Ok(None) if ios => (
+            None,
+            Verified::No(format!(
+                "iOS keeps {permission} outside the simulator's privacy database, where smix does not read"
+            )),
+        ),
+        Ok(None) => (
+            None,
+            Verified::No(format!(
+                "{permission} is not an Android runtime permission, so the package has no line to read"
+            )),
+        ),
+        Err(e) => (
+            None,
+            Verified::No(format!("{permission} could not be read back: {e}")),
         ),
     }
-    Ok(())
 }
 
 /// What the device says of `app` and `permission`: `granted`, `denied`,
@@ -232,5 +276,47 @@ mod tests {
             assert_eq!(parse_action(s), Ok(a), "{s}");
         }
         assert!(parse_action("maybe").is_err());
+    }
+
+    #[test]
+    fn only_a_state_read_and_equal_to_the_one_asked_is_verified() {
+        let read = |r: Result<Option<&str>, &str>| {
+            verdict(
+                "camera",
+                "a.b",
+                "granted",
+                true,
+                r.map(|s| s.map(str::to_owned)).map_err(str::to_owned),
+            )
+        };
+        assert_eq!(
+            read(Ok(Some("granted"))),
+            (Some("granted".into()), Verified::Yes)
+        );
+        assert_eq!(
+            read(Ok(Some("denied"))),
+            (
+                Some("denied".into()),
+                Verified::No("a.b camera was set to granted and reads denied".into())
+            )
+        );
+        let (state, verified) = read(Ok(None));
+        assert_eq!(state, None);
+        assert!(
+            matches!(&verified, Verified::No(why) if why.starts_with("iOS keeps camera outside")),
+            "{verified:?}"
+        );
+        assert_eq!(
+            read(Err("sqlite3: unable to open")),
+            (
+                None,
+                Verified::No("camera could not be read back: sqlite3: unable to open".into())
+            )
+        );
+        let (_, verified) = verdict("faceid", "a.b", "granted", false, Ok(None));
+        assert!(
+            matches!(&verified, Verified::No(why) if why.contains("not an Android runtime permission")),
+            "{verified:?}"
+        );
     }
 }

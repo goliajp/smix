@@ -53,19 +53,35 @@ async fn set(
     asked: &[(Key, Value)],
 ) -> Result<(), crate::CliError> {
     let err = crate::CliError::Other;
-    let (read, missed) = crate::settings_cmd::apply(simctl, platform, id, asked)
+    let crate::settings_cmd::Applied {
+        before,
+        after: read,
+        missed,
+    } = crate::settings_cmd::apply(simctl, platform, id, asked)
         .await
         .map_err(err)?;
-    if !missed.is_empty() {
-        return Err(err(format!("{id}: {}", missed.join("; "))));
-    }
     let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
     println!(
         "locale: {id} language {}, region {}",
         shown(Key::Language),
         shown(Key::Region)
     );
+    let locale = |read: &std::collections::BTreeMap<Key, Value>| {
+        let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
+        crate::outcome::fields!({ "language": of(Key::Language), "region": of(Key::Region) })
+    };
+    let result = crate::outcome::changes::SIM_LOCALE
+        .done(
+            Some(crate::outcome::Device {
+                id: id.to_owned(),
+                kind: crate::device_kind_of(&args.device),
+            }),
+            crate::settings_cmd::result::read_as_asked(&missed),
+        )
+        .before(&locale(&before))
+        .after(&locale(&read));
     if platform == Platform::Android {
+        result.print();
         return Ok(());
     }
     // a booted simulator always reports its appearance
@@ -81,6 +97,7 @@ async fn set(
              --reboot to restart the simulator"
         );
     }
+    result.print();
     Ok(())
 }
 

@@ -199,6 +199,17 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             let serial = resolve_android_serial(&device)?;
             let control = smix_sdk::android_device::AndroidDeviceControl::new();
             let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+            let acted_on = crate::outcome::Device {
+                id: serial.clone(),
+                kind: crate::device_kind_of(&device),
+            };
+            let asked = if remove {
+                crate::reverse_cmd::Asked::Close
+            } else {
+                crate::reverse_cmd::Asked::Open {
+                    host_port: to.unwrap_or(port),
+                }
+            };
             if remove {
                 control
                     .reverse_port_remove(&serial, port)
@@ -227,6 +238,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                      or until the device goes away)"
                 );
             }
+            crate::reverse_cmd::read_back(acted_on, port, asked)
+                .await
+                .print();
         }
         SimAction::Log(args) => sim_log::run(args).await?,
         SimAction::Exec { device, verb, args } => {

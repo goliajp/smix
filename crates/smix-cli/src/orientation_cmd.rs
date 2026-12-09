@@ -50,8 +50,12 @@ pub async fn run(simctl: &SimctlClient, args: OrientationArgs) -> Result<(), cra
         Some(u) => u.clone(),
         None => crate::resolve_android_serial(&args.device)?,
     };
+    let device = crate::outcome::Device {
+        id: id.clone(),
+        kind,
+    };
     let turn = async {
-        cmd_orientation(simctl, args, udid, port, platform)
+        cmd_orientation(simctl, args, udid, port, platform, device)
             .await
             .map_err(crate::CliError::Other)
     };
@@ -64,6 +68,7 @@ async fn cmd_orientation(
     udid: Option<String>,
     port: u16,
     platform: Platform,
+    device: crate::outcome::Device,
 ) -> Result<(), String> {
     // a foldable simulator ignores the runner's turn; the flow step goes
     // through Device Hub for it, and so does this
@@ -75,7 +80,7 @@ async fn cmd_orientation(
             Orientation::LandscapeRight => Facing::LandscapeRight,
         };
         match simctl.turn_foldable(udid, facing).await {
-            Ok(Turned::Done) => return done(&args),
+            Ok(Turned::Done) => return done(&args, device),
             Ok(Turned::NotFoldable | Turned::CannotTell) => {}
             Err(e) => return Err(e.to_string()),
         }
@@ -87,7 +92,7 @@ async fn cmd_orientation(
         .set_orientation(args.orientation)
         .await
         .map_err(|e| e.to_prompt())?;
-    done(&args)
+    done(&args, device)
 }
 
 /// Turn an emulator as a hand would: its gravity sensor reads the side
@@ -102,12 +107,16 @@ async fn lay_emulator(args: &OrientationArgs) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn done(args: &OrientationArgs) -> Result<(), String> {
-    println!(
-        "orientation: {} → {}",
-        args.device,
-        args.orientation.as_wire()
-    );
+/// Both ways of turning answer only once the orientation reads as asked:
+/// a foldable waits until devicectl reports the facing, and a runner reads
+/// the device's orientation after the turn and fails when it is another.
+fn done(args: &OrientationArgs, device: crate::outcome::Device) -> Result<(), String> {
+    let now = args.orientation.as_wire();
+    println!("orientation: {} → {now}", args.device);
+    crate::outcome::changes::SIM_ORIENTATION
+        .done(Some(device), crate::outcome::Verified::Yes)
+        .after(&crate::outcome::fields!({ "orientation": now }))
+        .print();
     Ok(())
 }
 

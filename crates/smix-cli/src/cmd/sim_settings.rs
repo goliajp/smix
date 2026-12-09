@@ -17,8 +17,19 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
     match action {
         SimAction::Posture { device, posture } => {
             let udid = resolve_device(&device)?;
+            // returns once devicectl reads the panel this posture lights as the lit one
             simctl.set_posture(&udid, posture).await?;
             println!("posture: {udid} is {}", posture.name());
+            crate::outcome::changes::SIM_POSTURE
+                .done(
+                    Some(crate::outcome::Device {
+                        id: udid,
+                        kind: crate::device_kind_of(&device),
+                    }),
+                    crate::outcome::Verified::Yes,
+                )
+                .after(&crate::outcome::fields!({ "posture": posture.name() }))
+                .print();
         }
         SimAction::Wake { device } => lock_cmd::wake(&device).await?,
         SimAction::StayAwake { device, state } => lock_cmd::stay_awake(&device, state).await?,

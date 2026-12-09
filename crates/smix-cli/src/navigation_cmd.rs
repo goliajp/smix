@@ -38,19 +38,37 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
     };
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
     let s = serial.clone();
-    let was = crate::with_device_lease(&control, &serial, |leased| async move {
-        let was = adb
+    let switched = crate::with_device_lease(&control, &serial, |leased| async move {
+        let switched = adb
             .set_navigation_mode(&s, mode)
             .await
             .map_err(crate::CliError::Other)?;
-        Ok((was, leased))
+        Ok((switched, leased))
     })
     .await?;
-    if was == mode {
+    let was = switched.was;
+    if switched.unread.is_some() {
+        println!("navigation: {serial} was asked for {}", mode.as_str());
+    } else if was == mode {
         println!("navigation: {serial} was already {}", mode.as_str());
     } else {
         println!("navigation: {serial} {} → {}", was.as_str(), mode.as_str());
     }
+    let device = crate::outcome::Device {
+        id: serial,
+        kind: crate::device_kind_of(&args.device),
+    };
+    let result = |verified| {
+        crate::outcome::changes::SIM_NAVIGATION
+            .done(Some(device), verified)
+            .before(&crate::outcome::fields!({ "navigation": was.as_str() }))
+    };
+    match switched.unread {
+        None => result(crate::outcome::Verified::Yes)
+            .after(&crate::outcome::fields!({ "navigation": mode.as_str() })),
+        Some(why) => result(crate::outcome::Verified::No(why)),
+    }
+    .print();
     Ok(())
 }
 

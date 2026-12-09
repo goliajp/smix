@@ -34,6 +34,16 @@ impl Navigation {
     }
 }
 
+/// What [`AdbClient::set_navigation_mode`] found and left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switched {
+    /// The mode in use before the switch.
+    pub was: Navigation,
+    /// `None` once the setting and the navigation bar read as asked;
+    /// otherwise what was read instead, or why nothing could be.
+    pub unread: Option<String>,
+}
+
 impl AdbClient {
     /// Read the system navigation mode.
     pub async fn navigation_mode(&self, serial: &str) -> Result<Navigation, String> {
@@ -53,17 +63,22 @@ impl AdbClient {
     /// window manager's navigation bar have changed: SystemUI writes the
     /// setting about 0.1 s before the bar is laid out again (measured on a
     /// phone and a tablet emulator, API 36).
+    ///
+    /// # Errors
+    ///
+    /// What stopped the switch being sent. A switch that was sent and does
+    /// not read as asked is [`Switched::unread`], not an error.
     pub async fn set_navigation_mode(
         &self,
         serial: &str,
         mode: Navigation,
-    ) -> Result<Navigation, String> {
+    ) -> Result<Switched, String> {
         if mode == Navigation::TwoButton {
             return Err("two-button navigation is read-only".into());
         }
         let was = self.navigation_mode(serial).await?;
         if was == mode {
-            return Ok(was);
+            return Ok(Switched { was, unread: None });
         }
         let before = self.navigation_bar_height(serial).await?;
         self.shell(
@@ -78,14 +93,28 @@ impl AdbClient {
         )
         .await
         .map_err(|e| e.to_string())?;
+        let unread = |why: String| {
+            Ok(Switched {
+                was,
+                unread: Some(why),
+            })
+        };
         let deadline = Instant::now() + Duration::from_secs(10);
         let (seen, height) = loop {
             // a read that began before the deadline still counts
             let looked = Instant::now();
-            let seen = self.navigation_mode(serial).await?;
-            let height = self.navigation_bar_height(serial).await?;
+            let seen = match self.navigation_mode(serial).await {
+                Ok(seen) => seen,
+                Err(e) => return unread(format!("the setting could not be read back: {e}")),
+            };
+            let height = match self.navigation_bar_height(serial).await {
+                Ok(height) => height,
+                Err(e) => {
+                    return unread(format!("the navigation bar could not be read back: {e}"));
+                }
+            };
             if seen == mode && height.is_some() && height != before {
-                return Ok(was);
+                return Ok(Switched { was, unread: None });
             }
             if looked >= deadline {
                 break (seen, height);
@@ -93,7 +122,7 @@ impl AdbClient {
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
         let px = |h: Option<i32>| h.map_or("no navigation bar".to_string(), |h| format!("{h} px"));
-        Err(format!(
+        unread(format!(
             "{serial}: asked for {} navigation, but after 10 s the setting reads {} and the \
          navigation bar is {} (it was {} before) — \
          `adb -s {serial} shell cmd overlay list` shows which navbar overlay is on",
