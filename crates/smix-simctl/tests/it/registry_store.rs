@@ -78,6 +78,37 @@ fn a_runner_bundle_prefix_survives_the_store_and_old_rows_load_without_one() {
     assert!(written.get("runnerBundlePrefix").is_none(), "{written}");
 }
 
+#[test]
+fn a_row_that_carries_a_runner_bundle_prefix_loads_and_is_written_as_a_row_without_one() {
+    let bare = r#"{"deviceName":"iPhone","kind":"physicalIos","udid":"00008999-000A11C0FFEE007E","runtime":"","deviceType":""}"#;
+    let carrying = bare.replacen('{', r#"{"runnerBundlePrefix":"com.example.team","#, 1);
+    assert_ne!(carrying, bare);
+    let written = |raw: &str| {
+        let row: RegisteredSim = serde_json::from_str(raw).expect("the row loads");
+        serde_json::to_string(&row).expect("the row is written")
+    };
+    assert_eq!(
+        written(&carrying),
+        written(bare),
+        "the registry writes a key a smix before the prefix never wrote"
+    );
+
+    // and through the store: two rows in, two rows out, neither with the key
+    let root_guard = temp_root("no-prefix-key");
+    let path = root_guard.path().join(".smix/sims.json");
+    for (alias, raw) in [("phone", carrying.as_str()), ("plain", bare)] {
+        let row: RegisteredSim = serde_json::from_str(raw).expect("the row loads");
+        SimRegistry::register(&path, alias, row).expect("register");
+    }
+    let registry = SimRegistry::load(&path).expect("loads");
+    let rows: Vec<String> = registry
+        .all()
+        .map(|(_, row)| serde_json::to_string(row).expect("the row is written"))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0], rows[1]);
+}
+
 const LEGACY: &str = r#"{"version":1,"sims":{"legacy-alias":{"deviceName":"iPhone SE","udid":"LEGACY-UDID","runtime":"iOS 26.5","deviceType":"iPhone SE"}}}"#;
 
 #[test]
