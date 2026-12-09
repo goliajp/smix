@@ -119,7 +119,7 @@ pub(crate) async fn apply_at_boot(
     let platform = super::platform_of(device)?;
     let asked = for_boot(device, platform).map_err(err)?;
     if asked.is_empty() {
-        let read = super::read(simctl, platform, id).await.map_err(err)?;
+        let (read, _) = super::read(simctl, platform, id).await.map_err(err)?;
         let show = |k: Key| read.get(&k).map_or_else(|| "unknown".into(), Value::words);
         println!(
             "settings: {id} came up in language {}, region {} (no defaults on this machine: \

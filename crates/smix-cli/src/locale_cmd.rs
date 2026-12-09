@@ -57,6 +57,7 @@ async fn set(
         before,
         after: read,
         missed,
+        ..
     } = crate::settings_cmd::apply(simctl, platform, id, asked)
         .await
         .map_err(err)?;

@@ -1,29 +1,25 @@
 import SmixRunnerCore
 import XCTest
 
-extension FocusedIdentifier {
-  /// The first node of `snap`, depth first, whose `key` reads true.
-  static func firstNode(in snap: XCUIElementSnapshot, where key: String) -> AnyObject? {
-    func walk(_ node: AnyObject) -> AnyObject? {
-      if (node.value(forKey: key) as? Bool) == true { return node }
-      for kid in (node.value(forKey: "children") as? [AnyObject]) ?? [] {
-        if let hit = walk(kid) { return hit }
-      }
-      return nil
-    }
-    return walk(snap as AnyObject)
-  }
-}
-
 extension RunnerActions {
   /// GET /keyboard-state. Nil anywhere but an iPhone or iPad, and the
   /// route is then not registered: a television's focus is its remote's,
   /// and a watch and a headset have no hardware keyboard this runner reads.
   var keyboardStateHandler: SmixRunnerServer.KeyboardStateHandler? {
     #if os(iOS)
-    return {
+    return { readFocus in
+      guard let connected = smixHardwareKeyboardConnected() else {
+        return .unreadable(
+          "GraphicsServices has no GSEventIsHardwareKeyboardAttached on this system, so the "
+            + "runner cannot ask whether a hardware keyboard is connected")
+      }
+      // without the focus the app is not asked for anything
+      guard readFocus else {
+        return KeyboardStateRoute.reading(hardwareKeyboardConnected: connected, focus: .skipped)
+      }
       let app = await resolveApp()
-      return await smixKeyboardState(of: app)
+      return KeyboardStateRoute.reading(
+        hardwareKeyboardConnected: connected, focus: await smixFocusReading(of: app))
     }
     #else
     return nil
@@ -45,27 +41,22 @@ func smixHardwareKeyboardConnected() -> Bool? {
   return unsafeBitCast(symbol, to: Attached.self)() != 0
 }
 
-/// The keyboard's state and the focused element of `app`: the one the focus
-/// system has focus on, else the first responder. Read from one snapshot.
-func smixKeyboardState(of app: XCUIApplication) async -> KeyboardStateRoute.Reading {
-  guard let connected = smixHardwareKeyboardConnected() else {
-    return .unreadable(
-      "GraphicsServices has no GSEventIsHardwareKeyboardAttached on this system, so the "
-        + "runner cannot ask whether a hardware keyboard is connected")
-  }
+/// The focused element of `app`: the one the focus system has focus on,
+/// else the first responder. One snapshot, walked once.
+func smixFocusReading(of app: XCUIApplication) async -> KeyboardStateRoute.FocusReading {
   // a snapshot of an app in the background waits 30 s for its window
   let inFront = await SmixRunnerServer.onMain { app.state == .runningForeground }
-  guard inFront else { return .read(hardwareKeyboardConnected: connected, focused: nil) }
-  let focused = smixGuarded("keyboard-state") { () -> KeyboardStateRoute.Focused? in
-    guard let snap = try? app.snapshot(),
-      let node = FocusedIdentifier.firstNode(in: snap, where: "hasFocus")
-        ?? FocusedIdentifier.firstNode(in: snap, where: "hasKeyboardFocus")
-    else { return nil }
-    return KeyboardStateRoute.Focused(
-      identifier: (node.value(forKey: "identifier") as? String) ?? "",
-      label: (node.value(forKey: "label") as? String) ?? "",
-      elementTypeRawValue: (node.value(forKey: "elementType") as? NSNumber)?.uintValue ?? 1)
-  } ?? nil
-  return .read(hardwareKeyboardConnected: connected, focused: focused)
+  guard inFront else { return .notInFront }
+  let read = smixGuarded("keyboard-state") { () -> KeyboardStateRoute.FocusReading in
+    guard let snap = try? app.snapshot() else { return .snapshotFailed }
+    let hits = FocusedIdentifier.nodes(in: snap)
+    guard let node = hits.focusSystem ?? hits.firstResponder else { return .read(nil) }
+    return .read(
+      KeyboardStateRoute.Focused(
+        identifier: FocusWalk.identifier(of: node),
+        label: (node.value(forKey: "label") as? String) ?? "",
+        elementTypeRawValue: (node.value(forKey: "elementType") as? NSNumber)?.uintValue ?? 1))
+  }
+  return read ?? .snapshotFailed
 }
 #endif

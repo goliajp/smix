@@ -31,6 +31,7 @@ fn state(device: KeyboardDevice, keyboard: HardwareKeyboard) -> KeyboardState {
             KeyboardDevice::Physical => None,
         },
         focused: None,
+        focus_read: true,
     }
 }
 
@@ -191,7 +192,7 @@ fn a_combination_naming_no_keyboard_key_is_refused_by_name() {
         panic!("é is on no keyboard smix presses");
     };
     assert_eq!(
-        refusal(&asked, &why, Some(UDID)),
+        refusal(&asked, "ctrl+é", &why, Some(UDID)),
         "pressing ctrl+é: é in ctrl+é is not a key on a keyboard."
     );
 }
@@ -200,7 +201,7 @@ fn a_combination_naming_no_keyboard_key_is_refused_by_name() {
 fn a_refusal_names_the_key_the_reason_and_the_setting() {
     let tab = KeyAsked::Key(KeyName::Tab);
     assert_eq!(
-        refusal(&tab, &NotPressed::NotConnected, Some(UDID)),
+        refusal(&tab, "tab", &NotPressed::NotConnected, Some(UDID)),
         format!(
             "pressing tab: this simulator has no hardware keyboard connected, and the software \
              keyboard has no tab key. Connect one with `smix sim settings --device {UDID} \
@@ -209,14 +210,14 @@ fn a_refusal_names_the_key_the_reason_and_the_setting() {
     );
     let combo = KeyAsked::Combo("shift+tab".parse().unwrap());
     assert_eq!(
-        refusal(&combo, &NotPressed::NotConnected, Some(UDID)),
+        refusal(&combo, "shift+tab", &NotPressed::NotConnected, Some(UDID)),
         format!(
             "pressing shift+tab: this simulator has no hardware keyboard connected, and the \
              software keyboard presses no key combination. Connect one with `smix sim settings \
              --device {UDID} hardware-keyboard=on` and press shift+tab again."
         )
     );
-    let physical = refusal(&tab, &NotPressed::Physical, None);
+    let physical = refusal(&tab, "tab", &NotPressed::Physical, None);
     assert!(
         physical.starts_with("pressing tab: this is a physical iPhone or iPad,"),
         "{physical}"
@@ -226,7 +227,7 @@ fn a_refusal_names_the_key_the_reason_and_the_setting() {
         physical.contains("`smix sim settings --device <udid> hardware-keyboard=on`"),
         "{physical}"
     );
-    let none = refusal(&combo, &NotPressed::NoKeyboardState, None);
+    let none = refusal(&combo, "shift+tab", &NotPressed::NoKeyboardState, None);
     assert!(none.starts_with("pressing shift+tab: "), "{none}");
     assert!(none.contains("reports no keyboard state"), "{none}");
     assert!(none.contains("hardware-keyboard=on"), "{none}");

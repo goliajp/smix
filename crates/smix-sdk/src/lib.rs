@@ -120,8 +120,9 @@ pub use smix_driver::key_route::{KeyAsked, SentAs};
 /// stands between `--device` and acting on somebody else's machine.
 pub use smix_driver::port_owner;
 pub use smix_driver::{
-    ActOutcome, ActVerdict, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope, KeyPressed,
-    OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode, tv_swipe,
+    ActOutcome, ActVerdict, AfterKey, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope,
+    KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
+    tv_swipe,
 };
 pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};

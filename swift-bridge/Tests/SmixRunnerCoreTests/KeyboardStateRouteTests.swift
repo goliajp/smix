@@ -16,15 +16,16 @@ final class KeyboardStateRouteTests: XCTestCase {
   }
 
   private func body(
-    connected: Bool, onSimulator: Bool, udid: String?, focused: KeyboardStateRoute.Focused?
+    connected: Bool, onSimulator: Bool, udid: String?, focused: KeyboardStateRoute.Focused?,
+    focusRead: Bool = true
   ) throws -> [String: Any] {
     try parse(
       KeyboardStateRoute.body(
         hardwareKeyboardConnected: connected, onSimulator: onSimulator, udid: udid,
-        focused: focused))
+        focused: focused, focusRead: focusRead))
   }
 
-  func test_everyBodyHasTheSameFiveKeys() throws {
+  func test_everyBodyHasTheSameSixKeys() throws {
     var seen = 0
     for connected in [true, false] {
       for focused in [button, nil] {
@@ -32,7 +33,7 @@ final class KeyboardStateRouteTests: XCTestCase {
           let json = try body(
             connected: connected, onSimulator: onSimulator, udid: udid, focused: focused)
           XCTAssertEqual(
-            Set(json.keys), ["ok", "hardwareKeyboard", "device", "udid", "focused"])
+            Set(json.keys), ["ok", "hardwareKeyboard", "device", "udid", "focused", "focusRead"])
           XCTAssertEqual(json["ok"] as? Bool, true)
           seen += 1
         }
@@ -90,7 +91,8 @@ final class KeyboardStateRouteTests: XCTestCase {
     let quoted = KeyboardStateRoute.Focused(
       identifier: "q\"id", label: label, elementTypeRawValue: 9)
     let data = KeyboardStateRoute.body(
-      hardwareKeyboardConnected: true, onSimulator: true, udid: "A1B2", focused: quoted)
+      hardwareKeyboardConnected: true, onSimulator: true, udid: "A1B2", focused: quoted,
+      focusRead: true)
     let text = try XCTUnwrap(String(data: data, encoding: .utf8))
     XCTAssertTrue(text.contains(#"say \"hi\" \\ twice\nand again"#), text)
     let focused = try XCTUnwrap(try parse(data)["focused"] as? [String: Any])
@@ -100,11 +102,56 @@ final class KeyboardStateRouteTests: XCTestCase {
 
   func test_aReadIsAnswered200() async throws {
     let resp = KeyboardStateRoute.response(
-      .read(hardwareKeyboardConnected: false, focused: button), onSimulator: true, udid: "A1B2")
+      .read(hardwareKeyboardConnected: false, focused: button, focusRead: true),
+      onSimulator: true, udid: "A1B2")
     XCTAssertEqual(resp.statusCode, .ok)
     let json = try parse(try await resp.bodyData)
     XCTAssertEqual(json["hardwareKeyboard"] as? String, "not-connected")
     XCTAssertEqual((json["focused"] as? [String: Any])?["identifier"] as? String, "hk_two")
+    XCTAssertEqual(json["focusRead"] as? Bool, true)
+  }
+
+  private func answer(_ focus: KeyboardStateRoute.FocusReading) async throws -> [String: Any] {
+    let resp = KeyboardStateRoute.response(
+      KeyboardStateRoute.reading(hardwareKeyboardConnected: true, focus: focus),
+      onSimulator: true, udid: "A1B2")
+    XCTAssertEqual(resp.statusCode, .ok)
+    return try parse(try await resp.bodyData)
+  }
+
+  /// A snapshot that was read says so whatever it found: nothing focused
+  /// is an answer, and the host may say the focus stayed or moved from it.
+  func test_aSnapshotThatWasReadSaysFocusReadWhateverItFound() async throws {
+    let found = try await answer(.read(button))
+    XCTAssertEqual(found["focusRead"] as? Bool, true)
+    XCTAssertEqual((found["focused"] as? [String: Any])?["identifier"] as? String, "hk_two")
+    let nothing = try await answer(.read(nil))
+    XCTAssertEqual(nothing["focusRead"] as? Bool, true)
+    XCTAssertTrue(nothing["focused"] is NSNull, "\(nothing)")
+  }
+
+  /// Focus that was not read is not "nothing is focused": each of the three
+  /// ways it goes unread answers `focusRead: false` with a null `focused`,
+  /// and still says whether the keyboard is connected.
+  func test_focusThatWasNotReadSaysSoAndStillAnswersTheKeyboard() async throws {
+    var unread = 0
+    for focus in [
+      KeyboardStateRoute.FocusReading.skipped, .notInFront, .snapshotFailed,
+    ] {
+      let json = try await answer(focus)
+      XCTAssertEqual(json["focusRead"] as? Bool, false, "\(focus)")
+      XCTAssertTrue(json["focused"] is NSNull, "\(focus): \(json)")
+      XCTAssertEqual(json["hardwareKeyboard"] as? String, "connected", "\(focus)")
+      unread += 1
+    }
+    XCTAssertEqual(unread, 3)
+  }
+
+  func test_onlyTheSkipQuerySkipsTheFocus() {
+    XCTAssertFalse(KeyboardStateRoute.readsFocus(query: "skip"))
+    XCTAssertTrue(KeyboardStateRoute.readsFocus(query: nil))
+    XCTAssertTrue(KeyboardStateRoute.readsFocus(query: ""))
+    XCTAssertTrue(KeyboardStateRoute.readsFocus(query: "read"))
   }
 
   /// "Could not ask" is not "not connected": a host that read it as the

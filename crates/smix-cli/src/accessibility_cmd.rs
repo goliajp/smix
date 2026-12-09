@@ -107,6 +107,7 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         before,
         after: read,
         mut missed,
+        ..
     } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
     let app = match crate::runner_target::recorded_runner_port(&id)? {

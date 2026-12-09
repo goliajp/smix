@@ -244,21 +244,21 @@ mod tests {
 
     #[test]
     fn a_key_is_verified_only_by_focus_read_on_another_element() {
-        use smix_sdk::SentAs;
+        use smix_sdk::{AfterKey, SentAs};
         // the state as the runner's /keyboard-state answers it
         let state = |focused: Option<&str>| {
             let focused = focused
                 .map(|id| serde_json::json!({"identifier": id, "label": id, "role": "button"}));
             serde_json::from_value(serde_json::json!({
                 "hardwareKeyboard": "connected", "device": "simulator", "udid": "U",
-                "focused": focused,
+                "focused": focused, "focusRead": true,
             }))
             .expect("a keyboard state")
         };
         let pressed = |before: Option<&str>, after: Option<&str>| KeyPressed {
             sent_as: SentAs::HardwareKey,
             before: Some(state(before)),
-            after: Some(state(after)),
+            after: AfterKey::Read(state(after)),
         };
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
@@ -271,10 +271,23 @@ mod tests {
                  what else the key did is the app's state"
             )
         );
+        // the key went out and the read after it failed: said, not an error
+        let failed = KeyPressed {
+            sent_as: SentAs::HardwareKey,
+            before: Some(state(Some("one"))),
+            after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
+        };
+        assert_eq!(
+            ReadBack::of_key(Some(&failed)),
+            ReadBack::unverified(
+                "the key was sent, and the keyboard state could not be read after it: runner \
+                 /keyboard-state answered 500"
+            )
+        );
         let unread = KeyPressed {
             sent_as: SentAs::DeviceButton,
             before: None,
-            after: None,
+            after: AfterKey::NotAsked,
         };
         assert_eq!(
             ReadBack::of_key(Some(&unread)),

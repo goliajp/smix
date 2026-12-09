@@ -142,7 +142,7 @@ extension SmixRunnerServer {
 
     // registered only where the UITest target supplies a reader: iPhone and iPad
     if let keyboardStateHandler {
-      // OK MEANS: reading — whether a hardware keyboard is connected and what holds the focus; nothing is touched.
+      // OK MEANS: reading — whether a hardware keyboard is connected and, unless `?focused=skip`, what holds the focus; nothing is touched.
       // LONGEST WAIT /keyboard-state: 0 ms
       await server.appendRoute("GET /keyboard-state") { request in
         // the focused element is the target app's, so the request says which app
@@ -151,7 +151,8 @@ extension SmixRunnerServer {
           fallback: KeyboardStateRoute.unreadable(
             "the request context was lost before the keyboard was read")
         ) {
-          let reading = await keyboardStateHandler()
+          let reading = await keyboardStateHandler(
+            KeyboardStateRoute.readsFocus(query: request.query["focused"]))
           return KeyboardStateRoute.response(
             reading, onSimulator: KeyboardRoute.runsOnSimulator,
             udid: ProcessInfo.processInfo.environment["SIMULATOR_UDID"])

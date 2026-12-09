@@ -69,30 +69,67 @@ pub struct KeyboardState {
     /// The simulator's UDID; `None` on a physical device.
     pub udid: Option<String>,
     /// The element the focus system has focus on, else the one with
-    /// keyboard focus, else `None`.
+    /// keyboard focus, else `None`. Also `None` where `focus_read` is false.
     pub focused: Option<FocusedElement>,
+    /// Whether the app's elements were read for `focused`: false when the
+    /// read was skipped, the app was not in front, or its snapshot failed.
+    pub focus_read: bool,
+}
+
+/// Whether a read of the keyboard state reads the focused element too.
+///
+/// The focused element costs the runner a snapshot of the app, which under
+/// a modal has taken over a second; whether a keyboard is connected costs
+/// none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    /// The keyboard's state and the focused element.
+    Read,
+    /// The keyboard's state alone: no snapshot is taken.
+    Skip,
 }
 
 impl HttpRunnerClient {
     /// `GET /keyboard-state`. `None` from a runner that does not serve the
-    /// route: an Apple TV's, a watch's, a Vision Pro's, or one older than
-    /// the route. It reads; it touches nothing.
-    pub async fn keyboard_state(&self) -> Result<Option<KeyboardState>, RunnerTransportError> {
+    /// route: an Apple TV's, a watch's, a Vision Pro's, the Android runner,
+    /// or one older than the route. It reads; it touches nothing.
+    pub async fn keyboard_state(
+        &self,
+        focus: Focus,
+    ) -> Result<Option<KeyboardState>, RunnerTransportError> {
         let endpoint = "/keyboard-state";
-        let url = self.url(endpoint, None);
+        let url = match focus {
+            Focus::Read => self.url(endpoint, None),
+            Focus::Skip => self.url("/keyboard-state?focused=skip", None),
+        };
         let res = self
             .send_with_retry(endpoint, Replay::Safe, |c| self.apply_context(c.get(&url)))
             .await?;
         let status = res.status();
         let body = self.body_of(endpoint, res).await?;
-        // a runner without the route answers 404 with no body; a 404 that
-        // says something is the route's own answer
-        if status.as_u16() == 404 && body.is_empty() {
+        // a runner without the route answers 404 with no body, the Android
+        // runner 501 naming not_implemented; a 404 that says something is
+        // the route's own answer
+        let absent = match status.as_u16() {
+            404 => body.is_empty(),
+            501 => body.contains(r#""error":"not_implemented""#),
+            _ => false,
+        };
+        if absent {
             self.record_outcome(endpoint, true, "route absent");
             return Ok(None);
         }
         if !status.is_success() {
-            let err = classify_error_body(endpoint, status.as_u16(), &body);
+            let err = if body.contains("keyboard_state_unreadable") {
+                // the route's own refusal: its reason is kept whole
+                RunnerTransportError::NonSuccessStatus {
+                    endpoint: endpoint.to_string(),
+                    status: status.as_u16(),
+                    body,
+                }
+            } else {
+                classify_error_body(endpoint, status.as_u16(), &body)
+            };
             self.record_outcome(endpoint, false, &err.to_string());
             return Err(err);
         }

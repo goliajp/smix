@@ -208,7 +208,7 @@ impl SmixMcpService {
             .map_err(|e: String| McpError::invalid_params(e, None))?;
         let app = self.bound_app().await?;
         let pressed = app
-            .press_key_saying(&asked)
+            .press_key_saying(&asked, params.key.trim())
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let sent = pressed.as_ref().map_or(String::new(), |p| {

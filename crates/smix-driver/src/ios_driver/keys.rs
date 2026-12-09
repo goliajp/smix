@@ -1,8 +1,9 @@
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::key_route::{KeyAsked, KeyRoute, SentAs, is_device_button, refusal, route};
 use crate::*;
-use smix_runner_client::KeyboardState;
+use smix_runner_client::{Focus, FocusedElement, KeyboardState, RunnerTransportError};
 use smix_simctl::keyboard::Chord;
 
 /// The host's side of a simulator's hardware keyboard.
@@ -22,6 +23,19 @@ impl HostKeys for SimulatorKeys {
     }
 }
 
+/// The keyboard state after a key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AfterKey {
+    /// Nobody asked: no state was read before the key either, or the
+    /// caller reads nothing around a key.
+    NotAsked,
+    /// What the runner answered.
+    Read(KeyboardState),
+    /// The key was sent and the read after it failed: why. The key is not
+    /// sent again for it.
+    Unread(String),
+}
+
 /// What a key press came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyPressed {
@@ -31,23 +45,64 @@ pub struct KeyPressed {
     /// button, which does not depend on it, and for a runner that reports
     /// none.
     pub before: Option<KeyboardState>,
-    /// The keyboard state read after the key, where one was read before.
-    pub after: Option<KeyboardState>,
+    /// The keyboard state after the key.
+    pub after: AfterKey,
+}
+
+/// Whether `a` and `b` are one element: by identifier where both have one,
+/// so a label that changed on it is no other element.
+fn same_element(a: &FocusedElement, b: &FocusedElement) -> bool {
+    if !a.identifier.is_empty() && !b.identifier.is_empty() {
+        a.identifier == b.identifier
+    } else {
+        a == b
+    }
+}
+
+fn unread(when: &str) -> String {
+    format!(
+        "the focused element could not be read {when} the key (the read was skipped, the app \
+         was not in front, or its elements could not be read), so whether the key moved the \
+         focus is not known"
+    )
 }
 
 impl KeyPressed {
+    /// The state read after the key, where one was.
+    #[must_use]
+    pub fn after_state(&self) -> Option<&KeyboardState> {
+        match &self.after {
+            AfterKey::Read(state) => Some(state),
+            AfterKey::NotAsked | AfterKey::Unread(_) => None,
+        }
+    }
+
     /// Whether the focused element is another one after the key: the one
-    /// thing read around a key. `None` where no keyboard state was read;
-    /// `Err` says focus stayed, and on what.
+    /// thing read around a key. `None` where no keyboard state was asked
+    /// for around it; `Err` says focus stayed, and on what, or that it
+    /// could not be read before or after.
     #[must_use]
     pub fn focus_moved(&self) -> Option<Result<(), String>> {
-        let (before, after) = (self.before.as_ref()?, self.after.as_ref()?);
-        if before.focused != after.focused {
-            return Some(Ok(()));
+        let before = self.before.as_ref()?;
+        let after = match &self.after {
+            AfterKey::NotAsked => return None,
+            AfterKey::Unread(why) => {
+                return Some(Err(format!(
+                    "the key was sent, and the keyboard state could not be read after it: {why}"
+                )));
+            }
+            AfterKey::Read(after) => after,
+        };
+        if !before.focus_read {
+            return Some(Err(unread("before")));
         }
-        let same = match &after.focused {
-            Some(element) => element.to_string(),
-            None => "nothing is focused".into(),
+        if !after.focus_read {
+            return Some(Err(unread("after")));
+        }
+        let same = match (&before.focused, &after.focused) {
+            (Some(a), Some(b)) if same_element(a, b) => b.to_string(),
+            (None, None) => "nothing is focused".into(),
+            (Some(_), Some(_)) | (Some(_), None) | (None, Some(_)) => return Some(Ok(())),
         };
         Some(Err(format!(
             "the focused element is the same before and after the key ({same}); what else the \
@@ -56,7 +111,21 @@ impl KeyPressed {
     }
 }
 
-fn not_pressed(message: String) -> ExpectationFailure {
+/// Why a key press did not come to a [`KeyPressed`].
+pub(crate) enum KeyFailure {
+    /// The runner call failed.
+    Runner(RunnerTransportError),
+    /// The key was not pressed: the sentence.
+    NotPressed(String),
+}
+
+impl From<RunnerTransportError> for KeyFailure {
+    fn from(e: RunnerTransportError) -> Self {
+        KeyFailure::Runner(e)
+    }
+}
+
+pub(crate) fn not_pressed(message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message,
@@ -64,38 +133,36 @@ fn not_pressed(message: String) -> ExpectationFailure {
     })
 }
 
-impl IosDriver {
-    /// Press a simulator's hardware keys through `keys` instead of
-    /// SimulatorKit: for a caller that has no simulator to press them on.
-    #[must_use]
-    pub fn with_host_keys(mut self, keys: std::sync::Arc<dyn HostKeys>) -> Self {
-        self.host_keys = keys;
-        self
+/// Where keys go from one connection to a runner: the host's keyboard and
+/// what the runner said of its routes.
+pub(crate) struct KeyPath {
+    pub(crate) host: Arc<dyn HostKeys>,
+    /// Set once the runner answered that it has no `/keyboard-state`.
+    no_keyboard_state: AtomicBool,
+}
+
+impl KeyPath {
+    pub(crate) fn new() -> Self {
+        Self::with_host(Arc::new(SimulatorKeys))
     }
 
-    /// Press `asked`, and say how it was sent and what had focus before
-    /// and after.
-    ///
-    /// The key goes where the device's keyboard state says
-    /// ([`crate::key_route::route`]); a press never connects a keyboard.
-    pub async fn press_key_saying(
-        &self,
-        asked: &KeyAsked,
-    ) -> Result<KeyPressed, ExpectationFailure> {
-        self.press(asked, true).await
-    }
-
-    /// `asked`, routed by the device's keyboard state.
-    pub(crate) async fn press_routed(&self, asked: &KeyAsked) -> Result<(), ExpectationFailure> {
-        self.press(asked, false).await.map(drop)
+    pub(crate) fn with_host(host: Arc<dyn HostKeys>) -> Self {
+        Self {
+            host,
+            no_keyboard_state: AtomicBool::new(false),
+        }
     }
 
     /// The keyboard state, asked once of a runner that has no such route.
-    async fn keyboard_state(&self) -> Result<Option<KeyboardState>, ExpectationFailure> {
+    async fn state(
+        &self,
+        runner: &HttpRunnerClient,
+        focus: Focus,
+    ) -> Result<Option<KeyboardState>, RunnerTransportError> {
         if self.no_keyboard_state.load(Ordering::Relaxed) {
             return Ok(None);
         }
-        let state = self.told(self.runner.keyboard_state().await).await?;
+        let state = runner.keyboard_state(focus).await?;
         if state.is_none() {
             // which routes a runner serves does not change while it runs
             self.no_keyboard_state.store(true, Ordering::Relaxed);
@@ -103,48 +170,106 @@ impl IosDriver {
         Ok(state)
     }
 
-    async fn press(
+    /// Press `asked`, named `typed` in what is said of it, where the
+    /// device's keyboard state says. `judged` reads the focused element
+    /// before and after; without it no snapshot is taken for the key.
+    pub(crate) async fn press(
         &self,
+        runner: &HttpRunnerClient,
         asked: &KeyAsked,
-        read_after: bool,
-    ) -> Result<KeyPressed, ExpectationFailure> {
+        typed: &str,
+        judged: bool,
+    ) -> Result<KeyPressed, KeyFailure> {
+        let focus = if judged { Focus::Read } else { Focus::Skip };
         let before = if is_device_button(asked) {
             None
         } else {
-            self.keyboard_state().await?
+            self.state(runner, focus).await?
         };
         let udid = before.as_ref().and_then(|s| s.udid.as_deref());
         let sent_as = match route(before.as_ref(), asked) {
             KeyRoute::Hardware(chord) => {
                 let Some(udid) = udid else {
-                    return Err(not_pressed(format!(
-                        "pressing {asked}: the runner says a hardware keyboard is connected to a \
+                    return Err(KeyFailure::NotPressed(format!(
+                        "pressing {typed}: the runner says a hardware keyboard is connected to a \
                          simulator and names no UDID, so the host has no device to press the key on."
                     )));
                 };
                 // XCUIElement.typeKey moves no focus and fires no key command: never used
-                self.host_keys.press(udid, &chord).await.map_err(|e| {
-                    not_pressed(format!(
-                        "pressing {asked} on the hardware keyboard of {udid}: {e}"
+                self.host.press(udid, &chord).await.map_err(|e| {
+                    KeyFailure::NotPressed(format!(
+                        "pressing {typed} on the hardware keyboard of {udid}: {e}"
                     ))
                 })?;
                 SentAs::HardwareKey
             }
             KeyRoute::Runner(key, sent_as) => {
-                self.told(self.runner.press_key(key).await).await?;
+                runner.press_key(key).await?;
                 sent_as
             }
-            KeyRoute::Refused(why) => return Err(not_pressed(refusal(asked, &why, udid))),
+            KeyRoute::Refused(why) => {
+                return Err(KeyFailure::NotPressed(refusal(asked, typed, &why, udid)));
+            }
         };
-        let after = if read_after && before.is_some() {
-            self.keyboard_state().await?
+        let after = if judged && before.is_some() {
+            // the key is down: a read that fails now is said, never an error
+            match self.state(runner, Focus::Read).await {
+                Ok(Some(state)) => AfterKey::Read(state),
+                Ok(None) => AfterKey::Unread(
+                    "the runner answered that it has no /keyboard-state route".into(),
+                ),
+                Err(e) => AfterKey::Unread(e.to_string()),
+            }
         } else {
-            None
+            AfterKey::NotAsked
         };
         Ok(KeyPressed {
             sent_as,
             before,
             after,
         })
+    }
+}
+
+impl IosDriver {
+    /// Press a simulator's hardware keys through `keys` instead of
+    /// SimulatorKit: for a caller that has no simulator to press them on.
+    #[must_use]
+    pub fn with_host_keys(mut self, keys: Arc<dyn HostKeys>) -> Self {
+        self.keys.host = keys;
+        self
+    }
+
+    /// Press `asked`, and say how it was sent and what had focus before
+    /// and after. `typed` is the key as the caller named it, and how a
+    /// refusal names it.
+    ///
+    /// The key goes where the device's keyboard state says
+    /// ([`crate::key_route::route`]); a press never connects a keyboard.
+    pub async fn press_key_saying(
+        &self,
+        asked: &KeyAsked,
+        typed: &str,
+    ) -> Result<KeyPressed, ExpectationFailure> {
+        self.press(asked, typed, true).await
+    }
+
+    /// `asked`, routed by the device's keyboard state; the focused element
+    /// is not read.
+    pub(crate) async fn press_routed(&self, asked: &KeyAsked) -> Result<(), ExpectationFailure> {
+        self.press(asked, &asked.to_string(), false).await.map(drop)
+    }
+
+    async fn press(
+        &self,
+        asked: &KeyAsked,
+        typed: &str,
+        judged: bool,
+    ) -> Result<KeyPressed, ExpectationFailure> {
+        match self.keys.press(&self.runner, asked, typed, judged).await {
+            Ok(pressed) => Ok(pressed),
+            Err(KeyFailure::Runner(e)) => Err(self.failed(e).await),
+            Err(KeyFailure::NotPressed(message)) => Err(not_pressed(message)),
+        }
     }
 }

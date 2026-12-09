@@ -124,10 +124,6 @@ pub(crate) async fn read(
             Value::Text(if m { "metric" } else { "us" }.into())
         }),
     );
-    // left out when no runner on the device answers: unknown, which is not off
-    if let Some(connected) = super::hardware_keyboard::read(udid).await {
-        m.insert(Key::HardwareKeyboard, Value::Bool(connected));
-    }
     Ok(m)
 }
 

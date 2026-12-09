@@ -184,35 +184,35 @@ pub fn connect_command(udid: Option<&str>) -> String {
     )
 }
 
-/// The sentence for a key that is not pressed: what was asked, why not,
-/// and the command that makes it possible.
+/// The sentence for a key that is not pressed: what was asked, named `typed`
+/// as the caller named it, why not, and the command that makes it possible.
 #[must_use]
-pub fn refusal(asked: &KeyAsked, why: &NotPressed, udid: Option<&str>) -> String {
+pub fn refusal(asked: &KeyAsked, typed: &str, why: &NotPressed, udid: Option<&str>) -> String {
     let lacks = match asked {
         KeyAsked::Key(key) => format!("the software keyboard has no {key} key"),
         KeyAsked::Combo(_) => "the software keyboard presses no key combination".to_string(),
     };
     match why {
         NotPressed::NotConnected => format!(
-            "pressing {asked}: this simulator has no hardware keyboard connected, and {lacks}. \
-             Connect one with `{}` and press {asked} again.",
+            "pressing {typed}: this simulator has no hardware keyboard connected, and {lacks}. \
+             Connect one with `{}` and press {typed} again.",
             connect_command(udid)
         ),
         NotPressed::Physical => format!(
-            "pressing {asked}: this is a physical iPhone or iPad, and {lacks}. Pressing a \
+            "pressing {typed}: this is a physical iPhone or iPad, and {lacks}. Pressing a \
              hardware key on a physical device is not measured, so smix does not press one. On \
-             an iOS simulator, `{}` connects a hardware keyboard and {asked} is pressed from \
+             an iOS simulator, `{}` connects a hardware keyboard and {typed} is pressed from \
              the host.",
             connect_command(None)
         ),
         NotPressed::NoKeyboardState => format!(
-            "pressing {asked}: this device's runner reports no keyboard state (an Apple TV, an \
+            "pressing {typed}: this device's runner reports no keyboard state (an Apple TV, an \
              Apple Watch, an Apple Vision Pro, or a runner without the /keyboard-state route), \
              so there is no hardware keyboard to press a key combination on. A combination is \
              pressed on an iPhone or iPad simulator after `{}`, and on Android.",
             connect_command(None)
         ),
-        NotPressed::NoSuchKey(which) => format!("pressing {asked}: {which}."),
+        NotPressed::NoSuchKey(which) => format!("pressing {typed}: {which}."),
     }
 }
 

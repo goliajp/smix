@@ -2,7 +2,9 @@
 //! keyboard connected. Set through CoreSimulator on the Mac, read through
 //! a runner on the device: nothing outside the device reports it.
 
-use smix_runner_client::{HardwareKeyboard, HttpRunnerClient};
+use smix_runner_client::{
+    Focus, HardwareKeyboard, HttpRunnerClient, KeyboardState, RunnerTransportError,
+};
 
 use super::key::Key;
 
@@ -16,16 +18,6 @@ pub(super) fn not_a_default(key: Key) -> Option<&'static str> {
         "a connected keyboard is a device's state, read through a runner, and a boot has no \
          runner up to read it; set it on the device after `smix runner up`",
     )
-}
-
-/// What a change says of a setting that could not be read afterwards.
-pub(super) fn unread(key: Key) -> &'static str {
-    if key == Key::HardwareKeyboard {
-        "was not read back: it is read through a runner on the device, and none answered \
-         (bring one up with `smix runner up` and read it with `smix sim settings`)"
-    } else {
-        "reads nothing"
-    }
 }
 
 /// Why the simulator whose runtime is `runtime` takes no hardware keyboard
@@ -54,14 +46,73 @@ pub(super) fn set(udid: &str, on: bool) -> Result<(), String> {
     smix_simctl::keyboard::set_hardware_keyboard(udid, on)
 }
 
-/// Whether a keyboard is connected, as the runner recorded for `udid`
-/// reads it on the device. `None` when no runner is recorded, the one
-/// recorded does not answer, or it has no keyboard state to report:
+/// What asking the device for its keyboard came to.
+pub(super) enum Asked {
+    /// No runner is recorded for the device.
+    NoRunner,
+    /// Whether one is recorded could not be looked up: why.
+    Unrecorded(String),
+    /// The runner recorded on this port, and its answer.
+    Runner(u16, Result<Option<KeyboardState>, RunnerTransportError>),
+}
+
+/// The runner's own words for a state it could not read: the `saw` of its
+/// `keyboard_state_unreadable` answer.
+fn could_not_read(e: &RunnerTransportError) -> Option<String> {
+    let RunnerTransportError::NonSuccessStatus { body, .. } = e else {
+        return None;
+    };
+    let said: serde_json::Value = serde_json::from_str(body).ok()?;
+    (said["error"] == "keyboard_state_unreadable")
+        .then(|| said["saw"].as_str().map(str::to_owned))?
+}
+
+/// Whether a keyboard is connected to `udid`, or why that is not known:
 /// unknown, which is not off.
-pub(super) async fn read(udid: &str) -> Option<bool> {
-    let port = crate::runner_target::recorded_runner_port(udid).ok()??;
-    let state = HttpRunnerClient::new(port).keyboard_state().await.ok()??;
-    Some(state.hardware_keyboard == HardwareKeyboard::Connected)
+pub(super) fn connected(udid: &str, asked: Asked) -> Result<bool, String> {
+    match asked {
+        Asked::NoRunner => Err(format!(
+            "no runner is recorded for {udid}, and a connected keyboard is read through a \
+             runner on the device (bring one up with `smix runner up --device {udid}` and read \
+             it with `smix sim settings --device {udid}`)"
+        )),
+        Asked::Unrecorded(why) => Err(format!(
+            "whether a runner is recorded for {udid} could not be looked up: {why}"
+        )),
+        Asked::Runner(_, Ok(Some(state))) => {
+            Ok(state.hardware_keyboard == HardwareKeyboard::Connected)
+        }
+        Asked::Runner(port, Ok(None)) => Err(format!(
+            "the runner recorded for {udid} on port {port} has no keyboard state to report: it \
+             serves no /keyboard-state route, as an Apple TV's, an Apple Watch's and an Apple \
+             Vision Pro's runner do not, nor a runner of another smix version"
+        )),
+        Asked::Runner(port, Err(e)) => match could_not_read(&e) {
+            Some(saw) => Err(format!(
+                "the runner on port {port} could not read the keyboard's state on the device: \
+                 {saw}"
+            )),
+            None => Err(format!(
+                "the runner recorded for {udid} on port {port} did not answer: {e}"
+            )),
+        },
+    }
+}
+
+/// [`connected`], asked of the runner recorded for `udid`.
+pub(super) async fn read(udid: &str) -> Result<bool, String> {
+    let asked = match crate::runner_target::recorded_runner_port(udid) {
+        Ok(None) => Asked::NoRunner,
+        Err(e) => Asked::Unrecorded(e.to_string()),
+        Ok(Some(port)) => Asked::Runner(
+            port,
+            // whether a keyboard is connected needs no snapshot of the app
+            HttpRunnerClient::new(port)
+                .keyboard_state(Focus::Skip)
+                .await,
+        ),
+    };
+    connected(udid, asked)
 }
 
 #[cfg(test)]
@@ -98,18 +149,109 @@ mod tests {
     }
 
     #[test]
-    fn it_is_the_one_setting_that_is_not_a_default_and_says_why_it_was_not_read() {
-        let mut kept_out = 0;
-        for key in Key::ALL {
-            if not_a_default(key).is_some() {
-                assert_eq!(key, Key::HardwareKeyboard);
-                assert!(unread(key).starts_with("was not read back: it is read through a runner"));
-                kept_out += 1;
-            } else {
-                assert_eq!(unread(key), "reads nothing");
-            }
-        }
-        assert_eq!(kept_out, 1);
+    fn it_is_the_one_setting_that_is_not_a_default() {
+        let kept_out: Vec<Key> = Key::ALL
+            .into_iter()
+            .filter(|key| not_a_default(*key).is_some())
+            .collect();
+        assert_eq!(kept_out, [Key::HardwareKeyboard]);
+    }
+
+    fn state(keyboard: &str) -> KeyboardState {
+        serde_json::from_value(serde_json::json!({
+            "hardwareKeyboard": keyboard, "device": "simulator", "udid": "U",
+            "focused": null, "focusRead": false,
+        }))
+        .expect("a keyboard state")
+    }
+
+    #[test]
+    fn a_runner_that_answers_says_connected_or_not() {
+        let answered = |keyboard| connected("U", Asked::Runner(22087, Ok(Some(state(keyboard)))));
+        assert_eq!(answered("connected"), Ok(true));
+        assert_eq!(answered("not-connected"), Ok(false));
+    }
+
+    /// A runner that does not answer: nothing listens on the port asked.
+    async fn unanswered() -> (u16, RunnerTransportError) {
+        let port = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            listener.local_addr().expect("addr").port()
+        };
+        let e = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"))
+            .keyboard_state(Focus::Skip)
+            .await
+            .expect_err("nothing listens there");
+        (port, e)
+    }
+
+    #[tokio::test]
+    async fn each_way_the_keyboard_is_not_known_has_its_own_sentence() {
+        let unknown = |asked| connected("U", asked).expect_err("unknown is not off");
+        let no_runner = unknown(Asked::NoRunner);
+        assert!(
+            no_runner.starts_with("no runner is recorded for U, and a connected keyboard is read"),
+            "{no_runner}"
+        );
+        assert!(
+            no_runner.contains("`smix runner up --device U`"),
+            "{no_runner}"
+        );
+
+        let (port, e) = unanswered().await;
+        let transport = e.to_string();
+        let no_answer = unknown(Asked::Runner(port, Err(e)));
+        assert_eq!(
+            no_answer,
+            format!("the runner recorded for U on port {port} did not answer: {transport}")
+        );
+
+        let no_route = unknown(Asked::Runner(22087, Ok(None)));
+        assert!(
+            no_route.starts_with(
+                "the runner recorded for U on port 22087 has no keyboard state to report: it \
+                 serves no /keyboard-state route"
+            ),
+            "{no_route}"
+        );
+
+        let unreadable = RunnerTransportError::NonSuccessStatus {
+            endpoint: "/keyboard-state".into(),
+            status: 500,
+            body: r#"{"error":"keyboard_state_unreadable","ok":false,"saw":"no such symbol"}"#
+                .into(),
+        };
+        let unreadable = unknown(Asked::Runner(22087, Err(unreadable)));
+        assert_eq!(
+            unreadable,
+            "the runner on port 22087 could not read the keyboard's state on the device: no \
+             such symbol"
+        );
+
+        let lookup = unknown(Asked::Unrecorded("the ledger is not json".into()));
+        assert_eq!(
+            lookup,
+            "whether a runner is recorded for U could not be looked up: the ledger is not json"
+        );
+
+        let all = [no_runner, no_answer, no_route, unreadable, lookup];
+        let distinct: std::collections::BTreeSet<&String> = all.iter().collect();
+        assert_eq!(distinct.len(), 5);
+    }
+
+    /// Another 500 is the runner not answering the question, in its words.
+    #[test]
+    fn a_500_that_is_not_the_route_s_own_is_not_read_as_one() {
+        let other = RunnerTransportError::NonSuccessStatus {
+            endpoint: "/keyboard-state".into(),
+            status: 500,
+            body: r#"{"error":"request_context_lost","saw":"elsewhere"}"#.into(),
+        };
+        let said = connected("U", Asked::Runner(22087, Err(other))).expect_err("unknown");
+        assert!(
+            said.starts_with("the runner recorded for U on port 22087 did not answer: "),
+            "{said}"
+        );
     }
 
     #[test]
@@ -129,18 +271,17 @@ mod tests {
         use crate::settings_cmd::key::Value;
         use crate::settings_cmd::missed_words;
         let on = Value::Bool(true);
+        let why = connected("U", Asked::NoRunner).expect_err("unknown");
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, None),
-            "hardware-keyboard was set to on and was not read back: it is read through a \
-             runner on the device, and none answered (bring one up with `smix runner up` and \
-             read it with `smix sim settings`)"
+            missed_words(Key::HardwareKeyboard, &on, None, Some(&why)),
+            format!("hardware-keyboard was set to on and was not read back: {why}")
         );
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false))),
+            missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false)), None),
             "hardware-keyboard was set to on and reads off"
         );
         assert_eq!(
-            missed_words(Key::BoldText, &on, None),
+            missed_words(Key::BoldText, &on, None, Some(&why)),
             "bold-text was set to on and reads nothing"
         );
     }

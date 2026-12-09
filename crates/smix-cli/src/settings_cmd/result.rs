@@ -18,13 +18,19 @@ pub(super) fn by_name(read: &BTreeMap<Key, Value>) -> Object {
 
 /// What reading the settings prints beside `ok`: the device as every
 /// result names one, its settings by name, and the ones its platform has
-/// no place for with the reason.
+/// no place for with the reason, and the ones that could not be read with
+/// theirs: a setting in neither `settings` nor `notRead` has no reason kept.
 pub(super) fn read(
     device: &Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
+    keyboard_unread: Option<&str>,
     app: Option<&serde_json::Value>,
 ) -> Object {
+    let not_read: Object = keyboard_unread
+        .map(|why| (Key::HardwareKeyboard.name().to_owned(), why.into()))
+        .into_iter()
+        .collect();
     let missing: Object = Key::ALL
         .iter()
         .filter_map(|k| {
@@ -37,6 +43,7 @@ pub(super) fn read(
         "platform": platform.name(),
         "settings": by_name(read),
         "notOnThisPlatform": missing,
+        "notRead": not_read,
         "app": app,
     })
 }
@@ -155,7 +162,20 @@ mod tests {
             kind: DeviceKind::Emulator,
         };
         let settings = one(Key::Appearance, Value::Text("dark".into()));
-        let got = serde_json::Value::Object(read(&device, Platform::Android, &settings, None));
+        let got =
+            serde_json::Value::Object(read(&device, Platform::Android, &settings, None, None));
+        assert_eq!(got["notRead"], serde_json::json!({}));
+        let unread = read(
+            &device,
+            Platform::Ios,
+            &settings,
+            Some("no runner is recorded"),
+            None,
+        );
+        assert_eq!(
+            unread["notRead"],
+            serde_json::json!({ "hardware-keyboard": "no runner is recorded" })
+        );
         assert_eq!(
             got["device"],
             serde_json::json!({ "id": "emulator-5998", "kind": "emulator" })

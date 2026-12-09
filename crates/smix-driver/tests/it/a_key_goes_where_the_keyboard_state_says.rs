@@ -7,19 +7,19 @@
 use std::sync::{Arc, Mutex};
 
 use smix_driver::key_route::{KeyAsked, SentAs};
-use smix_driver::{Driver, HostKeys, HttpRunnerClient, SimctlDriver};
+use smix_driver::{AfterKey, Driver, HostKeys, HttpRunnerClient, SimctlDriver};
 use smix_input::KeyName;
 use smix_simctl::keyboard::Chord;
 
 use crate::plain_runner::{Answer, Asked};
 
-const UDID: &str = "0A000000-0000-4000-8000-0000000005C1";
+pub(crate) const UDID: &str = "0A000000-0000-4000-8000-0000000005C1";
 
 /// Host key presses written down instead of sent.
 #[derive(Default)]
-struct Pressed {
+pub(crate) struct Pressed {
     keys: Mutex<Vec<(String, String)>>,
-    fails: Option<&'static str>,
+    pub(crate) fails: Option<&'static str>,
 }
 
 #[async_trait::async_trait]
@@ -37,12 +37,12 @@ impl HostKeys for Pressed {
 }
 
 impl Pressed {
-    fn keys(&self) -> Vec<(String, String)> {
+    pub(crate) fn keys(&self) -> Vec<(String, String)> {
         self.keys.lock().expect("keys").clone()
     }
 }
 
-fn state(keyboard: &str, device: &str, focused: Option<&str>) -> Answer {
+pub(crate) fn state(keyboard: &str, device: &str, focused: Option<&str>) -> Answer {
     let udid = match device {
         "simulator" => serde_json::json!(UDID),
         _ => serde_json::Value::Null,
@@ -53,19 +53,19 @@ fn state(keyboard: &str, device: &str, focused: Option<&str>) -> Answer {
         "200 OK",
         serde_json::json!({
             "ok": true, "hardwareKeyboard": keyboard, "device": device, "udid": udid,
-            "focused": focused,
+            "focused": focused, "focusRead": true,
         })
         .to_string(),
     )
 }
 
-fn pressed_ok() -> Answer {
+pub(crate) fn pressed_ok() -> Answer {
     Answer::new("200 OK", r#"{"ok":true}"#)
 }
 
 /// A runner answering `/keyboard-state` with `states` in turn and
 /// `/press-key` with ok, a driver on it, and what the host was asked to press.
-fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, Arc<Pressed>) {
+pub(crate) fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, Arc<Pressed>) {
     let mut paths: Vec<(&str, Answer)> = states
         .iter()
         .map(|s| ("/keyboard-state", s.clone()))
@@ -81,11 +81,11 @@ fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, Arc<Pressed
     (driver, asked, host)
 }
 
-fn no_keys() -> Vec<(String, String)> {
+pub(crate) fn no_keys() -> Vec<(String, String)> {
     Vec::new()
 }
 
-fn key(name: KeyName) -> KeyAsked {
+pub(crate) fn key(name: KeyName) -> KeyAsked {
     KeyAsked::Key(name)
 }
 
@@ -99,7 +99,7 @@ async fn a_connected_keyboard_s_key_is_pressed_by_the_host_and_focus_is_read_twi
         Pressed::default(),
     );
     let pressed = driver
-        .press_key_saying(&key(KeyName::Tab))
+        .press_key_saying(&key(KeyName::Tab), "tab")
         .await
         .expect("pressed");
     assert_eq!(host.keys(), [(UDID.to_string(), "tab".to_string())]);
@@ -109,13 +109,12 @@ async fn a_connected_keyboard_s_key_is_pressed_by_the_host_and_focus_is_read_twi
         "the runner is asked for the state before and after, and for no key"
     );
     assert_eq!(pressed.sent_as, SentAs::HardwareKey);
-    let focused = |s: &Option<smix_runner_client::KeyboardState>| {
-        s.as_ref()
-            .and_then(|s| s.focused.as_ref())
+    let focused = |s: Option<&smix_runner_client::KeyboardState>| {
+        s.and_then(|s| s.focused.as_ref())
             .map(|f| f.identifier.clone())
     };
-    assert_eq!(focused(&pressed.before).as_deref(), Some("hk_one"));
-    assert_eq!(focused(&pressed.after).as_deref(), Some("hk_two"));
+    assert_eq!(focused(pressed.before.as_ref()).as_deref(), Some("hk_one"));
+    assert_eq!(focused(pressed.after_state()).as_deref(), Some("hk_two"));
 }
 
 #[tokio::test]
@@ -167,7 +166,7 @@ async fn without_a_keyboard_return_is_the_software_keyboard_s_key() {
         Pressed::default(),
     );
     let pressed = driver
-        .press_key_saying(&key(KeyName::Return))
+        .press_key_saying(&key(KeyName::Return), "return")
         .await
         .expect("pressed");
     assert_eq!(pressed.sent_as, SentAs::SoftwareKeyboard);
@@ -213,9 +212,16 @@ async fn a_device_button_asks_for_no_keyboard_state() {
         }
         let (driver, asked, host) =
             device(&[state("connected", "simulator", None)], Pressed::default());
-        let pressed = driver.press_key_saying(&key(name)).await.expect("pressed");
+        let pressed = driver
+            .press_key_saying(&key(name), &name.to_string())
+            .await
+            .expect("pressed");
         assert_eq!(pressed.sent_as, SentAs::DeviceButton, "{name}");
-        assert_eq!((pressed.before, pressed.after), (None, None), "{name}");
+        assert_eq!(
+            (pressed.before, pressed.after),
+            (None, AfterKey::NotAsked),
+            "{name}"
+        );
         // the client sends back to the route the back verb has
         let route = if name == KeyName::Back {
             "POST /back"
@@ -233,11 +239,11 @@ async fn a_device_button_asks_for_no_keyboard_state() {
 async fn a_runner_without_the_route_presses_as_before_and_is_asked_once() {
     let (driver, asked, host) = device(&[Answer::new("404 Not Found", "")], Pressed::default());
     let pressed = driver
-        .press_key_saying(&key(KeyName::ArrowDown))
+        .press_key_saying(&key(KeyName::ArrowDown), "down")
         .await
         .expect("an Apple TV's remote");
     assert_eq!(pressed.sent_as, SentAs::RunnerKey);
-    assert_eq!((pressed.before, pressed.after), (None, None));
+    assert_eq!((pressed.before, pressed.after), (None, AfterKey::NotAsked));
     Driver::press_key(&driver, KeyName::ArrowUp)
         .await
         .expect("pressed");
@@ -292,7 +298,7 @@ async fn a_key_the_host_could_not_press_says_why() {
         },
     );
     let failure = driver
-        .press_key_saying(&key(KeyName::Tab))
+        .press_key_saying(&key(KeyName::Tab), "tab")
         .await
         .expect_err("the host press failed");
     assert_eq!(

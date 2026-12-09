@@ -47,12 +47,12 @@ pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Re
         }
         Platform::Ios => {
             let pressed = SimctlDriver::new(runner_client(port))
-                .press_key_saying(&key)
+                .press_key_saying(&key, key_str.trim())
                 .await
                 .map_err(failed)?;
             println!("pressed key:{key_str}");
             println!("  sent as: {}", pressed.sent_as.as_str());
-            if let (Some(before), Some(after)) = (&pressed.before, &pressed.after) {
+            if let (Some(before), Some(after)) = (&pressed.before, pressed.after_state()) {
                 println!(
                     "  focused: {} -> {}",
                     named(before.focused.as_ref()),
@@ -73,9 +73,7 @@ fn named(focused: Option<&FocusedElement>) -> String {
 /// where the keyboard state was read, what had focus before and after.
 fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
     let sent_as = pressed.sent_as.as_str();
-    let (Some(before), Some(after), Some(moved)) =
-        (&pressed.before, &pressed.after, pressed.focus_moved())
-    else {
+    let (Some(before), Some(moved)) = (&pressed.before, pressed.focus_moved()) else {
         // a device button, or a device whose runner reports no keyboard state
         return changes::PRESS_KEY
             .unread(device)
@@ -85,19 +83,24 @@ fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
         Ok(()) => Verified::Yes,
         Err(stayed) => Verified::No(stayed),
     };
-    changes::PRESS_KEY
+    let read = changes::PRESS_KEY
         .read(device, verified)
-        .before(&fields!({ "focused": before.focused }))
-        .after(&fields!({
+        .before(&fields!({ "focused": before.focused }));
+    match pressed.after_state() {
+        Some(after) => read.after(&fields!({
             "focused": after.focused,
             "hardwareKeyboard": after.hardware_keyboard,
             "sentAs": sent_as,
-        }))
+        })),
+        // the key was sent and nothing was read after it
+        None => read.after(&fields!({ "sentAs": sent_as })),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_driver::AfterKey;
     use smix_driver::key_route::SentAs;
     use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
 
@@ -115,6 +118,7 @@ mod tests {
             device: KeyboardDevice::Simulator,
             udid: Some("U".into()),
             focused: focused.map(element),
+            focus_read: true,
         }
     }
 
@@ -153,7 +157,7 @@ mod tests {
         let pressed = KeyPressed {
             sent_as: SentAs::HardwareKey,
             before: Some(state(Some("hk_one"))),
-            after: Some(state(Some("hk_two"))),
+            after: AfterKey::Read(state(Some("hk_two"))),
         };
         assert_eq!(
             said(&pressed_on_ios(None, &pressed)),
@@ -178,7 +182,7 @@ mod tests {
         let pressed = |focused: Option<&str>| KeyPressed {
             sent_as: SentAs::SoftwareKeyboard,
             before: Some(state(focused)),
-            after: Some(state(focused)),
+            after: AfterKey::Read(state(focused)),
         };
         let got = said(&pressed_on_ios(None, &pressed(Some("hk_two"))));
         assert_eq!(got["verified"], false);
@@ -204,7 +208,7 @@ mod tests {
             let pressed = KeyPressed {
                 sent_as: SentAs::HardwareKey,
                 before: Some(state(before)),
-                after: Some(state(after)),
+                after: AfterKey::Read(state(after)),
             };
             said(&pressed_on_ios(None, &pressed))["verified"].clone()
         };
@@ -215,13 +219,66 @@ mod tests {
     }
 
     #[test]
+    fn focus_that_could_not_be_read_is_not_verified_and_says_which_read() {
+        let unread = KeyboardState {
+            focus_read: false,
+            ..state(None)
+        };
+        let mut said_so = 0;
+        for (before, after, when) in [
+            (unread.clone(), state(Some("hk_two")), "before"),
+            (state(Some("hk_one")), unread.clone(), "after"),
+        ] {
+            let pressed = KeyPressed {
+                sent_as: SentAs::HardwareKey,
+                before: Some(before),
+                after: AfterKey::Read(after),
+            };
+            let got = said(&pressed_on_ios(None, &pressed));
+            assert_eq!(got["verified"], false, "{when}");
+            let why = got["why"].as_str().expect("a reason");
+            assert!(
+                why.starts_with(&format!(
+                    "the focused element could not be read {when} the key"
+                )),
+                "{why}"
+            );
+            assert_eq!(got["after"]["sentAs"], "hardware key");
+            said_so += 1;
+        }
+        assert_eq!(said_so, 2);
+    }
+
+    #[test]
+    fn a_key_whose_read_afterwards_failed_is_printed_as_sent_and_not_verified() {
+        let pressed = KeyPressed {
+            sent_as: SentAs::HardwareKey,
+            before: Some(state(Some("hk_one"))),
+            after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
+        };
+        let got = said(&pressed_on_ios(None, &pressed));
+        assert_eq!(got["ok"], true);
+        assert_eq!(got["verified"], false);
+        assert_eq!(
+            got["why"],
+            "the key was sent, and the keyboard state could not be read after it: runner \
+             /keyboard-state answered 500"
+        );
+        assert_eq!(got["before"]["focused"]["identifier"], "hk_one");
+        assert_eq!(
+            got["after"],
+            serde_json::json!({ "sentAs": "hardware key" })
+        );
+    }
+
+    #[test]
     fn a_key_with_no_keyboard_state_read_gives_the_table_s_reason_and_how_it_was_sent() {
         let mut checked = 0;
         for sent_as in [SentAs::DeviceButton, SentAs::RunnerKey] {
             let pressed = KeyPressed {
                 sent_as,
                 before: None,
-                after: None,
+                after: AfterKey::NotAsked,
             };
             let got = said(&pressed_on_ios(None, &pressed));
             assert_eq!(got["verified"], false);

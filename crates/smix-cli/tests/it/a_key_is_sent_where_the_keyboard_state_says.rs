@@ -18,7 +18,7 @@ fn state(keyboard: &str, focused: Option<&str>) -> Answer {
         "200 OK",
         serde_json::json!({
             "ok": true, "hardwareKeyboard": keyboard, "device": "simulator", "udid": UDID,
-            "focused": focused,
+            "focused": focused, "focusRead": true,
         })
         .to_string(),
     )

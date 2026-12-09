@@ -7,8 +7,7 @@ impl IosDriver {
             runner,
             settle: settle::Settle::default(),
             give_up_when_still: None,
-            host_keys: std::sync::Arc::new(crate::ios_driver::keys::SimulatorKeys),
-            no_keyboard_state: std::sync::atomic::AtomicBool::new(false),
+            keys: crate::ios_driver::keys::KeyPath::new(),
         }
     }
 
