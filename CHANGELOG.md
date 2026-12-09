@@ -682,7 +682,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   simulator is still refused, and the refusal now names the command that
   sets the whole simulator's language (`smix sim settings --device <udid>
   language=ja region=JP`), or says that `smix sim settings` sets no time
-  zone on a simulator.
+  zone on a simulator. The command is spelled by the parser `smix sim
+  settings` reads a tag with (`smix_target::environment::tag`), so a tag
+  that command refuses as a language is not offered as one.
 - `smix_target::environment::set_and_read` and `ReadBack`: set a device
   setting and answer whether it read back, where `put` fails.
 - `smix_capsule::read_health` and `HealthRead`: `/health` on a runner's

@@ -769,7 +769,10 @@ the device at all:
 
 A language or time zone named after `launchApp` on iOS is refused, and the
 refusal names the command for the whole simulator where there is one
-(`smix sim settings --device <udid> language=ja region=JP`).
+(`smix sim settings --device <udid> language=ja region=JP`), spelled as
+that command reads the tag: `JA-jp` is `language=ja region=JP`. A tag it
+would refuse as a language is not offered as a command; the refusal says
+`` `smix sim settings` takes no language "…" `` and what it expects.
 
 A simulated location outlives the flow that set it, and on a phone it
 outlives the cable — `clearLocation` is how smix puts it back. On an

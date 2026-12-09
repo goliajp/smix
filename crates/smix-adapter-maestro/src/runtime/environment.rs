@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use smix_lease::environment::{self as ledger_environment, EnvChange};
-use smix_target::environment::{self, commands};
+use smix_target::environment::{self, commands, tag};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
 use crate::{AppLike, SettingReadBack};
@@ -70,23 +70,21 @@ fn launch_argument(setting: &str) -> String {
 }
 
 /// What the command line offers for a setting an iOS launch carries: the
-/// command that sets it for the whole simulator, or that there is none.
+/// command that sets it for the whole simulator, spelled as that command
+/// reads the tag, or that there is none.
 fn whole_simulator(device: &str, setting: &str, value: &str) -> String {
     if setting != "locale" {
         return "`smix sim settings` sets no time zone on a simulator either: it keeps the \
                 Mac's"
             .into();
     }
-    let parts: Vec<&str> = value.split(['-', '_']).collect();
-    let script = parts.get(1).filter(|p| p.len() == 4);
-    let language = match script {
-        Some(s) => format!("{}-{s}", parts[0]),
-        None => parts[0].to_string(),
+    let Some(language) = tag::language(value) else {
+        return format!(
+            "`smix sim settings` takes no language {value:?}: it expects {}",
+            tag::EXPECTS
+        );
     };
-    let region = parts
-        .iter()
-        .skip(1)
-        .find(|p| p.len() == 2)
+    let region = tag::region(value)
         .map(|r| format!(" region={r}"))
         .unwrap_or_default();
     format!(

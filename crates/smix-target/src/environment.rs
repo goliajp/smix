@@ -3,6 +3,7 @@
 use smix_lease::environment::EnvChange;
 
 pub mod commands;
+pub mod tag;
 use commands::{Command, Tool};
 
 /// Makes the `adb` command a step runs, the device not yet named.

@@ -249,7 +249,7 @@ impl Key {
                 _ => Err(bad("dark or light (or auto, the schedule, on Android)")),
             },
             Self::Language => {
-                language(t).ok_or_else(|| bad("a language tag such as en, ja-JP, zh-Hans"))
+                language(t).ok_or_else(|| bad(smix_target::environment::tag::EXPECTS))
             }
             Self::Region => (t.len() == 2 && t.chars().all(|c| c.is_ascii_alphabetic()))
                 .then(|| Value::Text(t.to_ascii_uppercase()))

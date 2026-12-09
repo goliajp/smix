@@ -114,3 +114,55 @@ async fn a_time_zone_named_after_launch_is_refused_without_a_command_that_would_
     );
     assert!(!said.contains("time-zone="), "{said}");
 }
+
+/// The command the refusal offers is spelled as `smix sim settings` reads
+/// a tag: the language in lower case, the region two letters in upper.
+#[tokio::test]
+async fn the_command_offered_is_spelled_as_the_command_line_reads_the_tag() {
+    let cases = [
+        ("JA-jp", "language=ja region=JP`"),
+        ("ja-12", "language=ja`"),
+        ("en_US", "language=en region=US`"),
+    ];
+    let mut walked = 0;
+    for (tag, settings) in cases {
+        let said = refusal_after_launch(&format!("locale: {tag}")).await;
+        let command = format!("`smix sim settings --device {SIM} {settings}");
+        assert!(said.contains(&command), "{tag}: no {command} in: {said}");
+        // the pair the command line's own parser gives for the tag
+        let language = smix_target::environment::tag::language(tag).expect("a language");
+        let region = smix_target::environment::tag::region(tag)
+            .map(|r| format!(" region={r}"))
+            .unwrap_or_default();
+        assert_eq!(settings, format!("language={language}{region}`"), "{tag}");
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
+}
+
+/// A tag `smix sim settings` would refuse as a language is not offered as
+/// a command: the refusal says what that command would say of it.
+#[tokio::test]
+async fn a_language_the_command_line_refuses_is_not_offered_as_a_command() {
+    let mut walked = 0;
+    for tag in ["japanese-JP", "x", "j4-JP"] {
+        let said = refusal_after_launch(&format!("locale: {tag}")).await;
+        assert!(
+            said.contains("put setEnvironment before launchApp"),
+            "{said}"
+        );
+        assert!(
+            !said.contains("language="),
+            "{tag}: a command `smix sim settings` refuses is offered: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "`smix sim settings` takes no language {tag:?}: it expects a language tag such as"
+            )),
+            "{tag}: {said}"
+        );
+        assert_eq!(smix_target::environment::tag::language(tag), None, "{tag}");
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
+}

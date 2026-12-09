@@ -4,27 +4,13 @@ use super::key::Value;
 
 pub(crate) const WEEKDAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
-/// A language tag's language and script, its region left off: `ja-JP` is
-/// `ja`, `zh-Hans-CN` is `zh-Hans`.
+/// A language tag's language and script as a setting's value, its region
+/// left off.
 pub(crate) fn language(tag: &str) -> Option<Value> {
-    let parts: Vec<&str> = tag.split(['-', '_']).collect();
-    let first = parts
-        .first()
-        .filter(|p| (2..=3).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphabetic()))?;
-    let script = parts.get(1).filter(|p| p.len() == 4);
-    Some(Value::Text(match script {
-        Some(s) => format!("{}-{s}", first.to_ascii_lowercase()),
-        None => first.to_ascii_lowercase(),
-    }))
+    smix_target::environment::tag::language(tag).map(Value::Text)
 }
 
-/// A language tag's region, when it carries one: `ja-JP` → `JP`.
-pub(crate) fn region(tag: &str) -> Option<String> {
-    tag.split(['-', '_'])
-        .skip(1)
-        .find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()))
-        .map(str::to_ascii_uppercase)
-}
+pub(crate) use smix_target::environment::tag::region;
 
 /// The day `n` (1 Sunday … 7 Saturday) as a word, and back.
 pub(crate) fn weekday_word(n: u8) -> Option<&'static str> {
