@@ -231,6 +231,34 @@ All notable changes to the `smix` workspace are documented here. The format foll
     does the same. `smix swipe <DIRECTION>` is `smix swipe --direction`
     with the opposite word, because the direction is the finger's now (see
     the swipe entry above). `sim boot --no-window`, which did nothing, is gone.
+  - **Every command takes `--json` and prints one object.** `ok` sits beside
+    the command's own fields, with nothing wrapped around them. `sim exec`,
+    `runner forward`, `runner supervise` and `guard lifecycle` are the four
+    without it. Five more commands printed a bare array and now print it as
+    a field: `sim list --json` and `sim list --registered --json` under
+    `devices`, `sim crashes --json` under `crashes`, `sim notification list
+    --json` under `notifications`, `system-popups --json` under `popups`,
+    and `lease status --scope --json` with no name under `scopes`. A script
+    reads the field; every row keeps the fields it had, and a `sim list`
+    row gains `id` and `kind`. `sim frontmost --json` prints `package` and
+    `activity` as `null` where it printed a bare `null`. A command that had
+    only text prints `{"ok", "verb"}`; `find --json` prints `exists` and
+    `selector`, `wait-for --json` prints `found` and `waitedMs`. `sim log
+    --json` prints one object a line. `sim screenshot … - --json` is
+    refused, since both would write to stdout. `describe --compact --json`
+    prints the object.
+  - **`smix run --format` is `--json` and `--junit`.** `--format json` and
+    `--format junit` exit 2 with a sentence naming the two flags. The
+    `--json` object gains `ok`, `skipped` and `expandedSubflows`, and its
+    `failure` gains `stepIndex`.
+  - **Field names are camelCase throughout.** `is_available` in a `sim
+    list` row is `isAvailable`, `expanded_subflows` in the summary line of
+    `smix run` is `expandedSubflows`, and the failing step's number is
+    `stepIndex`. `smix_simctl::SimctlDevice` and `SimctlRuntime` serialize
+    and deserialize the field as `isAvailable`.
+  - **`smix sim push --via fcm`** names delivery through Firebase Cloud
+    Messaging and fails saying smix cannot send that way; without `--via`
+    the push is delivered as before.
   - **`smix status` answers what five commands answered.** `smix lease
     list`, `smix lease owner`, `smix runner list`, `smix runner
     list-sessions` and `smix session state` are gone. `smix status` lists

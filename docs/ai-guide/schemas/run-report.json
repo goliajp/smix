@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/goliajp/smix/blob/develop/docs/ai-guide/schemas/run-report.json",
   "title": "smix run report",
-  "description": "Payload emitted by `smix run --format json` on stdout at exit + payload written to `--debug-output <dir>/run-summary.json`. Consumers should `JSON.parse` the entire stdout body (single top-level object).",
+  "description": "Payload emitted by `smix run --json` on stdout at exit + payload written to `--debug-output <dir>/run-summary.json`. Consumers should `JSON.parse` the entire stdout body (single top-level object).",
   "type": "object",
   "required": ["flow", "runOutcome"],
   "additionalProperties": true,

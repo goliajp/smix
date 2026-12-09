@@ -118,7 +118,7 @@ moving anything.
 `assertVideoPlaying` / `assertVideoFrozen` are smix's own. Each takes
 screenshots one after another and compares only the element's box: playing
 passes at the first frame that differs from the one before, and how long
-that took is the step's `firstChange` phase in `--format json`'s timing (a
+that took is the step's `firstChange` phase in `--json`'s timing (a
 video's time to first frame, when the step starts as the video is asked
 for); frozen passes when no frame did. A simulator's frames of a still
 screen are identical, so any change is the picture moving; one changed
@@ -335,7 +335,7 @@ one that stops.
 A secret is named, not written: `secret:` takes the name of an environment
 variable (`--env NAME=…` first, then the process environment), and the
 value never enters the flow. Wherever smix writes anything — a failure, its
-hint, the visible elements, `--format json`, the files under
+hint, the visible elements, `--json`, the files under
 `--debug-output`, a saved tree — every secret the run typed is shown as
 `***`, and so is any quoted piece of one (a field that held part of it, a
 keyboard's suggestion strip). `method: setText` and a target work as with

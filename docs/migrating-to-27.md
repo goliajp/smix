@@ -5,7 +5,8 @@
 27 spells the same thing the same way on every command. Scripts, CI jobs
 and agent instructions written for 26 need their `smix` lines changed as
 below, and those that branch on an exit code should read
-[Exit codes](#exit-codes). `--json` output and flow YAML keep their shape.
+[Exit codes](#exit-codes). Flow YAML keeps its shape; what `--json` prints
+changed for the commands listed under [`--json` output](#--json-output).
 
 A 26 spelling is not accepted quietly and not guessed at: the command
 exits 2 and prints one sentence naming the replacement, for example
@@ -171,6 +172,45 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   not have it. On an Android emulator `smix sim appearance` returned once
   the configuration apps receive had changed; `sim settings` returns once
   the setting reads back.
+
+### `--json` output
+
+Every command takes `--json` except `sim exec`, `runner forward`, `runner
+supervise` and `guard lifecycle`, and prints one object with `ok` among its
+fields. Three things a 26 script has to change:
+
+- **A bare array is now a field of an object.** Beside `smix status`
+  (above):
+
+  | Command | 26 printed | 27 prints |
+  |---|---|---|
+  | `smix sim list --json` | `[ … ]` | `{"ok": true, "devices": [ … ]}` |
+  | `smix sim list --registered --json` | `[ … ]` | `{"ok": true, "devices": [ … ]}` |
+  | `smix sim crashes --json` | `[ … ]` | `{"ok": true, "crashes": [ … ]}` |
+  | `smix sim notification list --json` | `[ … ]` | `{"ok": true, "notifications": [ … ]}` |
+  | `smix system-popups --json` | `[ … ]` | `{"ok": true, "popups": [ … ]}` |
+  | `smix lease status --scope --json` | `[ … ]` | `{"ok": true, "scopes": [ … ]}` |
+
+  A script reads the field: `jq '.devices[]'` where it read `jq '.[]'`.
+  Every row keeps the fields it had. A `sim list` row gains `id` (the same
+  value as `udid`) and `kind` (`simulator`, `emulator`, `physical-ios`,
+  `physical-android`); a `sim list --registered` row gains `id`.
+  `smix sim frontmost --json` printed `null` when nothing was in front and
+  prints `{"ok": true, "package": null, "activity": null}`.
+- **`smix run --format` is gone.** `--format json` is `--json`, `--format
+  junit` is `--junit`, and `--format human` was the default. `smix run
+  --format …` exits 2 with one sentence saying so. The `--json` object
+  gains `ok`, and on success `skipped` and `expandedSubflows`.
+- **Three field names became camelCase.** `is_available` in a `sim list`
+  simulator row is `isAvailable`; `expanded_subflows` in the summary line
+  `smix run` prints on stdout is `expandedSubflows`; the failing step's
+  number, which the error guide showed as `step_index`, is `stepIndex`, in
+  `failure` of `smix run --json`.
+
+`smix describe --compact --json` prints the JSON object; in 26 `--compact`
+won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
+send through Firebase Cloud Messaging; leave it out for the delivery 26
+made.
 
 ### A swipe direction is the way the finger moves
 

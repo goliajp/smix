@@ -13,7 +13,7 @@ smix errors come back as structured JSON:
   "message": "tap_by_id: element not found — id=\"home-incremnt-btn\"",
   "hint": "runner XCUIQuery returned no match; check id spelling or wait for screen to settle",
   "step": "tapOn",
-  "step_index": 3,
+  "stepIndex": 3,
   "windows": [
     { "package": "com.example.app", "kind": "application", "focused": true },
     { "package": "com.android.systemui", "kind": "system" },
@@ -62,7 +62,7 @@ always did.
 
 ## A verdict, or smix unable to look
 
-Codes fall into two kinds, and `smix run --format json` says which in
+Codes fall into two kinds, and `smix run --json` says which in
 `failure.judgesTheScreen`:
 
 | judges the screen (`true`) | smix could not look (`false`) |

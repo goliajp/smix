@@ -2,6 +2,35 @@
 
 > Every subcommand + flag of the `smix` binary. Reference, not tutorial — for tutorial see [01-quickstart.md](01-quickstart.md).
 
+## `--json` on every command
+
+Every command takes `--json` and then prints one JSON object on stdout
+instead of text: the command's own fields with `ok` beside them, nothing
+wrapped around them. Field names are camelCase. Four commands have no
+`--json`: `sim exec` (prints what simctl prints), `runner forward` and
+`runner supervise` (stay in the foreground), `guard lifecycle` (a hook's
+protocol on stdin and its exit code).
+
+- A command that reads prints what it read: `find` prints `exists` and
+  `selector` (and exits 0 either way), `wait-for` prints `found` and
+  `waitedMs`, `sim list` prints `devices`, `sim crashes` prints `crashes`,
+  `sim notification list` prints `notifications`, `system-popups` prints
+  `popups`, `sim frontmost` prints `package` and `activity` (both `null`
+  when nothing is in front), `sim screenshot` prints `result` (`path`,
+  `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`)
+  and `short`, `record status` prints `recording` and `output`, `bench`
+  prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
+  `authoring suggest` prints `suggestions`, `authoring diff-tree` prints
+  `differences`, `lease status --scope` with no name prints `scopes`.
+- A command that changes something and has no fields of its own prints
+  `{"ok": true, "verb": "sim boot"}`: whether it did what was asked, and
+  which command it was. `ok` is false exactly when the exit code is not 0;
+  the reason is on stderr.
+- `sim log --json` prints one object a line, `{"line": "…"}` for each log
+  line, and ends with `{"ok": …, "verb": "sim log"}`.
+- `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the
+  PNG to stdout, where the object would go.
+
 ## `smix run` — execute a flow YAML
 
 ### `smix run <YAML_FILE>` — run a flow
@@ -23,6 +52,8 @@ smix run [FLAGS] <FLOW.yaml>
 | `--settle-frames <N>` | — | `2` | Readings in a row (one every 100 ms) that must put the target in the same place before the touch, counting the one it was found in; `1` touches it where it was first found |
 | `--give-up-when-still-ms <MS>` | — | (off) | End a wait for an element (`extendedWaitUntil`, `waitFor`) once the screen has not changed for this long and the element is still not on it, instead of running its whole timeout. A screen that does not move while the app waits on a server ends the wait too, so set it above the longest such wait |
 | `--retry <N>` | — | `1` | Per-flow attempt count; attempts recorded in `~/.local/share/smix/flow-attempts.json` for `smix diagnostic dump` attribution |
+| `--json` | — | (off) | One JSON object on stdout as each flow ends (see "Output formats") |
+| `--junit` | — | (off) | One JUnit XML document on stdout once every flow has run |
 | `--debug-output <DIR>` | — | (unset) | Per-step JSON as each step ends, on-fail screenshot/tree, and `run-summary.json` with every step's time (see "Where the time went") |
 | `--nodes <PATH>` | — | (unset) | Distributed run across machines; see below |
 | `--app-log` | — | (off) | Read the app's own log on the device as a source for `expect: signal`, live: the iOS unified log for the app's subsystem (its bundle id), Android's logcat for the app's uid. Needs `--device` |
@@ -57,7 +88,16 @@ codes of its own in this release: `smix sim push` (below).
 
 ### Output formats
 
-- stdout has step-by-step progress + final summary JSON
+- `--json` prints one object on stdout as each flow ends: `ok`, `flow`,
+  `runOutcome` (`"success"` or `"failure"`), `timing`, and on success
+  `warnings`, `steps`, `skipped` and `expandedSubflows`, on failure
+  `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
+  A run refused before its first step (a flow file that does not parse, no
+  runner answering) prints `{"ok": false, "verb": "run"}`.
+- `--junit` prints one JUnit XML document once every flow has run.
+- Without either, stdout has the summary line
+  `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
+  success and nothing on failure.
 - stderr has DEBUG / WARN lines (when `RUST_LOG=info` or higher)
 - stderr has one `STEP n: <step>` line as each step starts and one as it
   ends, with its time: `STEP 3: tapOn → ok (412 ms)`, `→ FAILED (5012 ms)`,
@@ -67,7 +107,7 @@ codes of its own in this release: `smix sim push` (below).
 
 ### Where the time went
 
-`--format json` and `--debug-output`'s `run-summary.json` both carry a
+`--json` and `--debug-output`'s `run-summary.json` both carry a
 `timing` object — on success and on failure, up to the step that failed:
 
 ```json
@@ -106,7 +146,7 @@ codes of its own in this release: `smix sim push` (below).
 - `steps` under a step are the steps it ran: a `runFlow`'s, a `repeat`'s,
   a `retry`'s. Steps inside `repeat`, `retry` and an inline `runFlow` are
   not numbered on stderr and have `"index": null`.
-- `--format junit` gives each flow's whole run as its `time`, in seconds.
+- `--junit` gives each flow's whole run as its `time`, in seconds.
   Several flows in one `smix run` are one document, a `<testsuites>` holding
   one `<testsuite>` per flow; a flow run more than once by `--retry` is
   there once, as its last attempt.
@@ -165,7 +205,7 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
 
 - **Output**: one merged JSON document on stdout, shaped
   `{"nodes":[{"node":"studio","exit":0,"flows":[…]}],"aggregateExit":0}` —
-  the flow leaves are each node's `--format json` report lines verbatim.
+  the flow leaves are each node's `--json` report lines verbatim.
 - **Exit**: worst of nodes. `255` means an ssh transport failure on at
   least one node (never produced by smix itself, so it cannot be masked).
 - **`--debug-output <dir>`**: each node stages its artifacts under
@@ -176,8 +216,9 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   `--parallel`: device placement belongs to the roster. Note that an
   exported `SMIX_DEVICE` counts as `--device` being present and triggers
   the conflict — unset it when using `--nodes`.
-- **Not consulted** in this lane: `--format` (the merged report is
-  always the JSON document; remote leaves always run `--format json`)
+- **Not consulted** in this lane: `--junit` (the merged report is
+  always the JSON document; remote leaves always run `--json`; with
+  `--json` here the document gains `ok`)
   and `--runner-port` (ports are per-node — set `runnerPort` in the
   roster instead).
 
@@ -275,7 +316,7 @@ See [the MCP guide](11-mcp.md#on-another-machine).
 ### Sim management (`smix sim …`)
 
 ```bash
-smix sim list                  # simulators and Android devices (JSON: --json); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false)
+smix sim list                  # simulators and Android devices (--json: one object, the rows under "devices", each with "id" and "kind": simulator | emulator | physical-ios | physical-android); an attached phone nobody registered is listed from adb's line and not asked anything ("registered": false)
 #   --json rows carry "formFactor": "phone" | "tablet" | "watch" | "tv" | "vision" — a simulator by its device type; a running emulator or registered phone by `ro.build.characteristics` naming tablet / tv / watch, else smallest width ≥ 600 dp is a tablet; absent for an attached phone nobody registered and for an Android device that does not answer
 smix sim resolve --device <ALIAS>       # alias → UDID
 smix sim boot --device <ALIAS|UDID>     # boot; an emulator whose registered port is taken starts on a free one, in a process group of its own so it outlives the terminal that started it
@@ -1927,7 +1968,7 @@ flow. It is device-free — producing the bundle is the caller's step:
 
 ```bash
 # 1) produce the bundle by running the (failing) flow on a device:
-smix run --device <SERIAL> --platform android --debug-output ./bundle --format json corrupt.yaml > ./bundle/failure.json
+smix run --device <SERIAL> --platform android --debug-output ./bundle --json corrupt.yaml > ./bundle/failure.json
 # 2) device-free: propose + amend from the on-disk bundle via local claude:
 smix authoring propose corrupt.yaml --bundle-dir ./bundle -o amended.yaml
 ```
