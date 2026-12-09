@@ -387,6 +387,19 @@ held by somebody else; in 26 that was one failed flow. The plugin's hook
 reads both 7 and 3 from `smix guard lifecycle` as a refusal, so a plugin
 updated before the binary keeps refusing.
 
+## MCP tools that change something
+
+The twelve MCP tools that change the device, the app or the session
+(`smix_tap`, `smix_tap_then_screenshot`, `smix_long_press`, `smix_fill`,
+`smix_scroll`, `smix_swipe`, `smix_drag`, `smix_press_key`, `smix_use`,
+`smix_release`, `smix_launch_app`, `smix_stop_app`) add one last line to
+their text, `verified: true` or `verified: false — <why>`, and carry
+`{ "ok": true, "verified": …, "why": … }` as the structured result. A
+client that matched the whole text of a result matches its first lines
+instead. `smix_tap` and `smix_tap_then_screenshot` said `not verified:
+<why>` on their own line in 26; the same reason is now in the `verified:
+false — <why>` line and in `why`.
+
 ## Maestro steps in Rust
 
 The 61 named-field variants of `smix_adapter_maestro::Step` now each wrap a

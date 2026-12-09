@@ -1,9 +1,10 @@
 use crate::*;
+use smix_mcp::read_back::{self, ReadBack};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Needs smix_use, then the session smix_launch_app opens."
+        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element; a point, an ocrText hit and a fallback chain are verified: false with the reason. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix tap
     async fn smix_tap(
@@ -38,11 +39,16 @@ impl SmixMcpService {
                 }
                 .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
                 if hit {
-                    return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                        "tapped: fallback[{i}] {} — not verified: a chain reports \
-                         which layer answered, not what the touch landed on",
+                    let said = format!(
+                        "tapped: fallback[{i}] {}",
                         smix_selector::describe_selector(layer)
-                    ))]));
+                    );
+                    return Ok(tap_report::acted(
+                        said,
+                        &ReadBack::unverified(
+                            "a chain reports which layer answered, not what the touch landed on",
+                        ),
+                    ));
                 }
             }
             return Err(McpError::internal_error(
@@ -69,11 +75,14 @@ impl SmixMcpService {
         }
         .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
         let report = tap_report::tapped(&sel, &outcome, screen);
-        Ok(CallToolResult::success(vec![ContentBlock::text(report)]))
+        Ok(tap_report::acted(
+            report,
+            &ReadBack::of_touch(&outcome.verdict),
+        ))
     }
 
     #[tool(
-        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Needs smix_use, then the session smix_launch_app opens."
+        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -109,19 +118,28 @@ impl SmixMcpService {
         app.fill(&sel, &params.text)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
+        let read = match app.find_one(&sel).await {
+            Ok(Some(field)) => Ok(field.value),
+            Ok(None) => Err("no element answers to that selector any more".to_string()),
+            Err(e) => Err(e.message),
+        };
         // The value never comes back out — see `cmd_fill` in smix-cli
         // for why the length is the whole confirmation. This surface is
         // the more exposed of the two: an MCP result is written into the
         // conversation by construction.
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+        let said = format!(
             "filled {} ({} chars)",
             smix_selector::describe_selector(&sel),
             params.text.chars().count()
-        ))]))
+        );
+        Ok(tap_report::acted(
+            said,
+            &ReadBack::of_fill(&params.text, read),
+        ))
     }
 
     #[tool(
-        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Needs a device bound with smix_use."
+        description = "Launch an app by bundle id, or bring it to the front if it is running. Opens the runner session the other tools drive through — call this before smix_describe / smix_tap / etc. Answers verified: true when the simulator lists the app among its running apps afterwards. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim launch
     async fn smix_launch_app(
@@ -138,14 +156,15 @@ impl SmixMcpService {
         app.open_session_in_place(&params.bundle_id, true)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "launched: {}",
-            params.bundle_id
-        ))]))
+        let read = running(app.udid(), &params.bundle_id).await;
+        Ok(tap_report::acted(
+            format!("launched: {}", params.bundle_id),
+            &ReadBack::of_app(&params.bundle_id, true, read),
+        ))
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(
@@ -160,14 +179,15 @@ impl SmixMcpService {
         app.terminate(&params.bundle_id)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "stopped: {}",
-            params.bundle_id
-        ))]))
+        let read = running(app.udid(), &params.bundle_id).await;
+        Ok(tap_report::acted(
+            format!("stopped: {}", params.bundle_id),
+            &ReadBack::of_app(&params.bundle_id, false, read),
+        ))
     }
 
     #[tool(
-        description = "Press a named key (return, delete, back, home, volume up, the arrows, maestro's spellings). `back` is navigation back and fails when nothing went back. Needs smix_use, then the session smix_launch_app opens."
+        description = "Press a named key (return, delete, back, home, volume up, the arrows, maestro's spellings). `back` is navigation back and fails when nothing went back. Always answers verified: false: most keys change nothing that can be read. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix press-key
     async fn smix_press_key(
@@ -180,9 +200,19 @@ impl SmixMcpService {
         app.press_key(k)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "pressed: {}",
-            params.key
-        ))]))
+        Ok(tap_report::acted(
+            format!("pressed: {}", params.key),
+            &ReadBack::unverified(read_back::PRESS_KEY),
+        ))
     }
+}
+
+/// Whether the simulator lists `bundle` among its running apps, read from
+/// its launchd through simctl.
+async fn running(udid: Option<&str>, bundle: &str) -> Result<bool, String> {
+    let udid = udid.ok_or("no simulator UDID is bound to ask")?;
+    smix_simctl::SimctlClient::new()
+        .app_is_running(udid, bundle)
+        .await
+        .map_err(|e| e.to_string())
 }

@@ -1,4 +1,5 @@
 use crate::*;
+use smix_mcp::read_back::ReadBack;
 
 #[tool_router(router = device_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -35,7 +36,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch."
+        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch. Answers verified: true when the runner's port answers afterwards."
     )]
     /// CLI: smix runner up
     async fn smix_use(
@@ -82,10 +83,11 @@ impl SmixMcpService {
                     None,
                 ));
             }
-            return Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-                "already driving {} on port {port}",
-                udid
-            ))]));
+            // read just above: the port answers and its session is usable
+            return Ok(tap_report::acted(
+                format!("already driving {udid} on port {port}"),
+                &ReadBack::verified(),
+            ));
         }
 
         // Waits for the device to finish booting: a runner started on one
@@ -174,27 +176,29 @@ impl SmixMcpService {
         });
         self.activity.touch();
         self.activity.reset_beat();
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "driving {} on port {port}",
-            udid
-        ))]))
+        Ok(tap_report::acted(
+            format!("driving {udid} on port {port}"),
+            &ReadBack::of_runner(port, true, smix_capsule::health_ok(port)),
+        ))
     }
 
     #[tool(
-        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call."
+        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when nothing answers on the runner's port afterwards."
     )]
     /// CLI: smix runner down
     async fn smix_release(&self) -> Result<CallToolResult, McpError> {
         let Some(bound) = self.session.release() else {
-            return Ok(CallToolResult::success(vec![ContentBlock::text(
-                "nothing was bound".to_string(),
-            )]));
+            // the session was read and holds no device
+            return Ok(tap_report::acted(
+                "nothing was bound",
+                &ReadBack::verified(),
+            ));
         };
         let port = bound.port;
         self.give_back(&mut *self.app.lock().await, port).await?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "released {} on port {port}",
-            bound.udid
-        ))]))
+        Ok(tap_report::acted(
+            format!("released {} on port {port}", bound.udid),
+            &ReadBack::of_runner(port, false, smix_capsule::health_ok(port)),
+        ))
     }
 }

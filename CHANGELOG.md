@@ -204,6 +204,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **An MCP tool that changes something says whether the change was read
+  back.** `smix_tap`, `smix_tap_then_screenshot`, `smix_long_press`,
+  `smix_fill`, `smix_scroll`, `smix_swipe`, `smix_drag`, `smix_press_key`,
+  `smix_use`, `smix_release`, `smix_launch_app` and `smix_stop_app` end
+  their text with `verified: true` or `verified: false — <why>` and carry
+  `ok`, `verified` and `why` in the structured result. A tap is verified by
+  the check of where it landed, a fill by the field's value read from the
+  tree (`why` gives character counts, never the text), a scroll by the look
+  that found the element wholly in view, a launch and a stop by the
+  simulator's list of running apps, `smix_use` and `smix_release` by the
+  runner's port. `smix_swipe`, `smix_drag` and `smix_press_key` are always
+  `verified: false`, with the reason `smix swipe`, `smix drag` and `smix
+  press-key` give; `smix_long_press` is too, because the check of where it
+  landed reaches the caller only as a failure. The `not verified: <why>`
+  line of `smix_tap` and `smix_tap_then_screenshot` is now that last line.
+
 - **Every command spells a device, an app, the runner's port and a
   duration one way.** A script written for 26 needs its `smix` lines
   changed; a 26 spelling exits 2 with one sentence that names the

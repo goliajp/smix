@@ -1,6 +1,18 @@
 //! What `smix_tap` answers once the touch has gone.
 
-use smix_sdk::{ActOutcome, ActVerdict, ScreenAtTouch, Selector};
+use rmcp::model::{CallToolResult, ContentBlock};
+use smix_mcp::read_back::ReadBack;
+use smix_sdk::{ActOutcome, ScreenAtTouch, Selector};
+
+/// The answer of a tool that changed something: its sentence and whether
+/// the change was read back, once as text and once as fields
+/// (`ok`, `verified`, `why`) for a client that reads the structured result.
+pub(crate) fn acted(said: impl AsRef<str>, read: &ReadBack) -> CallToolResult {
+    let text = read.text(said.as_ref());
+    let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+    result.structured_content = Some(read.fields());
+    result
+}
 
 /// What the touch landed on, not just that one was sent. This used to
 /// answer "tapped: <selector>" — a claim about the selector, made on the
@@ -12,7 +24,8 @@ use smix_sdk::{ActOutcome, ActVerdict, ScreenAtTouch, Selector};
 /// and an agent deciding whether to retry or to report upward is exactly
 /// who needs to know. A touch aimed at a point says what the screen was
 /// doing when it went (`screen`), because a screen still arriving drops
-/// the touch and answers nothing.
+/// the touch and answers nothing. Whether the landing was confirmed is the
+/// caller's last line, from [`acted`].
 pub(crate) fn tapped(
     sel: &Selector,
     outcome: &ActOutcome,
@@ -36,9 +49,6 @@ pub(crate) fn tapped(
     }
     if let Some(caveat) = screen.as_ref().and_then(ScreenAtTouch::caveat) {
         report.push_str(&format!("\n{caveat}"));
-    }
-    if let ActVerdict::Unconfirmable(why) = &outcome.verdict {
-        report.push_str(&format!("\nnot verified: {why}"));
     }
     report
 }

@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod idle;
+pub mod read_back;
 mod selector_params;
 pub mod session;
 mod swipe;

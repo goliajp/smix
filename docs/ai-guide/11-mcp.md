@@ -209,6 +209,40 @@ what it did before 4.3.
 `smix_find` returns true/false; `smix_assert_visible` fails. Use `find` to
 decide what to do next, `assert` when absence is a problem.
 
+### What a tool that changes something answers
+
+The twelve tools that change the device, the app or the session — every
+tool under **Act** and **Lifecycle**, and `smix_use` and `smix_release` —
+end their text with one line, `verified: true` or `verified: false — <why>`,
+and carry the same in the structured result:
+
+```json
+{ "ok": true, "verified": false, "why": "a swipe names no target to read back" }
+```
+
+`verified` is true only when something was read after the act and read as
+asked; `why` is null then. `verified: false` is not a failure — the act
+went — but it is not to be taken as checked either: look with
+`smix_describe` or `smix_find` before building on it. A tool whose act
+failed answers with an error, never with `ok: false`.
+
+| Tool | `verified: true` means | `verified: false` when |
+|---|---|---|
+| `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named | the target was a point, an `ocrText` hit or a fallback chain: there is no element to compare the touch with |
+| `smix_fill` | the field's value, read from the tree afterwards, is the text typed | the value differs or cannot be read; a secure field shows it masked. `why` gives character counts and never the text |
+| `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
+| `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
+| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read |
+| `smix_use` | the runner's port answers `/health` | nothing answers there |
+| `smix_release` | nothing answers on the runner's port (or nothing was bound) | a runner still answers |
+| `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
+| `smix_swipe` | — | always: a swipe names no target to read back |
+| `smix_drag` | — | always: where a drop lands is the app's to decide |
+| `smix_press_key` | — | always: most keys change nothing that can be read; back is read (it fails when nothing went back) |
+
+The last three give the reason `smix swipe`, `smix drag` and `smix
+press-key` give on the command line.
+
 `smix_scroll` beats a loop of `smix_swipe` — it knows when to stop.
 
 `smix_tap_then_screenshot` is for something that will not still be there
@@ -217,8 +251,8 @@ and a frame from the runner about 88 ms, so both together are well
 inside a UI that lives three seconds. What it saves is **the turn
 between two tool calls** — the model's own round trip, which is where
 the seconds actually go. It answers with a line naming the route and the
-delay, and the file the PNG was written to. A tap that fails returns no
-frame.
+delay, the file the PNG was written to, and the `verified` line. A tap
+that fails returns no frame.
 
 `smix_screenshot` writes the PNG to a file and returns its path, pixel
 size and byte count, not the image: a full phone frame as base64 text is

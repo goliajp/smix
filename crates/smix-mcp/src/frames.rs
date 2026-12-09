@@ -12,7 +12,7 @@ use serde::Deserialize;
 use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
 use std::path::PathBuf;
 
-use crate::{SmixMcpService, first_visible_layer, missing_udid_error};
+use crate::{SmixMcpService, first_visible_layer, missing_udid_error, tap_report};
 
 /// Where the frame goes and whether a small copy comes back too.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -90,7 +90,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. A tap that fails returns no frame. Needs the session smix_launch_app opens."
+        description = "Tap an element and take a frame in the same call, in that order. For UI that does not wait: something that hides itself after a few seconds outlives neither a second tool call nor the turn between them. Name the element with exactly one of id / text / label / role — prefer id. Returns a line saying where the frame came from and how many milliseconds after the tap it landed, and the file the PNG was written to. A tap that fails returns no frame. Ends with verified: true when the touch was checked to land on the element. Needs the session smix_launch_app opens."
     )]
     /// CLI: smix tap --then-screenshot
     async fn smix_tap_then_screenshot(
@@ -143,13 +143,11 @@ impl SmixMcpService {
             captured.gap_ms,
             captured.png.len()
         );
-        if let smix_sdk::ActVerdict::Unconfirmable(why) = &outcome.verdict {
-            said.push_str(&format!("\nnot verified: {why}"));
-        }
         let written = keep(&captured.png, None)?;
         said.push('\n');
         said.push_str(&written);
-        Ok(CallToolResult::success(vec![ContentBlock::text(said)]))
+        let read = smix_mcp::read_back::ReadBack::of_touch(&outcome.verdict);
+        Ok(tap_report::acted(said, &read))
     }
 
     #[tool(
