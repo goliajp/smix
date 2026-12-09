@@ -2,8 +2,8 @@
 
 mod said;
 
-use crate::outcome::Verified;
-use said::{verdict, why_unread};
+use crate::outcome::{Device, Outcome, changes, fields};
+use said::{said, why_unread};
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::{DeviceControl, Permission};
 use smix_simctl::notifications::Authorization;
@@ -67,41 +67,34 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
         return Ok(());
     };
     let not_applied = change(simctl, &args, permission, action).await?;
-    let want = match action {
-        PermissionAction::Grant => "granted",
-        PermissionAction::Revoke => "denied",
-        PermissionAction::Reset => "not asked",
-    };
     let read = read_back(simctl, ios, &id, app, permission)
         .await
         .map_err(|e| e.to_string());
-    let (state, verified) = verdict(
-        permission.name(),
-        app,
-        want,
-        || why_unread(ios, permission),
-        not_applied,
-        read,
-    );
-    let unreadable = state.is_none();
-    match (&state, &verified) {
-        (Some(got), Verified::Yes(_)) => println!("  reads back: {got}"),
-        (None, Verified::No(why)) => println!("  not read back: {why}"),
-        (Some(_), Verified::No(_)) | (None, Verified::Yes(_)) => {}
-    }
-    let device = crate::outcome::Device {
+    let device = Device {
         id,
         kind: crate::device_kind_of(&args.device),
     };
-    let mut result = crate::outcome::changes::SIM_PERMISSION.done(Some(device), verified);
-    if let Some(state) = state {
-        result = result.after(&crate::outcome::fields!({ "state": state }));
-    }
-    if unreadable {
-        result = result.noted();
-    }
-    result.print();
+    changed(ios, permission, action, app, device, not_applied, read).print();
     Ok(())
+}
+
+/// The result of `action` on `permission`, from what the device gave when
+/// read afterwards.
+fn changed(
+    ios: bool,
+    permission: Permission,
+    action: PermissionAction,
+    app: &str,
+    device: Device,
+    not_applied: Option<String>,
+    read: Result<Option<String>, String>,
+) -> Outcome {
+    match said(ios, permission, action, app, not_applied, read) {
+        (Some(state), verified) => changes::SIM_PERMISSION
+            .done(Some(device), verified)
+            .after(&fields!({ "state": state })),
+        (None, verified) => changes::SIM_PERMISSION.done(Some(device), verified).noted(),
+    }
 }
 
 /// What the device says of `app` and `permission`: `granted`, `denied`,

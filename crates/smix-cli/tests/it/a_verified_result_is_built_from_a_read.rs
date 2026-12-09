@@ -25,7 +25,7 @@ const CALLS: usize = 61;
 /// result of `runner down` is taken to "not verified" when the ledger
 /// still records a port forward or cannot be read, and passed on as it
 /// was when no forward is left. They build no verified result.
-const MATCHED: usize = 29;
+const MATCHED: usize = 30;
 
 /// A line of source with its comment taken off.
 fn code(line: &str) -> &str {

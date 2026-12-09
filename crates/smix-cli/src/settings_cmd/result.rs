@@ -164,6 +164,150 @@ mod tests {
         );
     }
 
+    /// A value `key` takes on `platform`, among the words settings are
+    /// written in.
+    fn a_value(key: Key, platform: Platform) -> Value {
+        [
+            "on",
+            "1",
+            "dark",
+            "en",
+            "US",
+            "24",
+            "mon",
+            "metric",
+            "large",
+            "320",
+            "Asia/Tokyo",
+            "1000:500",
+            "100:300",
+        ]
+        .iter()
+        .find_map(|word| key.parse(word, platform).ok())
+        .unwrap_or_else(|| panic!("no value for {} on {}", key.name(), platform.name()))
+    }
+
+    /// The result of asking for `want` and reading `read`, held to what
+    /// every result says.
+    fn held(
+        kind: DeviceKind,
+        key: Key,
+        missed: Option<String>,
+        read: Option<&Value>,
+        yes: bool,
+        at: &str,
+    ) {
+        let missed: Vec<String> = missed.into_iter().collect();
+        let after: BTreeMap<Key, Value> = read.map(|v| (key, v.clone())).into_iter().collect();
+        let device = Device {
+            id: "D".into(),
+            kind,
+        };
+        let got = said(&changed(device, &BTreeMap::new(), &after, None, &missed));
+        let object = got.as_object().unwrap_or_else(|| panic!("{at}: {got}"));
+        assert_eq!(object["ok"], true, "{at}");
+        assert_eq!(object["verb"], "sim settings", "{at}");
+        assert_eq!(object["verified"], yes, "{at}");
+        match object["why"].as_str() {
+            Some(why) => assert!(!yes && !why.trim().is_empty(), "{at}: {got}"),
+            None => assert!(yes, "{at}: {got}"),
+        }
+    }
+
+    /// Every setting on both platforms, read as asked, read otherwise and
+    /// not read, beside each thing a keyboard read says: a platform with no
+    /// place for it refuses it by name, and every other ends in a result.
+    #[test]
+    fn every_setting_on_both_platforms_ends_in_a_result_whatever_was_read() {
+        use super::super::hardware_keyboard::KeyboardRead;
+        use super::super::missed_words;
+        let keyboards = [
+            KeyboardRead::default(),
+            KeyboardRead {
+                unread: Some("no runner is recorded".into()),
+                note: None,
+            },
+            KeyboardRead {
+                unread: None,
+                note: Some("the device reports a keyboard".into()),
+            },
+        ];
+        let other = Value::Text("another value".into());
+        let (mut built, mut refused, mut as_asked) = (0, 0, 0);
+        for key in Key::ALL {
+            for (platform, kind) in [
+                (Platform::Ios, DeviceKind::Simulator),
+                (Platform::Android, DeviceKind::Emulator),
+            ] {
+                if let Some(why) = key.missing_on(platform) {
+                    assert!(!why.trim().is_empty(), "{}", key.name());
+                    refused += 1;
+                    continue;
+                }
+                let want = a_value(key, platform);
+                for read in [Some(&want), Some(&other), None] {
+                    for keyboard in &keyboards {
+                        let at = format!(
+                            "{} on {} read={read:?} {keyboard:?}",
+                            key.name(),
+                            platform.name()
+                        );
+                        let noted = key == Key::HardwareKeyboard && keyboard.note.is_some();
+                        let yes = read == Some(&want) && !noted;
+                        let missed = missed_words(key, &want, read, keyboard);
+                        held(kind, key, missed, read, yes, &at);
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        assert!(refused > 0, "no setting is missing on a platform");
+        let taken = Key::ALL.len() * 2 - refused;
+        assert_eq!(built, taken * 3 * keyboards.len());
+        // read as asked beside each keyboard read, but for the keyboard's
+        // own setting beside a note
+        assert_eq!(as_asked, taken * keyboards.len() - 1);
+    }
+
+    /// The hardware keyboard, asked on or off, with this machine's record
+    /// and the device each reading on, off or not at all.
+    #[test]
+    fn every_reading_of_the_hardware_keyboard_ends_in_a_result() {
+        use super::super::hardware_keyboard::said as keyboard_said;
+        use super::super::missed_words;
+        let reads = || [Ok(true), Ok(false), Err("it could not be read".to_string())];
+        let (mut built, mut as_asked) = (0, 0);
+        for want in [true, false] {
+            for set in reads() {
+                for device in reads() {
+                    let at = format!("want={want} set={set:?} device={device:?}");
+                    let yes = set == Ok(want) && device == Ok(want);
+                    let (on, keyboard) = keyboard_said("U", set.clone(), device);
+                    let read = on.map(Value::Bool);
+                    let missed = missed_words(
+                        Key::HardwareKeyboard,
+                        &Value::Bool(want),
+                        read.as_ref(),
+                        &keyboard,
+                    );
+                    held(
+                        DeviceKind::Simulator,
+                        Key::HardwareKeyboard,
+                        missed,
+                        read.as_ref(),
+                        yes,
+                        &at,
+                    );
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(built, 2 * reads().len() * reads().len());
+        assert_eq!(as_asked, 2);
+    }
+
     #[test]
     fn reading_names_the_device_as_a_result_does() {
         let device = Device {

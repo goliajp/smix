@@ -1,7 +1,7 @@
 //! `smix sim keyboard --device <device> [keys…]` — press keys on a simulator's
 //! hardware keyboard, or switch Full Keyboard Access.
 
-use crate::outcome::{Device, Verified, changes, fields};
+use crate::outcome::{Device, Outcome, Verified, changes, fields};
 use crate::runner_target::refuse_beside_a_runner;
 use smix_simctl::SimctlClient;
 use smix_simctl::keyboard::{Chord, press};
@@ -52,18 +52,8 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
         } else {
             println!("keyboard: {udid} full keyboard access {word}");
         }
-        let (after, verified) = written(on, simctl.full_keyboard_access(&udid).await);
-        let result = changes::SIM_KEYBOARD.read(device, verified);
-        match after {
-            // the preference is what is read; whether the system acts on it
-            // yet is a matter of when it last booted
-            Some(read) => result.after(&fields!({
-                "fullKeyboardAccess": read,
-                "takesEffect": takes_effect(read, args.reboot),
-            })),
-            None => result,
-        }
-        .print();
+        let read = simctl.full_keyboard_access(&udid).await;
+        full_access_said(device, on, args.reboot, read).print();
         return Ok(());
     }
     let on = simctl.full_keyboard_access(&udid).await?;
@@ -110,6 +100,27 @@ fn takes_effect(read: bool, rebooted: bool) -> &'static str {
         "next boot"
     } else {
         "now"
+    }
+}
+
+/// The result of writing Full Keyboard Access, from the preference read
+/// afterwards.
+fn full_access_said(
+    device: Option<Device>,
+    asked: bool,
+    rebooted: bool,
+    read: Result<bool, smix_simctl::DeviceControlError>,
+) -> Outcome {
+    let (after, verified) = written(asked, read);
+    let result = changes::SIM_KEYBOARD.read(device, verified);
+    match after {
+        // the preference is what is read; whether the system acts on it
+        // yet is a matter of when it last booted
+        Some(read) => result.after(&fields!({
+            "fullKeyboardAccess": read,
+            "takesEffect": takes_effect(read, rebooted),
+        })),
+        None => result,
     }
 }
 
@@ -167,6 +178,54 @@ mod tests {
         assert_eq!(takes_effect(true, true), "now");
         assert_eq!(takes_effect(false, false), "now");
         assert_eq!(takes_effect(false, true), "now");
+    }
+
+    /// On or off, with or without a reboot, read as on, as off or not at
+    /// all, and the keys that leave nothing to read: each ends in a result,
+    /// and one that is not verified says why. The command has no enum to
+    /// walk, so every value of its two switches is.
+    #[test]
+    fn every_write_of_full_access_and_every_key_press_ends_in_a_result() {
+        let device = || {
+            Some(Device {
+                id: "U".into(),
+                kind: smix_simctl::registry::DeviceKind::Simulator,
+            })
+        };
+        let reads = || {
+            let gone = smix_simctl::DeviceControlError::non_zero_exit("defaults", 1, String::new());
+            [Ok(true), Ok(false), Err(gone)]
+        };
+        let held = |result: Outcome, yes: bool, at: &str| {
+            let json = serde_json::to_value(&result).expect("a result serializes");
+            let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
+            assert_eq!(object["ok"], true, "{at}");
+            assert_eq!(object["verb"], "sim keyboard", "{at}");
+            assert_eq!(object["verified"], yes, "{at}");
+            match object["why"].as_str() {
+                Some(why) => assert!(!yes && !why.trim().is_empty(), "{at}: {json}"),
+                None => assert!(yes, "{at}: {json}"),
+            }
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for asked in [true, false] {
+            for rebooted in [true, false] {
+                for read in reads() {
+                    let at = format!("asked={asked} rebooted={rebooted} read={read:?}");
+                    let yes = matches!(&read, Ok(read) if *read == asked);
+                    held(full_access_said(device(), asked, rebooted, read), yes, &at);
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(built, 2 * 2 * reads().len());
+        assert_eq!(as_asked, 4);
+        held(
+            changes::SIM_KEYBOARD.unread(device()),
+            false,
+            "keys pressed",
+        );
     }
 
     #[test]

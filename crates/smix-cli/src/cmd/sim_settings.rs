@@ -78,6 +78,52 @@ mod tests {
         serde_json::to_value(folded(device, posture, read)).expect("a result serializes")
     }
 
+    const POSTURES: [Posture; 3] = [Posture::Closed, Posture::HalfOpen, Posture::Open];
+
+    fn readings() -> [Folded; 3] {
+        [
+            Folded::Read,
+            Folded::CannotTell,
+            Folded::NotRead("the outer panel is still lit".into()),
+        ]
+    }
+
+    /// A variant added to either enum stops this compiling until it is in
+    /// the list above.
+    fn every_variant_is_listed(posture: Posture, read: &Folded) {
+        match posture {
+            Posture::Closed | Posture::HalfOpen | Posture::Open => {}
+        }
+        match read {
+            Folded::Read | Folded::CannotTell | Folded::NotRead(_) => {}
+        }
+    }
+
+    #[test]
+    fn every_posture_ends_in_a_result_whatever_the_panel_read() {
+        let (mut built, mut as_asked) = (0, 0);
+        for posture in POSTURES {
+            for read in readings() {
+                every_variant_is_listed(posture, &read);
+                let at = format!("{posture:?} {read:?}");
+                let yes = read == Folded::Read;
+                let got = said(posture, read);
+                let object = got.as_object().unwrap_or_else(|| panic!("{at}: {got}"));
+                assert_eq!(object["ok"], true, "{at}");
+                assert_eq!(object["verb"], "sim posture", "{at}");
+                assert_eq!(object["verified"], yes, "{at}");
+                match object["why"].as_str() {
+                    Some(why) => assert!(!yes && !why.trim().is_empty(), "{at}: {got}"),
+                    None => assert!(yes, "{at}: {got}"),
+                }
+                built += 1;
+                as_asked += usize::from(yes);
+            }
+        }
+        assert_eq!(built, POSTURES.len() * readings().len());
+        assert_eq!(as_asked, POSTURES.len());
+    }
+
     #[test]
     fn a_fold_is_verified_only_by_a_panel_that_tells_it_apart() {
         let got = said(Posture::Closed, Folded::Read);
