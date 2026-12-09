@@ -7045,7 +7045,7 @@ failed answers with an error, never with `ok: false`.
 
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
-| `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare: the element carries neither an identifier nor a label, or the runner could not be sure where the touch went |
+| `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
 | `smix_fill` | the field's value, read from the tree afterwards, is the text typed | the value differs or cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
