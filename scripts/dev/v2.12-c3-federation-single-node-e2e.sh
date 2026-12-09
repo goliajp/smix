@@ -104,7 +104,7 @@ rssh "cd '$REMOTE_REPO' && test -f target/.smix-fed-stamp && test -x target/rele
 
 # --- 6. device resolution + prep (§9#1 sims only, explicit UDID) ---
 log "resolve $SIM_NAME UDID on $HOST"
-SIM_LINES="$(rssh "cd '$REMOTE_REPO' && SMIX_MACHINE_DIR=\$(mktemp -d) target/release/smix sim list 2>/dev/null" | grep -F "$SIM_NAME")" \
+SIM_LINES="$(rssh "cd '$REMOTE_REPO' && m=\$(mktemp -d) && trap 'rm -rf \"\$m\"' EXIT && SMIX_MACHINE_DIR=\"\$m\" target/release/smix sim list 2>/dev/null" | grep -F "$SIM_NAME")" \
   || fail "$SIM_NAME not in remote sim list"
 [ "$(printf '%s\n' "$SIM_LINES" | wc -l | tr -d ' ')" = 1 ] \
   || fail "$SIM_NAME matches more than one sim list line: $SIM_LINES"

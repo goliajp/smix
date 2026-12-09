@@ -49,7 +49,7 @@ cargo build -p smix-cli --manifest-path "$ROOT/Cargo.toml" >/dev/null 2>&1 \
 
 M="$(mktemp -d)"
 W="$(mktemp -d)"
-trap 'rm -rf "$M" "$W"' EXIT
+trap 'rm -rf "$M" "$W" ${EMPTY_M:+"$EMPTY_M"} ${EMPTY_W:+"$EMPTY_W"} ${E_M:+"$E_M"} ${E_W:+"$E_W"}' EXIT
 mkdir -p "$M/leases" "$W/.smix/leases"
 
 DEV="FFFFFFFF-1111-2222-3333-444444444444"

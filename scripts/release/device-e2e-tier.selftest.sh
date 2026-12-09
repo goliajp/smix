@@ -79,6 +79,7 @@ screen_check "nothing could be read" "could not read" "" "" "" ""
 # A failure says why where it is read: its exit code, its last line,
 # and where the rest of its output went.
 E2E_LOG_DIR="$(mktemp -d)"
+trap 'rm -rf "${E2E_LOG_DIR:?}"' EXIT
 printf '#!/usr/bin/env bash\necho first line\necho the last thing it said\nexit 7\n' \
   > "$E2E_LOG_DIR/stub-e2e.sh"
 one_out="$(run_one "$E2E_LOG_DIR/stub-e2e.sh" 2>"$E2E_LOG_DIR/err")" || true

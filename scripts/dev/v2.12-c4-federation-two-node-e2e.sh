@@ -151,7 +151,7 @@ rssh "cd '$REMOTE_REPO' && test -f target/.smix-fed-stamp && test -x target/rele
 
 # --- 6. device resolution + prep, both nodes (§9#1 sims only, explicit UDID) ---
 log "resolve $STUDIO_SIM UDID on studio"
-SIM_LINES_S="$( (cd "$ROOT" && SMIX_MACHINE_DIR="$(mktemp -d)" target/release/smix sim list 2>/dev/null) | grep -F "$STUDIO_SIM")" \
+SIM_LINES_S="$( (cd "$ROOT" && SMIX_MACHINE_DIR="$(mktemp -d "$WORK/machine.XXXXXX")" target/release/smix sim list 2>/dev/null) | grep -F "$STUDIO_SIM")" \
   || fail "$STUDIO_SIM not in studio sim list"
 [ "$(printf '%s\n' "$SIM_LINES_S" | wc -l | tr -d ' ')" = 1 ] \
   || fail "$STUDIO_SIM matches more than one sim list line: $SIM_LINES_S"
@@ -168,7 +168,7 @@ log "studio sim boot + runner up ($UDID_S, port $STUDIO_PORT)"
   || fail "runner up did not reach ready on studio port $STUDIO_PORT"
 
 log "resolve $MINI_SIM UDID on $HOST"
-SIM_LINES_M="$(rssh "cd '$REMOTE_REPO' && SMIX_MACHINE_DIR=\$(mktemp -d) target/release/smix sim list 2>/dev/null" | grep -F "$MINI_SIM")" \
+SIM_LINES_M="$(rssh "cd '$REMOTE_REPO' && m=\$(mktemp -d) && trap 'rm -rf \"\$m\"' EXIT && SMIX_MACHINE_DIR=\"\$m\" target/release/smix sim list 2>/dev/null" | grep -F "$MINI_SIM")" \
   || fail "$MINI_SIM not in remote sim list"
 [ "$(printf '%s\n' "$SIM_LINES_M" | wc -l | tr -d ' ')" = 1 ] \
   || fail "$MINI_SIM matches more than one sim list line: $SIM_LINES_M"

@@ -112,6 +112,8 @@ echo "  BUSY (booted, nobody's, never touched):     ${BUSY:-none available}"
 WE_BOOTED=no
 cleanup() {
     local rc=$? said
+    [ -z "${FROZEN:-}" ] || rm -rf "$FROZEN"
+    [ -z "${EMPTY:-}" ] || rm -rf "$EMPTY"
     if [ "$WE_BOOTED" = yes ]; then
         echo "  restoring $IDLE to shut down"
         if ! said="$("$SMIX" sim shutdown --device "$IDLE" 2>&1)"; then

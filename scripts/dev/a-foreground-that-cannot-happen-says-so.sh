@@ -56,6 +56,7 @@ fi
 teardown() {
   local rc=$?
   local out
+  [ -z "${FLOW_DIR:-}" ] || rm -rf "$FLOW_DIR"
   if ! out="$("$SMIX" runner down --device "$UDID" 2>&1)"; then
     echo "a-foreground-that-cannot-happen-says-so: FAIL"
     echo "  - the runner was not taken down; it stays on $UDID and the next gate"
@@ -67,11 +68,11 @@ teardown() {
 }
 trap teardown EXIT
 
-FLOW="$(mktemp -t smix-absent-app-XXXXXX).yaml"
+FLOW_DIR="$(mktemp -d -t smix-absent-app-XXXXXX)"
+FLOW="$FLOW_DIR/flow.yaml"
 printf 'appId: %s\n---\n- launchApp\n' "$ABSENT" > "$FLOW"
 # raw run: the app is absent on purpose; the refusal naming it is what this script judges
 OUT="$("$SMIX" run --device "$UDID" --runner-port "$PORT" "$FLOW" 2>&1)"
-rm -f "$FLOW"
 
 echo "$OUT" | grep -q "$ABSENT" \
   || fail "the refusal does not name the bundle that is missing:

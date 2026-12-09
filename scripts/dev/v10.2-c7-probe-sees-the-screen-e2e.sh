@@ -43,6 +43,7 @@ cannot_judge() { printf '[c7-probe] CANNOT JUDGE: %s\n' "$*" >&2; exit 2; }
 
 SERIAL="" WE_BOOTED=0 WE_UPPED=0
 cleanup() {
+  [ -z "${TAPS:-}" ] || rm -rf "$TAPS"
   if [ "$WE_UPPED" = 1 ]; then
     "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" \
       >/dev/null 2>&1 || printf '[c7-probe] warning: the runner was not stopped\n' >&2

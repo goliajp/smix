@@ -45,7 +45,7 @@ W="$(mktemp -d)"
 LISTENER_PID=""
 cleanup() {
     [ -n "$LISTENER_PID" ] && kill "$LISTENER_PID" 2>/dev/null || true
-    rm -rf "$M" "$W"
+    rm -rf "$M" "$W" ${E_M:+"$E_M"} ${E_W:+"$E_W"}
 }
 trap cleanup EXIT
 mkdir -p "$M/leases" "$W/.smix/leases"
