@@ -164,6 +164,32 @@ mod tests {
     }
 
     #[test]
+    fn a_line_break_asked_for_as_two_characters_is_named() {
+        let visible = [named("Clockwise: In (+1)\nTrigger point: Feet")];
+        let asked = "Clockwise: In (+1)\\nTrigger point: Feet";
+        assert_eq!(asked.matches('\n').count(), 0);
+        let s = build_suggestions(Some(asked), &visible);
+        assert!(
+            s.first().is_some_and(|l| l.contains("a line break where")),
+            "{s:?}"
+        );
+        assert_eq!(s.len(), 1, "named once, not again as a near name: {s:?}");
+    }
+
+    #[test]
+    fn a_line_break_asked_for_as_itself_is_not_called_two_characters() {
+        let visible = [named("Clockwise: In (+1)\nTrigger point: Feet")];
+        for asked in [
+            "Clockwise: In (+1)\nTrigger point: Meters",
+            "Clockwise: In (+1)\\nTrigger point: Meters",
+        ] {
+            let s = build_suggestions(Some(asked), &visible);
+            assert_eq!(s.len(), 1, "{s:?}");
+            assert!(s[0].starts_with("Did you mean"), "{s:?}");
+        }
+    }
+
+    #[test]
     fn the_title_is_quoted_for_the_regex() {
         assert_eq!(regex_quote("Plan (Pro)"), r"Plan \(Pro\)");
     }
