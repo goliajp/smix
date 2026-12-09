@@ -278,9 +278,13 @@ impl BringUpAttempter for RealBringUp {
             supervise,
             attach,
             timeout_secs,
+            None,
         )
     }
 }
+
+mod forwarding_through;
+pub use forwarding_through::BringUpForwardingThrough;
 
 /// How one bring-up ended.
 pub enum Attempt {

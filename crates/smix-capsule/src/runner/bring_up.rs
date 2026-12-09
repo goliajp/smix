@@ -1,16 +1,68 @@
 use super::*;
 
-/// One bring-up: spawn `xcodebuild`, write the handles down, and wait
-/// for a runner that can actually be driven.
+mod forwarder;
+
+/// One bring-up: on a phone the port forwarder first, then `xcodebuild`,
+/// and a wait for a runner that can actually be driven.
 ///
-/// Extracted so it can be run twice — once asking the runner to launch
-/// the app, and if that never finishes, once with the app already in
-/// front of it. Nothing about a single attempt changed in the move.
+/// The pipe first, on a phone. The runner listens on the *device's*
+/// loopback, so without it the health probe dials a port on the Mac that
+/// nothing is on. The failure would read as "the runner never became
+/// healthy", which is both wrong and the most expensive kind of wrong —
+/// it sends whoever reads it into the runner logs rather than at the
+/// missing pipe.
+///
+/// `forwarder` is the program run as the port forwarder; `None` is this
+/// executable.
 #[allow(
     clippy::too_many_arguments,
     reason = "A bring-up attempt needs the chosen target, project, lease and attachment options"
 )]
 pub(crate) fn one_bring_up(
+    ledger: &smix_lease::store::LeaseDir,
+    root: &Path,
+    udid: &str,
+    port: u16,
+    bundle: Option<&str>,
+    runner_project: Option<&Path>,
+    target: RunnerTarget<'_>,
+    record_enabled: bool,
+    supervise: bool,
+    attach_without_relaunch: bool,
+    timeout_secs: u64,
+    forwarder: Option<&Path>,
+) -> Result<Attempt, String> {
+    match target {
+        RunnerTarget::Simulator => {}
+        RunnerTarget::Physical { .. } => {
+            forwarder::spawn(ledger, root, udid, port, forwarder)?;
+        }
+    }
+    runner_through_xcodebuild(
+        ledger,
+        root,
+        udid,
+        port,
+        bundle,
+        runner_project,
+        target,
+        record_enabled,
+        supervise,
+        attach_without_relaunch,
+        timeout_secs,
+    )
+}
+
+/// Spawn `xcodebuild`, write the handles down, and wait for the runner.
+///
+/// Extracted so it can be run twice — once asking the runner to launch
+/// the app, and if that never finishes, once with the app already in
+/// front of it.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "A bring-up attempt needs the chosen target, project, lease and attachment options"
+)]
+fn runner_through_xcodebuild(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,
     udid: &str,
@@ -154,18 +206,6 @@ fn spawn_xcodebuild(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    // The pipe first, on a phone.
-    //
-    // The runner listens on the *device's* loopback, so without this the
-    // health probe below dials a port on the Mac that nothing is on. The
-    // failure would read as "the runner never became healthy", which is
-    // both wrong and the most expensive kind of wrong — it sends whoever
-    // reads it into the runner logs rather than at the missing pipe.
-    if matches!(target, RunnerTarget::Physical { .. }) {
-        let fwd_pid = spawn_forwarder(root, udid, port)?;
-        println!("runner up: port forward {port} -> device (pid {fwd_pid})");
-    }
-
     let mut child = cmd.spawn().map_err(|e| format!("spawn xcodebuild: {e}"))?;
     let pid = child.id();
 
@@ -350,124 +390,4 @@ fn device_preflight_block(log: &Path) -> Option<String> {
     suggestion
         .filter(|s| !s.is_empty())
         .or_else(|| Some("the destination is not ready".to_string()))
-}
-
-/// Spawn the supervisor as a detached child process after
-/// `runner up --supervise`. Redirects stdout/stderr to
-/// `.smix/runner/supervise-<UDID>.log`. Uses its own process group so
-/// a ctrl-C on the CLI doesn't tear the supervisor down. Returns the
-/// child pid on success.
-/// Spawn a process whose only job is to hold a port forwarder open.
-///
-/// The forwarder is a listener living inside a process, and `runner up`
-/// exits as soon as the runner is healthy — so a forwarder started here
-/// would die seconds later, taking the only route to the device's runner
-/// with it. Same shape as the supervisor sidecar, and for the same
-/// reason: what must outlive the command has to be its own process.
-///
-/// Returns the child's pid so the ledger can record something a later
-/// teardown can find and stop.
-fn spawn_forwarder(root: &Path, udid: &str, port: u16) -> Result<u32, String> {
-    let runner_dir = root.join(".smix/runner");
-    std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
-    let log = runner_dir.join(format!("forward-{udid}.log"));
-    let log_file =
-        std::fs::File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
-    let log_err = log_file
-        .try_clone()
-        .map_err(|e| format!("clone forward log handle: {e}"))?;
-
-    let self_exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
-    let mut cmd = std::process::Command::new(&self_exe);
-    cmd.arg("runner")
-        .arg("forward")
-        .arg("--device")
-        .arg(udid)
-        .arg("--device-port")
-        .arg(port.to_string())
-        .stdin(std::process::Stdio::null())
-        .stdout(log_file)
-        .stderr(log_err);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // Its own process group: a Ctrl-C in the terminal that ran
-        // `runner up` should not take the forwarder with it, any more
-        // than it takes the runner.
-        cmd.process_group(0);
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("spawn forwarder: {e}"))?;
-    let pid = child.id();
-
-    // Wait for the port to answer, and treat not answering as a failure.
-    //
-    // This used to wait and then report success either way, which is
-    // worse than not waiting at all: on 2026-08-06 the forwarder died
-    // immediately — it could not resolve the device it was handed — and
-    // `runner up` printed `port forward 22097 -> device (pid 30199)`
-    // about a process that was already gone, wrote a ledger row for it,
-    // and let xcodebuild run for two minutes against a pipe that never
-    // existed. A check that cannot fail is decoration.
-    let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(10));
-    let mut ready = false;
-    loop {
-        let look = deadline.look();
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!(
-                "the port forwarder exited immediately ({status}). It is a \
-                 `smix runner forward --device {udid} --device-port {port}` of its own, and its \
-                 output is in {}:\n{}",
-                log.display(),
-                tail_for_error(&log)
-            ));
-        }
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            ready = true;
-            break;
-        }
-        if deadline.passed_by(look) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
-    if !ready {
-        let killed = child.kill().err().map_or_else(String::new, |e| {
-            format!("\nand the forwarder pid {pid} could not be killed: {e}")
-        });
-        return Err(format!(
-            "the port forwarder never accepted a connection on {port} within 10s. \
-             Its output is in {}:\n{}{killed}",
-            log.display(),
-            tail_for_error(&log)
-        ));
-    }
-
-    let recorded =
-        machine_leases().and_then(|leases| record_forward_lease(&leases, udid, port, pid));
-    if let Err(e) = recorded {
-        let why = format!("the port forwarder could not be recorded in the device ledger: {e}");
-        return Err(crate::runner_rows::abandon(&mut child, &why));
-    }
-    Ok(pid)
-}
-
-/// Last few lines of a log, for putting inside an error message.
-///
-/// The forwarder's own failure is written there and nowhere else; an
-/// error that names a path a person then has to go and open is a worse
-/// error than one that quotes it.
-fn tail_for_error(path: &Path) -> String {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return "  (its log could not be read)".to_string();
-    };
-    let lines: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.starts_with("kevy:") && !l.trim().is_empty())
-        .collect();
-    let start = lines.len().saturating_sub(5);
-    lines[start..]
-        .iter()
-        .map(|l| format!("  {l}"))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
