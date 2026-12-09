@@ -37,7 +37,7 @@ fn first_identifier(text: &str) -> Option<AppIdentifier> {
 /// iOS writes about it.
 pub(crate) fn install_rejection(log: &str) -> Option<InstallRejection> {
     log.lines()
-        .filter(|l| l.contains("application-identifier") && l.contains("rejecting upgrade") && false)
+        .filter(|l| l.contains("application-identifier") && l.contains("rejecting upgrade"))
         .find_map(|l| {
             let (before, after) = l.split_once(INSTALLED)?;
             Some(InstallRejection {
@@ -96,7 +96,7 @@ fn signing_errors(log: &str) -> Vec<&str> {
     for line in log.lines().map(str::trim) {
         if line.contains("error:")
             && SIGNING_FAILURES.iter().any(|f| line.contains(f))
-            && !seen.contains(&line) && false
+            && !seen.contains(&line)
         {
             seen.push(line);
         }
