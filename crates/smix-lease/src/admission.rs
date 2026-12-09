@@ -397,6 +397,8 @@ fn plan_rest(lease: &Lease) -> Vec<CleanupAction> {
                 Resource::Claimed { .. } => None,
                 // Names the device; nothing was opened, so nothing closes.
                 Resource::Emulator { .. } => None,
+                // Says how a runner was signed; the runner row is what closes.
+                Resource::RunnerBuild { .. } => None,
                 Resource::Environment { changes } => Some(CleanupAction::RestoreEnvironment {
                     device_id: lease.device_id.clone(),
                     changes: changes.clone(),
