@@ -162,7 +162,7 @@ pub fn write(leases: &LeaseDir, udid: &str, signed: Option<&Signed>) -> Result<(
     put(leases, udid, signed, None)
 }
 
-/// [`write`], naming the runner process the record describes, so that a
+/// [`write()`], naming the runner process the record describes, so that a
 /// runner another smix brings up later is not taken for it.
 ///
 /// # Errors
