@@ -149,13 +149,19 @@ def fn_bodies(text: str) -> dict[str, str]:
 def dispatch_blocks(files: dict[str, str]) -> tuple[dict[str, str], dict[str, list[str]]]:
     """Each `RunnerAction::<Verb>` dispatch arm, by verb: the arm's text up to
     the next arm in the same function, plus the body of every function in the
-    same file it calls (one hop — a family runs an arm by calling a function
+    same file or its child modules it calls (one hop — a family runs an arm by calling a function
     next to it; helpers elsewhere are not the arm's own code).
     Also where each verb's arms are, so a verb dispatched twice is seen."""
     out: dict[str, str] = {}
     where: dict[str, list[str]] = {}
     for path, text in files.items():
         bodies = fn_bodies(text)
+        # a file's child modules are the same family: `cmd/runner.rs` calls
+        # into `cmd/runner/install.rs` as it would a function beside it
+        children = path.removesuffix(".rs") + "/"
+        for other, child in files.items():
+            if other.startswith(children):
+                bodies = {**fn_bodies(child), **bodies}
         for f in OWNER.finditer(text):
             if not OWNED.search(f.group(2)):
                 continue

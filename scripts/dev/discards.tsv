@@ -34,7 +34,6 @@ crates/smix-adb/src/device_state.rs	min_latency_ms: u32::try_from(field("minimum
 crates/smix-adb/src/launch.rs	total_ms: field("TotalTime:").and_then(|t| t.parse().ok()),	optional	am start -W omits TotalTime on some launches; the launch time is then reported as unknown
 crates/smix-adb/src/lib.rs	.and_then(|p| p.parse::<u16>().ok())	optional	the None becomes the AdbError::Malformed on the next line naming the serial
 crates/smix-adb/src/logcat.rs	.and_then(|s| s.parse::<u32>().ok())	optional	the package row is included in a malformed-output error when its UID cannot be parsed
-crates/smix-adb/src/parse.rs	.filter_map(|p| p.parse::<u16>().ok());	optional	tokens without a numeric tcp port are not part of a reverse route
 crates/smix-adb/src/parse.rs	let _ = saw_header;	optional	marks a variable kept only as documentation of well-formed input; no value or error is discarded
 crates/smix-adb/src/parse.rs	let _pid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose pid column is not a number is not a threadtime log line
 crates/smix-adb/src/parse.rs	let _tid: u32 = tokens.next()?.parse().ok()?;	optional	a line whose tid column is not a number is not a threadtime log line
@@ -149,8 +148,6 @@ crates/smix-cli/src/migrate_cmd.rs	std::io::stdout().flush().ok();	fmt	flushes t
 crates/smix-adb/src/system_ui.rs	let bottom: i32 = bottom_right.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-adb/src/system_ui.rs	let top: i32 = top_left.split_once(',')?.1.parse().ok()?;	optional	a navigation bar frame without numbers has no height, which the caller reports as unknown
 crates/smix-cli/src/parallel.rs	.ok()	reaped	a child whose wait fails counts as exit 1, so the parallel run fails rather than passes
-crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
-crates/smix-cli/src/scope_lease.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.font_scale unset until changed, and 1.0 is its default
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse().ok())	optional	Android leaves system.time_12_24 unset to follow the locale, which is reported as Default
 crates/smix-cli/src/settings_cmd/android.rs	.and_then(|v| v.parse::<f64>().ok())	optional	Android leaves the animation scales unset until changed, and 1.0 is their default
@@ -169,8 +166,6 @@ crates/smix-adb/src/listing.rs	.and_then(|(w, h)| Some((w.parse::<u32>().ok()?, 
 crates/smix-adb/src/listing.rs	.ok()	optional	a device adb cannot ask has no form factor, which the device list shows as unknown
 crates/smix-adb/src/listing.rs	let density: u32 = last_value(parts.next()?, "density:")?.parse().ok()?;	optional	wm density output without a number has no form factor, which the device list shows as unknown
 crates/smix-cli/src/sim_log.rs	let span = |n: &str, unit: i64| n.parse::<i64>().ok().and_then(|n| n.checked_mul(unit));	optional	a --since value whose number does not parse falls to the error naming the accepted forms below
-crates/smix-cli/src/sim_shutdown.rs	let devices = simctl.list_devices().await.ok()?;	optional	is_running answers None when simctl will not say; shutdown then goes on to the ownership check and the shutdown, which report their own errors
-crates/smix-cli/src/sim_shutdown.rs	smix_adb::AdbClient::new().serial_is_listed(udid).await.ok()	optional	is_running answers None when adb will not say; shutdown then goes on to the ownership check and the stop, which report their own errors
 crates/smix-cli/src/teardown_gate.rs	ledger: smix_lease::store::lease_path(leases, id).ok(),	optional	only names the ledger file inside the refusal message being returned; an id that cannot form a path leaves the name out
 crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
 crates/smix-contract/src/render.rs	let _ = writeln!(	fmt	writeln! into a String
@@ -307,6 +302,12 @@ crates/smix-simctl/src/surface_capture.rs	Some((w.parse().ok()?, h.parse().ok()?
 crates/smix-simctl/src/surface_capture.rs	let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;	reaped	best-effort reap after closing stdin, as documented; kill_on_drop is the backstop
 crates/smix-adb/src/live.rs	let mut adb = crate::std_command().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
 crates/smix-adb/src/live.rs	let out = adb.arg("devices").output().ok()?;	optional	adb_serials is documented None when adb cannot be asked; adb_knows then answers no and resolution fails naming the device
+crates/smix-adb/src/parse.rs	let port = |spec: &str| spec.strip_prefix("tcp:")?.parse::<u16>().ok();	optional	a spec that is not tcp:<port> makes its whole line the error parse_reverse_list returns; nothing is dropped
+crates/smix-cli/src/cmd/host_read_back/runner.rs	after.insert("running".into(), running.as_ref().ok().copied().into());	optional	a failed read of the runner process is null in after; the error itself becomes the reason of verified: false two lines below
+crates/smix-cli/src/cmd/host_read_back/runner.rs	for id in leases.device_ids().ok()? {	optional	device_on names a device only when the ledgers say which; unreadable ledgers leave device null, which the result prints as such
+crates/smix-cli/src/cmd/host_read_back/runner.rs	if runner_row(&leases, &id).ok()? == Some(port) {	optional	device_on names a device only when the ledgers say which; an unreadable ledger leaves device null, which the result prints as such
+crates/smix-cli/src/cmd/host_read_back/runner.rs	let leases = leases().ok()?;	optional	device_on names a device only when the ledgers say which; with no machine directory device is null, which the result prints as such
+crates/smix-cli/src/cmd/host_read_back/runner.rs	let process = now.as_ref().ok().and_then(|n| n.as_ref()).map(|(_, p)| p);	optional	the pid and start time are copied for after; the failed read is kept in now and becomes the reason of verified: false in serving
 crates/smix-timing/src/lib.rs	let _ = std::io::stderr().lock().write_all(text.as_bytes());	fmt	writes the SMIX_TIMING report to stderr
 crates/smix-usbmux/src/forward.rs	let _ = TcpStream::connect(("127.0.0.1", self.local_port));	best-effort	connects once only to wake the accept loop; if nothing is listening the loop is already gone, and the stop flag stays set
 crates/smix-usbmux/src/forward.rs	let _ = client.shutdown(std::net::Shutdown::Both);	best-effort	closes the local socket when the device side could not be opened; the client sees the connection close
@@ -320,6 +321,11 @@ crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|m| m.modified().ok())	opt
 crates/smix-cli/src/lease_cmd/divergence.rs	.and_then(|p| std::fs::metadata(p).ok())	optional	the checkout ledger's modification time is only shown beside a divergence; a file that cannot be stat'ed has no time shown
 crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledger's path is only used to show its modification time beside a divergence; an id with no path shows none
 crates/smix-cli/src/lease_cmd/divergence.rs	.ok()	optional	the checkout ledgers are read only to point out divergence; with no readable working directory there is no checkout to compare
+crates/smix-cli/src/record_cmd/read_back.rs	after.insert("running".into(), running.as_ref().ok().copied().into());	optional	a failed probe of the recorder is null in after; the error itself becomes the reason of verified: false in the match below
+crates/smix-cli/src/scope_lease/gate.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
+crates/smix-cli/src/scope_lease/gate.rs	let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());	optional	SMIX_LEASE_HOLDER is unset for callers outside a scope; check() then treats the process as no holder
+crates/smix-cli/src/scope_lease/read_back.rs	let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).ok();	optional	a lastSeen that is not a time cannot be shown to be this renewal or a later one, so the renewal is reported verified: false with both values
+crates/smix-cli/src/scope_lease/read_back.rs	let now = read.as_ref().ok().and_then(|scope| scope.holder.clone());	optional	the holder is copied to compare its times; the failed read is kept in read and becomes the reason of verified: false in held
 crates/smix-cli/src/status_cmd/runners.rs	.ok()	optional	the checkout ledgers are read only to point out records this machine lacks and decide nothing, as the comment says; no working directory means no checkout
 crates/smix-cli/src/status_cmd/ledger.rs	.ok()	optional	the error is not lost: the next lines put it in the row's unverifiable field, and alive stays None
 crates/smix-cli/src/status_cmd/display.rs	.and_then(|at| DateTime::parse_from_rfc3339(at).ok())	optional	a ledger time that does not parse cannot be called old, so its row stays listed; the display rule only hides what it could read

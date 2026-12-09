@@ -108,6 +108,8 @@ CHECKOUT = {
 # normaliser put in the CHECKOUT list would read as a claim that the
 # path it returns belongs to a tree, which is not something it knows.
 DECIDES_NOTHING = {
+    "package_paths": "parses where a device's package manager says each package is; a path on the device, read and compared, never a place smix writes",
+    "android_package_paths": "asks an Android device for the same listing; nothing is put anywhere",
     "smix_dir": "normalises a path a caller already chose",
     "store_dir": "same, as the public name for it",
     "path_of": "hands back the path a `--host` file was named by",
