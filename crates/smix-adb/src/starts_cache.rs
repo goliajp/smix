@@ -6,8 +6,10 @@
 //! that is kept against the file itself — device, inode, size, mtime and
 //! ctime — so a binary replaced, or quarantined afterwards (which changes
 //! its ctime), is checked again. Only a start is remembered, never a
-//! refusal. The note lives in the temporary directory: losing it costs one
-//! check.
+//! refusal. The note is a fact about this machine, so it lives in the
+//! machine directory beside the other things smix knows about it; where the
+//! machine has no such directory yet nothing is remembered, and each command
+//! checks again: a command that only reads the machine does not create it.
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -39,9 +41,9 @@ fn identity(path: &Path) -> Option<String> {
     ))
 }
 
-fn note_for(path: &Path) -> Option<PathBuf> {
+fn note_for(machine: &Path, path: &Path) -> Option<PathBuf> {
     let located = located(path)?;
-    let mut name = String::from("smix-adb-starts-");
+    let mut name = String::new();
     for b in located.to_string_lossy().bytes() {
         name.push(if b.is_ascii_alphanumeric() {
             b as char
@@ -49,21 +51,33 @@ fn note_for(path: &Path) -> Option<PathBuf> {
             '_'
         });
     }
-    Some(std::env::temp_dir().join(name))
+    Some(machine.join("adb-starts").join(name))
 }
 
-/// Whether this very file was seen to start before.
-pub(crate) fn known_to_start(path: &Path) -> bool {
-    let (Some(note), Some(id)) = (note_for(path), identity(path)) else {
+fn known_in(machine: &Path, path: &Path) -> bool {
+    let (Some(note), Some(id)) = (note_for(machine, path), identity(path)) else {
         return false;
     };
     std::fs::read_to_string(note).is_ok_and(|seen| seen == id)
 }
 
+fn started_in(machine: &Path, path: &Path) {
+    if let (Some(note), Some(id)) = (note_for(machine, path), identity(path)) {
+        // not `create_dir_all`: a command that only reads the machine must not create it
+        let _ = note.parent().map(std::fs::create_dir);
+        let _ = std::fs::write(note, id);
+    }
+}
+
+/// Whether this very file was seen to start before.
+pub(crate) fn known_to_start(path: &Path) -> bool {
+    smix_lease::store::machine_root().is_some_and(|machine| known_in(&machine, path))
+}
+
 /// Remember that this file started.
 pub(crate) fn started(path: &Path) {
-    if let (Some(note), Some(id)) = (note_for(path), identity(path)) {
-        let _ = std::fs::write(note, id);
+    if let Some(machine) = smix_lease::store::machine_root() {
+        started_in(&machine, path);
     }
 }
 
@@ -74,21 +88,53 @@ mod tests {
     #[test]
     fn a_file_seen_to_start_is_known_until_it_changes() {
         let dir = tempfile::tempdir().unwrap();
+        let machine = dir.path().join("machine");
+        std::fs::create_dir(&machine).unwrap();
         let bin = dir.path().join("adb");
         std::fs::write(&bin, "#!/bin/sh\n").unwrap();
-        assert!(!known_to_start(&bin));
-        started(&bin);
-        assert!(known_to_start(&bin));
+        assert!(!known_in(&machine, &bin));
+        started_in(&machine, &bin);
+        assert!(known_in(&machine, &bin));
         // replaced: another size, another mtime
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&bin, "#!/bin/sh\necho changed\n").unwrap();
-        assert!(!known_to_start(&bin));
-        let _ = std::fs::remove_file(note_for(&bin).unwrap());
+        assert!(!known_in(&machine, &bin));
+    }
+
+    #[test]
+    fn the_note_is_written_under_the_machine_directory_and_nowhere_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let machine = dir.path().join("machine");
+        std::fs::create_dir(&machine).unwrap();
+        let bin = dir.path().join("adb");
+        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
+        started_in(&machine, &bin);
+        let notes: Vec<_> = std::fs::read_dir(machine.join("adb-starts"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(notes, [note_for(&machine, &bin).unwrap()]);
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            2,
+            "the binary and the machine directory"
+        );
+    }
+
+    #[test]
+    fn a_machine_directory_that_is_not_there_is_not_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let machine = dir.path().join("machine");
+        let bin = dir.path().join("adb");
+        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
+        started_in(&machine, &bin);
+        assert!(!machine.exists());
+        assert!(!known_in(&machine, &bin));
     }
 
     #[test]
     fn a_name_with_no_file_behind_it_is_never_known() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!known_to_start(&dir.path().join("adb")));
+        assert!(!known_in(dir.path(), &dir.path().join("adb")));
     }
 }

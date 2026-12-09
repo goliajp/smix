@@ -2734,6 +2734,7 @@ version = "27.0.0"
 dependencies = [
  "chrono",
  "serde",
+ "smix-lease",
  "smix-timing",
  "tempfile",
  "thiserror",

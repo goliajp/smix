@@ -48,8 +48,6 @@ SHIPPING_CALLS = {
         1, "a push payload handed to the device tool by path, removed after the send"),
     "crates/smix-adb/src/device_state.rs": (
         1, "the shell dex on its way to the device, removed after the push"),
-    "crates/smix-adb/src/starts_cache.rs": (
-        1, "the note that an adb binary starts, kept on purpose and one per binary path"),
     "crates/smix-ai-tier/src/lib.rs": (
         1, "a screenshot attached to a prompt, removed after the answer"),
     "crates/smix-mcp/src/frames.rs": (

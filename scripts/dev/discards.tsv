@@ -53,6 +53,7 @@ crates/smix-adb/src/settings.rs	line.rsplit(':').next()?.trim().parse().ok()	opt
 crates/smix-adb/src/split_screen.rs	.ok()	optional	wm density output without a positive number has no density, which the caller reports as unknown
 crates/smix-adb/src/split_screen.rs	Some((x.trim().parse().ok()?, y.trim().parse().ok()?))	optional	text that is not [l,t][r,b] is not a bounds field
 crates/smix-adb/src/starts_cache.rs	let _ = std::fs::write(note, id);	best-effort	the note only lets the next run skip the adb start check; if it is not written the next run checks again
+crates/smix-adb/src/starts_cache.rs	let _ = note.parent().map(std::fs::create_dir);	best-effort	the directory is made for the note, or is already there; if it cannot be made the write after it fails and the next run checks again
 crates/smix-adb/src/starts_cache.rs	let m = std::fs::metadata(located(path)?).ok()?;	optional	a binary whose metadata cannot be read has no identity, so it is never taken as already started and is checked again
 crates/smix-ai-tier/src/lib.rs	let _ = tokio::fs::remove_file(&image).await;	best-effort	removes the staged screenshot after the reply is in hand; a leftover temp png is collected by the OS temp cleanup
 crates/smix-ai-tier/src/lib.rs	serde_json::from_str(&reply[start..=end]).ok()	optional	a model reply that carries no object of the wanted shape yields None, as the doc comment states, and the caller reports it
@@ -114,7 +115,6 @@ crates/smix-capsule/src/budget.rs	let out = Command::new("sysctl").args(["-n", n
 crates/smix-capsule/src/budget.rs	let pressure = Command::new("memory_pressure").output().ok();	optional	memory_pressure is absent on some hosts; free memory is then unknown and the free-memory check does not apply
 crates/smix-capsule/src/budget.rs	pressure_level: sysctl("kern.memorystatus_vm_pressure_level").and_then(|v| v.parse().ok()),	optional	a pressure level that is not a number is unknown and is not used to refuse
 crates/smix-cli/src/capsule/capture_http.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the malformed status line error on the next line, so no error is lost
-crates/smix-cli/src/capsule.rs	let _ = std::fs::remove_dir_all(&dir);	best-effort	test setup clearing a temp dir that may be left from an earlier run; create_dir_all below fails the test if it matters
 crates/smix-cli/src/cleanup_cmd.rs	.ok()	optional	a heartbeat in the future gives a negative idle time, which is never judged idle, so the device is kept
 crates/smix-cli/src/cleanup_cmd.rs	let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();	optional	an unparseable timestamp is never judged idle, so cleanup keeps the device rather than reclaiming it
 crates/smix-cli/src/departures.rs	crate::host_view::simulators().await.ok().map(|ds| {	optional	simctl that cannot be asked gives None, which vanish::presence reads as cannot tell, never as gone
@@ -157,6 +157,7 @@ crates/smix-cli/src/settings_cmd/device_keys.rs	.ok()	optional	the None becomes 
 crates/smix-cli/src/settings_cmd/device_keys.rs	.ok()	optional	the None becomes the background process limit error on the next lines, so no error is lost
 crates/smix-cli/src/settings_cmd/device_keys.rs	Some((a.trim().parse().ok()?, b.trim().parse().ok()?))	optional	text that is not two numbers around a colon is not a pair, and the caller turns None into its error
 crates/smix-cli/src/settings_cmd/device_keys.rs	if let Some(level) = r.get("battery.level").and_then(|l| l.parse::<f64>().ok()) {	optional	a battery level the device does not report as a number is left out of the read-back rather than invented
+crates/smix-cli/src/settings_cmd/hardware_keyboard.rs	let said: serde_json::Value = serde_json::from_str(body).ok()?;	optional	a runner answer that is not JSON carries none of its own words for the unread state, so the caller says what it knows without them
 crates/smix-cli/src/settings_cmd/key.rs	.ok()	optional	the None becomes the expected a number error naming the setting on the next lines, so no error is lost
 crates/smix-cli/src/settings_cmd/tag.rs	.and_then(|i| u8::try_from(i + 1).ok())	optional	a weekday index always fits in u8; the conversion cannot fail
 crates/smix-adb/src/avd.rs	.filter_map(|e| e.ok().map(|e| e.path()))	optional	a directory entry that cannot be read is not a cmdline-tools version to choose
