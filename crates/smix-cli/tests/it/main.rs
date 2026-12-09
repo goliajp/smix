@@ -23,6 +23,7 @@ mod every_command_answers_in_json;
 mod federation_run;
 mod fixture_surface;
 mod help_says_what_exists;
+mod host_state_is_read_back;
 mod init_leaves_a_usable_workspace;
 mod lease_migrate_runs_both_halves;
 mod lease_status_answers_in_json;

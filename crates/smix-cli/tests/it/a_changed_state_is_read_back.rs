@@ -471,3 +471,57 @@ fn the_commands_that_set_something_on_a_device_print_through_the_one_result_type
         .collect();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
 }
+
+/// The commands that change what this machine holds and are neither a
+/// `sim` command nor a touch: runners, capsules, recordings, leases, the
+/// teardowns, and the ones that only write a file.
+const HOST: [&str; 26] = [
+    "annotate",
+    "authoring capture-taps",
+    "authoring capture-tree",
+    "authoring generate",
+    "authoring propose",
+    "authoring sample-tree",
+    "capsule down",
+    "capsule up",
+    "cleanup",
+    "down",
+    "lease acquire",
+    "lease claim",
+    "lease migrate",
+    "lease prune",
+    "lease reconcile",
+    "lease release",
+    "lease renew",
+    "lease scope",
+    "migrate",
+    "record start",
+    "record stop",
+    "runner cycle",
+    "runner down",
+    "runner install",
+    "runner uninstall",
+    "runner up",
+];
+
+#[test]
+fn the_host_family_prints_through_the_one_result_type() {
+    let listed = HOST
+        .iter()
+        .filter(|verb| ALL.iter().any(|row| row.verb == **verb))
+        .count();
+    assert_eq!(listed, 26, "host commands in the table");
+    // with the act family and `sim …`, every row of the table
+    let neither = ALL
+        .iter()
+        .filter(|row| !HOST.contains(&row.verb) && !ACT.contains(&row.verb))
+        .filter(|row| !row.verb.starts_with("sim "))
+        .map(|row| row.verb)
+        .collect::<Vec<_>>();
+    assert_eq!(neither, [""; 0], "rows no family has");
+    let missing: Vec<&Row> = not_printing()
+        .into_iter()
+        .filter(|row| HOST.contains(&row.verb))
+        .collect();
+    assert!(missing.is_empty(), "{}", said_missing(&missing));
+}
