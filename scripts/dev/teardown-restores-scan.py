@@ -186,6 +186,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v26.0-c1-h-a-row-on-a-sheet-ipad-e2e.sh",
     "v26.1-b-register-an-emulator-while-off-e2e.sh",
     "v26.1-device-lifecycle-fence-e2e.sh",
+    "v27.0-c11-what-a-command-says-is-read-back-e2e.sh",
 }
 
 # Scripts that name a shutdown without performing one, and why.
