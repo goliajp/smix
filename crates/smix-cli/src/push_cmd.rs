@@ -26,6 +26,30 @@ pub struct PushArgs {
     /// the outer `message`.
     #[arg(long, value_name = "FILE")]
     pub payload: String,
+    /// Deliver another way than the default, and fail when that way cannot
+    /// be used. `fcm`: through Firebase Cloud Messaging itself. Left out,
+    /// an emulator's app is handed the message as the broadcast Play
+    /// services would send, and a simulator's through `simctl push`.
+    #[arg(long, value_enum)]
+    pub via: Option<Via>,
+}
+
+/// A way to deliver a push that is used only when named.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Via {
+    /// Firebase Cloud Messaging's own delivery.
+    Fcm,
+}
+
+/// Why the way named by `--via` cannot be used.
+fn via_refused(via: Via) -> PushRefused {
+    match via {
+        Via::Fcm => PushRefused::Device(
+            "--via fcm: smix has no way to send through Firebase Cloud Messaging; \
+             leave --via out to hand the message to the app directly"
+                .into(),
+        ),
+    }
 }
 
 fn code(why: &PushRefused) -> u8 {
@@ -122,10 +146,12 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
     } else {
         crate::resolve_android_serial(&args.device)?
     };
-    let sent = match read(&args.payload) {
-        Err(e) => Err(e),
-        Ok(payload) if ios => to_simulator(simctl, &device, bundle, &payload).await,
-        Ok(payload) => {
+    let sent = match (args.via, read(&args.payload)) {
+        // never the default way in its place
+        (Some(via), _) => Err(via_refused(via)),
+        (None, Err(e)) => Err(e),
+        (None, Ok(payload)) if ios => to_simulator(simctl, &device, bundle, &payload).await,
+        (None, Ok(payload)) => {
             // the SDK drops a message whose id it has seen
             let id = format!(
                 "smix:{}-{}",

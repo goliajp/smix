@@ -234,6 +234,7 @@ mod tests {
                     device: d(),
                     app: d(),
                     payload: d(),
+                    via: None,
                 }),
             ),
             ("lock", SimAction::Lock(lock_cmd::LockArgs { device: d() })),
