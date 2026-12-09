@@ -36,6 +36,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             debug_records: Vec::new(),
             timing: vec![Vec::new()],
             step_index: 0,
+            failed_after_the_steps: false,
             last_locale: "en".to_string(),
             metro_tail: None,
             step_ms_cursors: vec![0],
@@ -63,10 +64,11 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &self.debug_records
     }
 
-    /// The number of the last step begun, as the `STEP n` lines count
-    /// them; `None` before the first.
-    pub fn steps_begun(&self) -> Option<usize> {
-        (self.step_index > 0).then_some(self.step_index)
+    /// The step a run stopped in, as the `STEP n` lines count them: the
+    /// last one begun. `None` before the first, and for a run that failed
+    /// after its last step had passed.
+    pub fn stopped_in_step(&self) -> Option<usize> {
+        (self.step_index > 0 && !self.failed_after_the_steps).then_some(self.step_index)
     }
 
     /// The time each of the flow's steps took, with the steps each ran

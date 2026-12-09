@@ -131,6 +131,45 @@ fn fold_groups_slots_by_node_with_max_exit_and_concatenated_reports() {
     assert_eq!(results[1].reports[0].flow, "c.yaml");
 }
 
+/// A slot whose flow never reached a step (a flow file that does not
+/// parse, no runner answering) still answers for it, in the words the
+/// run itself prints, and the other slots' reports are kept.
+#[test]
+fn a_slot_whose_flow_never_started_keeps_the_other_slots_reports() {
+    let nodes = roster(&[("a", &["a1"]), ("b", &["b1"])]);
+    let unstarted = serde_json::Value::Object(smix_adapter_maestro::unstarted_report(
+        std::path::Path::new("broken.yaml"),
+        "error: parse broken.yaml: not a flow",
+    ));
+    let leaf_ok = r#"{"flow":"c.yaml","runOutcome":"success","warnings":[],"steps":[]}"#;
+    let slots = vec![
+        SlotResult {
+            node: 0,
+            exit: 4,
+            stdout: format!("{unstarted}\n"),
+        },
+        SlotResult {
+            node: 1,
+            exit: 0,
+            stdout: format!("{leaf_ok}\n"),
+        },
+    ];
+    let results = fold_slot_results(&nodes, &slots)
+        .unwrap_or_else(|e| panic!("one slot's unstarted flow lost every report: {e}"));
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].exit, 4);
+    assert_eq!(results[0].reports.len(), 1);
+    assert_eq!(results[0].reports[0].flow, "broken.yaml");
+    assert_eq!(results[0].reports[0].outcome, "failure");
+    assert_eq!(
+        results[0].reports[0].raw["error"],
+        "parse broken.yaml: not a flow"
+    );
+    assert_eq!(results[1].reports.len(), 1);
+    assert_eq!(results[1].reports[0].flow, "c.yaml");
+    assert_eq!(merge_reports(&results).aggregate_exit, 4);
+}
+
 #[test]
 fn fold_keeps_a_transport_lost_slot_empty_without_parsing_its_stdout() {
     let nodes = roster(&[("a", &["a1"])]);

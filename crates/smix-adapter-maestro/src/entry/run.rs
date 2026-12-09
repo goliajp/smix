@@ -9,21 +9,21 @@ pub(super) async fn run_flow_inner(
     let run_began = std::time::Instant::now();
     let (flow, apps, bundle_id) = match read_flow(&args, by) {
         Ok(v) => v,
-        Err(code) => return code,
+        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
     };
     let (app, registered, bundle_id) = match connect_runner(&args, bundle_id).await {
         Ok(v) => v,
-        Err(code) => return code,
+        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
     };
     let holder = match open_session(&args, app, &bundle_id).await {
         Ok(v) => v,
-        Err(code) => return code,
+        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
     };
     let holds_animations = match prepare_device(&args, &holder, &registered, &bundle_id).await {
         Ok(v) => v,
-        Err((code, holds_animations)) => {
+        Err((s, holds_animations)) => {
             close_down(holder, holds_animations).await;
-            return code;
+            return stopped_before_a_step(&args, &s, reported_json);
         }
     };
     // The step lines are written by the runtime as each one starts.
@@ -164,7 +164,7 @@ pub(super) async fn run_flow_inner(
     // the adapter, so a failed run still surfaces its partial trace
     // in run-summary.json.
     let debug_records: Vec<crate::StepDebugRecord> = adapter.debug_records().to_vec();
-    let last_step = adapter.steps_begun();
+    let last_step = adapter.stopped_in_step();
     let step_timings: Vec<crate::StepTiming> = adapter.step_timings().to_vec();
     let steps_ended = std::time::Instant::now();
     drop(adapter);

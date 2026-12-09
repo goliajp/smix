@@ -69,3 +69,181 @@ fn lease_history_prints_its_departures_in_an_object() {
     assert_eq!(rows[0]["consoleLog"], serde_json::Value::Null, "{one}");
     std::fs::remove_dir_all(&m).unwrap();
 }
+
+/// Each line of `out`'s stdout as an object; a line that is not one fails.
+fn objects(out: &std::process::Output, what: &str) -> Vec<serde_json::Value> {
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| {
+            let said: serde_json::Value = serde_json::from_str(line).unwrap_or_else(|e| {
+                panic!("`{what}` printed a line that is not JSON ({e}): {line}")
+            });
+            assert!(said.is_object(), "`{what}` printed no object: {line}");
+            said
+        })
+        .collect()
+}
+
+fn a_port_nobody_listens_on() -> String {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .expect("bind ephemeral port")
+        .local_addr()
+        .expect("local addr")
+        .port()
+        .to_string()
+}
+
+fn flow(dir: &std::path::Path, name: &str, text: &str) -> String {
+    let path = dir.join(name);
+    std::fs::write(&path, text).expect("the temp dir is writable");
+    path.to_str().expect("a temp path is UTF-8").to_string()
+}
+
+const A_FLOW: &str = "appId: com.example.app\n---\n- tapOn: \"x\"\n";
+
+/// The reports of `said`, checked to be one per flow of `asked` and each a
+/// failure that says why.
+fn one_failure_for_each(said: &[serde_json::Value], asked: &[&str]) {
+    let mut named: Vec<&str> = said
+        .iter()
+        .map(|r| {
+            assert_eq!(r["ok"], false, "{r}");
+            assert_eq!(r["runOutcome"], "failure", "{r}");
+            assert!(
+                r["error"].as_str().is_some_and(|e| !e.is_empty()),
+                "a flow that did not run does not say why: {r}"
+            );
+            r["flow"]
+                .as_str()
+                .unwrap_or_else(|| panic!("a report that names no flow: {r}"))
+        })
+        .collect();
+    named.sort_unstable();
+    let mut asked = asked.to_vec();
+    asked.sort_unstable();
+    assert_eq!(named, asked, "one report for each flow asked for");
+}
+
+#[test]
+fn a_batch_answers_for_every_flow_even_one_that_does_not_parse() {
+    let m = machine("json-run-batch");
+    let a = flow(&m, "a.yaml", A_FLOW);
+    let broken = flow(&m, "broken.yaml", "appId: [unclosed\n---\n- tapOn\n");
+    let c = flow(&m, "c.yaml", A_FLOW);
+    let nobody = a_port_nobody_listens_on();
+    let out = smix(
+        &m,
+        &[
+            "run",
+            &a,
+            &broken,
+            &c,
+            "--json",
+            "--platform",
+            "android",
+            "--runner-port",
+            &nobody,
+        ],
+    )
+    .env_remove("SMIX_RUNNER_PORT")
+    .env_remove("SMIX_DEVICE")
+    .output()
+    .expect("smix runs");
+    // the worst of: no runner answering (6), a flow that does not parse (4)
+    assert_eq!(out.status.code(), Some(6), "{}", text(&out));
+    let said = objects(&out, "smix run a broken c --json");
+    assert_eq!(said.len(), 3, "{}", text(&out));
+    one_failure_for_each(&said, &[&a, &broken, &c]);
+    let parse = said
+        .iter()
+        .find(|r| r["flow"] == broken.as_str())
+        .expect("counted above");
+    assert!(
+        parse["error"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("parse ")),
+        "{parse}"
+    );
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// Two devices, two flows, no runner on either: each child answers for its
+/// flow and the parent adds no object of its own.
+#[test]
+fn a_parallel_run_prints_one_object_a_flow_and_none_for_itself() {
+    let m = machine("json-run-parallel");
+    let a = flow(&m, "a.yaml", A_FLOW);
+    let b = flow(&m, "b.yaml", A_FLOW);
+    let out = smix(
+        &m,
+        &[
+            "run",
+            &a,
+            &b,
+            "--json",
+            "--parallel",
+            "2",
+            "--device",
+            "FAKE-UDID-1",
+            "--also-device",
+            "FAKE-UDID-2",
+        ],
+    )
+    .env_remove("SMIX_RUNNER_PORT")
+    .env_remove("SMIX_DEVICE")
+    .current_dir(&m)
+    .output()
+    .expect("smix runs");
+    assert!(!out.status.success(), "{}", text(&out));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("smix run --parallel: sim FAKE-UDID-1")
+            && err.contains("smix run --parallel: sim FAKE-UDID-2"),
+        "both shards are dispatched: {err}"
+    );
+    let said = objects(&out, "smix run a b --json --parallel 2");
+    assert_eq!(said.len(), 2, "{}", text(&out));
+    one_failure_for_each(&said, &[&a, &b]);
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// Each child would print an XML document of its own; the combination is
+/// refused by name before any child starts.
+#[test]
+fn a_parallel_run_with_junit_is_refused_by_name() {
+    let m = machine("junit-run-parallel");
+    let a = flow(&m, "a.yaml", A_FLOW);
+    let b = flow(&m, "b.yaml", A_FLOW);
+    let out = smix(
+        &m,
+        &[
+            "run",
+            &a,
+            &b,
+            "--junit",
+            "--parallel",
+            "2",
+            "--device",
+            "FAKE-UDID-1",
+            "--also-device",
+            "FAKE-UDID-2",
+        ],
+    )
+    .env_remove("SMIX_RUNNER_PORT")
+    .env_remove("SMIX_DEVICE")
+    .current_dir(&m)
+    .output()
+    .expect("smix runs");
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("smix run --parallel --junit") && err.contains("--json"),
+        "the refusal does not name the two flags and the way out: {err}"
+    );
+    assert!(
+        !err.contains("smix run --parallel: sim"),
+        "a shard was dispatched: {err}"
+    );
+    assert!(out.stdout.is_empty(), "{}", text(&out));
+    std::fs::remove_dir_all(&m).unwrap();
+}

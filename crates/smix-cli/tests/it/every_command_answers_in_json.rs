@@ -295,10 +295,18 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
     );
     let said: serde_json::Value = serde_json::from_slice(&out.stdout)
         .unwrap_or_else(|e| panic!("run --json is not one JSON object ({e}): {}", text(&out)));
+    // the flow's own report, not a bare `{ok, verb}`
     assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["flow"], flow, "{said}");
+    assert_eq!(said["runOutcome"], "failure", "{said}");
+    assert!(
+        said["error"].as_str().is_some_and(|e| e.contains(&nobody)),
+        "the report does not say which runner did not answer: {said}"
+    );
+    assert!(said.get("verb").is_none(), "{said}");
     let mut all = Vec::new();
     keys(&said, "", &mut all);
-    assert!(all.len() > 1, "{said}");
+    assert_eq!(all.len(), 4, "{said}");
     let snake: Vec<&String> = all.iter().filter(|k| k.contains('_')).collect();
     assert!(snake.is_empty(), "keys that are not camelCase: {snake:?}");
 

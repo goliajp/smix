@@ -2,6 +2,27 @@
 
 use super::*;
 
+/// What a run comes to once its settings were put back (`unrestored`
+/// lists the ones that could not be), and whether it failed after its
+/// steps had all passed: that failure belongs to no step.
+fn ended(
+    unrestored: &[String],
+    ran: Result<RunReport, RunError>,
+) -> (Result<RunReport, RunError>, bool) {
+    match (unrestored, ran) {
+        ([], ran) => (ran, false),
+        (failed, Ok(_)) => (Err(refused::refused(failed.join("; ")).into()), true),
+        (failed, Err(e)) => {
+            eprintln!("warning: {}", failed.join("; "));
+            (Err(e), false)
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "run_loop_tests.rs"]
+mod ended_tests;
+
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// Walk the flow and dispatch each step. Returns the aggregate
     /// report. Per-variant graceful behaviors are documented at the
@@ -17,14 +38,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
         let ran = self.run_steps(&flow.steps).await;
         // put back what `setEnvironment` changed, however the run ended
-        match (self.restore_environment().await.as_slice(), ran) {
-            ([], ran) => ran,
-            (failed, Ok(_)) => Err(refused::refused(failed.join("; ")).into()),
-            (failed, Err(e)) => {
-                eprintln!("warning: {}", failed.join("; "));
-                Err(e)
-            }
-        }
+        let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
+        self.failed_after_the_steps = after_the_steps;
+        ended
     }
 
     pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {

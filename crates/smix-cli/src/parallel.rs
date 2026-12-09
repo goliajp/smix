@@ -72,11 +72,17 @@ pub fn child_argv(shard_flows: &[String], udid: &str, passthrough: &[String]) ->
 /// shard (exit 1) rather than being silently dropped. Config/env-sourced
 /// behaviour switches are inherited by the children from the same
 /// `.smix/config.yaml` + env, so only CLI-sourced flags are forwarded.
+///
+/// With `json_lines` each child's stdout is a line an object, and the
+/// lines are handed on one at a time: children writing to one stdout at
+/// once could split each other's lines. A shard that could not be started
+/// answers for its flows here.
 #[must_use]
 pub fn run_parallel(
     exe: &std::path::Path,
     shards: &[(String, Vec<String>)],
     passthrough: &[String],
+    json_lines: bool,
 ) -> u8 {
     let mut running = Vec::new();
     for (udid, flows) in shards {
@@ -85,10 +91,30 @@ pub fn run_parallel(
         }
         let argv = child_argv(flows, udid, passthrough);
         eprintln!("smix run --parallel: sim {udid} ← {} flow(s)", flows.len());
-        match std::process::Command::new(exe).args(&argv).spawn() {
-            Ok(child) => running.push((udid.clone(), Some(child))),
+        let mut command = std::process::Command::new(exe);
+        command.args(&argv);
+        if json_lines {
+            command.stdout(std::process::Stdio::piped());
+        }
+        match command.spawn() {
+            Ok(mut child) => {
+                let relay = child.stdout.take().map(|out| {
+                    std::thread::spawn(move || {
+                        use std::io::BufRead;
+                        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                            crate::put_stdout(format_args!("{line}\n"));
+                        }
+                    })
+                });
+                running.push((udid.clone(), Some((child, relay))));
+            }
             Err(e) => {
-                eprintln!("smix run --parallel: sim {udid} failed to spawn: {e}");
+                let why = format!("smix run --parallel: sim {udid} failed to spawn: {e}");
+                eprintln!("{why}");
+                for flow in flows.iter().filter(|_| json_lines) {
+                    let flow = std::path::Path::new(flow);
+                    crate::outcome::print_line(&smix_adapter_maestro::unstarted_report(flow, &why));
+                }
                 running.push((udid.clone(), None));
             }
         }
@@ -97,11 +123,19 @@ pub fn run_parallel(
     for (udid, child) in running {
         let code = match child {
             None => 1,
-            Some(mut c) => c
-                .wait()
-                .ok()
-                .and_then(|s| s.code())
-                .map_or(1, |c| c.clamp(0, 255) as u8),
+            Some((mut c, relay)) => {
+                let code = c
+                    .wait()
+                    .ok()
+                    .and_then(|s| s.code())
+                    .map_or(1, |c| c.clamp(0, 255) as u8);
+                if let Some(relay) = relay {
+                    relay
+                        .join()
+                        .expect("handing on a child's lines does not panic");
+                }
+                code
+            }
         };
         eprintln!("smix run --parallel: sim {udid} exited {code}");
         codes.push(code);

@@ -126,6 +126,46 @@ pub(super) fn json_failure_payload(
     }
 }
 
+/// A run that stopped before its first step: the exit code, and the
+/// sentence for stderr.
+pub(super) struct Stopped {
+    pub(super) code: u8,
+    pub(super) said: String,
+}
+
+impl Stopped {
+    pub(super) fn new(code: u8, said: String) -> Self {
+        Self { code, said }
+    }
+}
+
+/// What a run that reached no step prints with the JSON format: the flow
+/// it was, and why it did not start, under the names a run that failed in
+/// a step uses. A batch then answers once for every flow it was given.
+pub fn unstarted_report(flow: &Path, said: &str) -> serde_json::Map<String, serde_json::Value> {
+    let said = said.strip_prefix("error: ").unwrap_or(said);
+    [
+        ("ok", false.into()),
+        ("flow", flow.display().to_string().into()),
+        ("runOutcome", "failure".into()),
+        ("error", said.into()),
+    ]
+    .into_iter()
+    .map(|(name, value): (&str, serde_json::Value)| (name.to_string(), value))
+    .collect()
+}
+
+/// Say why the run stopped, and return its exit code.
+pub(super) fn stopped_before_a_step(args: &FlowArgs, s: &Stopped, reported_json: &mut bool) -> u8 {
+    eprintln!("{}", s.said);
+    if args.format == OutputFormat::Json {
+        let report = serde_json::Value::Object(unstarted_report(&args.flow, &s.said));
+        println!("{report}");
+        *reported_json = true;
+    }
+    s.code
+}
+
 /// What `smix run` exits with for a flow file that is wrong, in any way.
 const FLOW_INVALID: u8 = 4;
 

@@ -239,18 +239,16 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
     let devices = match crate::command_devices::devices(cmd) {
         Ok(d) => d,
         Err(why) => {
-            eprintln!(
-                "error: which device this command acts on could not be read ({why}), so whether                  a scope covers it cannot be told; nothing was run"
+            let why = format!(
+                "which device this command acts on could not be read ({why}), so whether \
+                 a scope covers it cannot be told; nothing was run"
             );
-            return Some(ExitCode::from(1));
+            return Some(refused(cmd, &why, 1));
         }
     };
     let me = std::env::var(HOLDER_ENV).ok().filter(|s| !s.is_empty());
     match check(&devices, me.as_deref())? {
-        Check::Refused(why) => {
-            eprintln!("error: {why}");
-            Some(ExitCode::from(HELD))
-        }
+        Check::Refused(why) => Some(refused(cmd, &why, HELD)),
         Check::Uncovered => {
             if let (Some(me), false) = (me, devices.is_empty()) {
                 eprintln!("{}", uncovered_note(&me, &devices));
@@ -259,6 +257,12 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
         }
         Check::Covered => None,
     }
+}
+
+fn refused(cmd: &crate::Cmd, why: &str, code: u8) -> ExitCode {
+    eprintln!("error: {why}");
+    crate::cmd::run::refused_before_dispatch(cmd, why);
+    ExitCode::from(code)
 }
 
 /// Why a command on `devices` would be refused for a scope somebody else

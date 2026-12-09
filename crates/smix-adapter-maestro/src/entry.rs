@@ -15,8 +15,8 @@ pub(crate) use step_summary::summarize_step;
 mod prepare;
 use prepare::*;
 mod report;
-pub use report::parse_error_exit;
 use report::*;
+pub use report::{parse_error_exit, unstarted_report};
 mod run;
 use run::*;
 
@@ -253,9 +253,8 @@ pub struct FlowOutcome {
     pub code: u8,
     /// The flow's `<testsuite>` when the format is JUnit.
     pub junit: Option<String>,
-    /// Whether the run printed its JSON object: with the JSON format a run
-    /// that got as far as its steps does, and one refused before that (a
-    /// flow file that does not parse, no runner answering) does not.
+    /// Whether the run printed its JSON object: with the JSON format
+    /// every run does, one stopped before its first step included.
     pub reported_json: bool,
 }
 
@@ -293,6 +292,30 @@ mod json_failure {
         let said = payload(FailureCode::ElementNotFound);
         assert_eq!(said["failure"]["stepIndex"], 3, "{said}");
         assert!(said["failure"].get("step_index").is_none(), "{said}");
+    }
+
+    /// A failure that belongs to no step says so with a null, and a run
+    /// stopped before its first step answers under the same names.
+    #[test]
+    fn a_failure_outside_any_step_names_no_step() {
+        let f = ExpectationFailure::new(FailureInit {
+            message: "m".to_string(),
+            ..Default::default()
+        });
+        let said = json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), None, &[]);
+        assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);
+        assert!(said["failure"].get("stepIndex").is_some(), "{said}");
+
+        let stopped = unstarted_report(Path::new("f.yaml"), "error: parse f.yaml: bad");
+        assert_eq!(
+            serde_json::Value::Object(stopped),
+            serde_json::json!({
+                "ok": false,
+                "flow": "f.yaml",
+                "runOutcome": "failure",
+                "error": "parse f.yaml: bad",
+            })
+        );
     }
 
     /// A run that ended in success counts its subflows under a camelCase

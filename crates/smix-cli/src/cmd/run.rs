@@ -128,6 +128,14 @@ pub(crate) async fn run(
         .chain(also_device.iter().cloned())
         .collect();
     let sim_count = parallel::effective_sim_count(parallel, all_devices.len());
+    if sim_count > 1 && junit {
+        eprintln!(
+            "error: smix run --parallel --junit: each device's run would print an XML \
+             document of its own; use --json, which prints one object a flow, or run \
+             without --parallel"
+        );
+        return Ok(ExitCode::from(2));
+    }
     if sim_count > 1 {
         return run_parallel(
             flows,
@@ -148,7 +156,8 @@ pub(crate) async fn run(
         .await;
     }
 
-    run_sequential(
+    let asked = if json { flows.clone() } else { Vec::new() };
+    let ran = run_sequential(
         flows,
         device,
         bundle_id,
@@ -181,7 +190,33 @@ pub(crate) async fn run(
         sw_launch_reinstall,
         warn_if_env,
     )
-    .await
+    .await;
+    if let Err(e) = &ran {
+        answer_unstarted(&asked, &e.to_string());
+    }
+    ran
+}
+
+/// With `--json`, answer for flows that were refused before any of them
+/// started (no such device, the device held by someone else): the reader
+/// gets one object for each flow it asked for, as it does when they run.
+fn answer_unstarted(flows: &[PathBuf], why: &str) {
+    for flow in flows {
+        crate::outcome::print_line(&smix_adapter_maestro::unstarted_report(flow, why));
+    }
+    if !flows.is_empty() {
+        crate::outcome::answered();
+    }
+}
+
+/// [`answer_unstarted`] for a command refused before it was dispatched.
+pub(crate) fn refused_before_dispatch(cmd: &crate::Cmd, why: &str) {
+    if let crate::Cmd::Run(args) = cmd
+        && args.json
+        && !args.check
+    {
+        answer_unstarted(&args.flows, why);
+    }
 }
 
 async fn run_check(

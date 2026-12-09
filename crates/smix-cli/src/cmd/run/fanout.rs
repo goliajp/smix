@@ -212,8 +212,15 @@ pub(crate) async fn run_parallel(
         passthrough.push("--env".into());
         passthrough.push(format!("{k}={v}"));
     }
+    // each child answers for its flows, one object a line, and this
+    // process hands the lines on: it adds no object of its own
+    let json = crate::outcome::json();
+    if json {
+        passthrough.push("--json".into());
+        crate::outcome::answered();
+    }
     let exe = std::env::current_exe()
         .map_err(|e| CliError::Other(format!("cannot find smix binary: {e}")))?;
-    let code = parallel::run_parallel(&exe, &shards, &passthrough);
+    let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
     Ok(std::process::ExitCode::from(code))
 }
