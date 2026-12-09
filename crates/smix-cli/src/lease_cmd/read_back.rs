@@ -2,7 +2,7 @@
 //! whether what is there now is what it was asked for.
 
 use super::*;
-use crate::cmd::host_read_back::{Object, device, print, rehearsed};
+use crate::cmd::host_read_back::{Object, device, rehearsed};
 use crate::outcome::{Verified, changes, fields};
 use smix_lease::Resource;
 
@@ -59,7 +59,10 @@ pub(super) fn claim(
 /// `lease claim` wrote a claim with `reason`.
 pub(super) fn claimed(leases: &LeaseDir, udid: &str, reason: &str) {
     let (after, verified) = claim(Some(reason), claim_on(leases, udid));
-    print(changes::LEASE_CLAIM.done(device(udid), verified), after);
+    changes::LEASE_CLAIM
+        .done(device(udid), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// `lease claim` wrote nothing: smix booted the device.
@@ -74,7 +77,10 @@ pub(super) fn claim_not_needed(udid: &str) {
 /// `lease release --device` gave the claim up, or found none.
 pub(super) fn released(leases: &LeaseDir, udid: &str) {
     let (after, verified) = claim(None, claim_on(leases, udid));
-    print(changes::LEASE_RELEASE.done(device(udid), verified), after);
+    changes::LEASE_RELEASE
+        .done(device(udid), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// What a ledger's verdict, taken again after `lease reconcile`, says.
@@ -125,7 +131,7 @@ pub(super) fn reconciled(leases: &LeaseDir, udid: &str) {
     let result = changes::LEASE_RECONCILE
         .done(device(udid), verified)
         .noted();
-    print(result, after);
+    result.after_read(after.as_ref()).print();
 }
 
 /// What `lease prune` deleted, to look for again.
@@ -190,7 +196,10 @@ pub(super) fn pruned(leases: &LeaseDir, dry_run: bool, pruned: &Pruned) {
         }))
     });
     let (after, verified) = gone(&pruned.ledgers, listed, ended);
-    print(changes::LEASE_PRUNE.done(on, verified), after);
+    changes::LEASE_PRUNE
+        .done(on, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// What looking for each moved ledger and each recorded device again
@@ -271,7 +280,10 @@ pub(super) fn migrated(leases: &LeaseDir, dry_run: bool, ledgers: &[String], dev
             Err(e) => Err(e.clone()),
         },
     );
-    print(changes::LEASE_MIGRATE.done(None, verified), after);
+    changes::LEASE_MIGRATE
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 #[cfg(test)]

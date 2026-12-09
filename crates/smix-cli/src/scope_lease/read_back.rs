@@ -1,6 +1,6 @@
 //! A scope command reads the scope's file again after it wrote it.
 
-use crate::cmd::host_read_back::{Object, print};
+use crate::cmd::host_read_back::Object;
 use crate::outcome::{Verified, changes, fields};
 use smix_lease::scope::{Hold, Scope, ScopeDir};
 
@@ -143,27 +143,42 @@ fn undeclared(listed: Result<Vec<String>, String>, name: &str) -> (Option<Object
 
 pub(super) fn acquired(dir: &ScopeDir, name: &str, holder: &str) {
     let (after, verified) = held(dir.peek(name), holder);
-    print(changes::LEASE_ACQUIRE.done(None, verified), after);
+    changes::LEASE_ACQUIRE
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 pub(super) fn renewed(dir: &ScopeDir, name: &str, wrote: &Hold, with_until: bool) {
     let (after, verified) = renewal(dir.peek(name), wrote, with_until);
-    print(changes::LEASE_RENEW.done(None, verified), after);
+    changes::LEASE_RENEW
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 pub(super) fn released(dir: &ScopeDir, name: &str, holder: &str) {
     let (after, verified) = let_go(dir.peek(name), holder);
-    print(changes::LEASE_RELEASE.done(None, verified), after);
+    changes::LEASE_RELEASE
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 pub(super) fn declared(dir: &ScopeDir, name: &str, devices: &[String], require_holder: bool) {
     let (after, verified) = covers(dir.peek(name), devices, require_holder);
-    print(changes::LEASE_SCOPE.done(None, verified), after);
+    changes::LEASE_SCOPE
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 pub(super) fn removed(dir: &ScopeDir, name: &str) {
     let (after, verified) = undeclared(dir.names(), name);
-    print(changes::LEASE_SCOPE.done(None, verified), after);
+    changes::LEASE_SCOPE
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 #[cfg(test)]

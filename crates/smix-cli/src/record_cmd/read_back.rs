@@ -3,7 +3,7 @@
 //! recorder it stopped.
 
 use super::{Recording, recording_of};
-use crate::cmd::host_read_back::{Object, device, print};
+use crate::cmd::host_read_back::{Object, device};
 use crate::outcome::{Verified, changes, fields};
 use smix_lease::store;
 
@@ -85,14 +85,20 @@ pub(super) fn stopped(
         (proc.pid, running)
     });
     let (after, verified) = recorded(lease, None, stopped);
-    print(changes::RECORD_STOP.done(device(udid), verified), after);
+    changes::RECORD_STOP
+        .done(device(udid), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// `record start` left `udid` recording into `output`.
 pub(super) fn started(leases: &store::LeaseDir, udid: &str, output: &std::path::Path) {
     let lease = store::read(leases, udid).map_err(|e| e.to_string());
     let (after, verified) = recorded(lease, Some(&output.display().to_string()), None);
-    print(changes::RECORD_START.done(device(udid), verified), after);
+    changes::RECORD_START
+        .done(device(udid), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 #[cfg(test)]

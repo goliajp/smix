@@ -65,7 +65,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::Repair { device } => {
             let udid = resolve_device(&device)?;
             let acted_on = sim_read_back::device(&device, &udid);
-            sim_repair::repair(&simctl, &udid, acted_on).await?.print();
+            let read = sim_repair::repair(&simctl, &udid).await?;
+            let removed = read
+                .store_removed
+                .then(|| crate::outcome::fields!({ "storeRemoved": true }));
+            crate::outcome::changes::SIM_REPAIR
+                .done(acted_on, read.verified)
+                .after_read(removed.as_ref())
+                .print();
         }
         SimAction::Create(args) => sim_create::run(&simctl, args).await?,
         SimAction::Delete { device } => sim_delete::run(&simctl, &device).await?,

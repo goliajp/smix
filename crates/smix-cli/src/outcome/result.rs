@@ -170,6 +170,14 @@ impl Outcome {
         self
     }
 
+    /// The state read after the change, when a read was made.
+    pub(crate) fn after_read<T: Fields>(self, fields: Option<&T>) -> Self {
+        match fields {
+            Some(read) => self.after(read),
+            None => self,
+        }
+    }
+
     /// The fields this command's `--json` had before it printed a result,
     /// on the same level as the result's.
     ///

@@ -1,6 +1,6 @@
 //! What the host reads after a runner was started, restarted or stopped.
 
-use super::{Object, device, print};
+use super::{Object, device};
 use crate::outcome::{Device, Verified, changes, fields};
 use smix_capsule::runner::HealthRead;
 use smix_capsule::runner_state::{Lookup, find};
@@ -226,7 +226,10 @@ pub(crate) fn device_on(port: u16) -> Option<Device> {
 pub(crate) fn runner_up(id: &str, port: u16) {
     let recorded = row(Some(id), None).map(|r| r.map(|(_, port, _)| port));
     let (after, verified) = serving(port, recorded, smix_capsule::runner::health_ok);
-    print(changes::RUNNER_UP.done(device(id), verified), after);
+    changes::RUNNER_UP
+        .done(device(id), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// The runner `runner cycle` is about to restart on `port`, `id`'s when
@@ -265,7 +268,7 @@ impl Cycle {
             Some(before) => result.before(&before),
             None => result,
         };
-        print(result, after);
+        result.after_read(after.as_ref()).print();
     }
 }
 
@@ -309,14 +312,20 @@ impl Runner {
     pub(crate) fn stopped(self) {
         let (after, verified) = self.host_side();
         let on = self.id.as_deref().and_then(device);
-        print(changes::RUNNER_DOWN.done(on, verified), after);
+        changes::RUNNER_DOWN
+            .done(on, verified)
+            .after_read(after.as_ref())
+            .print();
     }
 
     /// `runner down` stopped the Android runner on `serial`.
     pub(crate) async fn stopped_on_android(self, serial: &str) {
         let running = smix_capsule::runner_android::runner_running(serial).await;
         let (after, verified) = stopped_on_android(serial, self.host_side(), running);
-        print(changes::RUNNER_DOWN.done(device(serial), verified), after);
+        changes::RUNNER_DOWN
+            .done(device(serial), verified)
+            .after_read(after.as_ref())
+            .print();
     }
 }
 

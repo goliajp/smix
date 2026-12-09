@@ -25,6 +25,9 @@ pub(crate) async fn down(port: Option<u16>) -> Result<ExitCode, CliError> {
         .await
         .map_err(CliError::Other)?;
     let (after, verified) = crate::cmd::host_read_back::swept(down::left_open());
-    crate::cmd::host_read_back::print(changes::DOWN.done(None, verified), after);
+    changes::DOWN
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
     Ok(ExitCode::SUCCESS)
 }

@@ -1,7 +1,6 @@
 //! What the host reads after a runner, a capsule or a teardown changed
 //! what this machine holds, and what that read says about the change.
 
-use crate::outcome::result::Outcome;
 use crate::outcome::{Device, Verified, changes, fields};
 use smix_capsule::runner::HealthRead;
 use std::path::Path;
@@ -26,14 +25,6 @@ pub(crate) fn rehearsed() -> Verified {
     Verified::No("--dry-run changes nothing, so there is nothing to read back".into())
 }
 
-/// Print `result`, with what was read afterwards when something was.
-pub(crate) fn print(result: Outcome, after: Option<Object>) {
-    match after {
-        Some(read) => result.after(&read).print(),
-        None => result.print(),
-    }
-}
-
 /// `runner install` left the runner's sources in `dir`.
 pub(crate) fn runner_installed(dir: &Path) {
     let at = dir.display().to_string();
@@ -53,7 +44,10 @@ pub(crate) fn runner_installed(dir: &Path) {
             (Some(fields!({ "path": at, "stamp": stamp })), verified)
         }
     };
-    print(changes::RUNNER_INSTALL.done(None, verified), after);
+    changes::RUNNER_INSTALL
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// `runner uninstall` removed the runner's package from `serial`.
@@ -71,10 +65,10 @@ pub(crate) fn runner_uninstalled(serial: &str) {
         ),
         Ok(false) => (Some(fields!({ "installed": false })), Verified::Yes),
     };
-    print(
-        changes::RUNNER_UNINSTALL.done(device(serial), verified),
-        after,
-    );
+    changes::RUNNER_UNINSTALL
+        .done(device(serial), verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 /// What a capsule's record and its runner's port say after `capsule up`

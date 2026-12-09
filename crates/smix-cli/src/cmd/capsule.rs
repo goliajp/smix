@@ -50,10 +50,10 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 read_back::capsule_port(&root, &udid),
                 smix_capsule::runner::read_health,
             );
-            read_back::print(
-                changes::CAPSULE_UP.done(read_back::device(&udid), verified),
-                after,
-            );
+            changes::CAPSULE_UP
+                .done(read_back::device(&udid), verified)
+                .after_read(after.as_ref())
+                .print();
         }
         CapsuleAction::Down { device, .. } => {
             let udid = resolve_device(&device)?;
@@ -67,10 +67,10 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 read_back::capsule_port(&root, &udid),
                 smix_capsule::runner::read_health,
             );
-            read_back::print(
-                changes::CAPSULE_DOWN.done(read_back::device(&udid), verified),
-                after,
-            );
+            changes::CAPSULE_DOWN
+                .done(read_back::device(&udid), verified)
+                .after_read(after.as_ref())
+                .print();
         }
     }
     Ok(ExitCode::SUCCESS)

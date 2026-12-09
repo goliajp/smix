@@ -3,7 +3,7 @@
 //! devices and settings were left behind.
 
 use crate::cleanup_cmd::{idle_limit, left_behind, select};
-use crate::cmd::host_read_back::{Object, print, rehearsed};
+use crate::cmd::host_read_back::{Object, rehearsed};
 use crate::ledger_walk::{Entry, device_ids, entry};
 use crate::outcome::{Verified, changes, fields};
 use smix_lease::store::LeaseDir;
@@ -162,7 +162,10 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: bool) {
         let counted = owner_s_left(owner).map(|left| fields!({ "owner": owner, "left": left }));
         nothing_left(counted, |after| count(after, &["left"]))
     };
-    print(changes::CLEANUP.done(None, verified), after);
+    changes::CLEANUP
+        .done(None, verified)
+        .after_read(after.as_ref())
+        .print();
 }
 
 #[cfg(test)]
