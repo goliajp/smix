@@ -9,6 +9,9 @@ use std::time::Duration;
 #[test]
 fn a_condition_that_always_holds_ends_in_a_named_failure() {
     let (tx, rx) = std::sync::mpsc::channel();
+    // held here, not on the thread: the process may end before the thread's values drop
+    let base = tempfile::tempdir().expect("a base directory");
+    let base_dir = base.path().to_path_buf();
     std::thread::spawn(move || {
         let app = SilentMockApp {
             on_screen: vec![r#"{ id="more" }"#.into()],
@@ -22,13 +25,8 @@ fn a_condition_that_always_holds_ends_in_a_named_failure() {
             .enable_all()
             .build()
             .unwrap();
-        let base = tempfile::tempdir().expect("a base directory");
-        let ran = runtime.block_on(async {
-            Adapter::new(&app, base.path().to_path_buf())
-                .run(&flow)
-                .await
-                .map(|_| ())
-        });
+        let ran =
+            runtime.block_on(async { Adapter::new(&app, base_dir).run(&flow).await.map(|_| ()) });
         tx.send(ran).unwrap();
     });
     let ran = rx
