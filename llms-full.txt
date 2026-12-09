@@ -1406,7 +1406,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `runScript` | scalar, mapping | `file` `env` `when` `label` `optional` |
 | `scroll` | nothing | — |
 | `scrollUntilVisible` | mapping | `element` `direction` `timeout` `visibilityPercentage` `centerElement` `label` `optional` |
-| `sendPush` | mapping | `title` `body` `data` `payload` `via` |
+| `sendPush` | mapping | `title` `body` `data` `payload` |
 | `setClipboard` | scalar | — |
 | `setEnvironment` | open | — |
 | `setLocation` | mapping | `latitude` `longitude` |
@@ -1527,6 +1527,7 @@ selector key.
 | `travel` | `speed` | the speed is written `speedMps`, in metres a second |
 | `expect` | `timeout` | on `expect` the wait is written `timeoutMs` — `expect: { visible: <selector>, timeoutMs: <ms> }` |
 | `resetAppData` | `via` | a url scheme is the only way smix resets an app's data, so there is nothing to choose. Drop the key and keep `url` |
+| `sendPush` | `via` | the one delivery it names is `fcm`, and smix has no way to send through Firebase Cloud Messaging; left out, a simulator is sent the payload through `simctl push` and an emulator's app is handed it as a broadcast |
 | `condition` | `optional` | maestro accepts `when.optional` but never applies it (`YamlFluentCommand.toCondition` drops it); put `optional: true` on the `runFlow` / `repeat` itself |
 
 ## Exit codes (from `smix run`)
