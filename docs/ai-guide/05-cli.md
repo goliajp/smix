@@ -498,12 +498,20 @@ smix lease status --scope qa --host build-mac
   declaration stays there for as long as it runs (`smix keeps <device> up
   (<udid>)` in `bench-lock status`); it locks nothing and holds nobody up,
   looks every 30 s and ends when the device is no longer running, whoever
-  shut it down. Each lock is taken with `--key smix:-:<command>`, the
-  command's words joined by `-` (`smix:-:tap`, `smix:-:sim-boot`, and
-  `smix:-:sim-boot-keeper` for the declaration), the same on every run, so
-  the lock can learn how long such a step takes. A non-empty
+  shut it down. Each lock is taken with `--key smix:<project>:<command>`.
+  `<project>` is the owner (`--owner` / `SMIX_OWNER`) up to its first
+  colon, so `insight:q477acc` and `insight:e2e` both give `insight`; with
+  no owner, or one whose first part is empty, it is `-`. `<command>` is
+  the command's words joined by `-`. A tap for `insight:q477acc` is
+  `smix:insight:tap`, a boot `smix:insight:sim-boot`, the declaration that
+  boot leaves `smix:insight:sim-boot-keeper`, and a tap with no owner
+  `smix:-:tap`: the same on every run, with no device, port or file in
+  it, so the lock can learn how long such a step takes. A non-empty
   `BENCH_LOCK_KEY` in the environment `smix` is called from is used as the
-  key instead, unchanged.
+  command's key instead, unchanged, and the declaration takes that key
+  with `-keeper` added, so the two are never filed together. This is the
+  `--host` path only: a boot on the machine itself under `SMIX_BOOT_LOCK`
+  / `SMIX_DEVICE_HOLD` (below) is given no key by smix.
 - **Stopping.** Stopping the command here (Ctrl-C, SIGTERM) stops it there.
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,
   and the command there runs until it ends by itself.
@@ -1872,6 +1880,13 @@ export SMIX_DEVICE_HOLD='/usr/local/bin/bench-lock hold --until'   # while the d
 SMIX_OWNER>`), and once the device is up starts a watch under
 `SMIX_DEVICE_HOLD` (note `smix keeps <device> up (<udid>)`) that ends when
 the device is no longer running. Unset, a boot is what it always was.
+
+smix adds only the note and the command to these two prefixes, no `--key`:
+a lock taken this way is filed however the lock files a command without
+one. To give it a key, write it into the prefix before `--until`, or set
+the lock's own variable (`BENCH_LOCK_KEY` for `bench-lock`) where `smix`
+is called. The keys described under `--host` are for commands sent to
+another machine.
 
 ### Room to boot (`smix sim boot --wait-ms`)
 

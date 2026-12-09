@@ -194,7 +194,7 @@ fn main() -> ExitCode {
 async fn run_main() -> ExitCode {
     let cli: Cli = fill_secret::parse_or_exit();
     if let Some(host) = cli.host.as_deref() {
-        return host_remote::run(host, &cli.cmd, &std::env::args().collect::<Vec<_>>());
+        return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");

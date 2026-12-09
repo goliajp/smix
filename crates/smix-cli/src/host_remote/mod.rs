@@ -28,7 +28,8 @@ use files::{Staged, rewrite, stage, stage_id};
 use ssh::{PID_LINE, parent_of, rsync, ssh};
 
 /// Run `cmd`, typed as `argv`, on `host`.
-pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
+pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
+    let cmd = &cli.cmd;
     if let Some(why) = host_files::refused(cmd) {
         eprintln!("error: --host: {why}");
         return ExitCode::from(2);
@@ -41,7 +42,7 @@ pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let code = send_and_run(host, cmd, argv, &base, &staged);
+    let code = send_and_run(host, cli, argv, &base, &staged);
     bring_back(host, &staged);
     let rm = ssh(host).arg(format!("rm -rf \"$HOME/{base}\"")).status();
     if let Some(note) = cleanup_note(host, &base, rm) {
@@ -52,7 +53,7 @@ pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
 
 fn send_and_run(
     host: &str,
-    cmd: &crate::Cmd,
+    cli: &crate::Cli,
     argv: &[String],
     base: &str,
     staged: &[Staged],
@@ -84,7 +85,8 @@ fn send_and_run(
     let args = rewrite(argv, staged);
     let command = crate::outcome::running().expect("--host is read off a parsed command line");
     let env = forwarded_env(&args);
-    let script = compose::script(cmd, command, args, &env, base, &compose::Caller::here());
+    let caller = compose::Caller::here(cli.owner.as_deref());
+    let script = compose::script(&cli.cmd, command, args, &env, base, &caller);
     match relay(host, ssh(host).arg(script), staged) {
         Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
             eprintln!("smix: stopped; the command on {host} was stopped too");

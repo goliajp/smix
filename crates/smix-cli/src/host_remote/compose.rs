@@ -10,23 +10,34 @@ const KEY_ENV: &str = "BENCH_LOCK_KEY";
 pub(super) struct Caller {
     /// The key the caller already runs under; it is used as it is.
     pub(super) key: Option<String>,
-    /// The lease scope the caller works in.
-    pub(super) scope: Option<String>,
+    /// The project the caller works for: its owner up to the first colon.
+    pub(super) project: Option<String>,
 }
 
 impl Caller {
-    pub(super) fn here() -> Self {
-        Self::said(std::env::var(KEY_ENV).ok())
+    /// The caller given `owner` by `--owner` or `SMIX_OWNER`.
+    pub(super) fn here(owner: Option<&str>) -> Self {
+        Self::said(std::env::var(KEY_ENV).ok(), owner)
     }
 
-    /// The caller whose environment has `key` under [`KEY_ENV`]; one set
-    /// and empty names nothing.
-    fn said(key: Option<String>) -> Self {
+    /// The caller whose environment has `key` under [`KEY_ENV`] and whose
+    /// owner is `owner`; a key set and empty names nothing. An owner names
+    /// its project before its first colon (`insight:q477acc` works for
+    /// `insight`); what follows changes from run to run and stays out of
+    /// the key. A first part that is empty, or not a word the lock's key
+    /// is made of, names no project.
+    fn said(key: Option<String>, owner: Option<&str>) -> Self {
+        let project = owner
+            .and_then(|o| o.split(':').next())
+            .filter(|p| {
+                !p.is_empty()
+                    && p.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            })
+            .map(str::to_owned);
         Self {
             key: key.filter(|k| !k.is_empty()),
-            // which scope a holder has is written on the other machine,
-            // and nothing on this one names it
-            scope: None,
+            project,
         }
     }
 
@@ -35,8 +46,15 @@ impl Caller {
     fn key(&self, step: &str) -> String {
         match &self.key {
             Some(key) => key.clone(),
-            None => format!("smix:{}:{step}", self.scope.as_deref().unwrap_or("-")),
+            None => format!("smix:{}:{step}", self.project.as_deref().unwrap_or("-")),
         }
+    }
+
+    /// The key the declaration kept for a booted device is filed under:
+    /// never the key of the step that booted it, which takes seconds while
+    /// the declaration stays for as long as the device is up.
+    fn keeper_key(&self, step: &str) -> String {
+        format!("{}-keeper", self.key(step))
     }
 }
 
@@ -89,11 +107,7 @@ pub(super) fn script(
         &prelude,
         drives,
         boot.map(|(device, wait_ms)| {
-            keep_while_up(
-                device,
-                wait_ms.div_ceil(1000),
-                &caller.key(&format!("{step}-keeper")),
-            )
+            keep_while_up(device, wait_ms.div_ceil(1000), &caller.keeper_key(&step))
         })
         .as_deref(),
     )
@@ -139,11 +153,8 @@ mod tests {
             .collect()
     }
 
-    fn caller(key: Option<&str>, scope: Option<&str>) -> Caller {
-        Caller {
-            key: key.map(str::to_owned),
-            scope: scope.map(str::to_owned),
-        }
+    fn caller(key: Option<&str>, owner: Option<&str>) -> Caller {
+        Caller::said(key.map(str::to_owned), owner)
     }
 
     const TAP: [&str; 7] = [
@@ -185,7 +196,7 @@ mod tests {
     ];
 
     #[test]
-    fn a_command_under_the_lock_names_its_scope_and_its_verb() {
+    fn a_command_under_the_lock_names_its_project_and_its_verb() {
         let qa = caller(None, Some("qa"));
         assert_eq!(
             locks(&composed(&TAP, &qa)),
@@ -216,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_scope_the_key_says_so() {
+    fn without_an_owner_the_key_says_so() {
         let nobody = caller(None, None);
         let keys = |line: &[&str]| -> Vec<String> {
             locks(&composed(line, &nobody))
@@ -259,7 +270,7 @@ mod tests {
                 locks[0]
             );
             assert!(
-                locks[1].starts_with(r#"hold --key '"'"'insight:e2e:login'"'"' --until "#),
+                locks[1].starts_with(r#"hold --key '"'"'insight:e2e:login-keeper'"'"' --until "#),
                 "{}",
                 locks[1]
             );
@@ -294,9 +305,79 @@ mod tests {
 
     #[test]
     fn a_key_set_and_empty_names_nothing() {
-        let set = Caller::said(Some("insight:e2e:login".to_owned()));
+        let set = Caller::said(Some("insight:e2e:login".to_owned()), None);
         assert_eq!(set.key("tap"), "insight:e2e:login");
-        assert_eq!(Caller::said(Some(String::new())).key("tap"), "smix:-:tap");
-        assert_eq!(Caller::said(None).key("tap"), "smix:-:tap");
+        assert_eq!(set.keeper_key("sim-boot"), "insight:e2e:login-keeper");
+        assert_eq!(
+            Caller::said(Some(String::new()), None).key("tap"),
+            "smix:-:tap"
+        );
+        assert_eq!(Caller::said(None, None).key("tap"), "smix:-:tap");
+        assert_eq!(
+            Caller::said(Some(String::new()), Some("qa")).key("tap"),
+            "smix:qa:tap"
+        );
+    }
+
+    #[test]
+    fn the_project_is_the_owner_up_to_its_first_colon() {
+        let key = |owner: Option<&str>| Caller::said(None, owner).key("tap");
+        // what follows the colon names one agent or one run
+        assert_eq!(key(Some("insight:q477acc")), "smix:insight:tap");
+        assert_eq!(key(Some("insight:e2e:login")), "smix:insight:tap");
+        assert_eq!(key(Some("insight")), "smix:insight:tap");
+        assert_eq!(key(Some("smix:results-r12")), "smix:smix:tap");
+        assert_eq!(key(Some("my-app_2.x:1")), "smix:my-app_2.x:tap");
+        for none in [None, Some(""), Some(":q477acc"), Some("two words:1")] {
+            assert_eq!(key(none), "smix:-:tap", "{none:?}");
+        }
+        let agent = caller(None, Some("insight:q477acc"));
+        assert_eq!(
+            locks(&composed(&TAP, &agent)),
+            ["heavy --key 'smix:insight:tap' --until '+10m smix tap (.cache/smix-host/1)'"]
+        );
+        let keys: Vec<String> = locks(&composed(&BOOT, &agent))
+            .iter()
+            .map(|lock| lock.split(' ').nth(2).expect("a key").to_owned())
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "'smix:insight:sim-boot'",
+                r#"'"'"'smix:insight:sim-boot-keeper'"'"'"#
+            ]
+        );
+    }
+
+    #[test]
+    fn nothing_that_names_one_device_or_one_run_is_in_the_key() {
+        // the device, the port, the flow file, the app and the staging
+        // directory are all typed on these lines
+        let agent = caller(None, Some("insight:q477acc"));
+        for line in [&TAP[..], &BOOT[..], &RUN[..], &UP[..]] {
+            let script = composed(line, &agent);
+            for lock in locks(&script) {
+                let key = lock
+                    .split(' ')
+                    .nth(2)
+                    .expect("a key")
+                    .trim_matches(|c| c == '\'' || c == '"');
+                let rest = key.strip_prefix("smix:insight:").expect(key);
+                assert!(
+                    rest.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
+                    "{key}"
+                );
+                for typed in [
+                    "00008110",
+                    "qa-iphone",
+                    "22187",
+                    "login",
+                    "example",
+                    "q477acc",
+                ] {
+                    assert!(!key.contains(typed), "{key} carries {typed}");
+                }
+            }
+        }
     }
 }
