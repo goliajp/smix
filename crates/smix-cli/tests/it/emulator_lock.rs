@@ -2,7 +2,7 @@
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
 #[test]
-fn lock_waits_for_both_readbacks_and_rejects_an_unknown_setting() {
+fn lock_waits_for_both_readbacks_and_does_not_take_an_unknown_setting_as_locked() {
     let dir = tempfile::tempdir().unwrap();
     let tools = dir.path().join("platform-tools");
     fs::create_dir(&tools).unwrap();
@@ -43,8 +43,16 @@ esac
                 "lock: emulator-5998 locked"
             );
         } else {
-            assert!(!out.status.success(), "{out:?}");
-            assert!(String::from_utf8_lossy(&out.stderr).contains("expected true or false"));
+            // the screen was put to sleep; a setting that cannot be read
+            // leaves the lock unverified, it does not undo the sleep
+            assert!(out.status.success(), "{out:?}");
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(!said.contains("locked"), "{out:?}");
+            let unverified = said
+                .lines()
+                .find(|line| line.trim_start().starts_with("not verified: "))
+                .unwrap_or_else(|| panic!("no line says the lock was not verified: {out:?}"));
+            assert!(unverified.contains("expected true or false"), "{out:?}");
         }
     }
 }
