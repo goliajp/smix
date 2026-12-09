@@ -22,6 +22,12 @@ public enum AccessibilityRoute {
   @MainActor
   static func read() -> [String: Any] {
     #if canImport(UIKit) && !os(watchOS)
+      // a headset has no UIScreen to ask
+      #if os(visionOS)
+        let textSize = UIApplication.shared.preferredContentSizeCategory
+      #else
+        let textSize = UIScreen.main.traitCollection.preferredContentSizeCategory
+      #endif
       return [
         "platform": "ios",
         "screenReader": UIAccessibility.isVoiceOverRunning,
@@ -30,7 +36,7 @@ public enum AccessibilityRoute {
         "reduceTransparency": UIAccessibility.isReduceTransparencyEnabled,
         "boldText": UIAccessibility.isBoldTextEnabled,
         "increaseContrast": UIAccessibility.isDarkerSystemColorsEnabled,
-        "textSize": UIScreen.main.traitCollection.preferredContentSizeCategory.rawValue,
+        "textSize": textSize.rawValue,
       ]
     #else
       return ["platform": "ios"]
