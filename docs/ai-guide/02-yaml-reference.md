@@ -654,8 +654,8 @@ app and on its server.
 - pressKey: HOME                         # iOS home button
 - pressKey: VOLUME_UP                    # Android; iOS fails the step by name
 - pressKey: Back                         # the same as `- back`
-- pressKey: ctrl+s                       # a key with modifiers held (Android)
-- pressKey: ctrl+shift+z
+- pressKey: ctrl+s                       # a key with modifiers held (Android; an iPhone / iPad simulator with a hardware keyboard connected)
+- pressKey: shift+tab
 - back                                   # navigation back
 - back:
     optional: true                       # skipped, not failed, if the screen never moved
@@ -673,6 +673,13 @@ the flow, `smix press-key` and the MCP tool alike: maestro's spellings
 `volumeUp`), and shorthands (`esc`, `up`). Case, spaces, `_` and `-` do
 not matter. maestro's TV remote keys are refused by name — smix drives
 no TV — and `Power` points to `LOCK`.
+
+On an iPhone or iPad, TAB, ESCAPE, the arrows and every combination are
+hardware keys: they need the simulator's hardware keyboard connected
+(`smix sim settings --device <udid> hardware-keyboard=on`, run before the
+flow) and fail the step, naming that setting, without it. ENTER, SPACE and
+DELETE are pressed either way. See
+[04 — Actions](04-actions.md#press-hardware-key).
 
 A key written with `+` is a combination: modifiers first (`ctrl`, `shift`,
 `alt`, `meta`; `control`, `option`, `cmd` and `search` are read as those),

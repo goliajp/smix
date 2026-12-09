@@ -524,7 +524,12 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - Android: the key's down and up through UiAutomation with the modifiers'
   meta state, which is what `KeyEvent.isCtrlPressed()` and an app's
   shortcut handling read.
-- iOS: refused by name.
+- iPhone / iPad simulator: a hardware key pressed from the Mac, when the
+  simulator has a hardware keyboard connected (`smix sim settings --device
+  <udid> hardware-keyboard=on`); `shift+tab`, `cmd+a` and the rest. With
+  none connected the step fails and names that setting. On a physical
+  iPhone or iPad a combination is refused: not measured there.
+- Apple TV, Apple Watch, Apple Vision Pro: refused by name.
 
 ## Window size
 
@@ -666,7 +671,23 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   releases reported the three as skipped on every platform, Android
   included, and a flow passed with a step that did nothing.
 - There is no `POWER` key; `Power` reads as `LOCK`.
-- iOS: maps to XCUIRemote / device interaction methods.
+- **On an iPhone or iPad a keyboard key goes where the device's keyboard
+  state says.** Whether a hardware keyboard is connected is a setting of
+  the simulator (`smix sim settings --device <udid> hardware-keyboard=on`
+  or `off`), never a side effect of a key:
+  - connected: ENTER, DELETE, TAB, SPACE, ESCAPE and the four arrows are
+    hardware keys pressed from the Mac. Tab and Shift-Tab move focus
+    between groups of controls, the arrows inside a group, and Return and
+    Escape reach the app's key commands; in a field being edited Tab
+    leaves the field and types nothing.
+  - not connected: ENTER, SPACE and DELETE are the software keyboard's
+    keys, as before. TAB, ESCAPE and the arrows fail the step, and the
+    failure names the setting: the software keyboard has no such key.
+  - a physical iPhone or iPad is treated as not connected; hardware keys
+    are not measured there.
+  - HOME is a device button and does not depend on the keyboard.
+  `smix press-key` prints how the key was sent and which element had
+  focus before and after it (see [05 — CLI](05-cli.md)).
 - Android: maps to KeyEvent constants via runner `/press-key`.
 
 ## App lifecycle

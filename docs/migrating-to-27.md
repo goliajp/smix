@@ -387,6 +387,51 @@ Every other command in the three tables of
 [the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
 had no `--json` in 26 and prints the result in 27.
 
+### Tab, escape and the arrows on an iPhone or iPad are hardware keys
+
+In 26 `pressKey: TAB` (and `smix press-key tab`, `smix_press_key`) on an
+iPhone or iPad sent a tab through the runner's text path, and escape and
+the arrows went the same way: a character typed into the field being
+edited, or nothing at all. The step passed either way.
+
+In 27 a keyboard key goes where the simulator's keyboard state says, and
+that state is a setting the caller makes:
+
+```bash
+smix sim settings --device <udid> hardware-keyboard=on    # off to disconnect
+```
+
+| Key | Hardware keyboard connected | Not connected |
+|---|---|---|
+| tab, escape, the four arrows | a hardware key pressed from the Mac: Tab and Shift-Tab move focus between groups of controls, the arrows inside a group, Escape and Return reach the app's key commands | the step fails and names the setting above |
+| return, space, delete | a hardware key | the software keyboard's key, as in 26 |
+| a combination (`shift+tab`, `cmd+a`) | a hardware key; in 26 iOS refused every combination | the step fails and names the setting |
+| home, lock, volumeUp, volumeDown, back | as in 26 | as in 26 |
+
+- A flow that pressed TAB, ESCAPE or an arrow on an iPhone or iPad
+  simulator turns the setting on before the run. With a hardware keyboard
+  connected the software keyboard no longer shows; `fill` still types.
+- A flow that pressed TAB to put a tab character into a field no longer
+  can with `pressKey`. `fill` sends its text to the same text path the key
+  used; whether a tab inside that text arrives as a character was not
+  measured for this release.
+- A physical iPhone or iPad is treated as not connected: tab, escape, the
+  arrows and combinations are refused there, and hardware keys on a
+  physical device are not measured.
+- Apple TV and Apple Watch are unchanged: the remote's and the watch's
+  buttons go through the runner as before.
+- `smix press-key <key>` on an iPhone or iPad prints `sent as:` and the
+  focused element before and after; with `--json`, `before.focused`,
+  `after.focused`, `after.hardwareKeyboard` and `after.sentAs`, and
+  `verified` is true only when focus is on another element afterwards.
+  `smix press-key` and `smix_press_key` take a combination.
+- `smix sim keyboard <keys>` is refused beside a runner only while Full
+  Keyboard Access is on; in 26.16 it was refused beside any runner. It
+  sends keys and does not connect a keyboard.
+- Rust: `App::press_key` and `App::press_key_combo` keep their signatures
+  and route the same way; `App::press_key_saying` returns how the key was
+  sent and the keyboard state read before and after it.
+
 ### A swipe direction is the way the finger moves
 
 In 26 a `swipe` direction meant two things: in a flow, the way the finger
@@ -521,7 +566,9 @@ instead. `smix_tap` and `smix_tap_then_screenshot` said `not verified:
 <why>` on their own line in 26; the same reason is now in the `verified:
 false — <why>` line and in `why`. A `smix_release` with nothing bound
 still succeeds with `nothing was bound` and is `verified: false`: nothing
-was done, so nothing was read.
+was done, so nothing was read. `smix_press_key` is verified by the focused
+element being another one after the key, where the runner reports the
+keyboard state, and takes a combination such as `shift+tab`.
 
 ## Maestro steps in Rust
 

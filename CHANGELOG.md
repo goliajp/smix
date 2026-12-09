@@ -218,11 +218,47 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_use` by the runner's port answering `/health`, and `smix_release`
   by that port refusing a connection — a read that timed out or answered
   another status verifies neither, and a release with nothing bound is
-  `verified: false`. `smix_swipe`, `smix_drag` and `smix_press_key` are always
-  `verified: false`, with the reason `smix swipe`, `smix drag` and `smix
-  press-key` give; `smix_long_press` is too, because the check of where it
+  `verified: false`. `smix_swipe` and `smix_drag` are always
+  `verified: false`, with the reason `smix swipe` and `smix drag` give;
+  `smix_press_key` is verified by the focused element being another one
+  after the key where the runner reports the keyboard state, and gives
+  `smix press-key`'s reason otherwise; `smix_long_press` is always
+  `verified: false`, because the check of where it
   landed reaches the caller only as a failure. The `not verified: <why>`
   line of `smix_tap` and `smix_tap_then_screenshot` is now that last line.
+
+- **On an iPhone or iPad, tab, escape, the arrows and key combinations are
+  hardware keys, and a hardware keyboard is connected by a setting.**
+  `smix sim settings --device <udid> hardware-keyboard=on|off` connects or
+  disconnects an iPhone or iPad simulator's hardware keyboard through
+  CoreSimulator (the Mac's Simulator.app preferences are not written) and
+  is read back through a runner on the device; with no runner up it is
+  sent and reported `verified: false`, and the read form shows it as
+  unknown. `pressKey`, `smix press-key` and `smix_press_key` route by that
+  state and never change it: connected, every keyboard key (return,
+  delete, tab, space, escape, the arrows) and every combination
+  (`shift+tab`, `cmd+a`) is pressed from the Mac as Simulator.app sends
+  its keys, so Tab and Shift-Tab move focus between groups of controls,
+  the arrows inside a group, and Return and Escape reach the app's key
+  commands; not connected, return, space and delete stay the software
+  keyboard's keys, and tab, escape, the arrows and combinations fail with
+  a sentence naming the setting. Before, tab, escape and the arrows were
+  sent as text — a typed character or nothing — and reported as pressed,
+  and iOS refused every combination. A physical iPhone or iPad is treated
+  as not connected (hardware keys are not measured there); Apple TV and
+  Apple Watch keys are unchanged. `smix press-key` and `smix_press_key`
+  take a combination, and on an iPhone or iPad `smix press-key` prints how
+  the key was sent and the focused element before and after it
+  (`before.focused`, `after.focused`, `after.hardwareKeyboard`,
+  `after.sentAs`), `verified: true` only when focus is on another element.
+  The setting is refused by name on Apple Watch, Apple TV and Apple Vision
+  Pro simulators, on Android and on physical devices, and is not kept as
+  a `--default`. See
+  [the migration guide](docs/migrating-to-27.md#tab-escape-and-the-arrows-on-an-iphone-or-ipad-are-hardware-keys).
+- **`smix sim keyboard <keys>` is refused beside a runner only while Full
+  Keyboard Access is on.** With it off, keys are sent with a runner up as
+  without one. It takes digits and `f1`–`f12` besides the letters, and it
+  sends keys without connecting a hardware keyboard.
 
 - **Every command spells a device, an app, the runner's port and a
   duration one way.** A script written for 26 needs its `smix` lines

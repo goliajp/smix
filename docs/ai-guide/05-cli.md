@@ -75,12 +75,13 @@ one line, `  not verified: <why>`.
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list). False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
 | `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
+| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another one than before it. False when it is the same, with `why`: `the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state` | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`; `after.sentAs`: `hardware key` or `software keyboard` |
 
 These never read back, and say why in `why`, word for word:
 
 | Command | `why` |
 |---|---|
-| `press-key` (any key but `back`) | most keys change nothing that can be read; back is read from what the runner saw of the screen |
+| `press-key` (a device button; any key but `back` on Android; any key where the runner reports no keyboard state, as on an Apple TV). On iOS `after.sentAs` says `device button` or `runner key` | a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key; back is read from what the runner saw of the screen |
 | `swipe` | a swipe names no target to read back |
 | `pinch` | a zoom level is the app's own state |
 | `rotate-crown` | a crown has no position to read |
@@ -653,22 +654,33 @@ smix sim screenshot --device <DEVICE> focus.png                 # the focused co
 ```
 
 Keys: `tab`, `space`, `return`, `escape`, `delete`, `up`, `down`, `left`,
-`right` and the letters. These are key presses, where `smix press-key tab`
-types a tab character into the focused field.
+`right`, the letters, the digits and `f1`–`f12`, each alone or with
+`ctrl`, `shift`, `alt`, `cmd` and `+`. They are sent from the Mac as
+Simulator.app sends the Mac's keys.
+
+`sim keyboard` sends keys; it does not connect a hardware keyboard to the
+simulator. Whether one is connected is a setting of the device,
+`smix sim settings --device <DEVICE> hardware-keyboard=on|off` (below).
+With none connected a Tab sent this way types a tab character into the
+field being edited; with one connected it leaves the field, and Tab and
+Shift-Tab move focus between groups of controls, the arrows inside a
+group. To press a key and have the focused element read before and after
+it, use `smix press-key` with a runner up.
 
 `--full-access` is read back after it is written, and its result carries
 `after.takesEffect`: `next boot` when it was turned on without `--reboot`,
 `now` otherwise. Pressed keys are not read back: what they moved is the
 app's state.
 
-**No runner may be up on the simulator**, and pressing is refused while one
-is: a UI-test session lets Full Keyboard Access show its outline and then
-take no further key. Run `smix runner down --device <DEVICE>` first, and
-bring one up afterwards with `--no-launch` to read what the app did. The
-outline goes away when a runner comes up and `hasFocus` in the tree does
-not report it, so which control is focused is read from a screenshot taken
-before that. The first Tab does not always start at the same control; press
-`up` to get to a known one.
+**With Full Keyboard Access on, no runner may be up on the simulator**, and
+pressing is refused while both are: a UI-test session lets Full Keyboard
+Access show its outline and then take no further key. Run `smix runner
+down --device <DEVICE>` first, or turn Full Keyboard Access off. Full
+Keyboard Access's outline goes away when a runner comes up, so which
+control it outlines is read from a screenshot taken before that; the first
+Tab does not always start at the same control, and `up` gets to a known
+one. With Full Keyboard Access off, keys are sent with a runner up as
+without one.
 
 ### Physical devices
 
@@ -737,6 +749,7 @@ smix sim settings --device qa-iphone language=en region=US        # change, then
 smix sim settings --device qa-pixel window-animation-scale=0 display-size=560 rtl=on
 smix sim settings --device qa-pixel network-speed=edge network-delay=umts charging=off battery-level=15 battery-saver=on
 smix sim settings --device qa-iphone language=ja --app com.example.app --relaunch
+smix sim settings --device qa-ipad hardware-keyboard=on           # connect a hardware keyboard (iPhone / iPad simulator)
 smix sim settings --device qa-iphone --json                       # record the state with a result
 smix sim settings --list                                 # every setting, per platform
 smix sim settings --default language=en region=US        # what every boot here applies
@@ -763,6 +776,22 @@ smix sim settings --default language=en region=US        # what every boot here 
   as on a phone. Android keeps battery saver off while the device charges,
   so `battery-saver=on` needs `charging=off` with it. A simulator has
   none of these: it uses the Mac's network and has no battery.
+- **hardware-keyboard** (`on` / `off`; iPhone and iPad simulators): whether
+  the simulator has a hardware keyboard connected. It is the device's
+  state, set through CoreSimulator; the Mac's Simulator.app preferences
+  are not written. Connected, the software keyboard no longer shows (text
+  is still typed by `fill`) and keys move focus: this is what `smix
+  press-key tab`, the arrows, `escape` and combinations such as
+  `shift+tab` need, and a key press never turns it on. Disconnected, the
+  software keyboard shows again at the next tap on a field. The state is
+  read on the device, through a runner: with a runner up for the device
+  the change is read back like any setting; with none it is sent and
+  reported `verified: false` (`hardware-keyboard was set to on and was not
+  read back: …`), and the read form shows it as unknown, which is not
+  `off` (with `--json` it is left out of `settings`). Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
+  simulator and on Android (an emulator takes keys and combinations
+  without it), and not kept as a `--default`: no runner is up at boot to
+  read it.
 - **Read back**: after a change every setting is read again; one that does
   not read as asked is named in `not verified: …` (`why` with `--json`)
   and the command still exits 0, so a script that needs the setting reads
@@ -1823,6 +1852,7 @@ smix fill id:form-email-input --text alice@example.com
 smix fill id:form-email-input --text alice@example.com --set-text   # Android: without the keyboard (see 04-actions)
 smix fill id:input-password --text-env E2E_PASSWORD   # the value from the environment, off the command line
 smix press-key return                      # positional key name, read as a flow's pressKey reads it
+smix press-key shift+tab                   # a combination; on an iPhone / iPad simulator after `sim settings hardware-keyboard=on`
 smix press-key back                        # navigation back — fails when the runner saw that nothing went back
 smix scroll "text:Row #5000" --direction down   # stops when it is wholly in view
 smix scroll "ocrText:Row #5000" --direction down # looks with OCR too
