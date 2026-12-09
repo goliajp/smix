@@ -128,11 +128,13 @@ impl ReadInPart {
 
 /// # Panics
 ///
-/// When `verb`'s result is printed while another command runs: the result
-/// was built from another command's constant.
+/// In a build with debug assertions, when `verb`'s result is printed
+/// while another command runs: the result was built from another
+/// command's constant. A release build prints it: the command has acted
+/// by then, and a result under the wrong name tells more than none.
 fn printed_by_its_command(running: Option<&str>, verb: &str) {
     if let Some(running) = running {
-        assert_eq!(running, verb, "a result is printed by the command it names");
+        debug_assert_eq!(running, verb, "a result is printed by the command it names");
     }
 }
 
@@ -331,6 +333,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     #[should_panic(expected = "a result is printed by the command it names")]
     fn a_result_printed_under_another_command_is_refused() {
         printed_by_its_command(Some("sim boot"), "tap");
