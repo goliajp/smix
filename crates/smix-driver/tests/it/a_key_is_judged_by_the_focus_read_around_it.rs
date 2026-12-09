@@ -12,7 +12,7 @@ use smix_input::KeyName;
 use smix_runner_client::KeyboardState;
 
 use super::a_key_goes_where_the_keyboard_state_says::{
-    Pressed, UDID, device, key, no_keys, pressed_ok, state,
+    Pressed, Recorded, UDID, device, device_unset, key, no_keys, pressed_ok, state,
 };
 use crate::plain_runner::Answer;
 
@@ -56,7 +56,8 @@ async fn targets(server: &wiremock::MockServer) -> Vec<String> {
 async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice() {
     let mut paths = 0;
     let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     Driver::press_key(&driver, KeyName::Return)
         .await
         .expect("pressed");
@@ -68,7 +69,8 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
     paths += 1;
 
     let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     driver
         .press_key_combo(&"shift+tab".parse().expect("a combination"))
         .await
@@ -93,7 +95,8 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
     paths += 1;
 
     let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     driver
         .press_key_saying(&key(KeyName::Return), "return")
         .await
@@ -149,7 +152,10 @@ async fn a_key_whose_read_afterwards_failed_was_still_pressed_once() {
     );
 }
 
-fn binding(states: &[Answer]) -> (BindingDriver, crate::plain_runner::Asked, Arc<Pressed>) {
+fn binding(
+    states: &[Answer],
+    set: bool,
+) -> (BindingDriver, crate::plain_runner::Asked, Arc<Pressed>) {
     let paths: Vec<(&str, Answer)> = states
         .iter()
         .map(|s| ("/keyboard-state", s.clone()))
@@ -157,18 +163,20 @@ fn binding(states: &[Answer]) -> (BindingDriver, crate::plain_runner::Asked, Arc
         .collect();
     let (port, asked) = crate::plain_runner::runner(&paths, Answer::new("404 Not Found", ""));
     let host = Arc::new(Pressed::default());
-    let driver = BindingDriver::new(port).with_host_keys(Arc::clone(&host) as Arc<dyn HostKeys>);
+    let driver = BindingDriver::new(port)
+        .with_host_keys(Arc::clone(&host) as Arc<dyn HostKeys>)
+        .with_keyboard_record(Arc::new(Recorded(Ok(set))));
     (driver, asked, host)
 }
 
 #[tokio::test]
 async fn the_binding_s_key_goes_where_the_keyboard_state_says() {
-    let (driver, asked, host) = binding(&[state("connected", "simulator", None)]);
+    let (driver, asked, host) = binding(&[state("connected", "simulator", None)], true);
     driver.press_key(KeyName::Tab).await.expect("pressed");
     assert_eq!(host.keys(), [(UDID.to_string(), "tab".to_string())]);
     assert_eq!(asked.methods(), ["GET /keyboard-state"]);
 
-    let (driver, asked, host) = binding(&[state("not-connected", "simulator", None)]);
+    let (driver, asked, host) = binding(&[state("not-connected", "simulator", None)], false);
     let failure = driver
         .press_key(KeyName::Tab)
         .await
@@ -188,10 +196,13 @@ async fn the_binding_s_key_goes_where_the_keyboard_state_says() {
 /// its own key route, and it is asked for a keyboard state once.
 #[tokio::test]
 async fn the_binding_s_key_on_an_android_runner_goes_to_its_key_route() {
-    let (driver, asked, host) = binding(&[Answer::new(
-        "501 Not Implemented",
-        r#"{"error":"not_implemented","route":"/keyboard-state","method":"GET"}"#,
-    )]);
+    let (driver, asked, host) = binding(
+        &[Answer::new(
+            "501 Not Implemented",
+            r#"{"error":"not_implemented","route":"/keyboard-state","method":"GET"}"#,
+        )],
+        true,
+    );
     driver.press_key(KeyName::Tab).await.expect("pressed");
     driver.press_key(KeyName::Return).await.expect("pressed");
     assert_eq!(host.keys(), no_keys());
@@ -203,7 +214,7 @@ async fn the_binding_s_key_on_an_android_runner_goes_to_its_key_route() {
 
 #[tokio::test]
 async fn a_refusal_names_the_key_as_the_caller_typed_it() {
-    let (driver, _asked, _host) = device(
+    let (driver, _asked, _host) = device_unset(
         &[state("not-connected", "simulator", None)],
         Pressed::default(),
     );
@@ -241,6 +252,7 @@ fn around(before: KeyboardState, after: KeyboardState) -> Option<Result<(), Stri
         sent_as: SentAs::HardwareKey,
         before: Some(before),
         after: AfterKey::Read(after),
+        hardware_keyboard_set: true,
     }
     .focus_moved()
 }
@@ -293,6 +305,7 @@ fn focus_that_was_not_read_is_not_focus_that_stayed_or_moved() {
         sent_as: SentAs::DeviceButton,
         before: None,
         after: AfterKey::NotAsked,
+        hardware_keyboard_set: true,
     };
     assert_eq!(no_state.focus_moved(), None);
 }

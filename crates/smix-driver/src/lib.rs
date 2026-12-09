@@ -153,9 +153,11 @@ pub use act_outcome::*;
 pub use press_timing::*;
 pub use transport_failure::*;
 pub mod key_route;
+pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 mod ios_driver {
     mod input;
+    pub(crate) mod keyboard_record;
     pub(crate) mod keys;
     mod long_press;
     mod read;

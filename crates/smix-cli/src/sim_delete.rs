@@ -134,6 +134,8 @@ pub(crate) async fn run(simctl: &smix_simctl::SimctlClient, device: &str) -> Res
         Target::Avd(name) => delete_avd(name).map_err(fail)?,
     }
     forget_created(&machine, t.id()).map_err(fail)?;
+    // a deleted simulator has no keyboard set on
+    smix_lease::owners::keyboard::forget_set(&machine, t.id()).map_err(fail)?;
     forget_registered(&t)?;
     println!("deleted: {device}");
     let (acted_on, verified) = match &t {

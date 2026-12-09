@@ -75,7 +75,7 @@ one line, `  not verified: <why>`.
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list). False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
 | `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
-| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`; `after.sentAs`: `hardware key` or `software keyboard` |
+| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`, as the device reports it; `after.hardwareKeyboardSet`: `true` when a keyboard was set on for this simulator through `smix sim settings` on this machine, the one thing a hardware key is sent by; `after.sentAs`: `hardware key` or `software keyboard` |
 
 These never read back, and say why in `why`, word for word:
 
@@ -786,18 +786,42 @@ smix sim settings --default language=en region=US        # what every boot here 
   so `battery-saver=on` needs `charging=off` with it. A simulator has
   none of these: it uses the Mac's network and has no battery.
 - **hardware-keyboard** (`on` / `off`; iPhone and iPad simulators): whether
-  the simulator has a hardware keyboard connected. It is the device's
-  state, set through CoreSimulator; the Mac's Simulator.app preferences
-  are not written. Connected, the software keyboard no longer shows (text
-  is still typed by `fill`) and keys move focus: this is what `smix
-  press-key tab`, the arrows, `escape` and combinations such as
+  the simulator has a hardware keyboard connected through smix. It is the
+  device's state, set through CoreSimulator; the Mac's Simulator.app
+  preferences are not written. Connected, the software keyboard no longer
+  shows (text is still typed by `fill`) and keys move focus: this is what
+  `smix press-key tab`, the arrows, `escape` and combinations such as
   `shift+tab` need, and a key press never turns it on. Disconnected, the
-  software keyboard shows again at the next tap on a field. The state is
-  read on the device, through a runner: with a runner up for the device
-  the change is read back like any setting; with none it is sent and
-  reported `verified: false` (`hardware-keyboard was set to on and was not
-  read back: …`), and the read form shows it as unknown, which is not
-  `off` (with `--json` it is left out of `settings`). Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
+  software keyboard shows again at the next tap on a field.
+  `on` also writes the simulator's UDID down on this machine (under
+  `$XDG_DATA_HOME/smix`, `~/.local/share/smix` or `SMIX_MACHINE_DIR`) and
+  `off` removes it: a key is sent as a hardware key only on a simulator
+  whose keyboard was set on this way *and* that reports one connected. A
+  simulator can report a connected keyboard nobody set through smix (one
+  set on stays connected across a reboot; what else connects one is not
+  measured), and that report alone sends no hardware key. The record is
+  this machine's: a simulator set on from another machine or another
+  `SMIX_MACHINE_DIR` reads as not set here.
+  What the device reports is read through a runner, and the read form
+  puts the two together:
+  - set on through smix, and the device reports a keyboard: `on`.
+  - set on through smix, and the device reports none: unknown, with the
+    sentence `hardware-keyboard was set on for <udid> through smix and the
+    device now reports none connected; set it again with …`. A key press
+    in this state fails with the same mismatch and presses nothing.
+  - not set through smix: `off`. When the device reports a connected
+    keyboard all the same, a note says so (`the device reports a connected
+    hardware keyboard that smix did not set; …`), and when the device was
+    not read (no runner up, or it did not answer), a note says that.
+  - set on, and the device could not be read: unknown, with the reason
+    (no runner recorded, the runner did not answer, the runner has no
+    `/keyboard-state` route, or the runner's own reason).
+  Unknown is not `off`: with `--json` the setting is left out of
+  `settings` and its reason is in `notRead["hardware-keyboard"]`; a note
+  is in `notes["hardware-keyboard"]`. A change is `verified: true` only
+  when the device was read and agrees; otherwise `verified: false` with
+  the sentence (`hardware-keyboard was set to on and was not read back:
+  …`). Refused by name on an Apple Watch, Apple TV or Apple Vision Pro
   simulator and on Android (an emulator takes keys and combinations
   without it), and not kept as a `--default`: no runner is up at boot to
   read it.

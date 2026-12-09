@@ -13,6 +13,7 @@
 //! recorded as nothing, not guessed.
 
 pub mod created;
+pub mod keyboard;
 
 use std::path::PathBuf;
 

@@ -172,6 +172,7 @@ fn without_a_keyboard_a_hardware_key_is_refused_with_the_setting_to_turn_on() {
 #[test]
 fn with_a_keyboard_connected_the_key_is_the_host_s_to_press_and_the_runner_is_asked_for_none() {
     let m = machine("key-host");
+    smix_lease::owners::keyboard::record_set(&m, UDID).expect("set on through smix");
     let mut asked_of_the_host = 0;
     for key in ["tab", "return", "shift+tab"] {
         let (port, asked) = runner(&[("/keyboard-state", state("connected", None))], ok());
@@ -185,6 +186,61 @@ fn with_a_keyboard_connected_the_key_is_the_host_s_to_press_and_the_runner_is_as
         asked_of_the_host += 1;
     }
     assert_eq!(asked_of_the_host, 3);
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// The device reports a keyboard and this machine's record has none set
+/// for it: return is the software keyboard's, and tab is refused.
+#[test]
+fn a_keyboard_the_device_reports_and_this_machine_did_not_set_is_not_pressed() {
+    let m = machine("key-not-set");
+    let connected = || ("/keyboard-state", state("connected", Some("field")));
+    let (port, asked) = runner(&[connected(), connected()], ok());
+    let said = result_of(&m, &["press-key", "return", "--platform", "ios"], port);
+    assert_eq!(said["after"]["sentAs"], "software keyboard", "{said}");
+    assert_eq!(said["after"]["hardwareKeyboard"], "connected", "{said}");
+    assert_eq!(said["after"]["hardwareKeyboardSet"], false, "{said}");
+    assert_eq!(pressed(&asked), 1, "{:?}", asked.methods());
+
+    let (port, asked) = runner(&[connected()], ok());
+    let said = refused(&m, "tab", port);
+    assert!(
+        said.contains(
+            "this simulator reports a connected hardware keyboard that was not set through smix"
+        ),
+        "{said}"
+    );
+    assert_eq!(asked.methods(), ["GET /keyboard-state"]);
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// This machine's record says the keyboard was set on and the device
+/// reports none: no key is pressed on either keyboard.
+#[test]
+fn a_keyboard_this_machine_set_and_the_device_no_longer_reports_stops_the_key() {
+    let m = machine("key-mismatch");
+    smix_lease::owners::keyboard::record_set(&m, UDID).expect("set on through smix");
+    let mut stopped = 0;
+    for key in ["return", "tab", "shift+tab"] {
+        let (port, asked) = runner(&[("/keyboard-state", state("not-connected", None))], ok());
+        let said = refused(&m, key, port);
+        assert!(
+            said.contains(&format!(
+                "pressing {key}: a hardware keyboard was set on for this simulator through \
+                 smix, and the device now reports none connected"
+            )),
+            "{key}: {said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "Set it again with `smix sim settings --device {UDID} hardware-keyboard=on`"
+            )),
+            "{key}: {said}"
+        );
+        assert_eq!(asked.methods(), ["GET /keyboard-state"], "{key}");
+        stopped += 1;
+    }
+    assert_eq!(stopped, 3);
     std::fs::remove_dir_all(&m).unwrap();
 }
 

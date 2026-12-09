@@ -90,6 +90,7 @@ fn pressed_on_ios(device: Option<Device>, pressed: &KeyPressed) -> Outcome {
         Some(after) => read.after(&fields!({
             "focused": after.focused,
             "hardwareKeyboard": after.hardware_keyboard,
+            "hardwareKeyboardSet": pressed.hardware_keyboard_set,
             "sentAs": sent_as,
         })),
         // the key was sent and nothing was read after it
@@ -158,6 +159,7 @@ mod tests {
             sent_as: SentAs::HardwareKey,
             before: Some(state(Some("hk_one"))),
             after: AfterKey::Read(state(Some("hk_two"))),
+            hardware_keyboard_set: true,
         };
         assert_eq!(
             said(&pressed_on_ios(None, &pressed)),
@@ -169,6 +171,7 @@ mod tests {
                 "after": {
                     "focused": { "identifier": "hk_two", "label": "two", "role": "button" },
                     "hardwareKeyboard": "connected",
+                    "hardwareKeyboardSet": true,
                     "sentAs": "hardware key",
                 },
                 "verified": true,
@@ -183,6 +186,7 @@ mod tests {
             sent_as: SentAs::SoftwareKeyboard,
             before: Some(state(focused)),
             after: AfterKey::Read(state(focused)),
+            hardware_keyboard_set: false,
         };
         let got = said(&pressed_on_ios(None, &pressed(Some("hk_two"))));
         assert_eq!(got["verified"], false);
@@ -192,6 +196,9 @@ mod tests {
              what else the key did is the app's state"
         );
         assert_eq!(got["after"]["sentAs"], "software keyboard");
+        // what the device reports and what was set through smix are told apart
+        assert_eq!(got["after"]["hardwareKeyboard"], "connected");
+        assert_eq!(got["after"]["hardwareKeyboardSet"], false);
         let got = said(&pressed_on_ios(None, &pressed(None)));
         assert_eq!(
             got["why"],
@@ -209,6 +216,7 @@ mod tests {
                 sent_as: SentAs::HardwareKey,
                 before: Some(state(before)),
                 after: AfterKey::Read(state(after)),
+                hardware_keyboard_set: true,
             };
             said(&pressed_on_ios(None, &pressed))["verified"].clone()
         };
@@ -233,6 +241,7 @@ mod tests {
                 sent_as: SentAs::HardwareKey,
                 before: Some(before),
                 after: AfterKey::Read(after),
+                hardware_keyboard_set: true,
             };
             let got = said(&pressed_on_ios(None, &pressed));
             assert_eq!(got["verified"], false, "{when}");
@@ -255,6 +264,7 @@ mod tests {
             sent_as: SentAs::HardwareKey,
             before: Some(state(Some("hk_one"))),
             after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
+            hardware_keyboard_set: true,
         };
         let got = said(&pressed_on_ios(None, &pressed));
         assert_eq!(got["ok"], true);
@@ -279,6 +289,7 @@ mod tests {
                 sent_as,
                 before: None,
                 after: AfterKey::NotAsked,
+                hardware_keyboard_set: true,
             };
             let got = said(&pressed_on_ios(None, &pressed));
             assert_eq!(got["verified"], false);

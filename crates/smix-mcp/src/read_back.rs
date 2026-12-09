@@ -259,6 +259,7 @@ mod tests {
             sent_as: SentAs::HardwareKey,
             before: Some(state(before)),
             after: AfterKey::Read(state(after)),
+            hardware_keyboard_set: true,
         };
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
@@ -276,6 +277,7 @@ mod tests {
             sent_as: SentAs::HardwareKey,
             before: Some(state(Some("one"))),
             after: AfterKey::Unread("runner /keyboard-state answered 500".into()),
+            hardware_keyboard_set: true,
         };
         assert_eq!(
             ReadBack::of_key(Some(&failed)),
@@ -288,6 +290,7 @@ mod tests {
             sent_as: SentAs::DeviceButton,
             before: None,
             after: AfterKey::NotAsked,
+            hardware_keyboard_set: true,
         };
         assert_eq!(
             ReadBack::of_key(Some(&unread)),

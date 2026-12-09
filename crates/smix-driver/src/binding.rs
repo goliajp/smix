@@ -35,6 +35,14 @@ impl BindingDriver {
         self
     }
 
+    /// Read which simulators had a hardware keyboard set on through smix
+    /// from `record` instead of this machine's directory.
+    #[must_use]
+    pub fn with_keyboard_record(mut self, record: Arc<dyn crate::KeyboardRecord>) -> Self {
+        self.keys.record = record;
+        self
+    }
+
     /// Open a session without activating its app. Give the returned handle its own
     /// headers so opening another session cannot retarget an in-flight operation.
     pub async fn open_session(
@@ -52,7 +60,7 @@ impl BindingDriver {
         Ok(BindingSession {
             driver: Self {
                 runner,
-                keys: KeyPath::with_host(Arc::clone(&self.keys.host)),
+                keys: KeyPath::with(Arc::clone(&self.keys.host), Arc::clone(&self.keys.record)),
             },
             id: reply.session_id,
         })

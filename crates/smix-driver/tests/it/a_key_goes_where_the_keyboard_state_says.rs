@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use smix_driver::key_route::{KeyAsked, SentAs};
-use smix_driver::{AfterKey, Driver, HostKeys, HttpRunnerClient, SimctlDriver};
+use smix_driver::{AfterKey, Driver, HostKeys, HttpRunnerClient, KeyboardRecord, SimctlDriver};
 use smix_input::KeyName;
 use smix_simctl::keyboard::Chord;
 
@@ -42,6 +42,16 @@ impl Pressed {
     }
 }
 
+/// What the record says of every simulator: whether its keyboard was set on
+/// through smix, or why that could not be read.
+pub(crate) struct Recorded(pub(crate) Result<bool, &'static str>);
+
+impl KeyboardRecord for Recorded {
+    fn set_through_smix(&self, _udid: &str) -> Result<bool, String> {
+        self.0.map_err(str::to_string)
+    }
+}
+
 pub(crate) fn state(keyboard: &str, device: &str, focused: Option<&str>) -> Answer {
     let udid = match device {
         "simulator" => serde_json::json!(UDID),
@@ -63,9 +73,27 @@ pub(crate) fn pressed_ok() -> Answer {
     Answer::new("200 OK", r#"{"ok":true}"#)
 }
 
-/// A runner answering `/keyboard-state` with `states` in turn and
-/// `/press-key` with ok, a driver on it, and what the host was asked to press.
+/// [`device_recorded`] where the keyboard was set on through smix.
 pub(crate) fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, Arc<Pressed>) {
+    device_recorded(states, host, Recorded(Ok(true)))
+}
+
+/// [`device_recorded`] where no keyboard was set on through smix.
+pub(crate) fn device_unset(
+    states: &[Answer],
+    host: Pressed,
+) -> (SimctlDriver, Asked, Arc<Pressed>) {
+    device_recorded(states, host, Recorded(Ok(false)))
+}
+
+/// A runner answering `/keyboard-state` with `states` in turn and
+/// `/press-key` with ok, a driver on it reading `record`, and what the host
+/// was asked to press.
+pub(crate) fn device_recorded(
+    states: &[Answer],
+    host: Pressed,
+    record: Recorded,
+) -> (SimctlDriver, Asked, Arc<Pressed>) {
     let mut paths: Vec<(&str, Answer)> = states
         .iter()
         .map(|s| ("/keyboard-state", s.clone()))
@@ -77,7 +105,8 @@ pub(crate) fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, 
     let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
         "http://127.0.0.1:{port}"
     )))
-    .with_host_keys(Arc::clone(&host) as Arc<dyn HostKeys>);
+    .with_host_keys(Arc::clone(&host) as Arc<dyn HostKeys>)
+    .with_keyboard_record(Arc::new(record));
     (driver, asked, host)
 }
 
@@ -140,7 +169,7 @@ async fn the_trait_s_press_reads_the_state_once_and_presses_every_keyboard_key_f
 
 #[tokio::test]
 async fn without_a_keyboard_tab_is_refused_naming_the_setting_and_nothing_is_pressed() {
-    let (driver, asked, host) = device(
+    let (driver, asked, host) = device_unset(
         &[state("not-connected", "simulator", None)],
         Pressed::default(),
     );
@@ -161,7 +190,7 @@ async fn without_a_keyboard_tab_is_refused_naming_the_setting_and_nothing_is_pre
 
 #[tokio::test]
 async fn without_a_keyboard_return_is_the_software_keyboard_s_key() {
-    let (driver, asked, host) = device(
+    let (driver, asked, host) = device_unset(
         &[state("not-connected", "simulator", Some("field"))],
         Pressed::default(),
     );
@@ -264,7 +293,7 @@ async fn a_combination_is_pressed_by_the_host_or_refused_naming_the_setting() {
     assert_eq!(host.keys(), [(UDID.to_string(), "shift+tab".to_string())]);
     assert_eq!(asked.methods(), ["GET /keyboard-state"]);
 
-    let (driver, asked, host) = device(
+    let (driver, asked, host) = device_unset(
         &[state("not-connected", "simulator", None)],
         Pressed::default(),
     );

@@ -1,9 +1,12 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::ios_driver::keyboard_record::{KeyboardRecord, MachineRecord};
 use crate::key_route::{KeyAsked, KeyRoute, SentAs, is_device_button, refusal, route};
 use crate::*;
-use smix_runner_client::{Focus, FocusedElement, KeyboardState, RunnerTransportError};
+use smix_runner_client::{
+    Focus, FocusedElement, KeyboardDevice, KeyboardState, RunnerTransportError,
+};
 use smix_simctl::keyboard::Chord;
 
 /// The host's side of a simulator's hardware keyboard.
@@ -47,6 +50,10 @@ pub struct KeyPressed {
     pub before: Option<KeyboardState>,
     /// The keyboard state after the key.
     pub after: AfterKey,
+    /// Whether a hardware keyboard was set on for this simulator through
+    /// smix: what the key was routed by, beside what the device reports.
+    /// False on a physical device and where no keyboard state was read.
+    pub hardware_keyboard_set: bool,
 }
 
 /// Whether `a` and `b` are one element: by identifier where both have one,
@@ -133,22 +140,25 @@ pub(crate) fn not_pressed(message: String) -> ExpectationFailure {
     })
 }
 
-/// Where keys go from one connection to a runner: the host's keyboard and
-/// what the runner said of its routes.
+/// Where keys go from one connection to a runner: the host's keyboard, the
+/// record of which simulators had one set on through smix, and what the
+/// runner said of its routes.
 pub(crate) struct KeyPath {
     pub(crate) host: Arc<dyn HostKeys>,
+    pub(crate) record: Arc<dyn KeyboardRecord>,
     /// Set once the runner answered that it has no `/keyboard-state`.
     no_keyboard_state: AtomicBool,
 }
 
 impl KeyPath {
     pub(crate) fn new() -> Self {
-        Self::with_host(Arc::new(SimulatorKeys))
+        Self::with(Arc::new(SimulatorKeys), Arc::new(MachineRecord))
     }
 
-    pub(crate) fn with_host(host: Arc<dyn HostKeys>) -> Self {
+    pub(crate) fn with(host: Arc<dyn HostKeys>, record: Arc<dyn KeyboardRecord>) -> Self {
         Self {
             host,
+            record,
             no_keyboard_state: AtomicBool::new(false),
         }
     }
@@ -187,14 +197,20 @@ impl KeyPath {
             self.state(runner, focus).await?
         };
         let udid = before.as_ref().and_then(|s| s.udid.as_deref());
-        let sent_as = match route(before.as_ref(), asked) {
-            KeyRoute::Hardware(chord) => {
-                let Some(udid) = udid else {
-                    return Err(KeyFailure::NotPressed(format!(
-                        "pressing {typed}: the runner says a hardware keyboard is connected to a \
-                         simulator and names no UDID, so the host has no device to press the key on."
-                    )));
-                };
+        // only a simulator the runner names has a record to look up
+        let set = match (&before, udid) {
+            (Some(state), Some(udid)) if state.device == KeyboardDevice::Simulator => {
+                self.record.set_through_smix(udid).map_err(|e| {
+                    KeyFailure::NotPressed(format!(
+                        "pressing {typed}: whether a hardware keyboard was set on for {udid} \
+                         through smix could not be read, so the key is not pressed: {e}"
+                    ))
+                })?
+            }
+            (Some(_), Some(_) | None) | (None, Some(_) | None) => false,
+        };
+        let sent_as = match (route(before.as_ref(), set, asked), udid) {
+            (KeyRoute::Hardware(chord), Some(udid)) => {
                 // XCUIElement.typeKey moves no focus and fires no key command: never used
                 self.host.press(udid, &chord).await.map_err(|e| {
                     KeyFailure::NotPressed(format!(
@@ -203,11 +219,14 @@ impl KeyPath {
                 })?;
                 SentAs::HardwareKey
             }
-            KeyRoute::Runner(key, sent_as) => {
+            (KeyRoute::Hardware(_), None) => {
+                unreachable!("a keyboard is set through smix by the simulator's UDID")
+            }
+            (KeyRoute::Runner(key, sent_as), _) => {
                 runner.press_key(key).await?;
                 sent_as
             }
-            KeyRoute::Refused(why) => {
+            (KeyRoute::Refused(why), _) => {
                 return Err(KeyFailure::NotPressed(refusal(asked, typed, &why, udid)));
             }
         };
@@ -227,6 +246,7 @@ impl KeyPath {
             sent_as,
             before,
             after,
+            hardware_keyboard_set: set,
         })
     }
 }
@@ -237,6 +257,15 @@ impl IosDriver {
     #[must_use]
     pub fn with_host_keys(mut self, keys: Arc<dyn HostKeys>) -> Self {
         self.keys.host = keys;
+        self
+    }
+
+    /// Read which simulators had a hardware keyboard set on through smix
+    /// from `record` instead of this machine's directory: for a caller
+    /// that keeps none there.
+    #[must_use]
+    pub fn with_keyboard_record(mut self, record: Arc<dyn KeyboardRecord>) -> Self {
+        self.keys.record = record;
         self
     }
 

@@ -525,9 +525,10 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   meta state, which is what `KeyEvent.isCtrlPressed()` and an app's
   shortcut handling read.
 - iPhone / iPad simulator: a hardware key pressed from the Mac, when the
-  simulator has a hardware keyboard connected (`smix sim settings --device
-  <udid> hardware-keyboard=on`); `shift+tab`, `cmd+a` and the rest. With
-  none connected the step fails and names that setting. On a physical
+  simulator's hardware keyboard was set on through smix (`smix sim settings
+  --device <udid> hardware-keyboard=on`) and the device reports it
+  connected; `shift+tab`, `cmd+a` and the rest. Otherwise the step fails
+  and names that setting. On a physical
   iPhone or iPad a combination is refused: not measured there.
 - In a combination `delete` is forward delete and `backspace` is the key
   that deletes backwards (`ctrl+backspace`), on every platform, while
@@ -681,7 +682,11 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - **On an iPhone or iPad a keyboard key goes where the device's keyboard
   state says.** Whether a hardware keyboard is connected is a setting of
   the simulator (`smix sim settings --device <udid> hardware-keyboard=on`
-  or `off`), never a side effect of a key:
+  or `off`), never a side effect of a key. "Connected" below means set on
+  with that command on this machine and reported connected by the device;
+  a keyboard the device reports that was not set through smix counts as
+  not connected, and one set on that the device no longer reports fails
+  every keyboard key with a sentence saying so:
   - connected: ENTER, DELETE, TAB, SPACE, ESCAPE and the four arrows are
     hardware keys pressed from the Mac. Tab and Shift-Tab move focus
     between groups of controls, the arrows inside a group, and Return and

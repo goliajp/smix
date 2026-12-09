@@ -1,8 +1,9 @@
 //! Where a key press on an iPhone or iPad goes: a hardware key pressed
 //! from the host, the software keyboard's key, a device button, or nowhere.
 //!
-//! A connected hardware keyboard is a state of the device the caller sets;
-//! a key press never connects one.
+//! A connected hardware keyboard is a state of the device the caller sets
+//! through smix; a key press never connects one, and a keyboard the device
+//! reports that was not set through smix is not pressed.
 
 use smix_input::{KeyCombo, KeyName};
 use smix_runner_client::{HardwareKeyboard, KeyboardDevice, KeyboardState};
@@ -83,6 +84,12 @@ pub enum NotPressed {
     /// A simulator with no hardware keyboard connected, asked for a key
     /// its software keyboard does not have.
     NotConnected,
+    /// A simulator that reports a connected keyboard nobody set through
+    /// smix, asked for the same.
+    ConnectedNotSet,
+    /// A simulator whose keyboard was set on through smix and that now
+    /// reports none connected.
+    SetNotConnected,
     /// A physical iPhone or iPad, asked for the same.
     Physical,
     /// A combination, on a device whose runner reports no keyboard state.
@@ -103,12 +110,14 @@ pub enum KeyRoute {
 }
 
 /// Where `asked` goes on a device whose keyboard state is `state`; `None`
-/// is a runner that reports none.
+/// is a runner that reports none. `set` is whether the caller connected a
+/// hardware keyboard to this simulator through smix: only then is a key a
+/// hardware key, and only while the device reports one connected.
 #[must_use]
-pub fn route(state: Option<&KeyboardState>, asked: &KeyAsked) -> KeyRoute {
+pub fn route(state: Option<&KeyboardState>, set: bool, asked: &KeyAsked) -> KeyRoute {
     match asked {
-        KeyAsked::Key(key) => route_key(state, *key),
-        KeyAsked::Combo(combo) => route_combo(state, combo),
+        KeyAsked::Key(key) => route_key(state, set, *key),
+        KeyAsked::Combo(combo) => route_combo(state, set, combo),
     }
 }
 
@@ -122,23 +131,50 @@ pub fn is_device_button(asked: &KeyAsked) -> bool {
     }
 }
 
-fn route_key(state: Option<&KeyboardState>, key: KeyName) -> KeyRoute {
+/// What a keyboard key meets on a device that reports its keyboard state.
+enum Keyboard {
+    /// A hardware keyboard set through smix and reported connected.
+    Hardware,
+    /// The software keyboard: its own keys are pressed, any other key is
+    /// refused for this reason.
+    Software(NotPressed),
+    /// No keyboard smix presses: every key is refused for this reason.
+    Neither(NotPressed),
+}
+
+fn keyboard(state: &KeyboardState, set: bool) -> Keyboard {
+    match (state.device, set, state.hardware_keyboard) {
+        (KeyboardDevice::Simulator, true, HardwareKeyboard::Connected) => Keyboard::Hardware,
+        // what was set is no longer so: pressing either keyboard would be a guess
+        (KeyboardDevice::Simulator, true, HardwareKeyboard::NotConnected) => {
+            Keyboard::Neither(NotPressed::SetNotConnected)
+        }
+        (KeyboardDevice::Simulator, false, HardwareKeyboard::NotConnected) => {
+            Keyboard::Software(NotPressed::NotConnected)
+        }
+        (KeyboardDevice::Simulator, false, HardwareKeyboard::Connected) => {
+            Keyboard::Software(NotPressed::ConnectedNotSet)
+        }
+        // a keyboard connected to a phone is its owner's; pressing it is not measured
+        (
+            KeyboardDevice::Physical,
+            true | false,
+            HardwareKeyboard::Connected | HardwareKeyboard::NotConnected,
+        ) => Keyboard::Software(NotPressed::Physical),
+    }
+}
+
+fn route_key(state: Option<&KeyboardState>, set: bool, key: KeyName) -> KeyRoute {
     let Some(chord) = Chord::of_key(key) else {
         return KeyRoute::Runner(key, SentAs::DeviceButton);
     };
     let Some(state) = state else {
         return KeyRoute::Runner(key, SentAs::RunnerKey);
     };
-    let without = match (state.device, state.hardware_keyboard) {
-        (KeyboardDevice::Simulator, HardwareKeyboard::Connected) => {
-            return KeyRoute::Hardware(chord);
-        }
-        (KeyboardDevice::Simulator, HardwareKeyboard::NotConnected) => NotPressed::NotConnected,
-        // a keyboard connected to a phone is its owner's; pressing it is not measured
-        (
-            KeyboardDevice::Physical,
-            HardwareKeyboard::Connected | HardwareKeyboard::NotConnected,
-        ) => NotPressed::Physical,
+    let without = match keyboard(state, set) {
+        Keyboard::Hardware => return KeyRoute::Hardware(chord),
+        Keyboard::Neither(why) => return KeyRoute::Refused(why),
+        Keyboard::Software(without) => without,
     };
     match key {
         KeyName::Return | KeyName::Space | KeyName::Delete => {
@@ -156,22 +192,16 @@ fn route_key(state: Option<&KeyboardState>, key: KeyName) -> KeyRoute {
     }
 }
 
-fn route_combo(state: Option<&KeyboardState>, combo: &KeyCombo) -> KeyRoute {
+fn route_combo(state: Option<&KeyboardState>, set: bool, combo: &KeyCombo) -> KeyRoute {
     let Some(state) = state else {
         return KeyRoute::Refused(NotPressed::NoKeyboardState);
     };
-    match (state.device, state.hardware_keyboard) {
-        (KeyboardDevice::Simulator, HardwareKeyboard::Connected) => match Chord::try_from(combo) {
+    match keyboard(state, set) {
+        Keyboard::Hardware => match Chord::try_from(combo) {
             Ok(chord) => KeyRoute::Hardware(chord),
             Err(which) => KeyRoute::Refused(NotPressed::NoSuchKey(which)),
         },
-        (KeyboardDevice::Simulator, HardwareKeyboard::NotConnected) => {
-            KeyRoute::Refused(NotPressed::NotConnected)
-        }
-        (
-            KeyboardDevice::Physical,
-            HardwareKeyboard::Connected | HardwareKeyboard::NotConnected,
-        ) => KeyRoute::Refused(NotPressed::Physical),
+        Keyboard::Software(why) | Keyboard::Neither(why) => KeyRoute::Refused(why),
     }
 }
 
@@ -196,6 +226,18 @@ pub fn refusal(asked: &KeyAsked, typed: &str, why: &NotPressed, udid: Option<&st
         NotPressed::NotConnected => format!(
             "pressing {typed}: this simulator has no hardware keyboard connected, and {lacks}. \
              Connect one with `{}` and press {typed} again.",
+            connect_command(udid)
+        ),
+        NotPressed::ConnectedNotSet => format!(
+            "pressing {typed}: this simulator reports a connected hardware keyboard that was \
+             not set through smix, and smix presses hardware keys only on a keyboard set \
+             through it; {lacks}. Set it with `{}` and press {typed} again.",
+            connect_command(udid)
+        ),
+        NotPressed::SetNotConnected => format!(
+            "pressing {typed}: a hardware keyboard was set on for this simulator through smix, \
+             and the device now reports none connected, so the key is not pressed on either \
+             keyboard. Set it again with `{}` and press {typed} again.",
             connect_command(udid)
         ),
         NotPressed::Physical => format!(

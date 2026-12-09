@@ -1,5 +1,6 @@
 mod a_body_cut_short_is_asked_for_again;
 mod a_failure_is_given_the_screen;
+mod a_hardware_key_needs_a_keyboard_set_through_smix;
 mod a_key_goes_where_the_keyboard_state_says;
 mod a_key_is_judged_by_the_focus_read_around_it;
 mod a_landing_is_judged_by_the_reader_that_aimed;

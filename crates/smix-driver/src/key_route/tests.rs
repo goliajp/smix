@@ -47,17 +47,24 @@ fn every_state() -> [Option<KeyboardState>; 5] {
     ]
 }
 
-/// What the ruling says for a keyboard key in `state`.
-fn ruled(state: Option<&KeyboardState>, key: KeyName, soft: bool) -> KeyRoute {
+/// What the ruling says for a keyboard key in `state`, on a device whose
+/// keyboard was (`set`) or was not set on through smix.
+fn ruled(state: Option<&KeyboardState>, set: bool, key: KeyName, soft: bool) -> KeyRoute {
+    use HardwareKeyboard::{Connected, NotConnected};
+    use KeyboardDevice::{Physical, Simulator};
     let Some(state) = state else {
         return KeyRoute::Runner(key, SentAs::RunnerKey);
     };
-    let without = match (state.device, state.hardware_keyboard) {
-        (KeyboardDevice::Simulator, HardwareKeyboard::Connected) => {
+    let without = match (state.device, set, state.hardware_keyboard) {
+        (Simulator, true, Connected) => {
             return KeyRoute::Hardware(Chord::of_key(key).expect("a keyboard key"));
         }
-        (KeyboardDevice::Simulator, HardwareKeyboard::NotConnected) => NotPressed::NotConnected,
-        (KeyboardDevice::Physical, _) => NotPressed::Physical,
+        (Simulator, true, NotConnected) => {
+            return KeyRoute::Refused(NotPressed::SetNotConnected);
+        }
+        (Simulator, false, NotConnected) => NotPressed::NotConnected,
+        (Simulator, false, Connected) => NotPressed::ConnectedNotSet,
+        (Physical, _, _) => NotPressed::Physical,
     };
     if soft {
         KeyRoute::Runner(key, SentAs::SoftwareKeyboard)
@@ -77,35 +84,41 @@ fn the_three_kinds_of_key_are_every_key() {
 #[test]
 fn every_key_in_every_state_goes_where_the_ruling_says() {
     let mut checked = 0;
-    for state in every_state() {
+    let mut hardware = 0;
+    for (set, state) in [false, true]
+        .into_iter()
+        .flat_map(|set| every_state().map(|state| (set, state)))
+    {
         let state = state.as_ref();
-        for key in SOFT {
+        for (key, soft) in SOFT
+            .map(|k| (k, true))
+            .into_iter()
+            .chain(HARD_ONLY.map(|k| (k, false)))
+        {
+            let went = route(state, set, &KeyAsked::Key(key));
             assert_eq!(
-                route(state, &KeyAsked::Key(key)),
-                ruled(state, key, true),
-                "{key} in {state:?}"
+                went,
+                ruled(state, set, key, soft),
+                "{key}, set {set}, in {state:?}"
             );
-            checked += 1;
-        }
-        for key in HARD_ONLY {
-            assert_eq!(
-                route(state, &KeyAsked::Key(key)),
-                ruled(state, key, false),
-                "{key} in {state:?}"
-            );
+            hardware += usize::from(matches!(went, KeyRoute::Hardware(_)));
             checked += 1;
         }
         for key in BUTTONS {
             assert_eq!(
-                route(state, &KeyAsked::Key(key)),
+                route(state, set, &KeyAsked::Key(key)),
                 KeyRoute::Runner(key, SentAs::DeviceButton),
-                "{key} in {state:?}"
+                "{key}, set {set}, in {state:?}"
             );
             assert!(is_device_button(&KeyAsked::Key(key)));
             checked += 1;
         }
     }
-    assert_eq!(checked, 70);
+    assert_eq!(checked, 140);
+    assert_eq!(
+        hardware, 9,
+        "a hardware key only where the keyboard was set through smix and is reported connected"
+    );
 }
 
 #[test]
@@ -115,34 +128,41 @@ fn the_ruling_written_out_for_tab_and_return() {
     let tab = KeyAsked::Key(KeyName::Tab);
     let ret = KeyAsked::Key(KeyName::Return);
     let chord = |k| KeyRoute::Hardware(Chord::of_key(k).unwrap());
+    let soft_return = KeyRoute::Runner(KeyName::Return, SentAs::SoftwareKeyboard);
+    let refused = KeyRoute::Refused;
+    let on = |device, keyboard, set, asked| route(Some(&state(device, keyboard)), set, asked);
+
+    assert_eq!(on(Simulator, Connected, true, &tab), chord(KeyName::Tab));
+    assert_eq!(on(Simulator, Connected, true, &ret), chord(KeyName::Return));
     assert_eq!(
-        route(Some(&state(Simulator, Connected)), &tab),
-        chord(KeyName::Tab)
+        on(Simulator, NotConnected, true, &tab),
+        refused(NotPressed::SetNotConnected)
     );
     assert_eq!(
-        route(Some(&state(Simulator, Connected)), &ret),
-        chord(KeyName::Return)
+        on(Simulator, NotConnected, true, &ret),
+        refused(NotPressed::SetNotConnected)
     );
     assert_eq!(
-        route(Some(&state(Simulator, NotConnected)), &tab),
-        KeyRoute::Refused(NotPressed::NotConnected)
+        on(Simulator, NotConnected, false, &tab),
+        refused(NotPressed::NotConnected)
     );
+    assert_eq!(on(Simulator, NotConnected, false, &ret), soft_return);
     assert_eq!(
-        route(Some(&state(Simulator, NotConnected)), &ret),
-        KeyRoute::Runner(KeyName::Return, SentAs::SoftwareKeyboard)
+        on(Simulator, Connected, false, &tab),
+        refused(NotPressed::ConnectedNotSet)
     );
-    assert_eq!(
-        route(Some(&state(Physical, Connected)), &tab),
-        KeyRoute::Refused(NotPressed::Physical)
-    );
-    assert_eq!(
-        route(Some(&state(Physical, Connected)), &ret),
-        KeyRoute::Runner(KeyName::Return, SentAs::SoftwareKeyboard)
-    );
-    assert_eq!(
-        route(None, &tab),
-        KeyRoute::Runner(KeyName::Tab, SentAs::RunnerKey)
-    );
+    assert_eq!(on(Simulator, Connected, false, &ret), soft_return);
+    for set in [false, true] {
+        assert_eq!(
+            on(Physical, Connected, set, &tab),
+            refused(NotPressed::Physical)
+        );
+        assert_eq!(on(Physical, Connected, set, &ret), soft_return);
+        assert_eq!(
+            route(None, set, &tab),
+            KeyRoute::Runner(KeyName::Tab, SentAs::RunnerKey)
+        );
+    }
     assert!(!is_device_button(&tab) && !is_device_button(&ret));
 }
 
@@ -155,27 +175,37 @@ fn a_combination_is_a_hardware_key_or_is_refused() {
         let combo: KeyCombo = spelled.parse().unwrap();
         let asked = KeyAsked::Combo(combo);
         assert!(!is_device_button(&asked));
+        let on = |device, keyboard, set| route(Some(&state(device, keyboard)), set, &asked);
+        let refused = KeyRoute::Refused;
         assert_eq!(
-            route(None, &asked),
-            KeyRoute::Refused(NotPressed::NoKeyboardState)
-        );
-        assert_eq!(
-            route(Some(&state(Simulator, Connected)), &asked),
+            on(Simulator, Connected, true),
             KeyRoute::Hardware(Chord::try_from(&combo).unwrap())
         );
         assert_eq!(
-            route(Some(&state(Simulator, NotConnected)), &asked),
-            KeyRoute::Refused(NotPressed::NotConnected)
+            on(Simulator, NotConnected, true),
+            refused(NotPressed::SetNotConnected)
         );
-        for keyboard in [Connected, NotConnected] {
+        assert_eq!(
+            on(Simulator, Connected, false),
+            refused(NotPressed::ConnectedNotSet)
+        );
+        assert_eq!(
+            on(Simulator, NotConnected, false),
+            refused(NotPressed::NotConnected)
+        );
+        checked += 4;
+        for set in [false, true] {
             assert_eq!(
-                route(Some(&state(Physical, keyboard)), &asked),
-                KeyRoute::Refused(NotPressed::Physical)
+                route(None, set, &asked),
+                refused(NotPressed::NoKeyboardState)
             );
+            for keyboard in [Connected, NotConnected] {
+                assert_eq!(on(Physical, keyboard, set), refused(NotPressed::Physical));
+            }
+            checked += 3;
         }
-        checked += 5;
     }
-    assert_eq!(checked, 25);
+    assert_eq!(checked, 50);
 }
 
 #[test]
@@ -188,7 +218,7 @@ fn a_combination_naming_no_keyboard_key_is_refused_by_name() {
         key: ComboKey::Char('é'),
     });
     let connected = state(KeyboardDevice::Simulator, HardwareKeyboard::Connected);
-    let KeyRoute::Refused(why) = route(Some(&connected), &asked) else {
+    let KeyRoute::Refused(why) = route(Some(&connected), true, &asked) else {
         panic!("é is on no keyboard smix presses");
     };
     assert_eq!(
@@ -215,6 +245,24 @@ fn a_refusal_names_the_key_the_reason_and_the_setting() {
             "pressing shift+tab: this simulator has no hardware keyboard connected, and the \
              software keyboard presses no key combination. Connect one with `smix sim settings \
              --device {UDID} hardware-keyboard=on` and press shift+tab again."
+        )
+    );
+    assert_eq!(
+        refusal(&tab, "tab", &NotPressed::SetNotConnected, Some(UDID)),
+        format!(
+            "pressing tab: a hardware keyboard was set on for this simulator through smix, and \
+             the device now reports none connected, so the key is not pressed on either \
+             keyboard. Set it again with `smix sim settings --device {UDID} \
+             hardware-keyboard=on` and press tab again."
+        )
+    );
+    assert_eq!(
+        refusal(&combo, "cmd+a", &NotPressed::ConnectedNotSet, Some(UDID)),
+        format!(
+            "pressing cmd+a: this simulator reports a connected hardware keyboard that was not \
+             set through smix, and smix presses hardware keys only on a keyboard set through \
+             it; the software keyboard presses no key combination. Set it with `smix sim \
+             settings --device {UDID} hardware-keyboard=on` and press cmd+a again."
         )
     );
     let physical = refusal(&tab, "tab", &NotPressed::Physical, None);

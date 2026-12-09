@@ -233,9 +233,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   disconnects an iPhone or iPad simulator's hardware keyboard through
   CoreSimulator (the Mac's Simulator.app preferences are not written) and
   is read back through a runner on the device; with no runner up it is
-  sent and reported `verified: false`, and the read form shows it as
-  unknown. `pressKey`, `smix press-key` and `smix_press_key` route by that
-  state and never change it: connected, every keyboard key (return,
+  sent and reported `verified: false`. `on` is also written down on this
+  machine and `off` removes it: a key is a hardware key only on a
+  simulator whose keyboard was set on through smix and that reports one
+  connected. A keyboard the device reports that smix did not set sends no
+  hardware key (the read form shows `off` with a note), and one set on
+  that the device no longer reports fails the key and reads as unknown,
+  each with its sentence. `pressKey`, `smix press-key` and
+  `smix_press_key` route by that state and never change it: connected, every keyboard key (return,
   delete, tab, space, escape, the arrows) and every combination
   (`shift+tab`, `cmd+a`) is pressed from the Mac as Simulator.app sends
   its keys, so Tab and Shift-Tab move focus between groups of controls,
@@ -250,7 +255,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   take a combination, and on an iPhone or iPad `smix press-key` prints how
   the key was sent and the focused element before and after it
   (`before.focused`, `after.focused`, `after.hardwareKeyboard`,
-  `after.sentAs`), `verified: true` only when focus is on another element.
+  `after.hardwareKeyboardSet`, `after.sentAs`), `verified: true` only when
+  both reads read the focus and it is on another element.
   The setting is refused by name on Apple Watch, Apple TV and Apple Vision
   Pro simulators, on Android and on physical devices, and is not kept as
   a `--default`. See

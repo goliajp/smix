@@ -18,19 +18,23 @@ pub(super) fn by_name(read: &BTreeMap<Key, Value>) -> Object {
 
 /// What reading the settings prints beside `ok`: the device as every
 /// result names one, its settings by name, and the ones its platform has
-/// no place for with the reason, and the ones that could not be read with
-/// theirs: a setting in neither `settings` nor `notRead` has no reason kept.
+/// no place for with the reason, the ones that could not be read with
+/// theirs (a setting in neither `settings` nor `notRead` has no reason
+/// kept), and in `notes` what a device says that a value read does not.
 pub(super) fn read(
     device: &Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
-    keyboard_unread: Option<&str>,
+    keyboard: &super::hardware_keyboard::KeyboardRead,
     app: Option<&serde_json::Value>,
 ) -> Object {
-    let not_read: Object = keyboard_unread
-        .map(|why| (Key::HardwareKeyboard.name().to_owned(), why.into()))
-        .into_iter()
-        .collect();
+    let of_keyboard = |said: &Option<String>| -> Object {
+        said.iter()
+            .map(|s| (Key::HardwareKeyboard.name().to_owned(), s.as_str().into()))
+            .collect()
+    };
+    let not_read = of_keyboard(&keyboard.unread);
+    let notes = of_keyboard(&keyboard.note);
     let missing: Object = Key::ALL
         .iter()
         .filter_map(|k| {
@@ -44,6 +48,7 @@ pub(super) fn read(
         "settings": by_name(read),
         "notOnThisPlatform": missing,
         "notRead": not_read,
+        "notes": notes,
         "app": app,
     })
 }
@@ -162,15 +167,22 @@ mod tests {
             kind: DeviceKind::Emulator,
         };
         let settings = one(Key::Appearance, Value::Text("dark".into()));
+        let said = super::super::hardware_keyboard::KeyboardRead::default;
         let got =
-            serde_json::Value::Object(read(&device, Platform::Android, &settings, None, None));
+            serde_json::Value::Object(read(&device, Platform::Android, &settings, &said(), None));
         assert_eq!(got["notRead"], serde_json::json!({}));
-        let unread = read(
-            &device,
-            Platform::Ios,
-            &settings,
-            Some("no runner is recorded"),
-            None,
+        assert_eq!(got["notes"], serde_json::json!({}));
+        let mut keyboard = said();
+        keyboard.unread = Some("no runner is recorded".into());
+        let unread = read(&device, Platform::Ios, &settings, &keyboard, None);
+        assert_eq!(unread["notes"], serde_json::json!({}));
+        let mut keyboard = said();
+        keyboard.note = Some("the device reports a keyboard".into());
+        let noted = read(&device, Platform::Ios, &settings, &keyboard, None);
+        assert_eq!(noted["notRead"], serde_json::json!({}));
+        assert_eq!(
+            noted["notes"],
+            serde_json::json!({ "hardware-keyboard": "the device reports a keyboard" })
         );
         assert_eq!(
             unread["notRead"],

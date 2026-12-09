@@ -401,13 +401,22 @@ that state is a setting the caller makes:
 smix sim settings --device <udid> hardware-keyboard=on    # off to disconnect
 ```
 
-| Key | Hardware keyboard connected | Not connected |
+| Key | Hardware keyboard set on through smix and reported connected | Not set through smix |
 |---|---|---|
 | tab, escape, the four arrows | a hardware key pressed from the Mac: Tab and Shift-Tab move focus between groups of controls, the arrows inside a group, Escape and Return reach the app's key commands | the step fails and names the setting above |
 | return, space, delete | a hardware key | the software keyboard's key, as in 26 |
 | a combination (`shift+tab`, `cmd+a`) | a hardware key; in 26 iOS refused every combination | the step fails and names the setting |
 | home, lock, volumeUp, volumeDown, back | as in 26 | as in 26 |
 
+- The left column needs both: the setting turned on with the command
+  above on this machine (smix writes the simulator's UDID down under its
+  machine directory, and `off` removes it), and the device reporting a
+  keyboard connected. A keyboard the device reports that smix did not set
+  is the right column, whatever the device says. Set on through smix and
+  no longer reported by the device, every keyboard key fails and says to
+  set it again. `after.hardwareKeyboardSet` in `smix press-key --json`
+  says which it was; `after.hardwareKeyboard` stays what the device
+  reports.
 - A flow that pressed TAB, ESCAPE or an arrow on an iPhone or iPad
   simulator turns the setting on before the run. With a hardware keyboard
   connected the software keyboard no longer shows; `fill` still types.

@@ -103,26 +103,24 @@ pub(crate) fn parse(words: &[String], platform: Platform) -> Result<Vec<(Key, Va
         .collect()
 }
 
-/// Every setting as read, and why the hardware keyboard is not among them
-/// when it is not: unknown, which is not off.
+/// Every setting as read, and what reading the hardware keyboard says
+/// beside its value: why it is not among them when it is not (unknown,
+/// which is not off), and what the device reports otherwise.
 pub(crate) async fn read(
     simctl: &SimctlClient,
     platform: Platform,
     id: &str,
-) -> Result<(BTreeMap<Key, Value>, Option<String>), String> {
+) -> Result<(BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead), String> {
     match platform {
         Platform::Ios => {
             let mut read = ios::read(simctl, id).await?;
-            let unread = match hardware_keyboard::read(id).await {
-                Ok(connected) => {
-                    read.insert(Key::HardwareKeyboard, Value::Bool(connected));
-                    None
-                }
-                Err(why) => Some(why),
-            };
-            Ok((read, unread))
+            let (on, keyboard) = hardware_keyboard::read(id).await;
+            if let Some(on) = on {
+                read.insert(Key::HardwareKeyboard, Value::Bool(on));
+            }
+            Ok((read, keyboard))
         }
-        Platform::Android => Ok((android::read(id).await?, None)),
+        Platform::Android => Ok((android::read(id).await?, Default::default())),
     }
 }
 
@@ -133,8 +131,8 @@ pub(crate) struct Applied {
     pub(crate) before: BTreeMap<Key, Value>,
     pub(crate) after: BTreeMap<Key, Value>,
     pub(crate) missed: Vec<String>,
-    /// Why the hardware keyboard is not in `after`, when it is not.
-    pub(crate) keyboard_unread: Option<String>,
+    /// What reading the hardware keyboard said beside its value in `after`.
+    pub(crate) keyboard: hardware_keyboard::KeyboardRead,
 }
 
 /// Make `asked` so on the device and read every setting back.
@@ -144,48 +142,53 @@ pub(crate) async fn apply(
     id: &str,
     asked: &[(Key, Value)],
 ) -> Result<Applied, String> {
-    let (now, keyboard_unread) = read(simctl, platform, id).await?;
+    let (now, keyboard) = read(simctl, platform, id).await?;
     if asked.is_empty() {
         return Ok(Applied {
             before: now.clone(),
             after: now,
             missed: Vec::new(),
-            keyboard_unread,
+            keyboard,
         });
     }
     match platform {
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,
     }
-    let (after, keyboard_unread) = read(simctl, platform, id).await?;
+    let (after, keyboard) = read(simctl, platform, id).await?;
     let missed = asked
         .iter()
-        .filter(|(k, want)| !after.get(k).is_some_and(|got| want.agrees(got)))
-        .map(|(k, want)| missed_words(*k, want, after.get(k), keyboard_unread.as_deref()))
+        .filter_map(|(k, want)| missed_words(*k, want, after.get(k), &keyboard))
         .collect();
     Ok(Applied {
         before: now,
         after,
         missed,
-        keyboard_unread,
+        keyboard,
     })
 }
 
-/// What a change says of a setting that does not read as asked.
-/// `keyboard_unread` is why the hardware keyboard could not be read.
+/// What a change says of a setting that does not read as asked; `None`
+/// where it does. The hardware keyboard reads as asked only when the
+/// device was read and agrees: `keyboard` is what its read said besides.
 fn missed_words(
     key: Key,
     want: &Value,
     read: Option<&Value>,
-    keyboard_unread: Option<&str>,
-) -> String {
+    keyboard: &hardware_keyboard::KeyboardRead,
+) -> Option<String> {
     let asked = format!("{} was set to {}", key.name(), want.words());
-    match (read, keyboard_unread) {
-        (Some(got), _) => format!("{asked} and reads {}", got.words()),
-        (None, Some(why)) if key == Key::HardwareKeyboard => {
-            format!("{asked} and was not read back: {why}")
-        }
-        (None, _) => format!("{asked} and reads nothing"),
+    let (unread, note) = if key == Key::HardwareKeyboard {
+        (keyboard.unread.as_deref(), keyboard.note.as_deref())
+    } else {
+        (None, None)
+    };
+    match (read, unread, note) {
+        (Some(got), _, None) if want.agrees(got) => None,
+        (Some(_), _, Some(note)) => Some(format!("{asked}, and {note}")),
+        (Some(got), _, None) => Some(format!("{asked} and reads {}", got.words())),
+        (None, Some(why), _) => Some(format!("{asked} and was not read back: {why}")),
+        (None, None, _) => Some(format!("{asked} and reads nothing")),
     }
 }
 
@@ -228,9 +231,8 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         before,
         after: read,
         mut missed,
-        keyboard_unread,
+        keyboard,
     } = applied(simctl, &device, platform, &id, &asked).await?;
-    let unread = keyboard_unread.as_deref();
     let app = match &args.app {
         Some(app) => Some(
             app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
@@ -249,7 +251,14 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         kind: crate::device_kind_of(&device),
     };
     if asked.is_empty() {
-        print(&acted_on, platform, &read, unread, app.as_ref(), args.json);
+        print(
+            &acted_on,
+            platform,
+            &read,
+            &keyboard,
+            app.as_ref(),
+            args.json,
+        );
         return if missed.is_empty() {
             Ok(())
         } else {
@@ -257,7 +266,7 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         };
     }
     // the text is the same listing; with --json the result stands in for it
-    print(&acted_on, platform, &read, unread, app.as_ref(), false);
+    print(&acted_on, platform, &read, &keyboard, app.as_ref(), false);
     result::changed(acted_on, &before, &read, app.as_ref(), &missed).print();
     Ok(())
 }
@@ -266,7 +275,7 @@ fn print(
     device: &crate::outcome::Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
-    keyboard_unread: Option<&str>,
+    keyboard: &hardware_keyboard::KeyboardRead,
     app: Option<&serde_json::Value>,
     json: bool,
 ) {
@@ -274,13 +283,13 @@ fn print(
     if json {
         crate::outcome::print_read_compact(
             true,
-            &result::read(device, platform, read, keyboard_unread, app),
+            &result::read(device, platform, read, keyboard, app),
         );
         return;
     }
     println!("settings: {id} ({})", platform.name());
     for k in Key::ALL {
-        let shown = match (read.get(&k), k.missing_on(platform), keyboard_unread) {
+        let shown = match (read.get(&k), k.missing_on(platform), &keyboard.unread) {
             (Some(v), _, _) => v.words(),
             (None, Some(_), _) => format!("— (not on {})", platform.name()),
             (None, None, Some(why)) if k == Key::HardwareKeyboard => {
@@ -289,6 +298,9 @@ fn print(
             (None, None, _) => "— (could not be read)".into(),
         };
         println!("  {:<28} {shown}", k.name());
+    }
+    if let Some(note) = &keyboard.note {
+        println!("  note: {}: {note}", Key::HardwareKeyboard.name());
     }
     if let Some(app) = app {
         println!(

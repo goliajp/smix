@@ -1,10 +1,16 @@
 //! `hardware-keyboard`: whether an iPhone or iPad simulator has a hardware
-//! keyboard connected. Set through CoreSimulator on the Mac, read through
-//! a runner on the device: nothing outside the device reports it.
+//! keyboard connected. Set through CoreSimulator on the Mac and written
+//! down on this machine, read through a runner on the device: nothing
+//! outside the device reports it, and a device can report a keyboard
+//! nobody set through smix.
+
+use std::path::{Path, PathBuf};
 
 use smix_runner_client::{
     Focus, HardwareKeyboard, HttpRunnerClient, KeyboardState, RunnerTransportError,
 };
+
+use smix_lease::owners::keyboard as record;
 
 use super::key::Key;
 
@@ -37,13 +43,88 @@ pub(super) fn refused_on(udid: &str, runtime: Option<&str>) -> Option<String> {
     ))
 }
 
-/// Connect or disconnect the keyboard of the booted simulator `udid`.
+/// Where this machine keeps which simulators had a keyboard set on.
+fn machine() -> Result<PathBuf, String> {
+    smix_lease::store::machine_root().ok_or_else(|| {
+        "hardware-keyboard: this machine has no directory for smix's records (none of \
+         SMIX_MACHINE_DIR, XDG_DATA_HOME and HOME is set), and a keyboard set on through smix \
+         is written down there"
+            .to_string()
+    })
+}
+
+/// Write down under `machine` that the keyboard of `udid` was set on
+/// through smix, or that it no longer is.
+fn written_down(machine: &Path, udid: &str, on: bool) -> Result<(), String> {
+    let (done, word) = if on {
+        (record::record_set(machine, udid), "on")
+    } else {
+        (record::forget_set(machine, udid), "off")
+    };
+    done.map_err(|e| {
+        format!(
+            "hardware-keyboard was set to {word} on {udid}, and that could not be written \
+             down: {e}"
+        )
+    })
+}
+
+/// Connect or disconnect the keyboard of the booted simulator `udid`, and
+/// write down which: a key is a hardware key only on a keyboard set on
+/// through smix.
 pub(super) fn set(udid: &str, on: bool) -> Result<(), String> {
     let runtime = smix_simctl::devices::runtime_for_device(udid).map_err(|e| e.to_string())?;
     if let Some(why) = refused_on(udid, runtime.as_deref()) {
         return Err(why);
     }
-    smix_simctl::keyboard::set_hardware_keyboard(udid, on)
+    let machine = machine()?;
+    smix_simctl::keyboard::set_hardware_keyboard(udid, on)?;
+    written_down(&machine, udid, on)
+}
+
+/// What reading the keyboard says beside its value.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct KeyboardRead {
+    /// Why it is not among the settings read: unknown, which is not off.
+    pub(crate) unread: Option<String>,
+    /// What the device says that the value read does not.
+    pub(crate) note: Option<String>,
+}
+
+/// The setting as read: on where it was set on through smix and the device
+/// reports a keyboard connected, off where it was not set through smix,
+/// and unknown, with the reason, where the two disagree or one could not
+/// be read.
+pub(super) fn said(
+    udid: &str,
+    set: Result<bool, String>,
+    device: Result<bool, String>,
+) -> (Option<bool>, KeyboardRead) {
+    let unknown = |unread: String| {
+        let unread = Some(unread);
+        (None, KeyboardRead { unread, note: None })
+    };
+    let off = |note: Option<String>| (Some(false), KeyboardRead { unread: None, note });
+    let again = format!("`smix sim settings --device {udid} hardware-keyboard=on`");
+    match (set, device) {
+        (Err(e), _) => unknown(format!(
+            "whether hardware-keyboard was set on for {udid} through smix could not be read: {e}"
+        )),
+        (Ok(true), Ok(true)) => (Some(true), KeyboardRead::default()),
+        (Ok(true), Ok(false)) => unknown(format!(
+            "hardware-keyboard was set on for {udid} through smix and the device now reports \
+             none connected; set it again with {again}"
+        )),
+        (Ok(true), Err(why)) => unknown(why),
+        (Ok(false), Ok(false)) => off(None),
+        (Ok(false), Ok(true)) => off(Some(format!(
+            "the device reports a connected hardware keyboard that smix did not set; keys are \
+             sent as with none connected until {again} sets it"
+        ))),
+        (Ok(false), Err(why)) => off(Some(format!(
+            "it was not set on through smix, and what the device reports was not read: {why}"
+        ))),
+    }
 }
 
 /// What asking the device for its keyboard came to.
@@ -99,8 +180,8 @@ pub(super) fn connected(udid: &str, asked: Asked) -> Result<bool, String> {
     }
 }
 
-/// [`connected`], asked of the runner recorded for `udid`.
-pub(super) async fn read(udid: &str) -> Result<bool, String> {
+/// [`said`], from this machine's record and the runner recorded for `udid`.
+pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
     let asked = match crate::runner_target::recorded_runner_port(udid) {
         Ok(None) => Asked::NoRunner,
         Err(e) => Asked::Unrecorded(e.to_string()),
@@ -112,7 +193,8 @@ pub(super) async fn read(udid: &str) -> Result<bool, String> {
                 .await,
         ),
     };
-    connected(udid, asked)
+    let set = machine().and_then(|machine| record::set_through_smix(&machine, udid));
+    said(udid, set, connected(udid, asked))
 }
 
 #[cfg(test)]
@@ -272,17 +354,170 @@ mod tests {
         use crate::settings_cmd::missed_words;
         let on = Value::Bool(true);
         let why = connected("U", Asked::NoRunner).expect_err("unknown");
+        let unread = KeyboardRead {
+            unread: Some(why.clone()),
+            note: None,
+        };
+        let read = KeyboardRead::default();
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, None, Some(&why)),
-            format!("hardware-keyboard was set to on and was not read back: {why}")
+            missed_words(Key::HardwareKeyboard, &on, None, &unread),
+            Some(format!(
+                "hardware-keyboard was set to on and was not read back: {why}"
+            ))
         );
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false)), None),
-            "hardware-keyboard was set to on and reads off"
+            missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false)), &read),
+            Some("hardware-keyboard was set to on and reads off".to_string())
         );
         assert_eq!(
-            missed_words(Key::BoldText, &on, None, Some(&why)),
-            "bold-text was set to on and reads nothing"
+            missed_words(Key::HardwareKeyboard, &on, Some(&on), &read),
+            None
+        );
+        assert_eq!(
+            missed_words(Key::BoldText, &on, None, &unread),
+            Some("bold-text was set to on and reads nothing".to_string())
+        );
+    }
+
+    /// Off reads as off from the record alone, so a change to off is read
+    /// back only when the device was read and agrees.
+    #[test]
+    fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
+        use crate::settings_cmd::key::Value;
+        use crate::settings_cmd::missed_words;
+        let off = Value::Bool(false);
+        let after = |device| {
+            let (on, keyboard) = said("U", Ok(false), device);
+            missed_words(
+                Key::HardwareKeyboard,
+                &off,
+                on.map(Value::Bool).as_ref(),
+                &keyboard,
+            )
+        };
+        assert_eq!(after(Ok(false)), None);
+        assert_eq!(
+            after(Ok(true)),
+            Some(
+                "hardware-keyboard was set to off, and the device reports a connected hardware \
+                 keyboard that smix did not set; keys are sent as with none connected until \
+                 `smix sim settings --device U hardware-keyboard=on` sets it"
+                    .to_string()
+            )
+        );
+        assert_eq!(
+            after(Err("no runner is recorded".into())),
+            Some(
+                "hardware-keyboard was set to off, and it was not set on through smix, and what \
+                 the device reports was not read: no runner is recorded"
+                    .to_string()
+            )
+        );
+        // a note on the keyboard is no word on another setting
+        let (_, noted) = said("U", Ok(false), Ok(true));
+        assert_eq!(missed_words(Key::BoldText, &off, Some(&off), &noted), None);
+    }
+
+    #[test]
+    fn the_setting_reads_on_only_where_it_was_set_through_smix_and_the_device_agrees() {
+        let none = KeyboardRead::default;
+        let mut cells = 0;
+        let mut cell = |set: Result<bool, String>, device: Result<bool, String>, want| {
+            assert_eq!(
+                said("U", set.clone(), device.clone()),
+                want,
+                "{set:?} {device:?}"
+            );
+            cells += 1;
+        };
+        let unknown = |why: &str| {
+            let unread = Some(why.to_string());
+            (None, KeyboardRead { unread, note: None })
+        };
+        let off_noting = |note: &str| {
+            let note = Some(note.to_string());
+            (Some(false), KeyboardRead { unread: None, note })
+        };
+        let unread = || Err("no runner is recorded".to_string());
+        cell(Ok(true), Ok(true), (Some(true), none()));
+        cell(
+            Ok(true),
+            Ok(false),
+            unknown(
+                "hardware-keyboard was set on for U through smix and the device now reports \
+                 none connected; set it again with `smix sim settings --device U \
+                 hardware-keyboard=on`",
+            ),
+        );
+        cell(Ok(true), unread(), unknown("no runner is recorded"));
+        cell(Ok(false), Ok(false), (Some(false), none()));
+        cell(
+            Ok(false),
+            Ok(true),
+            off_noting(
+                "the device reports a connected hardware keyboard that smix did not set; keys \
+                 are sent as with none connected until `smix sim settings --device U \
+                 hardware-keyboard=on` sets it",
+            ),
+        );
+        cell(
+            Ok(false),
+            unread(),
+            off_noting(
+                "it was not set on through smix, and what the device reports was not read: no \
+                 runner is recorded",
+            ),
+        );
+        for device in [Ok(true), Ok(false), unread()] {
+            cell(
+                Err("the record is not json".into()),
+                device,
+                unknown(
+                    "whether hardware-keyboard was set on for U through smix could not be \
+                     read: the record is not json",
+                ),
+            );
+        }
+        assert_eq!(cells, 9);
+    }
+
+    #[test]
+    fn a_keyboard_set_on_is_written_down_under_the_machine_directory_and_off_removes_it() {
+        let machine = tempfile::tempdir().expect("a directory");
+        let files = || {
+            let mut found = Vec::new();
+            let mut dirs = vec![machine.path().to_path_buf()];
+            while let Some(dir) = dirs.pop() {
+                for entry in std::fs::read_dir(&dir).expect("a directory") {
+                    let path = entry.expect("an entry").path();
+                    if path.is_dir() {
+                        dirs.push(path);
+                    } else {
+                        found.push(path);
+                    }
+                }
+            }
+            found
+        };
+        assert_eq!(record::set_through_smix(machine.path(), "U-1"), Ok(false));
+        written_down(machine.path(), "U-1", true).expect("written down");
+        assert_eq!(record::set_through_smix(machine.path(), "U-1"), Ok(true));
+        assert_eq!(
+            files(),
+            [machine.path().join("hardware-keyboard").join("U-1")],
+            "one record, under the machine directory"
+        );
+        written_down(machine.path(), "U-1", false).expect("forgotten");
+        assert_eq!(record::set_through_smix(machine.path(), "U-1"), Ok(false));
+        assert_eq!(files(), Vec::<PathBuf>::new());
+        written_down(machine.path(), "U-1", false).expect("off twice is off");
+
+        let said = written_down(machine.path(), "a/b", true).expect_err("not a device's id");
+        assert!(
+            said.starts_with(
+                "hardware-keyboard was set to on on a/b, and that could not be written down: "
+            ),
+            "{said}"
         );
     }
 }
