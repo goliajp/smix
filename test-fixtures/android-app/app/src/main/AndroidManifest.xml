@@ -35,6 +35,9 @@
             android:name=".StateActivity"
             android:exported="true" />
         <activity
+            android:name=".LinesActivity"
+            android:exported="true" />
+        <activity
             android:name=".DecorHintActivity"
             android:exported="true" />
         <activity

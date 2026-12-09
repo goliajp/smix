@@ -108,6 +108,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v26.8-c1-a-long-press-is-held-e2e.sh",
     "v26.10-c1-hardware-keys-reach-controls-e2e.sh",
     "hardware-keys-follow-the-setting-e2e.sh",
+    "a-label-with-a-newline-is-matched-e2e.sh",
     "v26.12-c1-a-notification-is-opened-e2e.sh",
     "v26.15-c3-a-a-tap-reads-the-tree-once-e2e.sh",
     "v26.16-c3-b-every-kind-of-control-takes-a-tap-e2e.sh",
