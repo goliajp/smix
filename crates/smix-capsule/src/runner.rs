@@ -15,6 +15,7 @@ use crate::runner_rows::{
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod after_teardown;
 mod argv;
 mod bring_up;
 mod health;
@@ -24,6 +25,7 @@ mod project;
 mod screenshot;
 mod serving;
 mod supervise;
+use after_teardown::port_left_open;
 pub use argv::*;
 use bring_up::*;
 pub use health::*;

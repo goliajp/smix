@@ -39,6 +39,18 @@ impl Forward {
     /// `runner down` stopped an iOS runner, its forward, or a forward
     /// recorded with no runner.
     pub(crate) fn stopped(self, runner: Runner) {
+        self.read_after(runner).print();
+    }
+
+    /// `runner down` attempted the stop and reported `why` it did not
+    /// finish: the result carries what was read afterwards, and the
+    /// command fails with the same sentence.
+    pub(crate) fn not_stopped(self, runner: Runner, why: String) -> crate::CliError {
+        self.read_after(runner).failed(why.clone()).noted().print();
+        crate::CliError::Other(why)
+    }
+
+    fn read_after(self, runner: Runner) -> crate::outcome::Outcome {
         let now = recorded(self.id.as_deref(), self.port).map(|now| now.map(|(_, pid)| pid));
         let (after, verified) = gone(runner.host_side(), self.port, now);
         let was = self.was.as_ref().ok().and_then(|was| was.as_ref());
@@ -48,7 +60,7 @@ impl Forward {
             Ok(was) => result.before(&fields!({ "forward": was.as_ref().map(|(_, pid)| *pid) })),
             Err(_) => result,
         };
-        result.after_read(after.as_ref()).print();
+        result.after_read(after.as_ref())
     }
 }
 

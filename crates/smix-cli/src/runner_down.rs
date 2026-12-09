@@ -9,6 +9,7 @@
 use crate::cmd::host_read_back::{Forward, Runner};
 use crate::platform::resolve_run_platform;
 use crate::{CliError, RunPlatform};
+use smix_capsule::holder_gate::DownError;
 use smix_simctl::registry::DeviceKind;
 
 /// Which platform's runner to stop: the one said, else the device's,
@@ -185,16 +186,22 @@ pub(crate) async fn run(
     };
     let forward = Forward::before(id.as_deref(), port);
     let runner = Runner::before(id.as_deref(), Some(port));
-    if take_over {
+    let down = if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)
     } else if include_unrecorded {
         smix_capsule::runner::down_including_unrecorded(port)
     } else {
         smix_capsule::runner::down(port)
+    };
+    match down {
+        Ok(()) => {
+            forward.stopped(runner);
+            Ok(())
+        }
+        // attempted and not finished: what is there now is still read
+        Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
+        Err(DownError::Refused(why)) => Err(CliError::Other(why)),
     }
-    .map_err(|e| CliError::Other(e.to_string()))?;
-    forward.stopped(runner);
-    Ok(())
 }
 
 #[cfg(test)]

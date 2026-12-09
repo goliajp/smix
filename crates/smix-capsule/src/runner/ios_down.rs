@@ -216,15 +216,8 @@ fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(), DownError>
             std::thread::sleep(std::time::Duration::from_millis(500));
         }
     }
-    // health-not-a-decider: whether anything still answers after the
-    // teardown. Nothing is being driven, so there is no session to ask
-    // about.
-    if health_ok(port) {
-        problems.push(format!(
-            "port {port} still answers /health after teardown — inspect \
-             `pgrep -fl xcodebuild`"
-        ));
-    }
+    // closed is a refused connection: a port that only says nothing is not
+    problems.extend(port_left_open(port, &read_health(port)));
     if !problems.is_empty() {
         return Err(DownError::Failed(problems.join("\n")));
     }
