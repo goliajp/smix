@@ -5,81 +5,26 @@
 //! pressed Tab is what moves Full Keyboard Access from one control to the
 //! next.
 
-use std::str::FromStr;
 use std::time::Duration;
 
-/// Keys pressed together, by USB HID usage: modifiers first.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Chord {
-    usages: Vec<u32>,
-    spelled: String,
+mod chord;
+pub use chord::Chord;
+
+/// Connect or disconnect the hardware keyboard of the booted simulator
+/// `udid`: the device's own state in CoreSimulator, not a preference of
+/// Simulator.app.
+///
+/// Sets and returns; whether an app on the device sees a keyboard is read
+/// on the device.
+#[cfg(target_os = "macos")]
+pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+    crate::keyboard_sys::set_hardware_keyboard(udid, on)
 }
 
-impl Chord {
-    /// As it was written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.spelled
-    }
-}
-
-const MODIFIERS: &[(&str, u32)] = &[
-    ("ctrl", 0xE0),
-    ("shift", 0xE1),
-    ("alt", 0xE2),
-    ("cmd", 0xE3),
-];
-
-const KEYS: &[(&str, u32)] = &[
-    ("return", 0x28),
-    ("escape", 0x29),
-    ("delete", 0x2A),
-    ("tab", 0x2B),
-    ("space", 0x2C),
-    ("right", 0x4F),
-    ("left", 0x50),
-    ("down", 0x51),
-    ("up", 0x52),
-];
-
-fn key_usage(name: &str) -> Option<u32> {
-    if let Some((_, u)) = KEYS.iter().find(|(k, _)| *k == name) {
-        return Some(*u);
-    }
-    let mut chars = name.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c @ 'a'..='z'), None) => Some(0x04 + (c as u32 - 'a' as u32)),
-        _ => None,
-    }
-}
-
-impl FromStr for Chord {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, String> {
-        let spelled = s.to_ascii_lowercase();
-        let mut parts: Vec<&str> = spelled.split('+').collect();
-        let key = parts.pop().unwrap_or_default();
-        let mut usages = Vec::new();
-        for m in &parts {
-            let (_, u) = MODIFIERS
-                .iter()
-                .find(|(n, _)| n == m)
-                .ok_or_else(|| unknown(s))?;
-            usages.push(*u);
-        }
-        usages.push(key_usage(key).ok_or_else(|| unknown(s))?);
-        Ok(Self { usages, spelled })
-    }
-}
-
-fn unknown(s: &str) -> String {
-    let names = |t: &[(&str, u32)]| t.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ");
-    format!(
-        "unknown key {s:?}: use {}, or a letter a–z, with {} before it and `+` between, as in shift+tab",
-        names(KEYS),
-        names(MODIFIERS)
-    )
+/// Connect or disconnect the hardware keyboard of the booted simulator `udid`.
+#[cfg(not(target_os = "macos"))]
+pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), String> {
+    Err("a simulator's hardware keyboard needs macOS".into())
 }
 
 /// How long a key stays down, and how long between chords: a focus move is
@@ -274,27 +219,5 @@ mod tests {
                     .into()
             ))
         );
-    }
-
-    #[test]
-    fn a_chord_holds_its_modifiers_before_its_key() {
-        assert_eq!(
-            "Shift+Tab".parse::<Chord>().unwrap().usages,
-            vec![0xE1, 0x2B]
-        );
-        assert_eq!(
-            "cmd+shift+a".parse::<Chord>().unwrap().usages,
-            vec![0xE3, 0xE1, 0x04]
-        );
-        assert_eq!("down".parse::<Chord>().unwrap().usages, vec![0x51]);
-        assert_eq!("z".parse::<Chord>().unwrap().usages, vec![0x1D]);
-    }
-
-    #[test]
-    fn what_is_not_a_key_is_refused_with_the_list() {
-        for bad in ["", "tabs", "tab+shift", "shift", "shift+", "é", "hyper+a"] {
-            let e = bad.parse::<Chord>().unwrap_err();
-            assert!(e.contains("tab") && e.contains("shift+tab"), "{bad:?}: {e}");
-        }
     }
 }

@@ -1,7 +1,7 @@
 //! The macOS side of [`crate::keyboard`]: SimulatorKit's HID client for a
 //! booted device, and its one-key message.
 
-use crate::posture_sys::{Id, booted_device, developer_dir, msg0, sel};
+use crate::posture_sys::{CFTypeRef, Id, booted_device, developer_dir, msg0, sel, to_string};
 use std::ffi::{CString, c_char, c_void};
 
 unsafe extern "C" {
@@ -137,3 +137,39 @@ impl Drop for Keyboard {
 // the client is used from one task at a time and holds no thread's state
 unsafe impl Send for Keyboard {}
 unsafe impl Sync for Keyboard {}
+
+const SET_KEYBOARD: &str = "setHardwareKeyboardEnabled:keyboardType:error:";
+
+/// CoreSimulator's per-device hardware keyboard: connected or not.
+pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+    let device = booted_device(udid)?;
+    let responds: unsafe extern "C" fn(Id, *mut c_void, *mut c_void) -> bool =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    if !unsafe { responds(device, sel("respondsToSelector:"), sel(SET_KEYBOARD)) } {
+        return Err(format!(
+            "this Xcode's CoreSimulator has no -[SimDevice {SET_KEYBOARD}]"
+        ));
+    }
+    // BOOL enabled, unsigned char keyboardType (0 is the one measured), NSError **
+    let set: unsafe extern "C" fn(Id, *mut c_void, bool, u8, *mut Id) -> bool =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    let mut err: Id = std::ptr::null_mut();
+    let done = unsafe { set(device, sel(SET_KEYBOARD), on, 0, &mut err) };
+    if done && err.is_null() {
+        return Ok(());
+    }
+    let asked = if on { "connect" } else { "disconnect" };
+    let said = if err.is_null() {
+        String::new()
+    } else {
+        to_string(msg0(err, "localizedDescription") as CFTypeRef)
+    };
+    Err(format!(
+        "CoreSimulator did not {asked} the hardware keyboard of {udid}: {}",
+        if said.is_empty() {
+            "it gave no reason"
+        } else {
+            &said
+        }
+    ))
+}

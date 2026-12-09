@@ -6,7 +6,7 @@ use std::ffi::{CString, c_char, c_void};
 pub(crate) type Id = *mut c_void;
 pub(crate) type Sel = *mut c_void;
 type XpcObject = *mut c_void;
-type CFTypeRef = *const c_void;
+pub(crate) type CFTypeRef = *const c_void;
 
 const SERVICE: &str = "com.apple.coredevice.feature.remote.hid.vendordefined";
 const SIM_STATE_BOOTED: u64 = 3;
@@ -180,8 +180,8 @@ fn cfstr(s: &str) -> Owned {
     })
 }
 
-fn to_string(s: CFTypeRef) -> String {
-    let mut buf = [0u8; 128];
+pub(crate) fn to_string(s: CFTypeRef) -> String {
+    let mut buf = [0u8; 1024];
     if s.is_null() || !unsafe { CFStringGetCString(s, buf.as_mut_ptr(), buf.len() as isize, UTF8) }
     {
         return String::new();
