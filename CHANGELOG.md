@@ -20,6 +20,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_selector_resolver::failure`. The SDK retains its existing imports.
   Failure JSON and rendered prompts retain their format.
 
+- **A `setEnvironment` setting that reads back as another value no longer
+  fails the step.** Each setting a step names has an entry in the step's
+  `readBack` (in `timing.steps[]` of `smix run --json` and
+  `run-summary.json`, and in the step's file under `--debug-output`):
+  `setting`, `verified`, `why`. A device setting that reads back as asked
+  is `verified: true`; one that reads back as something else, or cannot be
+  read, is `verified: false` with the value read in `why`, a line on
+  stderr, and a step that passes. `locale` and `timeZone` on an iOS
+  simulator are launch arguments and always `verified: false`. In Rust,
+  `RunStepReport` gains the variant `Set(Vec<SettingReadBack>)`.
+
 - **A `swipe` direction is the way the finger moves, on every entry — and a
   26 call is not refused, it swipes the other way.** `smix swipe
   --direction`, the MCP tool `smix_swipe`, `App::swipe_once` and
@@ -542,6 +553,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- `setEnvironment` with `locale` or `timeZone` after `launchApp` on an iOS
+  simulator is still refused, and the refusal now names the command that
+  sets the whole simulator's language (`smix sim settings --device <udid>
+  language=ja region=JP`), or says that `smix sim settings` sets no time
+  zone on a simulator.
+- `smix_target::environment::set_and_read` and `ReadBack`: set a device
+  setting and answer whether it read back, where `put` fails.
 - `travel` reads `speedMps`, the spelling the reference documents; only
   `speed_mps` was read before, and `speedMps` was dropped.
 - `locales:` beside a string `ocrText:` is read; it used to be read only

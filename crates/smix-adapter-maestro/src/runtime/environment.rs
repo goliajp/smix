@@ -12,7 +12,7 @@ use smix_lease::environment::{self as ledger_environment, EnvChange};
 use smix_target::environment::{self, commands};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
-use crate::AppLike;
+use crate::{AppLike, SettingReadBack};
 
 /// What this run changed, and what its iOS launches are to carry.
 #[derive(Debug, Default)]
@@ -41,6 +41,44 @@ fn ledger() -> Result<smix_lease::store::LeaseDir, String> {
         .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
 }
 
+/// Why a setting an iOS launch carries has no read-back.
+fn launch_argument(setting: &str) -> String {
+    let (how, what) = match setting {
+        "locale" => ("-AppleLanguages and -AppleLocale", "language"),
+        _ => ("TZ in its environment", "time zone"),
+    };
+    format!(
+        "a launch argument cannot be read back: {setting} is handed to the app when it \
+         launches ({how}), and the simulator keeps no {what} of its own"
+    )
+}
+
+/// What the command line offers for a setting an iOS launch carries: the
+/// command that sets it for the whole simulator, or that there is none.
+fn whole_simulator(device: &str, setting: &str, value: &str) -> String {
+    if setting != "locale" {
+        return "`smix sim settings` sets no time zone on a simulator either: it keeps the \
+                Mac's"
+            .into();
+    }
+    let parts: Vec<&str> = value.split(['-', '_']).collect();
+    let script = parts.get(1).filter(|p| p.len() == 4);
+    let language = match script {
+        Some(s) => format!("{}-{s}", parts[0]),
+        None => parts[0].to_string(),
+    };
+    let region = parts
+        .iter()
+        .skip(1)
+        .find(|p| p.len() == 2)
+        .map(|r| format!(" region={r}"))
+        .unwrap_or_default();
+    format!(
+        "From the command line, `smix sim settings --device {device} language={language}{region}` \
+         sets it for the whole simulator"
+    )
+}
+
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
     /// Name the device this run drives, so `setEnvironment` can change it.
     #[must_use]
@@ -59,6 +97,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             );
         };
         let fail = |e: String| -> RunError { refused(format!("setEnvironment: {e}")).into() };
+        let mut read_back = Vec::with_capacity(settings.len());
         for (setting, value) in settings {
             let wanted = commands::device_value(&device, setting, value).or_else(|e| {
                 if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
@@ -73,10 +112,16 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     return Err(fail(format!(
                         "an iOS simulator has no {setting} of its own; it is given to the app \
                          when it launches, and this run has launched it already — put \
-                         setEnvironment before launchApp"
+                         setEnvironment before launchApp. {}",
+                        whole_simulator(&device, setting, &wanted)
                     )));
                 }
                 self.environment.launch.insert(setting.clone(), wanted);
+                read_back.push(SettingReadBack {
+                    setting: setting.clone(),
+                    verified: false,
+                    why: Some(launch_argument(setting)),
+                });
                 continue;
             }
             let app = (setting == "locale")
@@ -98,13 +143,21 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
             let (d, s) = (device.clone(), setting.clone());
-            blocking(move || {
-                environment::put(&d, &s, &wanted, app.as_deref(), &smix_adb::std_command)
+            let read = blocking(move || {
+                environment::set_and_read(&d, &s, &wanted, app.as_deref(), &smix_adb::std_command)
             })
             .await
             .map_err(fail)?;
+            if let Some(why) = &read.why {
+                eprintln!("setEnvironment: not verified: {why}");
+            }
+            read_back.push(SettingReadBack {
+                setting: setting.clone(),
+                verified: read.verified,
+                why: read.why,
+            });
         }
-        Ok(RunStepReport::Ok)
+        Ok(RunStepReport::Set(read_back))
     }
 
     /// The variables an iOS launch carries: `TZ` for a time zone.

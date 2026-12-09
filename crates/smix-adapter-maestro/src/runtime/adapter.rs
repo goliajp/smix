@@ -98,10 +98,10 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let timing = crate::StepTiming {
             index,
             summary: crate::entry::summarize_step(step),
-            verdict: crate::timing::verdict_of(&result),
             wall_ms,
             phases,
             steps,
+            ..crate::StepTiming::judged(&result)
         };
         self.timing
             .last_mut()

@@ -712,9 +712,25 @@ modifiers' meta state; iOS refuses a combination by name.
     network: offline                     # online / offline / slow — Android emulators only
 ```
 
-`setEnvironment` changes only the settings it names. Each is read first,
-set, and read back; a value that does not read back fails the step. When
-the run ends — passed, failed or timed out — every setting it changed is
+`setEnvironment` changes only the settings it names. Each device setting
+is read first, set, and read back. The step's entry in the run's JSON
+(`timing.steps[]` of `smix run --json` and of `run-summary.json`, and the
+step's own file under `--debug-output`) has `readBack`, one object for each
+setting named:
+
+```json
+"readBack": [
+  { "setting": "appearance", "verified": true, "why": null },
+  { "setting": "locale", "verified": false,
+    "why": "a launch argument cannot be read back: locale is handed to the app when it launches (-AppleLanguages and -AppleLocale), and the simulator keeps no language of its own" }
+]
+```
+
+`verified` is true when the setting read back as the value asked for. A
+setting that reads back as something else, or that cannot be read after it
+was set, does not fail the step: `verified` is false, `why` says what was
+read, and stderr has a `setEnvironment: not verified: …` line. A setting
+that cannot be set at all fails the step. When the run ends — passed, failed or timed out — every setting it changed is
 put back to what it read before, newest first, and a setting that cannot
 be put back fails the run. The values from before are also kept in the
 device's ledger as they are changed, so a run that was killed leaves them
@@ -731,6 +747,22 @@ there. On an Android emulator the app's language is set for that app, and
 appearance, text size (as a font scale), time zone and network are the
 whole device's: `slow` is the emulator console's `edge` speed and delay,
 `offline` is airplane mode. Network conditions are not set on a phone.
+
+`setEnvironment` is not `smix sim settings` written in a flow. The command
+changes the whole device and leaves it changed; the step changes what the
+flow needs and puts it back, and for two settings on iOS it does not touch
+the device at all:
+
+| | flow `setEnvironment` | `smix sim settings` |
+|---|---|---|
+| language, iOS | `locale: ja-JP` is a launch argument for the app this flow launches; the simulator is unchanged, and `readBack` says `verified: false` | `language=ja region=JP` writes the simulator's own language, for every app on it |
+| time zone, iOS | `timeZone: Asia/Tokyo` is `TZ` in the launched app's environment; `verified: false` | refused by name: a simulator keeps the Mac's time zone |
+| language, Android | `locale` is that one app's language | `language=` is the device's |
+| appearance, text size | the device's, put back when the run ends | the device's, left as set |
+
+A language or time zone named after `launchApp` on iOS is refused, and the
+refusal names the command for the whole simulator where there is one
+(`smix sim settings --device <udid> language=ja region=JP`).
 
 A simulated location outlives the flow that set it, and on a phone it
 outlives the cable — `clearLocation` is how smix puts it back. On an

@@ -76,9 +76,21 @@ pub fn set_and_read(
     app: Option<&str>,
     adb: Adb<'_>,
 ) -> Result<ReadBack, String> {
-    put(device_id, setting, value, app, adb).map(|()| ReadBack {
-        verified: true,
-        why: None,
+    for c in commands::set(device_id, setting, value, app)? {
+        run(device_id, &c, adb)?;
+    }
+    let why = match current(device_id, setting, app, adb) {
+        Ok(now) if now == value => None,
+        Ok(now) => Some(format!(
+            "{setting} was set to {value:?} and reads back {now:?}"
+        )),
+        Err(e) => Some(format!(
+            "{setting} was set to {value:?} and could not be read back: {e}"
+        )),
+    };
+    Ok(ReadBack {
+        verified: why.is_none(),
+        why,
     })
 }
 
@@ -86,7 +98,7 @@ pub fn set_and_read(
 ///
 /// # Errors
 ///
-/// A command failed, or the setting reads back as something else.
+/// A command failed, or the setting does not read back as `value`.
 pub fn put(
     device_id: &str,
     setting: &str,
@@ -94,17 +106,8 @@ pub fn put(
     app: Option<&str>,
     adb: Adb<'_>,
 ) -> Result<(), String> {
-    for c in commands::set(device_id, setting, value, app)? {
-        run(device_id, &c, adb)?;
-    }
-    let now = current(device_id, setting, app, adb)?;
-    if now == value {
-        Ok(())
-    } else {
-        Err(format!(
-            "{setting} was set to {value:?} and reads back {now:?}"
-        ))
-    }
+    let read = set_and_read(device_id, setting, value, app, adb)?;
+    read.why.map_or(Ok(()), Err)
 }
 
 /// Put back every change, newest first; one line for each that failed.

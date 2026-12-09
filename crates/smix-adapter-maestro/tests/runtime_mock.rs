@@ -3175,7 +3175,7 @@ async fn run_flow_conditional_when_false_swallows_find_error() {
         RunStepReport::ExpandedSubflow { .. } => {
             panic!("subflow should NOT have expanded when when.visible=false")
         }
-        RunStepReport::Skipped { .. } | RunStepReport::Ok => (),
+        RunStepReport::Skipped { .. } | RunStepReport::Ok | RunStepReport::Set(_) => (),
     }
 }
 

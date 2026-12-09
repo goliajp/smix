@@ -66,7 +66,7 @@ pub use parser::{
 };
 pub use runtime::{Adapter, AppLike, RunError, RunReport, RunStepReport, StepDebugRecord};
 pub use stays::{Condition, Shown, ShownBound, Span};
-pub use timing::{RunTiming, StepTiming};
+pub use timing::{RunTiming, SettingReadBack, StepTiming};
 
 mod annotation;
 pub use annotation::*;

@@ -252,6 +252,13 @@ fields. Three things a 26 script has to change:
     `system-popup-action` print `  not verified: <why>` when that read does
     not confirm the change. Their exit codes are as in 26.
 
+A `setEnvironment` step's entry in `timing.steps[]` gains `readBack`, one
+`{ "setting", "verified", "why" }` for each setting it named. In 26 a device
+setting that read back as another value failed the step; in 27 the step
+passes with `verified: false` and `why` naming the value read, so a script
+that relied on the failure reads `readBack`. A language or time zone on an
+iOS simulator is a launch argument and is always `verified: false`.
+
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
 send through Firebase Cloud Messaging; leave it out for the delivery 26
@@ -399,6 +406,10 @@ fn main() {
 }
 ```
 
+`RunStepReport` has a fourth variant, `Set(Vec<SettingReadBack>)`, which a
+`setEnvironment` step returns in place of `Ok`; a `match` over the enum
+needs an arm for it. `StepTiming` has `read_back` for the same list.
+
 To match any payload, use `Step::TapAtPoint(..)`. When matching
 `Step::TakeScreenshot(TakeScreenshotArgs { path, .. })`, keep the wildcard
 because the argument struct is non-exhaustive. Existing unit variants and
@@ -464,7 +475,8 @@ the stored flow attempts, including records written by the previous version.
 
 Import `Adb`, `commands`, `current`, `put`, `restore` and `run` from
 `smix_target::environment` when executing device settings operations. Their
-arguments and results are unchanged. Ledger consumers continue to import
+arguments and results are unchanged. `set_and_read` sets a value and
+answers a `ReadBack { verified, why }` where `put` fails. Ledger consumers continue to import
 `EnvChange`, `record`, `recorded`, `with_change` and `forget` from
 `smix_lease::environment`. Existing environment records remain readable.
 

@@ -94,14 +94,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // WHY a conditional runFlow or optional tapOn was skipped.
             // One stderr line keeps it greppable. Non-Skipped outcomes
             // stay quiet.
-            match &outcome {
-                RunStepReport::Skipped { reason } => {
-                    eprintln!("STEP {idx}: {step_summary} → SKIPPED: {reason} ({wall_ms} ms)")
-                }
-                RunStepReport::Ok | RunStepReport::ExpandedSubflow { .. } => {
-                    eprintln!("STEP {idx}: {step_summary} → ok ({wall_ms} ms)")
-                }
-            }
+            let said = outcome.said();
+            eprintln!("STEP {idx}: {step_summary} → {said} ({wall_ms} ms)");
             report.steps.push(outcome);
         }
         Ok(report)
@@ -149,18 +143,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut failure_message_rec: Option<String> = None;
         let verdict = match &outcome {
             StepOutcome::Ok(rep) => {
-                let (verdict_str, outcome_val) = match rep {
-                    RunStepReport::Ok => ("ok", serde_json::json!("ok")),
-                    RunStepReport::Skipped { reason } => {
-                        ("skipped", serde_json::json!({ "skipped": reason }))
-                    }
-                    RunStepReport::ExpandedSubflow { path, .. } => (
-                        "expanded-subflow",
-                        serde_json::json!({ "expandedSubflow": path.display().to_string() }),
-                    ),
-                };
-                record["outcome"] = outcome_val;
-                verdict_str.to_string()
+                rep.write_into(&mut record);
+                rep.verdict().to_string()
             }
             StepOutcome::Failed(err) => {
                 let kind = failure_kind(err);

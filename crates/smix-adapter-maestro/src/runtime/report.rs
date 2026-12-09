@@ -2,13 +2,13 @@
 
 use super::*;
 
-// Report types
-
 /// Outcome of a single [`Step`] dispatch.
 #[derive(Debug)]
 pub enum RunStepReport {
     /// Step executed normally.
     Ok,
+    /// Step set settings; each says whether it read back as asked.
+    Set(Vec<crate::SettingReadBack>),
     /// Step was deliberately skipped (graceful warn path).
     Skipped {
         /// Human-readable explanation surfaced to logs / warnings.
