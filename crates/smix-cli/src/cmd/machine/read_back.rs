@@ -6,7 +6,7 @@ use crate::cleanup_cmd::{idle_limit, left_behind, select};
 use crate::cmd::host_read_back::{Object, rehearsed};
 use crate::env_orphans::LeftRow;
 use crate::ledger_walk::{Entry, device_ids, entry};
-use crate::outcome::{Outcome, Verified, changes, fields};
+use crate::outcome::{Verified, changes, fields};
 use crate::running_devices::Running;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, owners};
@@ -93,12 +93,12 @@ fn count(after: &Object, names: &[&str]) -> u64 {
 /// is the rows an `--orphans` left unasked, listed in its result even
 /// when there are none.
 pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<&[LeftRow]>) {
-    let listed = |result: Outcome| match orphans {
-        Some(left) => result.with(&fields!({ "settingsLeft": left })),
-        None => result,
-    };
     if dry_run {
-        listed(changes::CLEANUP.done(None, rehearsed()).noted()).print();
+        let result = changes::CLEANUP.done(None, rehearsed()).noted();
+        match orphans {
+            Some(left) => result.with(&listing(left)).print(),
+            None => result.print(),
+        }
         return;
     }
     let (after, verified) = if orphans.is_some() {
@@ -115,12 +115,18 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<
         let counted = owner_s_left(owner).map(|left| fields!({ "owner": owner, "left": left }));
         nothing_left(counted, |after| count(after, &["left"]))
     };
-    listed(
-        changes::CLEANUP
-            .done(None, verified)
-            .after_read(after.as_ref()),
-    )
-    .print();
+    let result = changes::CLEANUP
+        .done(None, verified)
+        .after_read(after.as_ref());
+    match orphans {
+        Some(left) => result.with(&listing(left)).print(),
+        None => result.print(),
+    }
+}
+
+/// The rows left unasked, as the field a result lists them in.
+fn listing(left: &[LeftRow]) -> Object {
+    fields!({ "settingsLeft": left })
 }
 
 #[cfg(test)]
