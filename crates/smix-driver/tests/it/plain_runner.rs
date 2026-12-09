@@ -10,6 +10,8 @@ use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 pub struct Log {
     requests: Mutex<Vec<(String, serde_json::Value)>>,
     methods: Mutex<Vec<String>>,
+    targets: Mutex<Vec<String>>,
+    bundles: Mutex<Vec<Option<String>>>,
 }
 
 impl Log {
@@ -19,8 +21,22 @@ impl Log {
     }
 
     /// Each request's method and path, as `POST /tap`.
+    #[allow(dead_code)] // shared by path with crates whose tests read no method
     pub fn methods(&self) -> Vec<String> {
         self.methods.lock().expect("methods").clone()
+    }
+
+    /// Each request's method and target, the query included, as
+    /// `GET /keyboard-state?focused=skip`.
+    #[allow(dead_code)] // shared by path with crates whose tests read no query
+    pub fn targets(&self) -> Vec<String> {
+        self.targets.lock().expect("targets").clone()
+    }
+
+    /// Each request's `App-Bundle-Id` header, `None` for one without.
+    #[allow(dead_code)] // shared by path with crates whose tests read no header
+    pub fn bundles(&self) -> Vec<Option<String>> {
+        self.bundles.lock().expect("bundles").clone()
     }
 }
 
@@ -88,6 +104,7 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         let target = request_line.split_whitespace().nth(1).unwrap_or_default();
         let path = target.split('?').next().unwrap_or_default();
         let mut length = 0usize;
+        let mut bundle = None;
         loop {
             let mut header = String::new();
             reader.read_line(&mut header).expect("header");
@@ -97,6 +114,9 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
             if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = v.trim().parse().expect("length");
             }
+            if header.to_ascii_lowercase().starts_with("app-bundle-id:") {
+                bundle = header.split_once(':').map(|(_, v)| v.trim().to_string());
+            }
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body).expect("body");
@@ -105,6 +125,11 @@ fn serve(stream: TcpStream, log: &Asked, paths: &[(String, Answer)], otherwise: 
         } else {
             serde_json::from_slice(&body).expect("a json body")
         };
+        log.targets
+            .lock()
+            .expect("targets")
+            .push(format!("{method} {target}"));
+        log.bundles.lock().expect("bundles").push(bundle);
         let mut methods = log.methods.lock().expect("methods");
         methods.push(format!("{method} {path}"));
         let mut requests = log.lock().expect("log");

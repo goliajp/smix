@@ -16,40 +16,20 @@ use super::a_key_goes_where_the_keyboard_state_says::{
 };
 use crate::plain_runner::Answer;
 
-/// A wiremock runner answering `/keyboard-state` with a simulator that has
-/// no keyboard connected and `/press-key` with ok.
-async fn recorded() -> wiremock::MockServer {
-    use wiremock::matchers::{method, path};
-    let server = wiremock::MockServer::start().await;
+/// A runner answering `/keyboard-state` with a simulator that has no
+/// keyboard connected and `/press-key` with ok: its port and what it was asked.
+fn recorded() -> (u16, crate::plain_runner::Asked) {
     let state = serde_json::json!({
         "ok": true, "hardwareKeyboard": "not-connected", "device": "simulator", "udid": UDID,
         "focused": null, "focusRead": true,
     });
-    wiremock::Mock::given(method("GET"))
-        .and(path("/keyboard-state"))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(state.to_string()))
-        .mount(&server)
-        .await;
-    wiremock::Mock::given(method("POST"))
-        .and(path("/press-key"))
-        .respond_with(wiremock::ResponseTemplate::new(200).set_body_string(r#"{"ok":true}"#))
-        .mount(&server)
-        .await;
-    server
-}
-
-/// Each request's method and path, with its query.
-async fn targets(server: &wiremock::MockServer) -> Vec<String> {
-    server
-        .received_requests()
-        .await
-        .expect("requests are recorded")
-        .iter()
-        .map(|r| match r.url.query() {
-            Some(query) => format!("{} {}?{query}", r.method, r.url.path()),
-            None => format!("{} {}", r.method, r.url.path()),
-        })
-        .collect()
+    crate::plain_runner::runner(
+        &[
+            ("/keyboard-state", Answer::new("200 OK", state.to_string())),
+            ("/press-key", Answer::new("200 OK", r#"{"ok":true}"#)),
+        ],
+        Answer::new("404 Not Found", ""),
+    )
 }
 
 /// What `pressKey: enter` cost before a keyboard could be set: one request.
@@ -61,91 +41,97 @@ async fn where_no_keyboard_was_set_a_key_nobody_judges_costs_one_request() {
         KeyName::Delete,
         KeyName::Tab,
     ] {
-        let server = recorded().await;
-        let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
-            .with_keyboard_record(Arc::new(NoneSet));
+        let (port, asked) = recorded();
+        let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+            "http://127.0.0.1:{port}"
+        )))
+        .with_keyboard_record(Arc::new(NoneSet));
         Driver::press_key(&driver, key).await.expect("pressed");
-        assert_eq!(
-            targets(&server).await,
-            ["POST /press-key"],
-            "the trait's {key:?}"
-        );
+        assert_eq!(asked.targets(), ["POST /press-key"], "the trait's {key:?}");
 
-        let server = recorded().await;
-        BindingDriver::new(server.address().port())
+        let (port, asked) = recorded();
+        BindingDriver::new(port)
             .with_keyboard_record(Arc::new(NoneSet))
             .press_key(key)
             .await
             .expect("pressed");
         assert_eq!(
-            targets(&server).await,
+            asked.targets(),
             ["POST /press-key"],
             "the binding's {key:?}"
         );
     }
     // a combination has no key the runner presses: it still asks, and is refused
-    let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
-        .with_keyboard_record(Arc::new(NoneSet));
+    let (port, asked) = recorded();
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+        "http://127.0.0.1:{port}"
+    )))
+    .with_keyboard_record(Arc::new(NoneSet));
     driver
         .press_key_combo(&"shift+tab".parse().expect("a combination"))
         .await
         .expect_err("no combination without a keyboard");
-    assert_eq!(targets(&server).await, ["GET /keyboard-state?focused=skip"]);
+    assert_eq!(asked.targets(), ["GET /keyboard-state?focused=skip"]);
 }
 
 #[tokio::test]
 async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice() {
     let mut paths = 0;
-    let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
-        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
+    let (port, asked) = recorded();
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+        "http://127.0.0.1:{port}"
+    )))
+    .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     Driver::press_key(&driver, KeyName::Return)
         .await
         .expect("pressed");
     assert_eq!(
-        targets(&server).await,
+        asked.targets(),
         ["GET /keyboard-state?focused=skip", "POST /press-key"],
         "the trait's key"
     );
     paths += 1;
 
-    let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
-        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
+    let (port, asked) = recorded();
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+        "http://127.0.0.1:{port}"
+    )))
+    .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     driver
         .press_key_combo(&"shift+tab".parse().expect("a combination"))
         .await
         .expect_err("no combination without a keyboard");
     assert_eq!(
-        targets(&server).await,
+        asked.targets(),
         ["GET /keyboard-state?focused=skip"],
         "the trait's combination"
     );
     paths += 1;
 
-    let server = recorded().await;
-    BindingDriver::new(server.address().port())
+    let (port, asked) = recorded();
+    BindingDriver::new(port)
         .with_keyboard_record(Arc::new(Recorded(Ok(false))))
         .press_key(KeyName::Return)
         .await
         .expect("pressed");
     assert_eq!(
-        targets(&server).await,
+        asked.targets(),
         ["GET /keyboard-state?focused=skip", "POST /press-key"],
         "the binding's key"
     );
     paths += 1;
 
-    let server = recorded().await;
-    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
-        .with_keyboard_record(Arc::new(Recorded(Ok(false))));
+    let (port, asked) = recorded();
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+        "http://127.0.0.1:{port}"
+    )))
+    .with_keyboard_record(Arc::new(Recorded(Ok(false))));
     driver
         .press_key_saying(&key(KeyName::Return), "return")
         .await
         .expect("pressed");
     assert_eq!(
-        targets(&server).await,
+        asked.targets(),
         [
             "GET /keyboard-state",
             "POST /press-key",

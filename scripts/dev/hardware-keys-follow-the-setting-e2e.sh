@@ -40,8 +40,8 @@ UDID="" WE_BOOTED=0 WE_UPPED=0 WE_SET=0 WAS=off
 cleanup() {
   if [ "$WE_SET" = 1 ]; then "$SMIX" sim settings --device "$UDID" "hardware-keyboard=$WAS" >/dev/null 2>&1 || true; fi
   if [ "$WE_UPPED" = 1 ]; then
-    "$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" >/dev/null 2>&1 \
-      || printf '[hardware-keys] warning: the runner was not stopped\n' >&2
+    down="$("$SMIX" runner down --device "$UDID" --runner-port "$IOS_PORT" 2>&1)" \
+      || printf '[hardware-keys] warning: the runner was not stopped: %s\n' "$down" >&2
   fi
   if [ "$WE_BOOTED" = 1 ]; then "$SMIX" sim shutdown --device "$UDID" >/dev/null 2>&1 || true; fi
   rm -rf "${WORK:?}"
