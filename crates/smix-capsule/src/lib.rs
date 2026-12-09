@@ -20,6 +20,7 @@ macro_rules! println {
     ($($arg:tt)*) => { $crate::progress::say(format_args!($($arg)*)) };
 }
 
+pub mod android_app_window;
 mod android_bring_back;
 pub mod android_foreground;
 mod android_screen_state;
