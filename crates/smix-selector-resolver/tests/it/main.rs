@@ -1,5 +1,6 @@
 mod a_chain_is_tried_in_order;
 mod a_hidden_page_yields_to_the_shown_one;
+mod a_label_over_several_lines_resolves;
 mod a_miss_off_screen_is_named;
 mod a_state_narrows_the_candidates;
 mod a_tag_only_semantics_can_see;
