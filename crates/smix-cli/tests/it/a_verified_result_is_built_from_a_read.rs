@@ -20,7 +20,11 @@ const BUILT_IN: &str = "outcome/verified.rs";
 /// Places outside it that build a verified result from what they read.
 const CALLS: usize = 61;
 
-/// Places outside it that match on a verified result.
+/// Places outside it that match on a verified result. Three of them are
+/// the arms of one match in `cmd/host_read_back/forward.rs`: the host-side
+/// result of `runner down` is taken to "not verified" when the ledger
+/// still records a port forward or cannot be read, and passed on as it
+/// was when no forward is left. They build no verified result.
 const MATCHED: usize = 29;
 
 /// A line of source with its comment taken off.
