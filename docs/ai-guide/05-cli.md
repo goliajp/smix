@@ -498,7 +498,12 @@ smix lease status --scope qa --host build-mac
   declaration stays there for as long as it runs (`smix keeps <device> up
   (<udid>)` in `bench-lock status`); it locks nothing and holds nobody up,
   looks every 30 s and ends when the device is no longer running, whoever
-  shut it down.
+  shut it down. Each lock is taken with `--key smix:-:<command>`, the
+  command's words joined by `-` (`smix:-:tap`, `smix:-:sim-boot`, and
+  `smix:-:sim-boot-keeper` for the declaration), the same on every run, so
+  the lock can learn how long such a step takes. A non-empty
+  `BENCH_LOCK_KEY` in the environment `smix` is called from is used as the
+  key instead, unchanged.
 - **Stopping.** Stopping the command here (Ctrl-C, SIGTERM) stops it there.
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,
   and the command there runs until it ends by itself.

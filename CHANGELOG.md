@@ -204,6 +204,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **A command sent with `--host` names its kind to the machine's lock.**
+  Where the other machine has `bench-lock`, the lock is taken with `--key
+  smix:-:<command>`, the command's words joined by `-` (`smix:-:tap`,
+  `smix:-:sim-boot`; the declaration kept while a booted device stays up
+  is `smix:-:sim-boot-keeper`), the same on every run. A non-empty
+  `BENCH_LOCK_KEY` where `smix` is called is used as the key instead,
+  unchanged. The lock's `--until` note now names the command the same way
+  (`smix sim boot`), without the first argument typed after it.
 - **An MCP tool that changes something says whether the change was read
   back.** `smix_tap`, `smix_tap_then_screenshot`, `smix_long_press`,
   `smix_fill`, `smix_scroll`, `smix_swipe`, `smix_drag`, `smix_press_key`,

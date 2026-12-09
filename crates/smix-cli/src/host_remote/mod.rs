@@ -21,10 +21,11 @@ const SSH_FAILED: u8 = 255;
 /// Set when this command was stopped by a signal and stopped the one over
 /// there: ssh then exits as if it had failed, and it did not.
 static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+mod compose;
 mod files;
 mod ssh;
 use files::{Staged, rewrite, stage, stage_id};
-use ssh::{PID_LINE, boot_steps, keep_while_up, parent_of, quote, remote_script, rsync, ssh};
+use ssh::{PID_LINE, parent_of, rsync, ssh};
 
 /// Run `cmd`, typed as `argv`, on `host`.
 pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
@@ -81,50 +82,9 @@ fn send_and_run(
         }
     }
     let args = rewrite(argv, staged);
-    let boot = match cmd {
-        crate::Cmd::Sim {
-            action: crate::SimAction::Boot {
-                device, wait_ms, ..
-            },
-        } => Some((device.as_str(), *wait_ms)),
-        // `runner up` boots a simulator that is not running
-        crate::Cmd::Runner {
-            action: crate::RunnerAction::Up { device, .. },
-        } => Some((device.as_str(), 0)),
-        _ => None,
-    };
-    // a command that drives no device, or that only waits (for a scope,
-    // for room to boot), holds no lock while it waits: a holder waiting
-    // inside `bench-lock heavy` keeps a queued benchmark, and every job
-    // behind that, waiting with it
-    let drives = !matches!(
-        crate::command_devices::of(cmd),
-        crate::command_devices::Touches::Nothing
-    );
-    let (args, prelude, until) = match boot {
-        Some((device, wait)) => {
-            let (prelude, until) = boot_steps(device, wait);
-            (
-                crate::boot_lock::without_wait(args.iter().cloned()),
-                prelude,
-                until,
-            )
-        }
-        None => (
-            args,
-            String::new(),
-            quote(&format!("+10m smix {} ({base})", verb(cmd))),
-        ),
-    };
-    let script = remote_script(
-        &args,
-        &forwarded_env(&args),
-        &until,
-        &prelude,
-        drives,
-        boot.map(|(device, wait_ms)| keep_while_up(device, wait_ms.div_ceil(1000)))
-            .as_deref(),
-    );
+    let command = crate::outcome::running().expect("--host is read off a parsed command line");
+    let env = forwarded_env(&args);
+    let script = compose::script(cmd, command, args, &env, base, &compose::Caller::here());
     match relay(host, ssh(host).arg(script), staged) {
         Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
             eprintln!("smix: stopped; the command on {host} was stopped too");
@@ -309,24 +269,6 @@ fn keeps(key: &str) -> bool {
         && !["DIR", "PATH", "JSON", "FILE", "BIN", "PROJECT", "WORKSPACE"]
             .iter()
             .any(|w| key.contains(w))
-}
-
-fn verb(cmd: &crate::Cmd) -> String {
-    let mut v: Vec<String> = std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with('-'))
-        .take(2)
-        .collect();
-    if v.is_empty() {
-        v.push(
-            format!("{cmd:?}")
-                .split([' ', '{', '('])
-                .next()
-                .unwrap_or("")
-                .to_lowercase(),
-        );
-    }
-    v.join(" ")
 }
 
 #[cfg(test)]

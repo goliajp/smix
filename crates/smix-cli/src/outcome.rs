@@ -62,27 +62,34 @@ pub(crate) fn with_json_everywhere(cli: clap::Command) -> clap::Command {
 /// Read off the parsed line whether its command was given `--json`, and
 /// from then on print nothing but its object on stdout.
 pub(crate) fn adopt(matches: &clap::ArgMatches) {
-    let mut path = Vec::new();
-    let mut at = matches;
-    while let Some((name, below)) = at.subcommand() {
-        path.push(name);
-        at = below;
-    }
+    let (path, at) = command_path(matches);
     RUNNING
-        .set(path.join(" "))
+        .set(path.clone())
         .expect("one command line is parsed per process");
     if matches!(at.try_get_one::<bool>("json"), Ok(Some(true))) {
         ASKED
-            .set(path.join(" "))
+            .set(path)
             .expect("one command line is parsed per process");
         // the lines a runner's bring-up says would sit beside the object
         smix_capsule::progress::to_stderr();
     }
 }
 
+/// The command a parsed line names, as `sim boot`, and that command's own
+/// matches.
+pub(crate) fn command_path(matches: &clap::ArgMatches) -> (String, &clap::ArgMatches) {
+    let mut path = Vec::new();
+    let mut at = matches;
+    while let Some((name, below)) = at.subcommand() {
+        path.push(name);
+        at = below;
+    }
+    (path.join(" "), at)
+}
+
 /// The command this process runs, as `sim boot`; `None` where no command
 /// line was read.
-fn running() -> Option<&'static str> {
+pub(crate) fn running() -> Option<&'static str> {
     RUNNING.get().map(String::as_str)
 }
 
