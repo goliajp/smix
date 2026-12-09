@@ -188,7 +188,7 @@ pub(crate) async fn up(
         )
         .await
         .map_err(CliError::Other)?;
-        read_back::runner_up(&serial, port).print();
+        read_back::runner::runner_up(&serial, port).print();
         return Ok(std::process::ExitCode::SUCCESS);
     }
     // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
@@ -249,7 +249,7 @@ pub(crate) async fn up(
     let built_as = prefix
         .as_ref()
         .map_or(DEFAULT_BUNDLE_PREFIX, |p| p.value.as_str());
-    read_back::runner_up(&udid, port)
+    read_back::runner::runner_up(&udid, port)
         .with(&crate::outcome::fields!({ "runnerBundlePrefix": built_as }))
         .print();
     Ok(ExitCode::SUCCESS)
