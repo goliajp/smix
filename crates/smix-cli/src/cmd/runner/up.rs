@@ -24,15 +24,22 @@ pub(crate) struct BundlePrefix {
 }
 
 impl BundlePrefix {
-    /// The line `runner up` prints before it builds.
-    fn says(&self) -> String {
-        let from = match &self.registered_for {
+    /// Who gave it.
+    pub(super) fn from(&self) -> String {
+        match &self.registered_for {
             Some(device) => format!("registered for {device}"),
             None => "--runner-bundle-prefix".to_string(),
-        };
+        }
+    }
+
+    /// The line `runner up` prints before bring-up, which builds a runner
+    /// only when none is serving the device.
+    fn says(&self) -> String {
         format!(
-            "signing the runner as {p}.SmixRunner and {p}.SmixRunnerUITests ({from})",
-            p = self.value
+            "a runner built by this command is signed as {p}.SmixRunner and \
+             {p}.SmixRunnerUITests ({from})",
+            p = self.value,
+            from = self.from()
         )
     }
 }
@@ -153,9 +160,19 @@ pub(crate) async fn up(
         crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
     let row = lookup_registered(&device);
     // kept by the id of a registered device; an unregistered one has none
-    let registered = match &row {
-        Some(row) => crate::stored_prefix::stored(&row.udid).map_err(CliError::Other)?,
-        None => None,
+    let kept = row.as_ref().map_or(Ok(None), |row| {
+        crate::stored_prefix::stored(row.kind, &row.udid)
+    });
+    let registered = match (kept, &prefix_flag) {
+        (Ok(kept), _) => kept,
+        // the flag is what this build uses: what is kept is not needed to go on
+        (Err(unread), Some(said)) => {
+            eprintln!(
+                "runner up: {unread}\nrunner up: going on with --runner-bundle-prefix {said}"
+            );
+            None
+        }
+        (Err(unread), None) => return Err(CliError::Other(unread)),
     };
     let prefix = bundle_prefix_for(
         &device,
@@ -306,8 +323,8 @@ mod tests {
         assert_eq!(recorded.value, "com.example.recorded");
         assert_eq!(
             recorded.says(),
-            "signing the runner as com.example.recorded.SmixRunner and \
-             com.example.recorded.SmixRunnerUITests (registered for phone)"
+            "a runner built by this command is signed as com.example.recorded.SmixRunner \
+             and com.example.recorded.SmixRunnerUITests (registered for phone)"
         );
 
         assert_eq!(

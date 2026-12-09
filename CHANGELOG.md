@@ -699,12 +699,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   instead of `dev.smix.*`. The flag wins over the registered prefix; with
   neither the ids are the ones they were. `sim register`'s result and
   `sim list --registered --json` show a registered prefix as
-  `runnerBundlePrefix`, and `runner up --json` says which prefix it built
-  under. The registered prefix is a file of its own in the machine
+  `runnerBundlePrefix`, and `runner up --json` says which prefix the
+  runner now serving was built under, read from the build's record: a
+  runner already up is not built again, and a `--team` or prefix that
+  differs from its own is named in one line as not applied. The
+  registered prefix is a file of its own in the machine
   directory, `runner-bundle-prefix/<UDID>`, and no part of the device's
   registry row, so an smix 26.x installed on the same machine reads and
-  writes that row as before. Registering the device again without the
-  flag removes the file; `sim unregister` of the device's last alias
+  writes that row as before. Registering an alias again without the
+  flag removes the file; another alias for the same device registered
+  without it leaves the prefix, and a registration that changes it under
+  another alias says so. Only a physical iPhone's id is ever read as the
+  name of that file. `sim unregister` of the device's last alias
   removes it and `runner-builds/<UDID>.json`, and names a file it could
   not remove. A file that does not hold a prefix is an error that names
   it. A prefix for a simulator or an Android device, and a value that
@@ -812,7 +818,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   runner with no such record is not rebuilt on a guess: the cycle stops
   before it stops anything and names `runner down` then `runner up --team
   <TEAM> [--runner-bundle-prefix <PREFIX>]`; a record that is there and
-  cannot be read stops it the same way and is named by its path. A soft
+  cannot be read stops it the same way and is named by its path, and is
+  not written over. A `runner down` that could not remove the record
+  says so and exits 1. A soft
   cycle, which builds nothing, is unchanged.
 - **iOS `runner down` prints `port <N> closed` only when the port refuses
   the connection.** A port that took the connection and did not answer

@@ -176,7 +176,7 @@ fn runner_up_takes_the_flag_before_the_registered_prefix() {
     assert!(said.contains("no --app passed"), "{said}");
     assert!(
         said.contains(
-            "runner up: signing the runner as com.example.recorded.SmixRunner and \
+            "runner up: a runner built by this command is signed as com.example.recorded.SmixRunner and \
              com.example.recorded.SmixRunnerUITests (registered for phone)"
         ),
         "{said}"
@@ -187,7 +187,7 @@ fn runner_up_takes_the_flag_before_the_registered_prefix() {
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
         said.contains(
-            "runner up: signing the runner as com.example.said.SmixRunner and \
+            "runner up: a runner built by this command is signed as com.example.said.SmixRunner and \
              com.example.said.SmixRunnerUITests (--runner-bundle-prefix)"
         ),
         "{said}"

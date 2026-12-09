@@ -14,21 +14,62 @@ pub(crate) struct Serving {
 
 /// How the runner on `device` is signed once `runner up` has returned:
 /// `recorded` is what this machine wrote down when it was built, `team`
-/// and `asked` what this command was told.
+/// and `asked` what this command was told. A runner already serving is
+/// not built again, so the two can differ, and the record is the one said.
 pub(crate) fn serving(
-    _device: &str,
-    _physical: bool,
-    _recorded: Option<&Signed>,
-    _team: Option<&str>,
+    device: &str,
+    physical: bool,
+    recorded: Option<&Signed>,
+    team: Option<&str>,
     asked: Option<&BundlePrefix>,
 ) -> Serving {
+    if !physical {
+        // built unsigned, under the project's ids
+        return Serving {
+            prefix: Some(DEFAULT_BUNDLE_PREFIX.to_string()),
+            note: None,
+        };
+    }
+    let Some(signed) = recorded else {
+        return Serving {
+            prefix: None,
+            note: Some(format!(
+                "this machine has no record of how the runner on {device} was signed, so \
+                 the result does not say which bundle id prefix it has"
+            )),
+        };
+    };
+    let built = signed
+        .bundle_prefix
+        .as_deref()
+        .unwrap_or(DEFAULT_BUNDLE_PREFIX);
+    let mut unapplied = Vec::new();
+    if let Some(team) = team.filter(|team| *team != signed.team) {
+        unapplied.push(format!("--team {team} was not applied"));
+    }
+    match asked {
+        Some(prefix) if prefix.value != built => unapplied.push(match &prefix.registered_for {
+            Some(_) => format!("{} ({}) was not applied", prefix.value, prefix.from()),
+            None => format!("{} {} was not applied", prefix.from(), prefix.value),
+        }),
+        None if built != DEFAULT_BUNDLE_PREFIX => unapplied.push(format!(
+            "the project's own ids ({DEFAULT_BUNDLE_PREFIX}) were not applied"
+        )),
+        Some(_) | None => {}
+    }
+    let note = (!unapplied.is_empty()).then(|| {
+        format!(
+            "the runner on {device} was already there, signed by team {} as \
+             {built}.SmixRunner and {built}.SmixRunnerUITests, and it was not built again: \
+             {}. `smix runner down --device {device}` first, then this command, builds it \
+             as asked",
+            signed.team,
+            unapplied.join(", and ")
+        )
+    });
     Serving {
-        prefix: Some(
-            asked
-                .map_or(DEFAULT_BUNDLE_PREFIX, |p| p.value.as_str())
-                .to_string(),
-        ),
-        note: None,
+        prefix: Some(built.to_string()),
+        note,
     }
 }
 

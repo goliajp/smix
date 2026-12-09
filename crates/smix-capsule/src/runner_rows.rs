@@ -235,20 +235,20 @@ pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) -> Result<(), S
             eprintln!("runner down: lease ledger not updated: {e}");
         }
     }
-    forget_build(leases, udid);
-    Ok(())
+    forget_build(leases, udid)
 }
 
 /// The runner is gone, so nothing should still say how it was signed.
-fn forget_build(leases: &LeaseDir, udid: &str) {
-    if let Err(e) = build_record::write(leases, udid, None) {
-        eprintln!("runner: the record of how the runner on {udid} was signed is still there: {e}");
-    }
+fn forget_build(leases: &LeaseDir, udid: &str) -> Result<(), String> {
+    build_record::write(leases, udid, None).map_err(|e| {
+        format!("the record of how the runner on {udid} was signed is still there: {e}")
+    })
 }
 
 /// Drop this device's runner row, and the record of how it was built,
 /// after a bring-up that did not finish. Reported rather than discarded:
-/// a stale row makes the next `up` believe a runner is already there.
+/// a stale row makes the next `up` believe a runner is already there. On
+/// stderr, because the caller is already returning why the bring-up failed.
 pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
     let runner = Resource::Runner {
         port: 0,
@@ -259,5 +259,7 @@ pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
     if let Err(e) = store::drop_resource_kind(ledger, udid, &runner) {
         eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
     }
-    forget_build(ledger, udid);
+    if let Err(e) = forget_build(ledger, udid) {
+        eprintln!("runner: {e}");
+    }
 }

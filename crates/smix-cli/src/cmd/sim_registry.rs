@@ -93,9 +93,6 @@ async fn register(
              --kind physical-ios if it is an iPhone."
         )));
     }
-    if runner_bundle_prefix.is_some() {
-        stored_prefix::can_be_kept().map_err(CliError::Other)?;
-    }
     let udid = registry::canonical_identifier(kind, &udid);
     registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
     if kind == smix_simctl::registry::DeviceKind::Emulator {
@@ -109,7 +106,6 @@ async fn register(
             kind,
         )
         .await?;
-        stored_prefix::set(&udid, None).map_err(CliError::Other)?;
         after_registering(&alias, kind)?;
         registry_said::registered(&alias, &udid);
         return Ok(std::process::ExitCode::SUCCESS);
@@ -130,6 +126,15 @@ async fn register(
     // that is the whole point of requiring it.
     if kind.is_physical() {
         let path = registry_path()?;
+        // settled before the row is written: a refusal leaves nothing half-done
+        let prefix = stored_prefix::registration(
+            kind,
+            &alias,
+            &udid,
+            runner_bundle_prefix.as_deref(),
+            load_registry().registry.all(),
+        )
+        .map_err(CliError::Other)?;
         let outcome = SimRegistry::register(
             &path,
             &alias,
@@ -149,8 +154,9 @@ async fn register(
             },
         )?;
         host::forget();
-        // a registration says the whole of the device's settings: none given, none kept
-        stored_prefix::set(&udid, runner_bundle_prefix.as_deref()).map_err(CliError::Other)?;
+        if let Some(shared) = prefix.apply().map_err(CliError::Other)? {
+            println!("{shared}");
+        }
         let verb = match outcome {
             smix_simctl::registry::RegisterOutcome::Added => "registered",
             smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -167,11 +173,6 @@ async fn register(
         registry_said::registered(&alias, &udid);
         return Ok(std::process::ExitCode::SUCCESS);
     }
-    // The shape check that used to live here now runs above
-    // for every kind, and names the right world when it
-    // refuses — telling an Android user their serial "is not
-    // UDID-form" described the shape of a thing they were not
-    // registering.
     let devices = simctl.list_devices().await?;
     let device = devices
         .iter()
@@ -209,7 +210,6 @@ async fn register(
         },
     )?;
     host::forget();
-    stored_prefix::set(&device.udid.to_ascii_uppercase(), None).map_err(CliError::Other)?;
     let verb = match outcome {
         smix_simctl::registry::RegisterOutcome::Added => "registered",
         smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -242,7 +242,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 row.udid.eq_ignore_ascii_case(&sim.udid)
             };
             if !load_registry().registry.all().any(named) {
-                stored_prefix::forget_device(&sim.udid).map_err(|e| {
+                stored_prefix::forget_device(sim.kind, &sim.udid).map_err(|e| {
                     CliError::Other(format!(
                         "{alias} is gone from the registry, and not everything this machine \
                          kept for {}: {e}",

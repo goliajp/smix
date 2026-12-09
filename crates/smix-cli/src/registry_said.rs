@@ -36,7 +36,7 @@ pub(crate) fn registered(alias: &str, id: &str) {
             };
             let mut after = fields!({ "alias": alias, "destructiveAllowed": allowed });
             // shown when the device has one, read from where it is kept
-            match crate::stored_prefix::stored(&device.id) {
+            match crate::stored_prefix::stored(device.kind, &device.id) {
                 Ok(Some(prefix)) => {
                     after.insert("runnerBundlePrefix".into(), prefix.into());
                 }

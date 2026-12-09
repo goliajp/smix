@@ -193,7 +193,7 @@ nothing, so there is nothing to read back`.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix this command built the runner under (`dev.smix` unless one was given or registered). It is what the build was told, not something read from the device |
+| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again, so this can differ from the prefix this command was given or the device is registered with; the command then prints one line naming the team and prefix the runner has and what was not applied. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
@@ -1286,10 +1286,17 @@ configure anything:
   Priority: the flag, then the prefix the device was registered with
   (`smix sim register … --kind physical-ios --runner-bundle-prefix
   <PREFIX>`), then `dev.smix`. The flag is for that build: it does not
-  change the registered prefix. `runner up` prints the ids before it
-  builds when a prefix is in effect. A simulator's runner is unsigned and
-  an Android runner is an APK, so the flag, or a registered prefix, is
-  refused for either rather than dropped.
+  change the registered prefix, and a registered prefix that cannot be
+  read does not stop a command that was given the flag (the file is
+  named on stderr). When a prefix is in effect, `runner up` prints the
+  ids a runner built by this command is signed as. A runner that is
+  already up on the device is not built again: `--team` or a prefix that
+  differs from the ones it was built with is not applied, the command
+  says so in one line, and its result carries the prefix the runner has.
+  `smix runner down --device <ALIAS>` first, then `runner up`, builds it
+  as asked. A simulator's runner is unsigned and an Android runner is an
+  APK, so the flag, or a registered prefix, is refused for either rather
+  than dropped.
 - **A runner another team signed is not replaced.** iOS refuses to
   install over an app with the same bundle id signed by another team.
   `runner up` then names the team of the installed runner, the team
@@ -2189,10 +2196,17 @@ iPhone only (see *Physical devices*): `--json` rows carry it as
 `runnerBundlePrefix` when the device has one. The prefix is not part of
 the device's row: it is a file of its own in the machine directory,
 `runner-bundle-prefix/<UDID>`, holding the prefix and nothing else, so
-it belongs to the device whatever alias names it. Registering the
-device again without the flag removes the file. A file there that does
-not hold a prefix is an error that names it, in `sim list --registered
---json` and in `runner up`, never a device without one.
+it belongs to the device whatever alias names it, and every alias row
+of the device shows it. Registering an alias again without the flag
+removes the file; registering another alias for a device that already
+has one, without the flag, leaves it. A registration that changes or
+removes the prefix while another alias names the device prints one line
+with the device's id, the aliases, and the prefix before and after. A
+physical iPhone whose id cannot name a file is refused before its row is
+written; a device of any other kind has no such file and its id is not
+looked at for one. A file there that does not hold a prefix is an error
+that names it, in `sim list --registered --json` and in a `runner up`
+without the flag, never a device without one.
 
 These live in a store on this machine rather than in a file you edit.
 `smix sim register` and `smix sim unregister` are the way in and out.

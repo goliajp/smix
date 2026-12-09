@@ -57,14 +57,20 @@ fn unreadable(at: &Path, udid: &str, why: &str) -> String {
     )
 }
 
-fn on_disk(at: &Path, udid: &str) -> Result<Option<OnDisk>, String> {
+/// The file's bytes; `None` when there is no file.
+fn bytes(at: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(at) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|e| unreadable(at, udid, &e.to_string())),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("{}: {e}", at.display())),
     }
+}
+
+fn on_disk(at: &Path, udid: &str) -> Result<Option<OnDisk>, String> {
+    bytes(at)?
+        .map(|bytes| serde_json::from_slice(&bytes))
+        .transpose()
+        .map_err(|e| unreadable(at, udid, &e.to_string()))
 }
 
 /// How the runner on `udid` was signed; `None` when nothing was written.
@@ -106,13 +112,13 @@ pub fn read(leases: &LeaseDir, udid: &str) -> Result<Option<Signed>, String> {
 ///
 /// # Errors
 ///
-/// The file could not be written or removed.
+/// The file could not be read, written or removed.
 pub fn write(leases: &LeaseDir, udid: &str, signed: Option<&Signed>) -> Result<(), String> {
     let at = path(leases, udid).map_err(|e| e.to_string())?;
-    // what another smix keeps here stays; a file nobody can read is replaced
-    let rest = on_disk(&at, udid)
-        .ok()
-        .flatten()
+    // what another smix keeps here stays; a file that does not parse is
+    // replaced, and one that could not be read is not taken for either
+    let rest = bytes(&at)?
+        .and_then(|bytes| serde_json::from_slice::<OnDisk>(&bytes).ok())
         .map(|was| was.rest)
         .unwrap_or_default();
     let next = OnDisk {

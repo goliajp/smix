@@ -134,7 +134,7 @@ fn runner_up_and_the_listing_read_the_prefix_from_the_file() {
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
         said.contains(
-            "runner up: signing the runner as com.example.kept.SmixRunner and \
+            "runner up: a runner built by this command is signed as com.example.kept.SmixRunner and \
              com.example.kept.SmixRunnerUITests (registered for phone)"
         ),
         "{said}"
@@ -174,7 +174,7 @@ fn a_prefix_file_that_does_not_hold_a_prefix_is_an_error_that_names_it() {
                 && said.contains("does not hold a bundle id prefix"),
             "{line:?}: {said}"
         );
-        assert!(!said.contains("signing the runner as"), "{line:?}: {said}");
+        assert!(!said.contains("is signed as"), "{line:?}: {said}");
         refused += 1;
     }
     assert_eq!(refused, 2);

@@ -172,7 +172,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                     },
                 });
                 // shown when the device has one; a file that does not read is not none
-                if let Some(prefix) = crate::stored_prefix::stored(&sim.udid)? {
+                if let Some(prefix) = crate::stored_prefix::stored(sim.kind, &sim.udid)? {
                     row["runnerBundlePrefix"] = prefix.into();
                 }
                 Ok(row)
