@@ -9,8 +9,8 @@
 
 use crate::holder_gate::DownError;
 use crate::runner_rows::{
-    forget_runner_lease, record_forward_lease, record_runner_lease, record_supervisor_lease,
-    stop_forwards,
+    forget_runner_lease, forget_runner_row, record_forward_lease, record_runner_lease,
+    record_supervisor_lease, stop_forwards,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 mod after_teardown;
 mod argv;
 mod bring_up;
+mod build;
 mod health;
+mod ios_cycle;
 mod ios_down;
 mod ios_up;
 mod project;
@@ -28,7 +30,9 @@ mod supervise;
 use after_teardown::port_left_open;
 pub use argv::*;
 use bring_up::*;
+pub use build::*;
 pub use health::*;
+pub use ios_cycle::*;
 pub use ios_down::*;
 pub use ios_up::*;
 pub use project::*;

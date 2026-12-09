@@ -220,7 +220,7 @@ pub fn capsule_supports(
         ),
         DeviceKind::PhysicalIos => (
             "a physical iPhone or iPad",
-            format!("smix runner up --device {device} --physical"),
+            format!("smix runner up --device {device} --app <BUNDLE-ID>"),
         ),
     };
     Err(format!(

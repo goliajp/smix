@@ -275,7 +275,13 @@ fn the_cycle(case: &str) {
             bundle_prefix: Some("com.example.team".into()),
         });
     }
-    let result = smix_capsule::runner::cycle(&root, port, Some(&root.join("Runner.xcodeproj")));
+    let result = smix_capsule::runner::cycle_with(
+        &mut BringUpForwardingThrough(&root.join("forwarder")),
+        &leases,
+        &root,
+        port,
+        Some(&root.join("Runner.xcodeproj")),
+    );
     match result {
         Ok(()) => println!("cycle ended: up"),
         Err(why) => println!("cycle error: {why}"),

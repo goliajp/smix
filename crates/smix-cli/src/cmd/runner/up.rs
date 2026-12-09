@@ -199,31 +199,25 @@ pub(crate) async fn up(
     let udid = resolve_device(&device)?;
     // a physical device needs a signing team and another
     // destination; the registry says which, never the id's shape
-    let physical_team = match lookup_registered(&device) {
-        Some(sim) if sim.kind.is_physical() => {
-            let facts = smix_capsule::signing::collect_facts(&udid);
-            Some(
-                smix_capsule::signing::resolve_team(team.as_deref(), &facts)
-                    .map_err(|e| CliError::Other(e.to_string()))?,
-            )
-        }
-        _ => None,
-    };
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let build = smix_capsule::runner::build_for(
+        &leases,
+        &udid,
+        smix_capsule::runner::BuildAsked::New {
+            physical: row.as_ref().is_some_and(|sim| sim.kind.is_physical()),
+            team: team.as_deref(),
+            bundle_prefix: prefix.as_ref().map(|p| p.value.as_str()),
+        },
+    )
+    .map_err(CliError::Other)?;
     // Bare `smix runner up` defaults to record_enabled=false;
     // the capsule path (`capsule::up`) overrides to true
     // via TEST_RUNNER_SMIX_RECORD_ENABLED=1.
     if let Some(prefix) = &prefix {
         println!("runner up: {}", prefix.says());
     }
-    let target = match physical_team.as_deref() {
-        Some(team) => smix_capsule::runner::RunnerTarget::Physical {
-            team,
-            bundle_prefix: prefix.as_ref().map(|p| p.value.as_str()),
-        },
-        None => smix_capsule::runner::RunnerTarget::Simulator,
-    };
     let request = RunnerRequest::Apple {
-        target,
+        target: build.target(),
         bundle: bundle.as_deref(),
         project: runner_project.as_deref(),
         options: smix_capsule::runner::UpOptions {

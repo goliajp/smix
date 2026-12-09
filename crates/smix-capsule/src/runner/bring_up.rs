@@ -210,7 +210,7 @@ fn spawn_xcodebuild(
     let mut child = cmd.spawn().map_err(|e| format!("spawn xcodebuild: {e}"))?;
     let pid = child.id();
 
-    if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log) {
+    if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log, target) {
         return Err(crate::runner_rows::abandon(&mut child, &e));
     }
 
@@ -412,19 +412,4 @@ fn stop_unhealthy(
              was stopped, but reaping it failed: {e}"
         )
     })
-}
-
-/// Drop this device's runner row after a bring-up that did not finish.
-/// Reported rather than discarded: a stale row makes the next `up`
-/// believe a runner is already there.
-fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
-    let sample = smix_lease::Resource::Runner {
-        port: 0,
-        proc: smix_lease::store::identify_self(),
-        bundle: None,
-        log: None,
-    };
-    if let Err(e) = smix_lease::store::drop_resource_kind(ledger, udid, &sample) {
-        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
-    }
 }

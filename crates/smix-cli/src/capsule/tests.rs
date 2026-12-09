@@ -185,7 +185,7 @@ fn capsule_is_refused_for_anything_but_a_simulator() {
         (
             DeviceKind::PhysicalIos,
             "00008110-000A1B2C3D4E5F60",
-            "--physical",
+            "--app <BUNDLE-ID>",
         ),
     ] {
         let why = capsule_supports(kind, device).expect_err("only a simulator takes a capsule");

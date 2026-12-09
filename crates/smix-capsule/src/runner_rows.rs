@@ -83,8 +83,21 @@ pub(crate) fn record_runner_lease(
     pid: u32,
     bundle: Option<&str>,
     log: &std::path::Path,
+    target: crate::runner::RunnerTarget<'_>,
 ) -> Result<(), String> {
     let proc = proc_row(pid, identify_checked(pid))?;
+    // how a phone's runner was signed, before the row a rebuild starts from
+    if let crate::runner::RunnerTarget::Physical {
+        team,
+        bundle_prefix,
+    } = target
+    {
+        let build = Resource::RunnerBuild {
+            team: team.to_string(),
+            bundle_prefix: bundle_prefix.map(str::to_string),
+        };
+        store::add_resource(leases, udid, build).map_err(|e| e.to_string())?;
+    }
     store::add_resource(
         leases,
         udid,
@@ -211,9 +224,34 @@ pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) {
         Resource::Supervisor {
             proc: store::identify_self(),
         },
+        build_sample(),
     ] {
         if let Err(e) = store::drop_resource_kind(leases, udid, &sample) {
             eprintln!("runner down: lease ledger not updated: {e}");
+        }
+    }
+}
+
+fn build_sample() -> Resource {
+    Resource::RunnerBuild {
+        team: String::new(),
+        bundle_prefix: None,
+    }
+}
+
+/// Drop this device's runner row, and the row saying how it was built,
+/// after a bring-up that did not finish. Reported rather than discarded:
+/// a stale row makes the next `up` believe a runner is already there.
+pub(crate) fn forget_runner_row(ledger: &LeaseDir, udid: &str) {
+    let runner = Resource::Runner {
+        port: 0,
+        proc: store::identify_self(),
+        bundle: None,
+        log: None,
+    };
+    for sample in [runner, build_sample()] {
+        if let Err(e) = store::drop_resource_kind(ledger, udid, &sample) {
+            eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
         }
     }
 }

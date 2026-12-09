@@ -31,8 +31,7 @@ pub fn up(
 
 /// [`up`], with the device world said explicitly (the target carries the
 /// signing team, which only the physical path has). Production comes
-/// through here with the real bring-up, and here a simulator smix did not
-/// boot or claim is refused ([`crate::device_fence`]).
+/// through here with the real bring-up.
 #[allow(
     clippy::too_many_arguments,
     reason = "The public runner entry point accepts the project and selected target separately from the launch options"
@@ -47,12 +46,7 @@ pub fn up_on(
     target: RunnerTarget<'_>,
 ) -> Result<(), String> {
     let leases = machine_leases()?;
-    if matches!(target, RunnerTarget::Simulator)
-        && let Some(why) = crate::device_fence::refusal(&leases, udid)
-    {
-        return Err(why);
-    }
-    up_on_with(
+    up_admitted(
         &mut RealBringUp,
         &leases,
         root,
@@ -62,9 +56,7 @@ pub fn up_on(
         runner_project,
         opts,
         target,
-    )?;
-    crate::sim_after_up::settle(target, udid);
-    Ok(())
+    )
 }
 
 /// Bring the runner up, retrying once as an attach if the first attempt
@@ -152,7 +144,14 @@ pub fn up_on_with(
             }
             AlreadyServing::Recover { because, runner } => {
                 println!("runner is up but {because} — cycling it in place");
-                return cycle_recorded(root, *runner, runner_project);
+                return cycle_recorded(
+                    attempter,
+                    ledger,
+                    root,
+                    *runner,
+                    runner_project,
+                    Some(target),
+                );
             }
             AlreadyServing::Refuse { message } => return Err(message),
         }
@@ -283,7 +282,9 @@ impl BringUpAttempter for RealBringUp {
     }
 }
 
+mod admitted;
 mod forwarding_through;
+pub(super) use admitted::up_admitted;
 pub use forwarding_through::BringUpForwardingThrough;
 
 /// How one bring-up ended.
