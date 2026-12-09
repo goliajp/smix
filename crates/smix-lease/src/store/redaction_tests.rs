@@ -19,9 +19,11 @@ fn a_ledger_keeps_no_secret_a_command_line_carried() {
 
 #[test]
 fn a_ledger_an_older_smix_wrote_is_rewritten_without_the_secret() {
-    let root = std::env::temp_dir().join(format!("smix-scrub-{}", std::process::id()));
-    let dir = super::LeaseDir::at(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("smix-scrub-")
+        .tempdir()
+        .unwrap();
+    let dir = super::LeaseDir::at(root.path());
     let old = r#"{"deviceId":"emulator-5590","holder":{"pid":1,"startedAt":"x",
             "cmd":"smix run --env QA_PASSWORD=hunter2 f.yaml"},"acquiredAt":"a","heartbeatAt":"a",
             "resources":[{"kind":"androidRunner","serial":"emulator-5590","port":1,
@@ -30,7 +32,6 @@ fn a_ledger_an_older_smix_wrote_is_rewritten_without_the_secret() {
     std::fs::write(&path, old).unwrap();
     let lease = super::read(&dir, "emulator-5590").unwrap().unwrap();
     let on_disk = std::fs::read_to_string(&path).unwrap();
-    std::fs::remove_dir_all(&root).unwrap();
     // what the caller reads is the holder as recorded
     assert_eq!(lease.holder.pid, 1);
     assert_eq!(lease.resources.len(), 1);

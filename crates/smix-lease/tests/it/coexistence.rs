@@ -106,14 +106,11 @@ fn a_device_only_the_machine_has_is_not_a_divergence() {
 /// The survey walks the union of both books, not one of them.
 #[test]
 fn the_survey_covers_devices_from_either_side() {
-    let dir = std::env::temp_dir().join(format!(
-        "smix-coex-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-coex-")
+        .tempdir()
+        .unwrap();
+    let dir = scratch.path();
     let m = LeaseDir::at(dir.join("machine"));
     let c_path = dir.join("tree").join(".smix").join("leases");
     std::fs::create_dir_all(&c_path).unwrap();
@@ -138,5 +135,4 @@ fn the_survey_covers_devices_from_either_side() {
         "the survey must report the disagreement and the tree-only device, and \
          must not report the device only the machine has"
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
