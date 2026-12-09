@@ -329,7 +329,7 @@ func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
   // text path (`_XCT_sendString`): the software keyboard's return / delete /
   // space. On an iPhone or iPad the route refuses tab, escape and the arrows
   // before here: a hardware key is the host's to press, and never through
-  // `XCUIElement.typeKey` — it moves no focus and takes the focus system away.
+  // `XCUIElement.typeKey` — it moves no focus and disconnects the hardware keyboard.
   let mapping: [String: String] = [
     "return": XCUIKeyboardKey.return.rawValue,
     "delete": XCUIKeyboardKey.delete.rawValue,
