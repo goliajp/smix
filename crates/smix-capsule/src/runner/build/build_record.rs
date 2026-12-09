@@ -289,4 +289,39 @@ mod tests {
         }
         assert_eq!(refused, 3);
     }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_an_error_that_names_it_and_is_left_as_it_is() {
+        let built = Signed {
+            team: "ZZTEAM0002".into(),
+            bundle_prefix: None,
+        };
+        let mut refused = 0;
+        for signed in [Some(&built), None] {
+            let (_dir, leases, file) = machine();
+            let beside = file.parent().expect("a directory");
+            std::fs::create_dir_all(beside).expect("mkdir");
+            // a link to itself: there, and reading it fails
+            std::os::unix::fs::symlink(&file, &file).expect("a link");
+            assert!(std::fs::read(&file).is_err(), "the fixture reads");
+            let why = write(&leases, PHONE, signed)
+                .expect_err("a record that could not be read was replaced or removed");
+            assert!(why.starts_with(&file.display().to_string()), "{why}");
+            assert!(
+                !why.contains("does not read as the record"),
+                "a file that could not be read was reported as one that does not parse: {why}"
+            );
+            let left: Vec<_> = std::fs::read_dir(beside)
+                .expect("list")
+                .map(|e| e.expect("entry").file_name())
+                .collect();
+            assert_eq!(left, [file.file_name().expect("a name")]);
+            assert!(
+                file.symlink_metadata().expect("still there").is_symlink(),
+                "the file nobody could read is another file now"
+            );
+            refused += 1;
+        }
+        assert_eq!(refused, 2);
+    }
 }

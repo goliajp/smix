@@ -1,5 +1,6 @@
 //! `smix runner up`: which runner a device gets, and how it is built.
 
+use super::built_as;
 use super::read_back;
 use crate::CliError;
 use crate::device_ownership::BootClaim;
@@ -9,7 +10,6 @@ use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::settings_cmd;
 use smix_capsule::bring_up::{RunnerRequest, bring_up};
-use smix_capsule::runner::DEFAULT_BUNDLE_PREFIX;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
 use std::path::PathBuf;
@@ -20,7 +20,7 @@ use std::process::ExitCode;
 pub(crate) struct BundlePrefix {
     pub(crate) value: String,
     /// The alias whose registered value it is; `None` for the flag.
-    registered_for: Option<String>,
+    pub(super) registered_for: Option<String>,
 }
 
 impl BundlePrefix {
@@ -246,11 +246,24 @@ pub(crate) async fn up(
     })
     .await
     .map_err(CliError::Other)?;
-    let built_as = prefix
-        .as_ref()
-        .map_or(DEFAULT_BUNDLE_PREFIX, |p| p.value.as_str());
+    let physical = row.as_ref().is_some_and(|sim| sim.kind.is_physical());
+    let recorded = if physical {
+        smix_capsule::runner::build_record::read(&leases, &udid).map_err(CliError::Other)?
+    } else {
+        None
+    };
+    let said = built_as::serving(
+        &device,
+        physical,
+        recorded.as_ref(),
+        team.as_deref(),
+        prefix.as_ref(),
+    );
+    if let Some(note) = &said.note {
+        println!("runner up: {note}");
+    }
     read_back::runner::runner_up(&udid, port)
-        .with(&crate::outcome::fields!({ "runnerBundlePrefix": built_as }))
+        .with(&crate::outcome::fields!({ "runnerBundlePrefix": said.prefix }))
         .print();
     Ok(ExitCode::SUCCESS)
 }

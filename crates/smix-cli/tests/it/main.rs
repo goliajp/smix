@@ -5,6 +5,7 @@ mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_change_is_read_back;
 mod a_device_is_resolved_once;
 mod a_device_setting_is_read_back;
+mod a_device_with_no_prefix_never_meets_the_prefix_file;
 mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;

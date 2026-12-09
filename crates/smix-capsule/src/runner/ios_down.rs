@@ -172,7 +172,9 @@ pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(),
             Ok(said) => said.iter().for_each(|l| println!("{l}")),
             Err(e) => problems.push(e),
         }
-        forget_runner_lease(&leases, &st.udid);
+        if let Err(e) = forget_runner_lease(&leases, &st.udid) {
+            problems.push(e);
+        }
     } else {
         // no runner on the port: a forward recorded there is what a
         // bring-up that failed left, and its holder is asked the same way

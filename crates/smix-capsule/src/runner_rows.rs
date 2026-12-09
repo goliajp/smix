@@ -209,10 +209,14 @@ fn forward_sample() -> Resource {
 /// Drop the runner and supervisor rows once `down` has stopped both, and
 /// the whole ledger with them when nothing else is open.
 ///
-/// Failures here are reported, not propagated: teardown already
+/// A ledger failure here is reported, not propagated: teardown already
 /// succeeded, and refusing to admit that because the bookkeeping failed
 /// would leave callers retrying a stop that already happened.
-pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) {
+///
+/// # Errors
+///
+/// The record of how the runner was signed is still there.
+pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) -> Result<(), String> {
     // Both rows, because `down` stops both: the supervisor first, then
     // the runner. Leaving the supervisor row behind would have the next
     // reconcile try to stop a sidecar that is already gone.
@@ -232,6 +236,7 @@ pub(crate) fn forget_runner_lease(leases: &LeaseDir, udid: &str) {
         }
     }
     forget_build(leases, udid);
+    Ok(())
 }
 
 /// The runner is gone, so nothing should still say how it was signed.

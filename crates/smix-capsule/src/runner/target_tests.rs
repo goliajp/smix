@@ -156,3 +156,27 @@ fn a_simulator_build_is_the_command_line_it_was() {
         ]
     );
 }
+
+#[test]
+fn a_device_build_without_a_prefix_is_the_command_line_it_was() {
+    // the command line as it was before the bundle id prefix setting existed
+    assert_eq!(
+        argv_for(PHONE, phone("ABCDE12345")),
+        [
+            "test",
+            "-project",
+            "/repo/SmixRunner.xcodeproj",
+            "-scheme",
+            "SmixRunner",
+            "-destination",
+            "platform=iOS,id=00008120-001410C11A42201E",
+            "-derivedDataPath",
+            ".smix/runner/derived-data-00008120-001410C11A42201E",
+            "-collect-test-diagnostics",
+            "never",
+            "DEVELOPMENT_TEAM=ABCDE12345",
+            "CODE_SIGN_STYLE=Automatic",
+            "-allowProvisioningUpdates",
+        ]
+    );
+}

@@ -12,6 +12,7 @@ use crate::runner_down;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+mod built_as;
 mod install;
 mod up;
 

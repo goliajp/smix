@@ -231,3 +231,93 @@ fn unregistering_the_last_alias_of_a_device_removes_its_prefix_and_its_build_rec
         "the device's last alias is gone and its files are not, or another device's went too"
     );
 }
+
+#[test]
+fn a_second_alias_registered_without_the_flag_leaves_the_device_s_prefix() {
+    let host = Host::with_adb("prefix-file-second-alias", ADB);
+    register(&host, "a", PHONE, Some("com.example.a"));
+    let said = register(&host, "b", PHONE, None);
+    assert_eq!(
+        std::fs::read_to_string(prefix_file(&host, PHONE)).ok(),
+        Some("com.example.a".to_string()),
+        "registering b took away the prefix a was registered with"
+    );
+    assert_eq!(
+        said["after"]["runnerBundlePrefix"], "com.example.a",
+        "{said}"
+    );
+    let mut shown = 0;
+    for alias in ["a", "b"] {
+        assert_eq!(
+            listed_prefix(&host, alias),
+            Some("com.example.a".into()),
+            "{alias}"
+        );
+        shown += 1;
+    }
+    assert_eq!(shown, 2);
+}
+
+#[test]
+fn a_registration_that_changes_what_another_alias_relies_on_says_so() {
+    let host = Host::with_adb("prefix-file-shared", ADB);
+    let line = |alias: &str, prefix: Option<&str>| {
+        let mut line = vec!["sim", "register", alias, "--device", PHONE];
+        line.extend(["--kind", "physical-ios"]);
+        if let Some(prefix) = prefix {
+            line.extend(["--runner-bundle-prefix", prefix]);
+        }
+        let out = host.run(&line);
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        text(&out)
+    };
+    let shared = |others: &str, was: &str, now: &str| {
+        format!(
+            "{PHONE} is also registered as {others}: the runner bundle id prefix kept for it \
+             was {was} and is now {now}"
+        )
+    };
+    let alone = line("a", Some("com.example.a"));
+    assert!(!alone.contains("is also registered as"), "{alone}");
+
+    let changed = line("b", Some("com.example.b"));
+    let want = shared("a", "com.example.a", "com.example.b");
+    assert!(changed.contains(&want), "{want:?} missing from: {changed}");
+
+    let same = line("a", Some("com.example.b"));
+    assert!(!same.contains("is also registered as"), "{same}");
+
+    // the same alias again without the flag says the whole of its settings
+    let removed = line("a", None);
+    let want = shared("b", "com.example.b", "none");
+    assert!(removed.contains(&want), "{want:?} missing from: {removed}");
+    assert!(!prefix_file(&host, PHONE).exists());
+}
+
+#[test]
+fn the_flag_is_used_when_the_kept_prefix_does_not_read() {
+    let host = Host::with_adb("prefix-file-unread-flag", ADB);
+    register(&host, "phone", PHONE, Some("com.example.team"));
+    let file = prefix_file(&host, PHONE);
+    std::fs::write(&file, "not a prefix").expect("the file is there");
+
+    // without --app the command stops before it builds or forwards anything
+    let up = ["runner", "up", "--device", "phone", "--team", "ZZTEAM0001"];
+    let out = host.run(&[&up[..], &["--runner-bundle-prefix", "com.example.said"]].concat());
+    let said = text(&out);
+    assert!(
+        said.contains("com.example.said.SmixRunnerUITests (--runner-bundle-prefix)"),
+        "a kept prefix that does not read stopped a command that was given one: {said}"
+    );
+    assert!(said.contains("no --app passed"), "{said}");
+    let unread = String::from_utf8_lossy(&out.stderr).to_string();
+    assert!(
+        unread.contains(&file.display().to_string())
+            && unread.contains("does not hold a bundle id prefix"),
+        "the file that does not read is not named on stderr: {unread}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).ok(),
+        Some("not a prefix".to_string())
+    );
+}
