@@ -40,9 +40,14 @@ mod tests {
             "{said}"
         );
         drop(listener);
+    }
+
+    // not read from a port just freed: another test of this binary may bind it first
+    #[test]
+    fn a_refused_connection_is_a_closed_port() {
         assert_eq!(
-            port_after_teardown(port, &read_health(port)),
-            Ok(format!("runner down: port {port} closed"))
+            port_after_teardown(22087, &HealthRead::Refused),
+            Ok("runner down: port 22087 closed".to_string())
         );
     }
 
