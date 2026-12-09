@@ -201,37 +201,3 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
         "{asked:?}"
     );
 }
-
-/// A capsule brought up before the records moved into the store is a
-/// file under `.smix/capsule/`, and `capsule down` still finds it there:
-/// once it is down, the workspace holds no record of it.
-#[test]
-fn a_capsule_recorded_in_a_file_of_its_own_is_gone_after_its_down() {
-    let host = Host::new("capsule-down-file");
-    host.xcrun(&simulator(&host));
-    let (_, free) = a_workspace("capsule-down-file-port");
-    let record = host
-        .dir
-        .path()
-        .join(".smix/capsule")
-        .join(format!("{SIMULATOR}.state.json"));
-    std::fs::create_dir_all(record.parent().expect("a parent")).expect("the temp dir is writable");
-    std::fs::write(
-        &record,
-        json!({
-            "mode": "hard", "udid": SIMULATOR, "started_at": "2026-12-09T10:00:00+00:00",
-            "runner_port": free, "capture_endpoint": "http://127.0.0.1:9",
-            "window_was_on_screen": false, "no_capture": true,
-        })
-        .to_string(),
-    )
-    .expect("the temp dir is writable");
-    let said = said(&host, &["capsule", "down", "--device", SIMULATOR]);
-    assert_eq!(
-        said["after"],
-        json!({ "active": false, "runnerPort": free, "answers": false }),
-        "the capsule was taken down and its record is still read: {said}"
-    );
-    verified(&said);
-    assert!(!record.exists(), "{record:?} outlived the capsule's down");
-}

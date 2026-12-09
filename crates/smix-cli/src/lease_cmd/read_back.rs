@@ -104,11 +104,20 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
                     .into(),
             ),
         ),
-        Admission::Denied(c) => (
+        Admission::Denied(c) if c.holder_alive => (
             "held",
             0,
             Verified::No(format!(
                 "pid {} holds the device and is alive; nothing was settled",
+                c.holder.pid
+            )),
+        ),
+        Admission::Denied(c) => (
+            "held",
+            0,
+            Verified::No(format!(
+                "the command that took the device (pid {}) has exited and something it \
+                 recorded is still in use or cannot be read; nothing was settled",
                 c.holder.pid
             )),
         ),
