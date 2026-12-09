@@ -175,7 +175,8 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
             if READS.iter().any(|r| body.contains(r)) {
                 read += 1;
             } else if signature.contains("RunnerTransportError>")
-                // a key's failure carries the runner's error to the driver, which reads it
+                // a key's failure carries the runner's error to whoever takes it apart:
+                // `every_runner_error_in_a_key_failure_is_read` holds each of those to a read
                 || signature.contains("KeyFailure>")
             {
                 handed_back += 1;
@@ -196,4 +197,51 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
     assert_eq!((read, handed_back), (63, 19));
+}
+
+/// `KeyFailure::Runner` carries a runner error out of the key path, so the
+/// scan above counts the key path as handing it back. That is only true
+/// while every place that takes a `KeyFailure` apart reads the error it
+/// carried: the driver for a runner without the route, the binding as it
+/// reads every other runner error it gets.
+#[test]
+fn every_runner_error_in_a_key_failure_is_read() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    files.sort();
+    let (mut arms, mut dropped) = (Vec::new(), Vec::new());
+    for file in &files {
+        let rel = file.strip_prefix(&src).expect("under src");
+        let rel = rel.to_str().expect("utf-8").to_string();
+        let text = production(&fs::read_to_string(file).expect("driver source"));
+        for (n, line) in text.lines().enumerate() {
+            let Some((_, arm)) = line.split_once("KeyFailure::Runner(") else {
+                continue;
+            };
+            let Some((bound, taken)) = arm.split_once("=>") else {
+                // not a match arm: where the error is put in
+                continue;
+            };
+            let name = bound.trim().trim_end_matches(')').trim();
+            let read = match rel.as_str() {
+                "binding.rs" => taken.contains(&format!("transport_to_failure({name})")),
+                _ => READS.iter().any(|r| taken.contains(&format!("{r}{name})"))),
+            };
+            if !read {
+                dropped.push(format!("{rel}:{}: {}", n + 1, line.trim()));
+            }
+            arms.push(rel.clone());
+        }
+    }
+    assert_eq!(
+        dropped,
+        Vec::<String>::new(),
+        "a runner error taken out of a key failure and not read"
+    );
+    assert_eq!(
+        arms,
+        ["binding.rs", "ios_driver/keys.rs"],
+        "each place a key failure is taken apart"
+    );
 }
