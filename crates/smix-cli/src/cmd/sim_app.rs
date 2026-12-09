@@ -127,16 +127,16 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         }
         SimAction::Openurl { device, url } => {
             let udid = resolve_device(&device)?;
-            let control = device_control_for(device_kind_of(&device), &udid);
+            let kind = device_kind_of(&device);
+            let control = device_control_for(kind, &udid);
             control
                 .open_url(&udid, &url)
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
             println!("opened: {url} on {udid}");
             let opened = changes::SIM_OPENURL.done(sim_read_back::device(&device, &udid));
-            // only Android says which app is in front
-            match control.frontmost_app(&udid).await.ok().flatten() {
-                Some(front) => opened.after(&fields!({ "front": front.package })),
+            match sim_read_back::front_after(kind, control.as_ref(), &udid).await {
+                Some(front) => opened.after(&fields!({ "front": front })),
                 None => opened,
             }
             .print();

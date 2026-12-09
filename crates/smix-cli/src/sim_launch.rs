@@ -14,7 +14,9 @@ pub(crate) struct Launched {
     pub(crate) read: Result<&'static str, String>,
 }
 
-/// Start the app and say so, for a command that reports something else.
+/// Start the app and say so, for a command that reports something else:
+/// the launch is not read back, since nothing here would carry what the
+/// read found, and on Android that read can wait on the app's window.
 pub(crate) async fn run(
     simctl: &SimctlClient,
     device: &str,
@@ -22,11 +24,12 @@ pub(crate) async fn run(
     child_env: &[(String, String)],
     launch_args: &[String],
 ) -> Result<(), CliError> {
-    launch(simctl, device, bundle_id, child_env, launch_args)
-        .await
-        .map(drop)
+    let started = start(simctl, device, bundle_id, child_env, launch_args).await?;
+    started.say(bundle_id);
+    Ok(())
 }
 
+/// Start the app, read it as running, and say it was launched.
 pub(crate) async fn launch(
     simctl: &SimctlClient,
     device: &str,
@@ -34,6 +37,43 @@ pub(crate) async fn launch(
     child_env: &[(String, String)],
     launch_args: &[String],
 ) -> Result<Launched, CliError> {
+    let started = start(simctl, device, bundle_id, child_env, launch_args).await?;
+    let read = read_back(device, started.kind, &started.udid, bundle_id).await;
+    started.say(bundle_id);
+    Ok(Launched {
+        id: started.udid,
+        read,
+    })
+}
+
+/// An app that was started, before anything is said of it.
+struct Started {
+    kind: DeviceKind,
+    udid: String,
+    pid: u32,
+}
+
+impl Started {
+    fn say(&self, bundle_id: &str) {
+        let Self { udid, pid, .. } = self;
+        // `am start` reports no pid and the Android backend
+        // returns 0 for it. Printing "(pid 0)" reads as a
+        // process number rather than as its absence.
+        if *pid == 0 {
+            println!("launched: {bundle_id} on {udid}");
+        } else {
+            println!("launched: {bundle_id} on {udid} (pid {pid})");
+        }
+    }
+}
+
+async fn start(
+    simctl: &SimctlClient,
+    device: &str,
+    bundle_id: &str,
+    child_env: &[(String, String)],
+    launch_args: &[String],
+) -> Result<Started, CliError> {
     let udid = resolve_device(device)?;
     let kind = device_kind_of(device);
     let pairs: Vec<(&str, &str)> = child_env
@@ -70,16 +110,7 @@ pub(crate) async fn launch(
             .await
             .map_err(|e| CliError::Other(e.to_string()))?
     };
-    let read = read_back(device, kind, &udid, bundle_id).await;
-    // `am start` reports no pid and the Android backend
-    // returns 0 for it. Printing "(pid 0)" reads as a
-    // process number rather than as its absence.
-    if pid == 0 {
-        println!("launched: {bundle_id} on {udid}");
-    } else {
-        println!("launched: {bundle_id} on {udid} (pid {pid})");
-    }
-    Ok(Launched { id: udid, read })
+    Ok(Started { kind, udid, pid })
 }
 
 /// Read the app as running, before the launch is said.

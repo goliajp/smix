@@ -162,7 +162,7 @@ changes! {
     SIM_NOTIFICATION_TAP = Read("sim notification tap");
     SIM_OPENURL = Unread(
         "sim openurl",
-        "what a URL opens is the app's or the system's choice; smix reports the app in front afterwards as after"
+        "what a URL opens is the app's or the system's choice; on Android smix reports the app in front afterwards as after"
     );
     SIM_ORIENTATION = Read("sim orientation");
     SIM_PERMISSION = Read("sim permission");

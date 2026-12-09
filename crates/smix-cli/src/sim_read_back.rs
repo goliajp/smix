@@ -13,15 +13,27 @@ pub(crate) fn device(device_ref: &str, id: &str) -> Option<Device> {
     })
 }
 
-/// Say a notification was opened. Either platform's tap returns only once
-/// the notification has left the list it was read from, or its app is in
-/// front with the shade away: that look is the read back.
-pub(crate) fn notification_opened(device_ref: &str, id: &str, app: &str, title: &str) {
-    println!("opened: {id} {app} {title:?}");
-    crate::outcome::changes::SIM_NOTIFICATION_TAP
-        .done(device(device_ref, id), Verified::Yes)
-        .after(&crate::outcome::fields!({ "opened": title }))
-        .print();
+/// The app in front after a command that may have changed it, where the
+/// platform says which: Android's resumed package, `None` inside when
+/// nothing is resumed. Neither a simulator nor an iPhone is asked. A read
+/// that failed is said on stderr and is not an answer.
+pub(crate) async fn front_after(
+    kind: DeviceKind,
+    control: &dyn smix_sdk::device_control::DeviceControl,
+    id: &str,
+) -> Option<Option<String>> {
+    match kind {
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => None,
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
+            match control.frontmost_app(id).await {
+                Ok(front) => Some(front.map(|f| f.package)),
+                Err(e) => {
+                    eprintln!("note: which app is in front on {id} was not read: {e}");
+                    None
+                }
+            }
+        }
+    }
 }
 
 /// A read that answers yes or no, held against what was asked for.

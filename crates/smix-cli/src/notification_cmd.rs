@@ -2,6 +2,7 @@
 
 mod android;
 mod ios;
+mod opened;
 
 use smix_screen::A11yNode;
 use smix_simctl::SimctlClient;
@@ -207,7 +208,6 @@ fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Map<String, 
 }
 
 fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {
-    let place = |i: usize| place(all, i, rows);
     if json {
         crate::outcome::print_read(true, &list_fields(all, rows));
         return;
@@ -219,7 +219,7 @@ fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {
         let at = n.at.map_or_else(String::new, |t| {
             format!("  {}", t.with_timezone(&chrono::Local).format("%H:%M:%S"))
         });
-        let place = place(i).map_or_else(String::new, |p| format!("  [{p}]"));
+        let place = place(all, i, rows).map_or_else(String::new, |p| format!("  [{p}]"));
         println!("{i}. {:?} — {:?}{at}{place}", n.title, n.body);
     }
 }
@@ -304,7 +304,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
                 )
                 .await?
             };
-            crate::sim_read_back::notification_opened(args.device(), &device, bundle, &opened);
+            opened.say(args.device(), &device, bundle);
             Ok(())
         }
     }
