@@ -48,10 +48,7 @@ pub fn up_with_options(
     // time limit; say so once, before anything is installed or forwarded.
     smix_adb::adb_usable()?;
     let UpOptions {
-        timeout_secs,
-        force,
-        take_over,
-        ..
+        force, take_over, ..
     } = *opts;
     if !device_present(serial) {
         return Err(format!(
@@ -178,58 +175,7 @@ pub fn up_with_options(
 
     install_and_forward(serial, &apk, port)?;
 
-    let (mut child, log) = spawn_instrumentation(root, serial, port, opts)?;
-    let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
-    loop {
-        let look = deadline.look();
-        // `am instrument -w` returns when the instrumentation does, so an
-        // exit before /health ever answered is the runner having ended —
-        // waiting out the rest of the timeout cannot change that.
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!(
-                "the runner's instrumentation ended ({status}) before it answered /health \
-                 on {port}.{}\nLog tail:\n{}",
-                instrumentation_ended_because(&std::fs::read_to_string(&log).unwrap_or_default())
-                    .map(|why| format!(" {why}"))
-                    .unwrap_or_default(),
-                log_tail(&log)
-            ));
-        }
-        // health-decider: whether the bring-up is finished, which has to
-        // mean the automation can see something.
-        if health_ok(port) {
-            // `/health` says the HTTP server is alive. It does not say
-            // the automation behind it can see anything, and those come
-            // apart: an instrumentation that crashed on
-            // `getUiAutomationWithRetry` and was restarted answers
-            // /health perfectly while `getWindows()` returns the
-            // SystemUI windows and nothing else. Every tree then looks
-            // like an app with no accessibility nodes — which is how a
-            // consumer spent several rounds driving by pixel, and how
-            // this repository's own Android gate went red on Settings
-            // right after a crashed runner.
-            //
-            // An application window is the thing to check for, because
-            // there is always one: the launcher owns one on the home
-            // screen. Only-SystemUI is not a state to report success on.
-            // The screen first, for the same reason as on the path above:
-            // only after a shade has been ruled out does "only system UI"
-            // mean what the refusal below says it means.
-            return confirm_android_ready(serial, port, opts);
-        }
-        if deadline.passed_by(look) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_secs(2));
-    }
-
-    Err(format!(
-        "runner did not become healthy within {timeout_secs}s.{}\nLog tail:\n{}",
-        instrumentation_ended_because(&std::fs::read_to_string(&log).unwrap_or_default())
-            .map(|why| format!(" {why}"))
-            .unwrap_or_default(),
-        log_tail(&log)
-    ))
+    unfinished::runner_or_nothing(root, serial, port, opts)
 }
 
 fn judge_running_runner(
@@ -309,7 +255,7 @@ pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result
     smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT)
 }
 
-fn spawn_instrumentation(
+pub(super) fn spawn_instrumentation(
     root: &Path,
     serial: &str,
     port: u16,
@@ -341,7 +287,11 @@ fn spawn_instrumentation(
     Ok((child, log))
 }
 
-fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<(), String> {
+pub(super) fn confirm_android_ready(
+    serial: &str,
+    port: u16,
+    opts: &UpOptions,
+) -> Result<(), String> {
     match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
         // Judged below, with the device's own account of the screen.
         Ok(())
