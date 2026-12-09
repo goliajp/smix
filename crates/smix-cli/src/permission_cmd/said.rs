@@ -22,8 +22,11 @@ pub(super) fn why_unread(ios: bool, permission: Permission) -> String {
         smix_simctl::tcc::Kept::Unmapped => format!(
             "smix maps no TCC service for {name}, so the simulator's privacy database is not read for it"
         ),
-        smix_simctl::tcc::Kept::Tcc(_) | smix_simctl::tcc::Kept::SpringBoard => {
-            unreachable!("{name} is read: from the privacy database, or from SpringBoard")
+        smix_simctl::tcc::Kept::Tcc(_) => {
+            format!("the simulator's privacy database, where {name} is kept, gave no state for it")
+        }
+        smix_simctl::tcc::Kept::SpringBoard => {
+            format!("SpringBoard, which keeps {name}, gave no state for it")
         }
     }
 }
@@ -31,11 +34,12 @@ pub(super) fn why_unread(ios: bool, permission: Permission) -> String {
 /// What was read of the permission after the change, held against what
 /// was asked: the state read, when one was, and whether it is the one.
 /// `not_applied` is what the change's own read found wrong, when it did.
+/// `unread` is asked only when the read gave no state.
 pub(super) fn verdict(
     permission: &str,
     app: &str,
     want: &str,
-    unread: String,
+    unread: impl FnOnce() -> String,
     not_applied: Option<String>,
     read: Result<Option<String>, String>,
 ) -> (Option<String>, Verified) {
@@ -54,7 +58,7 @@ pub(super) fn verdict(
             let why = format!("{app} {permission} was set to {want} and reads {got}");
             (Some(got), Verified::No(why))
         }
-        (Ok(None), None) => (None, Verified::No(unread)),
+        (Ok(None), None) => (None, Verified::No(unread())),
         (Err(e), _) => (
             None,
             Verified::No(format!("{permission} could not be read back: {e}")),
@@ -74,7 +78,7 @@ mod tests {
                 "camera",
                 "a.b",
                 "granted",
-                "nowhere to read it".into(),
+                || "nowhere to read it".into(),
                 None,
                 r.map(|s| s.map(str::to_owned)).map_err(str::to_owned),
             )
@@ -110,7 +114,7 @@ mod tests {
             "camera",
             "a.b",
             "not asked",
-            String::new(),
+            String::new,
             Some("a.b has no runtime state for it afterwards".into()),
             Ok(Some("not asked".into())),
         );
@@ -155,5 +159,42 @@ mod tests {
         for p in unread {
             assert!(!why_unread(true, p).is_empty());
         }
+    }
+
+    /// A grant, a revoke or a reset of a permission the simulator reads
+    /// ended in a panic after the change was made: the reason for an
+    /// unread permission was worked out for every permission, and for one
+    /// that is read there was none.
+    #[test]
+    fn the_reason_for_no_state_is_asked_only_when_no_state_was_read() {
+        let (state, verified) = verdict(
+            "notifications",
+            "a.b",
+            "denied",
+            || panic!("a state was read, and the reason for none was asked"),
+            None,
+            Ok(Some("denied".into())),
+        );
+        assert_eq!(state, Some("denied".into()));
+        assert!(matches!(verified, Verified::Yes(_)), "{verified:?}");
+
+        let mut asked = 0;
+        for &p in Permission::ALL {
+            for ios in [true, false] {
+                assert!(!why_unread(ios, p).is_empty(), "{}", p.name());
+                asked += 1;
+            }
+        }
+        assert_eq!(asked, 2 * Permission::ALL.len());
+        let why = why_unread(true, Permission::Notifications);
+        assert!(
+            why.contains("SpringBoard") && why.contains("gave no state"),
+            "{why}"
+        );
+        let why = why_unread(true, Permission::Camera);
+        assert!(
+            why.contains("privacy database") && why.contains("gave no state"),
+            "{why}"
+        );
     }
 }

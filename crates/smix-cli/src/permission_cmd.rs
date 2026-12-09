@@ -79,7 +79,7 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
         permission.name(),
         app,
         want,
-        why_unread(ios, permission),
+        || why_unread(ios, permission),
         not_applied,
         read,
     );
