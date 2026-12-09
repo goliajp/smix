@@ -221,9 +221,10 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
 /// stop whatever answered on the default port, somebody else's included.
 #[test]
 fn down_with_neither_a_device_nor_a_port_stops_nothing() {
-    let machine = tempfile::tempdir().expect("tempdir");
+    let machine = a_machine_to_run_in();
     let out = Command::new(env!("CARGO_BIN_EXE_smix"))
         .args(["runner", "down"])
+        .current_dir(machine.path())
         .env("SMIX_MACHINE_DIR", machine.path())
         .env_remove("SMIX_RUNNER_PORT")
         .output()
