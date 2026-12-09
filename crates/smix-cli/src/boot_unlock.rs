@@ -58,7 +58,7 @@ pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Re
             );
             Ok(())
         }
-        Err(e) => Err(format!("booted, but {e}")),
+        Err(e) => Err(e.to_string()),
     }
 }
 

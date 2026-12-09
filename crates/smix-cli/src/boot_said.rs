@@ -1,4 +1,4 @@
-//! When `smix sim boot` says an emulator is booted.
+//! When `smix sim boot` says a device is booted.
 //!
 //! An emulator restored from a snapshot can leave adb for a few seconds
 //! after it has answered as booted for the whole wait. `booted:` used to
@@ -12,11 +12,29 @@ use crate::CliError;
 use crate::outcome::{Device, Verified, changes, fields};
 use std::process::ExitCode;
 
-/// The boot id an emulator found running answers with, before smix makes
-/// any call of its own on it.
+/// How long an emulator found running and not yet booted is given: what
+/// one smix starts itself is given.
+const FOUND_BOOTING: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// The boot id of an emulator found running, read before smix makes any
+/// call of its own on it. One that has not finished booting (another
+/// session started it a moment ago) is waited for like one smix started:
+/// an unlock or a settings write on a system still coming up is lost.
 pub(crate) async fn boot_id_now(serial: &str) -> Result<String, String> {
-    match smix_adb::AdbClient::new().boot_reading(serial).await {
-        Ok(smix_adb::BootReading::Answer { boot_id, .. }) => Ok(boot_id),
+    let adb = smix_adb::AdbClient::new();
+    match adb.boot_reading(serial).await {
+        Ok(smix_adb::BootReading::Answer {
+            booted: true,
+            boot_id,
+        }) => Ok(boot_id),
+        Ok(smix_adb::BootReading::Answer { booted: false, .. }) => {
+            adb.wait_for_boot(serial, FOUND_BOOTING).await.map_err(|e| {
+                format!(
+                    "{serial} is listed by adb and had not finished booting {}s later: {e}",
+                    FOUND_BOOTING.as_secs()
+                )
+            })
+        }
         Ok(smix_adb::BootReading::NoAnswer) => Err(format!(
             "{serial} is listed by adb and gave no boot id when asked"
         )),
@@ -24,6 +42,15 @@ pub(crate) async fn boot_id_now(serial: &str) -> Result<String, String> {
             "{serial} is listed by adb and did not answer when asked for its boot id: {e}"
         )),
     }
+}
+
+/// Why a device that came up is not reported as booted: one of smix's own
+/// calls on it failed. The device was not stopped, and the sentence says so.
+fn own_call_failed(id: &str, what: &str, e: &dyn std::fmt::Display) -> String {
+    format!(
+        "{id} is not reported as booted because {what}: {e}. It is still running, and what \
+         the device ledger says about who started it is unchanged"
+    )
 }
 
 /// Do what smix does to an emulator once it is up, then read it once more
@@ -40,14 +67,12 @@ pub(crate) async fn finish_emulator(
         Ok(id) => id,
         Err(why) => return Err(not_said(acted_on, why)),
     };
-    let own_calls = async {
-        crate::boot_unlock::leave_unlocked(serial, unlock_pin)
-            .await
-            .map_err(CliError::Other)?;
-        crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await
-    };
-    if let Err(e) = own_calls.await {
-        return Err(not_said(acted_on, e.to_string()));
+    if let Err(e) = crate::boot_unlock::leave_unlocked(serial, unlock_pin).await {
+        let why = own_call_failed(serial, "its lock screen is still in the way", &e);
+        return Err(not_said(acted_on, why));
+    }
+    if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
+        return Err(not_said(acted_on, own_call_failed(serial, SETTINGS, &e)));
     }
     let held = match smix_adb::AdbClient::new().boot_reading(serial).await {
         Ok(reading) => smix_adb::same_boot(&seen, &reading),
@@ -71,6 +96,29 @@ pub(crate) async fn finish_emulator(
             ),
         )),
     }
+}
+
+const SETTINGS: &str = "its settings were not read, or did not take this machine's defaults";
+
+/// Do what smix does to a simulator once it is up, then say `booted:` with
+/// what the device list says of it.
+pub(crate) async fn finish_simulator(
+    simctl: &smix_simctl::SimctlClient,
+    device: &str,
+    udid: &str,
+) -> Result<ExitCode, CliError> {
+    let acted_on = crate::sim_read_back::device(device, udid);
+    if let Err(e) = crate::boot_record::enforce_registered_locale(simctl, device, udid).await {
+        let why = own_call_failed(udid, "its registered locale was not put in place", &e);
+        return Err(not_said(acted_on, why));
+    }
+    if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, udid).await {
+        return Err(not_said(acted_on, own_call_failed(udid, SETTINGS, &e)));
+    }
+    let verified = crate::sim_read_back::simulator_booted(simctl, udid).await;
+    println!("booted: {udid}");
+    changes::SIM_BOOT.done(acted_on, verified).print();
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The boot is not said: the result carries why, and the command fails

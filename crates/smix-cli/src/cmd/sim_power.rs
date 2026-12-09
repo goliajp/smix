@@ -24,7 +24,6 @@ use crate::load_registry;
 use crate::lookup_registered;
 use crate::outcome::changes;
 use crate::resolve_device;
-use crate::settings_cmd;
 use crate::sim_create;
 use crate::sim_delete;
 use crate::sim_read_back;
@@ -65,10 +64,8 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         }
         SimAction::Repair { device } => {
             let udid = resolve_device(&device)?;
-            let verified = sim_repair::repair(&simctl, &udid).await?;
-            changes::SIM_REPAIR
-                .done(sim_read_back::device(&device, &udid), verified)
-                .print();
+            let acted_on = sim_read_back::device(&device, &udid);
+            sim_repair::repair(&simctl, &udid, acted_on).await?.print();
         }
         SimAction::Create(args) => sim_create::run(&simctl, args).await?,
         SimAction::Delete { device } => sim_delete::run(&simctl, &device).await?,
@@ -242,12 +239,5 @@ pub(crate) async fn boot_sim(
     )
     .await
     .map_err(CliError::Other)?;
-    println!("booted: {udid}");
-    boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
-    settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
-    let verified = sim_read_back::simulator_booted(&simctl, &udid).await;
-    changes::SIM_BOOT
-        .done(sim_read_back::device(&device, &udid), verified)
-        .print();
-    Ok(ExitCode::SUCCESS)
+    boot_said::finish_simulator(&simctl, &device, &udid).await
 }

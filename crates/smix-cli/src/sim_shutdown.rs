@@ -15,7 +15,7 @@ pub(crate) async fn shutdown(
     emulator: bool,
 ) -> Result<Verified, CliError> {
     let udid = udid.to_string();
-    if is_running(simctl, &udid, emulator).await == Some(false) {
+    if is_running(simctl, &udid, emulator).await == Ok(false) {
         forget_the_boot(&udid);
         println!("shutdown: {udid} was already shut down; nothing to do");
         return Ok(Verified::Yes);
@@ -57,12 +57,12 @@ pub(crate) async fn shutdown(
 }
 
 /// What a look at the device after the shutdown says about it.
-fn read_off(running: Option<bool>, udid: &str, emulator: bool) -> Verified {
+fn read_off(running: Result<bool, String>, udid: &str, emulator: bool) -> Verified {
     let tool = if emulator { "adb" } else { "simctl" };
     match running {
-        Some(false) => Verified::Yes,
-        Some(true) => Verified::No(format!("{tool} still lists {udid} as running")),
-        None => Verified::No(format!("{tool} would not say whether {udid} is running")),
+        Ok(false) => Verified::Yes,
+        Ok(true) => Verified::No(format!("{tool} still lists {udid} as running")),
+        Err(read) => Verified::No(read),
     }
 }
 
@@ -92,18 +92,32 @@ fn after_shutdown(
     })
 }
 
-/// Is the device on? `None` when neither tool would say.
+/// Is the device on? When that could not be told, what was read instead.
 async fn is_running(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
     emulator: bool,
-) -> Option<bool> {
+) -> Result<bool, String> {
     if emulator {
-        smix_adb::AdbClient::new().serial_is_listed(udid).await.ok()
-    } else {
-        let devices = simctl.list_devices().await.ok()?;
-        let d = devices.iter().find(|d| d.udid.eq_ignore_ascii_case(udid))?;
-        Some(d.state == "Booted")
+        return smix_adb::AdbClient::new()
+            .serial_is_listed(udid)
+            .await
+            .map_err(|e| format!("adb's device list was not read: {e}"));
+    }
+    listed_as_booted(simctl.list_devices().await.as_deref(), udid)
+}
+
+/// Whether simctl's device list says `udid` is booted.
+fn listed_as_booted(
+    devices: Result<&[smix_simctl::SimctlDevice], &smix_simctl::DeviceControlError>,
+    udid: &str,
+) -> Result<bool, String> {
+    let devices = devices.map_err(|e| format!("simctl's device list was not read: {e}"))?;
+    match devices.iter().find(|d| d.udid.eq_ignore_ascii_case(udid)) {
+        Some(d) => Ok(d.state == "Booted"),
+        None => Err(format!(
+            "simctl no longer lists {udid}, so whether it is running was not read"
+        )),
     }
 }
 
