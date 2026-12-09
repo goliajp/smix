@@ -80,7 +80,7 @@ pub(crate) struct Row {
 }
 
 macro_rules! changes {
-    ($($name:ident = $kind:ident($verb:literal $(, $why:literal)?);)*) => {
+    ($($name:ident = $kind:ident($verb:literal $(, $why:expr)?);)*) => {
         $(pub(crate) const $name: $kind = $kind { verb: $verb $(, why: $why)? };)*
         /// Every command that changes state, in the order written here.
         #[allow(
@@ -104,7 +104,7 @@ changes! {
     CAPSULE_UP = Read("capsule up");
     CLEANUP = Read("cleanup");
     DOWN = Read("down");
-    DRAG = Unread("drag", "where a drop lands is the app's to decide");
+    DRAG = Unread("drag", smix_input::unread::DRAG);
     FILL = Read("fill");
     HIDE_KEYBOARD = Read("hide-keyboard");
     HOVER = Unread("hover", "no platform reports what is hovered");
@@ -119,10 +119,7 @@ changes! {
     LONG_PRESS = Read("long-press");
     MIGRATE = Unread("migrate", "a rewrite is checked by parsing it, not by reading a device");
     PINCH = Unread("pinch", "a zoom level is the app's own state");
-    PRESS_KEY = ReadInPart(
-        "press-key",
-        "a device button, a key on Android and a key on a device whose runner reports no keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is read before and after the key; back is read from what the runner saw of the screen"
-    );
+    PRESS_KEY = ReadInPart("press-key", smix_input::unread::PRESS_KEY);
     RECORD_START = Read("record start");
     RECORD_STOP = Read("record stop");
     ROTATE_CROWN = Unread("rotate-crown", "a crown has no position to read");
@@ -185,7 +182,7 @@ changes! {
     SIM_UNINSTALL = Read("sim uninstall");
     SIM_UNREGISTER = Read("sim unregister");
     SIM_WAKE = Read("sim wake");
-    SWIPE = Unread("swipe", "a swipe names no target to read back");
+    SWIPE = Unread("swipe", smix_input::unread::SWIPE);
     SYSTEM_POPUP_ACTION = Read("system-popup-action");
     TAP = Read("tap");
     WINDOW_SIZE = Read("window-size");

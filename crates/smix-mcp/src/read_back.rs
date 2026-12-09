@@ -9,17 +9,10 @@
 use smix_capsule::HealthRead;
 use smix_sdk::{ActVerdict, KeyPressed};
 
-/// Why `smix_swipe` is never verified; `smix swipe` says the same.
-pub const SWIPE: &str = "a swipe names no target to read back";
-
-/// Why `smix_drag` is never verified; `smix drag` says the same.
-pub const DRAG: &str = "where a drop lands is the app's to decide";
-
-/// Why `smix_press_key` is not verified where no focus was read around
-/// the key; `smix press-key` says the same.
-pub const PRESS_KEY: &str = "a device button, a key on Android and a key on a device whose runner reports no \
-     keyboard state leave nothing that can be read; on an iPhone or iPad the focused element is \
-     read before and after the key; back is read from what the runner saw of the screen";
+/// Why `smix_swipe` and `smix_drag` are never verified, and why
+/// `smix_press_key` is not where no focus was read around the key: the
+/// sentences `smix swipe`, `smix drag` and `smix press-key` give.
+pub use smix_input::unread::{DRAG, PRESS_KEY, SWIPE};
 
 /// Why `smix_long_press` on a named element is not verified: the check is
 /// made, and only its failure reaches the caller.
@@ -233,7 +226,8 @@ mod tests {
         );
     }
 
-    /// The three sentences are the command line's, word for word.
+    /// The three sentences are the ones the command line reads, and say
+    /// what they said.
     #[test]
     fn the_reasons_are_the_command_lines() {
         assert_eq!(SWIPE, "a swipe names no target to read back");

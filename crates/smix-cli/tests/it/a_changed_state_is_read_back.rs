@@ -242,3 +242,29 @@ fn the_host_family_prints_through_the_one_result_type() {
 pub(super) fn table_reason(verb: &str) -> &'static str {
     reason_of(verb)
 }
+
+/// The reasons a swipe, a drag and a key give are the ones the MCP tools
+/// give for the same acts: the table names them and writes none itself.
+#[test]
+fn the_reasons_shared_with_the_mcp_tools_are_defined_once() {
+    let table = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/outcome/changes.rs");
+    let table = std::fs::read_to_string(table).expect("src/outcome/changes.rs");
+    let rows = [
+        r#"DRAG = Unread("drag", smix_input::unread::DRAG);"#,
+        r#"PRESS_KEY = ReadInPart("press-key", smix_input::unread::PRESS_KEY);"#,
+        r#"SWIPE = Unread("swipe", smix_input::unread::SWIPE);"#,
+    ];
+    let mut walked = 0;
+    for row in rows {
+        assert_eq!(
+            table.matches(row).count(),
+            1,
+            "the table does not read its reason from the shared sentence: no `{row}`"
+        );
+        walked += 1;
+    }
+    assert_eq!(walked, 3);
+    assert_eq!(reason_of("drag"), smix_input::unread::DRAG);
+    assert_eq!(reason_of("press-key"), smix_input::unread::PRESS_KEY);
+    assert_eq!(reason_of("swipe"), smix_input::unread::SWIPE);
+}
