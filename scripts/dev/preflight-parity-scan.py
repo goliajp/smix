@@ -147,6 +147,8 @@ LOCAL = {
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",
     "the this-tree gate can still go red": "a-script-drives-this-tree.test",
+    "a test leaves nothing in the temp directory": "a-test-leaves-nothing-in-the-temp-directory.py",
+    "the temp-directory gate can still go red": "a-test-leaves-nothing-in-the-temp-directory.test",
     "an e2e leaves the phones alone": "an-e2e-leaves-the-phones-alone.py",
     "the phones gate can still go red": "an-e2e-leaves-the-phones-alone.test",
     "an extra device waits for room": "an-extra-device-waits-for-room.py",

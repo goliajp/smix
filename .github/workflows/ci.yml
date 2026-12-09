@@ -541,6 +541,13 @@ jobs:
         run: python3 scripts/dev/a-script-drives-this-tree.py
       - name: the this-tree gate can still go red
         run: python3 scripts/dev/a-script-drives-this-tree.test.py
+      # What a test or a script makes in the temporary directory is removed
+      # when it ends or fails. 4833 directories were left on a runner whose
+      # /tmp is a memory disk, and another project's run met a full disk.
+      - name: a test leaves nothing in the temp directory
+        run: python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.py
+      - name: the temp-directory gate can still go red
+        run: python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.test.py
       # A script touches a phone only when a person named it, and writes
       # the device registry only into a machine directory of its own.
       # 2026-09-25: a release dry-run reached the owner's two phones.
