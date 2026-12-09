@@ -60,6 +60,10 @@ REACHES_ON_PURPOSE = {
         "pins verb-table assertions to the corpus and the guides, and takes its "
         "plain-listener runner from smix-runner-client's tests by `#[path]`"
     ),
+    "smix-capsule": (
+        "pins the build setting a device build passes to the runner project that "
+        "declares it, in the project description and the checked-in project"
+    ),
     "smix-cli": "pins CLI help assertions to the guides that document them",
     "smix-driver": (
         "checks the SDK's failure sites go through the same door as the driver's, "

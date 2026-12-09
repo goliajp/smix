@@ -1,4 +1,1 @@
-- tapOn:
-    fallback:
-      - label: "Pause"
-      - label: "Pause recording"
+- tapOn: "Submit"     # equivalent to: tapOn: { text: "Submit" }

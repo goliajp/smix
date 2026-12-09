@@ -95,8 +95,10 @@ fn wait_for_health(
                 log_tail(log)
             ));
         }
-        // health-decider: whether the bring-up is finished, which has to
-        // mean the automation can see something.
+        // health-decider: whether the wait for the server is over — deferred:
+        // whether the automation behind it sees an app is asked by the caller
+        // as soon as this returns, so that a wait that ends without a server
+        // and a server whose session is blind are taken back differently.
         if health_ok(port) {
             // `/health` says the HTTP server is alive. It does not say
             // the automation behind it can see anything, and those come

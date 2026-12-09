@@ -1,11 +1,11 @@
-- assertVisible:
-    id: "tab-info"
-    selected: true      # the Info tab is the selected one
-
-- assertVisible:
-    text: "Wi-Fi"
-    checked: false      # the Wi-Fi switch is off
+- tapOn:
+    text: "Item.*"
+    nth: 2          # 0-indexed: 3rd match
 
 - tapOn:
-    text: "Continue"
-    enabled: true       # the button that takes input, not the greyed copy
+    text: "Card.*"
+    first: true     # equivalent to nth: 0
+
+- tapOn:
+    text: "Page.*"
+    last: true      # last in document order

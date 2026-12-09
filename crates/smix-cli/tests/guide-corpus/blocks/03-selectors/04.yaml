@@ -1,2 +1,19 @@
-- tapOn:
-    label: "Settings"
+# The whole text. `\n` is a line break only between double quotes.
+- assertVisible:
+    text: "Clockwise: In (+1)\nCounter-clockwise: Out (-1)"
+
+# The same, typed as lines. `|-`, not `|`: a plain `|` block ends with one
+# more line break, which the label does not have.
+- assertNotVisible:
+    text: |-
+      Clockwise: In (+1)
+      Counter-clockwise: Out (-1)
+
+# One line of it. A regex is a search, so the first line alone matches.
+- assertVisible:
+    text: { regex: "^Clockwise: In" }
+
+# Across the lines. `.` stops at a line break unless the pattern starts
+# with `(?s)`; `[\s\S]` crosses one anywhere.
+- assertVisible:
+    text: { regex: "(?s)^Clockwise.*Out \\(-1\\)$" }
