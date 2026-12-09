@@ -1,4 +1,5 @@
 mod a_26_spelling_is_refused_by_name;
+mod a_boot_is_said_last;
 mod a_changed_state_is_read_back;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_change_is_read_back;
@@ -8,6 +9,7 @@ mod a_json_answer_is_one_object;
 mod a_phone_is_never_the_default_device;
 mod a_reader_that_left;
 mod a_scope_is_taken_in_turn;
+mod a_simulator_change_is_read_back;
 mod an_exit_code_means_one_thing;
 mod android_up_refuses_ios_flags;
 mod bench_gate;

@@ -156,6 +156,28 @@ mod tests {
     }
 
     #[test]
+    fn another_app_that_stays_resumed_ends_the_wait_before_its_limit() {
+        let started = std::time::Instant::now();
+        let why = await_with(
+            APP,
+            Duration::from_secs(5),
+            Duration::from_millis(5),
+            || {
+                let mut screen = listed();
+                screen.resumed = Some("com.example.other".to_string());
+                Some(screen)
+            },
+        )
+        .unwrap_err();
+        assert!(why.contains("com.example.other"), "{why}");
+        let took = started.elapsed();
+        assert!(
+            took < Duration::from_secs(4),
+            "the wait ran {took:?} of its 5s with another app resumed at every look"
+        );
+    }
+
+    #[test]
     fn a_runner_that_cannot_be_asked_is_not_a_listed_app() {
         let why = await_with(APP, Duration::from_secs(5), Duration::ZERO, || None).unwrap_err();
         assert!(why.contains("did not answer /windows"), "{why}");
