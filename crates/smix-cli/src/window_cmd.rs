@@ -7,7 +7,7 @@ use smix_input::WindowSize;
 use crate::act::driver_for;
 use crate::outcome::{Verified, changes, fields};
 use crate::platform::RunPlatform;
-use crate::runner_target::acted_on;
+use crate::runner_target::{acted_on, runner_client};
 
 /// What the command line said, before anything is resolved.
 #[derive(clap::Args, Debug)]
@@ -35,19 +35,70 @@ pub async fn cmd_window_size(
     port: u16,
     platform: Platform,
 ) -> Result<(), String> {
-    let got = driver_for(platform, port)
-        .set_window_size(args.app.as_deref(), args.size)
-        .await
-        .map_err(|e| e.to_prompt())?;
+    let app = args.app.as_deref();
+    // the trait's resize drops the runner's own comparison, made in pixels
+    let resized = match platform {
+        Platform::Android => {
+            let d = smix_driver::AndroidDriver::new(runner_client(port));
+            d.set_window_size_judged(app, args.size).await
+        }
+        Platform::Ios => {
+            let d = driver_for(platform, port);
+            let set = d.set_window_size(app, args.size).await;
+            set.map(|got| (got, None))
+        }
+    };
+    let (got, same_px) = resized.map_err(|e| e.to_prompt())?;
     println!("window reads back at {got}");
     // a window the app or the system kept at another size was still resized
-    let verified = match args.size.read_back(got) {
-        Ok(()) => Verified::Yes,
-        Err(why) => Verified::No(why),
-    };
+    let verified = read_back(args.size.read_back(got), same_px);
     changes::WINDOW_SIZE
         .done(acted_on(), verified)
         .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
         .print();
     Ok(())
+}
+
+/// The host's comparison in dp and the runner's in pixels: two sizes that
+/// round to the same dp can differ, so the dp alone do not verify.
+fn read_back(same_dp: Result<(), String>, same_px: Option<bool>) -> Verified {
+    match (same_dp, same_px) {
+        (Err(why), _) => Verified::No(why),
+        (Ok(()), Some(true)) => Verified::Yes,
+        (Ok(()), Some(false)) => Verified::No(
+            "the window reads back at the size asked for in dp, and the runner, which \
+             compares in pixels, found it at another size"
+                .into(),
+        ),
+        (Ok(()), None) => Verified::No(
+            "the runner did not say whether the window it read is, in pixels, the size it set"
+                .into(),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_verified_only_when_dp_and_pixels_both_agree() {
+        assert_eq!(read_back(Ok(()), Some(true)), Verified::Yes);
+        let cases = [
+            (
+                Err("reads back at 800x600".to_string()),
+                Some(true),
+                "800x600",
+            ),
+            (Err("reads back at 800x600".to_string()), None, "800x600"),
+            (Ok(()), Some(false), "pixels"),
+            (Ok(()), None, "did not say"),
+        ];
+        for (same_dp, same_px, part) in cases {
+            match read_back(same_dp, same_px) {
+                Verified::No(why) => assert!(why.contains(part), "{why}"),
+                Verified::Yes => panic!("verified with {same_px:?}, expected `{part}`"),
+            }
+        }
+    }
 }

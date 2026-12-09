@@ -2,7 +2,7 @@
 
 use crate::outcome::{Fields, Verified};
 use smix_driver::ActVerdict;
-use smix_screen::A11yNode;
+use smix_screen::{A11yNode, Role};
 use smix_selector_resolver::failure::ExpectationFailure;
 
 /// A touch's hit check as a result's `verified`: the point aimed at was
@@ -11,6 +11,33 @@ pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
     match verdict {
         ActVerdict::Confirmed => Verified::Yes,
         ActVerdict::Missed(why) | ActVerdict::Unconfirmable(why) => Verified::No(why.clone()),
+    }
+}
+
+/// What the runner's answer to a back press says of the screen. The runner
+/// names the reading that settled it: only a title or a screen it saw
+/// change is the press seen to have gone back.
+pub(crate) fn back_seen(settled_by: Option<&str>) -> Verified {
+    match settled_by {
+        Some("titleChanged" | "screenChanged") => Verified::Yes,
+        Some(other) => Verified::No(format!(
+            "the runner did not see the screen change after the back press: it settled by {other}"
+        )),
+        None => Verified::No("the runner did not say what it saw after the back press".into()),
+    }
+}
+
+/// The verdict on a scroll that returned: the loop's last look found the
+/// target, and a look by OCR finds a text frame, not an element.
+pub(crate) fn scrolled_to(by_ocr: bool) -> Verified {
+    if by_ocr {
+        Verified::No(
+            "the target was found by OCR: a text frame on the screen, not an element whose \
+             place in the tree says it is wholly in view"
+                .into(),
+        )
+    } else {
+        Verified::Yes
     }
 }
 
@@ -54,10 +81,26 @@ pub(crate) fn typed_read_back(
     let Some(held) = texts.into_iter().flatten().next() else {
         return unverified(None, "the field has no value the tree can read".into());
     };
+    if node.placeholder_value.as_deref() == Some(held) {
+        return unverified(
+            Some(Held { chars: 0 }),
+            "the field reads back its placeholder, which it shows while it holds nothing".into(),
+        );
+    }
     let (read, wanted) = (held.chars().count(), typed.chars().count());
     let held_as = Some(Held { chars: read });
     if texts.contains(&Some(typed)) {
         return (held_as, Verified::Yes);
+    }
+    if let Some(role) = node.role.filter(|role| !takes_text(*role)) {
+        return unverified(
+            held_as,
+            format!(
+                "what {selector} matches after typing is not an input field ({}), so what \
+                 the field holds was not compared",
+                role.as_str()
+            ),
+        );
     }
     if read > 0 && held.chars().all(|c| BULLETS.contains(&c)) {
         return unverified(
@@ -70,11 +113,41 @@ pub(crate) fn typed_read_back(
     }
     unverified(
         held_as,
-        format!(
-            "the field reads back {read} characters that are not the {wanted} typed; \
-             the app may have reformatted or rejected some of them"
-        ),
+        format!("the field reads back {read} characters that are not the {wanted} typed"),
     )
+}
+
+/// Which roles are fields text is typed into. Every role is named, so a
+/// role added to `Role` does not compile here until it is put on a side.
+fn takes_text(role: Role) -> bool {
+    match role {
+        Role::TextField | Role::SecureTextField | Role::SearchField => true,
+        Role::Button
+        | Role::Link
+        | Role::Switch
+        | Role::Toggle
+        | Role::CheckBox
+        | Role::Radio
+        | Role::Image
+        | Role::StaticText
+        | Role::Tab
+        | Role::TabBar
+        | Role::NavigationBar
+        | Role::Cell
+        | Role::Alert
+        | Role::Dialog
+        | Role::Slider
+        | Role::ProgressBar
+        | Role::Picker
+        | Role::Menu
+        | Role::MenuItem
+        | Role::ScrollView
+        | Role::SegmentedControl
+        | Role::Table
+        | Role::CollectionView
+        | Role::WebView
+        | Role::Keyboard => false,
+    }
 }
 
 /// Whether a software keyboard shows.
@@ -118,18 +191,36 @@ impl Fields for Popups {}
 /// A listed popup: its id and its title.
 pub(crate) type Listed = (String, String);
 
-/// What the list read after a popup's button was pressed says about the
-/// popup. An id is a place in the list, so a popup that took the pressed
-/// one's place is told from it by its title.
+/// What the lists read before and after a popup's button was pressed say
+/// about the popup. An id is a place in the list: a popup is told from the
+/// others by its title, and it is gone when no popup listed afterwards
+/// carries that title, under any id.
 pub(crate) fn popup_gone(
     pressed: &str,
-    before: &[Listed],
+    before: Result<Vec<Listed>, ExpectationFailure>,
     after: Result<Vec<Listed>, ExpectationFailure>,
-) -> (Popups, Option<Popups>, Verified) {
+) -> (Option<Popups>, Option<Popups>, Verified) {
     let ids = |list: &[Listed]| Popups {
         popups: list.iter().map(|(id, _)| id.clone()).collect(),
     };
-    let was = ids(before);
+    let before = match before {
+        Err(e) => {
+            return (
+                None,
+                match after {
+                    Ok(after) => Some(ids(&after)),
+                    Err(_) => None,
+                },
+                Verified::No(format!(
+                    "the popups could not be listed before the button was pressed, so \
+                     the popup's leaving cannot be told: {}",
+                    e.message
+                )),
+            );
+        }
+        Ok(before) => before,
+    };
+    let was = Some(ids(&before));
     let after = match after {
         Err(e) => {
             return (
@@ -151,9 +242,9 @@ pub(crate) fn popup_gone(
         None => Verified::No(format!(
             "{pressed} was not in the list read before the press, so its leaving cannot be told"
         )),
-        Some(title) if after.iter().any(|(id, t)| id == pressed && t == title) => Verified::No(
-            format!("a popup {pressed} titled {title:?} is still listed after the press"),
-        ),
+        Some(title) if after.iter().any(|(_, t)| t == title) => Verified::No(format!(
+            "a popup titled {title:?} is still listed after {pressed} was pressed"
+        )),
         Some(_) => Verified::Yes,
     };
     (was, Some(ids(&after)), verified)
@@ -218,6 +309,51 @@ mod tests {
     }
 
     #[test]
+    fn a_placeholder_read_back_is_an_empty_field() {
+        let hint = node(serde_json::json!({ "value": "Email", "placeholderValue": "Email" }));
+        let (held, verified) = typed_read_back("id:f", Ok(Some(hint)), "Email");
+        assert_eq!(held, Some(Held { chars: 0 }));
+        assert!(why(&verified).contains("placeholder"));
+    }
+
+    #[test]
+    fn what_is_not_an_input_field_is_not_compared_as_one() {
+        let label = node(serde_json::json!({ "role": "staticText", "value": "Email address" }));
+        let (held, verified) = typed_read_back("text:Email", Ok(Some(label)), "ada");
+        assert_eq!(held, Some(Held { chars: 13 }));
+        let said = why(&verified);
+        assert!(
+            said.contains("text:Email") && said.contains("not an input field (staticText)"),
+            "{said}"
+        );
+        for role in ["textField", "secureTextField", "searchField"] {
+            let field = node(serde_json::json!({ "role": role, "value": "ad" }));
+            let (_, verified) = typed_read_back("id:f", Ok(Some(field)), "ada");
+            assert!(why(&verified).contains("2 characters"), "{role}");
+        }
+    }
+
+    #[test]
+    fn only_a_screen_the_runner_saw_change_is_a_back_press_verified() {
+        for seen in ["titleChanged", "screenChanged"] {
+            assert_eq!(back_seen(Some(seen)), Verified::Yes, "{seen}");
+        }
+        let mut unseen = 0;
+        for word in ["noIdentity", "sustainedAbsence", "gaveUp", "anything else"] {
+            assert!(why(&back_seen(Some(word))).contains(word));
+            unseen += 1;
+        }
+        assert_eq!(unseen, 4);
+        assert!(why(&back_seen(None)).contains("did not say"));
+    }
+
+    #[test]
+    fn a_target_found_by_ocr_is_not_a_scroll_verified() {
+        assert_eq!(scrolled_to(false), Verified::Yes);
+        assert!(why(&scrolled_to(true)).contains("OCR"));
+    }
+
+    #[test]
     fn a_field_that_cannot_be_read_is_not_verified() {
         let (held, verified) = typed_read_back("text:Email", Ok(None), "a@b.c");
         assert_eq!(held, None);
@@ -259,20 +395,54 @@ mod tests {
                 .map(|(id, title)| (id.to_string(), title.to_string()))
                 .collect()
         };
-        let before = listed(&[("popup-1", "Allow camera?"), ("popup-2", "Allow mic?")]);
-        let (was, now, verified) = popup_gone("popup-1", &before, Ok(listed(&[])));
-        assert_eq!(was.popups, ["popup-1", "popup-2"]);
+        let before = || {
+            Ok(listed(&[
+                ("popup-1", "Allow camera?"),
+                ("popup-2", "Allow mic?"),
+            ]))
+        };
+        let (was, now, verified) = popup_gone("popup-1", before(), Ok(listed(&[])));
+        assert_eq!(was.expect("listed").popups, ["popup-1", "popup-2"]);
         assert_eq!(now, Some(Popups { popups: vec![] }));
         assert_eq!(verified, Verified::Yes);
 
         let next = listed(&[("popup-1", "Allow mic?")]);
-        assert_eq!(popup_gone("popup-1", &before, Ok(next)).2, Verified::Yes);
+        assert_eq!(popup_gone("popup-1", before(), Ok(next)).2, Verified::Yes);
 
         let same = listed(&[("popup-1", "Allow camera?")]);
-        let (_, _, verified) = popup_gone("popup-1", &before, Ok(same));
+        let (_, _, verified) = popup_gone("popup-1", before(), Ok(same));
         assert!(why(&verified).contains("still listed"));
 
-        let (_, _, verified) = popup_gone("popup-9", &before, Ok(listed(&[])));
+        let (_, _, verified) = popup_gone("popup-9", before(), Ok(listed(&[])));
         assert!(why(&verified).contains("was not in the list"));
+    }
+
+    #[test]
+    fn a_popup_pushed_to_another_place_in_the_list_is_not_gone() {
+        let at = |id: &str, title: &str| (id.to_string(), title.to_string());
+        let before = Ok(vec![at("popup-1", "Allow camera?")]);
+        let after = Ok(vec![
+            at("popup-1", "Allow location?"),
+            at("popup-2", "Allow camera?"),
+        ]);
+        let (_, now, verified) = popup_gone("popup-1", before, after);
+        assert_eq!(now.expect("listed").popups, ["popup-1", "popup-2"]);
+        assert!(why(&verified).contains("still listed"));
+    }
+
+    #[test]
+    fn a_list_that_could_not_be_read_before_the_press_is_named() {
+        let unread = || {
+            Err(ExpectationFailure::new(FailureInit {
+                message: "busy".into(),
+                ..Default::default()
+            }))
+        };
+        let (was, now, verified) = popup_gone("popup-1", unread(), Ok(vec![]));
+        assert_eq!(was, None);
+        assert_eq!(now, Some(Popups { popups: vec![] }));
+        let said = why(&verified);
+        assert!(said.contains("before") && said.contains("busy"), "{said}");
+        assert_eq!(popup_gone("popup-1", unread(), unread()).1, None);
     }
 }

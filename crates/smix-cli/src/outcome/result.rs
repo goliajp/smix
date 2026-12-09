@@ -76,7 +76,17 @@ impl Serialize for Outcome {
     }
 }
 
+/// # Panics
+///
+/// When `verified` is a no with no reason: a result that is not verified
+/// always says why.
 fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
+    if let Verified::No(why) = &verified {
+        assert!(
+            !why.trim().is_empty(),
+            "`{verb}` is not verified and gives no reason"
+        );
+    }
     Outcome {
         ok: true,
         device,
@@ -93,26 +103,38 @@ impl Read {
     /// The command did what was asked; `verified` is what reading it back
     /// found. `device` is `None` for a command that acts on no device.
     pub(crate) fn done(&self, device: Option<Device>, verified: Verified) -> Outcome {
-        done(self.verb, device, verified, false)
+        done(self.verb(), device, verified, false)
     }
 }
 
 impl Unread {
     /// The command did what was asked, and nothing can read it back.
     pub(crate) fn done(&self, device: Option<Device>) -> Outcome {
-        done(self.verb, device, Verified::No(self.why.to_string()), true)
+        let why = Verified::No(self.why().to_string());
+        done(self.verb(), device, why, true)
     }
 }
 
 impl ReadInPart {
     /// The command did what was asked, in a case where it is read back.
     pub(crate) fn read(&self, device: Option<Device>, verified: Verified) -> Outcome {
-        done(self.verb, device, verified, false)
+        done(self.verb(), device, verified, false)
     }
 
     /// The command did what was asked, in a case nothing can read back.
     pub(crate) fn unread(&self, device: Option<Device>) -> Outcome {
-        done(self.verb, device, Verified::No(self.why.to_string()), true)
+        let why = Verified::No(self.why().to_string());
+        done(self.verb(), device, why, true)
+    }
+}
+
+/// # Panics
+///
+/// When `verb`'s result is printed while another command runs: the result
+/// was built from another command's constant.
+fn printed_by_its_command(running: Option<&str>, verb: &str) {
+    if let Some(running) = running {
+        assert_eq!(running, verb, "a result is printed by the command it names");
     }
 }
 
@@ -166,6 +188,7 @@ impl Outcome {
     /// The command did not do what was asked, and exits non-zero: the
     /// change is not there to verify either.
     pub(crate) fn failed(mut self, why: String) -> Self {
+        assert!(!why.trim().is_empty(), "a failure says what failed");
         self.ok = false;
         self.verified = Verified::No(why);
         self
@@ -186,16 +209,14 @@ impl Outcome {
     ///
     /// When the result was built from another command's constant.
     pub(crate) fn print(self) {
-        let Some(asked) = super::ASKED.get() else {
+        // checked without --json as well, where most runs are made
+        printed_by_its_command(super::running(), self.verb);
+        if !super::json() {
             if let (false, Verified::No(why)) = (self.noted, &self.verified) {
                 println!("  not verified: {why}");
             }
             return;
-        };
-        assert_eq!(
-            asked, self.verb,
-            "a result is printed by the command it names"
-        );
+        }
         super::ANSWERED.store(true, Ordering::Relaxed);
         super::put(&self, true);
     }
@@ -281,6 +302,24 @@ mod tests {
         let _ = changes::MIGRATE
             .done(None)
             .with(&crate::outcome::fields!({ "verified": true }));
+    }
+
+    #[test]
+    #[should_panic(expected = "`tap` is not verified and gives no reason")]
+    fn a_no_without_a_reason_is_refused() {
+        let _ = changes::TAP.done(None, Verified::No("  ".into()));
+    }
+
+    #[test]
+    #[should_panic(expected = "a result is printed by the command it names")]
+    fn a_result_printed_under_another_command_is_refused() {
+        printed_by_its_command(Some("sim boot"), "tap");
+    }
+
+    #[test]
+    fn a_result_is_printed_by_its_own_command_or_where_no_command_line_was_read() {
+        printed_by_its_command(Some("tap"), "tap");
+        printed_by_its_command(None, "tap");
     }
 
     #[test]

@@ -309,16 +309,8 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
     Ok(())
 }
 
-/// The device the command line named, for its result: `None` when it
-/// named none, or one whose kind nothing on this machine tells.
-pub(crate) fn acted_on() -> Option<crate::outcome::Device> {
-    let (id, _) = NAMED_DEVICE.get()?;
-    let kind = known_device_kind(id)?;
-    Some(crate::outcome::Device {
-        id: id.clone(),
-        kind,
-    })
-}
+mod acted_on;
+pub(crate) use acted_on::acted_on;
 
 /// Print a command's failure, with how to start its runner when no runner
 /// ever answered, and exit 1.
@@ -345,6 +337,7 @@ fn how_to_start_the_runner(error: &str) -> String {
 /// A runner client on `port` that checks, before its first request, that
 /// the port reaches the device the command named.
 pub(crate) fn runner_client(port: u16) -> smix_runner_client::HttpRunnerClient {
+    acted_on::dialled(port);
     let client = smix_runner_client::HttpRunnerClient::new(port);
     match NAMED_DEVICE.get() {
         Some((device, probe)) => {

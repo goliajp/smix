@@ -23,6 +23,8 @@ pub(crate) const NO_JSON: [&str; 4] = [
 /// The command this process runs, as `sim boot`, once `--json` asked for
 /// an object; unset while the command prints text.
 static ASKED: OnceLock<String> = OnceLock::new();
+/// The command this process runs, whatever it prints.
+static RUNNING: OnceLock<String> = OnceLock::new();
 /// Set once the command has printed its object.
 static ANSWERED: AtomicBool = AtomicBool::new(false);
 /// Set once the command has printed a line of a stream.
@@ -64,6 +66,9 @@ pub(crate) fn adopt(matches: &clap::ArgMatches) {
         path.push(name);
         at = below;
     }
+    RUNNING
+        .set(path.join(" "))
+        .expect("one command line is parsed per process");
     if matches!(at.try_get_one::<bool>("json"), Ok(Some(true))) {
         ASKED
             .set(path.join(" "))
@@ -71,6 +76,12 @@ pub(crate) fn adopt(matches: &clap::ArgMatches) {
         // the lines a runner's bring-up says would sit beside the object
         smix_capsule::progress::to_stderr();
     }
+}
+
+/// The command this process runs, as `sim boot`; `None` where no command
+/// line was read.
+fn running() -> Option<&'static str> {
+    RUNNING.get().map(String::as_str)
 }
 
 /// Whether this command answers in JSON, so its text is not printed.

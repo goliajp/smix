@@ -412,17 +412,7 @@ impl Driver for AndroidDriver {
     }
 
     async fn back(&self) -> Result<(), ExpectationFailure> {
-        // Kotlin /back injects KEYCODE_BACK and reads whether the screen
-        // moved. Its refusal keeps its branch, as it does on iOS.
-        let Err(e) = self.runner.back().await else {
-            return Ok(());
-        };
-        let named = |e| {
-            let mut f = crate::transport_to_failure(e);
-            f.message = format!("AndroidDriver::back: {}", f.message);
-            f
-        };
-        Err(self.failed_as(e, named).await)
+        self.back_saying().await.map(|_| ())
     }
 
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {

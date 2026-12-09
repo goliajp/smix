@@ -162,8 +162,13 @@ impl IosDriver {
 
     /// `POST /back` passthru.
     pub async fn back(&self) -> Result<(), ExpectationFailure> {
-        self.told(self.runner.back().await).await?;
-        Ok(())
+        self.back_saying().await.map(|_| ())
+    }
+
+    /// Back, and which of the runner's readings decided the screen had
+    /// moved. `noIdentity` is the runner having waited without looking.
+    pub async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        self.told(self.runner.back_settled().await).await
     }
 
     /// `POST /tap-by-id {id}` passthru — `XCUIElement.tap()` via the

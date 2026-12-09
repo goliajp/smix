@@ -6,21 +6,38 @@
 //! agreed, [`Unread`] can only give the reason written here, and
 //! [`ReadInPart`] gives that reason for the cases it cannot read.
 
-/// A change the command reads back.
+/// A change the command reads back. Its fields are private, so the rows
+/// written in this file are the only ones there are.
 pub(crate) struct Read {
-    pub(crate) verb: &'static str,
+    verb: &'static str,
 }
 
 /// A change nothing can read back, and why.
 pub(crate) struct Unread {
-    pub(crate) verb: &'static str,
-    pub(crate) why: &'static str,
+    verb: &'static str,
+    why: &'static str,
 }
 
 /// A change read back in some cases; `why` covers the others.
 pub(crate) struct ReadInPart {
-    pub(crate) verb: &'static str,
-    pub(crate) why: &'static str,
+    verb: &'static str,
+    why: &'static str,
+}
+
+macro_rules! said_by {
+    ($($kind:ident { $($field:ident),* })*) => {
+        $(impl $kind {
+            $(pub(super) const fn $field(&self) -> &'static str {
+                self.$field
+            })*
+        })*
+    };
+}
+
+said_by! {
+    Read { verb }
+    Unread { verb, why }
+    ReadInPart { verb, why }
 }
 
 /// What a row promises about reading back.
@@ -104,7 +121,7 @@ changes! {
     PINCH = Unread("pinch", "a zoom level is the app's own state");
     PRESS_KEY = ReadInPart(
         "press-key",
-        "most keys change nothing that can be read; back is read (it fails when nothing went back)"
+        "most keys change nothing that can be read; back is read from what the runner saw of the screen"
     );
     RECORD_START = Read("record start");
     RECORD_STOP = Read("record stop");

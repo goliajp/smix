@@ -291,9 +291,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `verb`, `before`, `after`, `verified` and `why`. `verified` is the hit
     check for `tap` and `long-press`, the field read again for `fill`, the
     tree read again for `hide-keyboard`, the popups listed again for
-    `system-popup-action`, the size read back for `window-size`; `swipe`,
-    `pinch`, `rotate-crown`, `drag`, `hover` and every key but `back` say
-    `verified: false` and why nothing can be read. `ok: true` with
+    `system-popup-action`, the size read back for `window-size` (in dp and
+    in the runner's pixels), what the runner saw of the screen for
+    `press-key back` (true only for a title or screen it saw change), the
+    tree read after the last swipe for `scroll` (a target found by OCR is
+    not verified); `swipe`, `pinch`, `rotate-crown`, `drag`, `hover` and
+    every key but `back` say `verified: false` and why nothing can be
+    read. A command addressed by runner port alone names the device whose
+    runner this machine recorded on that port. `ok: true` with
     `verified: false` exits 0. `smix window-size` used to exit 1 when the
     window read back at another size; it now exits 0 and reports the size
     read as unverified.

@@ -53,7 +53,7 @@ protocol on stdin and its exit code).
 | Field | What it says |
 |---|---|
 | `ok` | The command did what it was asked. False exactly when the exit code is not 0. |
-| `device` | `id` and `kind` (`simulator`, `emulator`, `physical-ios`, `physical-android`) of the device named with `--device`. `null` when the command acts on no device, and when it was addressed by `--runner-port` or `SMIX_RUNNER_PORT` alone or named a device whose kind this machine does not know. |
+| `device` | `id` and `kind` (`simulator`, `emulator`, `physical-ios`, `physical-android`) of the device named with `--device`. A command addressed by `--runner-port` or `SMIX_RUNNER_PORT` alone names the device whose runner this machine recorded as started on that port (by `smix runner up`) and still running. `null` when the command acts on no device, when no such record names exactly one device for the port (a runner started some other way), and when nothing on this machine tells the device's kind. |
 | `verb` | The command, as `sim permission`. |
 | `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. |
 | `verified` | `after` was read back and is what was asked for. |
@@ -68,18 +68,18 @@ one line, `  not verified: <why>`.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the field, read again after typing, holds the text typed. A field that hides its text reads back as dots and is false; the text read is never printed, only its length | `after.chars` |
-| `scroll` | always: the command succeeds only once the target is wholly in view | — |
+| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | the tree read afterwards has no keyboard in it | `after.keyboard` |
-| `system-popup-action` | the popups listed afterwards no longer hold the one pressed (told by id and title) | `before.popups`, `after.popups`: the ids listed |
-| `window-size` | the window reads back at the size asked for. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
-| `press-key back` | always: the runner answers only once the screen moved, and the command fails when nothing went back | — |
+| `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list). False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
+| `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
+| `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
 
 These never read back, and say why in `why`, word for word:
 
 | Command | `why` |
 |---|---|
-| `press-key` (any key but `back`) | most keys change nothing that can be read; back is read (it fails when nothing went back) |
+| `press-key` (any key but `back`) | most keys change nothing that can be read; back is read from what the runner saw of the screen |
 | `swipe` | a swipe names no target to read back |
 | `pinch` | a zoom level is the app's own state |
 | `rotate-crown` | a crown has no position to read |
@@ -1647,7 +1647,7 @@ smix fill id:form-email-input --text alice@example.com
 smix fill id:form-email-input --text alice@example.com --set-text   # Android: without the keyboard (see 04-actions)
 smix fill id:input-password --text-env E2E_PASSWORD   # the value from the environment, off the command line
 smix press-key return                      # positional key name, read as a flow's pressKey reads it
-smix press-key back                        # navigation back — fails when nothing went back
+smix press-key back                        # navigation back — fails when the runner saw that nothing went back
 smix scroll "text:Row #5000" --direction down   # stops when it is wholly in view
 smix scroll "ocrText:Row #5000" --direction down # looks with OCR too
 smix swipe --direction up                              # one gesture; the finger moves up, so what is below comes into view

@@ -267,26 +267,6 @@ pub async fn cmd_fill(
     Ok(())
 }
 
-/// `smix press-key <key-name>` — press a key named as a flow's
-/// `pressKey` names it ([`KeyName::from_name`]).
-pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Result<(), ActError> {
-    let key = KeyName::from_name(&key_str)
-        .map_err(|e| ActError::BadSelector(format!("key:{key_str}"), e.to_string()))?;
-    let d = driver_for(platform, port);
-    d.press_key(key)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    println!("pressed key:{key_str}");
-    // the runner answers a back press only once it has seen the screen move
-    if key == KeyName::Back {
-        changes::PRESS_KEY.read(acted_on(), Verified::Yes)
-    } else {
-        changes::PRESS_KEY.unread(acted_on())
-    }
-    .print();
-    Ok(())
-}
-
 /// `smix scroll <selector> --direction <up|down|left|right>` — swipe
 /// until the selector's target is wholly in view. `ocrText:` works: the
 /// loop reads the tree and then OCR after every swipe.
@@ -322,8 +302,8 @@ pub async fn cmd_scroll(
     .await
     .map_err(|e| ActError::Transport(format!("{e}")))?;
     println!("scrolled {direction_str} to {selector_str}");
-    // the scroll returns only once a look found the target wholly in view
-    changes::SCROLL.done(acted_on(), Verified::Yes).print();
+    let verified = scrolled_to(ocr_needle(&selector).is_some());
+    changes::SCROLL.done(acted_on(), verified).print();
     Ok(())
 }
 

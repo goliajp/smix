@@ -248,9 +248,11 @@ fields. Three things a 26 script has to change:
   - `smix window-size` exited 1 when the window read back at another size.
     It exits 0, prints the size read and a line `not verified: …`.
   - `fill`, `hide-keyboard` and `system-popup-action` read the screen once
-    more after acting, and `fill`, `long-press`, `hide-keyboard`,
-    `system-popup-action` print `  not verified: <why>` when that read does
-    not confirm the change. Their exit codes are as in 26.
+    more after acting (`system-popup-action` also lists the popups once
+    before pressing; a list that cannot be read does not stop the press),
+    and `fill`, `long-press`, `hide-keyboard`, `system-popup-action`,
+    `scroll` and `press-key back` print `  not verified: <why>` when what
+    was read does not confirm the change. Their exit codes are as in 26.
 
 A `setEnvironment` step's entry in `timing.steps[]` gains `readBack`, one
 `{ "setting", "verified", "why" }` for each setting it named. In 26 a device

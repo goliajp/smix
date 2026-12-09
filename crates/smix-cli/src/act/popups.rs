@@ -44,11 +44,8 @@ pub async fn cmd_system_popup_action(
         let listed = popups.into_iter().map(|p| (p.id, p.title));
         listed.collect::<Vec<_>>()
     };
-    let before = d
-        .system_popups(None)
-        .await
-        .map(listed)
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    // a list that cannot be read costs the verdict, not the press
+    let before = d.system_popups(None).await.map(listed);
     let pressed = d
         .system_popup_action(popup_id, button_id)
         .await
@@ -61,14 +58,14 @@ pub async fn cmd_system_popup_action(
     }
     println!("pressed: {button_id} on {popup_id}");
     let after = d.system_popups(None).await.map(listed);
-    let (before, after, verified) = popup_gone(popup_id, &before, after);
-    let result = changes::SYSTEM_POPUP_ACTION
-        .done(acted_on(), verified)
-        .before(&before);
-    match after {
-        Some(after) => result.after(&after),
-        None => result,
+    let (before, after, verified) = popup_gone(popup_id, before, after);
+    let mut result = changes::SYSTEM_POPUP_ACTION.done(acted_on(), verified);
+    if let Some(before) = before {
+        result = result.before(&before);
     }
-    .print();
+    if let Some(after) = after {
+        result = result.after(&after);
+    }
+    result.print();
     Ok(())
 }
