@@ -14,11 +14,11 @@ use smix_lease::environment::EnvChange;
 use smix_lease::store::LeaseDir;
 use std::process::Output;
 
-const SIMULATOR: &str = "0D0D0D0D-1111-2222-3333-AAAAAAAAAAAA";
-const PHONE: &str = "MADEUPSERIAL09";
-const NO_KIND: &str = "MADEUP-OF-NO-KIND-10";
+pub(super) const SIMULATOR: &str = "0D0D0D0D-1111-2222-3333-AAAAAAAAAAAA";
+pub(super) const PHONE: &str = "MADEUPSERIAL09";
+pub(super) const NO_KIND: &str = "MADEUP-OF-NO-KIND-10";
 
-struct Place {
+pub(super) struct Place {
     machine: super::scratch::Scratch,
     tools: tempfile::TempDir,
     sdk: std::path::PathBuf,
@@ -27,7 +27,7 @@ struct Place {
 /// A machine whose `xcrun` lists [`SIMULATOR`] in `state` the first
 /// `answers` times it is asked and fails every time after, sets an
 /// appearance and reads it back as what was last set.
-fn place(tag: &str, state: &str, answers: usize) -> Place {
+pub(super) fn place(tag: &str, state: &str, answers: usize) -> Place {
     let machine = machine(tag);
     let tools = tempfile::tempdir().expect("a temp dir is available in tests");
     let (_, sdk) = host_tools(tools.path());
@@ -60,7 +60,7 @@ fn place(tag: &str, state: &str, answers: usize) -> Place {
 }
 
 impl Place {
-    fn smix(&self, args: &[&str]) -> Output {
+    pub(super) fn smix(&self, args: &[&str]) -> Output {
         let path = format!(
             "{}:{}",
             self.tools.path().display(),
@@ -83,7 +83,7 @@ impl Place {
     }
 
     /// A ledger for `id`: a run that has ended left its appearance changed.
-    fn a_setting_left_changed(&self, id: &str) {
+    pub(super) fn a_setting_left_changed(&self, id: &str) {
         let change = EnvChange {
             setting: "appearance".into(),
             before: "light".into(),
@@ -94,7 +94,7 @@ impl Place {
             .expect("name its holder");
     }
 
-    fn changed(&self, id: &str) -> usize {
+    pub(super) fn changed(&self, id: &str) -> usize {
         smix_lease::environment::recorded(&self.leases(), id)
             .expect("the ledger reads")
             .len()
@@ -108,7 +108,7 @@ impl Place {
 }
 
 /// The one object on stdout, which is all that is on it.
-fn object(out: &Output) -> Value {
+pub(super) fn object(out: &Output) -> Value {
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "stdout is not one JSON object ({e}): {}",
@@ -201,7 +201,7 @@ fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
         json!({
             "ok": true, "device": null, "verb": "cleanup", "before": null,
             "after": { "devices": 0, "settings": 0 },
-            "verified": true, "why": null,
+            "verified": true, "why": null, "settingsLeft": [],
         }),
     );
     // once for the cleanup, once for the look afterwards
@@ -210,7 +210,7 @@ fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
 
 /// How often one `cleanup --orphans` that reclaims no device (the idle
 /// limit is off) asks for the list: before it acts, and after.
-const LISTINGS: usize = 2;
+pub(super) const LISTINGS: usize = 2;
 
 /// The list answers for the cleanup, which finds the simulator off and
 /// leaves it, and fails for the look afterwards: the cleanup did what it
