@@ -177,7 +177,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 if crate::outcome::json() {
                     crate::outcome::print_read(
                         true,
-                        &serde_json::json!({
+                        &crate::outcome::fields!({
                             "result": { "path": out, "bytes": png.len() },
                         }),
                     );

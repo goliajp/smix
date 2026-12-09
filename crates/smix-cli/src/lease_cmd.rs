@@ -45,7 +45,7 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             let held_by = held_by_json(&smix_lease::assess(&facts));
             crate::outcome::print_read_compact(
                 true,
-                &serde_json::json!({ "device": udid, "path": path, "lease": lease, "heldBy": held_by }),
+                &crate::outcome::fields!({ "device": udid, "path": path, "lease": lease, "heldBy": held_by }),
             );
         }
         LeaseAction::Status {

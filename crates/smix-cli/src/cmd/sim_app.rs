@@ -76,7 +76,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             match (front, json) {
                 (Some(f), true) => crate::outcome::print_read_compact(
                     true,
-                    &serde_json::json!({ "package": f.package, "activity": f.activity }),
+                    &crate::outcome::fields!({ "package": f.package, "activity": f.activity }),
                 ),
                 (Some(f), false) => println!("frontmost: {} {}", f.package, f.activity),
                 // Nothing resumed is an answer — a lock screen,
@@ -84,7 +84,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 // plainly rather than left to an empty line.
                 (None, true) => crate::outcome::print_read_compact(
                     true,
-                    &serde_json::json!({ "package": null, "activity": null }),
+                    &crate::outcome::fields!({ "package": null, "activity": null }),
                 ),
                 (None, false) => {
                     println!("frontmost: nothing is resumed on {serial}");

@@ -117,6 +117,8 @@ pub struct Readiness {
     pub next: Option<NextStep>,
 }
 
+impl crate::outcome::Fields for Readiness {}
+
 /// The platform boundary, stated once.
 ///
 /// The old wording said smix supports "iOS Simulator only", which stopped

@@ -28,7 +28,7 @@ async fn store(root: PathBuf) -> Result<(), CliError> {
     if crate::outcome::json() {
         let stores: serde_json::Value = serde_json::from_str(&dumped)
             .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
-        crate::outcome::print_read(true, &serde_json::json!({ "stores": stores }));
+        crate::outcome::print_read(true, &crate::outcome::fields!({ "stores": stores }));
     }
     println!("{dumped}");
     Ok(())
@@ -109,7 +109,7 @@ async fn dump(
     let client_side = smix_store::telemetry::recent_subprocesses();
 
     if json {
-        let payload = serde_json::json!({
+        let payload = crate::outcome::fields!({
             "runner": resp,
             "clientSubprocesses": client_side.iter().map(|r| serde_json::json!({
                 "argv": r.argv,

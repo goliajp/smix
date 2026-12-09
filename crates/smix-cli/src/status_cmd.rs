@@ -100,6 +100,8 @@ struct Report {
     hidden: usize,
 }
 
+impl crate::outcome::Fields for Report {}
+
 pub(crate) async fn running_ids() -> Vec<String> {
     let mut ids = Vec::new();
     if let Ok(devices) = crate::host_view::simulators().await {

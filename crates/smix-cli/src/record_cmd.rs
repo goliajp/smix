@@ -23,7 +23,7 @@ use smix_sdk::device_control::DeviceControl;
 /// What `smix record status --json` prints beside `ok`: whether the ledger
 /// holds a recording whose recorder is still running, and the file it
 /// writes.
-fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Value {
+fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Map<String, serde_json::Value> {
     let recording = lease.and_then(|l| {
         l.known_resources().find_map(|r| match r {
             Resource::Recording { path, proc } => Some((path, proc)),
@@ -34,7 +34,7 @@ fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Value {
         smix_lease::holder::probe_checked(proc)
             .is_ok_and(|live| live.pid_exists && live.identity_matches)
     });
-    serde_json::json!({
+    crate::outcome::fields!({
         "recording": live.is_some(),
         "output": live.map(|(path, _)| path),
     })

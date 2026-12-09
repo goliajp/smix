@@ -82,6 +82,9 @@ pub async fn cmd_wait_for(
 
 /// What `smix wait-for --json` prints beside `ok`: whether the element was
 /// on screen when the wait ended, and how long the wait took.
-pub(crate) fn wait_fields(found: bool, waited_ms: u64) -> serde_json::Value {
-    serde_json::json!({ "found": found, "waitedMs": waited_ms })
+pub(crate) fn wait_fields(
+    found: bool,
+    waited_ms: u64,
+) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({ "found": found, "waitedMs": waited_ms })
 }

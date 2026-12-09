@@ -36,7 +36,7 @@ pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     }
     if json {
         let out = if name.is_empty() {
-            serde_json::json!({ "scopes": shown_as_json })
+            crate::outcome::fields!({ "scopes": shown_as_json })
         } else {
             shown_as_json.remove(0)
         };
@@ -45,8 +45,8 @@ pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     Ok(0)
 }
 
-fn as_json(name: &str, scope: &Scope) -> serde_json::Value {
-    serde_json::json!({
+fn as_json(name: &str, scope: &Scope) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({
         "scope": name,
         "devices": scope.devices,
         "requireHolder": scope.require_holder,

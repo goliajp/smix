@@ -48,8 +48,12 @@ fn parse_class(s: &str) -> Result<Class, String> {
 /// What `smix sim budget --json` prints beside `ok`: the memory smix gives
 /// to devices and how much of it running ones hold, and what was asked for
 /// that does not fit (empty when it all does).
-fn fields(budget_gib: u64, used_gib: u64, short: &[&str]) -> serde_json::Value {
-    serde_json::json!({
+fn fields(
+    budget_gib: u64,
+    used_gib: u64,
+    short: &[&str],
+) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({
         "room": {
             "budgetGib": budget_gib,
             "usedGib": used_gib,

@@ -18,6 +18,8 @@ pub struct DescribeArgs {
     pub target: crate::runner_target::RunnerTarget,
 }
 
+impl crate::outcome::Fields for smix_screen::ScreenDescription {}
+
 pub async fn cmd_describe(json: bool, compact: bool, port: u16) -> Result<(), ActError> {
     let d = SimctlDriver::new(runner_client(port));
     let desc = d

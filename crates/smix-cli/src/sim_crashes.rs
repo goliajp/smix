@@ -7,7 +7,7 @@ use smix_sdk::device_control::CrashReport;
 use crate::CliError;
 
 /// What `--json` prints beside `ok`: the reports, under `crashes`.
-fn fields(shown: &[&CrashReport]) -> serde_json::Value {
+fn fields(shown: &[&CrashReport]) -> serde_json::Map<String, serde_json::Value> {
     let rows: Vec<_> = shown
         .iter()
         .map(|r| {
@@ -19,7 +19,7 @@ fn fields(shown: &[&CrashReport]) -> serde_json::Value {
             })
         })
         .collect();
-    serde_json::json!({ "crashes": rows })
+    crate::outcome::fields!({ "crashes": rows })
 }
 
 pub(crate) fn print(

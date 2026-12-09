@@ -310,7 +310,7 @@ pub(crate) fn resolution_json(
     resolved: Option<&smix_simctl::registry::Resolved>,
     sim: Option<&smix_simctl::registry::RegisteredSim>,
     source: &smix_simctl::registry::Source,
-) -> serde_json::Value {
+) -> serde_json::Map<String, serde_json::Value> {
     use smix_simctl::registry::Source;
     let (kind, path) = match source {
         Source::Machine(p) => ("machine", Some(p)),
@@ -318,7 +318,7 @@ pub(crate) fn resolution_json(
         Source::Named(p) => ("named", Some(p)),
         Source::Literal => ("literal", None),
     };
-    let mut v = serde_json::json!({
+    let mut v = crate::outcome::fields!({
         "ref": device_ref,
         "id": id,
         "alias": resolved.map_or(device_ref, |r| r.alias.as_str()),
@@ -328,7 +328,7 @@ pub(crate) fn resolution_json(
         }),
     });
     if let Some(avd) = sim.and_then(|s| s.avd_name()) {
-        v["avd"] = serde_json::Value::String(avd.to_string());
+        v.insert("avd".into(), avd.into());
     }
     v
 }

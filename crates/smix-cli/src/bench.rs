@@ -47,13 +47,13 @@ impl BenchSet {
 
 /// What `smix bench --json` prints beside `ok`: each metric measured, and
 /// whether any of them fails against the baseline.
-fn fields(current: &BenchSet, regressed: bool) -> serde_json::Value {
+fn fields(current: &BenchSet, regressed: bool) -> serde_json::Map<String, serde_json::Value> {
     let metrics: Vec<serde_json::Value> = current
         .metrics
         .iter()
         .map(|(name, ns)| serde_json::json!({ "name": name, "ns": ns }))
         .collect();
-    serde_json::json!({ "metrics": metrics, "regressed": regressed })
+    crate::outcome::fields!({ "metrics": metrics, "regressed": regressed })
 }
 
 /// One way `current` diverges from `baseline`.

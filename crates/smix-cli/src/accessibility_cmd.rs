@@ -188,7 +188,7 @@ fn print(
             "app".into(),
             app.cloned().unwrap_or(serde_json::Value::Null),
         );
-        crate::outcome::print_read_compact(true, &serde_json::Value::Object(o));
+        crate::outcome::print_read_compact(true, &o);
         return;
     }
     println!("accessibility: {id} ({})", platform.name());

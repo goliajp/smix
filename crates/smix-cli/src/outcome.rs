@@ -96,19 +96,41 @@ pub(crate) fn finish(code: std::process::ExitCode) {
     struct Done<'a> {
         verb: &'a str,
     }
+    impl Fields for Done<'_> {}
     put(
         &read_object(code == std::process::ExitCode::SUCCESS, &Done { verb }),
         !STREAMED.load(Ordering::Relaxed),
     );
 }
 
+/// A command's `--json` fields: something that serializes to an object.
+///
+/// A list handed to [`print_read`] used to compile and then panic when the
+/// command ran. A map is an object by construction ([`fields!`] builds
+/// one); a struct with named fields says so where it is declared.
+pub(crate) trait Fields: Serialize {}
+
+impl Fields for serde_json::Map<String, serde_json::Value> {}
+
+/// The fields between the braces, as a map: `fields!({ "devices": rows })`.
+macro_rules! fields {
+    ({ $($body:tt)* }) => {
+        match serde_json::json!({ $($body)* }) {
+            serde_json::Value::Object(object) => object,
+            other => unreachable!("braces make an object: {other}"),
+        }
+    };
+}
+pub(crate) use fields;
+
 /// The object a read command prints: `fields` with `ok` beside them.
 ///
 /// # Panics
 ///
-/// When `fields` does not serialize to an object or already has an `ok`:
-/// either is a mistake in the command, not something a run can cause.
-pub(crate) fn read_object<T: Serialize>(ok: bool, fields: &T) -> serde_json::Value {
+/// When `fields` already has an `ok`, or a type declared [`Fields`] and
+/// serializes to something else: either is a mistake in the command, not
+/// something a run can cause.
+pub(crate) fn read_object<T: Fields>(ok: bool, fields: &T) -> serde_json::Value {
     let serde_json::Value::Object(mut object) =
         serde_json::to_value(fields).expect("a command's fields serialize")
     else {
@@ -120,14 +142,14 @@ pub(crate) fn read_object<T: Serialize>(ok: bool, fields: &T) -> serde_json::Val
 }
 
 /// Print [`read_object`] on stdout.
-pub(crate) fn print_read<T: Serialize>(ok: bool, fields: &T) {
+pub(crate) fn print_read<T: Fields>(ok: bool, fields: &T) {
     ANSWERED.store(true, Ordering::Relaxed);
     put(&read_object(ok, fields), true);
 }
 
 /// [`print_read`] on one line, for the commands whose object 26 printed
 /// that way: a reader matching its text finds it as it was.
-pub(crate) fn print_read_compact<T: Serialize>(ok: bool, fields: &T) {
+pub(crate) fn print_read_compact<T: Fields>(ok: bool, fields: &T) {
     ANSWERED.store(true, Ordering::Relaxed);
     put(&read_object(ok, fields), false);
 }
@@ -143,7 +165,7 @@ pub(crate) fn answered() {
 }
 
 /// Print one object of a stream on a line of its own.
-pub(crate) fn print_line<T: Serialize>(fields: &T) {
+pub(crate) fn print_line<T: Fields>(fields: &T) {
     STREAMED.store(true, Ordering::Relaxed);
     put(
         &serde_json::to_value(fields).expect("a line's fields serialize"),
@@ -168,10 +190,11 @@ mod tests {
     #[test]
     fn ok_sits_beside_the_command_s_own_fields() {
         #[derive(Serialize)]
-        struct Fields {
+        struct Listed {
             devices: Vec<u8>,
         }
-        let said = read_object(false, &Fields { devices: vec![1] });
+        impl Fields for Listed {}
+        let said = read_object(false, &Listed { devices: vec![1] });
         assert_eq!(said, serde_json::json!({ "devices": [1], "ok": false }));
     }
 

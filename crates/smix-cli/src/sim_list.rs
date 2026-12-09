@@ -92,7 +92,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             }
             all.push(row);
         }
-        print_read(true, &serde_json::json!({ "devices": all }));
+        print_read(true, &crate::outcome::fields!({ "devices": all }));
         return Ok(());
     }
     // Compact human-readable table.
@@ -173,7 +173,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                 })
             })
             .collect();
-        print_read(true, &serde_json::json!({ "devices": rows }));
+        print_read(true, &crate::outcome::fields!({ "devices": rows }));
         return Ok(());
     }
     if view.registry.sims().is_empty() {

@@ -187,7 +187,7 @@ fn place(all: &[Notice], i: usize, rows: Option<&[Row]>) -> Option<&'static str>
 }
 
 /// What `--json` prints beside `ok`: the list, under `notifications`.
-fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Value {
+fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Map<String, serde_json::Value> {
     let out: Vec<serde_json::Value> = all
         .iter()
         .enumerate()
@@ -203,7 +203,7 @@ fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Value {
             })
         })
         .collect();
-    serde_json::json!({ "notifications": out })
+    crate::outcome::fields!({ "notifications": out })
 }
 
 fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {

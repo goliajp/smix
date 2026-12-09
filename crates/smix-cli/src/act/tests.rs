@@ -299,7 +299,7 @@ fn the_popups_are_a_field_of_one_object_with_every_field_the_runner_gave() {
 #[test]
 fn find_says_whether_it_exists_and_which_selector_it_was_asked() {
     assert_eq!(
-        find_fields("id:login", false),
+        serde_json::Value::Object(find_fields("id:login", false)),
         serde_json::json!({ "exists": false, "selector": "id:login" })
     );
     assert_eq!(find_fields("id:login", true)["exists"], true);
@@ -308,7 +308,7 @@ fn find_says_whether_it_exists_and_which_selector_it_was_asked() {
 #[test]
 fn a_wait_says_what_it_found_and_how_long_it_took() {
     assert_eq!(
-        wait_fields(true, 250),
+        serde_json::Value::Object(wait_fields(true, 250)),
         serde_json::json!({ "found": true, "waitedMs": 250 })
     );
 }

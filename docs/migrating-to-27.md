@@ -211,6 +211,7 @@ fields. Three things a 26 script has to change:
   | `smix sim notification list --json` | `[ … ]` | `{"ok": true, "notifications": [ … ]}` |
   | `smix system-popups --json` | `[ … ]` | `{"ok": true, "popups": [ … ]}` |
   | `smix lease status --scope --json` | `[ … ]` | `{"ok": true, "scopes": [ … ]}` |
+  | `smix lease history --json` | `[ … ]` | `{"ok": true, "departures": [ … ]}` |
 
   A script reads the field: `jq '.devices[]'` where it read `jq '.[]'`.
   Every row keeps the fields it had. A `sim list` row gains `id` (the same

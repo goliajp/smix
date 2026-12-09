@@ -41,10 +41,22 @@ pub async fn cmd_tree(
     }
     perceived.root = smix_screen::masked(&perceived.root);
     if json {
-        let mut out = serde_json::to_value(&perceived)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        out["unitsPerPoint"] = units_per_point(&client, ios).await?.into();
-        crate::outcome::print_read(true, &out);
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Read<'a> {
+            #[serde(flatten)]
+            tree: &'a smix_runner_client::PerceivedTree,
+            units_per_point: serde_json::Value,
+        }
+        impl crate::outcome::Fields for Read<'_> {}
+        let units_per_point = units_per_point(&client, ios).await?.into();
+        crate::outcome::print_read(
+            true,
+            &Read {
+                tree: &perceived,
+                units_per_point,
+            },
+        );
     } else {
         // The accessibility reader's blind spot is a Compose dialog, and
         // the way out is an Android dependency: on iOS the note is noise.

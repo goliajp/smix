@@ -121,8 +121,11 @@ pub async fn cmd_tap(
 
 /// What `smix find --json` prints beside `ok`. Not finding the element is
 /// an answer, so `ok` does not follow `exists`.
-pub(crate) fn find_fields(selector: &str, exists: bool) -> serde_json::Value {
-    serde_json::json!({ "exists": exists, "selector": selector })
+pub(crate) fn find_fields(
+    selector: &str,
+    exists: bool,
+) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({ "exists": exists, "selector": selector })
 }
 
 fn said_whether_it_exists(selector: &str, exists: bool) {
@@ -357,8 +360,10 @@ pub async fn cmd_swipe(
 
 /// What `smix system-popups --json` prints beside `ok`: the list the runner
 /// gave, under `popups`.
-pub(crate) fn popups_fields<T: serde::Serialize>(popups: &[T]) -> serde_json::Value {
-    serde_json::json!({ "popups": popups })
+pub(crate) fn popups_fields<T: serde::Serialize>(
+    popups: &[T],
+) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({ "popups": popups })
 }
 
 /// `smix system-popups [--json]` — print the runner's current SpringBoard

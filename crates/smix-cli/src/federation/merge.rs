@@ -40,6 +40,8 @@ pub struct MergedReport {
     pub aggregate_exit: u8,
 }
 
+impl crate::outcome::Fields for MergedReport {}
+
 /// Fold the fan-out's slot results back into per-node results, in
 /// roster order. A node's exit is `parallel::aggregate_exit` over its
 /// slots' exits — the one worst-of semantic, reused verbatim — and its

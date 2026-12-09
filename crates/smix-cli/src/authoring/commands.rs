@@ -27,7 +27,7 @@ pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliErro
             .collect();
         crate::outcome::print_read(
             !candidates.is_empty(),
-            &serde_json::json!({ "suggestions": suggestions }),
+            &crate::outcome::fields!({ "suggestions": suggestions }),
         );
     }
     if candidates.is_empty() {
@@ -73,7 +73,7 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
             .collect();
         crate::outcome::print_read(
             diff.is_clean(),
-            &serde_json::json!({ "differences": differences }),
+            &crate::outcome::fields!({ "differences": differences }),
         );
     }
     if diff.is_clean() {

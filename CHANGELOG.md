@@ -234,11 +234,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   - **Every command takes `--json` and prints one object.** `ok` sits beside
     the command's own fields, with nothing wrapped around them. `sim exec`,
     `runner forward`, `runner supervise` and `guard lifecycle` are the four
-    without it. Five more commands printed a bare array and now print it as
+    without it. Six more commands printed a bare array and now print it as
     a field: `sim list --json` and `sim list --registered --json` under
     `devices`, `sim crashes --json` under `crashes`, `sim notification list
     --json` under `notifications`, `system-popups --json` under `popups`,
-    and `lease status --scope --json` with no name under `scopes`. A script
+    `lease history --json` under `departures`, and `lease status --scope
+    --json` with no name under `scopes`. A script
     reads the field; every row keeps the fields it had, and a `sim list`
     row gains `id` and `kind`. `sim frontmost --json` prints `package` and
     `activity` as `null` where it printed a bare `null`. A command that had

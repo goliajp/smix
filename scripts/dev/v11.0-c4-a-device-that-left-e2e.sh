@@ -156,13 +156,14 @@ printf '%s\n' "$said" | grep -q "$SERIAL.*left without smix hearing about it" \
 $said"
 log "noticed=yes"
 
-HIST="$(with_deadline 30 "$SMIX" lease history --json 2>/dev/null)"
+HIST="$(with_deadline 30 "$SMIX" lease history --json)" \
+  || fail "\`smix lease history --json\` exited $?"
 SERIAL="$SERIAL" ALIAS="$ALIAS" HIST="$HIST" START="$START" python3 - <<'PY' || exit 1
 import json, os, sys
 serial, alias = os.environ["SERIAL"], os.environ["ALIAS"]
 start = os.environ["START"]
 entries = [
-    e for e in json.loads(os.environ["HIST"])
+    e for e in json.loads(os.environ["HIST"])["departures"]
     if e["deviceId"] == serial and e["noticedAt"][:19] >= start
 ]
 def bad(msg):

@@ -221,7 +221,7 @@ fn print(
             .collect();
         crate::outcome::print_read_compact(
             true,
-            &serde_json::json!({
+            &crate::outcome::fields!({
                 "device": id,
                 "platform": platform.name(),
                 "settings": settings,

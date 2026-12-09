@@ -85,9 +85,9 @@ pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, St
 }
 
 /// One line of the log as `--json` prints it, without its line ending.
-fn line_fields(raw: &[u8]) -> serde_json::Value {
+fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     let text = String::from_utf8_lossy(raw);
-    serde_json::json!({ "line": text.trim_end_matches(['\n', '\r']) })
+    crate::outcome::fields!({ "line": text.trim_end_matches(['\n', '\r']) })
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
@@ -210,7 +210,9 @@ mod tests {
     #[test]
     fn a_log_line_is_one_object_without_its_line_ending() {
         assert_eq!(
-            line_fields(b"12-09 10:00:00.000  1234  1234 I Tag: said \"hi\"\r\n"),
+            serde_json::Value::Object(line_fields(
+                b"12-09 10:00:00.000  1234  1234 I Tag: said \"hi\"\r\n"
+            )),
             serde_json::json!({ "line": "12-09 10:00:00.000  1234  1234 I Tag: said \"hi\"" })
         );
         // a byte that is not UTF-8 does not end the stream
