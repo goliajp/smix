@@ -69,10 +69,10 @@ pub(crate) fn tail(log: &Path, lines: usize) -> String {
 /// twenty-odd lines of "executed 0 tests" after the failure, so the tail
 /// alone never shows why it failed. The test's own `error:` lines are
 /// brought up from wherever they are in the log.
-pub(crate) fn early_exit(log: &Path, lines: usize) -> String {
+pub(crate) fn early_exit(log: &Path, lines: usize, device: &str) -> String {
     let text = std::fs::read_to_string(log).unwrap_or_default();
     let tail = tail(log, lines);
-    match cause(&text) {
+    match crate::device_build_log::cause(&text, device).or_else(|| cause(&text)) {
         Some(cause) => format!("{cause}\n\nlog tail:\n{tail}"),
         None => format!("log tail:\n{tail}"),
     }
@@ -121,7 +121,7 @@ mod tests {
         let (_d, log) = log_of(&format!(
             "Launch com.example.app\n{MISSING}\n{noise}** TEST FAILED **\n"
         ));
-        let said = early_exit(&log, 25);
+        let said = early_exit(&log, 25, "DEVICE");
         assert!(
             said.starts_with("com.example.app is not installed on this simulator"),
             "{said}"
@@ -135,7 +135,7 @@ mod tests {
         let other = "/x/T.swift:1: error: -[T test_runForever] : something else broke";
         let noise = "\tExecuted 0 tests\n".repeat(30);
         let (_d, log) = log_of(&format!("{other}\n{noise}"));
-        let said = early_exit(&log, 25);
+        let said = early_exit(&log, 25, "DEVICE");
         assert!(said.starts_with(other), "{said}");
         assert!(!said.contains("not installed"), "{said}");
     }
@@ -143,7 +143,10 @@ mod tests {
     #[test]
     fn a_log_without_a_test_failure_is_only_its_tail() {
         let (_d, log) = log_of("line one\nline two\n");
-        assert_eq!(early_exit(&log, 25), "log tail:\nline one\nline two");
+        assert_eq!(
+            early_exit(&log, 25, "DEVICE"),
+            "log tail:\nline one\nline two"
+        );
     }
 
     #[test]

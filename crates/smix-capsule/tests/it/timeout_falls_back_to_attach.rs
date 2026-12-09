@@ -105,7 +105,10 @@ fn without_a_bundle_there_is_nothing_to_bring_to_the_front() {
 #[test]
 fn a_physical_device_is_told_it_does_not_have_this() {
     let message = refusal(decide(
-        RunnerTarget::Physical { team: "ABCDE12345" },
+        RunnerTarget::Physical {
+            team: "ABCDE12345",
+            bundle_prefix: None,
+        },
         Some("com.example.app"),
         false,
         false,

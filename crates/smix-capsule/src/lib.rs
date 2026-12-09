@@ -26,6 +26,7 @@ pub mod android_foreground;
 mod android_screen_state;
 pub mod bring_up;
 pub mod budget;
+mod device_build_log;
 pub mod device_fence;
 pub mod holder_gate;
 pub mod launch_crash;

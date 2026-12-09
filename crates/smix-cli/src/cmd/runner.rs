@@ -282,7 +282,10 @@ pub(crate) async fn up(
     // the capsule path (`capsule::up`) overrides to true
     // via TEST_RUNNER_SMIX_RECORD_ENABLED=1.
     let target = match physical_team.as_deref() {
-        Some(team) => smix_capsule::runner::RunnerTarget::Physical { team },
+        Some(team) => smix_capsule::runner::RunnerTarget::Physical {
+            team,
+            bundle_prefix: None,
+        },
         None => smix_capsule::runner::RunnerTarget::Simulator,
     };
     let request = RunnerRequest::Apple {

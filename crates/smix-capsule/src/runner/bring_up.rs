@@ -69,7 +69,7 @@ pub(crate) fn one_bring_up(
                 .unwrap_or_default();
             return Err(format!(
                 "{app}xcodebuild exited early ({status}) — {}",
-                crate::runner_log::early_exit(&log, 25)
+                crate::runner_log::early_exit(&log, 25, udid)
             ));
         }
         // health-decider: whether the bring-up is finished — which has to
