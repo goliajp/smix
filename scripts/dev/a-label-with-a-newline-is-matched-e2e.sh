@@ -10,10 +10,10 @@
 # On each platform asked for, while the elements are shown:
 #   1. witness: `smix tree --json` holds each label, compared as bytes by
 #      this script and by nothing of smix's selector code
-#   2. iOS only, a reading and not a verdict of its own: what the runner's
-#      live `/find` answers for each label, which is the question an iOS
-#      wait asks after the tree matched — by its query predicate, and by
-#      the comparison its `all-windows` scope makes in the runner itself
+#   2. iOS only: the runner's live `/find` finds each label, which is the
+#      question an iOS wait asks after the tree matched — by its query
+#      predicate, on screen or not, and by the comparison its `all-windows`
+#      scope makes in the runner itself; each answer is written down
 #   3. flow: assertVisible by the whole text (double-quoted with `\n`, and
 #      as a `|-` block), by the label, by a regex that crosses the lines
 #      (`(?s)` and `[\s\S]`), by a regex on the first line
@@ -272,8 +272,9 @@ gone_after() {
 }
 
 # live_find <dir>: step 2, what the iOS runner's own `/find` says for each
-# label while it is on screen
+# label while it is on screen: three questions a label, each to be found
 live_find() {
+  local line asked=0 found=0
   python3 - "$1/labels.json" "$IOS_PORT" "$IOS_APP" <<'PY' >"$1/live-find.log" 2>&1 || true
 import json, sys, urllib.request
 labels = json.load(open(sys.argv[1]))["labels"]
@@ -290,7 +291,13 @@ for name, label in labels.items():
         print(f"{name} requireOnScreen={on_screen} {scope or '(default scope)'}: "
               f"found={said.get('found')} {said.get('diagnostics') or ''}")
 PY
-  while IFS= read -r line; do log "      ios runner /find  $line"; done <"$1/live-find.log"
+  while IFS= read -r line; do
+    log "      ios runner /find  $line"
+    asked=$((asked + 1))
+    case "$line" in *": found=True"*) found=$((found + 1)) ;; *) : ;; esac
+  done <"$1/live-find.log"
+  if [ "$asked" = 12 ] && [ "$found" = 12 ]; then ok "ios runner /find finds every label, 12 of 12"
+  else miss "ios runner /find: $found found of $asked answers, and 12 are asked"; fi
 }
 
 # ---- Android ----------------------------------------------------------
