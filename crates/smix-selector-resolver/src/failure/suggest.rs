@@ -3,6 +3,27 @@
 use smix_error::similarity;
 use smix_screen::ElementSummary;
 
+/// How what was asked for is matched, as far as a hint depends on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// A literal the text matcher compares: `text:`, a role's name.
+    Text,
+    /// A `label:`, compared with an element's label as written.
+    Label,
+    /// A regular expression's source, an id, text looked for by OCR:
+    /// compared for nearness only.
+    Otherwise,
+}
+
+/// What a selector that matched nothing asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The words: a text, a label, an id, a regular expression's source.
+    pub said: String,
+    /// How they are matched.
+    pub written: Written,
+}
+
 const SUGGESTION_THRESHOLD: f64 = 0.5;
 const SUGGESTION_TOP_N: usize = 3;
 
@@ -13,11 +34,24 @@ const SUGGESTION_TOP_N: usize = 3;
 /// `target = None` → empty vec.
 #[must_use]
 pub fn build_suggestions(target: Option<&str>, visible: &[ElementSummary]) -> Vec<String> {
-    let Some(target) = target else {
+    let asked = target.map(|said| Asked {
+        said: said.to_string(),
+        written: Written::Otherwise,
+    });
+    suggestions_for(asked.as_ref(), visible)
+}
+
+/// [`build_suggestions`] for a selector whose way of matching is known:
+/// a literal that has a backslash and an `n` where an element has a line
+/// break is told so first.
+#[must_use]
+pub fn suggestions_for(asked: Option<&Asked>, visible: &[ElementSummary]) -> Vec<String> {
+    let Some(asked) = asked else {
         return Vec::new();
     };
+    let target = asked.said.as_str();
     let lower_target = target.to_lowercase();
-    let mut out = written_as_two_characters(target, visible);
+    let mut out = written_as_two_characters(asked, visible);
     out.extend(led_by(target, visible));
     let mut candidates: Vec<(f64, &'static str, String, usize)> = Vec::new();
     for (i, el) in visible.iter().enumerate() {
@@ -112,7 +146,8 @@ fn led_by(target: &str, visible: &[ElementSummary]) -> Vec<String> {
 /// An element that reads what was asked for once each backslash-and-`n`
 /// in it is taken as a line break. Printed as a near miss, its text shows
 /// the break as `\n` too and looks the same as what was asked for.
-fn written_as_two_characters(target: &str, visible: &[ElementSummary]) -> Vec<String> {
+fn written_as_two_characters(asked: &Asked, visible: &[ElementSummary]) -> Vec<String> {
+    let target = asked.said.as_str();
     if !target.contains("\\n") {
         return Vec::new();
     }
@@ -148,6 +183,17 @@ fn regex_quote(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn asked(said: &str, written: Written) -> Asked {
+        Asked {
+            said: said.into(),
+            written,
+        }
+    }
+
+    fn text(said: &str) -> Asked {
+        asked(said, Written::Text)
+    }
 
     fn named(name: &str) -> ElementSummary {
         ElementSummary {
@@ -193,7 +239,7 @@ mod tests {
         let visible = [named("Clockwise: In (+1)\nTrigger point: Feet")];
         let asked = "Clockwise: In (+1)\\nTrigger point: Feet";
         assert_eq!(asked.matches('\n').count(), 0);
-        let s = build_suggestions(Some(asked), &visible);
+        let s = suggestions_for(Some(&text(asked)), &visible);
         assert!(
             s.first().is_some_and(|l| l.contains("a line break where")),
             "{s:?}"
@@ -208,10 +254,62 @@ mod tests {
             "Clockwise: In (+1)\nTrigger point: Meters",
             "Clockwise: In (+1)\\nTrigger point: Meters",
         ] {
-            let s = build_suggestions(Some(asked), &visible);
+            let s = suggestions_for(Some(&text(asked)), &visible);
             assert_eq!(s.len(), 1, "{s:?}");
             assert!(s[0].starts_with("Did you mean"), "{s:?}");
         }
+    }
+
+    /// The break is offered where writing it would make the selector
+    /// match, by the comparison that selector is matched with.
+    #[test]
+    fn the_line_break_is_named_where_writing_it_would_match() {
+        let in_text = ElementSummary {
+            text: Some("Total\r\n12".into()),
+            ..named("a row")
+        };
+        let cases = [
+            // the carriage return and line feed a Windows-made string has
+            (text("Total\\r\\n12"), in_text.clone(), true),
+            // typeset quotes are the same as typed ones to the text matcher
+            (text("Don't\\nallow"), named("Don\u{2019}t\nallow"), true),
+            (text("TOTAL\\n12"), named("Total\n12"), true),
+            // a label is compared as written
+            (
+                asked("Total\\n12", Written::Label),
+                named("Total\n12"),
+                true,
+            ),
+            (
+                asked("TOTAL\\n12", Written::Label),
+                named("Total\n12"),
+                false,
+            ),
+            (
+                asked("Don't\\nallow", Written::Label),
+                named("Don\u{2019}t\nallow"),
+                false,
+            ),
+            // in a regular expression `\n` is a line break already
+            (
+                asked("Total\\n12", Written::Otherwise),
+                named("Total\n12"),
+                false,
+            ),
+        ];
+        let mut walked = 0;
+        for (asked, on_screen, named_as_break) in cases {
+            let s = suggestions_for(Some(&asked), &[on_screen]);
+            assert_eq!(
+                s.iter()
+                    .filter(|l| l.contains("a line break where"))
+                    .count(),
+                usize::from(named_as_break),
+                "{asked:?}: {s:?}"
+            );
+            walked += 1;
+        }
+        assert_eq!(walked, 7);
     }
 
     #[test]

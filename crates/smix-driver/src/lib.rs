@@ -123,6 +123,7 @@ pub mod binding;
 mod ios_space;
 mod landing;
 mod locate;
+mod miss_target;
 pub mod phases;
 mod point_settle;
 mod point_tap;

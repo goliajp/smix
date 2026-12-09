@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use smix_error::{FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
 use smix_selector::Selector;
-pub use suggest::build_suggestions;
+pub use suggest::{Asked, Written, build_suggestions, suggestions_for};
 
 /// Structured failure thrown by SDK matchers and driver calls. Shape
 /// is AI-feed-back-ready.
