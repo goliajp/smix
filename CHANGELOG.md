@@ -366,6 +366,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `verified`. `sim locale --reboot` does not reboot a simulator whose
     locale does not read as asked. `sim permission` on Android refuses a
     permission only iOS has (exit 1), where 26 sent nothing and exited 0.
+    On a simulator it refuses `bluetooth`, `health`, `faceid` and
+    `homekit` by name (exit 1) and sends nothing: `simctl privacy` has no
+    service for them, and its `Operation not permitted` was all the
+    command had to say.
     `sim settings --json` and `sim accessibility --json` name `device` as
     `{"id", "kind"}`, and the forms that change a setting print the result
     with the settings under `before` and `after`.

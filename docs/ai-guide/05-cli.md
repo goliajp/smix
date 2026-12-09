@@ -150,9 +150,12 @@ in front on <id> was not read: …`. On a simulator and an iPhone `after` is
 
 On a simulator `sim permission` cannot read `location` and
 `location-always` (iOS keeps them outside the simulator's privacy
-database) nor `health` and `faceid` (smix maps no privacy-database service
-for them): the change is sent, the text says `not read back: <why>`, and
+database): the change is sent, the text says `not read back: <why>`, and
 the result is `verified: false` with that reason and no `after`.
+`bluetooth`, `health`, `faceid` and `homekit` are not sent to a simulator
+at all: the simulator's privacy tool has no service for them and smix has
+no other way to change them there, so the command says so by name and
+exits 1.
 
 Read in part. `why` is word for word:
 
@@ -894,9 +897,14 @@ Things worth knowing before you rely on them:
   command exits 0, prints `  not verified: <why>` with the state read, and
   with `--json` says `"verified": false`. An Android revoke marks
   the permission declined-for-good, as iOS keeps a decline; a reset clears
-  that mark. On a simulator `location`, `location-always`, `health` and
-  `faceid` are written and not read back, and the text says
-  `not read back: <why>`.
+  that mark. On a simulator `location` and `location-always` are written
+  and not read back, and the text says `not read back: <why>`.
+- **A permission a simulator cannot be told is refused** before anything
+  is sent, exit 1: `bluetooth`, `health`, `faceid` and `homekit`, for
+  which `simctl privacy` has no service — `faceid cannot be set on a
+  simulator: the simulator's privacy tool (`simctl privacy`) has no
+  service for faceid, and smix has no other way to change it there.
+  Nothing was sent`.
 - **A permission the device's platform does not have is refused** before
   anything is sent, exit 1: `faceid is an iOS permission; an Android device
   has nothing to set for it` on Android, and `<name> is an Android

@@ -174,6 +174,9 @@ async fn change(
                 permission.name()
             )));
         }
+        if let Some(why) = said::not_settable_on_a_simulator(permission) {
+            return Err(crate::CliError::Other(why));
+        }
         if permission.to_simctl() == Some(SimctlPermission::Notifications) {
             notifications(simctl, &udid, app, action).await?;
             return Ok(None);

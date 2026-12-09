@@ -353,9 +353,10 @@ printed `booted:` without that last read and exited 0.
   it was read`.
 - `smix sim permission` words a permission it cannot read with the reason:
   `  not read back: iOS keeps location outside the simulator's privacy
-  database, where smix does not read`, or `smix maps no TCC service for
-  health, so the simulator's privacy database is not read for it`. The
-  read form prints the same reason in brackets after `—`.
+  database, where smix does not read`. The read form prints the same
+  reason in brackets after `—`, and for `health` and `faceid` it is `smix
+  maps no TCC service for health, so the simulator's privacy database is
+  not read for it`.
 - `smix sim repair` on a simulator that is off still prints `repaired: …`
   and adds `  not verified: …`: the store is removed and the new one is
   written at the next boot.

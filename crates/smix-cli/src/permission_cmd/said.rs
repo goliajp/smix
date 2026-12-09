@@ -31,6 +31,36 @@ pub(super) fn why_unread(ios: bool, permission: Permission) -> String {
     }
 }
 
+/// Why `permission` is not sent to a simulator at all, for the ones it
+/// is not: `simctl privacy` has no service by these names (it answers
+/// `Operation not permitted` whatever the action; read on iOS 27
+/// simulators, Xcode 27, 2026-12-10), and smix changes them by no other
+/// route. Notifications, which `simctl privacy` refuses as well, are
+/// changed through SpringBoard and are not in this list.
+pub(super) fn not_settable_on_a_simulator(permission: Permission) -> Option<String> {
+    use smix_simctl::SimctlPermission as P;
+    match permission.to_simctl()? {
+        P::Bluetooth | P::Health | P::Faceid | P::HomeKit => Some(format!(
+            "{name} cannot be set on a simulator: the simulator's privacy tool (`simctl \
+             privacy`) has no service for {name}, and smix has no other way to change it \
+             there. Nothing was sent",
+            name = permission.name()
+        )),
+        P::Camera
+        | P::Microphone
+        | P::Photos
+        | P::Contacts
+        | P::AddressBook
+        | P::Calendar
+        | P::Reminders
+        | P::Media
+        | P::Motion
+        | P::Location
+        | P::LocationAlways
+        | P::Notifications => None,
+    }
+}
+
 /// What was read of the permission after the change, held against what
 /// was asked: the state read, when one was, and whether it is the one.
 /// `not_applied` is what the change's own read found wrong, when it did.
@@ -126,6 +156,24 @@ mod tests {
                     .into()
             )
         );
+    }
+
+    /// The four a simulator run on 2026-12-10 answered with simctl's own
+    /// refusal for every action, and no other.
+    #[test]
+    fn the_permissions_a_simulator_has_no_service_for_are_refused_by_name() {
+        let refused: Vec<&str> = Permission::ALL
+            .iter()
+            .filter(|&&p| not_settable_on_a_simulator(p).is_some())
+            .map(|p| p.name())
+            .collect();
+        assert_eq!(refused, ["bluetooth", "health", "faceid", "homekit"]);
+        for &p in Permission::ALL {
+            if let Some(why) = not_settable_on_a_simulator(p) {
+                assert!(why.starts_with(&format!("{} cannot be set on a simulator", p.name())));
+                assert!(why.contains("Nothing was sent"), "{why}");
+            }
+        }
     }
 
     #[test]
