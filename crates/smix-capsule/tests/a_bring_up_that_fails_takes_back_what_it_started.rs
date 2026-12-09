@@ -151,7 +151,10 @@ fn the_phone_bring_up() {
         Some("dev.fixture"),
         Some(&root.join("Runner.xcodeproj")),
         UpOptions::default(),
-        RunnerTarget::Physical { team: "TEAM000000" },
+        RunnerTarget::Physical {
+            team: "TEAM000000",
+            bundle_prefix: None,
+        },
     );
     println!("bring-up ended: {result:?}");
 }

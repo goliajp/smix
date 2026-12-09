@@ -68,13 +68,13 @@ fn gone(
     );
     let verified = match (verified, now) {
         (Verified::No(why), _) => Verified::No(why),
-        (Verified::Yes, Err(e)) => Verified::No(format!(
+        (Verified::Yes(_), Err(e)) => Verified::No(format!(
             "whether a port forward is still recorded on port {port} could not be read: {e}"
         )),
-        (Verified::Yes, Ok(Some(pid))) => Verified::No(format!(
+        (Verified::Yes(_), Ok(Some(pid))) => Verified::No(format!(
             "the ledger still records a port forward on port {port} (pid {pid}) after the stop"
         )),
-        (Verified::Yes, Ok(None)) => Verified::Yes,
+        (seen @ Verified::Yes(_), Ok(None)) => seen,
     };
     (Some(after), verified)
 }
@@ -87,14 +87,14 @@ mod tests {
     fn runner_gone() -> (Option<Object>, Verified) {
         (
             Some(fields!({ "port": 22095, "recorded": false, "answers": false })),
-            Verified::Yes,
+            Verified::read_in_a_test(),
         )
     }
 
     #[test]
     fn a_stop_is_verified_only_when_no_forward_is_recorded_afterwards() {
         let (after, verified) = gone(runner_gone(), 22095, Ok(None));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             serde_json::Value::Object(after.expect("read")),
             json!({ "port": 22095, "recorded": false, "answers": false, "forward": null })

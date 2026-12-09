@@ -117,6 +117,7 @@ fn registered(m: &Path, alias: &str) {
             avd_name: None,
             locale: None,
             runner_port: None,
+            runner_bundle_prefix: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
             destructive_opt_in: false,
         },
