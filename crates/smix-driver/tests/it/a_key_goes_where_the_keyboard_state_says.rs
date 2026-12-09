@@ -71,6 +71,7 @@ fn device(states: &[Answer], host: Pressed) -> (SimctlDriver, Asked, Arc<Pressed
         .map(|s| ("/keyboard-state", s.clone()))
         .collect();
     paths.push(("/press-key", pressed_ok()));
+    paths.push(("/back", pressed_ok()));
     let (port, asked) = crate::plain_runner::runner(&paths, Answer::new("404 Not Found", ""));
     let host = Arc::new(host);
     let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
@@ -215,7 +216,13 @@ async fn a_device_button_asks_for_no_keyboard_state() {
         let pressed = driver.press_key_saying(&key(name)).await.expect("pressed");
         assert_eq!(pressed.sent_as, SentAs::DeviceButton, "{name}");
         assert_eq!((pressed.before, pressed.after), (None, None), "{name}");
-        assert_eq!(asked.methods(), ["POST /press-key"], "{name}");
+        // the client sends back to the route the back verb has
+        let route = if name == KeyName::Back {
+            "POST /back"
+        } else {
+            "POST /press-key"
+        };
+        assert_eq!(asked.methods(), [route], "{name}");
         assert_eq!(host.keys(), no_keys());
         checked += 1;
     }

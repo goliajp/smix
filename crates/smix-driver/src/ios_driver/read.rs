@@ -12,14 +12,6 @@ impl IosDriver {
         }
     }
 
-    /// Press a simulator's hardware keys through `keys` instead of
-    /// SimulatorKit: for a caller that has no simulator to press them on.
-    #[must_use]
-    pub fn with_host_keys(mut self, keys: std::sync::Arc<dyn HostKeys>) -> Self {
-        self.host_keys = keys;
-        self
-    }
-
     pub fn runner(&self) -> &HttpRunnerClient {
         &self.runner
     }

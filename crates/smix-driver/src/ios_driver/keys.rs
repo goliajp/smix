@@ -35,6 +35,27 @@ pub struct KeyPressed {
     pub after: Option<KeyboardState>,
 }
 
+impl KeyPressed {
+    /// Whether the focused element is another one after the key: the one
+    /// thing read around a key. `None` where no keyboard state was read;
+    /// `Err` says focus stayed, and on what.
+    #[must_use]
+    pub fn focus_moved(&self) -> Option<Result<(), String>> {
+        let (before, after) = (self.before.as_ref()?, self.after.as_ref()?);
+        if before.focused != after.focused {
+            return Some(Ok(()));
+        }
+        let same = match &after.focused {
+            Some(element) => element.to_string(),
+            None => "nothing is focused".into(),
+        };
+        Some(Err(format!(
+            "the focused element is the same before and after the key ({same}); what else the \
+             key did is the app's state"
+        )))
+    }
+}
+
 fn not_pressed(message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
@@ -44,6 +65,14 @@ fn not_pressed(message: String) -> ExpectationFailure {
 }
 
 impl IosDriver {
+    /// Press a simulator's hardware keys through `keys` instead of
+    /// SimulatorKit: for a caller that has no simulator to press them on.
+    #[must_use]
+    pub fn with_host_keys(mut self, keys: std::sync::Arc<dyn HostKeys>) -> Self {
+        self.host_keys = keys;
+        self
+    }
+
     /// Press `asked`, and say how it was sent and what had focus before
     /// and after.
     ///

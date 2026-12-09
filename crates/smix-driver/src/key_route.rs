@@ -106,8 +106,6 @@ pub enum KeyRoute {
 /// is a runner that reports none.
 #[must_use]
 pub fn route(state: Option<&KeyboardState>, asked: &KeyAsked) -> KeyRoute {
-    // not routed by the state yet: every key to the runner, as before
-    let state: Option<&KeyboardState> = state.and(None);
     match asked {
         KeyAsked::Key(key) => route_key(state, *key),
         KeyAsked::Combo(combo) => route_combo(state, combo),
