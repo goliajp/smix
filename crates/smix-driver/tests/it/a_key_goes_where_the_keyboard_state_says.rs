@@ -50,6 +50,24 @@ impl KeyboardRecord for Recorded {
     fn set_through_smix(&self, _udid: &str) -> Result<bool, String> {
         self.0.map_err(str::to_string)
     }
+
+    // a machine where some simulator is on record: every key asks
+    fn any_set(&self) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+
+/// A machine where no keyboard was ever set on through smix.
+pub(crate) struct NoneSet;
+
+impl KeyboardRecord for NoneSet {
+    fn set_through_smix(&self, _udid: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn any_set(&self) -> Result<bool, String> {
+        Ok(false)
+    }
 }
 
 pub(crate) fn state(keyboard: &str, device: &str, focused: Option<&str>) -> Answer {

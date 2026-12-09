@@ -59,6 +59,21 @@ pub fn set_through_smix(machine: &Path, id: &str) -> Result<bool, String> {
     }
 }
 
+/// Is any simulator's hardware keyboard on record as connected through
+/// smix? A machine with none has no key to route by a keyboard's state.
+///
+/// # Errors
+///
+/// The records exist and could not be listed.
+pub fn any_set(machine: &Path) -> Result<bool, String> {
+    let dir = machine.join("hardware-keyboard");
+    match std::fs::read_dir(&dir) {
+        Ok(mut entries) => Ok(entries.next().is_some()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("{}: {e}", dir.display())),
+    }
+}
+
 /// Forget that smix connected the keyboard of `id`: it was disconnected
 /// through smix, or the simulator is gone.
 ///
@@ -88,6 +103,19 @@ mod tests {
         assert_eq!(set_through_smix(dir.path(), "U-1"), Ok(true));
         forget_set(dir.path(), "U-1").unwrap();
         assert_eq!(set_through_smix(dir.path(), "U-1"), Ok(false));
+    }
+
+    #[test]
+    fn a_machine_knows_whether_any_keyboard_is_set() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(any_set(dir.path()), Ok(false), "no record directory");
+        record_set(dir.path(), "U-1").unwrap();
+        record_set(dir.path(), "U-2").unwrap();
+        assert_eq!(any_set(dir.path()), Ok(true));
+        forget_set(dir.path(), "U-1").unwrap();
+        assert_eq!(any_set(dir.path()), Ok(true), "one is still set");
+        forget_set(dir.path(), "U-2").unwrap();
+        assert_eq!(any_set(dir.path()), Ok(false), "an empty directory");
         forget_set(dir.path(), "U-1").unwrap();
     }
 

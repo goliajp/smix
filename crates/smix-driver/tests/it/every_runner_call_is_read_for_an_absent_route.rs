@@ -174,7 +174,10 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
             let signature = body.split('{').next().expect("a signature");
             if READS.iter().any(|r| body.contains(r)) {
                 read += 1;
-            } else if signature.contains("RunnerTransportError>") {
+            } else if signature.contains("RunnerTransportError>")
+                // a key's failure carries the runner's error to the driver, which reads it
+                || signature.contains("KeyFailure>")
+            {
                 handed_back += 1;
             } else if let Some(i) = MAKES_NO_FAILURE
                 .iter()
@@ -192,5 +195,5 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
         "a runner call whose error is not read for a runner without the route"
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
-    assert_eq!((read, handed_back), (65, 18));
+    assert_eq!((read, handed_back), (63, 19));
 }

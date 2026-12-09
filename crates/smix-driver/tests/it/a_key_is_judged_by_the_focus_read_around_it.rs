@@ -12,7 +12,7 @@ use smix_input::KeyName;
 use smix_runner_client::KeyboardState;
 
 use super::a_key_goes_where_the_keyboard_state_says::{
-    Pressed, Recorded, UDID, device, device_unset, key, no_keys, pressed_ok, state,
+    NoneSet, Pressed, Recorded, UDID, device, device_unset, key, no_keys, pressed_ok, state,
 };
 use crate::plain_runner::Answer;
 
@@ -52,6 +52,48 @@ async fn targets(server: &wiremock::MockServer) -> Vec<String> {
         .collect()
 }
 
+/// What `pressKey: enter` cost before a keyboard could be set: one request.
+#[tokio::test]
+async fn where_no_keyboard_was_set_a_key_nobody_judges_costs_one_request() {
+    for key in [
+        KeyName::Return,
+        KeyName::Space,
+        KeyName::Delete,
+        KeyName::Tab,
+    ] {
+        let server = recorded().await;
+        let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+            .with_keyboard_record(Arc::new(NoneSet));
+        Driver::press_key(&driver, key).await.expect("pressed");
+        assert_eq!(
+            targets(&server).await,
+            ["POST /press-key"],
+            "the trait's {key:?}"
+        );
+
+        let server = recorded().await;
+        BindingDriver::new(server.address().port())
+            .with_keyboard_record(Arc::new(NoneSet))
+            .press_key(key)
+            .await
+            .expect("pressed");
+        assert_eq!(
+            targets(&server).await,
+            ["POST /press-key"],
+            "the binding's {key:?}"
+        );
+    }
+    // a combination has no key the runner presses: it still asks, and is refused
+    let server = recorded().await;
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()))
+        .with_keyboard_record(Arc::new(NoneSet));
+    driver
+        .press_key_combo(&"shift+tab".parse().expect("a combination"))
+        .await
+        .expect_err("no combination without a keyboard");
+    assert_eq!(targets(&server).await, ["GET /keyboard-state?focused=skip"]);
+}
+
 #[tokio::test]
 async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice() {
     let mut paths = 0;
@@ -84,6 +126,7 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
 
     let server = recorded().await;
     BindingDriver::new(server.address().port())
+        .with_keyboard_record(Arc::new(Recorded(Ok(false))))
         .press_key(KeyName::Return)
         .await
         .expect("pressed");

@@ -180,6 +180,23 @@ impl KeyPath {
         Ok(state)
     }
 
+    /// Whether the runner is asked for its keyboard state before `asked`. A
+    /// key nobody judges, on a machine where no keyboard was set on through
+    /// smix, is not: it goes to the runner as it did before there was a
+    /// keyboard to set, and costs a flow nothing more.
+    fn asks(&self, asked: &KeyAsked, typed: &str, judged: bool) -> Result<bool, KeyFailure> {
+        match asked {
+            KeyAsked::Combo(_) => Ok(true),
+            KeyAsked::Key(_) if judged => Ok(true),
+            KeyAsked::Key(_) => self.record.any_set().map_err(|e| {
+                KeyFailure::NotPressed(format!(
+                    "pressing {typed}: whether a hardware keyboard was set on through smix on \
+                     this machine could not be read, so the key is not pressed: {e}"
+                ))
+            }),
+        }
+    }
+
     /// Press `asked`, named `typed` in what is said of it, where the
     /// device's keyboard state says. `judged` reads the focused element
     /// before and after; without it no snapshot is taken for the key.
@@ -191,7 +208,7 @@ impl KeyPath {
         judged: bool,
     ) -> Result<KeyPressed, KeyFailure> {
         let focus = if judged { Focus::Read } else { Focus::Skip };
-        let before = if is_device_button(asked) {
+        let before = if is_device_button(asked) || !self.asks(asked, typed, judged)? {
             None
         } else {
             self.state(runner, focus).await?
