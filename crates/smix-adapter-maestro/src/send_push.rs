@@ -8,6 +8,10 @@
 //! - sendPush: { payload: push/order.apns }   # an APNs payload, relative to the flow
 //! ```
 //!
+//! `via:` names a delivery other than that one. The only name is `fcm`,
+//! which smix cannot make, so it is refused rather than delivered the
+//! usual way in its place.
+//!
 //! iOS hands the payload to `simctl push`. Android has no local push
 //! service to hand it to, so smix sends the app an explicit broadcast and
 //! the app's debug build posts the notification itself (see the guide).
@@ -53,6 +57,21 @@ pub(crate) fn parse(v: &Value) -> Result<Step, ParseError> {
         map.get(Value::String(k.into()))
             .map(|v| v.as_str().map(str::to_string))
     };
+    match text("via").map(|via| via.unwrap_or_default()).as_deref() {
+        None => {}
+        Some("fcm") => {
+            return Err(invalid(format!(
+                "`via: fcm`: {}",
+                smix_sdk::android_fcm::NO_FCM_DELIVERY
+            )));
+        }
+        Some(other) => {
+            return Err(invalid(format!(
+                "`via: {other}` names no delivery; the one name is `fcm`, and leaving `via:` \
+                 out delivers the notification the usual way"
+            )));
+        }
+    }
     if let Some(file) = text("payload") {
         if ["title", "body", "data"]
             .iter()
@@ -179,6 +198,23 @@ mod tests {
                 .to_string()
                 .contains("aps")
         );
+    }
+
+    /// `via:` is a key the step knows, and the one delivery it names is
+    /// refused by name with the sentence the command line gives.
+    #[test]
+    fn a_delivery_smix_cannot_make_is_refused_by_name() {
+        for flow in ["{ title: x, via: fcm }", "{ payload: a.apns, via: fcm }"] {
+            let said = step(flow).unwrap_err().to_string();
+            assert!(said.contains("`via: fcm`"), "{said}");
+            assert!(
+                said.contains(smix_sdk::android_fcm::NO_FCM_DELIVERY),
+                "{said}"
+            );
+        }
+        let said = step("{ title: x, via: apns }").unwrap_err().to_string();
+        assert!(said.contains("`via: apns` names no delivery"), "{said}");
+        assert!(matches!(step("{ title: x }"), Ok(Step::SendPush(_))));
     }
 
     #[test]

@@ -299,10 +299,13 @@ fn the_popups_are_a_field_of_one_object_with_every_field_the_runner_gave() {
 #[test]
 fn find_says_whether_it_exists_and_which_selector_it_was_asked() {
     assert_eq!(
-        serde_json::Value::Object(find_fields("id:login", false)),
-        serde_json::json!({ "exists": false, "selector": "id:login" })
+        serde_json::Value::Object(find_fields("id:login", false, None)),
+        serde_json::json!({ "exists": false, "selector": "id:login", "reachable": null })
     );
-    assert_eq!(find_fields("id:login", true)["exists"], true);
+    let covered = find_fields("id:login", true, Some(false));
+    assert_eq!(covered["exists"], true);
+    assert_eq!(covered["reachable"], false);
+    assert_eq!(find_fields("id:login", true, Some(true))["reachable"], true);
 }
 
 #[test]

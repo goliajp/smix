@@ -216,13 +216,19 @@ fields. Three things a 26 script has to change:
   A script reads the field: `jq '.devices[]'` where it read `jq '.[]'`.
   Every row keeps the fields it had. A `sim list` row gains `id` (the same
   value as `udid`) and `kind` (`simulator`, `emulator`, `physical-ios`,
-  `physical-android`); a `sim list --registered` row gains `id`.
+  `physical-android`); a `sim list --registered` row gains `id`, and its
+  `kind` uses the same four words: `physical-ios` where 26 printed
+  `physicalIos`, `physical-android` where it printed `physicalAndroid`.
+  The registry file itself is unchanged.
   `smix sim frontmost --json` printed `null` when nothing was in front and
   prints `{"ok": true, "package": null, "activity": null}`.
 - **`smix run --format` is gone.** `--format json` is `--json`, `--format
   junit` is `--junit`, and `--format human` was the default. `smix run
   --format …` exits 2 with one sentence saying so. The `--json` object
-  gains `ok`, and on success `skipped` and `expandedSubflows`.
+  gains `ok`, and on success `skipped` and `expandedSubflows`. A flow
+  stopped before its first step printed nothing in 26 and prints `ok`,
+  `flow`, `runOutcome` and `error`. `--parallel` ignored `--format`: with
+  `--json` it now prints one object a flow, and with `--junit` it exits 2.
 - **Three field names became camelCase.** `is_available` in a `sim list`
   simulator row is `isAvailable`; `expanded_subflows` in the summary line
   `smix run` prints on stdout is `expandedSubflows`; the failing step's
@@ -232,7 +238,9 @@ fields. Three things a 26 script has to change:
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
 send through Firebase Cloud Messaging; leave it out for the delivery 26
-made.
+made. A flow's `sendPush` takes `via: fcm` the same way. `smix migrate
+--json` carries the migrated flow in `migrated` and the warnings in
+`warnings`; `smix find --json` has `reachable` beside `exists`.
 
 ### A swipe direction is the way the finger moves
 

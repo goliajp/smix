@@ -25,9 +25,11 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         }
         match migrator.migrate(&buf) {
             Ok((out, report)) => {
-                warn(&warnings(&report, &out, "<stdin>"));
+                let said = warnings(&report, &out, "<stdin>");
+                warn(&said);
                 print!("{out}");
                 std::io::stdout().flush().ok();
+                answer(true, Some(&out), &said);
                 Ok(ExitCode::SUCCESS)
             }
             Err(e) => {
@@ -38,6 +40,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
     } else {
         let mut worst: u8 = 0;
         let mut totals = Totals::default();
+        let (mut migrated, mut said) = (String::new(), Vec::new());
         for path in &paths {
             let input = match std::fs::read_to_string(path) {
                 Ok(s) => s,
@@ -49,7 +52,9 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
             };
             match migrator.migrate(&input) {
                 Ok((out, report)) => {
-                    warn(&warnings(&report, &out, &path.display().to_string()));
+                    let lines = warnings(&report, &out, &path.display().to_string());
+                    warn(&lines);
+                    said.extend(lines);
                     if in_place {
                         // Atomic-ish rewrite. Write to sibling
                         // `.smix-migrate.tmp` then rename, so a process
@@ -78,6 +83,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                     } else {
                         print!("{out}");
                         std::io::stdout().flush().ok();
+                        migrated.push_str(&out);
                     }
                 }
                 Err(e) => {
@@ -89,7 +95,27 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         if in_place {
             totals.report(paths.len());
         }
+        answer(worst == 0, (!in_place).then_some(&migrated), &said);
         Ok(ExitCode::from(worst))
+    }
+}
+
+/// What `--json` prints beside `ok`: the warnings, and the migrated flows
+/// as text when they were not written back to their files.
+fn fields(
+    migrated: Option<&str>,
+    warnings: &[String],
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut out = crate::outcome::fields!({ "warnings": warnings });
+    if let Some(text) = migrated {
+        out.insert("migrated".into(), text.into());
+    }
+    out
+}
+
+fn answer(ok: bool, migrated: Option<&str>, warnings: &[String]) {
+    if crate::outcome::json() {
+        crate::outcome::print_read(ok, &fields(migrated, warnings));
     }
 }
 
@@ -209,7 +235,24 @@ fn warnings(report: &smix_migrate::MigrateReport, out: &str, src: &str) -> Vec<S
 
 #[cfg(test)]
 mod tests {
-    use super::warnings;
+    use super::{fields, warnings};
+
+    #[test]
+    fn the_object_carries_the_migrated_text_unless_it_went_to_the_files() {
+        let (out, report) = smix_migrate::Migrator::default()
+            .migrate("appId: com.t\n---\n- tapOn:\n    id: a\n    zzNotAKey: 1\n")
+            .expect("codemod ran");
+        let said = warnings(&report, &out, "f.yaml");
+        assert_eq!(said.len(), 2, "{said:?}");
+        let to_stdout = serde_json::Value::Object(fields(Some(&out), &said));
+        assert_eq!(
+            to_stdout,
+            serde_json::json!({ "migrated": out, "warnings": said })
+        );
+        let in_place = fields(None, &[]);
+        assert!(in_place.get("migrated").is_none(), "{in_place:?}");
+        assert_eq!(in_place["warnings"], serde_json::json!([]));
+    }
 
     fn said(flow: &str) -> Vec<String> {
         let (out, report) = smix_migrate::Migrator::default()

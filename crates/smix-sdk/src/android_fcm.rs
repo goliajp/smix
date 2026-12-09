@@ -14,6 +14,12 @@ pub const ACTION: &str = "com.google.android.c2dm.intent.RECEIVE";
 /// What an app must hold to show a notification, from Android 13.
 const POST: &str = "android.permission.POST_NOTIFICATIONS";
 
+/// Why a push asked to go through Firebase Cloud Messaging is refused,
+/// after the words that name where it was asked (`--via fcm`, `via: fcm`).
+pub const NO_FCM_DELIVERY: &str = "smix has no way to send through Firebase Cloud Messaging; \
+    left out, a simulator is sent the payload through `simctl push` and an emulator's app is \
+    handed it as a broadcast";
+
 /// Why a push was not delivered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushRefused {

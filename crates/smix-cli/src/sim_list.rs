@@ -158,7 +158,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                     "alias": alias,
                     "udid": sim.udid,
                     "name": sim.device_name,
-                    "kind": sim.kind,
+                    "kind": device_kind_word(sim.kind),
                     "runtime": sim.runtime,
                     "destructiveOptIn": sim.destructive_opt_in,
                     // Where the record is, not just what it says. The

@@ -242,7 +242,7 @@ fn printed(outcome: FlowOutcome) -> u8 {
     outcome.code
 }
 
-/// What one flow's run comes to: its exit code, and with `--format junit`
+/// What one flow's run comes to: its exit code, and with `--junit`
 /// its `<testsuite>` element, left to the caller to print — a caller
 /// running several flows, or one flow more than once, puts them in one
 /// document with [`crate::junit_document`].

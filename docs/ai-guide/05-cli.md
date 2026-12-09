@@ -92,8 +92,14 @@ codes of its own in this release: `smix sim push` (below).
   `runOutcome` (`"success"` or `"failure"`), `timing`, and on success
   `warnings`, `steps`, `skipped` and `expandedSubflows`, on failure
   `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
-  A run refused before its first step (a flow file that does not parse, no
-  runner answering) prints `{"ok": false, "verb": "run"}`.
+  A flow stopped before its first step (a flow file that does not parse, no
+  runner answering, a device somebody else holds) prints `ok`, `flow`,
+  `runOutcome` and `error`, so several flows always give one object each.
+  `failure.stepIndex` is `null` for a failure after the last step had
+  passed. With `--parallel` the objects of every device's flows come on the
+  same stdout, one a line, in the order the flows end.
+- `--junit` with `--parallel` exits 2: each device's run would print a
+  document of its own.
 - `--junit` prints one JUnit XML document once every flow has run.
 - Without either, stdout has the summary line
   `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
@@ -1900,6 +1906,9 @@ exists=true
 reachable=false  it is on screen and something is on top of it; a tap here would be refused
 ```
 
+`smix find --json` prints both: `exists`, and `reachable` as `true`,
+`false`, or `null` when the reader that found the element cannot say.
+
 `exists` is about the tree; `reachable` is about hit-testing. A `tap` at
 something reported unreachable fails and names what is covering it, rather
 than dispatching an event the presentation swallows and reporting success.
@@ -1930,6 +1939,7 @@ windows, as before.
 ```bash
 smix migrate flow.yaml              # rewritten yaml to stdout
 smix migrate flows/                 # every .yaml under a directory
+smix migrate flow.yaml --json       # {"ok", "migrated": "<the yaml>", "warnings": [...]}
 ```
 
 Renames verbs to their smix spellings (`tapOn` → `tap`,

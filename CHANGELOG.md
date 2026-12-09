@@ -241,17 +241,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `lease history --json` under `departures`, and `lease status --scope
     --json` with no name under `scopes`. A script
     reads the field; every row keeps the fields it had, and a `sim list`
-    row gains `id` and `kind`. `sim frontmost --json` prints `package` and
+    row gains `id` and `kind`; a `sim list --registered` row spells `kind`
+    with the same words (`physical-ios`, not `physicalIos`). `sim frontmost
+    --json` prints `package` and
     `activity` as `null` where it printed a bare `null`. A command that had
-    only text prints `{"ok", "verb"}`; `find --json` prints `exists` and
-    `selector`, `wait-for --json` prints `found` and `waitedMs`. `sim log
+    only text prints `{"ok", "verb"}`, and what a runner's bring-up says
+    as it goes is on stderr; `find --json` prints `exists`, `selector` and
+    `reachable`, `wait-for --json` prints `found` and `waitedMs`, `migrate
+    --json` prints `migrated` and `warnings`. `sim log
     --json` prints one object a line. `sim screenshot … - --json` is
     refused, since both would write to stdout. `describe --compact --json`
     prints the object.
   - **`smix run --format` is `--json` and `--junit`.** `--format json` and
     `--format junit` exit 2 with a sentence naming the two flags. The
     `--json` object gains `ok`, `skipped` and `expandedSubflows`, and its
-    `failure` gains `stepIndex`.
+    `failure` gains `stepIndex`, `null` for a failure after the last step.
+    A flow stopped before its first step prints `ok`, `flow`, `runOutcome`
+    and `error`, so every flow of a batch, of `--parallel` and of `--nodes`
+    answers. `--parallel --junit` exits 2.
   - **Field names are camelCase throughout.** `is_available` in a `sim
     list` row is `isAvailable`, `expanded_subflows` in the summary line of
     `smix run` is `expandedSubflows`, and the failing step's number is
@@ -259,7 +266,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
     and deserialize the field as `isAvailable`.
   - **`smix sim push --via fcm`** names delivery through Firebase Cloud
     Messaging and fails saying smix cannot send that way; without `--via`
-    the push is delivered as before.
+    the push is delivered as before. A flow's `sendPush: { via: fcm }` is
+    refused with the same sentence.
   - **`smix status` answers what five commands answered.** `smix lease
     list`, `smix lease owner`, `smix runner list`, `smix runner
     list-sessions` and `smix session state` are gone. `smix status` lists

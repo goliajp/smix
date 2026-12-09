@@ -37,7 +37,7 @@ fn every_leaf_command_takes_json_but_four() {
     assert_eq!(leaves.len() - without.len(), 94, "commands with --json");
 }
 
-fn executable(path: &Path, script: &str) {
+pub(super) fn executable(path: &Path, script: &str) {
     std::fs::write(path, script).expect("the temp dir is writable");
     let mut perm = std::fs::metadata(path).expect("just written").permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
@@ -45,11 +45,11 @@ fn executable(path: &Path, script: &str) {
 }
 
 const SIMULATOR: &str = "0F0F0F0F-0000-4000-8000-00000000FA4E";
-const EMULATOR: &str = "emulator-5998";
+pub(super) const EMULATOR: &str = "emulator-5998";
 
 /// Stand-ins for the two host tools, each knowing one device that is off
 /// or unasked: the listing then has rows on a host with neither tool.
-fn host_tools(dir: &Path) -> (String, std::path::PathBuf) {
+pub(super) fn host_tools(dir: &Path) -> (String, std::path::PathBuf) {
     let sdk = dir.join("sdk");
     let tools = sdk.join("platform-tools");
     std::fs::create_dir_all(&tools).expect("the temp dir is writable");
@@ -158,21 +158,54 @@ fn sim_list_prints_an_object_with_its_devices_in_it() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
+/// The recorded devices are listed in an object, and a row's kind is
+/// spelled as every other listing spells it.
 #[test]
 fn the_registered_listing_is_an_object_too() {
     let m = machine("json-sim-list-registered");
-    let out = smix(&m, &["sim", "list", "--registered", "--json"])
-        .output()
-        .expect("smix runs");
-    assert!(out.status.success(), "{}", text(&out));
-    let said: serde_json::Value = serde_json::from_slice(&out.stdout)
-        .unwrap_or_else(|e| panic!("not JSON ({e}): {}", text(&out)));
-    assert!(
-        said.is_object(),
-        "`smix sim list --registered --json` printed an array, not an object: {said}"
-    );
-    assert_eq!(said["ok"], true, "{said}");
-    assert_eq!(said["devices"], serde_json::json!([]), "{said}");
+    // away from any checkout, whose own registry the listing would fold in
+    let here = |args: &[&str]| {
+        smix(&m, args)
+            .env("HOME", &m)
+            .env_remove("SMIX_SIMS_JSON")
+            .current_dir(&m)
+            .output()
+            .expect("smix runs")
+    };
+    let listed = || {
+        let out = here(&["sim", "list", "--registered", "--json"]);
+        assert!(out.status.success(), "{}", text(&out));
+        let said: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("not JSON ({e}): {}", text(&out)));
+        assert!(
+            said.is_object(),
+            "`smix sim list --registered --json` printed an array, not an object: {said}"
+        );
+        assert_eq!(said["ok"], true, "{said}");
+        said
+    };
+    assert_eq!(listed()["devices"], serde_json::json!([]));
+
+    let phone = "00008999-000A00000000001E";
+    let registered = here(&[
+        "sim",
+        "register",
+        "made-up-phone",
+        "--device",
+        phone,
+        "--kind",
+        "physical-ios",
+    ]);
+    assert!(registered.status.success(), "{}", text(&registered));
+    let said = listed();
+    let rows = said["devices"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no `devices` array: {said}"));
+    assert_eq!(rows.len(), 1, "{said}");
+    assert_eq!(rows[0]["id"], phone, "{said}");
+    assert_eq!(rows[0]["udid"], phone, "{said}");
+    assert_eq!(rows[0]["alias"], "made-up-phone", "{said}");
+    assert_eq!(rows[0]["kind"], "physical-ios", "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
 

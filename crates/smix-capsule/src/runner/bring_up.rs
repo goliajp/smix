@@ -53,15 +53,11 @@ pub(crate) fn one_bring_up(
         let look = deadline.look();
         if !announced_block && let Some(blocked) = device_preflight_block(&log) {
             println!("runner up: waiting on the device — {blocked}");
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
             announced_block = true;
         }
         if is_cold && last_heartbeat.elapsed() >= std::time::Duration::from_secs(30) {
             let elapsed_s = started_at.elapsed().as_secs();
             println!("runner up: xcodebuild still working ({elapsed_s}s elapsed)");
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
             last_heartbeat = std::time::Instant::now();
         }
         if let Ok(Some(status)) = child.try_wait() {

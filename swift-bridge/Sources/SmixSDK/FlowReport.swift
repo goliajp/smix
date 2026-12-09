@@ -32,7 +32,7 @@ public enum FlowReportError: Error, Equatable {
 }
 
 public enum SmixFlow {
-  /// Parse the JUnit XML `smix run --format junit` writes.
+  /// Parse the JUnit XML `smix run --junit` writes.
   public static func parse(junitXML xml: String) throws -> FlowReport {
     guard xml.contains("<testsuite") else { throw FlowReportError.notAReport }
     guard let flow = attribute(xml, tag: "<testcase", name: "name") else {

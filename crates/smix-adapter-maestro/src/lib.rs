@@ -95,7 +95,7 @@ pub use smix_sdk::ScreenMask as MaskRegion;
 
 mod scroll_until_serde;
 
-/// Reading back what `--format junit` writes.
+/// Reading back what `smix run --junit` writes.
 ///
 /// Beside the writer on purpose. Three host adapters read this — an XCTest
 /// helper, a JUnit rule, and whatever comes next — and a shape that drifts

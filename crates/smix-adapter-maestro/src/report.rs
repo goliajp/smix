@@ -22,7 +22,7 @@ pub enum ReadError {
     NoFlowInIt,
 }
 
-/// Parse the JUnit XML `smix run --format junit` writes.
+/// Parse the JUnit XML `smix run --junit` writes.
 pub fn parse_junit(xml: &str) -> Result<FlowReport, ReadError> {
     if !xml.contains("<testsuite") {
         return Err(ReadError::NotAReport);

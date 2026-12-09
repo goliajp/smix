@@ -15,63 +15,75 @@ use crate::RecordAction;
 use smix_lease::{Resource, store};
 use smix_sdk::device_control::DeviceControl;
 
+/// What the ledger and the process table say of a device's recording.
+enum Recording<'a> {
+    /// The ledger holds none.
+    None,
+    /// Its recorder is running.
+    Live { path: &'a str, pid: u32 },
+    /// The row outlived its recorder.
+    LeftBehind { path: &'a str, pid: u32 },
+    /// Whether its recorder is running could not be read.
+    Unverifiable {
+        path: &'a str,
+        pid: u32,
+        why: String,
+    },
+}
+
+/// The one place that decides whether a recorded recording is alive.
+fn recording_of(lease: Option<&smix_lease::Lease>) -> Recording<'_> {
+    let recorded = lease.and_then(|l| {
+        l.known_resources().find_map(|r| match r {
+            Resource::Recording { path, proc } => Some((path, proc)),
+            _ => None,
+        })
+    });
+    let Some((path, proc)) = recorded else {
+        return Recording::None;
+    };
+    let pid = proc.pid;
+    match smix_lease::holder::probe_checked(proc) {
+        Ok(live) if live.pid_exists && live.identity_matches => Recording::Live { path, pid },
+        Ok(_) => Recording::LeftBehind { path, pid },
+        Err(e) => Recording::Unverifiable {
+            path,
+            pid,
+            why: e.to_string(),
+        },
+    }
+}
+
+/// What `smix record status --json` prints beside `ok`: whether the ledger
+/// holds a recording whose recorder is still running, and the file it
+/// writes.
+fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Map<String, serde_json::Value> {
+    let output = match recording_of(lease) {
+        Recording::Live { path, .. } => Some(path),
+        Recording::None | Recording::LeftBehind { .. } | Recording::Unverifiable { .. } => None,
+    };
+    crate::outcome::fields!({ "recording": output.is_some(), "output": output })
+}
+
 /// What `status` found, said in a sentence.
 ///
 /// Pure so the wording can be tested. "Is it recording" is not the
 /// question people actually have — they want to know where the file is
 /// going, and a yes/no answer sends them to `ls` to guess.
-/// What `smix record status --json` prints beside `ok`: whether the ledger
-/// holds a recording whose recorder is still running, and the file it
-/// writes.
-fn status_fields(lease: Option<&smix_lease::Lease>) -> serde_json::Map<String, serde_json::Value> {
-    let recording = lease.and_then(|l| {
-        l.known_resources().find_map(|r| match r {
-            Resource::Recording { path, proc } => Some((path, proc)),
-            _ => None,
-        })
-    });
-    let live = recording.filter(|(_, proc)| {
-        smix_lease::holder::probe_checked(proc)
-            .is_ok_and(|live| live.pid_exists && live.identity_matches)
-    });
-    crate::outcome::fields!({
-        "recording": live.is_some(),
-        "output": live.map(|(path, _)| path),
-    })
-}
-
 pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> String {
-    let recording = lease.and_then(|l| {
-        l.known_resources().find_map(|r| match r {
-            Resource::Recording { path, proc } => Some((path, proc)),
-            _ => None,
-        })
-    });
-    match recording {
-        None => format!("{device_id}: not recording"),
-        Some((path, proc)) => {
-            let live = match smix_lease::holder::probe_checked(proc) {
-                Ok(live) => live,
-                Err(e) => {
-                    return format!(
-                        "{device_id}: recording to {path} (pid {}, unverifiable: {e})",
-                        proc.pid
-                    );
-                }
-            };
-            if live.pid_exists && live.identity_matches {
-                format!("{device_id}: recording to {path} (pid {})", proc.pid)
-            } else {
-                // The row outliving its process is exactly the state
-                // reconcile exists for, and saying "recording" here would
-                // send someone looking for a file that stopped growing.
-                format!(
-                    "{device_id}: a recording to {path} was left behind by pid {} — \
-                     run `smix lease reconcile --device {device_id}` to close it",
-                    proc.pid
-                )
-            }
+    match recording_of(lease) {
+        Recording::None => format!("{device_id}: not recording"),
+        Recording::Unverifiable { path, pid, why } => {
+            format!("{device_id}: recording to {path} (pid {pid}, unverifiable: {why})")
         }
+        Recording::Live { path, pid } => format!("{device_id}: recording to {path} (pid {pid})"),
+        // The row outliving its process is exactly the state
+        // reconcile exists for, and saying "recording" here would
+        // send someone looking for a file that stopped growing.
+        Recording::LeftBehind { path, pid } => format!(
+            "{device_id}: a recording to {path} was left behind by pid {pid} — \
+             run `smix lease reconcile --device {device_id}` to close it"
+        ),
     }
 }
 

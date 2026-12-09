@@ -44,11 +44,20 @@ pub enum Via {
 /// Why the way named by `--via` cannot be used.
 fn via_refused(via: Via) -> PushRefused {
     match via {
-        Via::Fcm => PushRefused::Device(
-            "--via fcm: smix has no way to send through Firebase Cloud Messaging; \
-             leave --via out to hand the message to the app directly"
-                .into(),
-        ),
+        Via::Fcm => PushRefused::Device(format!("--via fcm: {}", android_fcm::NO_FCM_DELIVERY)),
+    }
+}
+
+/// The payload to deliver the default way. `via` is judged before anything
+/// is read: a refusal does not first wait on standard input.
+fn payload_for(
+    via: Option<Via>,
+    read: impl FnOnce() -> Result<String, PushRefused>,
+) -> Result<String, PushRefused> {
+    match via {
+        // never the default way in its place
+        Some(via) => Err(via_refused(via)),
+        None => read(),
     }
 }
 
@@ -146,12 +155,10 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
     } else {
         crate::resolve_android_serial(&args.device)?
     };
-    let sent = match (args.via, read(&args.payload)) {
-        // never the default way in its place
-        (Some(via), _) => Err(via_refused(via)),
-        (None, Err(e)) => Err(e),
-        (None, Ok(payload)) if ios => to_simulator(simctl, &device, bundle, &payload).await,
-        (None, Ok(payload)) => {
+    let sent = match payload_for(args.via, || read(&args.payload)) {
+        Err(e) => Err(e),
+        Ok(payload) if ios => to_simulator(simctl, &device, bundle, &payload).await,
+        Ok(payload) => {
             // the SDK drops a message whose id it has seen
             let id = format!(
                 "smix:{}-{}",
@@ -183,6 +190,29 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_smix_cannot_deliver_is_refused_before_the_payload_is_read() {
+        let refused = payload_for(Some(Via::Fcm), || {
+            panic!("the payload was read before `--via` was judged")
+        })
+        .expect_err("smix cannot send through FCM");
+        let PushRefused::Device(said) = &refused else {
+            panic!("{refused:?}");
+        };
+        assert!(said.starts_with("--via fcm: "), "{said}");
+        // what each platform does without it, not one platform's way for both
+        assert!(
+            said.contains("simctl push") && said.contains("broadcast"),
+            "{said}"
+        );
+        assert_eq!(code(&refused), 1);
+        assert_eq!(
+            payload_for(None, || Ok("{}".into())),
+            Ok("{}".to_string()),
+            "left out, the payload is read"
+        );
+    }
 
     #[test]
     fn a_nested_payload_is_kept_and_the_target_key_dropped() {

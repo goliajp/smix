@@ -120,19 +120,27 @@ pub async fn cmd_tap(
 }
 
 /// What `smix find --json` prints beside `ok`. Not finding the element is
-/// an answer, so `ok` does not follow `exists`.
+/// an answer, so `ok` does not follow `exists`. `reachable` is whether a
+/// tap would get to it, null when the reader that found it cannot say.
 pub(crate) fn find_fields(
     selector: &str,
     exists: bool,
+    reachable: Option<bool>,
 ) -> serde_json::Map<String, serde_json::Value> {
-    crate::outcome::fields!({ "exists": exists, "selector": selector })
+    crate::outcome::fields!({ "exists": exists, "selector": selector, "reachable": reachable })
 }
 
-fn said_whether_it_exists(selector: &str, exists: bool) {
+fn said_whether_it_exists(selector: &str, exists: bool, reachable: Option<bool>) {
     if crate::outcome::json() {
-        crate::outcome::print_read(true, &find_fields(selector, exists));
+        crate::outcome::print_read(true, &find_fields(selector, exists, reachable));
     }
     println!("exists={exists}");
+    if reachable == Some(false) {
+        println!(
+            "reachable=false  it is on screen and something is on top of it; \
+             a tap here would be refused"
+        );
+    }
 }
 
 /// `smix find <selector>` — boolean existence probe. Same routing path as
@@ -156,7 +164,7 @@ pub async fn cmd_find(
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
         let exists = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
-        said_whether_it_exists(&selector_str, exists);
+        said_whether_it_exists(&selector_str, exists, None);
         return Ok(());
     }
     // Existence and reach are two facts, and `find` answers the first.
@@ -169,15 +177,8 @@ pub async fn cmd_find(
         .find_one(&selector, None)
         .await
         .map_err(|e| ActError::Transport(format!("{e}")))?;
-    said_whether_it_exists(&selector_str, node.is_some());
-    if let Some(n) = node
-        && n.hittable == Some(false)
-    {
-        println!(
-            "reachable=false  it is on screen and something is on top of it; \
-             a tap here would be refused"
-        );
-    }
+    let reachable = node.as_ref().and_then(|n| n.hittable);
+    said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())
 }
 

@@ -764,6 +764,9 @@ the device in front of you is a no-op there, not an error.
 - `sendPush` delivers a notification to the flow's app. `title` is
   required with the inline form; `payload:` takes a whole APNs payload
   instead and does not take `title`, `body` or `data` beside it.
+- `via: fcm` asks for delivery through Firebase Cloud Messaging, which smix
+  cannot make: the flow is refused when it is read, and the notification is
+  not delivered the usual way in its place. Leave `via:` out.
 - **iOS** hands the payload to `simctl push`, simulators only. The app
   must have asked for notification permission and been allowed; a
   simulator does not let smix grant it, so answer the prompt in the flow
@@ -1229,7 +1232,7 @@ flow's app, with an app id — `stopApp: com.other.app` or
 | `runScript` | scalar, mapping | `file` `env` `when` `label` `optional` |
 | `scroll` | nothing | — |
 | `scrollUntilVisible` | mapping | `element` `direction` `timeout` `visibilityPercentage` `centerElement` `label` `optional` |
-| `sendPush` | mapping | `title` `body` `data` `payload` |
+| `sendPush` | mapping | `title` `body` `data` `payload` `via` |
 | `setClipboard` | scalar | — |
 | `setEnvironment` | open | — |
 | `setLocation` | mapping | `latitude` `longitude` |

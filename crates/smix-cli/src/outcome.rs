@@ -64,6 +64,8 @@ pub(crate) fn adopt(matches: &clap::ArgMatches) {
         ASKED
             .set(path.join(" "))
             .expect("one command line is parsed per process");
+        // the lines a runner's bring-up says would sit beside the object
+        smix_capsule::progress::to_stderr();
     }
 }
 

@@ -247,3 +247,124 @@ fn a_parallel_run_with_junit_is_refused_by_name() {
     assert!(out.stdout.is_empty(), "{}", text(&out));
     std::fs::remove_dir_all(&m).unwrap();
 }
+
+/// A machine that names a boot lock runs the boot a second time under it.
+/// The boot under the lock prints the object; the one that started it
+/// hands that on and adds none.
+#[test]
+fn a_boot_under_the_machines_lock_prints_one_object() {
+    use super::every_command_answers_in_json::{EMULATOR, executable, host_tools};
+    let m = machine("json-boot-lock");
+    let (path, sdk) = host_tools(&m);
+    // stands in for the lock command and the boot it runs
+    let lock = m.join("lock");
+    executable(
+        &lock,
+        "#!/bin/sh\necho '{\"ok\":true,\"verb\":\"sim boot\"}'\n",
+    );
+    let out = smix(&m, &["sim", "boot", "--device", EMULATOR, "--json"])
+        .env("PATH", path)
+        .env("ANDROID_HOME", &sdk)
+        .env_remove("ANDROID_SDK_ROOT")
+        .env_remove("SMIX_BOOT_LOCKED")
+        .env_remove("SMIX_DEVICE_HOLD")
+        .env("SMIX_BOOT_LOCK", &lock)
+        .current_dir(&m)
+        .output()
+        .expect("smix runs");
+    assert!(out.status.success(), "{}", text(&out));
+    let said = objects(&out, "smix sim boot --json under SMIX_BOOT_LOCK");
+    assert_eq!(
+        said,
+        [serde_json::json!({ "ok": true, "verb": "sim boot" })],
+        "{}",
+        text(&out)
+    );
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// Without `--in-place` the migrated flow is what the command is for, and
+/// `--json` leaves stdout to the object: the text is a field of it.
+#[test]
+fn migrate_puts_the_migrated_flow_in_its_object() {
+    let m = machine("json-migrate");
+    let clean = flow(&m, "clean.yaml", "appId: com.t\n---\n- tapOn: OK\n- back\n");
+    let odd = flow(
+        &m,
+        "odd.yaml",
+        "appId: com.t\n---\n- tapOn:\n    id: a\n    zzNotAKey: 1\n",
+    );
+    for (path, warned) in [(&clean, 0), (&odd, 2)] {
+        let as_text = smix(&m, &["migrate", path]).output().expect("smix runs");
+        assert!(as_text.status.success(), "{}", text(&as_text));
+        let migrated = String::from_utf8_lossy(&as_text.stdout).into_owned();
+        assert!(migrated.contains("appId: com.t"), "{migrated}");
+
+        let out = smix(&m, &["migrate", path, "--json"])
+            .output()
+            .expect("smix runs");
+        assert!(out.status.success(), "{}", text(&out));
+        let said = object(&out, "smix migrate --json");
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["migrated"], migrated.as_str(), "{said}");
+        let warnings = said["warnings"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no `warnings` array: {said}"));
+        assert_eq!(warnings.len(), warned, "{said}");
+        // each is a line the command also says on stderr
+        let err = String::from_utf8_lossy(&out.stderr);
+        for line in warnings {
+            let line = line.as_str().expect("a warning is text");
+            assert!(err.contains(line), "{line} is not on stderr: {err}");
+        }
+    }
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// What a runner's lifecycle says as it goes is said by another crate, on
+/// stdout; with `--json` those lines go to stderr and stdout is the object.
+#[test]
+fn a_runner_command_keeps_its_progress_lines_off_stdout() {
+    let m = machine("json-runner-down");
+    std::fs::create_dir(m.join(".smix")).expect("the temp dir is writable");
+    let port = a_port_nobody_listens_on();
+    let closed = format!("runner down: port {port} closed");
+    let down = |json: &[&str]| {
+        let mut args = vec![
+            "runner",
+            "down",
+            "--runner-port",
+            &port,
+            "--include-unrecorded",
+        ];
+        args.extend(json);
+        smix(&m, &args)
+            .env("HOME", &m)
+            .env_remove("SMIX_RUNNER_PORT")
+            .env_remove("SMIX_DEVICE")
+            .current_dir(&m)
+            .output()
+            .expect("smix runs")
+    };
+    // without --json the line is on stdout, where scripts match it
+    let as_text = down(&[]);
+    assert!(as_text.status.success(), "{}", text(&as_text));
+    assert!(
+        String::from_utf8_lossy(&as_text.stdout).contains(&closed),
+        "{}",
+        text(&as_text)
+    );
+
+    let out = down(&["--json"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert_eq!(
+        object(&out, "smix runner down --json"),
+        serde_json::json!({ "ok": true, "verb": "runner down" }),
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains(&closed),
+        "the line is said on stderr instead: {}",
+        text(&out)
+    );
+    std::fs::remove_dir_all(&m).unwrap();
+}

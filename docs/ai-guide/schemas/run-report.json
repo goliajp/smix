@@ -7,6 +7,10 @@
   "required": ["flow", "runOutcome"],
   "additionalProperties": true,
   "properties": {
+    "ok": {
+      "type": "boolean",
+      "description": "Present on stdout under `--json`, absent from `run-summary.json`. `true` exactly when runOutcome=success."
+    },
     "flow": {
       "type": "string",
       "description": "Path to the top-level yaml passed to `smix run`. Verbatim from CLI; may be absolute or relative."
@@ -14,16 +18,26 @@
     "runOutcome": {
       "type": "string",
       "enum": ["success", "failure"],
-      "description": "Terminal outcome. `success` = every step returned Ok or Skipped and the flow reached its final step. `failure` = a step returned an error or the run bailed on parse/io/cycle. Non-fatal WARNs during the run do not change this."
+      "description": "Terminal outcome. `success` = every step returned Ok or Skipped and the flow reached its final step. `failure` = a step returned an error, or the run stopped before its first step (the flow file does not parse, no runner answered, the device is held by someone else). Non-fatal WARNs during the run do not change this."
     },
     "warnings": {
       "type": "array",
       "items": { "type": "string" },
       "description": "Warning lines the run emitted (also on stderr). Common causes: graceful skip of unsupported subflow verbs, G10 clearState warns, missing runFlow files fallback."
     },
+    "skipped": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Present under `--json` when runOutcome=success: how many steps were skipped, subflows included."
+    },
+    "expandedSubflows": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Present under `--json` when runOutcome=success: how many `runFlow` steps were expanded."
+    },
     "error": {
       "type": "string",
-      "description": "Present when runOutcome=failure and the failure did NOT surface as an SDK ExpectationFailure (parse/io/cycle/etc.). Contains the stringified RunError."
+      "description": "Present when runOutcome=failure and the failure did NOT surface as an SDK ExpectationFailure (parse/io/cycle/etc.), and for a run that stopped before its first step. The sentence also said on stderr."
     },
     "failure": {
       "type": "object",
@@ -39,6 +53,11 @@
         "message": {
           "type": "string",
           "description": "Human-readable failure summary (mirrors the top line of the stderr `to_prompt` block)."
+        },
+        "stepIndex": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "The step the run stopped in, counted as the `STEP n` lines on stderr count them. `null` for a failure that belongs to no step: one after the last step had passed (a device setting that could not be put back)."
         },
         "selector": {
           "type": ["string", "null"],
@@ -59,9 +78,18 @@
   },
   "examples": [
     {
+      "ok": true,
       "flow": "tests/fixtures/simple.yaml",
       "runOutcome": "success",
-      "warnings": []
+      "warnings": [],
+      "skipped": 0,
+      "expandedSubflows": 0
+    },
+    {
+      "ok": false,
+      "flow": "flows/login.yaml",
+      "runOutcome": "failure",
+      "error": "connect_to_runner(22087, platform=Ios) failed: no runner answered"
     },
     {
       "flow": ".devtools/smix/flows/_perf/golden-path.yaml",
@@ -69,6 +97,7 @@
       "failure": {
         "code": "ElementNotFound",
         "message": "element not found: { id: input-email }",
+        "stepIndex": 3,
         "selector": "Id(\"input-email\")",
         "suggestions": ["did you mean input-email-field?"],
         "visibleCount": 12

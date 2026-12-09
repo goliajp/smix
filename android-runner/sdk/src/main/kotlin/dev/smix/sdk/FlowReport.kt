@@ -37,7 +37,7 @@ sealed class FlowReportError(message: String) : Exception(message) {
 }
 
 object SmixFlow {
-    /** Parse the JUnit XML `smix run --format junit` writes. */
+    /** Parse the JUnit XML `smix run --junit` writes. */
     @JvmStatic
     fun parse(junitXml: String): FlowReport {
         if (!junitXml.contains("<testsuite")) throw FlowReportError.NotAReport
