@@ -170,15 +170,19 @@ pub(super) async fn prune(
         // One place decides, and it is pure. Judging and doing I/O in
         // the same breath is what made the old rule untestable and let
         // `--help` describe a check the code never performed.
-        let ended = ended_runner_rows(&id, held);
+        let judged = runner_rows(held, smix_lease::holder::probe_checked);
+        for row in &judged {
+            println!("  {id}: {}", row.said(held.lease.holder.pid));
+        }
+        let ended = ended_of(&judged);
         let on = is_on(&smix_lease::vanish::presence(&held.lease, &live));
         if let smix_lease::PruneVerdict::Keep(why) = smix_lease::prune_verdict(held, on) {
             println!("  {id}: {why} — kept");
-            if ended > 0 && !dry_run {
-                store::drop_resource_kind(leases, &id, &android_runner_sample(&id))
-                    .map_err(to_cli_error)?;
-            }
-            rows_gone += ended;
+            rows_gone += if dry_run || ended.is_empty() {
+                ended.len()
+            } else {
+                drop_ended(leases, &id, &ended)?
+            };
             continue;
         }
         println!(
@@ -189,7 +193,7 @@ pub(super) async fn prune(
             store::remove(leases, &id).map_err(to_cli_error)?;
         }
         gone += 1;
-        rows_gone += ended;
+        rows_gone += ended.len();
     }
     if dry_run {
         println!("{gone} ledger(s) would be removed");
@@ -199,46 +203,4 @@ pub(super) async fn prune(
         println!("{rows_gone} runner row(s) removed");
     }
     Ok(())
-}
-
-/// Any Android runner row: `drop_resource_kind` matches by kind.
-fn android_runner_sample(id: &str) -> smix_lease::Resource {
-    smix_lease::Resource::AndroidRunner {
-        port: 0,
-        serial: id.to_string(),
-        proc: store::identify_self(),
-        bundle: None,
-    }
-}
-
-/// How many of this ledger's Android runner rows record a process that has
-/// ended, each said as it is counted. An Android runner has no listener to
-/// find, so the recorded pid and start time are the evidence; one the
-/// process table could not answer for is kept. A ledger whose holder is
-/// alive is its holder's to write, and its rows are kept and said.
-fn ended_runner_rows(id: &str, held: &smix_lease::Held) -> usize {
-    let holder_alive = held.holder.pid_exists && held.holder.identity_matches;
-    let mut ended = 0usize;
-    for r in held.lease.known_resources() {
-        let smix_lease::Resource::AndroidRunner { port, proc, .. } = r else {
-            continue;
-        };
-        let row = format!(
-            "  {id}: runner row on :{port} — recorded process pid {}",
-            proc.pid
-        );
-        match smix_lease::holder::probe_checked(proc) {
-            Ok(p) if p.pid_exists && p.identity_matches => {}
-            Ok(_) if holder_alive => println!(
-                "{row} has ended, and the ledger's holder pid {} is alive — kept",
-                held.lease.holder.pid
-            ),
-            Ok(_) => {
-                println!("{row} has ended — removing");
-                ended += 1;
-            }
-            Err(e) => println!("{row} could not be checked ({}) — kept", e.0),
-        }
-    }
-    ended
 }

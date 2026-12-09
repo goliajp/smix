@@ -114,8 +114,9 @@ pub(crate) enum Cmd {
     /// Every device running on this machine and every one smix keeps a
     /// ledger for: owner, booted by smix or not, holder, runner, memory.
     ///
-    /// A row whose device is off, whose holder has exited and which nothing
-    /// has written for a week is counted, not listed; `--all` lists it.
+    /// A row whose device is off, whose holder has exited and whose ledger's
+    /// `heartbeatAt` is more than 5 days old is counted, not listed; `--all`
+    /// lists it.
     Status {
         /// One device, by UDID, serial or registry alias: who answers for
         /// it (`owner`), who holds it, its runner and the runner's sessions.

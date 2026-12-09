@@ -7,7 +7,9 @@
 //! Several tasks share one machine. Each used to see only what it had
 //! started, and two of them together booted eleven simulators and nearly
 //! stopped it. This is the one place that shows all of it. A phone shows
-//! only if a ledger names it; nothing here sends a device a command.
+//! only if a ledger names it. No ledger is written and no process is
+//! signalled; the only thing asked of a device is what `--device` asks its
+//! runner: which sessions it has open.
 
 mod display;
 mod ledger;
@@ -17,6 +19,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use serde::Serialize;
+use smix_simctl::registry::DeviceKind;
 
 /// Take `--owner` (or `SMIX_OWNER`) for this command and the processes it
 /// starts. A name that is not one is refused here, at the edge, rather
@@ -54,6 +57,9 @@ struct DeviceRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     owner_why: Option<String>,
     booted_by_smix: bool,
+    /// When the claim was made, when a ledger row says it was claimed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    claimed_at: Option<String>,
     since: Option<String>,
     holder: Option<Holder>,
     runner_ports: Vec<u16>,
@@ -90,7 +96,7 @@ struct Holder {
 struct Report {
     devices: Vec<DeviceRow>,
     runners: Vec<runners::RunnerRow>,
-    /// Rows the display rule left out of `devices`.
+    /// Device rows the display rule left out of `devices`.
     hidden: usize,
 }
 
@@ -167,7 +173,17 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
             row.owner_why = Some(why);
         }
     }
-    let mut runners = runners::read(&read.leases);
+    // an Android runner has no socket on this host to find, so one device
+    // of that kind is answered for without surveying the listeners
+    let survey = only.as_deref().is_none_or(|id| {
+        match crate::device_resolve::classify_device(&registry.registry, id) {
+            DeviceKind::Simulator | DeviceKind::PhysicalIos => true,
+            DeviceKind::Emulator | DeviceKind::PhysicalAndroid => false,
+        }
+    });
+    let mut read = read;
+    let (mut runners, unread) = runners::read(&read.leases, survey);
+    read.unreadable.extend(unread);
     if let Some(id) = &only {
         runners.retain(|r| r.device_id.eq_ignore_ascii_case(id));
         for row in rows.values_mut() {
@@ -179,10 +195,11 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
         ask.all || only.is_some(),
         chrono::Utc::now(),
     );
+    runners::follow_devices(&mut runners, &hidden);
     let report = Report {
         devices,
         runners,
-        hidden,
+        hidden: hidden.len(),
     };
     if ask.json {
         crate::outcome::print_read(read.unreadable.is_empty(), &report);

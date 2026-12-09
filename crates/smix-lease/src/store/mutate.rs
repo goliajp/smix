@@ -185,14 +185,22 @@ pub fn drop_resource_kind(
     device_id: &str,
     sample: &Resource,
 ) -> Result<(), LeaseError> {
+    let kind = std::mem::discriminant(sample);
+    retain_resources(dir, device_id, |r| std::mem::discriminant(r) != kind)
+}
+
+/// Keep the rows `keep` says to and the rows of a kind this build does not
+/// know, and forget the ledger itself once nothing worth tearing down is
+/// left. The ledger is read here, so `keep` judges what it holds now.
+pub fn retain_resources(
+    dir: &LeaseDir,
+    device_id: &str,
+    keep: impl Fn(&Resource) -> bool,
+) -> Result<(), LeaseError> {
     let Some(mut lease) = read(dir, device_id)? else {
         return Ok(());
     };
-    let kind = std::mem::discriminant(sample);
-    lease.resources.retain(|row| {
-        row.known()
-            .is_none_or(|r| std::mem::discriminant(r) != kind)
-    });
+    lease.resources.retain(|row| row.known().is_none_or(&keep));
     if worth_keeping(&lease) {
         write(dir, &lease)
     } else {
@@ -208,17 +216,7 @@ pub fn drop_resource_kind(
 /// booted, which is the one thing that stops teardown from turning off
 /// somebody else's device — and from leaving its own running.
 pub fn drop_process_rows(dir: &LeaseDir, device_id: &str) -> Result<(), LeaseError> {
-    let Some(mut lease) = read(dir, device_id)? else {
-        return Ok(());
-    };
-    lease
-        .resources
-        .retain(|row| row.known().is_none_or(|r| !crate::is_process_backed(r)));
-    if worth_keeping(&lease) {
-        write(dir, &lease)
-    } else {
-        remove(dir, device_id)
-    }
+    retain_resources(dir, device_id, |r| !crate::is_process_backed(r))
 }
 
 /// Drop the process rows this holder opened, keeping the ones it
@@ -236,18 +234,9 @@ pub fn drop_process_rows_except(
     device_id: &str,
     keep: &[Resource],
 ) -> Result<(), LeaseError> {
-    let Some(mut lease) = read(dir, device_id)? else {
-        return Ok(());
-    };
-    lease.resources.retain(|row| {
-        row.known()
-            .is_none_or(|r| !crate::is_process_backed(r) || keep.contains(r))
-    });
-    if worth_keeping(&lease) {
-        write(dir, &lease)
-    } else {
-        remove(dir, device_id)
-    }
+    retain_resources(dir, device_id, |r| {
+        !crate::is_process_backed(r) || keep.contains(r)
+    })
 }
 
 /// Point the ledger's holder at a different process.

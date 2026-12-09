@@ -97,7 +97,10 @@ pub(super) fn ledger_row(
     for r in lease.known_resources() {
         match r {
             smix_lease::Resource::Booted { by_us: true } => row.booted_by_smix = true,
-            smix_lease::Resource::Claimed { .. } => claimed = true,
+            smix_lease::Resource::Claimed { at, .. } => {
+                claimed = true;
+                row.claimed_at = Some(at.clone());
+            }
             smix_lease::Resource::Runner { port, .. }
             | smix_lease::Resource::AndroidRunner { port, .. } => row.runner_ports.push(*port),
             smix_lease::Resource::Environment { changes } => row.changed = changes.clone(),
@@ -189,6 +192,15 @@ mod tests {
                 .owner
         };
         let claim = serde_json::json!({"kind": "claimed", "at": "t"});
+        let claimed = ledger_row(
+            lease(serde_json::json!([claim.clone()])),
+            Ok(Default::default()),
+            gone,
+        )
+        .expect("a row");
+        assert_eq!(claimed.claimed_at.as_deref(), Some("t"));
+        let json = serde_json::to_value(&claimed).expect("json");
+        assert_eq!(json["claimedAt"], "t", "{json}");
         let boot = serde_json::json!({"kind": "booted", "byUs": true});
         assert_eq!(owner(serde_json::json!([boot.clone()])), Some("smix"));
         assert_eq!(owner(serde_json::json!([claim.clone()])), Some("claim"));

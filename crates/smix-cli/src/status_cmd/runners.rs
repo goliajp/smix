@@ -35,23 +35,43 @@ pub(super) struct RunnerRow {
     note: Option<String>,
 }
 
-/// Every runner on this machine, from `machine`'s ledgers and the sockets
-/// that are listening.
-pub(super) fn read(machine: &[(String, Lease)]) -> Vec<RunnerRow> {
+/// The checkout's ledgers that could be read, and a sentence for each that
+/// could not: a ledger left out is a device a reader would take as free.
+fn checkout_ledgers(dir: &CheckoutLedgers) -> (Vec<(String, Lease)>, Vec<String>) {
+    let ids = match dir.device_ids() {
+        Ok(ids) => ids,
+        Err(e) => return (Vec::new(), vec![format!("{dir}: {e}")]),
+    };
+    let (mut read, mut unreadable) = (Vec::new(), Vec::new());
+    for id in ids {
+        match dir.read(&id) {
+            Ok(Some(lease)) => read.push((id, lease)),
+            Ok(None) => {}
+            Err(e) => unreadable.push(format!("{dir}: {id}: {e}")),
+        }
+    }
+    (read, unreadable)
+}
+
+/// Every runner on this machine, from `machine`'s ledgers and, when
+/// `survey` says to look, the sockets that are listening; and what could
+/// not be read on the way.
+pub(super) fn read(machine: &[(String, Lease)], survey: bool) -> (Vec<RunnerRow>, Vec<String>) {
     // the tree underfoot, read for one purpose: to say which checkout has
     // a record of a runner this machine's ledgers do not
     let checkout_dir = std::env::current_dir()
         .ok()
         .and_then(|cwd| CheckoutLedgers::discover(&cwd));
-    let checkout: Vec<(String, Lease)> = checkout_dir
-        .iter()
-        .flat_map(|c| {
-            c.device_ids()
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|id| c.read(&id).ok().flatten().map(|lease| (id, lease)))
-        })
-        .collect();
+    let (checkout, mut unreadable) = checkout_dir
+        .as_ref()
+        .map(checkout_ledgers)
+        .unwrap_or_default();
+    let seen = if survey {
+        runner_view::survey()
+    } else {
+        runner_view::Survey::default()
+    };
+    unreadable.extend(seen.not_asked);
     // an Android runner has no listener to find: its recorded pid and
     // start time say whether it is still that process, and one the process
     // table could not answer for is neither alive nor gone
@@ -76,10 +96,20 @@ pub(super) fn read(machine: &[(String, Lease)]) -> Vec<RunnerRow> {
         }
     }
     let named_in = checkout_dir.map(|c| c.to_string());
-    runner_view::attribute(machine, &runner_view::listeners(), &checkout, &live_pids)
+    let rows = runner_view::attribute(machine, &seen.listeners, &checkout, &live_pids)
         .into_iter()
         .map(|r| row(r, &unverifiable, named_in.as_deref()))
-        .collect()
+        .collect();
+    (rows, unreadable)
+}
+
+/// Leave out the runner rows that are only a ledger's word about a device
+/// whose row the display rule left out: they are that device's, and
+/// `--all` lists both. A runner that is running stays whatever its device.
+pub(super) fn follow_devices(runners: &mut Vec<RunnerRow>, hidden: &[String]) {
+    runners.retain(|r| {
+        !(matches!(r.seen, "ledger-only" | "process-gone") && hidden.contains(&r.device_id))
+    });
 }
 
 fn row(
@@ -247,6 +277,40 @@ mod tests {
         assert!(
             said.contains("/tree/.smix/leases names this device"),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_runner_only_a_ledger_names_follows_its_hidden_device() {
+        let mut rows: Vec<RunnerRow> = [
+            Seen::LedgerOnly { ledger_pid: 1 },
+            Seen::ProcessGone { ledger_pid: 2 },
+            Seen::Both {
+                app_pid: 3,
+                ledger_session_pid: 3,
+                live_session_pid: Some(3),
+            },
+        ]
+        .into_iter()
+        .map(|s| row(seen(s), &HashMap::new(), None))
+        .collect();
+        follow_devices(&mut rows, &["UDID-OTHER".to_string()]);
+        assert_eq!(rows.len(), 3, "a runner of a listed device was left out");
+        follow_devices(&mut rows, &["UDID-A".to_string()]);
+        let left: Vec<&str> = rows.iter().map(|r| r.seen).collect();
+        assert_eq!(left, ["both"]);
+    }
+
+    #[test]
+    fn a_checkout_ledger_that_cannot_be_read_is_said() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        std::fs::write(tmp.path().join("UDID-BAD.json"), "{not json").expect("write");
+        let (read, unreadable) = checkout_ledgers(&CheckoutLedgers::at(tmp.path().to_path_buf()));
+        assert!(read.is_empty());
+        assert_eq!(unreadable.len(), 1, "{unreadable:?}");
+        assert!(
+            unreadable[0].contains("UDID-BAD") && unreadable[0].contains("malformed"),
+            "{unreadable:?}"
         );
     }
 

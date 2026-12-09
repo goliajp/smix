@@ -15,7 +15,9 @@ mod divergence;
 pub(crate) use divergence::Divergences;
 mod reconcile;
 use reconcile::*;
+mod runner_rows;
 mod upkeep;
+use runner_rows::*;
 use upkeep::*;
 
 /// Run the subcommand.

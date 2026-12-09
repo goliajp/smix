@@ -7,12 +7,16 @@
 //! field now (`owner`: `smix`, `claim`, `scope`, or null for nobody), and
 //! the exit code says only whether the command ran. Every
 //! ledger here is written into a machine directory of the test's own, with
-//! identifiers of a made-up shape; no device is asked anything.
+//! identifiers of a made-up shape; `xcrun`, `adb`, `lsof` and `pgrep` are
+//! stand-ins that find nothing, so no device of this host is listed and
+//! none is asked anything.
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
 use serde_json::{Value, json};
+
+use super::status_spawns_nothing_per_process::{empty_sdk, quiet};
 
 const BOOTED: &str = "00000000-0000-4000-8000-00000000C1A1";
 const NO_LEDGER: &str = "emulator-5988";
@@ -23,6 +27,7 @@ const OLD_AND_HELD: &str = "00000000-0000-4000-8000-00000000C1A5";
 const DEAD_RUNNER: &str = "emulator-5994";
 const LIVE_RUNNER: &str = "emulator-5992";
 const HELD_DEAD_RUNNER: &str = "emulator-5990";
+const MIXED_RUNNERS: &str = "emulator-5986";
 
 const LONG_AGO: &str = "2020-01-01T00:00:00+00:00";
 
@@ -33,7 +38,7 @@ struct Machine {
 impl Machine {
     fn new() -> Self {
         let root = tempfile::tempdir().expect("a machine directory");
-        for dir in ["machine/leases", "home", "cwd"] {
+        for dir in ["machine/leases", "home", "cwd/nested"] {
             std::fs::create_dir_all(root.path().join(dir)).expect("create");
         }
         Self { root }
@@ -63,10 +68,21 @@ impl Machine {
 
     fn smix(&self, args: &[&str]) -> Output {
         let at = |d: &str| self.root.path().join(d);
+        let log = at("spawned.log");
+        let tools = quiet(self.root.path(), &log, &["xcrun", "lsof", "pgrep"]);
+        let sdk = empty_sdk(self.root.path(), &log);
+        let path = format!(
+            "{}:{}",
+            tools.display(),
+            std::env::var("PATH").expect("a PATH")
+        );
         Command::new(env!("CARGO_BIN_EXE_smix"))
             .args(args)
-            .current_dir(at("cwd"))
+            .current_dir(at("cwd/nested"))
             .env("HOME", at("home"))
+            .env("PATH", path)
+            .env("ANDROID_HOME", sdk)
+            .env_remove("ANDROID_SDK_ROOT")
             .env("SMIX_MACHINE_DIR", at("machine"))
             .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_LEASE_HOLDER")
@@ -160,12 +176,15 @@ fn one_device_says_who_answers_for_it_who_holds_it_and_its_runner() {
         ]),
     );
     let row = row_of(&m, BOOTED);
-    for field in ["owner", "holder", "runnerPorts", "sessions"] {
-        assert!(
-            row.get(field).is_some(),
-            "status --device has no `{field}`: {row}"
-        );
-    }
+    // the runner was asked and gave nothing: no sessions, and why
+    assert_eq!(row["sessions"], Value::Null, "{row}");
+    let unread = row["sessionsUnread"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the runner on :1 was never asked: {row}"));
+    assert!(
+        unread.contains("the runner on :1 gave no sessions"),
+        "{unread}"
+    );
     assert_eq!(row["owner"], "smix", "{row}");
     assert_eq!(row["holder"]["alive"], true, "{row}");
     assert_eq!(row["runnerPorts"], json!([1]), "{row}");
@@ -242,6 +261,82 @@ fn a_row_long_left_is_counted_not_listed_until_all_is_asked() {
     assert!(!text.contains(OLD_AND_LEFT), "{text}");
 }
 
+/// 26 `lease owner` printed when a device was claimed.
+#[test]
+fn a_claimed_device_says_when_it_was_claimed() {
+    let m = Machine::new();
+    m.write(
+        BOOTED,
+        &alive(),
+        LONG_AGO,
+        json!([{ "kind": "claimed", "at": "2026-12-01T00:00:00+00:00", "reason": "mine" }]),
+    );
+    let row = row_of(&m, BOOTED);
+    assert_eq!(row["owner"], "claim", "{row}");
+    assert_eq!(row["claimedAt"], "2026-12-01T00:00:00+00:00", "{row}");
+    let text = m.smix(&["status", "--device", BOOTED]);
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        text.contains("answered for by a claim made at 2026-12-01T00:00:00+00:00"),
+        "{text}"
+    );
+}
+
+/// A runner row that is only a ledger's word goes with its device's row:
+/// counted out of the default view with it, listed with it by `--all`.
+#[test]
+fn a_runner_only_a_ledger_names_is_listed_with_its_device() {
+    let m = Machine::new();
+    let runner = json!([{ "kind": "runner", "port": 1, "proc": gone() }]);
+    m.write(OLD_AND_LEFT, &gone(), LONG_AGO, runner.clone());
+    m.write(OLD_AND_HELD, &alive(), LONG_AGO, runner);
+    let of = |said: &Value| -> Vec<String> {
+        said["runners"]
+            .as_array()
+            .expect("a runners array")
+            .iter()
+            .map(|r| format!("{} {}", r["deviceId"].as_str().expect("an id"), r["seen"]))
+            .collect()
+    };
+    let said = m.json(&["status", "--json"]);
+    assert_eq!(
+        of(&said),
+        [format!("{OLD_AND_HELD} \"ledger-only\"")],
+        "{said}"
+    );
+    assert_eq!(said["hidden"], 1, "`hidden` counts device rows: {said}");
+    let all = m.json(&["status", "--all", "--json"]);
+    assert_eq!(of(&all).len(), 2, "{all}");
+    assert_eq!(all["hidden"], 0, "{all}");
+}
+
+/// 26 `runner list` listed a checkout ledger it could not read and exited
+/// 1: a ledger left out is a device a reader would take as free.
+#[test]
+fn a_checkout_ledger_that_cannot_be_read_is_said_and_fails_the_command() {
+    let m = Machine::new();
+    m.write(BOOTED, &alive(), LONG_AGO, json!([]));
+    let checkout = m.root.path().join("cwd/.smix/leases");
+    std::fs::create_dir_all(&checkout).expect("create");
+    std::fs::write(checkout.join(format!("{OLD_AND_LEFT}.json")), "{not json").expect("write");
+
+    let out = m.smix(&["status", "--json"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    let said: Value = serde_json::from_slice(&out.stdout).expect("json");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(ids(&said), [BOOTED], "the readable ledger is still listed");
+    let named: Vec<&str> = stderr
+        .lines()
+        .filter(|l| l.starts_with("error: ") && l.contains(OLD_AND_LEFT))
+        .collect();
+    assert_eq!(named.len(), 1, "{stderr}");
+    assert!(
+        named[0].contains(".smix/leases") && named[0].contains("malformed"),
+        "{stderr}"
+    );
+}
+
 /// 26 `runner list --prune` deleted the runner rows whose recorded
 /// process had ended. `lease prune` reports and deletes the same rows,
 /// except in a ledger whose holder is alive: that one is its holder's.
@@ -254,6 +349,17 @@ fn lease_prune_dry_run_reports_the_runner_rows_whose_process_ended() {
             { "kind": "androidRunner", "port": 28094, "serial": serial, "proc": proc },
         ])
     };
+    // one ended and one running in the same ledger: only the ended one goes
+    m.write(
+        MIXED_RUNNERS,
+        &gone(),
+        LONG_AGO,
+        json!([
+            { "kind": "booted", "byUs": true },
+            { "kind": "androidRunner", "port": 28096, "serial": MIXED_RUNNERS, "proc": gone() },
+            { "kind": "androidRunner", "port": 28097, "serial": MIXED_RUNNERS, "proc": alive() },
+        ]),
+    );
     m.write(DEAD_RUNNER, &gone(), LONG_AGO, runner(DEAD_RUNNER, gone()));
     m.write(LIVE_RUNNER, &gone(), LONG_AGO, runner(LIVE_RUNNER, alive()));
     m.write(
@@ -277,14 +383,22 @@ fn lease_prune_dry_run_reports_the_runner_rows_whose_process_ended() {
         .collect();
     assert_eq!(
         going.len(),
-        1,
-        "exactly the one runner row whose process ended and whose ledger nobody holds is reported:\n{said}"
+        2,
+        "exactly the runner rows whose process ended and whose ledger nobody holds are reported:\n{said}"
     );
     assert!(
-        going[0].contains(DEAD_RUNNER) && going[0].contains(":28094"),
+        going
+            .iter()
+            .any(|l| l.contains(DEAD_RUNNER) && l.contains(":28094")),
         "{said}"
     );
-    assert!(said.contains("1 runner row(s) would be removed"), "{said}");
+    assert!(
+        going
+            .iter()
+            .any(|l| l.contains(MIXED_RUNNERS) && l.contains(":28096")),
+        "{said}"
+    );
+    assert!(said.contains("2 runner row(s) would be removed"), "{said}");
     assert!(
         said.lines().any(|l| l.contains(HELD_DEAD_RUNNER)
             && l.contains("runner row on")
@@ -303,8 +417,9 @@ fn lease_prune_dry_run_reports_the_runner_rows_whose_process_ended() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    // `None` when the whole ledger went: whether an emulator that is not
-    // there counts as off depends on this host having an adb to ask
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("2 runner row(s) removed"), "{said}");
+    // `None` when the whole ledger went
     let kinds = |id: &str| -> Option<Vec<String>> {
         let ledger: Value =
             serde_json::from_slice(&std::fs::read(m.ledger_path(id)).ok()?).expect("json");
@@ -313,16 +428,32 @@ fn lease_prune_dry_run_reports_the_runner_rows_whose_process_ended() {
                 .as_array()
                 .expect("resources")
                 .iter()
-                .map(|r| r["kind"].as_str().expect("kind").to_string())
+                .map(|r| match r["port"].as_u64() {
+                    Some(port) => format!("{}:{port}", r["kind"].as_str().expect("kind")),
+                    None => r["kind"].as_str().expect("kind").to_string(),
+                })
                 .collect(),
         )
     };
-    let after = kinds(DEAD_RUNNER);
-    assert!(
-        after.as_ref().is_none_or(|k| k == &["booted"]),
-        "the ended runner's row is still in the ledger: {after:?}"
+    // adb lists no emulator, so the device is off and nothing of the
+    // ledger is left to keep
+    assert_eq!(
+        kinds(DEAD_RUNNER),
+        None,
+        "a ledger whose holder and runner ended and whose device is off was kept"
     );
-    let both = Some(vec!["booted".to_string(), "androidRunner".to_string()]);
+    assert_eq!(
+        kinds(MIXED_RUNNERS),
+        Some(vec![
+            "booted".to_string(),
+            "androidRunner:28097".to_string()
+        ]),
+        "the ended runner's row goes and the running one's stays"
+    );
+    let both = Some(vec![
+        "booted".to_string(),
+        "androidRunner:28094".to_string(),
+    ]);
     assert_eq!(
         kinds(LIVE_RUNNER),
         both,
