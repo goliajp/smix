@@ -539,6 +539,7 @@ script that branches on a code needs these changes:
 | the trees differ | `smix authoring diff-tree` | 2 | 1 |
 | a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
 | the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
+| whether a device left behind is running could not be read (simctl or adb could not list) | `smix cleanup --orphans` | 0 | 1 |
 
 The whole set, with the codes that did not change:
 

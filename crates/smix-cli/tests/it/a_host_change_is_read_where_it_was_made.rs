@@ -8,7 +8,7 @@
 //! process this test starts, a ledger this test writes into a machine
 //! directory of its own. Every identifier is of a made-up shape.
 
-use super::a_scope_is_taken_in_turn::{machine, smix};
+use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable, host_tools};
 use super::host_state_is_read_back::{
     a_process_that_has_ended, a_workspace, result, result_with, verified,
@@ -307,9 +307,10 @@ fn a_renewal_is_read_back_by_the_time_and_the_label_it_wrote() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// A device smix booted, left idle by a holder that ended, on a machine
-/// whose simulators cannot be listed: whether it still runs was not read,
-/// and that is not the same as nothing being left.
+/// A device smix booted, left idle by a holder that ended, and another a
+/// killed run left a setting changed on, on a machine whose simulators
+/// cannot be listed: whether either still runs was not read, so the
+/// cleanup fails naming each and the list, and takes nothing for done.
 #[test]
 fn a_device_list_that_could_not_be_read_is_not_a_machine_with_nothing_left() {
     let m = machine("host-orphans");
@@ -329,27 +330,48 @@ fn a_device_list_that_could_not_be_read_is_not_a_machine_with_nothing_left() {
         .expect("record the boot");
     smix_lease::store::set_holder(&leases, IDLE, a_process_that_has_ended())
         .expect("name its holder");
+    let change = smix_lease::environment::EnvChange {
+        setting: "appearance".into(),
+        before: "light".into(),
+        app: None,
+    };
+    smix_lease::environment::record(&leases, STOPPED, change).expect("record the setting");
+    smix_lease::store::set_holder(&leases, STOPPED, a_process_that_has_ended())
+        .expect("name its holder");
     // idle for longer than the one second the command is given below
     std::thread::sleep(Duration::from_millis(2100));
 
-    let mut c = smix(&m, &["cleanup", "--orphans"]);
+    let mut c = smix(&m, &["cleanup", "--orphans", "--json"]);
     c.env("PATH", &path)
         .env("ANDROID_HOME", &sdk)
         .env_remove("ANDROID_SDK_ROOT")
         .env("SMIX_IDLE_DEVICE_SECS", "1")
         .env("HOME", &m)
         .current_dir(bin.path());
-    let said = result_with(c, "cleanup", &[]);
+    let out = c.output().expect("smix runs");
+    let said = text(&out);
     assert_eq!(
-        said["verified"], false,
-        "simctl listed nothing and {IDLE} was counted as not running: {said}"
+        out.status.code(),
+        Some(1),
+        "simctl listed nothing, and the devices were taken as not running: {said}"
     );
-    let why = said["why"].as_str().expect("a reason");
-    assert!(
-        why.contains(IDLE) && why.contains("simctl"),
-        "the reason does not name the device and the list that was not read: {why}"
-    );
-    assert!(said["after"].is_null(), "{said}");
+    let mut walked = 0;
+    for (id, what) in [(IDLE, "could not reclaim"), (STOPPED, "could not put back")] {
+        let named = format!("{what} {id}");
+        let line = said.lines().find(|line| line.starts_with(&named));
+        let line = line.unwrap_or_else(|| panic!("no line starts `{named}`: {said}"));
+        assert!(
+            line.contains("simctl could not list the simulators"),
+            "the list that was not read is not named: {line}"
+        );
+        assert!(
+            smix_lease::store::read(&leases, id).is_ok_and(|ledger| ledger.is_some()),
+            "{id}'s ledger was dropped though nothing was read of it"
+        );
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+    assert!(!said.contains("\"ok\":true"), "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
 

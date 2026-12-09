@@ -510,6 +510,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`cleanup --owner` and `cleanup --orphans` leave a device alone when
   whether its holder still runs cannot be read**, say why, and count it as
   a failure. They used to read it as gone and close what it had open.
+- **`cleanup --orphans` fails when it cannot read whether a device left
+  behind is running.** A simulator list or an emulator list that could not
+  be read used to count as a list with nothing running: the device was
+  skipped and the command exited 0. It now prints `could not reclaim <id>:
+  whether <id> is running was not read: simctl could not list the
+  simulators: …` (`could not put back <id>'s settings: …` for settings a
+  killed run left changed), leaves the device and exits 1. Only a device
+  that would be reclaimed or put back if it ran is asked about, so a list
+  that cannot be read on a machine without that tool fails nothing else.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io

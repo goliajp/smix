@@ -106,6 +106,7 @@ mod registry_said;
 mod reverse_cmd;
 mod run_device;
 mod runner_down;
+mod running_devices;
 mod sim_create;
 mod sim_create_ios;
 mod sim_delete;

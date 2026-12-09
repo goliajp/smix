@@ -211,7 +211,7 @@ nothing, so there is nothing to read back`.
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
 | `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
-| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left |
+| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left |
 
 These never read back. `why` is word for word:
 
@@ -1821,6 +1821,16 @@ closed; a device somebody else booted by hand is never one of them.
 `--orphans` also puts back the settings a killed run left changed with
 `setEnvironment`, on any running device nobody holds — the device itself is
 left as it is.
+
+Both act only on a device that is running, read from simctl's list of
+simulators and adb's list of devices. When the list a device would be in
+cannot be read, a device that would be reclaimed, or whose settings would
+be put back, is not taken for off: the command prints `could not reclaim
+<id>: whether <id> is running was not read: simctl could not list the
+simulators: …` (or `could not put back <id>'s settings: …`, or `adb could
+not list the emulators: …`), leaves the device and its ledger, and exits 1.
+A list that cannot be read fails no device it does not matter for: a
+machine without Xcode still reclaims its emulators.
 
 ### Perf regression (`smix bench`)
 

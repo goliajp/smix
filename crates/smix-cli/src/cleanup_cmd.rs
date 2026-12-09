@@ -271,7 +271,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
         return Ok(0);
     };
     let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::status_cmd::running_ids().await;
+    let running = crate::running_devices::Running::listed().await;
     let now = smix_lease::store::now_rfc3339();
     let mut failed = 0;
     for id in crate::ledger_walk::device_ids(&leases)? {
@@ -286,7 +286,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
             }
         };
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        let idle = match left_behind(&lease, running.contains(&id), held, &now, limit) {
+        let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
             Ok(Some(idle)) => idle,
             Ok(None) => continue,
             Err(why) => {

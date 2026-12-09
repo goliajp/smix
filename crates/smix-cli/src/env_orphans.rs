@@ -60,7 +60,7 @@ pub(crate) fn left_changed(
 /// Says each one; returns how many could not be put back.
 pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String> {
     let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::status_cmd::running_ids().await;
+    let running = crate::running_devices::Running::listed().await;
     let mut failed = 0;
     for id in crate::ledger_walk::device_ids(&leases)? {
         let read = smix_lease::store::read(&leases, &id);
@@ -80,9 +80,22 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
             continue;
         };
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        match restore_verdict(held, running.contains(&id)) {
-            Restore::PutBack => {}
-            Restore::Leave => continue,
+        // whether it runs is asked only of a device that would be put back
+        let verdict = restore_verdict(held, true);
+        if verdict == Restore::Leave {
+            continue;
+        }
+        match running.has(&id) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(why) => {
+                failed += 1;
+                eprintln!("could not put back {id}'s settings: {why}");
+                continue;
+            }
+        }
+        match verdict {
+            Restore::PutBack | Restore::Leave => {}
             Restore::Unverifiable(why) => {
                 failed += 1;
                 let pid = lease.holder.pid;
