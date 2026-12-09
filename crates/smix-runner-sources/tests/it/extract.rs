@@ -272,3 +272,24 @@ fn a_touched_old_backup_is_still_old() {
         "the newest by name must survive"
     );
 }
+
+/// A destination that is there and empty is installed into without
+/// `force`, and nothing is set aside.
+#[test]
+fn extract_into_an_empty_directory_needs_no_force_and_backs_nothing_up() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dst = dir.path().join("runner");
+    fs::create_dir(&dst).expect("an empty destination");
+    let report = extract_to(&dst, false).expect("an empty directory is not in the way");
+    assert!(report.backup.is_none(), "{:?}", report.backup);
+    assert_eq!(
+        read_installed_version(&dst).expect("read the stamp"),
+        Some(smix_runner_sources::version_stamp())
+    );
+    let backups: Vec<String> = fs::read_dir(dir.path())
+        .expect("read the parent")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".bak-"))
+        .collect();
+    assert!(backups.is_empty(), "a backup of nothing: {backups:?}");
+}

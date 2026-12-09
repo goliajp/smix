@@ -98,16 +98,31 @@ fn an_install_into_a_directory_of_ones_own_keeps_its_lock_there() {
         "no lock where the installer says it takes one: {}",
         lock.display()
     );
-    assert_eq!(
-        lock.parent(),
-        Some(root.path()),
-        "the lock is outside the directory the test owns: {}",
-        lock.display()
-    );
     let mut beside: Vec<_> = std::fs::read_dir(root.path())
         .expect("read the parent")
         .map(|e| e.expect("entry").path())
         .collect();
     beside.sort();
     assert_eq!(beside, [lock, dst], "the tree, its lock, and nothing else");
+}
+
+/// An empty directory is nothing to keep: the tree takes its place, and
+/// no backup of it is left beside the tree.
+#[test]
+fn an_install_into_an_empty_directory_backs_nothing_up() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let dst = root.path().join("runner");
+    std::fs::create_dir(&dst).expect("an empty destination");
+    install_tree(&dst, &archive(&[("a.txt", "a")]), ".stamp", "A", &[]).expect("install");
+    assert_eq!(tree(&dst).get("a.txt").map(String::as_str), Some("a"));
+    let mut beside: Vec<_> = std::fs::read_dir(root.path())
+        .expect("read the parent")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    beside.sort();
+    assert_eq!(
+        beside,
+        [lock_path_beside(&dst), dst],
+        "the tree, its lock, and nothing else"
+    );
 }
