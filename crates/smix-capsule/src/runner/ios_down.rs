@@ -217,10 +217,12 @@ pub(super) fn down_with(port: u16, consent: bool, take_over: bool) -> Result<(),
         }
     }
     // closed is a refused connection: a port that only says nothing is not
-    problems.extend(port_left_open(port, &read_health(port)));
+    let port_said = port_after_teardown(port, &read_health(port)).map_err(|p| problems.push(p));
     if !problems.is_empty() {
         return Err(DownError::Failed(problems.join("\n")));
     }
-    println!("runner down: port {port} closed");
+    if let Ok(said) = port_said {
+        println!("{said}");
+    }
     Ok(())
 }

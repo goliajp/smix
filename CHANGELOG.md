@@ -789,10 +789,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   is unchanged.
 - **iOS `runner down` prints `port <N> closed` only when the port refuses
   the connection.** A port that took the connection and did not answer
-  `/health` was reported closed. It is now a failure that says `port <N>
-  was not refused after teardown` and why, exit 1; with `--json` the
-  result is still printed, `ok: false`, with what was read after the
-  stop.
+  `/health` was reported closed. The command now prints `port <N> was not
+  refused after teardown` with what the read came to; it still exits 0,
+  and its result is `verified: false` as before. A `runner down` that
+  attempted the stop and did not finish (the port still answers
+  `/health`, a forwarder that did not stop) exits 1 as before, and with
+  `--json` now prints the result too, `ok: false`, with what was read
+  after the stop.
 - **`runner down --device <device> --runner-port <port>` on a device with
   a port forward recorded and no runner says so** when the port is not
   the forward's, instead of naming a runner the ledger does not record;
