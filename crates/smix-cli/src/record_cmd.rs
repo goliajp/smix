@@ -182,8 +182,15 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
                 .iter()
                 .all(smix_capsule::reconcile::Outcome::is_clean)
             {
+                // said here too: with `--json` the lines above are not printed
+                let why: Vec<&str> = outcomes
+                    .iter()
+                    .filter(|o| !o.is_clean())
+                    .map(smix_capsule::reconcile::Outcome::line)
+                    .collect();
                 return Err(crate::CliError::Other(format!(
-                    "{udid}: the recording to {path} was not stopped cleanly (above)"
+                    "{udid}: the recording to {path} was not stopped cleanly: {}",
+                    why.join("; ")
                 )));
             }
             store::drop_resource_kind(

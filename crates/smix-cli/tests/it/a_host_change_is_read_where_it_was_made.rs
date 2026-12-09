@@ -101,8 +101,13 @@ fn a_port_that_takes_a_connection_and_says_nothing_is_not_called_closed() {
 /// whatever this test inherited: a job started in the background by a
 /// shell without job control ignores it, and so would a plain `sleep`.
 fn a_recorder() -> (Arc<Mutex<Child>>, ProcIdentity) {
+    a_process_that_on_sigint("DEFAULT")
+}
+
+/// The same, with SIGINT handled as `disposition` says.
+fn a_process_that_on_sigint(disposition: &str) -> (Arc<Mutex<Child>>, ProcIdentity) {
     let child = Command::new("perl")
-        .args(["-e", "$SIG{INT} = 'DEFAULT'; sleep 600"])
+        .args(["-e", &format!("$SIG{{INT}} = '{disposition}'; sleep 600")])
         .spawn()
         .expect("spawn perl");
     let pid = child.id();
@@ -203,6 +208,50 @@ fn record_stop_asks_whether_the_recorder_it_stopped_still_runs() {
         said["after"],
         json!({ "recording": false, "pid": identity.pid, "running": false }),
         "the result does not say what the recorder's pid was found to be: {said}"
+    );
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// A recorder that would not stop is said in the error itself: with
+/// `--json` the lines a person reads above the error are not printed.
+#[test]
+fn a_recorder_that_would_not_stop_is_named_in_the_error() {
+    let m = machine("host-record-stop-ignored");
+    let bin = tempfile::tempdir().expect("a temp dir is available in tests");
+    let (path, sdk) = host_tools(bin.path());
+    let movie = m.join("run.mp4");
+    a_finished_movie(&movie);
+    let (recorder, identity) = a_process_that_on_sigint("IGNORE");
+    let leases = LeaseDir::at(m.join("leases"));
+    smix_lease::store::add_resource(
+        &leases,
+        EMULATOR,
+        Resource::Recording {
+            path: movie.display().to_string(),
+            proc: identity.clone(),
+        },
+    )
+    .expect("record the recording");
+    smix_lease::store::set_holder(&leases, EMULATOR, identity.clone()).expect("name its holder");
+
+    let mut c = smix(&m, &["record", "stop", "--device", EMULATOR]);
+    c.env("PATH", &path)
+        .env("ANDROID_HOME", &sdk)
+        .env_remove("ANDROID_SDK_ROOT")
+        .env("HOME", &m)
+        .current_dir(bin.path());
+    let out = c.arg("--json").output().expect("smix runs");
+    {
+        let mut child = recorder.lock().expect("the recorder");
+        child.kill().expect("end the recorder this test started");
+        child.wait().expect("reap");
+    }
+    let said = super::a_scope_is_taken_in_turn::text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let reason = format!("recording pid {} ignored SIGINT", identity.pid);
+    assert!(
+        said.contains(&reason),
+        "the error does not say why the stop was not clean: {said}"
     );
     std::fs::remove_dir_all(&m).unwrap();
 }
