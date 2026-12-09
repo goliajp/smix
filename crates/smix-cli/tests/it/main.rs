@@ -20,6 +20,7 @@ mod an_act_is_read_from_the_tree;
 mod an_exit_code_means_one_thing;
 mod android_up_refuses_ios_flags;
 mod bench_gate;
+mod cleanup_orphans_says_what_it_read;
 mod config_json_hints;
 mod cycle_softcycle_dispatch;
 mod destructive_verbs_are_governed;
