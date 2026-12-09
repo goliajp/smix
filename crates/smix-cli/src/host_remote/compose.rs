@@ -15,9 +15,9 @@ pub(super) struct Caller {
 }
 
 impl Caller {
-    /// The caller given `owner` by `--owner` or `SMIX_OWNER`.
-    pub(super) fn here(owner: Option<&str>) -> Self {
-        Self::said(std::env::var(KEY_ENV).ok(), owner)
+    /// The key this process was started under, if its caller named one.
+    pub(super) fn key_here() -> Option<String> {
+        std::env::var_os(KEY_ENV).map(|k| k.to_string_lossy().into_owned())
     }
 
     /// The caller whose environment has `key` under [`KEY_ENV`] and whose
@@ -58,9 +58,28 @@ impl Caller {
     }
 }
 
+/// The shell line for the command line `cli` was parsed from, for a
+/// caller running under `key`.
+pub(super) fn for_line(
+    cli: &crate::Cli,
+    command: &str,
+    (args, key): (Vec<String>, Option<String>),
+    env: &[(String, String)],
+    base: &str,
+) -> String {
+    script(
+        &cli.cmd,
+        command,
+        args,
+        env,
+        base,
+        &Caller::said(key, cli.owner.as_deref()),
+    )
+}
+
 /// The shell line for `cmd`, parsed from `args` and named `command` (`sim
 /// boot`) by the command line's own parser.
-pub(super) fn script(
+fn script(
     cmd: &crate::Cmd,
     command: &str,
     args: Vec<String>,
@@ -289,6 +308,54 @@ mod tests {
     }
 
     #[test]
+    fn a_key_with_a_quote_in_it_is_one_word_inside_the_watch_too() {
+        // the watch is itself one quoted word, so its key is quoted twice
+        let odd = caller(Some("it's"), None);
+        let script = composed(&BOOT, &odd);
+        let locks = locks(&script);
+        assert_eq!(locks.len(), 2, "{script}");
+        assert!(
+            locks[0].starts_with(r#"heavy --key 'it'"'"'s' --until "#),
+            "{}",
+            locks[0]
+        );
+        // unquoting the outer word once leaves `--key 'it'"'"'s-keeper'`
+        let outer = locks[1].replace(r#"'"'"'"#, "'");
+        assert!(
+            outer.starts_with(r#"hold --key 'it'"'"'s-keeper' --until "#),
+            "{outer}"
+        );
+    }
+
+    #[test]
+    fn the_owner_typed_on_the_line_is_the_one_in_the_key() {
+        let key_of = |line: &[&str]| -> String {
+            let argv: Vec<String> = line.iter().map(|a| (*a).to_owned()).collect();
+            let mut matches = crate::outcome::with_json_everywhere(crate::Cli::command())
+                .try_get_matches_from(&argv)
+                .unwrap_or_else(|e| panic!("{line:?} does not parse: {e}"));
+            let command = crate::outcome::command_path(&matches).0;
+            let cli = crate::Cli::from_arg_matches_mut(&mut matches).expect("a parsed line");
+            let args = super::super::rewrite(&argv, &[]);
+            let script = for_line(&cli, &command, (args, None), &[], ".cache/smix-host/1");
+            let locks = locks(&script);
+            assert_eq!(locks.len(), 1, "{script}");
+            locks[0].split(' ').nth(2).expect("a key").to_owned()
+        };
+        let tap = ["text:Sign in", "--device", "qa-iphone", "--host", "mini2"];
+        let line = |owner: &[&'static str]| -> Vec<&'static str> {
+            [&["smix"][..], owner, &["tap"][..], &tap[..]].concat()
+        };
+        // the flag, which wins over an owner this test's environment may carry
+        assert_eq!(
+            key_of(&line(&["--owner", "shop:q477acc"])),
+            "'smix:shop:tap'"
+        );
+        assert_eq!(key_of(&line(&["--owner=shop:q477acc"])), "'smix:shop:tap'");
+        assert_eq!(key_of(&line(&["--owner", "qa"])), "'smix:qa:tap'");
+    }
+
+    #[test]
     fn a_command_that_drives_no_device_still_names_its_key() {
         // the lock is taken only when the command drives a device, and the
         // line that would take it is written either way
@@ -356,7 +423,9 @@ mod tests {
         let agent = caller(None, Some("shop:q477acc"));
         for line in [&TAP[..], &BOOT[..], &RUN[..], &UP[..]] {
             let script = composed(line, &agent);
-            for lock in locks(&script) {
+            let locks = locks(&script);
+            assert!(matches!(locks.len(), 1 | 2), "{script}");
+            for lock in locks {
                 let key = lock
                     .split(' ')
                     .nth(2)

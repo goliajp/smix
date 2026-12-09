@@ -504,7 +504,8 @@ smix lease status --scope qa --host build-mac
   no owner, or one whose first part is empty, it is `-`. `<command>` is
   the command's words joined by `-`. A tap for `shop:q477acc` is
   `smix:shop:tap`, a boot `smix:shop:sim-boot`, the declaration that
-  boot leaves `smix:shop:sim-boot-keeper`, and a tap with no owner
+  boot leaves `smix:shop:sim-boot-keeper` (`smix:shop:runner-up-keeper`
+  when `runner up` did the booting), and a tap with no owner
   `smix:-:tap`: the same on every run, with no device, port or file in
   it, so the lock can learn how long such a step takes. A non-empty
   `BENCH_LOCK_KEY` in the environment `smix` is called from is used as the
@@ -1883,10 +1884,12 @@ the device is no longer running. Unset, a boot is what it always was.
 
 smix adds only the note and the command to these two prefixes, no `--key`:
 a lock taken this way is filed however the lock files a command without
-one. To give it a key, write it into the prefix before `--until`, or set
-the lock's own variable (`BENCH_LOCK_KEY` for `bench-lock`) where `smix`
-is called. The keys described under `--host` are for commands sent to
-another machine.
+one. To give each a key, write it into its prefix before `--until`
+(`… heavy --key qa:boot --until`, `… hold --key qa:boot-keeper --until`),
+a different one for each: a variable such as `BENCH_LOCK_KEY` set where
+`smix` is called reaches both and files the seconds of a boot together
+with the hours a device stays up. The keys described under `--host` are
+for commands sent to another machine.
 
 ### Room to boot (`smix sim boot --wait-ms`)
 

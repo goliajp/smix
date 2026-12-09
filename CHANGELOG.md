@@ -214,9 +214,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   same on every run. A non-empty `BENCH_LOCK_KEY` where `smix` is called
   is used as the command's key instead, unchanged, and the declaration
   takes it with `-keeper` added. A boot on the machine itself under
-  `SMIX_BOOT_LOCK` is given no key. The lock's `--until` note now names
-  the command the same way (`smix sim boot`), without the first argument
-  typed after it.
+  `SMIX_BOOT_LOCK` is given no key. For a command that boots nothing, the
+  lock's `--until` note names the command by its words (`smix runner
+  down`), without the first argument typed after it. An `--owner` typed
+  with `--host` is checked before anything is sent, and the note of a
+  boot names it.
 - **An MCP tool that changes something says whether the change was read
   back.** `smix_tap`, `smix_tap_then_screenshot`, `smix_long_press`,
   `smix_fill`, `smix_scroll`, `smix_swipe`, `smix_drag`, `smix_press_key`,

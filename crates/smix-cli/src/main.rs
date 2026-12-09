@@ -193,12 +193,15 @@ fn main() -> ExitCode {
 
 async fn run_main() -> ExitCode {
     let cli: Cli = fill_secret::parse_or_exit();
-    if let Some(host) = cli.host.as_deref() {
-        return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
-    }
+    // before `--host`: an owner that is not one is refused here rather than
+    // after the other machine's lock was taken, and one given as a flag is
+    // in the environment sent over, where the lock's note reads it
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");
         return ExitCode::from(2);
+    }
+    if let Some(host) = cli.host.as_deref() {
+        return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
     let code = match run(cli).await {
         Ok(code) => code,

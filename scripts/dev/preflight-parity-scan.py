@@ -215,7 +215,7 @@ LOCAL = {
 # CI step -> why preflight does not run it. Each of these is a real
 # downgrade; naming it is the point.
 NOT_LOCAL = {
-    "what each repository answered (after a red only)": "runs only after the android build step is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
+    "what each repository answered (after a red only)": "runs only after a step of the android job is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
     "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",
     "build napi addon": "prerequisite of the vitest step below, not a check itself",
