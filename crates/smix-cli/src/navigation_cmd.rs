@@ -58,17 +58,18 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
         id: serial,
         kind: crate::device_kind_of(&args.device),
     };
-    let result = |verified| {
-        crate::outcome::changes::SIM_NAVIGATION
-            .done(Some(device), verified)
-            .before(&crate::outcome::fields!({ "navigation": was.as_str() }))
+    let (verified, now) = match switched.unread {
+        None => (
+            crate::outcome::Verified::Yes,
+            Some(crate::outcome::fields!({ "navigation": mode.as_str() })),
+        ),
+        Some(why) => (crate::outcome::Verified::No(why), None),
     };
-    match switched.unread {
-        None => result(crate::outcome::Verified::Yes)
-            .after(&crate::outcome::fields!({ "navigation": mode.as_str() })),
-        Some(why) => result(crate::outcome::Verified::No(why)),
-    }
-    .print();
+    crate::outcome::changes::SIM_NAVIGATION
+        .done(Some(device), verified)
+        .before(&crate::outcome::fields!({ "navigation": was.as_str() }))
+        .after_read(now.as_ref())
+        .print();
     Ok(())
 }
 

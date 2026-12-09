@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 /// and print it. Code only: comments, literals, anything under
 /// `#[cfg(test)]` and the result type's own files do not count, and a
 /// result counts when the statement that builds it prints it or names it
-/// for a later statement that does.
+/// for a later statement that does, or when it is the value of a function
+/// whose caller prints it.
 pub fn in_tree(root: &Path, src: &[(PathBuf, String)], name: &str) -> usize {
     let files: Vec<(&Path, Vec<u8>, Vec<String>)> = src
         .iter()
@@ -29,12 +30,26 @@ pub fn in_tree(root: &Path, src: &[(PathBuf, String)], name: &str) -> usize {
             .iter()
             .any(|t| path.starts_with(t) || path == t.with_extension("rs"))
     };
-    files
+    let command: Vec<(&Path, &[u8])> = files
         .iter()
         .filter(|(path, ..)| !is_test(path))
-        .map(|(_, code, _)| in_code(code, name))
+        .map(|(path, code, _)| (*path, code.as_slice()))
+        .collect();
+    command
+        .iter()
+        .map(|(path, code)| {
+            let (printed, handed_back) = in_code(code, name);
+            let by_callers = handed_back
+                .iter()
+                .filter(|function| returned::printed_by_a_caller(&command, path, function, 0))
+                .count();
+            printed + by_callers
+        })
         .sum()
 }
+
+#[path = "result_call_sites_returned.rs"]
+mod returned;
 
 /// The directory a file's `mod x;` declarations are looked up in.
 fn children_of(file: &Path) -> PathBuf {
@@ -213,7 +228,10 @@ enum Reach {
     /// Its statement ends at `end` without printing it, `out` blocks out
     /// from where the chain started.
     Ended { out: usize, end: usize },
-    /// It is handed to something else, or is the value of its function.
+    /// It is the value of the blocks that close at `closes`, innermost
+    /// first, and of nothing this follows after them.
+    Left { closes: Vec<usize> },
+    /// It is handed to something else.
     Lost,
 }
 
@@ -264,6 +282,7 @@ fn skip_space(code: &[u8], mut i: usize) -> usize {
 /// method calls, out of the blocks and match arms it is the value of.
 fn reach(code: &[u8], start: usize) -> Reach {
     let (mut i, mut out) = (start, 0usize);
+    let mut left = Vec::new();
     loop {
         i = skip_space(code, i);
         let rest = from(code, i);
@@ -289,6 +308,7 @@ fn reach(code: &[u8], start: usize) -> Reach {
             Some(b';') => return Reach::Ended { out, end: i + 1 },
             Some(b'}') => {
                 out += 1;
+                left.push(i);
                 i += 1;
             }
             // the other arms of a match, or the other fields of a literal
@@ -321,7 +341,13 @@ fn reach(code: &[u8], start: usize) -> Reach {
                 Some(end) => i = end,
                 None => return Reach::Lost,
             },
-            Some(_) | None => return Reach::Lost,
+            Some(_) | None => {
+                return if left.is_empty() {
+                    Reach::Lost
+                } else {
+                    Reach::Left { closes: left }
+                };
+            }
         }
     }
 }
@@ -336,6 +362,8 @@ fn bound_as(code: &[u8], hit: usize, out: usize) -> Option<String> {
         }
         i -= 1;
         match code[i] {
+            // a statement that is a block takes no `;` before the next one
+            b'}' if depth == 0 && left == 0 && starts_a_let(&code[i + 1..hit]) => break i + 1,
             b'}' | b')' | b']' => depth += 1,
             b'{' | b'(' | b'[' if depth > 0 => depth -= 1,
             b'{' if left > 0 => left -= 1,
@@ -358,31 +386,40 @@ fn bound_as(code: &[u8], hit: usize, out: usize) -> Option<String> {
     (assigned && !name.is_empty() && !name.starts_with('_')).then_some(name)
 }
 
-/// Whether a statement after `from`, in the same block, prints `name`.
-fn later_printed(code: &[u8], from: usize, name: &str) -> bool {
+fn starts_a_let(code: &[u8]) -> bool {
+    let code = code.trim_ascii_start();
+    code.starts_with(b"let") && code.get(3).is_some_and(u8::is_ascii_whitespace)
+}
+
+/// What `pick` makes of where `name` goes in the first statement after
+/// `from`, in the same block, that it makes anything of.
+fn later<T>(code: &[u8], from: usize, name: &str, pick: impl Fn(Reach) -> Option<T>) -> Option<T> {
     let (mut i, mut depth) = (from, 0usize);
     while i < code.len() {
         match code[i] {
             b'{' => depth += 1,
-            b'}' if depth == 0 => return false,
+            b'}' if depth == 0 => return None,
             b'}' => depth -= 1,
             _ => {}
         }
         let whole = code[i..].starts_with(name.as_bytes())
             && !code.get(i + name.len()).is_some_and(|b| is_ident(*b))
             && !(i > 0 && (is_ident(code[i - 1]) || code[i - 1] == b'.'));
-        if whole && matches!(reach(code, i + name.len()), Reach::Printed) {
-            return true;
+        if whole && let Some(picked) = pick(reach(code, i + name.len())) {
+            return Some(picked);
         }
         i += 1;
     }
-    false
+    None
 }
 
-fn in_code(code: &[u8], name: &str) -> usize {
+/// How many results `code` builds from `name` and prints, and the
+/// functions it builds one in as the value they hand back.
+fn in_code(code: &[u8], name: &str) -> (usize, Vec<String>) {
     let marker = format!("changes::{name}");
     let marker = marker.as_bytes();
     let mut printed = 0;
+    let mut handed_back = Vec::new();
     for hit in 0..code.len() {
         if !code[hit..].starts_with(marker) {
             continue;
@@ -392,16 +429,26 @@ fn in_code(code: &[u8], name: &str) -> usize {
         if !builds.iter().any(|b| from(code, built).starts_with(b)) {
             continue;
         }
-        let counts = match reach(code, built) {
-            Reach::Printed => true,
-            Reach::Ended { out, end } => {
-                bound_as(code, hit, out).is_some_and(|name| later_printed(code, end, &name))
+        let closes = match reach(code, built) {
+            Reach::Printed => {
+                printed += 1;
+                None
             }
-            Reach::Lost => false,
+            Reach::Ended { out, end } => bound_as(code, hit, out).and_then(|name| {
+                let goes = later(code, end, &name, |reach| match reach {
+                    Reach::Printed => Some(None),
+                    Reach::Left { closes } => Some(Some(closes)),
+                    Reach::Ended { .. } | Reach::Lost => None,
+                });
+                printed += usize::from(goes == Some(None));
+                goes.flatten()
+            }),
+            Reach::Left { closes } => Some(closes),
+            Reach::Lost => None,
         };
-        printed += usize::from(counts);
+        handed_back.extend(closes.and_then(|closes| returned::function_closing_at(code, &closes)));
     }
-    printed
+    (printed, handed_back)
 }
 
 /// One file of a made-up tree, and how many results it prints from `TAP`.
@@ -412,7 +459,7 @@ struct Fixture {
     printed: usize,
 }
 
-const FIXTURES: [Fixture; 21] = [
+const FIXTURES: [Fixture; 28] = [
     Fixture {
         what: "a result built and printed in one statement",
         path: "src/act/tap.rs",
@@ -456,9 +503,51 @@ const FIXTURES: [Fixture; 21] = [
         printed: 0,
     },
     Fixture {
-        what: "a result that is the value of its function",
+        what: "a result that is the value of a function its caller prints",
         path: "src/act/m.rs",
         text: "fn built() -> Outcome { changes::TAP.done(d, v) }\nfn f() { built().print(); }",
+        printed: 1,
+    },
+    Fixture {
+        what: "a result named, then handed back through two functions to the one that prints it",
+        path: "src/act/n.rs",
+        text: "fn inner() -> Outcome { let result = changes::TAP.done(d, v);\n match a { Some(a) => result.after(&a), None => result } }\npub async fn outer() -> Outcome { g(); inner() }\nfn f() { outer().await.print(); }",
+        printed: 1,
+    },
+    Fixture {
+        what: "a result named after a statement that is a block, and a method's value",
+        path: "src/act/t.rs",
+        text: "fn f() { if a { g(); } else { h(); }\n let result = changes::TAP.done(d, v);\n if on { result.after(&s) } else { result }.print(); }\nimpl S { fn made(self) -> Outcome { let result = changes::TAP.done(d, v);\n match a { Some(a) => result.after(&a), None => result } } }\nfn k() { s.made().print(); }",
+        printed: 2,
+    },
+    Fixture {
+        what: "a result that is the value of a function nobody prints",
+        path: "src/act/o.rs",
+        text: "fn built() -> Outcome { changes::TAP.done(d, v) }\nfn f() { let kept = built(); drop(kept); }",
+        printed: 0,
+    },
+    Fixture {
+        what: "a result that is the value of a function another file's function of the same name prints",
+        path: "src/act/p.rs",
+        text: "fn outer() -> Outcome { changes::TAP.done(d, v) }",
+        printed: 0,
+    },
+    Fixture {
+        what: "a result that is the value of a function that hands back something else",
+        path: "src/act/q.rs",
+        text: "fn built() -> Verified { changes::TAP.done(d, v).verified }\nfn f() { built().print(); }",
+        printed: 0,
+    },
+    Fixture {
+        what: "a result that is the value of a function, seen without the file that prints it",
+        path: "src/act/r.rs",
+        text: "pub fn made() -> Outcome { changes::TAP.done(d, v) }",
+        printed: 0,
+    },
+    Fixture {
+        what: "a file that prints what another file's function hands back, naming that file",
+        path: "src/act/s.rs",
+        text: "fn f() { r::made().print(); }",
         printed: 0,
     },
     Fixture {
@@ -567,7 +656,7 @@ fn only_a_result_that_is_printed_by_command_code_counts() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(FIXTURES.iter().filter(|f| f.printed == 0).count(), 15);
-    assert_eq!(in_tree(root, &tree, "TAP"), 9);
+    assert_eq!(FIXTURES.iter().filter(|f| f.printed == 0).count(), 19);
+    assert_eq!(in_tree(root, &tree, "TAP"), 14);
     assert_eq!(in_tree(root, &tree, "TA"), 0, "a name is matched whole");
 }
