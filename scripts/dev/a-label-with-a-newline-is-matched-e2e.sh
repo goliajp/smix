@@ -149,7 +149,14 @@ for name, label in labels.items():
 
 plain = labels["plain"]
 first, last = plain.split("\n")[0], plain.split("\n")[-1]
-flow("remove-by-its-title", f"- tapOn:\n    text: {json.dumps(remove)}", "remove")
+# a button's title is tapped as the tree reads it: UIKit gives a two-line title to
+# accessibility with a space where the break is, Android keeps the break
+said = sorted({n[f] for n in nodes for f in ("label", "text", "title")
+               if isinstance(n.get(f), str) and n[f].split() == remove.split()})
+if len(said) != 1:
+    sys.exit(f"the tree reads the Remove button's title as {said!r}, expected one reading of {remove!r}")
+rows.append(("tree", "remove-title", "kept the break" if said[0] == remove else "reads " + json.dumps(said[0])))
+flow("remove-by-its-title", f"- tapOn:\n    text: {json.dumps(said[0])}", "remove")
 flow("shown-plain-not-visible-regex",
      "- assertNotVisible:\n    text: { regex: " + json.dumps("(?s)^" + quote(first) + ".*" + quote(last) + "$") + " }",
      "shown:fail")
