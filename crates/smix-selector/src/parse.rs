@@ -152,11 +152,21 @@ pub fn match_text_compiled(node: &A11yNode, pattern: &CompiledPattern) -> bool {
         node.identifier.as_deref(),
         node.text.as_deref(),
     ];
+    candidates
+        .iter()
+        .flatten()
+        .any(|said| text_is(said, pattern))
+}
+
+/// Whether one string an element carries is what `pattern` asks for: the
+/// comparison [`match_text_compiled`] makes of each of a node's six.
+#[must_use]
+pub fn text_is(said: &str, pattern: &CompiledPattern) -> bool {
     // The pattern was folded when it was compiled; see `quotes`.
-    let mut texts = candidates.iter().flatten().map(|c| quotes::fold(c));
+    let said = quotes::fold(said);
     match pattern {
-        CompiledPattern::Text(p) => !p.is_empty() && texts.any(|c| c.eq_ignore_ascii_case(p)),
-        CompiledPattern::Regex(re) => texts.any(|c| re.is_match(&c)),
+        CompiledPattern::Text(p) => !p.is_empty() && said.eq_ignore_ascii_case(p),
+        CompiledPattern::Regex(re) => re.is_match(&said),
     }
 }
 

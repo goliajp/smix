@@ -56,7 +56,9 @@ mod model;
 mod parse;
 
 pub use model::{AnchorBox, IndexModifiers, Modifiers, Selector, True};
-pub use parse::{ROLE_NAMES, match_text, match_text_compiled, point_from_str, role_from_name};
+pub use parse::{
+    ROLE_NAMES, match_text, match_text_compiled, point_from_str, role_from_name, text_is,
+};
 // Re-export `Role` at the crate root so adapter crates
 // building `Selector::Role { role, .. }` can `use smix_selector::Role`
 // alongside `smix_selector::Selector` without pulling `smix-screen`

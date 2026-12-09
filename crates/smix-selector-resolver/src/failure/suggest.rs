@@ -143,20 +143,36 @@ fn led_by(target: &str, visible: &[ElementSummary]) -> Vec<String> {
     out
 }
 
-/// An element that reads what was asked for once each backslash-and-`n`
-/// in it is taken as a line break. Printed as a near miss, its text shows
-/// the break as `\n` too and looks the same as what was asked for.
+/// An element that would be matched once each backslash-and-`n` in what
+/// was asked for is taken as a line break. Printed as a near miss, its
+/// text shows the break as `\n` too and looks the same as what was asked
+/// for. Only a literal is told so: in a regular expression `\n` is a
+/// break already. Each kind is held the way its selector is matched: a
+/// text against the name, the text and the id by the text matcher's own
+/// comparison, a label against the name as written.
 fn written_as_two_characters(asked: &Asked, visible: &[ElementSummary]) -> Vec<String> {
-    let target = asked.said.as_str();
-    if !target.contains("\\n") {
+    if !asked.said.contains("\\n") {
         return Vec::new();
     }
-    let broken = target.replace("\\r\\n", "\r\n").replace("\\n", "\n");
-    visible
-        .iter()
-        .flat_map(|e| [e.name.as_deref(), e.text.as_deref()])
-        .flatten()
-        .find(|said| said.eq_ignore_ascii_case(&broken))
+    let broken = asked.said.replace("\\r\\n", "\r\n").replace("\\n", "\n");
+    let on_screen = match asked.written {
+        Written::Otherwise => None,
+        Written::Label => visible
+            .iter()
+            .filter_map(|e| e.name.as_deref())
+            .find(|said| *said == broken),
+        Written::Text => {
+            let Ok(pattern) = smix_selector::Pattern::text(broken).compile() else {
+                return Vec::new();
+            };
+            visible
+                .iter()
+                .flat_map(|e| [e.name.as_deref(), e.text.as_deref(), e.id.as_deref()])
+                .flatten()
+                .find(|said| smix_selector::text_is(said, &pattern))
+        }
+    };
+    on_screen
         .map(|said| {
             format!(
                 "{said:?} is on screen with a line break where what you asked for has a \

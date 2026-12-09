@@ -757,6 +757,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   to write the break: `\n` between double quotes or a `|-` block in a flow,
   `$'…\n…'` on the command line. The near-miss line it replaces printed the
   element's label with `\n` in it, identical to what had been asked for.
+  It is said where writing the break would make the selector match: a
+  `text:` is held to the comparison text is matched with (case, typeset
+  quotes, the element's text and id as well as its label), a `label:` to
+  the label as written, and a regular expression, where `\n` is a break
+  already, is not told so.
 - The selectors guide named NSRegularExpression and `java.util.regex` as the
   regex syntax. A pattern is matched on the host with the Rust `regex` crate
   on both platforms; the guide says so, and that a regex is a search.
