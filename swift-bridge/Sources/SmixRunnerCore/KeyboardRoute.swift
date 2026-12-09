@@ -182,6 +182,10 @@ public enum KeyboardRoute {
           + tvRemoteKeys.joined(separator: ", ")
           + " (arrows move the focus, return selects, escape or back is Menu, space is play/pause)"
       }
+    #elseif !os(visionOS)
+      if hardwareOnlyKeys.contains(key) {
+        return hardwareOnlyKey(key, onSimulator: onSimulator)
+      }
     #endif
     switch key {
     case "lock":
@@ -199,6 +203,26 @@ public enum KeyboardRoute {
     default:
       return nil
     }
+  }
+
+  /// The keys an iPhone or iPad has only on a hardware keyboard.
+  public static let hardwareOnlyKeys = [
+    "tab", "escape", "arrowUp", "arrowDown", "arrowLeft", "arrowRight",
+  ]
+
+  /// The refusal for one of them. Sent as text they did nothing with a
+  /// hardware keyboard connected, and without one Tab typed a tab character
+  /// into the field: neither is the key the caller named.
+  static func hardwareOnlyKey(_ key: String, onSimulator: Bool) -> String {
+    let why = "pressKey \(key): the software keyboard has no \(key) key, and the runner "
+      + "presses no hardware key — a hardware key is pressed from the host, on a simulator "
+      + "whose hardware keyboard is connected. "
+    if onSimulator {
+      return why + "Connect it with `smix sim settings --device <D> hardware-keyboard=on` "
+        + "and press the key again"
+    }
+    return why + "On a physical iPhone or iPad that is not measured, and whether a keyboard "
+      + "is connected there is its owner's to say: press the key on a simulator"
   }
 
   /// The keys an Apple TV runner presses on the remote.

@@ -151,7 +151,6 @@ func smixGuarded<T>(_ label: String, _ body: () -> T) -> T? {
   return result
 }
 
-
 // Long-running XCTestCase that hosts the in-simulator HTTP server.
 // Pattern: Maestro re-building-the-ios-driver.
 // The test method `test_runForever` intentionally never returns — `runForever()`
@@ -427,7 +426,8 @@ final class SmixRunnerUITests: XCTestCase {
       unavailableReasonInferer: actions.unavailableReasonInferer,
       appRunningWaiter: actions.appRunningWaiter,
       softCycleHandler: actions.softCycleHandler,
-      coordinateSpaceHandler: actions.coordinateSpaceHandler
+      coordinateSpaceHandler: actions.coordinateSpaceHandler,
+      keyboardStateHandler: actions.keyboardStateHandler
     )
   }
 }

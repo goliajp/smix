@@ -24,11 +24,28 @@ import XCTest
 /// input-password. `_focused_` is read without re-tapping, so this is a
 /// genuine first-responder read rather than an echo of our own tap.
 enum FocusedIdentifier {
+  /// The identifiers `/tree` marks as focused: the first responder's and,
+  /// on an iPhone or iPad, that of the element the focus system has focus
+  /// on — the one a hardware keyboard's Tab and arrows move, which is not
+  /// the first responder and reads false for `hasKeyboardFocus`.
+  static func find(in snap: XCUIElementSnapshot) -> [String] {
+    var hits: [String] = []
+    if let id = keyboardFocused(in: snap) { hits.append(id) }
+    #if os(iOS)
+    if let node = firstNode(in: snap, where: "hasFocus"),
+      let id = node.value(forKey: "identifier") as? String, !id.isEmpty
+    {
+      hits.append(id)
+    }
+    #endif
+    return hits
+  }
+
   /// Return the identifier of the first descendant of `snap` whose
   /// `_hasKeyboardFocus` ivar is true, or nil if none is focused —
   /// typically because the keyboard is not up, focus is on a
   /// non-typable element, or the app has just cold-launched.
-  static func find(in snap: XCUIElementSnapshot) -> String? {
+  private static func keyboardFocused(in snap: XCUIElementSnapshot) -> String? {
     var hit: String? = nil
     func walk(_ node: AnyObject) {
       if hit != nil { return }
@@ -69,15 +86,15 @@ enum FocusedIdentifier {
 /// This compensates for `XCUIApplication.snapshot()` returning a root with
 /// an empty identifier even though the caller knows the bundle id.
 ///
-/// `focusHint` is the live first responder's identifier, computed once by
+/// `focusHint` is the identifiers of the focused elements, computed once by
 /// snapshotHandler via `FocusedIdentifier.find`. It is threaded down the
-/// subtree, and the matching POCO node gets `hasFocus=true`. `nil` ⇒ no
+/// subtree, and each matching POCO node gets `hasFocus=true`. Empty ⇒ no
 /// node is focused (false across the whole tree; typically the keyboard is
 /// not up).
 func convertSnapshot(
   _ s: XCUIElementSnapshot,
   rootIdentifierOverride: String? = nil,
-  focusHint: String? = nil
+  focusHint: [String] = []
 ) -> TreeRoute.A11ySnapshotData {
   return convertSnapshotDict(
     s.dictionaryRepresentation,
@@ -93,7 +110,7 @@ func convertSnapshot(
 func convertSnapshotDict(
   _ dict: [XCUIElement.AttributeName: Any],
   rootIdentifierOverride: String? = nil,
-  focusHint: String? = nil
+  focusHint: [String] = []
 ) -> TreeRoute.A11ySnapshotData {
   func valueFor(_ name: String) -> Any? {
     dict[XCUIElement.AttributeName(rawValue: name)]

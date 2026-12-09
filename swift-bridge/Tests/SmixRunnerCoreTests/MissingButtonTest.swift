@@ -36,8 +36,37 @@ final class MissingButtonTest: XCTestCase {
   }
 
   func test_keysThatArePressedAreNotRefused() {
-    for key in ["home", "return", "delete", "tab", "space", "escape", "arrowUp"] {
-      XCTAssertNil(KeyboardRoute.missingButton(key: key, onSimulator: true), key)
+    for key in ["home", "return", "delete", "space"] {
+      for onSimulator in [true, false] {
+        XCTAssertNil(
+          KeyboardRoute.missingButton(key: key, onSimulator: onSimulator),
+          "\(key) onSimulator=\(onSimulator)")
+      }
+    }
+  }
+
+  /// The software keyboard has no Tab, Escape or arrow key, so the runner
+  /// presses none: on a simulator the refusal names the setting that
+  /// connects a hardware keyboard, on a phone it says the phone is not
+  /// measured and names no setting.
+  func test_keysOnlyAHardwareKeyboardHasAreRefusedByName() {
+    XCTAssertEqual(
+      Set(KeyboardRoute.hardwareOnlyKeys),
+      ["tab", "escape", "arrowUp", "arrowDown", "arrowLeft", "arrowRight"])
+    XCTAssertEqual(KeyboardRoute.hardwareOnlyKeys.count, 6)
+    for key in KeyboardRoute.hardwareOnlyKeys {
+      let sim = KeyboardRoute.missingButton(key: key, onSimulator: true) ?? ""
+      XCTAssertTrue(sim.hasPrefix("pressKey \(key): the software keyboard has no \(key) key"), sim)
+      XCTAssertTrue(sim.contains("pressed from the host"), sim)
+      XCTAssertTrue(
+        sim.contains("smix sim settings --device <D> hardware-keyboard=on"), sim)
+
+      let phone = KeyboardRoute.missingButton(key: key, onSimulator: false) ?? ""
+      XCTAssertTrue(phone.hasPrefix("pressKey \(key): the software keyboard has no \(key) key"), phone)
+      XCTAssertTrue(phone.contains("physical iPhone or iPad that is not measured"), phone)
+      XCTAssertFalse(
+        phone.contains("smix sim settings"),
+        "a phone's refusal must not name a simulator's setting: \(phone)")
     }
   }
 

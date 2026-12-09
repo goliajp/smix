@@ -18,7 +18,8 @@
 		324470487EA2ED93829D4AAB /* SessionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */; };
 		32E371D74A4C235CBBF55B47 /* HideKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */; };
 		38551559BE341B9D475B8D15 /* KeyboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */; };
-		387527245AEC6B69BBA0C480 /* TapDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DC15107E9B8D4AEF477A02 /* TapDelivery.swift */; };
+		4E19B0C7D3A2F56681B7C9D0 /* KeyboardState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */; };
+		387527245AEC6B69BBA0C480 /* TapDelivery.swift in Sources */ ={isa = PBXBuildFile; fileRef = D0DC15107E9B8D4AEF477A02 /* TapDelivery.swift */; };
 		39AC667CBBFB90AAF02D95F9 /* HideKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */; };
 		3A58F806100DF5C3D6B10D52 /* BackNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8675C496EFE745EB41D0163D /* BackNavigation.swift */; };
 		3A64CFAC473C7585E7F6DFF4 /* SmixRunnerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91F97A8EE7187D90CC587D0 /* SmixRunnerApp.swift */; };
@@ -41,7 +42,8 @@
 		622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C71A1E8597BE7D8463688E9 /* ReachableById.swift */; };
 		63DE62A4FC51F9004F45A9B3 /* EventRecorderNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E7EC3108D91268F9F3FC04 /* EventRecorderNotifications.swift */; };
 		649C3D96A068139768BC8572 /* KeyboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */; };
-		6B9E6B9509770A8DCA8E74A7 /* RunnerGestureActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA46CD3B45E7AC38CB0614D /* RunnerGestureActions.swift */; };
+		9B3D5F7A1C2E4680A2C4E6F8 /* KeyboardState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */; };
+		6B9E6B9509770A8DCA8E74A7 /* RunnerGestureActions.swift in Sources */ ={isa = PBXBuildFile; fileRef = 6BA46CD3B45E7AC38CB0614D /* RunnerGestureActions.swift */; };
 		6FD0DE64FFB94BD90A52ACB5 /* PlatformShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */; };
 		6FDCA06236F8D50E730C87AA /* Banners.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D2BB4CF0E98637789C98F1 /* Banners.swift */; };
 		72602D47B239EEDD209316E8 /* RunnerAppLifecycleActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441E5A5C2A92F24E8F96F1F4 /* RunnerAppLifecycleActions.swift */; };
@@ -128,6 +130,7 @@
 		96C69C75F795D8AE23B9BE25 /* Gestures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gestures.swift; sourceTree = "<group>"; };
 		A8073835BE52181B5208E49B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardActions.swift; sourceTree = "<group>"; };
+		A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardState.swift; sourceTree = "<group>"; };
 		B2E6FF276C9CA6CF9E5217FD /* RunnerActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerActions.swift; sourceTree = "<group>"; };
 		B75B6B5792291DC048C4BECC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BACF6A61B541968AED65F65E /* EventRecorderPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventRecorderPayload.swift; sourceTree = "<group>"; };
@@ -206,6 +209,7 @@
 				C06792F2836DA1E905CD5EE2 /* Info-watchOS.plist */,
 				B75B6B5792291DC048C4BECC /* Info.plist */,
 				B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */,
+				A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */,
 				52CFE046089254062E61AFBD /* PinchDelivery.swift */,
 				7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */,
 				7C71A1E8597BE7D8463688E9 /* ReachableById.swift */,
@@ -389,6 +393,7 @@
 				CF1355C5A13A19E08C2E4D73 /* Headset.swift in Sources */,
 				32E371D74A4C235CBBF55B47 /* HideKeyboard.swift in Sources */,
 				38551559BE341B9D475B8D15 /* KeyboardActions.swift in Sources */,
+				4E19B0C7D3A2F56681B7C9D0 /* KeyboardState.swift in Sources */,
 				FD4D3865747243C28B1B1E8A /* PinchDelivery.swift in Sources */,
 				9B526DC876A13222EF1F513D /* PlatformShims.swift in Sources */,
 				B72F94C34A67467BAFAD1E31 /* ReachableById.swift in Sources */,
@@ -429,6 +434,7 @@
 				55BE0426E74C56855DCE98DF /* Headset.swift in Sources */,
 				39AC667CBBFB90AAF02D95F9 /* HideKeyboard.swift in Sources */,
 				649C3D96A068139768BC8572 /* KeyboardActions.swift in Sources */,
+				9B3D5F7A1C2E4680A2C4E6F8 /* KeyboardState.swift in Sources */,
 				FF405F70A4C7CDAB55403568 /* PinchDelivery.swift in Sources */,
 				6FD0DE64FFB94BD90A52ACB5 /* PlatformShims.swift in Sources */,
 				622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */,

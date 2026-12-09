@@ -326,10 +326,10 @@ func smixPressKey(_ key: String) async -> SmixRunnerServer.KeyboardOutcome {
     return .success(focusMs: 0, daemonSendMs: SmixRunnerServer.msBetween(t0, t2))
   default: break
   }
-  // keyboard-event path (return / delete / tab / space / escape /
-  // arrows). Arrow keys ride the same XCUIKeyboardKey rawValue →
-  // `_XCT_sendString` mechanism as the original five; wire names
-  // match the Rust KeyName camelCase serialization (smix-input).
+  // text path (`_XCT_sendString`): the software keyboard's return / delete /
+  // space. On an iPhone or iPad the route refuses tab, escape and the arrows
+  // before here: a hardware key is the host's to press, and never through
+  // `XCUIElement.typeKey` — it moves no focus and takes the focus system away.
   let mapping: [String: String] = [
     "return": XCUIKeyboardKey.return.rawValue,
     "delete": XCUIKeyboardKey.delete.rawValue,
