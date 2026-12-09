@@ -15,6 +15,11 @@ pub(super) fn runner_or_nothing(
         Err(why) => return Err(take_back(serial, port, None, &why)),
     };
     match wait_for_health(&mut child, &log, port, opts.timeout_secs) {
+        // `/health` says the HTTP server is alive, not that the automation
+        // behind it sees anything: an instrumentation that crashed and was
+        // restarted answers it while its windows are system UI and nothing
+        // else, and every tree then reads as an app with no nodes. A runner
+        // that answers and is refused here is left running, and recorded.
         Ok(()) => confirm_android_ready(serial, port, opts),
         Err(why) => Err(take_back(serial, port, Some(&mut child), &why)),
     }
@@ -95,28 +100,10 @@ fn wait_for_health(
                 log_tail(log)
             ));
         }
-        // health-decider: whether the wait for the server is over — deferred:
-        // whether the automation behind it sees an app is asked by the caller
-        // as soon as this returns, so that a wait that ends without a server
-        // and a server whose session is blind are taken back differently.
+        // health-not-a-decider: waits for the server to answer. That the
+        // server answers is all this returns; whether the bring-up is
+        // finished is the caller's to say, from what the automation sees.
         if health_ok(port) {
-            // `/health` says the HTTP server is alive. It does not say
-            // the automation behind it can see anything, and those come
-            // apart: an instrumentation that crashed on
-            // `getUiAutomationWithRetry` and was restarted answers
-            // /health perfectly while `getWindows()` returns the
-            // SystemUI windows and nothing else. Every tree then looks
-            // like an app with no accessibility nodes — which is how a
-            // consumer spent several rounds driving by pixel, and how
-            // this repository's own Android gate went red on Settings
-            // right after a crashed runner.
-            //
-            // An application window is the thing to check for, because
-            // there is always one: the launcher owns one on the home
-            // screen. Only-SystemUI is not a state to report success on.
-            // The screen first, for the same reason as on the path above:
-            // only after a shade has been ruled out does "only system UI"
-            // mean what the refusal below says it means.
             return Ok(());
         }
         if deadline.passed_by(look) {
