@@ -41,17 +41,17 @@ pub(super) async fn leave(
                 .any(|t| t.task_id == kept.task_id && t.visible && Some(t.bounds) == s.screen)
     };
     let pkg = &kept.package;
-    if settle(adb, serial, filled).await?.is_none() {
+    let Some(stacks) = settle(adb, serial, filled).await? else {
         println!("split on {serial}: was asked to end with {pkg} filling the screen");
         return Ok(Said::unread(
             before,
             format!("{serial} is still split, {pkg} not filling it"),
         ));
-    }
+    };
     println!("split ended on {serial}: {pkg} fills the screen");
     Ok(Said {
         before,
         after: Some(result::filled_by(pkg)),
-        verified: Verified::read_as_asked(pkg),
+        verified: Verified::read_as_asked(&stacks),
     })
 }

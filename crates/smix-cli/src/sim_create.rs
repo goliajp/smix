@@ -134,7 +134,8 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
             .map_err(|e| fail(format!("could not run avdmanager: {e}")))?;
     // the AVD's own file is checked as well as the exit status, so an exit
     // of 0 with nothing written is not reported as made
-    if !status.success() || !ini.is_file() {
+    let written = ini.is_file();
+    if !status.success() || !written {
         return Err(fail(format!(
             "avdmanager did not create {:?} ({status}):\n{}",
             args.name,
@@ -160,7 +161,7 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
     // read above: the AVD's own file is there. An AVD is not a device
     // until it runs, so the result names none
     crate::outcome::changes::SIM_CREATE
-        .done(None, crate::outcome::Verified::read_as_asked(&ini))
+        .done(None, crate::outcome::Verified::read_as_asked(&written))
         .after(&crate::outcome::fields!({ "avd": args.name, "file": ini }))
         .print();
     Ok(())

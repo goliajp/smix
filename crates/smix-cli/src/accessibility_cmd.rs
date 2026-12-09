@@ -147,7 +147,7 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     crate::outcome::changes::SIM_ACCESSIBILITY
         .done(
             Some(device),
-            crate::settings_cmd::result::read_as_asked(&missed),
+            crate::settings_cmd::result::read_as_asked(&read, &missed),
         )
         .before(&switches(&before))
         .after(&now)

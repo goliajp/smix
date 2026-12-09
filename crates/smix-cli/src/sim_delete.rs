@@ -162,10 +162,11 @@ fn avd_is_gone(name: &str) -> crate::outcome::Verified {
         return Verified::No("neither ANDROID_AVD_HOME nor HOME is set".to_string());
     };
     let ini = home.join(format!("{name}.ini"));
-    if ini.exists() {
+    let there = ini.exists();
+    if there {
         Verified::No(format!("{} is still there", ini.display()))
     } else {
-        Verified::read_as_asked(&ini)
+        Verified::read_as_asked(&there)
     }
 }
 

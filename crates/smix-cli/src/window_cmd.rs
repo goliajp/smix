@@ -51,7 +51,7 @@ pub async fn cmd_window_size(
     let (got, same_px) = resized.map_err(|e| e.to_prompt())?;
     println!("window reads back at {got}");
     // a window the app or the system kept at another size was still resized
-    let verified = read_back(args.size.read_back(got), same_px);
+    let verified = read_back(&got, args.size.read_back(got), same_px);
     changes::WINDOW_SIZE
         .done(acted_on(), verified)
         .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
@@ -61,10 +61,10 @@ pub async fn cmd_window_size(
 
 /// The host's comparison in dp and the runner's in pixels: two sizes that
 /// round to the same dp can differ, so the dp alone do not verify.
-fn read_back(same_dp: Result<(), String>, same_px: Option<bool>) -> Verified {
+fn read_back<Size>(got: &Size, same_dp: Result<(), String>, same_px: Option<bool>) -> Verified {
     match (same_dp, same_px) {
         (Err(why), _) => Verified::No(why),
-        (Ok(()), Some(true)) => Verified::read_as_asked(&same_px),
+        (Ok(()), Some(true)) => Verified::read_as_asked(got),
         (Ok(()), Some(false)) => Verified::No(
             "the window reads back at the size asked for in dp, and the runner, which \
              compares in pixels, found it at another size"
@@ -83,7 +83,10 @@ mod tests {
 
     #[test]
     fn a_window_is_verified_only_when_dp_and_pixels_both_agree() {
-        assert_eq!(read_back(Ok(()), Some(true)), Verified::read_in_a_test());
+        assert_eq!(
+            read_back(&(800, 600), Ok(()), Some(true)),
+            Verified::read_in_a_test()
+        );
         let cases = [
             (
                 Err("reads back at 800x600".to_string()),
@@ -95,7 +98,7 @@ mod tests {
             (Ok(()), None, "did not say"),
         ];
         for (same_dp, same_px, part) in cases {
-            match read_back(same_dp, same_px) {
+            match read_back(&(800, 600), same_dp, same_px) {
                 Verified::No(why) => assert!(why.contains(part), "{why}"),
                 Verified::Yes(_) => panic!("verified with {same_px:?}, expected `{part}`"),
             }

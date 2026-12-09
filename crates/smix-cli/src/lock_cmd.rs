@@ -143,8 +143,8 @@ async fn woken(serial: &str) -> Result<Verified, crate::CliError> {
     loop {
         let looked = Instant::now();
         let last = match adb.wakefulness(serial).await {
-            Ok(Some(Wakefulness::Awake)) => {
-                return Ok(Verified::read_as_asked(&Wakefulness::Awake));
+            Ok(Some(read @ Wakefulness::Awake)) => {
+                return Ok(Verified::read_as_asked(&read));
             }
             Ok(last) => last,
             Err(e) => {

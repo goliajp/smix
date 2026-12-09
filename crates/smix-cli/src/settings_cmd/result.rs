@@ -53,10 +53,11 @@ pub(super) fn read(
     })
 }
 
-/// The settings asked for that do not read as asked, as a verdict.
-pub(crate) fn read_as_asked(missed: &[String]) -> Verified {
+/// The settings asked for that do not read as asked, as a verdict on
+/// `read`, the settings as they were read after the change.
+pub(crate) fn read_as_asked<T: ?Sized>(read: &T, missed: &[String]) -> Verified {
     if missed.is_empty() {
-        Verified::read_as_asked(missed)
+        Verified::read_as_asked(read)
     } else {
         Verified::No(missed.join("; "))
     }
@@ -77,7 +78,7 @@ pub(super) fn changed(
         now.insert("app".into(), app.clone());
     }
     changes::SIM_SETTINGS
-        .done(Some(device), read_as_asked(missed))
+        .done(Some(device), read_as_asked(after, missed))
         .before(&fields!({ "settings": by_name(before) }))
         .after(&now)
 }

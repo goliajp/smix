@@ -58,12 +58,13 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
         id: serial,
         kind: crate::device_kind_of(&args.device),
     };
-    let (verified, now) = match switched.unread {
+    // what adb read of the setting and the bar after the switch
+    let (verified, now) = match &switched.unread {
         None => (
-            crate::outcome::Verified::read_as_asked(&mode),
+            crate::outcome::Verified::read_as_asked(&switched),
             Some(crate::outcome::fields!({ "navigation": mode.as_str() })),
         ),
-        Some(why) => (crate::outcome::Verified::No(why), None),
+        Some(why) => (crate::outcome::Verified::No(why.clone()), None),
     };
     crate::outcome::changes::SIM_NAVIGATION
         .done(Some(device), verified)

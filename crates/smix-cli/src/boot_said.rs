@@ -74,15 +74,16 @@ pub(crate) async fn finish_emulator(
     if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
         return Err(not_said(acted_on, own_call_failed(serial, SETTINGS, &e)));
     }
-    let held = match smix_adb::AdbClient::new().boot_reading(serial).await {
-        Ok(reading) => smix_adb::same_boot(&seen, &reading),
+    let read = smix_adb::AdbClient::new().boot_reading(serial).await;
+    let held = match &read {
+        Ok(reading) => smix_adb::same_boot(&seen, reading).map(|()| reading),
         Err(e) => Err(format!("it did not answer: {e}")),
     };
     match held {
-        Ok(()) => {
+        Ok(reading) => {
             println!("booted: {serial}");
             changes::SIM_BOOT
-                .done(acted_on, Verified::read_as_asked(&held))
+                .done(acted_on, Verified::read_as_asked(reading))
                 .after(&fields!({ "bootId": seen }))
                 .print();
             Ok(ExitCode::SUCCESS)

@@ -77,7 +77,7 @@ async fn set(
                 id: id.to_owned(),
                 kind: crate::device_kind_of(&args.device),
             }),
-            crate::settings_cmd::result::read_as_asked(&missed),
+            crate::settings_cmd::result::read_as_asked(&read, &missed),
         )
         .before(&locale(&before))
         .after(&locale(&read));

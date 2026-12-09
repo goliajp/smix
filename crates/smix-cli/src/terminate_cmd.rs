@@ -29,13 +29,14 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let app = args.app.as_str();
     if args.reclaim && kind == DeviceKind::Emulator {
         let serial = crate::resolve_android_serial(&args.device)?;
-        let word = reclaim(&serial, app).await.map_err(failed)?;
+        let (word, running) = reclaim(&serial, app).await.map_err(failed)?;
         println!("{word}: {app} on {serial}");
-        // either word is what the process list said at the last look
+        // either word is said when the process list, at the last look,
+        // did not have the app
         changes::SIM_TERMINATE
             .done(
                 sim_read_back::device(&args.device, &serial),
-                Verified::read_as_asked(&word),
+                Verified::read_as_asked(&running),
             )
             .print();
         return Ok(());
@@ -59,14 +60,14 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     Ok(())
 }
 
-async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
+async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), String> {
     let adb = smix_adb::AdbClient::new();
-    if !adb
+    let running = adb
         .process_running(serial, app)
         .await
-        .map_err(|e| e.to_string())?
-    {
-        return Ok("not running");
+        .map_err(|e| e.to_string())?;
+    if !running {
+        return Ok(("not running", running));
     }
     let front = smix_sdk::android_device::AndroidDeviceControl::new()
         .frontmost_app(serial)
@@ -88,12 +89,12 @@ async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
             .await
             .map_err(|e| e.to_string())?;
         tokio::time::sleep(Duration::from_millis(300)).await;
-        if !adb
+        let running = adb
             .process_running(serial, app)
             .await
-            .map_err(|e| e.to_string())?
-        {
-            return Ok("reclaimed");
+            .map_err(|e| e.to_string())?;
+        if !running {
+            return Ok(("reclaimed", running));
         }
         if looked >= deadline {
             return Err(format!(

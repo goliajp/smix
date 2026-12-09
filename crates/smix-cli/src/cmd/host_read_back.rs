@@ -67,9 +67,9 @@ pub(crate) fn runner_uninstalled(serial: &str) {
             Some(fields!({ "installed": true })),
             Verified::No(format!("the runner's package is still listed on {serial}")),
         ),
-        Ok(false) => (
-            Some(fields!({ "installed": false })),
-            Verified::read_as_asked(&false),
+        Ok(listed @ false) => (
+            Some(fields!({ "installed": listed })),
+            Verified::read_as_asked(&listed),
         ),
     };
     changes::RUNNER_UNINSTALL
