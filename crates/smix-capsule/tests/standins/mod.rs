@@ -147,3 +147,35 @@ fn hold(listener: std::net::TcpListener) {
         drop(stream);
     }
 }
+
+/// Answer every connection on `listener` as a runner's server would: a
+/// 503 until `serving` says so, then a 200 on `/health`, `windows` on
+/// `/windows` and a 404 on anything else.
+pub fn answer_as_a_runner(
+    listener: &std::net::TcpListener,
+    windows: &str,
+    serving: impl Fn() -> bool,
+) {
+    use std::io::{Read, Write};
+    for conn in listener.incoming() {
+        let Ok(mut sock) = conn else { return };
+        let mut scratch = [0u8; 2048];
+        let n = sock.read(&mut scratch).unwrap_or(0);
+        let asked = String::from_utf8_lossy(&scratch[..n]);
+        let line = asked.lines().next().unwrap_or("");
+        let (status, body) = if !serving() {
+            (503, r#"{"ok":false}"#)
+        } else if line.contains("/health") {
+            (200, r#"{"ok":true}"#)
+        } else if line.contains("/windows") {
+            (200, windows)
+        } else {
+            (404, r#"{"ok":false}"#)
+        };
+        let _ = write!(
+            sock,
+            "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+    }
+}
