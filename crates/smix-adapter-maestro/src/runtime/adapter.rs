@@ -95,14 +95,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         };
         let wall_ms = started.elapsed().as_millis() as u64;
         let steps = self.timing.pop().expect("pushed above");
-        let timing = crate::StepTiming {
-            index,
-            summary: crate::entry::summarize_step(step),
-            wall_ms,
-            phases,
-            steps,
-            ..crate::StepTiming::judged(&result)
-        };
+        let summary = crate::entry::summarize_step(step);
+        let timing = crate::StepTiming::of(index, summary, &result, wall_ms, phases, steps);
         self.timing
             .last_mut()
             .expect("the flow's own level is never popped")

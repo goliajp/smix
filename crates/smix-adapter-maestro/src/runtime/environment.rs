@@ -3,8 +3,8 @@
 //! A device-level setting is read first, written to the device's ledger
 //! with that value, then set and read back. The ledger is what a killed run
 //! leaves to `smix cleanup`; a run that ends puts the values back itself.
-//! An iOS simulator keeps no language or time zone of its own: those are
-//! the app's, given to it by the launches after this step.
+//! On an iOS simulator a language and a time zone are not written to the
+//! device: they are handed to the app by the launches after this step.
 
 use std::collections::BTreeMap;
 
@@ -59,13 +59,13 @@ fn ledger() -> Result<smix_lease::store::LeaseDir, String> {
 
 /// Why a setting an iOS launch carries has no read-back.
 fn launch_argument(setting: &str) -> String {
-    let (how, what) = match setting {
-        "locale" => ("-AppleLanguages and -AppleLocale", "language"),
-        _ => ("TZ in its environment", "time zone"),
+    let how = match setting {
+        "locale" => "-AppleLanguages and -AppleLocale",
+        _ => "TZ in its environment",
     };
     format!(
-        "a launch argument cannot be read back: {setting} is handed to the app when it \
-         launches ({how}), and the simulator keeps no {what} of its own"
+        "a launch argument cannot be read back: {setting} is handed to the app this launch \
+         starts ({how}) and written nowhere on the simulator, so there is nothing to read"
     )
 }
 
@@ -137,8 +137,8 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
             if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
                 if self.environment.launched {
                     return Err(fail(format!(
-                        "an iOS simulator has no {setting} of its own; it is given to the app \
-                         when it launches, and this run has launched it already — put \
+                        "on an iOS simulator this step hands {setting} to the app when it \
+                         launches, and this run has launched it already — put \
                          setEnvironment before launchApp. {}",
                         whole_simulator(&device, setting, &wanted)
                     )));

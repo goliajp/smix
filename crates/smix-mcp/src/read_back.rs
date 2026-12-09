@@ -29,6 +29,9 @@ pub const LONG_PRESS: &str = "where the press landed was checked and a miss woul
 pub const NO_TARGET: &str =
     "the touch was aimed at a place, not at an element it could be compared with";
 
+/// Why `smix_release` with no device bound is not verified.
+pub const NOTHING_BOUND: &str = "nothing was bound, so there was nothing to read back";
+
 /// A field as the tree gives it after a fill.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FieldRead {
@@ -83,11 +86,31 @@ impl ReadBack {
     #[must_use]
     pub fn of_fill(typed: &str, read: Result<FieldRead, String>) -> Self {
         let typed_len = typed.chars().count();
-        match read.map(|field| field.value) {
-            Err(e) => Self::unverified(format!("the field could not be read after the fill: {e}")),
-            Ok(None) => Self::unverified("the field has no value in the tree to read back"),
-            Ok(Some(value)) if value == typed => Self::verified(),
-            Ok(Some(value)) => {
+        let field = match read {
+            Ok(field) => field,
+            Err(e) => {
+                return Self::unverified(format!(
+                    "the field could not be read after the fill: {e}"
+                ));
+            }
+        };
+        let empty = field
+            .placeholder
+            .as_ref()
+            .is_some_and(|p| !p.is_empty() && field.value.as_ref() == Some(p));
+        if empty && typed.is_empty() {
+            return Self::verified();
+        }
+        if empty {
+            return Self::unverified(format!(
+                "the field reads back its placeholder, as an empty field does, where \
+                 {typed_len} were typed"
+            ));
+        }
+        match field.value {
+            None => Self::unverified("the field has no value in the tree to read back"),
+            Some(value) if value == typed => Self::verified(),
+            Some(value) => {
                 let read_len = value.chars().count();
                 if read_len > 0 && value.chars().all(|c| c == '•') {
                     Self::unverified(format!(
@@ -130,14 +153,21 @@ impl ReadBack {
     /// connection says the runner is gone.
     #[must_use]
     pub fn of_runner(port: u16, wanted_up: bool, read: &HealthRead) -> Self {
-        let answers = matches!(read, HealthRead::Answers);
-        match (answers, wanted_up) {
-            (true, true) | (false, false) => Self::verified(),
-            (false, true) => Self::unverified(format!(
+        match (read, wanted_up) {
+            (HealthRead::Answers, true) | (HealthRead::Refused, false) => Self::verified(),
+            (HealthRead::Refused, true) => Self::unverified(format!(
                 "nothing answers /health on port {port} after the runner was brought up"
             )),
-            (true, false) => Self::unverified(format!(
+            (HealthRead::Answers, false) => Self::unverified(format!(
                 "a runner still answers /health on port {port} after it was taken down"
+            )),
+            (HealthRead::Inconclusive(why), true) => Self::unverified(format!(
+                "/health on port {port} gave no answer to go on after the runner was brought \
+                 up: {why}"
+            )),
+            (HealthRead::Inconclusive(why), false) => Self::unverified(format!(
+                "port {port} was not refused after the runner was taken down, so it cannot be \
+                 said to be gone: {why}"
             )),
         }
     }

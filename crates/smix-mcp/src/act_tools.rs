@@ -4,7 +4,7 @@ use smix_mcp::read_back::{self, FieldRead, ReadBack};
 #[tool_router(router = act_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element; a point, an ocrText hit and a fallback chain are verified: false with the reason. Needs smix_use, then the session smix_launch_app opens."
+        description = "Tap an element. Name it with exactly one of id / text / label / role / ocrText — prefer id, which survives copy changes and localization. An ocrText selector OCRs the screen and taps the matched text's center. Answers verified: true when the touch was checked to land on the element, also for the layer of a fallback chain that answered; verified: false with the reason for a point or an ocrText hit, or when the hit check could not compare the touch with the element. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix tap
     async fn smix_tap(
@@ -20,35 +20,40 @@ impl SmixMcpService {
         // `fallback:` has in a flow. Handing the whole chain to the
         // resolver is one no instead of several tries.
         if let Some(layers) = chain_of(&sel) {
+            let failed =
+                |e: smix_sdk::ExpectationFailure| McpError::internal_error(e.to_prompt(), None);
             for (i, layer) in layers.iter().enumerate() {
-                let hit = match (point_of(layer), ocr_text_of(layer)) {
-                    (Some((nx, ny)), _) => app.tap_at_coord(nx, ny).await.map(|_| true),
-                    (_, Some(needle)) => match app
-                        .find_by_text_ocr(needle, ocr_locales_of(layer))
-                        .await
-                    {
-                        Ok(Some(f)) => app.tap_at_coord(f.mid_x(), f.mid_y()).await.map(|_| true),
-                        Ok(None) => Ok(false),
-                        Err(e) => Err(e),
-                    },
-                    _ => match app.find(layer).await {
-                        Ok(true) => app.tap(layer).await.map(|_| true),
-                        Ok(false) => Ok(false),
-                        Err(e) => Err(e),
-                    },
-                }
-                .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-                if hit {
+                // a layer the tree resolves has its landing checked like any
+                // other tap; a point or an OCR hit has nothing to compare
+                let read = match (point_of(layer), ocr_text_of(layer)) {
+                    (Some((nx, ny)), _) => {
+                        app.tap_at_coord(nx, ny).await.map_err(failed)?;
+                        Some(ReadBack::unverified(read_back::NO_TARGET))
+                    }
+                    (_, Some(needle)) => {
+                        let found = app.find_by_text_ocr(needle, ocr_locales_of(layer)).await;
+                        match found.map_err(failed)? {
+                            Some(f) => {
+                                app.tap_at_coord(f.mid_x(), f.mid_y())
+                                    .await
+                                    .map_err(failed)?;
+                                Some(ReadBack::unverified(read_back::NO_TARGET))
+                            }
+                            None => None,
+                        }
+                    }
+                    _ if app.find(layer).await.map_err(failed)? => {
+                        let outcome = app.tap(layer).await.map_err(failed)?;
+                        Some(ReadBack::of_touch(&outcome.verdict))
+                    }
+                    _ => None,
+                };
+                if let Some(read) = read {
                     let said = format!(
                         "tapped: fallback[{i}] {}",
                         smix_selector::describe_selector(layer)
                     );
-                    return Ok(tap_report::acted(
-                        said,
-                        &ReadBack::unverified(
-                            "a chain reports which layer answered, not what the touch landed on",
-                        ),
-                    ));
+                    return Ok(tap_report::acted(said, &read));
                 }
             }
             return Err(McpError::internal_error(
@@ -167,7 +172,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read once, right after the stop, so an app still on its way out answers verified: false. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(

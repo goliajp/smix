@@ -52,25 +52,28 @@ pub(crate) fn read_back_json(read: &[SettingReadBack]) -> Value {
 }
 
 impl StepTiming {
-    /// A step with its verdict and what it read back, taken from its
-    /// result; the caller fills in the rest.
-    pub(crate) fn judged(result: &Result<crate::RunStepReport, crate::RunError>) -> Self {
+    /// A step that ended with `result`: its verdict and what it read back
+    /// are taken from there.
+    pub(crate) fn of(
+        index: Option<usize>,
+        summary: String,
+        result: &Result<crate::RunStepReport, crate::RunError>,
+        wall_ms: u64,
+        phases: Vec<Phase>,
+        steps: Vec<StepTiming>,
+    ) -> Self {
+        let (verdict, read_back) = match result {
+            Ok(report) => (report.verdict(), report.read_back().to_vec()),
+            Err(_) => ("failed", Vec::new()),
+        };
         Self {
-            index: None,
-            summary: String::new(),
-            verdict: verdict_of(result),
-            wall_ms: 0,
-            phases: Vec::new(),
-            steps: Vec::new(),
-            read_back: match result {
-                Ok(crate::RunStepReport::Set(read)) => read.clone(),
-                Ok(
-                    crate::RunStepReport::Ok
-                    | crate::RunStepReport::Skipped { .. }
-                    | crate::RunStepReport::ExpandedSubflow { .. },
-                )
-                | Err(_) => Vec::new(),
-            },
+            index,
+            summary,
+            verdict,
+            wall_ms,
+            phases,
+            steps,
+            read_back,
         }
     }
 
@@ -127,47 +130,6 @@ impl RunTiming {
             "teardownMs": self.teardown_ms,
             "steps": self.steps.iter().map(StepTiming::to_json).collect::<Vec<_>>(),
         })
-    }
-}
-
-/// The verdict word a step's result is reported by.
-pub(crate) fn verdict_of(r: &Result<crate::RunStepReport, crate::RunError>) -> &'static str {
-    match r {
-        Ok(report) => report.verdict(),
-        Err(_) => "failed",
-    }
-}
-
-impl crate::RunStepReport {
-    /// The verdict word of a step that did not fail.
-    pub(crate) fn verdict(&self) -> &'static str {
-        match self {
-            Self::Ok | Self::Set(_) => "ok",
-            Self::Skipped { .. } => "skipped",
-            Self::ExpandedSubflow { .. } => "expanded-subflow",
-        }
-    }
-
-    /// What the `STEP n:` line says once the step has ended.
-    pub(crate) fn said(&self) -> String {
-        match self {
-            Self::Ok | Self::Set(_) | Self::ExpandedSubflow { .. } => "ok".into(),
-            Self::Skipped { reason } => format!("SKIPPED: {reason}"),
-        }
-    }
-
-    /// Write this result into a step's debug record.
-    pub(crate) fn write_into(&self, record: &mut Value) {
-        record["outcome"] = match self {
-            Self::Ok | Self::Set(_) => json!("ok"),
-            Self::Skipped { reason } => json!({ "skipped": reason }),
-            Self::ExpandedSubflow { path, .. } => {
-                json!({ "expandedSubflow": path.display().to_string() })
-            }
-        };
-        if let Self::Set(read) = self {
-            record["readBack"] = read_back_json(read);
-        }
     }
 }
 

@@ -180,21 +180,21 @@ impl SmixMcpService {
         }
         let ms = params.duration_ms.unwrap_or(500);
         let app = self.bound_app().await?;
-        let why = if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
+        let read = if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
             let (nx, ny) = app.locate(&sel).await.map_err(failed)?;
             app.long_press_at_coord(nx, ny, ms).await.map_err(failed)?;
-            read_back::NO_TARGET
+            ReadBack::unverified(read_back::NO_TARGET)
         } else {
             app.long_press(&sel, Duration::from_millis(ms))
                 .await
                 .map_err(failed)?;
-            read_back::LONG_PRESS
+            ReadBack::unverified(read_back::LONG_PRESS)
         };
         let said = format!(
             "long-pressed {} for {ms} ms",
             smix_selector::describe_selector(&sel)
         );
-        Ok(tap_report::acted(said, &ReadBack::unverified(why)))
+        Ok(tap_report::acted(said, &read))
     }
 
     #[tool(

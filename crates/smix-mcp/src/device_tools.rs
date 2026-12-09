@@ -1,5 +1,5 @@
 use crate::*;
-use smix_mcp::read_back::ReadBack;
+use smix_mcp::read_back::{self, ReadBack};
 
 #[tool_router(router = device_router, vis = "pub(crate)")]
 impl SmixMcpService {
@@ -36,7 +36,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch. Answers verified: true when the runner's port answers afterwards."
+        description = "Bind this session to a simulator and bring its runner up, booting the device if needed. Everything else drives whatever this last chose. Call it again with another UDID to switch. Answers verified: true when the runner's port answers /health afterwards."
     )]
     /// CLI: smix runner up
     async fn smix_use(
@@ -83,10 +83,9 @@ impl SmixMcpService {
                     None,
                 ));
             }
-            // read just above: the port answers and its session is usable
             return Ok(tap_report::acted(
                 format!("already driving {udid} on port {port}"),
-                &ReadBack::verified(),
+                &ReadBack::of_runner(port, true, &smix_capsule::read_health(port)),
             ));
         }
 
@@ -183,15 +182,14 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when nothing answers on the runner's port afterwards."
+        description = "Take the runner down and unbind this session's device. Leaves the simulator booted — shutting down a device someone else may be using is not this tool's call. Answers verified: true when the runner's port refuses a connection afterwards; a port that accepts one, or a read that gives nothing either way, is verified: false with the reason, and so is a release with nothing bound."
     )]
     /// CLI: smix runner down
     async fn smix_release(&self) -> Result<CallToolResult, McpError> {
         let Some(bound) = self.session.release() else {
-            // the session was read and holds no device
             return Ok(tap_report::acted(
                 "nothing was bound",
-                &ReadBack::verified(),
+                &ReadBack::unverified(read_back::NOTHING_BOUND),
             ));
         };
         let port = bound.port;
