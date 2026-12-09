@@ -129,10 +129,10 @@ impl IosDriver {
         Ok(())
     }
 
-    /// `POST /press-key` passthru.
+    /// Press a named key, sent where the device's keyboard state says.
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
-        self.told(self.runner.press_key(key).await).await?;
-        Ok(())
+        self.press_routed(&crate::key_route::KeyAsked::Key(key))
+            .await
     }
 
     /// `POST /swipe-once` passthru.

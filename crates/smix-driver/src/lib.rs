@@ -58,6 +58,9 @@ pub struct IosDriver {
     runner: HttpRunnerClient,
     settle: settle::Settle,
     give_up_when_still: Option<Duration>,
+    host_keys: std::sync::Arc<dyn HostKeys>,
+    /// Set once the runner answered that it has no `/keyboard-state`.
+    no_keyboard_state: std::sync::atomic::AtomicBool,
 }
 
 /// Scripts the Android recogniser can read.
@@ -151,8 +154,11 @@ mod transport_failure;
 pub use act_outcome::*;
 pub use press_timing::*;
 pub use transport_failure::*;
+pub mod key_route;
+pub use ios_driver::keys::{HostKeys, KeyPressed};
 mod ios_driver {
     mod input;
+    pub(crate) mod keys;
     mod long_press;
     mod read;
     mod touch;

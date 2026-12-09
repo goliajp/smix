@@ -336,14 +336,8 @@ impl Driver for IosDriver {
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::press_key_combo: pressing {combo} is Android-only for now; \
-                 smix's iOS runner sends single named keys, not keys with modifiers held."
-            ),
-            ..Default::default()
-        }))
+        self.press_routed(&crate::key_route::KeyAsked::Combo(*combo))
+            .await
     }
 
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {

@@ -7,7 +7,17 @@ impl IosDriver {
             runner,
             settle: settle::Settle::default(),
             give_up_when_still: None,
+            host_keys: std::sync::Arc::new(crate::ios_driver::keys::SimulatorKeys),
+            no_keyboard_state: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// Press a simulator's hardware keys through `keys` instead of
+    /// SimulatorKit: for a caller that has no simulator to press them on.
+    #[must_use]
+    pub fn with_host_keys(mut self, keys: std::sync::Arc<dyn HostKeys>) -> Self {
+        self.host_keys = keys;
+        self
     }
 
     pub fn runner(&self) -> &HttpRunnerClient {
