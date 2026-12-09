@@ -69,17 +69,22 @@ impl Serialize for Outcome {
     }
 }
 
-/// # Panics
-///
-/// When `verified` is a no with no reason: a result that is not verified
-/// always says why.
-fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
-    if let Verified::No(why) = &verified {
-        assert!(
-            !why.trim().is_empty(),
-            "`{verb}` is not verified and gives no reason"
-        );
+/// The reason given when the one handed in is empty. A result is built
+/// after the command has acted, often from an error's own words; one that
+/// said nothing must not end the command without a result.
+fn stated(why: String) -> String {
+    if why.trim().is_empty() {
+        "what was read to tell gave no reason (an error with no words); smix has none to add".into()
+    } else {
+        why
     }
+}
+
+fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: bool) -> Outcome {
+    let verified = match verified {
+        Verified::No(why) => Verified::No(stated(why)),
+        read => read,
+    };
     Outcome {
         ok: true,
         device,
@@ -189,9 +194,8 @@ impl Outcome {
     /// The command did not do what was asked, and exits non-zero: the
     /// change is not there to verify either.
     pub(crate) fn failed(mut self, why: String) -> Self {
-        assert!(!why.trim().is_empty(), "a failure says what failed");
         self.ok = false;
-        self.verified = Verified::No(why);
+        self.verified = Verified::No(stated(why));
         self
     }
 
@@ -305,10 +309,25 @@ mod tests {
             .with(&crate::outcome::fields!({ "verified": true }));
     }
 
+    /// An empty reason used to end the command in a panic, after it had
+    /// acted and before it printed; the reason is an error's words at
+    /// several places, and those are not always there.
     #[test]
-    #[should_panic(expected = "`tap` is not verified and gives no reason")]
-    fn a_no_without_a_reason_is_refused() {
-        let _ = changes::TAP.done(None, Verified::No("  ".into()));
+    fn a_no_without_a_reason_still_ends_in_a_result_that_says_so() {
+        let said = serde_json::to_string(&changes::TAP.done(None, Verified::No("  ".into())))
+            .expect("a result");
+        assert!(
+            said.contains(r#""verified":false,"why":"what was read to tell gave no reason"#),
+            "{said}"
+        );
+        let failed = changes::TAP
+            .done(None, Verified::No("x".into()))
+            .failed(String::new());
+        let said = serde_json::to_string(&failed).expect("a result");
+        assert!(
+            said.contains(r#""ok":false"#) && said.contains("gave no reason"),
+            "{said}"
+        );
     }
 
     #[test]
