@@ -106,11 +106,24 @@ fn a_recorder() -> (Arc<Mutex<Child>>, ProcIdentity) {
 
 /// The same, with SIGINT handled as `disposition` says.
 fn a_process_that_on_sigint(disposition: &str) -> (Arc<Mutex<Child>>, ProcIdentity) {
-    let child = Command::new("perl")
-        .args(["-e", &format!("$SIG{{INT}} = '{disposition}'; sleep 600")])
+    let mut child = Command::new("perl")
+        .args([
+            "-e",
+            &format!("$SIG{{INT}} = '{disposition}'; $| = 1; print \"set\\n\"; sleep 600"),
+        ])
+        .stdout(std::process::Stdio::piped())
         .spawn()
         .expect("spawn perl");
     let pid = child.id();
+    // it says so once the signal is set: one sent before that meets
+    // whatever this test inherited, which in a background job is "ignore"
+    let mut said = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(child.stdout.take().expect("piped")),
+        &mut said,
+    )
+    .expect("read the recorder's line");
+    assert_eq!(said, "set\n", "the recorder did not start");
     // between fork and exec the child's command line is still this test's
     let started = Instant::now();
     let identity = loop {
