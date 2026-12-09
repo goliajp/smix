@@ -198,7 +198,9 @@ android_leg() {
   runner_fields AND-RUNNER-UP "$AND_PORT" true
   witness AND-RUNNER-UP-WITNESS independent "the port answers /health to curl" 15 health_answers "$AND_PORT"
 
-  # a launch, then at once a tree that names no app: it must read the app launched
+  # a launch, then at once a tree that names no app: it must read the app launched. The runner's tree carries
+  # resource ids without their package (`fixture_input`), so the app's elements are the ones named `fixture_…`;
+  # the same count read after the terminate must be 0, or the count could not tell the app from the launcher
   for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     ask "AND-TERMINATE-$i" 90 sim terminate --device "$SERIAL" --app "$AND_APPID"
     if [ "$i" = 1 ]; then
@@ -206,14 +208,16 @@ android_leg() {
       SAW="pidof says \"$(and_sh pidof "$AND_APPID")\""
       if [ "$SAW" = 'pidof says ""' ]; then pass AND-TERMINATE-WITNESS "[same-source] $SAW"; else flunk AND-TERMINATE-WITNESS "[same-source] $SAW"; fi
     fi
+    look "$SERIAL" "$AND_PORT"
+    gone="$(tree_counts fixture_)"
     ask "AND-LAUNCH-$i" 120 sim launch --device "$SERIAL" --app "$AND_APPID"
     look "$SERIAL" "$AND_PORT"
-    own="$(tree_counts "$AND_APPID")"
+    own="$(tree_counts fixture_)"
     took="$took $(cat "$WORK/AND-LAUNCH-$i.took")"
-    if [ "$RC" = 0 ] && is "AND-LAUNCH-$i" 'r["verified"] is True and r["after"]["readThrough"] == a' "the runner's window list" && [ "${own%% *}" -gt 0 ]; then
-      pass "AND-LAUNCH-WIN-$i" "sim launch took $(cat "$WORK/AND-LAUNCH-$i.took") s and the tree read next has ${own%% *} element(s) of $AND_APPID (elements, all, keyboards: $own)"
+    if [ "$RC" = 0 ] && is "AND-LAUNCH-$i" 'r["verified"] is True and r["after"]["readThrough"] == a' "the runner's window list" && [ "${own%% *}" -gt 0 ] && [ "${gone%% *}" = 0 ]; then
+      pass "AND-LAUNCH-WIN-$i" "sim launch took $(cat "$WORK/AND-LAUNCH-$i.took") s and the tree read next has ${own%% *} element(s) of $AND_APPID (elements, all, keyboards: $own); after the terminate it had ${gone%% *} ($gone)"
     else
-      flunk "AND-LAUNCH-WIN-$i" "sim launch exit $RC in $(cat "$WORK/AND-LAUNCH-$i.took") s :: $(said "AND-LAUNCH-$i") :: the tree read next has (elements of $AND_APPID, all, keyboards) = ($own) $(tail -1 "$WORK/tree.err")"
+      flunk "AND-LAUNCH-WIN-$i" "sim launch exit $RC in $(cat "$WORK/AND-LAUNCH-$i.took") s :: $(said "AND-LAUNCH-$i") :: the tree read next has (elements of $AND_APPID, all, keyboards) = ($own), and after the terminate ($gone) $(tail -1 "$WORK/tree.err")"
     fi
   done
   note AND-LAUNCH-WIN-TOOK "seconds each sim launch took:$took"

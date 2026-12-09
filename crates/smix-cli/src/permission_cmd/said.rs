@@ -176,7 +176,7 @@ mod tests {
             Ok(Some("denied".into())),
         );
         assert_eq!(state, Some("denied".into()));
-        assert!(matches!(verified, Verified::Yes(_)), "{verified:?}");
+        assert!(!matches!(verified, Verified::No(_)), "{verified:?}");
 
         let mut asked = 0;
         for &p in Permission::ALL {

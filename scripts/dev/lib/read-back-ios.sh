@@ -176,9 +176,17 @@ ios_unread_and_books() {
   note IOS-RECORD-FILE "the file recorded: $(wc -c <"$WORK/recording.mp4" 2>&1 | tr -d ' ') bytes"
 
   ask IOS-RUNNER-CYCLE 900 runner cycle --device "$UDID"
-  verified IOS-RUNNER-CYCLE "runner cycle"
-  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner process after is another than before, on the same port" \
-    '(r["before"]["pid"], r["before"]["startedAt"]) != (r["after"]["pid"], r["after"]["startedAt"]) and r["after"]["port"] == int(a) and r["after"]["answers"] is True' "$IOS_PORT"
+  # a cycle that started another runner process is read from the ledger naming it; one that restarted the runner
+  # inside the process it had changes nothing the host reads, and the answer for it is not verified, with the process named
+  if [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) != (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is True and r["why"] is None'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, another runner process than before, verified in $(cat "$WORK/IOS-RUNNER-CYCLE.took") s :: $(said IOS-RUNNER-CYCLE)"
+  elif [ "$RC" = 0 ] && is IOS-RUNNER-CYCLE 'r["ok"] is True and (r["before"]["pid"], r["before"]["startedAt"]) == (r["after"]["pid"], r["after"]["startedAt"]) and r["verified"] is False and ("pid %d" % r["after"]["pid"]) in r["why"]'; then
+    pass IOS-RUNNER-CYCLE "runner cycle: exit 0, the same runner process as before, not verified and the reason names it :: $(said IOS-RUNNER-CYCLE)"
+  else
+    flunk IOS-RUNNER-CYCLE "runner cycle: exit $RC, and the answer is neither another process and verified nor the same process and not verified :: $(said IOS-RUNNER-CYCLE)"
+  fi
+  holds IOS-RUNNER-CYCLE-FIELDS IOS-RUNNER-CYCLE "the runner after is on the same port and answers" \
+    'r["after"]["port"] == int(a) and r["after"]["answers"] is True' "$IOS_PORT"
   witness IOS-RUNNER-CYCLE-WITNESS independent "the port answers /health to curl" 60 health_answers "$IOS_PORT"
   reconcile IOS-RECONCILE
 
