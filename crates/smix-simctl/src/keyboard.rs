@@ -43,16 +43,44 @@ pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
     // so the last key is given its gap before the client goes
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
     for chord in chords {
-        for u in &chord.usages {
-            keyboard.send(*u, true)?;
-        }
-        tokio::time::sleep(DOWN).await;
-        for u in chord.usages.iter().rev() {
-            keyboard.send(*u, false)?;
-        }
+        press_chord(&keyboard, chord, DOWN).await?;
         tokio::time::sleep(BETWEEN).await;
     }
     Ok(())
+}
+
+/// What sends one key going down or coming up, by USB HID usage.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) trait KeySender {
+    fn send(&self, usage: u32, down: bool) -> Result<(), String>;
+}
+
+/// One chord on `keys`: its keys down in order, held, and up in reverse.
+///
+/// A send that fails leaves no key held: every key that went down is let
+/// go, and the first error is the one returned.
+#[cfg(any(target_os = "macos", test))]
+async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Result<(), String> {
+    let mut down = Vec::with_capacity(chord.usages.len());
+    let mut failed = None;
+    for u in &chord.usages {
+        match keys.send(*u, true) {
+            Ok(()) => down.push(*u),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    if failed.is_none() {
+        tokio::time::sleep(held).await;
+    }
+    for u in down.iter().rev() {
+        if let Err(e) = keys.send(*u, false) {
+            failed.get_or_insert(e);
+        }
+    }
+    failed.map_or(Ok(()), Err)
 }
 
 /// Press `chords` one after another on the booted simulator `udid`.
@@ -189,6 +217,83 @@ impl crate::SimctlClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Key sends written down; the send numbered `fails` is refused.
+    struct Sent {
+        log: std::sync::Mutex<Vec<(u32, bool)>>,
+        fails: Option<usize>,
+    }
+
+    impl KeySender for Sent {
+        fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+            let mut log = self.log.lock().expect("log");
+            let nth = log.len();
+            log.push((usage, down));
+            if self.fails == Some(nth) {
+                return Err(format!("send {nth} failed"));
+            }
+            Ok(())
+        }
+    }
+
+    async fn sends(spelled: &str, fails: Option<usize>) -> (Result<(), String>, Vec<(u32, bool)>) {
+        let keys = Sent {
+            log: std::sync::Mutex::default(),
+            fails,
+        };
+        let chord: Chord = spelled.parse().expect("a chord");
+        let done = press_chord(&keys, &chord, Duration::ZERO).await;
+        (done, keys.log.into_inner().expect("log"))
+    }
+
+    const CMD: u32 = 0xE3;
+    const SHIFT: u32 = 0xE1;
+    const A: u32 = 0x04;
+
+    #[tokio::test]
+    async fn a_chord_goes_down_in_order_and_up_in_reverse() {
+        let (done, log) = sends("cmd+shift+a", None).await;
+        assert_eq!(done, Ok(()));
+        assert_eq!(
+            log,
+            [
+                (CMD, true),
+                (SHIFT, true),
+                (A, true),
+                (A, false),
+                (SHIFT, false),
+                (CMD, false)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_key_that_does_not_go_down_leaves_no_modifier_held() {
+        // the main key's send fails: it never went down, both modifiers come up
+        let (done, log) = sends("cmd+shift+a", Some(2)).await;
+        assert_eq!(done, Err("send 2 failed".to_string()));
+        assert_eq!(
+            log,
+            [
+                (CMD, true),
+                (SHIFT, true),
+                (A, true),
+                (SHIFT, false),
+                (CMD, false)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_key_that_does_not_come_up_does_not_keep_the_others_down() {
+        let (done, log) = sends("cmd+shift+a", Some(3)).await;
+        assert_eq!(done, Err("send 3 failed".to_string()));
+        assert_eq!(
+            log[3..],
+            [(A, false), (SHIFT, false), (CMD, false)],
+            "every key that went down is let go"
+        );
+    }
 
     #[test]
     fn a_notify_state_is_the_number_at_the_end() {

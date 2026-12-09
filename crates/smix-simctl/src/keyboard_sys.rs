@@ -91,16 +91,6 @@ impl Keyboard {
         })
     }
 
-    /// One key going down or coming up, by USB HID usage.
-    pub(crate) fn send(&self, usage: u32, down: bool) -> Result<(), String> {
-        let message = unsafe { (self.message)(usage, if down { 1 } else { 2 }) };
-        if message.is_null() {
-            return Err(format!("SimulatorKit made no message for key {usage:#x}"));
-        }
-        self.hand_over(message);
-        Ok(())
-    }
-
     /// The lock button going down or coming up.
     pub(crate) fn lock_button(&self, down: bool) -> Result<(), String> {
         let message = unsafe { (self.button)(LOCK, if down { 1 } else { 2 }, BUTTONS) };
@@ -125,6 +115,17 @@ impl Keyboard {
                 std::ptr::null_mut(),
             );
         }
+    }
+}
+
+impl crate::keyboard::KeySender for Keyboard {
+    fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+        let message = unsafe { (self.message)(usage, if down { 1 } else { 2 }) };
+        if message.is_null() {
+            return Err(format!("SimulatorKit made no message for key {usage:#x}"));
+        }
+        self.hand_over(message);
+        Ok(())
     }
 }
 
@@ -155,7 +156,8 @@ pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> 
         unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
     let mut err: Id = std::ptr::null_mut();
     let done = unsafe { set(device, sel(SET_KEYBOARD), on, 0, &mut err) };
-    if done && err.is_null() {
+    // the method's answer alone: the error means something only after a NO
+    if done {
         return Ok(());
     }
     let asked = if on { "connect" } else { "disconnect" };
