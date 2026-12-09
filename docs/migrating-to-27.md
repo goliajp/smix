@@ -398,7 +398,9 @@ their text, `verified: true` or `verified: false — <why>`, and carry
 client that matched the whole text of a result matches its first lines
 instead. `smix_tap` and `smix_tap_then_screenshot` said `not verified:
 <why>` on their own line in 26; the same reason is now in the `verified:
-false — <why>` line and in `why`.
+false — <why>` line and in `why`. A `smix_release` with nothing bound
+still succeeds with `nothing was bound` and is `verified: false`: nothing
+was done, so nothing was read.
 
 ## Maestro steps in Rust
 

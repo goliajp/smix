@@ -210,11 +210,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_use`, `smix_release`, `smix_launch_app` and `smix_stop_app` end
   their text with `verified: true` or `verified: false — <why>` and carry
   `ok`, `verified` and `why` in the structured result. A tap is verified by
-  the check of where it landed, a fill by the field's value read from the
-  tree (`why` gives character counts, never the text), a scroll by the look
-  that found the element wholly in view, a launch and a stop by the
-  simulator's list of running apps, `smix_use` and `smix_release` by the
-  runner's port. `smix_swipe`, `smix_drag` and `smix_press_key` are always
+  the check of where it landed (in a fallback chain, on the layer that
+  answered), a fill by the field's value read from the tree (`why` gives
+  character counts, never the text; a field that reads back its placeholder
+  is an empty one), a scroll by the look that found the element wholly in
+  view, a launch and a stop by the simulator's list of running apps,
+  `smix_use` by the runner's port answering `/health`, and `smix_release`
+  by that port refusing a connection — a read that timed out or answered
+  another status verifies neither, and a release with nothing bound is
+  `verified: false`. `smix_swipe`, `smix_drag` and `smix_press_key` are always
   `verified: false`, with the reason `smix swipe`, `smix drag` and `smix
   press-key` give; `smix_long_press` is too, because the check of where it
   landed reaches the caller only as a failure. The `not verified: <why>`
@@ -576,6 +580,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   zone on a simulator.
 - `smix_target::environment::set_and_read` and `ReadBack`: set a device
   setting and answer whether it read back, where `put` fails.
+- `smix_capsule::read_health` and `HealthRead`: `/health` on a runner's
+  port as `Answers`, `Refused` (nothing listens) or `Inconclusive` with the
+  reason, where `health_ok` answers false for all but the first.
+- `Adapter::with_settings_adb`: the `adb` command a flow's `setEnvironment`
+  reads and sets Android settings through, in place of this machine's.
 - `travel` reads `speedMps`, the spelling the reference documents; only
   `speed_mps` was read before, and `speedMps` was dropped.
 - `locales:` beside a string `ocrText:` is read; it used to be read only

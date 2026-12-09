@@ -67,7 +67,10 @@ The tools under **Act** and **Lifecycle**, and `smix_use` and
 `smix_release`, end their text with `verified: true` or `verified: false —
 <why>` and carry `ok`, `verified` and `why` in the structured result:
 whether the change was read back afterwards. `smix_swipe`, `smix_drag`,
-`smix_press_key` and `smix_long_press` are always `verified: false`.
+`smix_press_key` and `smix_long_press` are always `verified: false`, and so
+is a `smix_release` with nothing bound. `smix_release` is verified only by
+the runner's port refusing a connection; a read that timed out says
+nothing either way.
 
 **Assert**
 

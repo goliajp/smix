@@ -722,7 +722,7 @@ setting named:
 "readBack": [
   { "setting": "appearance", "verified": true, "why": null },
   { "setting": "locale", "verified": false,
-    "why": "a launch argument cannot be read back: locale is handed to the app when it launches (-AppleLanguages and -AppleLocale), and the simulator keeps no language of its own" }
+    "why": "a launch argument cannot be read back: locale is handed to the app this launch starts (-AppleLanguages and -AppleLocale) and written nowhere on the simulator, so there is nothing to read" }
 ]
 ```
 
