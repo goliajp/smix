@@ -23,8 +23,9 @@ NAMED = "tempfile.Named" + "TemporaryFile"
 
 CALL = "fn f() { let _ = std::env::temp_dir(); }\n"
 GUARDED = "#[test]\nfn t() { let _d = tempfile::tempdir().unwrap(); }\n"
+INSTALLS = 'fn i(d: &tempfile::TempDir) { extract_to(&d.path().join("runner"), true); }\n'
 CLEAN = {
-    "crates/x/tests/it/t.rs": GUARDED,
+    "crates/x/tests/it/t.rs": GUARDED + INSTALLS,
     "scripts/ok.sh": 'd="$(mktemp -d)"\ntrap \'rm -rf "$d"\' EXIT\n',
     "scripts/ok.py": "import tempfile\nwith tempfile.TemporaryDirectory() as d:\n    pass\n",
 }
@@ -98,6 +99,28 @@ def main():
     case("a self-removing directory turned back into one that stays",
          {"crates/x/tests/it/u.rs": "fn t() { let p = tempfile::tempdir().unwrap().keep(); }\n"},
          1, "crates/x/tests/it/u.rs:1 calls `keep()`")
+    in_static = "static D: OnceLock<tempfile::TempDir> = OnceLock::new();\n"
+    case("a self-removing directory kept in a static, which nothing drops",
+         {"crates/x/tests/it/u.rs": "fn d() {\n    " + in_static + "}\n"},
+         1, "crates/x/tests/it/u.rs:2 keeps a `tempfile` value in a `static`")
+    case("the same in shipping code, in a mutex, the type over two lines",
+         {"crates/x/src/s.rs": "static F: Mutex<Option<\n    NamedTempFile>> = Mutex::new(None);\n"},
+         1, "crates/x/src/s.rs:1 keeps a `tempfile` value in a `static`")
+    case("a static that only points at one the tests hold, beside a `'static` borrow of a path",
+         {"crates/x/tests/it/u.rs": "static D: Mutex<Weak<TempDir>> = Mutex::new(Weak::new());\n"
+                                    "fn p() -> &'static Path { todo!() }\n" + GUARDED}, 0)
+    case("an install whose destination is the test's directory itself",
+         {"crates/x/tests/it/u.rs": "fn t() {\n    extract_to(dir.path(), false).unwrap();\n}\n"},
+         1, "crates/x/tests/it/u.rs:2 hands `extract_to` a `tempfile` directory itself")
+    case("the same through the inner function, in a test block of a shipping file",
+         {"crates/x/src/a.rs": "fn a() {}\n#[cfg(test)]\nmod tests {\n"
+                               "fn t() { install_tree(&root.path(), b, s, t, &[]); }\n}\n"},
+         1, "crates/x/src/a.rs:4 hands `install_tree` a `tempfile` directory itself")
+    case("shipping code that installs where it is told is not a test",
+         {"crates/x/src/a.rs": "pub fn extract_to(dst: &Path, force: bool) {}\n"
+                               "fn a(t: &T) { extract_to(t.path(), true); }\n"}, 0)
+    case("a tree where no test installs a tree is not this tree",
+         {"crates/x/tests/it/t.rs": GUARDED}, 1, "reading air")
     case("shipping code that starts naming one", {"crates/x/src/new.rs": CALL},
          1, "crates/x/src/new.rs names 1 path(s)")
     case("a listed file that makes a second call", {shipping[0]: CALL + CALL},

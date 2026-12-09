@@ -13,7 +13,13 @@ refuses the forms that do not:
   directory, removed when the value is dropped, which unwinding does too.
   Shipping code that calls it is listed below with the number of calls and
   what happens to the path. Nothing calls `keep()` or `into_path()`, which
-  turn such a directory back into one nobody removes.
+  turn such a directory back into one nobody removes. No `static` holds a
+  `TempDir`, `NamedTempFile` or `TempPath`, in a `OnceLock` or otherwise:
+  nothing drops a static when the process ends. The form that lets tests
+  share one is a `Weak` of it, which owns nothing. And no test hands
+  `extract_to` or `install_tree` such a directory itself (`dir.path()`)
+  as the destination: the install lock is made beside the destination and
+  stays, so it has to be beside a directory inside the test's own.
 * Python: a path made by `mkdtemp`, `mkstemp` or a named file that is not
   deleted on close says which directory it goes in (`dir=`). The form
   without one is `tempfile.TemporaryDirectory`, which removes itself.
@@ -22,7 +28,9 @@ refuses the forms that do not:
 
 The scan reads text. It does not see a fixed name under `/tmp` written as
 a literal: that is one file per name however many times it runs, and it
-is not what filled the disk.
+is not what filled the disk. It does not follow a value either: a guard
+given to `mem::forget` through a variable, or a destination bound to a
+name before the call, reads like any other line.
 """
 
 from __future__ import annotations
@@ -85,6 +93,12 @@ SHELL_EXEMPT = {
 
 TEMP_DIR = re.compile(r"\btemp_dir\s*\(\s*\)")
 KEPT = re.compile(r"\.\s*(?:keep|into_path)\s*\(\s*\)")
+# the type of a `static`, a `static mut`, or a `static ref` in `lazy_static!`
+STATIC = re.compile(r"(?<!')\bstatic\s+(?:mut\s+|ref\s+)?\w+\s*:([^=;]*)[=;]")
+OWNED = r"(?:tempfile\s*::\s*)?(?:TempDir|NamedTempFile|TempPath)\b"
+WEAK = re.compile(rf"\bWeak\s*<\s*{OWNED}\s*>")
+INSTALL = re.compile(r"(?<!\bfn )\b(extract_to|install_tree)\s*\(")
+OWN_ROOT = re.compile(r"\s*&?\s*\w+\s*\.\s*path\s*\(\s*\)\s*")
 GUARD = re.compile(r"\btempfile::|\bTempDir\b|\btempdir\s*\(")
 PY_MAKER = re.compile(r"\b(mkdtemp|mkstemp|NamedTemporaryFile)\s*\(")
 SH_MAKER = re.compile(r"\bmktemp\b")
@@ -118,10 +132,20 @@ def read(path: str) -> str:
         return f.read()
 
 
-def scan_rust() -> tuple[int, int, int]:
-    """(files read, shipping calls found, test files that take a guard)"""
+def first_argument(src: str, open_at: int) -> str:
+    end, depth = balanced(src, open_at) - 1, 0
+    for i in range(open_at + 1, end):
+        depth += (src[i] in "([{") - (src[i] in ")]}")
+        if src[i] == "," and depth == 0:
+            return src[open_at + 1 : i]
+    return src[open_at + 1 : end]
+
+
+def scan_rust() -> tuple[int, int, int, int]:
+    """(files read, shipping calls found, test files that take a guard,
+    installs a test makes into a directory inside its own)"""
     seen: dict[str, int] = {}
-    guarded = 0
+    guarded = installs = 0
     rust = files("crates", ".rs")
     for path in rust:
         name = rel(path)
@@ -143,6 +167,27 @@ def scan_rust() -> tuple[int, int, int]:
                 f"{name}:{line_of(src, m.start())} calls `keep()` or `into_path()`: on a `tempfile` "
                 f"directory that gives up the removal, and the directory stays."
             )
+        for m in STATIC.finditer(src):
+            if re.search(OWNED, WEAK.sub("", m.group(1))):
+                problems.append(
+                    f"{name}:{line_of(src, m.start())} keeps a `tempfile` value in a `static`. "
+                    f"Nothing drops a static when the process ends, so what it made stays. Let the "
+                    f"tests own it between them: a `static` `Mutex<Weak<TempDir>>` each test "
+                    f"upgrades to an `Arc`, made again when no test holds one. The last test to "
+                    f"let go removes it, a panicking one included."
+                )
+        for m in INSTALL.finditer(src):
+            if not wholly_tests and shipping[m.start() : m.end()] == m.group(0):
+                continue
+            if not OWN_ROOT.fullmatch(first_argument(src, m.end() - 1)):
+                installs += 1
+                continue
+            problems.append(
+                f"{name}:{line_of(src, m.start())} hands `{m.group(1)}` a `tempfile` directory "
+                f"itself as the destination. The install lock is made beside the destination, "
+                f"which is then the shared temporary directory, and nothing removes it. Install "
+                f"into a directory inside it: `dir.path().join(\"runner\")`."
+            )
         if ships:
             seen[name] = ships
         if GUARD.search(src) and (wholly_tests or src != shipping):
@@ -163,7 +208,7 @@ def scan_rust() -> tuple[int, int, int]:
             f"{name} is listed as naming a path in the temporary directory and no longer does. "
             f"Take it off SHIPPING_CALLS: an entry that excludes nothing hides the next one."
         )
-    return len(rust), sum(seen.values()), guarded
+    return len(rust), sum(seen.values()), guarded, installs
 
 
 def scan_python() -> tuple[int, int]:
@@ -264,7 +309,7 @@ def scan_shell() -> tuple[int, int]:
     return len(scripts), answered
 
 
-rust_files, shipping_calls, guarded = scan_rust()
+rust_files, shipping_calls, guarded, installs = scan_rust()
 py_files, py_placed = scan_python()
 sh_files, sh_answered = scan_shell()
 
@@ -275,21 +320,23 @@ if problems:
     print(f"  {len(problems)} finding(s)")
     sys.exit(1)
 
-# a tree with no tests that take a directory, or no trap that answers for a
-# `mktemp`, is not this tree: the scan would be reading the wrong place
-if not (rust_files and guarded and sh_answered and py_files):
+# a tree with no tests that take a directory, no test that installs a tree
+# (the two functions were renamed), or no trap that answers for a `mktemp`,
+# is not this tree: the scan would be reading the wrong place
+if not (rust_files and guarded and installs and sh_answered and py_files):
     print("a-test-leaves-nothing-in-the-temp-directory: FAIL")
     print(
         f"  - read {rust_files} Rust file(s) of which {guarded} take a `tempfile` directory in test "
-        f"code, {py_files} Python script(s), and {sh_answered} `mktemp` line(s) a trap answers "
-        f"for: one of these is zero, so the scan is reading air"
+        f"code and {installs} test call(s) to `extract_to` or `install_tree`, {py_files} Python "
+        f"script(s), and {sh_answered} `mktemp` line(s) a trap answers for: one of these is zero, "
+        f"so the scan is reading air"
     )
     sys.exit(1)
 
 print(
     f"a-test-leaves-nothing-in-the-temp-directory: clean — {rust_files} Rust files, {guarded} with "
-    f"test code that takes a self-removing directory, {shipping_calls} listed shipping call(s) in "
-    f"{len(SHIPPING_CALLS)} file(s); {py_files} Python scripts, {py_placed} temporary path(s) that "
+    f"test code that takes a self-removing directory, {installs} test install(s) into a directory "
+    f"inside one, {shipping_calls} listed shipping call(s) in {len(SHIPPING_CALLS)} file(s); {py_files} Python scripts, {py_placed} temporary path(s) that "
     f"name their directory; {sh_files} shell scripts, {sh_answered} `mktemp` line(s) the EXIT trap "
     f"answers for, {len(SHELL_EXEMPT)} exempt"
 )
