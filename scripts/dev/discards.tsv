@@ -131,6 +131,7 @@ crates/smix-cli/src/fill_secret.rs	.ok()	optional	the None becomes the --text-en
 crates/smix-cli/src/guide_gate/corpus.rs	.and_then(|s| s.parse().ok())	optional	the None becomes a panic naming the unnumbered corpus block, so no error is lost
 crates/smix-cli/src/guide_gate/corpus.rs	let _ = std::fs::remove_file(format!("{path}.png"));	best-effort	removes an example's screenshot output that may not exist under this name; the next gate run overwrites it
 crates/smix-cli/src/guide_gate/corpus.rs	let _ = std::fs::remove_file(path);	best-effort	removes an example's screenshot or recording output that may not exist; the next gate run overwrites it
+crates/smix-cli/src/host_remote/compose.rs	Self::said(std::env::var(KEY_ENV).ok(), owner)	optional	a lock key that is unset, or not unicode, names no key; the lock is then taken under the key smix makes from the owner and the command
 crates/smix-cli/src/host_remote/mod.rs	.and_then(|p| p.trim().parse().ok())	optional	a pid marker line without a number is printed as ordinary output; the remote pid stays unknown, as before the marker arrives
 crates/smix-cli/src/host_remote/mod.rs	.ok()	optional	outside a tokio runtime there is no signal watcher to start; ctrl-C then ends ssh, and sshd hangs up the remote command
 crates/smix-cli/src/host_remote/mod.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr

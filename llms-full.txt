@@ -3528,11 +3528,11 @@ smix lease status --scope qa --host build-mac
   looks every 30 s and ends when the device is no longer running, whoever
   shut it down. Each lock is taken with `--key smix:<project>:<command>`.
   `<project>` is the owner (`--owner` / `SMIX_OWNER`) up to its first
-  colon, so `insight:q477acc` and `insight:e2e` both give `insight`; with
+  colon, so `shop:q477acc` and `shop:e2e` both give `shop`; with
   no owner, or one whose first part is empty, it is `-`. `<command>` is
-  the command's words joined by `-`. A tap for `insight:q477acc` is
-  `smix:insight:tap`, a boot `smix:insight:sim-boot`, the declaration that
-  boot leaves `smix:insight:sim-boot-keeper`, and a tap with no owner
+  the command's words joined by `-`. A tap for `shop:q477acc` is
+  `smix:shop:tap`, a boot `smix:shop:sim-boot`, the declaration that
+  boot leaves `smix:shop:sim-boot-keeper`, and a tap with no owner
   `smix:-:tap`: the same on every run, with no device, port or file in
   it, so the lock can learn how long such a step takes. A non-empty
   `BENCH_LOCK_KEY` in the environment `smix` is called from is used as the

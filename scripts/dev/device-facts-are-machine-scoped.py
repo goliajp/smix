@@ -116,6 +116,7 @@ DECIDES_NOTHING = {
     "flow_dir": "the directory of a flow file the caller named",
     "image_dir": "an sdkmanager package name spelled as a directory relative to the SDK",
     "divider_path": "a drag across the screen, not a place on disk",
+    "command_path": "the words of the command a parsed line names (`sim boot`), not a place on disk",
 }
 
 # Calls that write a device fact. Each must be handed a path from a

@@ -22,8 +22,8 @@ impl Caller {
 
     /// The caller whose environment has `key` under [`KEY_ENV`] and whose
     /// owner is `owner`; a key set and empty names nothing. An owner names
-    /// its project before its first colon (`insight:q477acc` works for
-    /// `insight`); what follows changes from run to run and stays out of
+    /// its project before its first colon (`shop:q477acc` works for
+    /// `shop`); what follows changes from run to run and stays out of
     /// the key. A first part that is empty, or not a word the lock's key
     /// is made of, names no project.
     fn said(key: Option<String>, owner: Option<&str>) -> Self {
@@ -249,13 +249,13 @@ mod tests {
 
     #[test]
     fn a_key_the_caller_runs_under_is_kept_as_it_is() {
-        let theirs = caller(Some("insight:e2e:login"), Some("qa"));
+        let theirs = caller(Some("shop:e2e:login"), Some("qa"));
         for line in [&TAP[..], &RUN[..]] {
             let script = composed(line, &theirs);
             let locks = locks(&script);
             assert_eq!(locks.len(), 1, "{script}");
             assert!(
-                locks[0].starts_with("heavy --key 'insight:e2e:login' --until "),
+                locks[0].starts_with("heavy --key 'shop:e2e:login' --until "),
                 "{}",
                 locks[0]
             );
@@ -265,12 +265,12 @@ mod tests {
             let locks = locks(&script);
             assert_eq!(locks.len(), 2, "{script}");
             assert!(
-                locks[0].starts_with("heavy --key 'insight:e2e:login' --until "),
+                locks[0].starts_with("heavy --key 'shop:e2e:login' --until "),
                 "{}",
                 locks[0]
             );
             assert!(
-                locks[1].starts_with(r#"hold --key '"'"'insight:e2e:login-keeper'"'"' --until "#),
+                locks[1].starts_with(r#"hold --key '"'"'shop:e2e:login-keeper'"'"' --until "#),
                 "{}",
                 locks[1]
             );
@@ -305,9 +305,9 @@ mod tests {
 
     #[test]
     fn a_key_set_and_empty_names_nothing() {
-        let set = Caller::said(Some("insight:e2e:login".to_owned()), None);
-        assert_eq!(set.key("tap"), "insight:e2e:login");
-        assert_eq!(set.keeper_key("sim-boot"), "insight:e2e:login-keeper");
+        let set = Caller::said(Some("shop:e2e:login".to_owned()), None);
+        assert_eq!(set.key("tap"), "shop:e2e:login");
+        assert_eq!(set.keeper_key("sim-boot"), "shop:e2e:login-keeper");
         assert_eq!(
             Caller::said(Some(String::new()), None).key("tap"),
             "smix:-:tap"
@@ -323,18 +323,18 @@ mod tests {
     fn the_project_is_the_owner_up_to_its_first_colon() {
         let key = |owner: Option<&str>| Caller::said(None, owner).key("tap");
         // what follows the colon names one agent or one run
-        assert_eq!(key(Some("insight:q477acc")), "smix:insight:tap");
-        assert_eq!(key(Some("insight:e2e:login")), "smix:insight:tap");
-        assert_eq!(key(Some("insight")), "smix:insight:tap");
+        assert_eq!(key(Some("shop:q477acc")), "smix:shop:tap");
+        assert_eq!(key(Some("shop:e2e:login")), "smix:shop:tap");
+        assert_eq!(key(Some("shop")), "smix:shop:tap");
         assert_eq!(key(Some("smix:results-r12")), "smix:smix:tap");
         assert_eq!(key(Some("my-app_2.x:1")), "smix:my-app_2.x:tap");
         for none in [None, Some(""), Some(":q477acc"), Some("two words:1")] {
             assert_eq!(key(none), "smix:-:tap", "{none:?}");
         }
-        let agent = caller(None, Some("insight:q477acc"));
+        let agent = caller(None, Some("shop:q477acc"));
         assert_eq!(
             locks(&composed(&TAP, &agent)),
-            ["heavy --key 'smix:insight:tap' --until '+10m smix tap (.cache/smix-host/1)'"]
+            ["heavy --key 'smix:shop:tap' --until '+10m smix tap (.cache/smix-host/1)'"]
         );
         let keys: Vec<String> = locks(&composed(&BOOT, &agent))
             .iter()
@@ -343,8 +343,8 @@ mod tests {
         assert_eq!(
             keys,
             [
-                "'smix:insight:sim-boot'",
-                r#"'"'"'smix:insight:sim-boot-keeper'"'"'"#
+                "'smix:shop:sim-boot'",
+                r#"'"'"'smix:shop:sim-boot-keeper'"'"'"#
             ]
         );
     }
@@ -353,7 +353,7 @@ mod tests {
     fn nothing_that_names_one_device_or_one_run_is_in_the_key() {
         // the device, the port, the flow file, the app and the staging
         // directory are all typed on these lines
-        let agent = caller(None, Some("insight:q477acc"));
+        let agent = caller(None, Some("shop:q477acc"));
         for line in [&TAP[..], &BOOT[..], &RUN[..], &UP[..]] {
             let script = composed(line, &agent);
             for lock in locks(&script) {
@@ -362,7 +362,7 @@ mod tests {
                     .nth(2)
                     .expect("a key")
                     .trim_matches(|c| c == '\'' || c == '"');
-                let rest = key.strip_prefix("smix:insight:").expect(key);
+                let rest = key.strip_prefix("smix:shop:").expect(key);
                 assert!(
                     rest.chars().all(|c| c.is_ascii_lowercase() || c == '-'),
                     "{key}"

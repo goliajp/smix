@@ -208,9 +208,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   Where the other machine has `bench-lock`, the lock is taken with `--key
   smix:<project>:<command>`: the project is the owner (`--owner` /
   `SMIX_OWNER`) up to its first colon, `-` without one, and the command is
-  its words joined by `-` (`smix:insight:tap` for the owner
-  `insight:q477acc`, `smix:-:sim-boot` with none; the declaration kept
-  while a booted device stays up is `smix:insight:sim-boot-keeper`), the
+  its words joined by `-` (`smix:shop:tap` for the owner
+  `shop:q477acc`, `smix:-:sim-boot` with none; the declaration kept
+  while a booted device stays up is `smix:shop:sim-boot-keeper`), the
   same on every run. A non-empty `BENCH_LOCK_KEY` where `smix` is called
   is used as the command's key instead, unchanged, and the declaration
   takes it with `-keeper` added. A boot on the machine itself under
