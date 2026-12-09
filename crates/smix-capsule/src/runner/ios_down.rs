@@ -1,41 +1,5 @@
 use super::*;
 
-/// Drop this device's runner row after a bring-up that did not finish.
-/// Reported rather than discarded: a stale row makes the next `up`
-/// believe a runner is already there.
-/// Stop a runner that never became healthy, then drop its row. Gone
-/// before the row goes: the caller retries with a second xcodebuild on
-/// the same device, and this one would outlive it unrecorded.
-pub(crate) fn stop_unhealthy(
-    ledger: &smix_lease::store::LeaseDir,
-    udid: &str,
-    child: &mut std::process::Child,
-    timeout_secs: u64,
-) -> Result<(), String> {
-    let pid = child.id();
-    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
-    let reaped = child.try_wait();
-    forget_runner_row(ledger, udid);
-    reaped.map(drop).map_err(|e| {
-        format!(
-            "the runner (pid {pid}) never became healthy within {timeout_secs}s and \
-             was stopped, but reaping it failed: {e}"
-        )
-    })
-}
-
-pub(crate) fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
-    let sample = smix_lease::Resource::Runner {
-        port: 0,
-        proc: smix_lease::store::identify_self(),
-        bundle: None,
-        log: None,
-    };
-    if let Err(e) = smix_lease::store::drop_resource_kind(ledger, udid, &sample) {
-        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
-    }
-}
-
 /// PIDs of `xcodebuild` runner sessions driving the sim that holds
 /// `port`, with no state handle of our own to go on.
 ///

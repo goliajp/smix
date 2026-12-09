@@ -6,7 +6,8 @@ use smix_lease::Resource;
 use smix_lease::holder::identify_checked;
 use smix_lease::store::{self, LeaseDir, proc_row};
 
-/// Record the port forwarder this process just started.
+/// Record the port forwarder this process just started, and give back
+/// the process the row names.
 ///
 /// An `Err` means the caller stops it: a forwarder nobody recorded is
 /// one no `runner down` will find.
@@ -15,14 +16,15 @@ pub(crate) fn record_forward_lease(
     udid: &str,
     port: u16,
     pid: u32,
-) -> Result<(), String> {
+) -> Result<smix_lease::ProcIdentity, String> {
     let proc = proc_row(pid, identify_checked(pid))?;
     let row = Resource::PortForward {
         local_port: port,
         device_port: port,
-        proc,
+        proc: proc.clone(),
     };
-    store::add_resource(leases, udid, row).map_err(|e| e.to_string())
+    store::add_resource(leases, udid, row).map_err(|e| e.to_string())?;
+    Ok(proc)
 }
 
 /// Record the supervisor sidecar in the device's ledger.
@@ -137,6 +139,48 @@ pub fn stop_forwards(leases: &LeaseDir, udid: &str) -> Result<Vec<String>, Strin
         format!("the port forward on {udid} stopped, but its ledger row was not dropped: {e}")
     })?;
     Ok(said)
+}
+
+/// The port forward `udid`'s ledger records: the host port it listens on
+/// and the process the row names, running or not.
+pub fn recorded_forward(
+    leases: &LeaseDir,
+    udid: &str,
+) -> Result<Option<(u16, smix_lease::ProcIdentity)>, String> {
+    let lease = store::read(leases, udid).map_err(|e| e.to_string())?;
+    Ok(lease
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .find_map(|r| {
+            if let Resource::PortForward {
+                local_port, proc, ..
+            } = r
+            {
+                Some((*local_port, proc.clone()))
+            } else {
+                None
+            }
+        }))
+}
+
+/// Every device whose ledger records a port forward on host port `port`,
+/// with the process its row names.
+pub fn forwards_on(
+    leases: &LeaseDir,
+    port: u16,
+) -> Result<Vec<(String, smix_lease::ProcIdentity)>, String> {
+    let ids = leases
+        .device_ids()
+        .map_err(|e| format!("list the device ledgers: {e}"))?;
+    let mut on = Vec::new();
+    for id in ids {
+        if let Some((at, proc)) = recorded_forward(leases, &id)?
+            && at == port
+        {
+            on.push((id, proc));
+        }
+    }
+    Ok(on)
 }
 
 fn forward_sample() -> Resource {

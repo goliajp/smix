@@ -32,13 +32,13 @@ pub(crate) fn one_bring_up(
     timeout_secs: u64,
     forwarder: Option<&Path>,
 ) -> Result<Attempt, String> {
-    match target {
-        RunnerTarget::Simulator => {}
+    let forward = match target {
+        RunnerTarget::Simulator => None,
         RunnerTarget::Physical { .. } => {
-            forwarder::spawn(ledger, root, udid, port, forwarder)?;
+            Some(forwarder::spawn(ledger, root, udid, port, forwarder)?)
         }
-    }
-    runner_through_xcodebuild(
+    };
+    let attempt = runner_through_xcodebuild(
         ledger,
         root,
         udid,
@@ -50,7 +50,8 @@ pub(crate) fn one_bring_up(
         supervise,
         attach_without_relaunch,
         timeout_secs,
-    )
+    );
+    forwarder::unless_up(ledger, udid, forward, attempt)
 }
 
 /// Spawn `xcodebuild`, write the handles down, and wait for the runner.
@@ -390,4 +391,40 @@ fn device_preflight_block(log: &Path) -> Option<String> {
     suggestion
         .filter(|s| !s.is_empty())
         .or_else(|| Some("the destination is not ready".to_string()))
+}
+
+/// Stop a runner that never became healthy, then drop its row. Gone
+/// before the row goes: the caller retries with a second xcodebuild on
+/// the same device, and this one would outlive it unrecorded.
+fn stop_unhealthy(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    child: &mut std::process::Child,
+    timeout_secs: u64,
+) -> Result<(), String> {
+    let pid = child.id();
+    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+    let reaped = child.try_wait();
+    forget_runner_row(ledger, udid);
+    reaped.map(drop).map_err(|e| {
+        format!(
+            "the runner (pid {pid}) never became healthy within {timeout_secs}s and \
+             was stopped, but reaping it failed: {e}"
+        )
+    })
+}
+
+/// Drop this device's runner row after a bring-up that did not finish.
+/// Reported rather than discarded: a stale row makes the next `up`
+/// believe a runner is already there.
+fn forget_runner_row(ledger: &smix_lease::store::LeaseDir, udid: &str) {
+    let sample = smix_lease::Resource::Runner {
+        port: 0,
+        proc: smix_lease::store::identify_self(),
+        bundle: None,
+        log: None,
+    };
+    if let Err(e) = smix_lease::store::drop_resource_kind(ledger, udid, &sample) {
+        eprintln!("runner: the ledger still holds a runner row for {udid}: {e}");
+    }
 }

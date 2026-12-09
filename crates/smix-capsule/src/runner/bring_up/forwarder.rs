@@ -1,6 +1,77 @@
-//! The port forwarder a bring-up on a phone starts.
+//! The port forwarder a bring-up on a phone starts, and what becomes of
+//! it when the runner does not come up.
 
 use super::*;
+use smix_lease::{ProcIdentity, Resource};
+
+/// A forwarder this bring-up started, as the ledger records it.
+pub(super) struct Started {
+    child: std::process::Child,
+    proc: ProcIdentity,
+    port: u16,
+}
+
+impl Started {
+    /// End it and drop the row that names it. By the handle: it is this
+    /// process's child, and reaping it is what takes its pid out of the
+    /// process table.
+    fn stop(mut self, ledger: &smix_lease::store::LeaseDir, udid: &str) -> Result<String, String> {
+        let (pid, port) = (self.proc.pid, self.port);
+        self.child
+            .kill()
+            .and_then(|()| self.child.wait())
+            .map_err(|e| {
+                format!(
+                    "the port forward on {port} this bring-up started (pid {pid}) could not \
+                     be stopped: {e}; its ledger row is kept, so `smix runner down --device \
+                     {udid}` finds it"
+                )
+            })?;
+        smix_lease::store::retain_resources(
+            ledger,
+            udid,
+            |r| !matches!(r, Resource::PortForward { proc, .. } if *proc == self.proc),
+        )
+        .map_err(|e| {
+            format!(
+                "the port forward on {port} this bring-up started (pid {pid}) was stopped, \
+                 but its ledger row was not dropped: {e}"
+            )
+        })?;
+        Ok(format!(
+            "runner up: stopped the port forward on {port} this bring-up started (pid {pid})"
+        ))
+    }
+}
+
+/// How the attempt ended, once the forwarder it started is stopped unless
+/// the runner is up.
+///
+/// The forwarder is its own process so that it outlives a `runner up`
+/// that worked. Nothing else ends it after one that did not: the command
+/// returns, and the forwarder stays on the port with no runner behind it.
+/// Only the one this attempt started is stopped.
+pub(super) fn unless_up(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+    started: Option<Started>,
+    attempt: Result<Attempt, String>,
+) -> Result<Attempt, String> {
+    let Some(started) = started else {
+        return attempt;
+    };
+    match attempt {
+        Ok(Attempt::Up) => Ok(Attempt::Up),
+        Ok(timed_out @ Attempt::TimedOut { .. }) => {
+            println!("{}", started.stop(ledger, udid)?);
+            Ok(timed_out)
+        }
+        Err(why) => Err(match started.stop(ledger, udid) {
+            Ok(said) => format!("{why}\n{said}"),
+            Err(left) => format!("{why}\n{left}"),
+        }),
+    }
+}
 
 /// The forwarder's command: `program`, or this executable when none is
 /// given, run as `runner forward` for one device and port.
@@ -27,15 +98,15 @@ fn command(program: Option<&Path>, udid: &str, port: u16) -> Result<std::process
 /// with it. Same shape as the supervisor sidecar, and for the same
 /// reason: what must outlive the command has to be its own process.
 ///
-/// Returns the child's pid, which the ledger now records so a later
-/// teardown can find and stop it.
+/// Returns the forwarder as the ledger now records it, so this bring-up
+/// can stop it and a later teardown can find it.
 pub(super) fn spawn(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,
     udid: &str,
     port: u16,
     program: Option<&Path>,
-) -> Result<u32, String> {
+) -> Result<Started, String> {
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
     let log = runner_dir.join(format!("forward-{udid}.log"));
@@ -103,12 +174,15 @@ pub(super) fn spawn(
         ));
     }
 
-    if let Err(e) = record_forward_lease(ledger, udid, port, pid) {
-        let why = format!("the port forwarder could not be recorded in the device ledger: {e}");
-        return Err(crate::runner_rows::abandon(&mut child, &why));
-    }
+    let proc = match record_forward_lease(ledger, udid, port, pid) {
+        Ok(proc) => proc,
+        Err(e) => {
+            let why = format!("the port forwarder could not be recorded in the device ledger: {e}");
+            return Err(crate::runner_rows::abandon(&mut child, &why));
+        }
+    };
     println!("runner up: port forward {port} -> device (pid {pid})");
-    Ok(pid)
+    Ok(Started { child, proc, port })
 }
 
 /// Last few lines of a log, for putting inside an error message.
