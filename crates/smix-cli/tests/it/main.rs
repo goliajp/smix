@@ -43,6 +43,7 @@ mod parallel_run;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod runner_down_asks_who_holds_it;
+mod runner_down_finds_a_port_forward;
 mod scratch;
 mod sim_list_writes_nothing;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
