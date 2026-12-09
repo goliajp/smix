@@ -9,7 +9,7 @@ mod assert_screenshot_smoke;
 mod backpressure_keeps_its_name;
 mod issued_ledger;
 mod launch_fresh_plan;
-#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod readme_snippet;
 mod resolve_activity_parse;

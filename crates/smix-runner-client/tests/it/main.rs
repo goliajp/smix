@@ -11,7 +11,6 @@ mod a_tree_that_says_where_it_came_from;
 mod a_wait_that_is_told_not_asked;
 mod an_action_is_sent_once;
 mod coordinate_space_is_optional;
-#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod screenshot_route;
 mod the_keyboard_beside_the_probe;

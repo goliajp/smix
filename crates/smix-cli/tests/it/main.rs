@@ -38,7 +38,7 @@ mod ocr_dispatch;
 mod one_alias_one_answer;
 mod one_name_per_meaning;
 mod parallel_run;
-#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod runner_down_asks_who_holds_it;
 mod scratch;

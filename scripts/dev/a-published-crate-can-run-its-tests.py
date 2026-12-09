@@ -58,7 +58,7 @@ MANIFEST_JOIN_UP = re.compile(r'CARGO_MANIFEST_DIR"\)\)\s*\.join\(\s*(?:format!\
 REACHES_ON_PURPOSE = {
     "smix-adapter-maestro": (
         "pins verb-table assertions to the corpus and the guides, and takes its "
-        "plain-listener runner from smix-driver's tests by `#[path]`"
+        "plain-listener runner from smix-runner-client's tests by `#[path]`"
     ),
     "smix-cli": "pins CLI help assertions to the guides that document them",
     "smix-driver": (
@@ -71,7 +71,7 @@ REACHES_ON_PURPOSE = {
     "smix-runner-wire": "pins route-shape assertions to the Swift route sources",
     "smix-sdk": (
         "pins one assertion to the shared corpus, and takes its plain-listener "
-        "runner from smix-driver's tests by `#[path]`"
+        "runner from smix-runner-client's tests by `#[path]`"
     ),
     "smix-store": "pins ledger assertions to the runner's own writes",
 }

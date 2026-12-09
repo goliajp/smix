@@ -3620,8 +3620,8 @@ smix sim screenshot --device <DEVICE> focus.png                 # the focused co
 
 Keys: `tab`, `space`, `return`, `escape`, `delete`, `up`, `down`, `left`,
 `right`, the letters, the digits and `f1`–`f12`, each alone or with
-`ctrl`, `shift`, `alt`, `cmd` and `+`. They are sent from the Mac as
-Simulator.app sends the Mac's keys.
+`ctrl`, `shift`, `alt`, `cmd` and `+`. They are sent from the Mac to the
+simulator as the key events of a hardware keyboard.
 
 `sim keyboard` keeps its own key words, older than `smix press-key`'s
 combinations and not the same: its modifiers are `ctrl`, `shift`, `alt`
@@ -3752,8 +3752,8 @@ smix sim settings --default language=en region=US        # what every boot here 
   none of these: it uses the Mac's network and has no battery.
 - **hardware-keyboard** (`on` / `off`; iPhone and iPad simulators): whether
   the simulator has a hardware keyboard connected through smix. It is the
-  device's state, set through CoreSimulator; the Mac's Simulator.app
-  preferences are not written. Connected, the software keyboard no longer
+  device's state, set through CoreSimulator; no preference of Xcode's
+  simulator window on the Mac is written. Connected, the software keyboard no longer
   shows (text is still typed by `fill`) and keys move focus: this is what
   `smix press-key tab`, the arrows, `escape` and combinations such as
   `shift+tab` need, and a key press never turns it on. Disconnected, the

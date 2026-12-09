@@ -21,6 +21,7 @@ mod driver_method_count;
 mod every_runner_call_is_read_for_an_absent_route;
 mod ios_gestures_land;
 mod latin_script;
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod press_frame_placement;
 mod refuses_when_spaces_disagree;
