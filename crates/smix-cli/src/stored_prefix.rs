@@ -5,7 +5,6 @@
 //! registry row and never in a checkout.
 
 use smix_lease::owners::runner_bundle_prefix as kept;
-use smix_lease::store::LeaseDir;
 use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
 use std::path::PathBuf;
 
@@ -156,7 +155,7 @@ pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
     if !carries(kind) {
         return Ok(());
     }
-    let (Some(machine), Some(leases)) = (machine(), LeaseDir::machine()) else {
+    let (Some(machine), Ok(leases)) = (machine(), smix_capsule::runner::machine_leases()) else {
         return Ok(());
     };
     let build_record = || {
