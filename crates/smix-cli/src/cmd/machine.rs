@@ -11,10 +11,27 @@ use std::process::ExitCode;
 mod read_back;
 
 pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, CliError> {
+    if orphans {
+        let settings = crate::env_orphans::restore_left_changed(dry_run).await;
+        let done = cleanup_cmd::reclaim_left_behind(dry_run)
+            .await
+            .and_then(|failed| settings.map(|s| (failed + s.failed, s.left)));
+        return Ok(match done {
+            Ok((0, left)) => {
+                read_back::cleanup(None, dry_run, Some(&left)).await;
+                ExitCode::SUCCESS
+            }
+            Ok(_) => ExitCode::from(1),
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(1)
+            }
+        });
+    }
     let owner = smix_lease::owners::current();
-    let code = cleanup_cmd::run(owner.as_deref(), dry_run, orphans).await;
+    let code = cleanup_cmd::run(owner.as_deref(), dry_run).await;
     if code == ExitCode::SUCCESS {
-        read_back::cleanup(owner.as_deref(), dry_run, orphans).await;
+        read_back::cleanup(owner.as_deref(), dry_run, None).await;
     }
     Ok(code)
 }

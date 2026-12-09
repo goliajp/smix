@@ -211,7 +211,7 @@ nothing, so there is nothing to read back`.
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
 | `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
-| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left |
+| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "why" }` for every settings row left on a device the cleanup does not ask (`kind` is `physical-ios` or `physical-android`, or `null` when nothing says what kind of device it is), `[]` when there is none |
 
 These never read back. `why` is word for word:
 
@@ -1935,13 +1935,33 @@ Which list a device is in is its kind in the registry (`smix sim register
 UDID and an emulator when it is `emulator-<port>`. A registered physical
 device is in neither list, and a cleanup reaches no phone: settings a
 killed run left changed on one are left as they are, and each run prints
-`left <id>'s settings as they are: <id> is registered as a physical device,
-and a cleanup reaches no phone: whether it is on was not read. Before the
-run that changed them: appearance was "no"; …` on stderr. The same line,
-with `nothing on this machine says what kind of device <id> is`, is printed
-for a ledger whose device is not registered and has neither form of id.
-Neither is a failure: the command still exits 0, and `after.settings`
-counts only what a second cleanup would put back.
+one line on stdout for every such row: `left <id>'s settings as they are:
+<id> is registered as a physical device, and a cleanup reaches no phone:
+whether it is on was not read. Before the run that changed them: appearance
+was "no"; …`. The same line, with `nothing on this machine says what kind
+of device <id> is`, is printed for a ledger whose device is not registered
+and has neither form of id. Neither is a failure: the command still exits
+0, and `after.settings` counts only what a second cleanup would put back.
+
+With `--json` the rows are the result's `settingsLeft`, and the lines go
+to stderr:
+
+```json
+{
+  "ok": true, "device": null, "verb": "cleanup", "before": null,
+  "after": { "devices": 0, "settings": 0 }, "verified": true, "why": null,
+  "settingsLeft": [
+    { "device": "<id>", "kind": "physical-ios", "why": "<id> is registered as a physical device, …" },
+    { "device": "<id>", "kind": null, "why": "nothing on this machine says what kind of device <id> is — …" }
+  ]
+}
+```
+
+`kind` is `null` for a device of no known kind. The list is there on every
+`cleanup --orphans` that exits 0, `--dry-run` included, and is `[]` when no
+such row was left — so a run that says nothing about such rows left none.
+The rows stay in the ledger until the settings are put back by hand;
+`smix status` lists them.
 
 ### Perf regression (`smix bench`)
 

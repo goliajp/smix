@@ -8,9 +8,10 @@ use smix_simctl::registry::{DeviceKind, SimRegistry};
 pub(crate) enum Runs {
     Yes,
     No,
-    /// In neither list by its kind, with the sentence that says why:
-    /// nothing was read of it, and nothing is done to it.
-    NotAsked(String),
+    /// In neither list by its kind — a physical one, or none that is
+    /// known — with the sentence that says why: nothing was read of it,
+    /// and nothing is done to it.
+    NotAsked(Option<DeviceKind>, String),
 }
 
 /// The kind the registry has `id` under; for a device nobody registered,
@@ -74,18 +75,24 @@ impl Running {
         let list = match kind_known(&self.registry, id) {
             Some(DeviceKind::Simulator) => &self.simulators,
             Some(DeviceKind::Emulator) => &self.emulators,
-            Some(DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid) => {
-                return Ok(Runs::NotAsked(format!(
-                    "{id} is registered as a physical device, and a cleanup reaches no phone: \
+            Some(kind @ (DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid)) => {
+                return Ok(Runs::NotAsked(
+                    Some(kind),
+                    format!(
+                        "{id} is registered as a physical device, and a cleanup reaches no phone: \
                      whether it is on was not read"
-                )));
+                    ),
+                ));
             }
             None => {
-                return Ok(Runs::NotAsked(format!(
-                    "nothing on this machine says what kind of device {id} is — it is not \
+                return Ok(Runs::NotAsked(
+                    None,
+                    format!(
+                        "nothing on this machine says what kind of device {id} is — it is not \
                      registered, and neither simctl nor adb names a device that way: whether \
                      it runs was not read"
-                )));
+                    ),
+                ));
             }
         };
         match list {
@@ -163,7 +170,8 @@ mod tests {
         for kind in [DeviceKind::PhysicalAndroid, DeviceKind::PhysicalIos] {
             let running = simctl_unread(registered(kind, PHONE));
             match running.has(PHONE) {
-                Ok(Runs::NotAsked(why)) => {
+                Ok(Runs::NotAsked(of, why)) => {
+                    assert_eq!(of, Some(kind));
                     assert!(
                         why.contains(PHONE)
                             && why.contains("physical device")
@@ -189,7 +197,7 @@ mod tests {
 
         let running = simctl_unread(SimRegistry::default());
         match running.has(UNKNOWN) {
-            Ok(Runs::NotAsked(why)) => assert!(
+            Ok(Runs::NotAsked(None, why)) => assert!(
                 why.contains(UNKNOWN) && why.contains("what kind of device"),
                 "{why}"
             ),

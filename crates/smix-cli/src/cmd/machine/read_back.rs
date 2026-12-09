@@ -4,8 +4,9 @@
 
 use crate::cleanup_cmd::{idle_limit, left_behind, select};
 use crate::cmd::host_read_back::{Object, rehearsed};
+use crate::env_orphans::LeftRow;
 use crate::ledger_walk::{Entry, device_ids, entry};
-use crate::outcome::{Verified, changes, fields};
+use crate::outcome::{Outcome, Verified, changes, fields};
 use crate::running_devices::Running;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, owners};
@@ -88,13 +89,19 @@ fn count(after: &Object, names: &[&str]) -> u64 {
         .sum()
 }
 
-/// `smix cleanup` exited 0: survey again and print the result.
-pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: bool) {
+/// `smix cleanup` exited 0: survey again and print the result. `orphans`
+/// is the rows an `--orphans` left unasked, listed in its result even
+/// when there are none.
+pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<&[LeftRow]>) {
+    let listed = |result: Outcome| match orphans {
+        Some(left) => result.with(&fields!({ "settingsLeft": left })),
+        None => result,
+    };
     if dry_run {
-        changes::CLEANUP.done(None, rehearsed()).noted().print();
+        listed(changes::CLEANUP.done(None, rehearsed()).noted()).print();
         return;
     }
-    let (after, verified) = if orphans {
+    let (after, verified) = if orphans.is_some() {
         let running = Running::listed().await;
         let devices = devices_left_behind(&running);
         let settings = crate::env_orphans::left_changed(|id| running.runs(id));
@@ -108,10 +115,12 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: bool) {
         let counted = owner_s_left(owner).map(|left| fields!({ "owner": owner, "left": left }));
         nothing_left(counted, |after| count(after, &["left"]))
     };
-    changes::CLEANUP
-        .done(None, verified)
-        .after_read(after.as_ref())
-        .print();
+    listed(
+        changes::CLEANUP
+            .done(None, verified)
+            .after_read(after.as_ref()),
+    )
+    .print();
 }
 
 #[cfg(test)]

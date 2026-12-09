@@ -7,6 +7,25 @@ use crate::running_devices::Runs;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::{HolderProbe, Resource};
 
+/// A settings row left in the ledger of a device this command does not
+/// ask: a physical one, or one of no known kind.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct LeftRow {
+    device: String,
+    /// As `--json` spells a kind; `None` when nothing says which it is.
+    kind: Option<&'static str>,
+    why: String,
+}
+
+/// What putting settings back came to.
+#[derive(Debug)]
+pub(crate) struct Restored {
+    /// How many could not be put back.
+    pub(crate) failed: usize,
+    /// Every row left on a device that was not asked.
+    pub(crate) left: Vec<LeftRow>,
+}
+
 /// What to do with the settings left changed on a device.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Restore {
@@ -74,11 +93,12 @@ fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
 }
 
 /// Put back the settings left changed on running devices nobody holds.
-/// Says each one; returns how many could not be put back.
-pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String> {
+/// Says each one, and each row left on a device it does not ask.
+pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, String> {
     let leases = smix_capsule::runner::machine_leases()?;
     let running = crate::running_devices::Running::listed().await;
     let mut failed = 0;
+    let mut left = Vec::new();
     for id in crate::ledger_walk::device_ids(&leases)? {
         let read = smix_lease::store::read(&leases, &id);
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
@@ -105,12 +125,23 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
         match running.has(&id) {
             Ok(Runs::Yes) => {}
             Ok(Runs::No) => continue,
-            Ok(Runs::NotAsked(why)) => {
+            Ok(Runs::NotAsked(kind, why)) => {
                 // said and left: nothing was read, so nothing failed either
-                eprintln!(
+                let said = format!(
                     "left {id}'s settings as they are: {why}. {}",
                     before(&changes)
                 );
+                // with --json stdout is the object, which lists the row
+                if crate::outcome::json() {
+                    eprintln!("{said}");
+                } else {
+                    println!("{said}");
+                }
+                left.push(LeftRow {
+                    device: id,
+                    kind: kind.map(crate::outcome::device_kind_word),
+                    why,
+                });
                 continue;
             }
             Err(why) => {
@@ -152,7 +183,7 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
             }
         }
     }
-    Ok(failed)
+    Ok(Restored { failed, left })
 }
 
 #[cfg(test)]

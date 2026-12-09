@@ -522,8 +522,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   Which list a device is asked of is its kind in the registry; a
   registered physical device, or a ledger whose device nothing on the
   machine tells the kind of, is asked of neither. Settings a killed run
-  left changed on one are left, and stderr has `left <id>'s settings as
-  they are: …` with what each was before; that is not a failure.
+  left changed on one are left, and that is not a failure: stdout has one
+  line for every such row, `left <id>'s settings as they are: …` with
+  what each was before, and the `--json` result lists them in
+  `settingsLeft`, one `{ "device", "kind", "why" }` each with `kind`
+  `null` for a device of no known kind. The list is in every `cleanup
+  --orphans` result and is `[]` when no such row was left, so a run that
+  exits 0 and names no row left none.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io
