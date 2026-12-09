@@ -135,7 +135,7 @@ fn not_refused(row: &Row) -> Option<String> {
 
 #[test]
 fn every_26_spelling_is_refused_with_its_own_sentence() {
-    assert_eq!(ROWS.len(), 120, "rows in the table of 26 spellings");
+    assert_eq!(ROWS.len(), 121, "rows in the table of 26 spellings");
     let wrong: Vec<String> = ROWS.iter().filter_map(not_refused).collect();
     assert!(
         wrong.is_empty(),

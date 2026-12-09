@@ -23,7 +23,7 @@ fn subcommands(help: &str) -> Vec<String> {
 }
 
 /// Every leaf command with its help text.
-fn leaves() -> Vec<(Vec<String>, String)> {
+pub(super) fn leaves() -> Vec<(Vec<String>, String)> {
     let mut out = Vec::new();
     let mut stack: Vec<Vec<String>> = vec![Vec::new()];
     while let Some(path) = stack.pop() {
@@ -86,7 +86,7 @@ fn long_options(help: &str) -> Vec<(String, String)> {
     out
 }
 
-fn has_long(help: &str, name: &str) -> bool {
+pub(super) fn has_long(help: &str, name: &str) -> bool {
     long_options(help).iter().any(|(long, _)| long == name)
 }
 
@@ -277,6 +277,9 @@ fn the_renamed_and_the_new_flags_are_there() {
         ("authoring sample-tree", "duration-ms"),
         ("status", "device"),
         ("status", "all"),
+        ("run", "junit"),
+        ("run", "json"),
+        ("sim push", "via"),
     ] {
         if !has_long(help_of(&leaves, path), flag) {
             missing.push(format!("`smix {path}` has no --{flag}"));
@@ -286,6 +289,10 @@ fn the_renamed_and_the_new_flags_are_there() {
     assert!(
         !has_long(help_of(&leaves, "sim create"), "device"),
         "`smix sim create --device` is still there beside --profile"
+    );
+    assert!(
+        !has_long(help_of(&leaves, "run"), "format"),
+        "`smix run --format` is still there beside --json and --junit"
     );
     assert!(
         !has_long(help_of(&leaves, "sim boot"), "no-window"),

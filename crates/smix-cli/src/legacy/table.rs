@@ -167,6 +167,7 @@ legacy_rows! { ROWS:
     opt "authoring record" "--duration-secs" | "authoring record --duration-secs 1 /nonexistent/out.json" | "error: --duration-secs on smix authoring record is gone in smix 27; use --duration-ms, every duration says its unit, and the unit is milliseconds";
     opt "authoring record" "--port" | "authoring record --port 1 /nonexistent/out.json" | "error: --port on smix authoring record is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     opt "authoring record" "--app-id" | "authoring record --app-id com.example.legacy /nonexistent/out.json" | "error: --app-id on smix authoring record is gone in smix 27; use --app, the one name every command uses for the app under test";
+    opt "run" "--format" | "run --format json /nonexistent/flow.yaml" | "error: smix run --format json|junit is gone in smix 27; use --json, or --junit, every command prints JSON with --json";
     opt "run" "--port" | "run --port 1 /nonexistent/flow.yaml" | "error: --port on smix run is gone in smix 27; use --runner-port, the one name every command uses for the runner's port";
     env "run" "SMIX_UDID" => "SMIX_DEVICE" | "run /nonexistent/flow.yaml" | "error: SMIX_UDID is gone in smix 27; use SMIX_DEVICE, the variable is named after the flag it fills, --device";
 }

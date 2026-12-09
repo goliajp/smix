@@ -190,7 +190,7 @@ mod tests {
                 ));
             }
         }
-        assert_eq!(ROWS.len() + GONE_COMMANDS.len(), 130);
+        assert_eq!(ROWS.len() + GONE_COMMANDS.len(), 131);
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
