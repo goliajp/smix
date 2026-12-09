@@ -56,6 +56,16 @@ pub(crate) enum RunnerAction {
         /// a question smix refuses to answer for you.
         #[arg(long)]
         team: Option<String>,
+        /// What the runner's bundle ids start with on a physical iPhone:
+        /// `com.example.team` signs it as `com.example.team.SmixRunner`
+        /// and `com.example.team.SmixRunnerUITests`, ids of the signing
+        /// team's own, so it installs beside a runner another team
+        /// signed. Priority: this flag, then the device's registered one
+        /// (`smix sim register --runner-bundle-prefix`), then the
+        /// project's `dev.smix`. Refused for a simulator or an Android
+        /// device, whose runners are not signed.
+        #[arg(long = "runner-bundle-prefix", value_parser = smix_simctl::registry::runner_bundle_prefix)]
+        runner_bundle_prefix: Option<String>,
         /// Keep the app where it is: foreground it instead of
         /// relaunching it.
         ///

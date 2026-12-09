@@ -11,6 +11,7 @@ fn row(kind: DeviceKind, device_type: &str, avd_name: Option<&str>) -> Registere
         avd_name: avd_name.map(str::to_string),
         locale: None,
         runner_port: None,
+        runner_bundle_prefix: None,
     }
 }
 

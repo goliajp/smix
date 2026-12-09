@@ -410,6 +410,7 @@ mod tests {
                 avd_name: None,
                 locale: None,
                 runner_port: None,
+                runner_bundle_prefix: None,
             },
         );
         // Registered wins over shape: that is the whole ordering.
@@ -509,6 +510,7 @@ mod tests {
             avd_name: Some("sim-smix-android-01".into()),
             locale: None,
             runner_port: None,
+            runner_bundle_prefix: None,
         }
     }
 

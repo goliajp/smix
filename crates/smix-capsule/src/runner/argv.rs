@@ -27,7 +27,7 @@ pub enum RunnerTarget<'a> {
 pub const BUNDLE_PREFIX_SETTING: &str = "SMIX_RUNNER_BUNDLE_PREFIX";
 
 /// What that setting is in the project when nothing overrides it.
-pub const DEFAULT_BUNDLE_PREFIX: &str = "dev.smix";
+pub use smix_simctl::registry::DEFAULT_RUNNER_BUNDLE_PREFIX as DEFAULT_BUNDLE_PREFIX;
 
 /// argv for the runner session (after the `xcodebuild` word itself).
 /// The 2.x face: a simulator destination, which is what every caller

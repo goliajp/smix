@@ -2,10 +2,10 @@
 mod tests {
     use super::super::*;
     use crate::Cli;
-    use crate::DeviceKindArg;
     use crate::SimAction;
     use crate::accessibility_cmd;
     use crate::app_data_cmd;
+    use crate::args::DeviceKindArg;
     use crate::budget_cmd;
     use crate::keyboard_cmd;
     use crate::locale_cmd;
@@ -40,15 +40,16 @@ mod tests {
             ),
             (
                 "register",
-                SimAction::Register {
+                SimAction::Register(crate::args::RegisterArgs {
                     alias: d(),
                     device: d(),
                     locale: None,
                     runner_port: None,
+                    runner_bundle_prefix: None,
                     kind: DeviceKindArg::Simulator,
                     name: None,
                     avd: None,
-                },
+                }),
             ),
             (
                 "resolve",

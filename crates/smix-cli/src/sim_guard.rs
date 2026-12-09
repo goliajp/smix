@@ -59,7 +59,7 @@ pub(crate) fn sim_verb_supports(
             SimAction::List { .. }
             | SimAction::Budget(_)
             | SimAction::Create(_)
-            | SimAction::Register { .. }
+            | SimAction::Register(..)
             | SimAction::AllowDestructive { .. }
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
@@ -147,7 +147,7 @@ pub(crate) fn table_action_of(action: &SimAction) -> Option<&'static str> {
         SimAction::List { .. }
         | SimAction::Budget(_)
         | SimAction::Create(_)
-        | SimAction::Register { .. }
+        | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
         | SimAction::AllowDestructive { .. }
@@ -265,7 +265,7 @@ pub(crate) fn is_destructive(action: &SimAction) -> bool {
         SimAction::List { .. }
         | SimAction::Budget(_)
         | SimAction::Create(_)
-        | SimAction::Register { .. }
+        | SimAction::Register(..)
         | SimAction::Resolve { .. }
         | SimAction::Unregister { .. }
         | SimAction::AllowDestructive { .. }

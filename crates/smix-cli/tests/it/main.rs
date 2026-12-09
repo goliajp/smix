@@ -10,6 +10,7 @@ mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_phone_is_never_the_default_device;
 mod a_reader_that_left;
+mod a_runner_bundle_prefix_is_for_a_physical_iphone;
 mod a_scope_is_taken_in_turn;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;

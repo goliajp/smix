@@ -1,5 +1,26 @@
 use super::*;
 
+/// What a migration did, per alias.
+///
+/// Reported rather than summarised as a count. A migration is a one-way
+/// door and the thing somebody needs afterwards is the ability to look
+/// up one device by name and see what happened to it.
+#[derive(Debug, Default, Clone)]
+pub struct MigrationReport {
+    /// Aliases the destination did not have.
+    pub added: Vec<String>,
+    /// Aliases that were already there, pointing at the same device.
+    pub unchanged: Vec<String>,
+    /// Aliases that were already there and whose record changed —
+    /// which, under [`SimRegistry::merge`], can only mean consent
+    /// narrowed.
+    pub narrowed: Vec<String>,
+    /// Sources that opened and held nothing.
+    pub empty: Vec<PathBuf>,
+    /// Sources that would not open, and why.
+    pub unreadable: Vec<(PathBuf, String)>,
+}
+
 impl SimRegistry {
     /// All registered sims, keyed by alias.
     /// Fold several registries into one, losing nothing.

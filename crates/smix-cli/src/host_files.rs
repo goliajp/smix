@@ -120,7 +120,7 @@ fn sim(action: &SimAction) -> Vec<File<'_>> {
         SimAction::Push(_) => Vec::new(),
         SimAction::List { .. }
         | SimAction::Resolve { .. }
-        | SimAction::Register { .. }
+        | SimAction::Register(..)
         | SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
         | SimAction::Delete { .. }

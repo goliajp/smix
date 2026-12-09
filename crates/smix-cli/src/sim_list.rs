@@ -153,7 +153,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
             .registry
             .all()
             .map(|(alias, sim)| {
-                serde_json::json!({
+                let mut row = serde_json::json!({
                     "id": sim.udid,
                     "alias": alias,
                     "udid": sim.udid,
@@ -170,7 +170,12 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                         Some(p) => serde_json::json!({"checkout": p.display().to_string()}),
                         None => serde_json::json!({"machine": machine.as_ref().map(|m| m.display().to_string())}),
                     },
-                })
+                });
+                // shown when the device has one
+                if let Some(prefix) = &sim.runner_bundle_prefix {
+                    row["runnerBundlePrefix"] = prefix.as_str().into();
+                }
+                row
             })
             .collect();
         print_read(true, &crate::outcome::fields!({ "devices": rows }));

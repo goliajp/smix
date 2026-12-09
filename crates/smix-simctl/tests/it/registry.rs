@@ -138,6 +138,7 @@ fn discover_finds_a_store_with_no_legacy_file() {
             avd_name: None,
             locale: None,
             runner_port: None,
+            runner_bundle_prefix: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
             destructive_opt_in: false,
         },
@@ -235,6 +236,7 @@ fn registered(udid: &str, name: &str) -> smix_simctl::registry::RegisteredSim {
         avd_name: None,
         locale: None,
         runner_port: None,
+        runner_bundle_prefix: None,
         kind: smix_simctl::registry::DeviceKind::Simulator,
         destructive_opt_in: false,
     }

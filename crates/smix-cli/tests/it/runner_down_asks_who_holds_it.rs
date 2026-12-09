@@ -183,6 +183,7 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
             avd_name: None,
             locale: None,
             runner_port: None,
+            runner_bundle_prefix: None,
             kind: smix_simctl::registry::DeviceKind::Simulator,
             destructive_opt_in: false,
         },

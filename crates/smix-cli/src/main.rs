@@ -128,9 +128,9 @@ mod error;
 mod sim_guard;
 
 pub(crate) use args::{
-    AuthoringAction, CapsuleAction, Cli, Cmd, DeviceKindArg, DiagnosticAction, FillArgs, FindArgs,
-    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs,
-    WaitForArgs, parse_kv_pair, parse_on_off,
+    AuthoringAction, CapsuleAction, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs, PressKeyArgs,
+    RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs, WaitForArgs,
+    parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
 use cmd::yaml::cmd_annotate;

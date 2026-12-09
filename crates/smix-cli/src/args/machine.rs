@@ -67,3 +67,45 @@ pub(crate) enum DiagnosticAction {
         runner_port: Option<u16>,
     },
 }
+
+/// What `smix sim register` takes.
+#[derive(clap::Args, Debug)]
+pub(crate) struct RegisterArgs {
+    /// The short name this device answers to from now on.
+    pub(crate) alias: String,
+    /// The device's own identifier: a CoreSimulator UDID, an
+    /// `emulator-<port>` serial, or a phone's UDID.
+    #[arg(long)]
+    pub(crate) device: String,
+    /// BCP 47 locale to enforce at boot (e.g. `ja-JP`). Optional.
+    #[arg(long)]
+    pub(crate) locale: Option<String>,
+    /// Dedicated runner port for this sim. Optional.
+    #[arg(long = "runner-port", value_parser = crate::args::parse_runner_port)]
+    pub(crate) runner_port: Option<u16>,
+    /// What the iOS runner's bundle ids start with on this physical iPhone:
+    /// `com.example.team` signs it as `com.example.team.SmixRunner` and
+    /// `com.example.team.SmixRunnerUITests`, under the caller's own team.
+    /// `smix runner up` uses it unless its own `--runner-bundle-prefix` is
+    /// given. Refused for any other kind of device.
+    #[arg(long = "runner-bundle-prefix", value_parser = smix_simctl::registry::runner_bundle_prefix)]
+    pub(crate) runner_bundle_prefix: Option<String>,
+    /// What kind of device this is.
+    ///
+    /// Defaults to a simulator, which is the case that must keep
+    /// working without anyone learning a new flag. A physical value
+    /// changes two things: the identifier is taken as given rather
+    /// than looked up in simctl (which lists no phones), and
+    /// destructive actions are refused on it until
+    /// `smix sim allow-destructive` is run once.
+    #[arg(long, value_enum, default_value_t = DeviceKindArg::Simulator)]
+    pub(crate) kind: DeviceKindArg,
+    /// Human-readable name for a physical device. Ignored for
+    /// simulators, whose name comes from simctl.
+    #[arg(long)]
+    pub(crate) name: Option<String>,
+    /// An emulator's AVD, by name: registers it while it is off, and
+    /// `smix sim boot` starts that AVD on the serial's port.
+    #[arg(long)]
+    pub(crate) avd: Option<String>,
+}

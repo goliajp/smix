@@ -1,0 +1,378 @@
+//! `smix runner up`: which runner a device gets, and how it is built.
+
+use super::read_back;
+use crate::CliError;
+use crate::device_ownership::BootClaim;
+use crate::lookup_registered;
+use crate::platform::RunPlatform;
+use crate::resolve_android_serial;
+use crate::resolve_device;
+use crate::settings_cmd;
+use smix_capsule::bring_up::{RunnerRequest, bring_up};
+use smix_capsule::runner::DEFAULT_BUNDLE_PREFIX;
+use smix_simctl::SimctlClient;
+use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+/// The bundle id prefix a runner build was given, and who gave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BundlePrefix {
+    pub(crate) value: String,
+    /// The alias whose registered value it is; `None` for the flag.
+    registered_for: Option<String>,
+}
+
+impl BundlePrefix {
+    /// The line `runner up` prints before it builds.
+    fn says(&self) -> String {
+        let from = match &self.registered_for {
+            Some(device) => format!("registered for {device}"),
+            None => "--runner-bundle-prefix".to_string(),
+        };
+        format!(
+            "signing the runner as {p}.SmixRunner and {p}.SmixRunnerUITests ({from})",
+            p = self.value
+        )
+    }
+}
+
+/// The prefix the runner for `device` is built under: the flag, else the
+/// device's registered one, else none, which keeps the project's ids.
+/// Only a registered physical iPhone may have one; for anything else a
+/// prefix from either place is refused, not dropped.
+pub(crate) fn bundle_prefix_for(
+    device: &str,
+    flag: Option<&str>,
+    row: Option<&RegisteredSim>,
+    android: bool,
+) -> Result<Option<BundlePrefix>, String> {
+    let registered = row.and_then(|r| r.runner_bundle_prefix.as_deref());
+    let kind = match (android, row) {
+        (true, _) => DeviceKind::Emulator,
+        (false, Some(row)) => row.kind,
+        (false, None) => DeviceKind::Simulator,
+    };
+    let Some(why) = runner_bundle_prefix_refusal(kind) else {
+        return Ok(match (flag, registered) {
+            (Some(said), _) => Some(BundlePrefix {
+                value: said.to_string(),
+                registered_for: None,
+            }),
+            (None, Some(recorded)) => Some(BundlePrefix {
+                value: recorded.to_string(),
+                registered_for: Some(device.to_string()),
+            }),
+            (None, None) => None,
+        });
+    };
+    match (flag, registered, row) {
+        (Some(_), _, Some(_)) => Err(format!(
+            "{why} {device} is not registered as a physical iPhone: drop \
+             --runner-bundle-prefix."
+        )),
+        (Some(_), _, None) => Err(format!(
+            "{why} {device} is not a registered device, and smix takes an unregistered \
+             one for a simulator: drop --runner-bundle-prefix, or register the iPhone \
+             with `smix sim register <ALIAS> --device {device} --kind physical-ios`."
+        )),
+        (None, Some(recorded), _) => Err(format!(
+            "{why} {device} is registered with runnerBundlePrefix {recorded}, which only \
+             a physical iPhone may carry: register it again without \
+             --runner-bundle-prefix."
+        )),
+        (None, None, _) => Ok(None),
+    }
+}
+
+/// Refuse `runner up` flags that only the iOS path implements.
+///
+/// The Android branch reads `--runner-port` and nothing else. It used to
+/// accept the other three silently: the app flag went nowhere (the Android
+/// runner is `am instrument`-hosted and learns its target from the
+/// `App-Bundle-Id` header on each request, not at startup), so its help
+/// text — "Required: `runner up` refuses to start without one" — was
+/// false on this platform; `--runner-project` points at an .xcodeproj;
+/// and `--supervise` promises a sidecar that `runner supervise` has no
+/// Android path for at all, which is the worst of the three, because a
+/// user who asked for supervision and got none is told nothing.
+///
+/// Same species as the four defects fixed the same week — a parameter
+/// accepted and dropped — but one branch deep, where a scan for "clap
+/// fields nobody reads" cannot see it: every one of these IS read, on
+/// the other platform.
+pub(crate) fn reject_ios_only_up_flags(
+    runner_project: bool,
+    supervise: bool,
+) -> Result<(), String> {
+    let offenders: Vec<&str> = [
+        (runner_project, "--runner-project"),
+        (supervise, "--supervise"),
+    ]
+    .into_iter()
+    .filter_map(|(given, name)| given.then_some(name))
+    .collect();
+
+    if offenders.is_empty() {
+        return Ok(());
+    }
+
+    Err(format!(
+        "runner up --platform android does not implement {}: {} iOS-only. \
+         Drop the flag — the Android runner builds no Xcode project and has no \
+         supervise sidecar. What applies on this platform: --runner-port, \
+         --app (the app to leave in front), --no-launch, --force, --take-over.",
+        offenders.join(" / "),
+        if offenders.len() == 1 {
+            "it is"
+        } else {
+            "they are"
+        },
+    ))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one parameter per flag of the command"
+)]
+pub(crate) async fn up(
+    root: PathBuf,
+    device: String,
+    platform: Option<RunPlatform>,
+    bundle: Option<String>,
+    runner_project: Option<PathBuf>,
+    port_flag: Option<u16>,
+    supervise: bool,
+    team: Option<String>,
+    prefix_flag: Option<String>,
+    no_launch: bool,
+    force: bool,
+    take_over: bool,
+) -> Result<ExitCode, CliError> {
+    let platform =
+        crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
+    let row = lookup_registered(&device);
+    let prefix = bundle_prefix_for(
+        &device,
+        prefix_flag.as_deref(),
+        row.as_ref(),
+        platform == RunPlatform::Android,
+    )
+    .map_err(CliError::Other)?;
+    if platform == RunPlatform::Android {
+        reject_ios_only_up_flags(runner_project.is_some(), supervise).map_err(CliError::Other)?;
+        let port = port_flag
+            .or_else(|| lookup_registered(&device).and_then(|s| s.runner_port))
+            .unwrap_or(smix_capsule::runner_android::DEFAULT_ANDROID_PORT);
+        // The adb serial is the device id, but it still
+        // has to be a device smix was invited to touch:
+        // this installs an APK.
+        let serial = resolve_android_serial(&device)?;
+        let opts = smix_capsule::runner_android::UpOptions {
+            timeout_secs: smix_capsule::runner::up_timeout_secs(
+                smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS,
+            )
+            .map_err(CliError::Other)?,
+            force,
+            take_over,
+            app: bundle,
+            relaunch: !no_launch,
+        };
+        bring_up(
+            crate::host::host(),
+            &root,
+            &serial,
+            port,
+            RunnerRequest::Android(opts),
+            |_| async { Ok(()) },
+        )
+        .await
+        .map_err(CliError::Other)?;
+        read_back::runner_up(&serial, port).print();
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+    // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
+    let sims_port = lookup_registered(&device).and_then(|s| s.runner_port);
+    let port = port_flag
+        .or(sims_port)
+        .unwrap_or(smix_runner_wire::DEFAULT_IOS_RUNNER_PORT);
+    let udid = resolve_device(&device)?;
+    // a physical device needs a signing team and another
+    // destination; the registry says which, never the id's shape
+    let physical_team = match lookup_registered(&device) {
+        Some(sim) if sim.kind.is_physical() => {
+            let facts = smix_capsule::signing::collect_facts(&udid);
+            Some(
+                smix_capsule::signing::resolve_team(team.as_deref(), &facts)
+                    .map_err(|e| CliError::Other(e.to_string()))?,
+            )
+        }
+        _ => None,
+    };
+    // Bare `smix runner up` defaults to record_enabled=false;
+    // the capsule path (`capsule::up`) overrides to true
+    // via TEST_RUNNER_SMIX_RECORD_ENABLED=1.
+    if let Some(prefix) = &prefix {
+        println!("runner up: {}", prefix.says());
+    }
+    let target = match physical_team.as_deref() {
+        Some(team) => smix_capsule::runner::RunnerTarget::Physical {
+            team,
+            bundle_prefix: prefix.as_ref().map(|p| p.value.as_str()),
+        },
+        None => smix_capsule::runner::RunnerTarget::Simulator,
+    };
+    let request = RunnerRequest::Apple {
+        target,
+        bundle: bundle.as_deref(),
+        project: runner_project.as_deref(),
+        options: smix_capsule::runner::UpOptions {
+            supervise,
+            attach_without_relaunch: no_launch,
+            force_recover: force,
+            ..Default::default()
+        },
+    };
+    bring_up(crate::host::host(), &root, &udid, port, request, |claim| {
+        let udid = &udid;
+        async move {
+            if claim == BootClaim::ClaimAsOurs {
+                settings_cmd::defaults::apply_at_boot(&SimctlClient::new(), udid, udid)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+    })
+    .await
+    .map_err(CliError::Other)?;
+    let built_as = prefix
+        .as_ref()
+        .map_or(DEFAULT_BUNDLE_PREFIX, |p| p.value.as_str());
+    read_back::runner_up(&udid, port)
+        .with(&crate::outcome::fields!({ "runnerBundlePrefix": built_as }))
+        .print();
+    Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(kind: DeviceKind, prefix: Option<&str>) -> RegisteredSim {
+        RegisteredSim {
+            device_name: "fixture".into(),
+            kind,
+            destructive_opt_in: false,
+            udid: "00000000-0000000000000C11".into(),
+            runtime: String::new(),
+            device_type: String::new(),
+            avd_name: None,
+            locale: None,
+            runner_port: None,
+            runner_bundle_prefix: prefix.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn the_flag_wins_over_the_registered_prefix_and_none_keeps_the_project_s() {
+        let phone = row(DeviceKind::PhysicalIos, Some("com.example.recorded"));
+        let said = bundle_prefix_for("phone", Some("com.example.said"), Some(&phone), false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(said.value, "com.example.said");
+        assert!(
+            said.says().ends_with("(--runner-bundle-prefix)"),
+            "{}",
+            said.says()
+        );
+
+        let recorded = bundle_prefix_for("phone", None, Some(&phone), false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(recorded.value, "com.example.recorded");
+        assert_eq!(
+            recorded.says(),
+            "signing the runner as com.example.recorded.SmixRunner and \
+             com.example.recorded.SmixRunnerUITests (registered for phone)"
+        );
+
+        let bare = row(DeviceKind::PhysicalIos, None);
+        assert_eq!(
+            bundle_prefix_for("phone", None, Some(&bare), false),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_prefix_for_anything_but_a_physical_iphone_is_refused_by_name() {
+        let mut refused = 0;
+        for kind in DeviceKind::ALL {
+            if kind == DeviceKind::PhysicalIos {
+                continue;
+            }
+            let android = matches!(kind, DeviceKind::Emulator | DeviceKind::PhysicalAndroid);
+            let plain = row(kind, None);
+            let why = bundle_prefix_for("dev", Some("com.example.said"), Some(&plain), android)
+                .expect_err("the flag is refused");
+            assert!(why.contains("--runner-bundle-prefix applies to a physical iPhone only"));
+            assert!(
+                why.contains("dev is not registered as a physical iPhone"),
+                "{why}"
+            );
+
+            let carrying = row(kind, Some("com.example.recorded"));
+            let why = bundle_prefix_for("dev", None, Some(&carrying), android)
+                .expect_err("a registered one is refused too");
+            assert!(
+                why.contains("runnerBundlePrefix com.example.recorded"),
+                "{why}"
+            );
+
+            assert_eq!(
+                bundle_prefix_for("dev", None, Some(&plain), android),
+                Ok(None)
+            );
+            refused += 1;
+        }
+        assert_eq!(refused, 3);
+
+        let why = bundle_prefix_for("SOME-ID", Some("com.example.said"), None, false)
+            .expect_err("an unregistered device is taken for a simulator");
+        assert!(
+            why.contains("simulator's runner is built unsigned"),
+            "{why}"
+        );
+        assert!(why.contains("--kind physical-ios"), "{why}");
+        assert_eq!(bundle_prefix_for("SOME-ID", None, None, false), Ok(None));
+    }
+
+    #[test]
+    fn android_runner_up_refuses_what_it_cannot_do() {
+        assert!(reject_ios_only_up_flags(false, false).is_ok());
+
+        for (project, supervise, expected) in [
+            (true, false, "--runner-project"),
+            (false, true, "--supervise"),
+        ] {
+            let err = reject_ios_only_up_flags(project, supervise)
+                .expect_err("an iOS-only flag must be refused, not dropped");
+            assert!(err.contains(expected), "{expected} unnamed in: {err}");
+            assert!(
+                err.contains("--app"),
+                "the refusal must say what does work: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_dropped_flag_is_named_at_once() {
+        // One flag per run would make a user re-run twice to discover two
+        // problems.
+        let err = reject_ios_only_up_flags(true, true).expect_err("both are iOS-only");
+        for flag in ["--runner-project", "--supervise"] {
+            assert!(err.contains(flag), "{flag} unnamed in: {err}");
+        }
+        assert!(err.contains("they are"), "plural form expected in: {err}");
+    }
+}

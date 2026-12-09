@@ -5,7 +5,7 @@ pub(crate) mod changes;
 pub(crate) mod result;
 pub(crate) mod verified;
 
-pub(crate) use result::Device;
+pub(crate) use result::{Device, Outcome};
 use serde::Serialize;
 use smix_simctl::registry::DeviceKind;
 use std::sync::OnceLock;

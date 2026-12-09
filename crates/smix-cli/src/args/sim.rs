@@ -1,4 +1,3 @@
-use crate::DeviceKindArg;
 use crate::accessibility_cmd;
 use crate::app_data_cmd;
 use crate::budget_cmd;
@@ -71,38 +70,7 @@ pub(crate) enum SimAction {
     /// needed. A physical device is taken as given: nothing here can
     /// enumerate the world's phones, which is why registering one is a
     /// deliberate act rather than a lookup.
-    Register {
-        /// The short name this device answers to from now on.
-        alias: String,
-        /// The device's own identifier: a CoreSimulator UDID, an
-        /// `emulator-<port>` serial, or a phone's UDID.
-        #[arg(long)]
-        device: String,
-        /// BCP 47 locale to enforce at boot (e.g. `ja-JP`). Optional.
-        #[arg(long)]
-        locale: Option<String>,
-        /// Dedicated runner port for this sim. Optional.
-        #[arg(long = "runner-port", value_parser = crate::args::parse_runner_port)]
-        runner_port: Option<u16>,
-        /// What kind of device this is.
-        ///
-        /// Defaults to a simulator, which is the case that must keep
-        /// working without anyone learning a new flag. A physical value
-        /// changes two things: the identifier is taken as given rather
-        /// than looked up in simctl (which lists no phones), and
-        /// destructive actions are refused on it until
-        /// `smix sim allow-destructive` is run once.
-        #[arg(long, value_enum, default_value_t = DeviceKindArg::Simulator)]
-        kind: DeviceKindArg,
-        /// Human-readable name for a physical device. Ignored for
-        /// simulators, whose name comes from simctl.
-        #[arg(long)]
-        name: Option<String>,
-        /// An emulator's AVD, by name: registers it while it is off, and
-        /// `smix sim boot` starts that AVD on the serial's port.
-        #[arg(long)]
-        avd: Option<String>,
-    },
+    Register(crate::args::RegisterArgs),
     /// Boot a simulator or Android emulator.
     Boot {
         /// Which device to boot, by UDID or registry alias.

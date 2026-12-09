@@ -16,8 +16,11 @@ mod migrate;
 mod read;
 #[cfg(test)]
 mod read_only_tests;
+mod runner_bundle_prefix;
 mod write;
 pub use address::*;
+pub use migrate::MigrationReport;
+pub use runner_bundle_prefix::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -241,6 +244,15 @@ pub struct RegisteredSim {
         skip_serializing_if = "Option::is_none"
     )]
     pub runner_port: Option<u16>,
+    /// What the iOS runner's bundle ids start with when it is built for
+    /// this physical iPhone, so the caller's team signs ids of its own.
+    /// Absent: the runner project's default.
+    #[serde(
+        default,
+        rename = "runnerBundlePrefix",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub runner_bundle_prefix: Option<String>,
 }
 
 impl RegisteredSim {
@@ -275,27 +287,6 @@ pub enum RegisterOutcome {
 #[derive(Debug, Default, Clone)]
 pub struct SimRegistry {
     sims: BTreeMap<String, RegisteredSim>,
-}
-
-/// What a migration did, per alias.
-///
-/// Reported rather than summarised as a count. A migration is a one-way
-/// door and the thing somebody needs afterwards is the ability to look
-/// up one device by name and see what happened to it.
-#[derive(Debug, Default, Clone)]
-pub struct MigrationReport {
-    /// Aliases the destination did not have.
-    pub added: Vec<String>,
-    /// Aliases that were already there, pointing at the same device.
-    pub unchanged: Vec<String>,
-    /// Aliases that were already there and whose record changed —
-    /// which, under [`SimRegistry::merge`], can only mean consent
-    /// narrowed.
-    pub narrowed: Vec<String>,
-    /// Sources that opened and held nothing.
-    pub empty: Vec<PathBuf>,
-    /// Sources that would not open, and why.
-    pub unreadable: Vec<(PathBuf, String)>,
 }
 
 /// Every registry this machine can read, folded into one.

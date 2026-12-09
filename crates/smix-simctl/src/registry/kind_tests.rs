@@ -79,6 +79,7 @@ fn an_alias_resolves_to_what_was_stored_not_to_an_upper_cased_copy() {
             avd_name: None,
             locale: None,
             runner_port: None,
+            runner_bundle_prefix: None,
             kind: DeviceKind::Emulator,
             destructive_opt_in: false,
         },
@@ -137,6 +138,7 @@ fn kind_roundtrips_with_its_wire_spelling_pinned() {
         avd_name: None,
         locale: None,
         runner_port: None,
+        runner_bundle_prefix: None,
     };
     let json = serde_json::to_string(&sim).expect("serialize");
     assert!(json.contains("\"physicalIos\""), "got: {json}");

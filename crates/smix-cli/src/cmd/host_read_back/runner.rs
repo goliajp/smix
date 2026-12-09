@@ -223,13 +223,12 @@ pub(crate) fn device_on(port: u16) -> Option<Device> {
 }
 
 /// `runner up` brought a runner up for `id` on `port`.
-pub(crate) fn runner_up(id: &str, port: u16) {
+pub(crate) fn runner_up(id: &str, port: u16) -> crate::outcome::Outcome {
     let recorded = row(Some(id), None).map(|r| r.map(|(_, port, _)| port));
     let (after, verified) = serving(port, recorded, smix_capsule::runner::health_ok);
     changes::RUNNER_UP
         .done(device(id), verified)
         .after_read(after.as_ref())
-        .print();
 }
 
 /// The runner `runner cycle` is about to restart on `port`, `id`'s when
