@@ -244,7 +244,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
     code: `status --device` exits 0 for a device nobody booted, where
     `lease owner` exited 3, and for one in a scope somebody else holds,
     where it exited 4. A row whose device is off, whose holder has exited
-    and whose ledger has not been written for 7 days is counted in `hidden`
+    and whose ledger has not been written for 5 days is counted in `hidden`
     and not listed; `status --all` lists every row. Sessions are asked
     through the runners a device's ledger records, so a runner no ledger
     records is listed without them.

@@ -4265,7 +4265,7 @@ decide about from the ledger alone.
   was asked or none answered; `sessionsUnread` then says why a recorded
   runner gave none.
 - `hidden` counts the rows left out: a device that is off, whose holder has
-  exited and whose ledger has not been written for 7 days. `--all` lists
+  exited and whose ledger has not been written for 5 days. `--all` lists
   them and `hidden` is 0. `--device` always shows its device. Nothing is
   deleted by hiding.
 

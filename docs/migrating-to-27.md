@@ -150,7 +150,7 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   field: `[ "$(smix status --device "$D" --json | jq -r '.devices[0].owner')" = smix ]`.
 - **A row long out of use is counted, not listed.** A device that is off,
   whose holder process has exited and whose ledger has not been written for
-  7 days is left out of `devices` and counted in `hidden`. `smix status
+  5 days is left out of `devices` and counted in `hidden`. `smix status
   --all` lists every row. No ledger is deleted by this; `smix lease prune`
   is the command that deletes.
 - **Sessions are asked for one device.** `smix status --device <DEVICE>`

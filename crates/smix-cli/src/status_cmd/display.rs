@@ -6,7 +6,7 @@ use super::{DeviceRow, Report};
 
 /// How long a row whose device is off and whose holder has exited stays
 /// listed after its ledger was last written.
-pub(crate) const HIDDEN_AFTER_DAYS: i64 = 7;
+pub(crate) const HIDDEN_AFTER_DAYS: i64 = 5;
 
 /// Whether the default view leaves `row` out: its device is off, the
 /// process holding it has exited, and its ledger has not been written for
