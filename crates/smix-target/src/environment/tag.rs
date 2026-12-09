@@ -49,6 +49,21 @@ mod tests {
         assert_eq!(region("ja-12"), None);
     }
 
+    /// Case is the tag's own: a language in lower case, a script with a
+    /// capital first, whatever was typed. Four characters that are not
+    /// letters are no script.
+    #[test]
+    fn a_script_is_written_with_a_capital_first_however_it_was_typed() {
+        let mut walked = 0;
+        for tag in ["zh-hans", "ZH-HANS-cn", "zh_hANS_CN", "zh-Hans"] {
+            assert_eq!(language(tag).as_deref(), Some("zh-Hans"), "{tag:?}");
+            walked += 1;
+        }
+        assert_eq!(walked, 4);
+        assert_eq!(region("ZH-HANS-cn").as_deref(), Some("CN"));
+        assert_eq!(language("ja-1234").as_deref(), Some("ja"));
+    }
+
     #[test]
     fn a_tag_with_no_language_of_two_or_three_letters_is_none() {
         let mut walked = 0;
