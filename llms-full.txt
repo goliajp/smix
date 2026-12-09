@@ -4259,8 +4259,9 @@ since when, who holds it now and whether that process is still alive, the
 runner port, and the memory it takes — each process's `phys_footprint`
 summed over the simulator's process tree, or the emulator's `qemu` process.
 An idle iPhone simulator is about 8.5 GiB, an Apple TV about 3.7 GiB, an
-Android 16 phone emulator about 6.7 GiB. It reads; it sends no device a
-command.
+Android 16 phone emulator about 6.7 GiB. It writes no ledger and signals
+no process; the one thing it asks of a device is what `--device` asks the
+device's runner: which sessions it has open.
 
 Below the devices it lists every runner here, from this machine's ledgers
 and from the sockets that are listening, and says which side knows each:
@@ -4268,7 +4269,10 @@ and from the sockets that are listening, and says which side knows each:
 recorded process has ended; `smix lease prune` clears such rows),
 `process-only` (listening, and no ledger here records it), `not-probed` or
 `unverifiable`. A runner nobody wrote down is exactly the one you cannot
-decide about from the ledger alone.
+decide about from the ledger alone. A ledger that cannot be read, in this
+machine's directory or in the checkout underfoot, and `lsof` or `pgrep`
+when it cannot be run, are each named on stderr; `ok` is then `false` and
+the exit code 1.
 
 `--json` prints one object:
 
@@ -4296,8 +4300,9 @@ decide about from the ledger alone.
   booted it, `"claim"` when somebody claimed it, `"scope"` when a lease
   scope somebody else holds covers it (`ownerWhy` then names the scope and
   its holder), and `null` when nobody here does. The command exits 0 on
-  each of these: the answer is the field. `owners` is the task names given
-  with `--owner`.
+  each of these: the answer is the field. `claimedAt` is when the claim
+  was made, on a claimed device. `owners` is the task names given with
+  `--owner`.
 - `holder.alive` is `null` when the process table could not say, with the
   reason in `holder.unverifiable`.
 - `sessions` is what the device's runners have open, and is asked only with
@@ -4305,10 +4310,13 @@ decide about from the ledger alone.
   checking the port still reaches that device. It is `null` when no runner
   was asked or none answered; `sessionsUnread` then says why a recorded
   runner gave none.
-- `hidden` counts the rows left out: a device that is off, whose holder has
-  exited and whose ledger has not been written for 5 days. `--all` lists
-  them and `hidden` is 0. `--device` always shows its device. Nothing is
-  deleted by hiding.
+- `hidden` counts the device rows left out: a device that is off, whose
+  holder has exited and whose ledger's `heartbeatAt` is more than 5 days
+  old (it is set when a holder takes the ledger, adds to it or renews it,
+  not when a row is removed). A `ledger-only` or `process-gone` runner row
+  of such a device is left out of `runners` too, and is not counted.
+  `--all` lists them and `hidden` is 0. `--device` always shows its
+  device. Nothing is deleted by hiding.
 
 ### A machine's own lock around a boot (`SMIX_BOOT_LOCK`, `SMIX_DEVICE_HOLD`)
 

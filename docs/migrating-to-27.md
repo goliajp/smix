@@ -111,7 +111,7 @@ number has to be converted, not only the flag:
 | `smix sim boot --no-window` | leave it out: an emulator has no window unless `--window` asks |
 | `smix lease list` | `smix status` |
 | `smix runner list` | `smix status`: its `runners` lists every runner, recorded or not |
-| `smix runner list --prune` | `smix lease prune` |
+| `smix runner list --prune` | `smix lease prune`, which also deletes a whole ledger whose holder has exited, with nothing it started running and its device off |
 | `smix lease owner <DEVICE>` | `smix status --device <DEVICE> --json`, and read `owner` |
 | `smix session state --device <DEVICE>` | `smix status --device <DEVICE>` |
 | `smix session state --port <PORT>`, `smix runner list-sessions --runner-port <PORT>` | `smix status --device <DEVICE>`: status finds the runner by its device |
@@ -140,7 +140,7 @@ object, where 26 printed an array of device rows:
 
 A script that read the array reads `.devices`. Each device row keeps the
 fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
-`sessions`.
+`sessions`, and `claimedAt` on a claimed device.
 
 - **Who answers for a device is a field, not an exit code.** `smix lease
   owner` exited 0, 3 or 4. `smix status --device <DEVICE>` exits 0 whenever
@@ -149,29 +149,50 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   holds covers it; `ownerWhy` names the scope and its holder) or `null`
   (nobody here answers for it). A script that tested `$?` now reads the
   field: `[ "$(smix status --device "$D" --json | jq -r '.devices[0].owner')" = smix ]`.
+  The time `lease owner` printed for a claim is `claimedAt`, and in the
+  text of `status --device`.
 - **A row long out of use is counted, not listed.** A device that is off,
-  whose holder process has exited and whose ledger has not been written for
-  5 days is left out of `devices` and counted in `hidden`. `smix status
+  whose holder process has exited and whose ledger's `heartbeatAt` is more
+  than 5 days old is left out of `devices` and counted in `hidden`.
+  `heartbeatAt` is set when a holder takes the ledger, adds to it or renews
+  it; removing a row from a ledger does not move it. A runner row that only
+  such a ledger names (`ledger-only`, `process-gone`) is left out of
+  `runners` with it, and `hidden` counts device rows only. `smix status
   --all` lists every row. No ledger is deleted by this; `smix lease prune`
   is the command that deletes.
+- **What could not be read fails the command.** A checkout ledger that
+  cannot be read, which `runner list` listed as `unreadable`, and `lsof` or
+  `pgrep` when it cannot be run, are each named on stderr; `ok` is `false`
+  and the exit code is 1.
 - **Sessions are asked for one device.** `smix status --device <DEVICE>`
   asks each runner that device's ledger records what it has open. A runner
   no ledger records is listed in `runners` with its port, device and
   `seen: "process-only"`, and its sessions are not listed. `smix session
   state` with no device named answered for whichever runner the
-  environment's port reached; `status` does not.
+  environment's port reached; `status` does not. `session state` also said
+  which port the call would dial, and nothing says that now: a command
+  dials `--runner-port`, else `SMIX_RUNNER_PORT`, else the port the
+  device's ledger records, which is `runnerPorts` in `status --device`.
+  The text of `status --device` gives each session's `openedAtMs` and
+  `lastActivatedAtMs` as `runner list-sessions` did.
 - **`smix lease list` also said, per device, `free`, `held` or `abandoned`
   and what a reconcile would close.** `smix status` says whether the holder
   is alive; `smix lease status --device <DEVICE>` still gives the rest.
 - **`smix lease prune` deletes the runner rows `runner list --prune`
   deleted**, when the process a row records has ended and the ledger's own
   holder is not alive. `--dry-run` reports each row and deletes nothing. A
-  row in a ledger whose holder is alive is reported and kept.
+  row in a ledger whose holder is alive is reported and kept. `lease prune`
+  does more than `runner list --prune` did: it deletes a whole ledger whose
+  holder has exited, with nothing it started still running and its device
+  off.
 - **`smix sim settings appearance=` is the one way to set light or dark.**
   It reads the value back on both platforms and fails when the device does
   not have it. On an Android emulator `smix sim appearance` returned once
-  the configuration apps receive had changed; `sim settings` returns once
-  the setting reads back.
+  `am get-config` showed the new night qualifier, the configuration apps
+  redraw from, and failed after 10 s without it; `sim settings` returns
+  once `cmd uimode night` reads back the stored setting, which can be
+  before a resumed activity has the new configuration. A flow that asserts
+  on colours right after it waits for the screen itself.
 
 ### `--json` output
 

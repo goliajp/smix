@@ -267,21 +267,36 @@ All notable changes to the `smix` workspace are documented here. The format foll
     the device and what its runner has open. `status --json` prints one
     object, `{ok, devices, runners, hidden}`, where it printed an array: a
     script reads `.devices`. Each row gains `kind`, `owner`, `holder`,
-    `runnerPorts` and `sessions`. Who answers for a device is the `owner`
+    `runnerPorts` and `sessions`, and `claimedAt` on a claimed device. Who answers for a device is the `owner`
     field (`"smix"`, `"claim"`, `"scope"` or `null`) and no longer an exit
     code: `status --device` exits 0 for a device nobody booted, where
     `lease owner` exited 3, and for one in a scope somebody else holds,
     where it exited 4. A row whose device is off, whose holder has exited
-    and whose ledger has not been written for 5 days is counted in `hidden`
-    and not listed; `status --all` lists every row. Sessions are asked
-    through the runners a device's ledger records, so a runner no ledger
-    records is listed without them.
+    and whose ledger's `heartbeatAt` is more than 5 days old is counted in
+    `hidden` and not listed, and a runner row only that ledger names goes
+    with it; `status --all` lists every row. `heartbeatAt` is set when a
+    holder takes the ledger, adds to it or renews it, and not when a row
+    is removed from it. Sessions are asked through the runners a device's
+    ledger records, so a runner no ledger records is listed without them.
+    A checkout ledger that cannot be read, which `runner list` listed as
+    `unreadable`, is named on stderr, `ok` is `false` and the exit code is
+    1; so is `lsof` or `pgrep` when it cannot be run, where `runner list`
+    read that as nothing listening. `session state` also said which port
+    the call would dial; nothing says that now.
   - **`smix lease prune` deletes ended runner rows.** `runner list
     --prune` is gone. `lease prune` deletes an Android runner's row whose
     recorded process has ended when the ledger's holder is not alive, and `--dry-run`
-    reports each row and deletes nothing.
+    reports each row and deletes nothing. It still deletes a whole ledger
+    whose holder has exited, with nothing it started running and its
+    device off, which `runner list --prune` never did.
   - **`smix sim appearance` is `smix sim settings appearance=<light|dark>`**,
     which reads the value back on a simulator as well as on an emulator.
+    On an Android emulator the wait is shorter than it was: `sim
+    appearance` returned once `am get-config` showed the new night
+    qualifier, the configuration apps redraw from, and failed after 10 s
+    without it; `sim settings` returns once `cmd uimode night` reads back
+    the stored setting, which can be before a resumed activity has the
+    new configuration.
 
 - **The binaries are built with serde_json 1.0.157**, which fixes
   RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (1.0.154 was
