@@ -743,6 +743,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- iOS: a text or label selector finds a UIKit element whose label has a
+  line break in it. The runner's lookup missed it, so `assertVisible`,
+  `tapOn` and `wait-for` failed for an element on screen and
+  `assertNotVisible` passed for it.
 - A `text:` or `label:` selector that misses because it holds a backslash
   and an `n` where an element on screen has a line break says so, and how
   to write the break: `\n` between double quotes or a `|-` block in a flow,
