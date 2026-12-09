@@ -139,7 +139,7 @@ pub(crate) fn unnamed_down_port(said: PortSaid) -> Result<(u16, Option<String>),
     }
 }
 
-pub(crate) fn run(
+pub(crate) async fn run(
     platform: Option<RunPlatform>,
     device: Option<String>,
     include_unrecorded: bool,
@@ -160,7 +160,7 @@ pub(crate) fn run(
         let runner = Runner::before(Some(&serial), None);
         smix_capsule::runner_android::down_with(&serial, take_over)
             .map_err(|e| CliError::Other(e.to_string()))?;
-        runner.stopped();
+        runner.stopped_on_android(&serial).await;
         return Ok(());
     }
     let (id, port) = match device {

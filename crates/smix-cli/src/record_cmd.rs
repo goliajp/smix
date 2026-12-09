@@ -158,7 +158,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // same way an abandoned one is closed.
             let Some(lease) = store::read(&leases, &udid).map_err(to_cli_error)? else {
                 println!("{udid}: not recording");
-                read_back::stopped(&leases, &udid);
+                read_back::stopped(&leases, &udid, None);
                 return Ok(());
             };
             let row = lease.known_resources().find_map(|r| match r {
@@ -167,13 +167,13 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             });
             let Some((path, proc)) = row else {
                 println!("{udid}: not recording");
-                read_back::stopped(&leases, &udid);
+                read_back::stopped(&leases, &udid, None);
                 return Ok(());
             };
             let outcomes =
                 smix_capsule::reconcile::execute(&[smix_lease::CleanupAction::StopRecording {
                     path: path.clone(),
-                    proc,
+                    proc: proc.clone(),
                 }]);
             for o in &outcomes {
                 println!("  {}", o.line());
@@ -197,7 +197,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             .map_err(to_cli_error)?;
             playable(std::path::Path::new(&path)).map_err(crate::CliError::Other)?;
             println!("stopped: {path}");
-            read_back::stopped(&leases, &udid);
+            read_back::stopped(&leases, &udid, Some(&proc));
         }
         RecordAction::Status { device } => {
             let udid = crate::resolve_device(&device)?;

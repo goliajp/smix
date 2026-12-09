@@ -29,11 +29,14 @@ pub(crate) fn restore_verdict(held: Result<HolderProbe, ProcUnreadable>, running
 }
 
 /// How many running devices nobody holds still have settings a restore
-/// would put back: its own question, for asking after it ran.
-pub(crate) async fn left_changed() -> Result<usize, String> {
+/// would put back: its own question, for asking after it ran. `running`
+/// is asked only of a device whose settings would be put back if it ran,
+/// and its failure to say is this question's failure.
+pub(crate) fn left_changed(
+    running: impl Fn(&str) -> Result<bool, String>,
+) -> Result<usize, String> {
     use crate::ledger_walk::Entry;
     let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::status_cmd::running_ids().await;
     let mut left = 0;
     for id in crate::ledger_walk::device_ids(&leases)? {
         let read = smix_lease::store::read(&leases, &id);
@@ -46,7 +49,7 @@ pub(crate) async fn left_changed() -> Result<usize, String> {
             .known_resources()
             .any(|r| matches!(r, Resource::Environment { .. }));
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        if changed && restore_verdict(held, running.contains(&id)) == Restore::PutBack {
+        if changed && restore_verdict(held, true) == Restore::PutBack && running(&id)? {
             left += 1;
         }
     }

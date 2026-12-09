@@ -2,7 +2,7 @@
 
 use crate::cmd::host_read_back::{Object, print};
 use crate::outcome::{Verified, changes, fields};
-use smix_lease::scope::{Scope, ScopeDir};
+use smix_lease::scope::{Hold, Scope, ScopeDir};
 
 fn unreadable(e: &str) -> (Option<Object>, Verified) {
     (
@@ -44,6 +44,40 @@ fn held(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verified)
             (Some(after), verified)
         }
     }
+}
+
+/// What the scope read from its file says of a renewal that wrote
+/// `wrote`: the holder is the same before and after one, so the time it
+/// wrote is what shows it landed, and the label when one was given. A
+/// later time is a later command of the same holder.
+fn renewal(
+    read: Result<Scope, String>,
+    wrote: &Hold,
+    with_until: bool,
+) -> (Option<Object>, Verified) {
+    let now = read.as_ref().ok().and_then(|scope| scope.holder.clone());
+    let (after, verified) = held(read, &wrote.holder);
+    let verified = match (verified, now) {
+        (Verified::Yes, Some(now)) => {
+            let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).ok();
+            let seen = matches!((at(&now.last_seen), at(&wrote.last_seen)), (Some(now), Some(wrote)) if now >= wrote);
+            match (seen, &now.until) {
+                (false, _) => Verified::No(format!(
+                    "the scope's file has lastSeen {}, not the {} this renewal wrote or a later one",
+                    now.last_seen, wrote.last_seen
+                )),
+                (true, until) if with_until && *until != wrote.until => Verified::No(match until {
+                    Some(until) => format!(
+                        "the scope's file has until `{until}`, not the one this renewal wrote"
+                    ),
+                    None => "the scope's file has no until after this renewal wrote one".into(),
+                }),
+                (true, _) => Verified::Yes,
+            }
+        }
+        (verified, _) => verified,
+    };
+    (after, verified)
 }
 
 /// What the scope read from its file says after `holder` let go of it.
@@ -112,8 +146,8 @@ pub(super) fn acquired(dir: &ScopeDir, name: &str, holder: &str) {
     print(changes::LEASE_ACQUIRE.done(None, verified), after);
 }
 
-pub(super) fn renewed(dir: &ScopeDir, name: &str, holder: &str) {
-    let (after, verified) = held(dir.peek(name), holder);
+pub(super) fn renewed(dir: &ScopeDir, name: &str, wrote: &Hold, with_until: bool) {
+    let (after, verified) = renewal(dir.peek(name), wrote, with_until);
     print(changes::LEASE_RENEW.done(None, verified), after);
 }
 
@@ -167,6 +201,47 @@ mod tests {
         let (after, verified) = held(Err("s.json: EIO".into()), "a");
         assert!(after.is_none());
         assert!(why(&verified).contains("s.json: EIO"));
+    }
+
+    #[test]
+    fn a_renewal_is_verified_by_the_time_and_the_label_it_wrote() {
+        let hold_at = |seen: &str, until: Option<&str>| Hold {
+            until: until.map(str::to_string),
+            last_seen: seen.into(),
+            ..serde_json::from_value(hold("a")).expect("a hold")
+        };
+        let file = |seen: &str, until: Option<&str>| {
+            scope(json!({ "devices": ["d"], "holder": hold_at(seen, until) }))
+        };
+        let (at, later) = ("2026-08-06T10:00:05+00:00", "2026-08-06T10:00:09+00:00");
+        let wrote = hold_at(at, Some("10:30 tests"));
+
+        let (after, verified) = renewal(file(at, Some("10:30 tests")), &wrote, true);
+        assert_eq!(verified, Verified::Yes);
+        assert_eq!(
+            serde_json::Value::Object(after.expect("read"))["lastSeen"],
+            at
+        );
+        // the holder's next command moved the time on
+        assert_eq!(
+            renewal(file(later, Some("10:30 tests")), &wrote, true).1,
+            Verified::Yes
+        );
+
+        let earlier = renewal(file("2026-08-06T10:00:01+00:00", None), &wrote, false);
+        assert!(why(&earlier.1).contains("lastSeen 2026-08-06T10:00:01+00:00, not the"));
+        let other = renewal(file(at, Some("09:30 build")), &wrote, true);
+        assert!(why(&other.1).contains("until `09:30 build`, not the one this renewal wrote"));
+        let none = renewal(file(at, None), &wrote, true);
+        assert!(why(&none.1).contains("no until after this renewal wrote one"));
+        // a renewal without --until wrote no label and compares none
+        assert_eq!(
+            renewal(file(at, Some("09:30 build")), &wrote, false).1,
+            Verified::Yes
+        );
+
+        let taken = scope(json!({ "devices": ["d"], "holder": hold("b") }));
+        assert!(why(&renewal(taken, &wrote, true).1).contains("names b as its holder, not a"));
     }
 
     #[test]

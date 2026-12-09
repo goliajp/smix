@@ -39,19 +39,73 @@ fn owner_s_left(owner: &str) -> Result<usize, String> {
     Ok(left)
 }
 
-/// How many devices a second `--orphans` would still reclaim.
-async fn devices_left_behind() -> Result<usize, String> {
+/// The devices running now, listed after the cleanup: the simulators
+/// simctl calls booted and the emulators adb calls ready, each list kept
+/// apart with the reason when it could not be read.
+pub(crate) struct Running {
+    simulators: Result<Vec<String>, String>,
+    emulators: Result<Vec<String>, String>,
+}
+
+impl Running {
+    async fn listed() -> Self {
+        let simulators = smix_simctl::devices::list_blocking()
+            .map(|devices| {
+                devices
+                    .into_iter()
+                    .filter(|d| d.state == "Booted")
+                    .map(|d| d.udid)
+                    .collect()
+            })
+            .map_err(|e| format!("simctl could not list the simulators: {e}"));
+        let emulators = smix_adb::AdbClient::new()
+            .devices()
+            .await
+            .map(|devices| {
+                devices
+                    .into_iter()
+                    .filter(|d| d.state == "device")
+                    .map(|d| d.serial)
+                    .collect()
+            })
+            .map_err(|e| format!("adb could not list the emulators: {e}"));
+        Self {
+            simulators,
+            emulators,
+        }
+    }
+
+    /// Whether `id` is running, from the list its kind of id is in. A
+    /// list that could not be read answers for none of its devices.
+    pub(crate) fn has(&self, id: &str) -> Result<bool, String> {
+        let list = if smix_simctl::registry::is_emulator_serial(id) {
+            &self.emulators
+        } else {
+            &self.simulators
+        };
+        match list {
+            Ok(ids) => Ok(ids.iter().any(|running| running == id)),
+            Err(why) => Err(format!("whether {id} is running was not read: {why}")),
+        }
+    }
+}
+
+/// How many devices a second `--orphans` would still reclaim. Whether a
+/// device runs is asked only of one that would be reclaimed if it did.
+fn devices_left_behind(running: &Running) -> Result<usize, String> {
     let Some(limit) = idle_limit()? else {
         return Ok(0);
     };
     let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::status_cmd::running_ids().await;
     let now = smix_lease::store::now_rfc3339();
     let mut left = 0;
     for (id, lease) in ledgers(&leases)? {
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        if left_behind(&lease, running.contains(&id), held, &now, limit)?.is_some() {
-            left += 1;
+        match left_behind(&lease, true, held, &now, limit) {
+            Ok(None) => {}
+            Ok(Some(_)) => left += usize::from(running.has(&id)?),
+            Err(why) if running.has(&id)? => return Err(why),
+            Err(_) => {}
         }
     }
     Ok(left)
@@ -95,8 +149,9 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: bool) {
         return;
     }
     let (after, verified) = if orphans {
-        let devices = devices_left_behind().await;
-        let settings = crate::env_orphans::left_changed().await;
+        let running = Running::listed().await;
+        let devices = devices_left_behind(&running);
+        let settings = crate::env_orphans::left_changed(|id| running.has(id));
         let counted = devices.and_then(|devices| {
             settings.map(|settings| fields!({ "devices": devices, "settings": settings }))
         });
@@ -132,5 +187,23 @@ mod tests {
             nothing_left(Err("UDID-1: its ledger could not be read".into()), |_| 0);
         assert!(after.is_none());
         assert!(matches!(verified, Verified::No(why) if why.contains("UDID-1")));
+    }
+
+    #[test]
+    fn a_list_that_was_not_read_answers_for_none_of_its_devices() {
+        let running = Running {
+            simulators: Err("simctl could not list the simulators: xcrun exited 1".into()),
+            emulators: Ok(vec!["emulator-5998".into()]),
+        };
+        assert_eq!(running.has("emulator-5998"), Ok(true));
+        assert_eq!(running.has("emulator-5996"), Ok(false));
+        let unread = running
+            .has("0F0F0F0F-1111-2222-3333-444444444444")
+            .expect_err("simctl's list was not read");
+        assert!(
+            unread.contains("0F0F0F0F-1111-2222-3333-444444444444")
+                && unread.contains("simctl could not list"),
+            "{unread}"
+        );
     }
 }

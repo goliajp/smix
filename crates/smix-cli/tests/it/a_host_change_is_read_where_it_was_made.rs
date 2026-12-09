@@ -95,13 +95,16 @@ fn a_port_that_takes_a_connection_and_says_nothing_is_not_called_closed() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// A `sleep` this test started, reaped as soon as it ends so that its pid
-/// leaves the process table, and what the table says it is.
+/// A process this test started that sleeps until it is interrupted,
+/// reaped as soon as it ends so that its pid leaves the process table,
+/// and what the table says it is. It takes SIGINT the default way
+/// whatever this test inherited: a job started in the background by a
+/// shell without job control ignores it, and so would a plain `sleep`.
 fn a_recorder() -> (Arc<Mutex<Child>>, ProcIdentity) {
-    let child = Command::new("sleep")
-        .arg("600")
+    let child = Command::new("perl")
+        .args(["-e", "$SIG{INT} = 'DEFAULT'; sleep 600"])
         .spawn()
-        .expect("spawn sleep");
+        .expect("spawn perl");
     let pid = child.id();
     // between fork and exec the child's command line is still this test's
     let started = Instant::now();
@@ -183,8 +186,13 @@ fn record_stop_asks_whether_the_recorder_it_stopped_still_runs() {
         }
         ended
     };
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        super::a_scope_is_taken_in_turn::text(&out)
+    );
     let said = super::a_json_answer_is_one_object::object(&out, "smix record stop --json");
-    assert_eq!(out.status.code(), Some(0), "{said}");
     assert!(
         ended,
         "the recorder (pid {}) outlived the stop",
@@ -331,4 +339,98 @@ fn a_command_given_only_a_port_names_the_device_the_ledger_has_on_it() {
         "the ledger records {ON_A_PORT}'s runner on port {recorded}: {said}"
     );
     std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// A stand-in `adb` that knows one running emulator, takes every write,
+/// and answers `pidof` with `pidof`: a line of shell.
+fn adb_answering_pidof(dir: &Path, pidof: &str) -> (String, std::path::PathBuf) {
+    let sdk = dir.join("sdk");
+    let tools = sdk.join("platform-tools");
+    std::fs::create_dir_all(&tools).expect("the temp dir is writable");
+    executable(
+        &tools.join("adb"),
+        &format!(
+            "#!/bin/sh\n\
+             case \"$*\" in\n\
+             devices*) echo 'List of devices attached'; echo '{EMULATOR}\tdevice'; exit 0;;\n\
+             *pidof*) {pidof};;\n\
+             *) exit 0;;\n\
+             esac\n"
+        ),
+    );
+    let path = format!(
+        "{}:{}",
+        tools.display(),
+        std::env::var("PATH").expect("PATH is set")
+    );
+    (path, sdk)
+}
+
+/// An Android runner is a process on the device. A forward that was
+/// removed makes the host's port refuse whether or not that process
+/// still runs, so the device is asked for the process itself.
+#[test]
+fn an_android_runner_is_down_when_its_process_has_left_the_device() {
+    let cases = [
+        ("exit 1", Some(false), None),
+        ("echo 4242", Some(true), Some("is still running")),
+        (
+            "echo 'error: device offline' >&2; exit 1",
+            None,
+            Some("could not be read"),
+        ),
+    ];
+    let mut read = 0;
+    for (pidof, running, why) in cases {
+        let (m, port) = a_workspace("host-android-down");
+        let (path, sdk) = adb_answering_pidof(&m, pidof);
+        let leases = LeaseDir::at(m.join("leases"));
+        let ended = a_process_that_has_ended();
+        smix_lease::store::add_resource(
+            &leases,
+            EMULATOR,
+            Resource::AndroidRunner {
+                port,
+                serial: EMULATOR.into(),
+                proc: ended.clone(),
+                bundle: None,
+            },
+        )
+        .expect("record a runner");
+        smix_lease::store::set_holder(&leases, EMULATOR, ended).expect("name its holder");
+
+        let mut c = smix(&m, &["runner", "down", "--device", EMULATOR]);
+        c.env("PATH", &path)
+            .env("ANDROID_HOME", &sdk)
+            .env_remove("ANDROID_SDK_ROOT")
+            .env("HOME", &m)
+            .current_dir(&m);
+        let said = result_with(c, "runner down", &[]);
+        assert_eq!(
+            said["device"],
+            json!({ "id": EMULATOR, "kind": "emulator" }),
+            "{said}"
+        );
+        assert_eq!(
+            said["after"],
+            json!({ "port": port, "recorded": false, "answers": false, "running": running }),
+            "`pidof` answered `{pidof}`: {said}"
+        );
+        match why {
+            None => verified(&said),
+            Some(part) => {
+                assert_eq!(
+                    said["verified"], false,
+                    "`pidof` answered `{pidof}`: {said}"
+                );
+                assert!(
+                    said["why"].as_str().is_some_and(|w| w.contains(part)),
+                    "the reason does not say `{part}`: {said}"
+                );
+            }
+        }
+        read += 1;
+        std::fs::remove_dir_all(&m).unwrap();
+    }
+    assert_eq!(read, 3);
 }

@@ -42,9 +42,14 @@ pub(super) fn claim(
     };
     let verified = match (asked, &found) {
         (Some(_), None) => Verified::No("the ledger holds no claim after one was written".into()),
-        (Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => Verified::No(format!(
-            "the ledger's claim gives the reason {reason:?}, not the one asked for"
-        )),
+        (Some(asked), Some(reason)) if reason.as_deref() != Some(asked) => {
+            Verified::No(match reason {
+                Some(reason) => format!(
+                    "the ledger's claim gives the reason \"{reason}\", not the one asked for"
+                ),
+                None => "the ledger's claim gives no reason, not the one asked for".into(),
+            })
+        }
         (Some(_), Some(_)) | (None, None) => Verified::Yes,
         (None, Some(_)) => Verified::No("the ledger still holds a claim after the release".into()),
     };
@@ -189,12 +194,13 @@ pub(super) fn pruned(leases: &LeaseDir, dry_run: bool, pruned: &Pruned) {
 }
 
 /// What looking for each moved ledger and each recorded device again
-/// says of a migration.
+/// says of a migration. `registered` fails when the registry could not
+/// be read, which is not a device missing from it.
 pub(super) fn arrived(
     ledgers: &[String],
     devices: &[String],
     here: impl Fn(&str) -> Result<bool, String>,
-    registered: impl Fn(&str) -> bool,
+    registered: impl Fn(&str) -> Result<bool, String>,
 ) -> (Option<Object>, Verified) {
     let mut found = Vec::new();
     for id in ledgers {
@@ -209,7 +215,19 @@ pub(super) fn arrived(
             }
         }
     }
-    let recorded: Vec<&String> = devices.iter().filter(|alias| registered(alias)).collect();
+    let mut recorded = Vec::new();
+    for alias in devices {
+        match registered(alias) {
+            Ok(true) => recorded.push(alias),
+            Ok(false) => {}
+            Err(e) => {
+                return (
+                    None,
+                    Verified::No(format!("the registry could not be read afterwards: {e}")),
+                );
+            }
+        }
+    }
     let missing = (ledgers.len() - found.len()) + (devices.len() - recorded.len());
     let verified = match missing {
         0 => Verified::Yes,
@@ -235,8 +253,11 @@ pub(super) fn migrated(leases: &LeaseDir, dry_run: bool, ledgers: &[String], dev
     }
     // read from the file: this process's view of the registry was loaded
     // before the migration wrote it
-    let registry =
-        crate::registry_path().map(|path| smix_simctl::registry::SimRegistry::load(&path));
+    let registry = crate::registry_path()
+        .map_err(|e| e.to_string())
+        .and_then(|path| {
+            smix_simctl::registry::SimRegistry::load(&path).map_err(|e| e.to_string())
+        });
     let (after, verified) = arrived(
         ledgers,
         devices,
@@ -245,7 +266,10 @@ pub(super) fn migrated(leases: &LeaseDir, dry_run: bool, ledgers: &[String], dev
                 .map(|lease| lease.is_some())
                 .map_err(|e| e.to_string())
         },
-        |alias| matches!(&registry, Ok(Ok(reg)) if reg.lookup(alias).is_some()),
+        |alias| match &registry {
+            Ok(registry) => Ok(registry.lookup(alias).is_some()),
+            Err(e) => Err(e.clone()),
+        },
     );
     print(changes::LEASE_MIGRATE.done(None, verified), after);
 }
@@ -332,17 +356,28 @@ mod tests {
     fn a_migration_is_verified_by_finding_each_thing_it_moved() {
         let ledgers = ["A".to_string(), "B".to_string()];
         let devices = ["dev".to_string()];
-        let (after, verified) = arrived(&ledgers, &devices, |_| Ok(true), |_| true);
+        let (after, verified) = arrived(&ledgers, &devices, |_| Ok(true), |_| Ok(true));
         assert_eq!(verified, Verified::Yes);
         assert_eq!(
             read(after),
             json!({ "ledgers": ["A", "B"], "devices": ["dev"] })
         );
-        let (after, verified) = arrived(&ledgers, &devices, |id| Ok(id == "A"), |_| false);
+        let (after, verified) = arrived(&ledgers, &devices, |id| Ok(id == "A"), |_| Ok(false));
         assert!(why(&verified).contains("2 of the 3 thing(s)"));
         assert_eq!(read(after), json!({ "ledgers": ["A"], "devices": [] }));
-        let (after, verified) = arrived(&ledgers, &devices, |_| Err("EIO".into()), |_| true);
+        let (after, verified) = arrived(&ledgers, &devices, |_| Err("EIO".into()), |_| Ok(true));
         assert!(after.is_none());
         assert!(why(&verified).contains("A's ledger"));
+        // a registry that could not be read is not a device missing from it
+        let unread = |_: &str| Err("devices.json: not JSON".to_string());
+        let (after, verified) = arrived(&ledgers, &devices, |_| Ok(true), unread);
+        assert!(after.is_none());
+        assert_eq!(
+            why(&verified),
+            "the registry could not be read afterwards: devices.json: not JSON"
+        );
+        // with no device recorded the registry is not asked
+        let (_, verified) = arrived(&ledgers, &[], |_| Ok(true), |_| panic!("not asked"));
+        assert_eq!(verified, Verified::Yes);
     }
 }

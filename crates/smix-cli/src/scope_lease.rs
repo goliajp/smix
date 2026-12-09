@@ -218,15 +218,18 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
         })
         .map_err(fail)?
         .map_err(fail)?;
-    if held {
-        println!("lease: {holder} renewed {name}");
-        read_back::renewed(&dir, name, holder);
-        Ok(0)
-    } else {
-        eprintln!(
-            "lease: {holder} does not hold {name}; it is held by {}",
-            describe_holder(&scope)
-        );
-        Ok(1)
+    match scope.holder.as_ref().filter(|_| held) {
+        Some(wrote) => {
+            println!("lease: {holder} renewed {name}");
+            read_back::renewed(&dir, name, wrote, until.is_some());
+            Ok(0)
+        }
+        None => {
+            eprintln!(
+                "lease: {holder} does not hold {name}; it is held by {}",
+                describe_holder(&scope)
+            );
+            Ok(1)
+        }
     }
 }

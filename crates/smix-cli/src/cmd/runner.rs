@@ -144,13 +144,16 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             take_over,
             runner_port,
             runner_port_from_env,
-        } => runner_down::run(
-            platform,
-            device,
-            include_unrecorded,
-            take_over,
-            runner_down::PortSaid::new(runner_port, runner_port_from_env),
-        )?,
+        } => {
+            runner_down::run(
+                platform,
+                device,
+                include_unrecorded,
+                take_over,
+                runner_down::PortSaid::new(runner_port, runner_port_from_env),
+            )
+            .await?
+        }
         RunnerAction::Cycle {
             platform,
             device,
@@ -182,9 +185,10 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 }
                 None => (None, act::runner_port(port_flag)?),
             };
+            let cycle = read_back::Cycle::before(id.as_deref(), port);
             smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
                 .map_err(CliError::Other)?;
-            read_back::runner_cycled(id.as_deref(), port);
+            cycle.done();
         }
         RunnerAction::Supervise {
             runner_project,

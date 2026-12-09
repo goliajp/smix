@@ -4,6 +4,13 @@ use crate::runner_target::acted_on;
 
 // -------------------- CLI dispatch surface ------------------------------
 
+/// The device a command reached through the runner on `port`: the one the
+/// command line named, else the one this machine's ledger records on that
+/// port, else none.
+fn acted_through(port: u16) -> Option<crate::outcome::Device> {
+    acted_on().or_else(|| crate::cmd::host_read_back::device_on(port))
+}
+
 /// Dispatch `smix authoring <action>`.
 pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliError> {
     let tree_json = act::fetch_tree_json(port)
@@ -163,7 +170,9 @@ pub async fn cmd_sample_tree(
         duration.as_millis(),
         output.display()
     );
-    changes::AUTHORING_SAMPLE_TREE.done(acted_on()).print();
+    changes::AUTHORING_SAMPLE_TREE
+        .done(acted_through(port))
+        .print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -176,7 +185,9 @@ pub async fn cmd_capture_tree(port: u16, out: PathBuf) -> Result<ExitCode, CliEr
     std::fs::write(&out, &bytes)
         .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
     eprintln!("captured a11y tree: {}", out.display());
-    changes::AUTHORING_CAPTURE_TREE.done(acted_on()).print();
+    changes::AUTHORING_CAPTURE_TREE
+        .done(acted_through(port))
+        .print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -288,6 +299,8 @@ pub async fn cmd_capture_taps(
         events.len(),
         output.display()
     );
-    changes::AUTHORING_CAPTURE_TAPS.done(acted_on()).print();
+    changes::AUTHORING_CAPTURE_TAPS
+        .done(acted_through(port))
+        .print();
     Ok(ExitCode::SUCCESS)
 }

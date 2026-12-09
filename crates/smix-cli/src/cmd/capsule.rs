@@ -46,9 +46,9 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             .map_err(CliError::Other)?;
             let (after, verified) = read_back::capsule(
                 true,
-                Some(port),
+                Ok(Some(port)),
                 read_back::capsule_port(&root, &udid),
-                smix_capsule::runner::health_ok,
+                smix_capsule::runner::read_health,
             );
             read_back::print(
                 changes::CAPSULE_UP.done(read_back::device(&udid), verified),
@@ -59,13 +59,13 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             let udid = resolve_device(&device)?;
             capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
             // the record names the runner's port, and `down` deletes it
-            let was = read_back::capsule_port(&root, &udid).ok().flatten();
+            let was = read_back::capsule_port(&root, &udid);
             capsule::down(&root, &udid).await.map_err(CliError::Other)?;
             let (after, verified) = read_back::capsule(
                 false,
                 was,
                 read_back::capsule_port(&root, &udid),
-                smix_capsule::runner::health_ok,
+                smix_capsule::runner::read_health,
             );
             read_back::print(
                 changes::CAPSULE_DOWN.done(read_back::device(&udid), verified),
