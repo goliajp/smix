@@ -235,6 +235,23 @@ fields. Three things a 26 script has to change:
   number, which the error guide showed as `step_index`, is `stepIndex`, in
   `failure` of `smix run --json`.
 
+- **A command that changes something says whether the change was read
+  back.** With `--json`, `tap`, `long-press`, `fill`, `scroll`,
+  `hide-keyboard`, `system-popup-action`, `window-size`, `press-key`,
+  `swipe`, `pinch`, `rotate-crown`, `drag` and `hover` print `ok`,
+  `device`, `verb`, `before`, `after`, `verified` and `why`
+  ([the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
+  says what each command reads). `ok: true` with `verified: false` is a
+  command that acted and could not confirm it; a script that treated exit 0
+  as "it happened" reads `verified` as well. Two things differ from 26
+  without `--json` too:
+  - `smix window-size` exited 1 when the window read back at another size.
+    It exits 0, prints the size read and a line `not verified: …`.
+  - `fill`, `hide-keyboard` and `system-popup-action` read the screen once
+    more after acting, and `fill`, `long-press`, `hide-keyboard`,
+    `system-popup-action` print `  not verified: <why>` when that read does
+    not confirm the change. Their exit codes are as in 26.
+
 `smix describe --compact --json` prints the JSON object; in 26 `--compact`
 won. `smix sim push` takes `--via fcm`, which fails saying that smix cannot
 send through Firebase Cloud Messaging; leave it out for the delivery 26

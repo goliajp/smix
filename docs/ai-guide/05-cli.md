@@ -22,7 +22,12 @@ protocol on stdin and its exit code).
   prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
   `authoring suggest` prints `suggestions`, `authoring diff-tree` prints
   `differences`, `lease status --scope` with no name prints `scopes`.
-- A command that changes something and has no fields of its own prints
+- A command that changes something prints a result that says whether the
+  change was read back (next section). The commands that touch, type and
+  gesture through a runner print it: `tap`, `long-press`, `fill`, `scroll`,
+  `hide-keyboard`, `system-popup-action`, `window-size`, `press-key`,
+  `swipe`, `pinch`, `rotate-crown`, `drag`, `hover`.
+- Any other command that changes something prints
   `{"ok": true, "verb": "sim boot"}`: whether it did what was asked, and
   which command it was. `ok` is false exactly when the exit code is not 0;
   the reason is on stderr.
@@ -30,6 +35,56 @@ protocol on stdin and its exit code).
   line, and ends with `{"ok": …, "verb": "sim log"}`.
 - `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the
   PNG to stdout, where the object would go.
+
+### The result of a command that changes something
+
+```json
+{
+  "ok": true,
+  "device": { "id": "emulator-5554", "kind": "emulator" },
+  "verb": "window-size",
+  "before": null,
+  "after": { "widthDp": 800, "heightDp": 600 },
+  "verified": false,
+  "why": "the window was asked to be 1024x768 dp and reads back at 800x600 dp: the app or the system kept it at another size"
+}
+```
+
+| Field | What it says |
+|---|---|
+| `ok` | The command did what it was asked. False exactly when the exit code is not 0. |
+| `device` | `id` and `kind` (`simulator`, `emulator`, `physical-ios`, `physical-android`) of the device named with `--device`. `null` when the command acts on no device, and when it was addressed by `--runner-port` or `SMIX_RUNNER_PORT` alone or named a device whose kind this machine does not know. |
+| `verb` | The command, as `sim permission`. |
+| `before`, `after` | What was read before and after the change, in the command's own shape. `null` when it was not read, never `{}`. |
+| `verified` | `after` was read back and is what was asked for. |
+| `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
+
+`verified: false` with `ok: true` and exit 0 means the command acted and
+could not confirm the result: accept that, or check with a read of your
+own. Without `--json`, a change that is read back and was not verified adds
+one line, `  not verified: <why>`.
+
+| Command | `verified` is true when | `before` / `after` |
+|---|---|---|
+| `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
+| `long-press` | as `tap` | — |
+| `fill` | the field, read again after typing, holds the text typed. A field that hides its text reads back as dots and is false; the text read is never printed, only its length | `after.chars` |
+| `scroll` | always: the command succeeds only once the target is wholly in view | — |
+| `hide-keyboard` | the tree read afterwards has no keyboard in it | `after.keyboard` |
+| `system-popup-action` | the popups listed afterwards no longer hold the one pressed (told by id and title) | `before.popups`, `after.popups`: the ids listed |
+| `window-size` | the window reads back at the size asked for. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
+| `press-key back` | always: the runner answers only once the screen moved, and the command fails when nothing went back | — |
+
+These never read back, and say why in `why`, word for word:
+
+| Command | `why` |
+|---|---|
+| `press-key` (any key but `back`) | most keys change nothing that can be read; back is read (it fails when nothing went back) |
+| `swipe` | a swipe names no target to read back |
+| `pinch` | a zoom level is the app's own state |
+| `rotate-crown` | a crown has no position to read |
+| `drag` | where a drop lands is the app's to decide |
+| `hover` | no platform reports what is hovered |
 
 ## `smix run` — execute a flow YAML
 
@@ -1606,7 +1661,7 @@ smix drag id:weather_widget point:50%,12%             # press, hold 500 ms, move
 smix drag point:62%,62% point:42%,37% --hold-ms 500 --duration-ms 800 --release-ms 300
 smix hover id:settings_row                 # Android: a mouse pointer rests on the element (hover style shows)
 smix hover --away                          # …and leaves the app
-smix window-size 839x768 --app com.example # Android desktop window: resize to 839x768 dp, read it back
+smix window-size 839x768 --app com.example # Android desktop window: resize to 839x768 dp, read it back; another size read back is "not verified", exit 0
 smix window-size compact                   # …or a named size: compact / medium / expanded
 smix hide-keyboard
 smix rotate-crown 1                        # Apple Watch / Vision Pro: one full turn of the Digital Crown

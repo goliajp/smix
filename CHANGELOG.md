@@ -252,6 +252,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
     --json` prints one object a line. `sim screenshot … - --json` is
     refused, since both would write to stdout. `describe --compact --json`
     prints the object.
+  - **A command that changes something prints whether the change was read
+    back.** With `--json`, the commands that touch, type and gesture (`tap`,
+    `long-press`, `fill`, `scroll`, `hide-keyboard`, `system-popup-action`,
+    `window-size`, `press-key`, `swipe`, `pinch`, `rotate-crown`, `drag`,
+    `hover`) print one result: `ok`, `device` (`id` and `kind`, or `null`),
+    `verb`, `before`, `after`, `verified` and `why`. `verified` is the hit
+    check for `tap` and `long-press`, the field read again for `fill`, the
+    tree read again for `hide-keyboard`, the popups listed again for
+    `system-popup-action`, the size read back for `window-size`; `swipe`,
+    `pinch`, `rotate-crown`, `drag`, `hover` and every key but `back` say
+    `verified: false` and why nothing can be read. `ok: true` with
+    `verified: false` exits 0. `smix window-size` used to exit 1 when the
+    window read back at another size; it now exits 0 and reports the size
+    read as unverified.
   - **`smix run --format` is `--json` and `--junit`.** `--format json` and
     `--format junit` exit 2 with a sentence naming the two flags. The
     `--json` object gains `ok`, `skipped` and `expandedSubflows`, and its
