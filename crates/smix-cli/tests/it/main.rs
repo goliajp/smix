@@ -1,4 +1,5 @@
 mod a_26_spelling_is_refused_by_name;
+mod a_changed_state_is_read_back;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_is_resolved_once;
 mod a_json_answer_is_one_object;
@@ -27,6 +28,8 @@ mod ocr_dispatch;
 mod one_alias_one_answer;
 mod one_name_per_meaning;
 mod parallel_run;
+#[path = "../../../smix-driver/tests/it/plain_runner.rs"]
+mod plain_runner;
 mod runner_down_asks_who_holds_it;
 mod sim_list_writes_nothing;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
