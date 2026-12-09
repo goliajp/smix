@@ -52,7 +52,7 @@ const HANDS_THROUGH: &str = "sim exec";
 fn the_table_names_every_command_that_changes_state_once() {
     assert_eq!(ALL.len(), 71, "commands that change state");
     let count = |want: fn(&Readback) -> bool| ALL.iter().filter(|r| want(&r.readback)).count();
-    assert_eq!(count(|r| matches!(r, Readback::Read)), 51, "read back");
+    assert_eq!(count(|r| matches!(r, Readback::Read)), 50, "read back");
     assert_eq!(
         count(|r| matches!(r, Readback::Unread(_))),
         17,
@@ -60,7 +60,7 @@ fn the_table_names_every_command_that_changes_state_once() {
     );
     assert_eq!(
         count(|r| matches!(r, Readback::InPart(_))),
-        3,
+        4,
         "read back in some cases"
     );
     for pair in ALL.windows(2) {

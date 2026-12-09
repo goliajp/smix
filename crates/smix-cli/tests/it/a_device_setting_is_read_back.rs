@@ -17,7 +17,7 @@ const RESULT_KEYS: [&str; 7] = ["after", "before", "device", "ok", "verb", "veri
 
 /// A stand-in `adb` that knows one emulator, takes every write, and answers
 /// the reads named in `arms`: lines of a shell `case` over its arguments.
-fn adb_answering(dir: &Path, arms: &str) -> (String, std::path::PathBuf) {
+pub(super) fn adb_answering(dir: &Path, arms: &str) -> (String, std::path::PathBuf) {
     let sdk = dir.join("sdk");
     let tools = sdk.join("platform-tools");
     std::fs::create_dir_all(&tools).expect("the temp dir is writable");
@@ -44,7 +44,7 @@ fn adb_answering(dir: &Path, arms: &str) -> (String, std::path::PathBuf) {
 
 /// The result `smix sim <args> --json` printed against a stand-in adb
 /// answering `arms`, having exited 0, and what adb was asked.
-fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::Value, String) {
+pub(super) fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::Value, String) {
     let m = machine(tag);
     let bin = tempfile::tempdir().expect("a temp dir is available in tests");
     let (path, sdk) = adb_answering(bin.path(), arms);
@@ -83,11 +83,11 @@ fn result_with(tag: &str, arms: &str, args: &[&str]) -> (serde_json::Value, Stri
     (said, asked)
 }
 
-fn emulator() -> serde_json::Value {
+pub(super) fn emulator() -> serde_json::Value {
     serde_json::json!({ "id": EMULATOR, "kind": "emulator" })
 }
 
-fn why(said: &serde_json::Value) -> &str {
+pub(super) fn why(said: &serde_json::Value) -> &str {
     said["why"]
         .as_str()
         .unwrap_or_else(|| panic!("no reason: {said}"))
