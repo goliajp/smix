@@ -275,8 +275,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
     row gains `id` and `kind`; a `sim list --registered` row spells `kind`
     with the same words (`physical-ios`, not `physicalIos`). `sim frontmost
     --json` prints `package` and
-    `activity` as `null` where it printed a bare `null`. A command that had
-    only text prints `{"ok", "verb"}`, and what a runner's bring-up says
+    `activity` as `null` where it printed a bare `null`. A command with
+    nothing of its own to print, and one that failed before it had a
+    result, prints `{"ok", "verb"}`, and what a runner's bring-up says
     as it goes is on stderr; `find --json` prints `exists`, `selector` and
     `reachable`, `wait-for --json` prints `found` and `waitedMs`, `migrate
     --json` prints `migrated` and `warnings`. `sim log
@@ -302,6 +303,55 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `verified: false` exits 0. `smix window-size` used to exit 1 when the
     window read back at another size; it now exits 0 and reports the size
     read as unverified.
+  - **The `sim` commands that change a device print the same result, and a
+    change that does not read as asked no longer fails.** `sim boot`,
+    `shutdown`, `create`, `delete`, `install`, `uninstall`, `launch`,
+    `terminate`, `repair`, `register`, `unregister`, `allow-destructive`
+    and `notification tap` read the device list, the package list, the
+    process list, the registry on disk or the notification list after they
+    act; `sim clear-data` reads a simulator's sandbox and says why Android
+    is not read; `sim erase`, `openurl`, `push` and `keychain-reset` say
+    `verified: false` and why nothing can be read (`openurl` on Android
+    carries the app in front afterwards as `after.front`). `sim settings`,
+    `accessibility`, `locale`, `permission`, `lock`, `wake`, `stay-awake`,
+    `navigation`, `split`, `reverse`, `orientation`, `posture` and
+    `keyboard --full-access` carry what was read in `before` and `after`.
+    Where 26 exited 1 because the read disagreed — a setting, a locale, a
+    permission, a lock, a wake, stay-awake, the navigation mode, a split,
+    a posture, an orientation on Android or a foldable — 27 exits 0 with
+    `verified: false` and the value read in `why`, and prints
+    `  not verified: <why>`; a script that used the exit code reads
+    `verified`. `sim locale --reboot` does not reboot a simulator whose
+    locale does not read as asked. `sim permission` on Android refuses a
+    permission only iOS has (exit 1), where 26 sent nothing and exited 0.
+    `sim settings --json` and `sim accessibility --json` name `device` as
+    `{"id", "kind"}`, and the forms that change a setting print the result
+    with the settings under `before` and `after`.
+  - **`smix sim boot` says `booted:` last.** The line is printed after
+    `locale:` and `settings:`, once smix's own calls on the device are
+    done; when one of them fails it is not printed, the command exits 1
+    and says the device is still running. An emulator is asked once more
+    for its boot id before the line, and one that no longer answers as the
+    boot that came up fails the command. A simulator whose last read is not
+    `Booted` prints the line, exits 0 and is `verified: false`. An emulator
+    found running and not yet booted is waited for, up to 180 s.
+  - **The commands that change what this machine holds read it again.**
+    `runner up`, `runner cycle` and `runner down` read the device's ledger
+    and ask the port's `/health` (`answers` is `null` for a port that
+    accepted and did not answer; an Android `runner down` also asks the
+    device for the runner's process, `running`; a cycle carries the runner
+    process's `pid` and `startedAt` before and after, and a restart inside
+    the same process is `verified: false`). `runner install` reads the
+    version stamp, `runner uninstall` the package list, `capsule up` and
+    `capsule down` the capsule's record and its runner's port, `record
+    start` and `record stop` the ledger's recording row (`record stop`
+    also the recorder's process: `pid`, `running`), the `lease` commands
+    the scope's file or the ledger they wrote, `down` the ledgers a second
+    sweep would settle (`held` lists the devices left to a live holder),
+    `cleanup` what a second cleanup would close. `migrate`, `annotate` and
+    the `authoring` commands that write a file say `verified: false` and
+    why. Exit codes are as they were. `record stop` that did not stop
+    cleanly names what did not close in its error.
   - **`smix run --format` is `--json` and `--junit`.** `--format json` and
     `--format junit` exit 2 with a sentence naming the two flags. The
     `--json` object gains `ok`, `skipped` and `expandedSubflows`, and its

@@ -186,8 +186,10 @@ fields it had and gains `kind`, `owner`, `holder`, `runnerPorts` and
   holder has exited, with nothing it started still running and its device
   off.
 - **`smix sim settings appearance=` is the one way to set light or dark.**
-  It reads the value back on both platforms and fails when the device does
-  not have it. On an Android emulator `smix sim appearance` returned once
+  It reads the value back on both platforms; a device that does not have
+  it is reported with `verified: false` and exit 0 (see
+  [A change that could not be confirmed exits 0](#a-change-that-could-not-be-confirmed-exits-0)).
+  On an Android emulator `smix sim appearance` returned once
   `am get-config` showed the new night qualifier, the configuration apps
   redraw from, and failed after 10 s without it; `sim settings` returns
   once `cmd uimode night` reads back the stored setting, which can be
@@ -254,6 +256,12 @@ fields. Three things a 26 script has to change:
     `scroll` and `press-key back` print `  not verified: <why>` when what
     was read does not confirm the change. Their exit codes are as in 26.
 
+  The `sim` commands that change a device and the commands that change
+  what this machine holds print the same result; several of them exited
+  non-zero in 26 where they now exit 0 with `verified: false`. They are
+  listed in
+  [A change that could not be confirmed exits 0](#a-change-that-could-not-be-confirmed-exits-0).
+
 A `setEnvironment` step's entry in `timing.steps[]` gains `readBack`, one
 `{ "setting", "verified", "why" }` for each setting it named. In 26 a device
 setting that read back as another value failed the step; in 27 the step
@@ -267,6 +275,117 @@ send through Firebase Cloud Messaging; leave it out for the delivery 26
 made. A flow's `sendPush` takes `via: fcm` the same way. `smix migrate
 --json` carries the migrated flow in `migrated` and the warnings in
 `warnings`; `smix find --json` has `reachable` beside `exists`.
+
+### A change that could not be confirmed exits 0
+
+In 26 a command that changed a device and then read something else back
+exited 1. In 27 the exit code says whether the command acted, and
+`verified` says whether the read made afterwards agrees: a change that
+was sent and does not read as asked exits 0, prints
+`  not verified: <why>`, and with `--json` carries `"verified": false` and
+`why`. A command that could not act at all (the device did not answer,
+the write was refused, somebody else holds the device) still exits
+non-zero.
+
+**A script that used the exit code of one of these as proof must read
+`verified` now:**
+
+```bash
+smix sim settings --device "$D" appearance=dark --json | jq -e '.verified' >/dev/null
+```
+
+`jq -e` exits non-zero on `false`, which gives the 26 behaviour back.
+
+These exited 1 in 26 in the case named and exit 0 with `verified: false`
+in 27:
+
+| Command | The case that was exit 1 |
+|---|---|
+| `smix sim settings --device <d> name=value …` | a setting that reads back as another value; with `--app`, an app that sees another language than the one asked for |
+| `smix sim accessibility --device <d> --<setting> …` | a setting that reads back as another value; an app that reads a switch otherwise; a runner on the device that does not answer when asked what an app reads |
+| `smix sim locale --device <d> <tag>` | a language or region that reads back as another value. With `--reboot`, the simulator is then not rebooted |
+| `smix sim permission --device <d> --app <a> <name> grant\|revoke\|reset` | a state that reads back as another one, on a simulator and on Android; on Android also a change `pm` accepted and did not make; a read that failed after the change |
+| `smix sim lock --device <d>` | Android: the screen still on 5 s after being put to sleep, or a read that failed after the key (27 also waits for the keyguard to show on a device that has a lock screen, and reports a keyguard still hidden the same way). iOS simulator: not locked 5 s after the lock button, or a lock state that could not be read after it |
+| `smix sim wake --device <d>` | the screen not on within 2 s of the wake key, or a read that failed after it |
+| `smix sim stay-awake --device <d> on\|off` | `stay_on_while_plugged_in` reading back as another value, or not readable after it was set |
+| `smix sim navigation --device <d> <mode>` | the setting or the navigation bar not changed 10 s after the switch was sent, or a read that failed after it |
+| `smix sim split --device <d> …` | a screen that did not split into the two apps; a divider still moving 10 s after the drag; a divider that stopped more than 0.05 from `--ratio`; a screen no longer split after the drag; with `--exit`, a screen still split |
+| `smix sim posture --device <d> <posture>` | the posture's screen not lit 15 s after the hinge report, or the device's screens not readable after it |
+| `smix sim orientation --device <d> <orientation>` | Android: the turn was made and the display's rotation reads otherwise. Foldable iOS simulator: `devicectl` does not read the lit screen facing the way asked |
+| `smix window-size <WxH>` | the window reading back at another size |
+| a flow's `setEnvironment` | a device setting reading back as another value (`readBack` in `timing.steps[]`) |
+
+The other direction, a case that was accepted and is now refused with exit
+1: `smix sim permission` on an Android device with a permission only iOS
+has (`faceid`, `homekit`, `health`, `reminders`) says `<name> is an iOS
+permission; an Android device has nothing to set for it` and sends
+nothing.
+
+`smix sim boot` differs by platform. On an iOS simulator, a boot whose
+last read of simctl's device list is not `Booted` still prints
+`booted: <udid>` and exits 0, with `verified: false` and the state read.
+On an Android emulator, a boot that never finishes fails with exit 1 and
+prints no `booted:`: the device does not come up within 180 s, as in 26,
+or, new in 27, it no longer answers as booted with the same boot id once
+smix's own calls on it (the unlock, the default settings) are done. 26
+printed `booted:` without that last read and exited 0.
+
+**Lines that moved or changed.** A script that reads smix's text:
+
+- `smix sim boot` prints `booted: <id>` as its last line, after `locale:`
+  (iOS) and `settings:`. In 26 it was printed before them. The line itself
+  is unchanged. When the locale or the default settings could not be put
+  in place the line is not printed, the command exits 1, and the error
+  begins `<id> is not reported as booted because …` and says the device is
+  still running.
+- An emulator that `smix sim boot` finds running and not yet booted is
+  waited for, up to 180 s, before smix unlocks it or writes its settings;
+  26 made those calls at once.
+- A change that was sent and not read as asked changes the command's
+  first line from the result to the request: `lock: <id> was told to
+  sleep` (a simulator: `was sent the lock button`), `wake: <id> was sent
+  the wake key`, `stay-awake: <id> was asked for on`, `navigation: <id>
+  was asked for gesture`, `orientation: <device> was sent landscapeLeft`,
+  `posture: <udid> was sent open`, `split on <id>: <a> | <b> was asked
+  for`. The line `  not verified: <why>` follows.
+- `smix sim locale --reboot` whose locale does not read as asked prints
+  `  not rebooted: the locale does not read as asked, and <id> is left as
+  it was read`.
+- `smix sim permission` words a permission it cannot read with the reason:
+  `  not read back: iOS keeps location outside the simulator's privacy
+  database, where smix does not read`, or `smix maps no TCC service for
+  health, so the simulator's privacy database is not read for it`. The
+  read form prints the same reason in brackets after `—`.
+- `smix sim repair` on a simulator that is off still prints `repaired: …`
+  and adds `  not verified: …`: the store is removed and the new one is
+  written at the next boot.
+- `smix sim launch` on Android with a runner up for the device returns
+  once the runner's window list has the app's window, up to 20 s later; a
+  window that does not appear is `not verified`, exit 0.
+- `smix record stop` that did not stop the recording cleanly names what
+  did not close in the error itself (`… was not stopped cleanly:
+  <reason>`); in 26 the error pointed at the lines above it.
+
+**`--json` shapes that changed.** Only two of these commands had `--json`
+in 26:
+
+- `smix sim settings --device <d> name=value --json` printed `device`,
+  `platform`, `settings`, `notOnThisPlatform` and `app` at the top. It
+  prints the result: `settings` is under `before` and `after`, `app` under
+  `after`, `device` is `{"id", "kind"}`, and `platform` and
+  `notOnThisPlatform` are printed only by the read form. A script reads
+  `.after.settings.language` where it read `.settings.language`.
+- `smix sim settings --device <d> --json` (the read form) keeps its
+  fields and gains `ok`; `device` is `{"id", "kind"}` where it was the id
+  as a string. A script reads `.device.id`.
+- `smix sim accessibility … --json` changed the same way: the read form
+  names `device` as an object, and the form that changes a setting prints
+  the result with the switches and `textSize` under `before` and `after`
+  and what an app reads under `after.app`.
+
+Every other command in the three tables of
+[the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
+had no `--json` in 26 and prints the result in 27.
 
 ### A swipe direction is the way the finger moves
 
