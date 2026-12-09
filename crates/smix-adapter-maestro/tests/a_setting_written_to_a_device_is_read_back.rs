@@ -19,19 +19,24 @@ mod silent_app;
 use silent_app::SilentMockApp;
 use smix_adapter_maestro::{Adapter, parse_flow_file};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, Weak};
 
-/// Point this binary's ledger at a directory of its own, once, before any
-/// test reads the environment.
-fn isolated_ledger() {
-    static MACHINE: OnceLock<tempfile::TempDir> = OnceLock::new();
-    MACHINE.get_or_init(|| {
-        let dir = tempfile::tempdir().expect("machine dir");
-        // SAFETY: every test calls this first and waits here until it is
-        // done, so nothing reads the environment while it changes.
-        unsafe { std::env::set_var("SMIX_MACHINE_DIR", dir.path()) };
-        dir
-    });
+/// Point this binary's ledger at a directory of its own, for as long as a
+/// test holds what this returns. The tests own the directory between them,
+/// since a static is never dropped: the last one to end removes it.
+fn isolated_ledger() -> Arc<tempfile::TempDir> {
+    static MACHINE: Mutex<Weak<tempfile::TempDir>> = Mutex::new(Weak::new());
+    let mut shared = MACHINE.lock().expect("no test panics while making it");
+    if let Some(dir) = shared.upgrade() {
+        return dir;
+    }
+    let dir = Arc::new(tempfile::tempdir().expect("machine dir"));
+    // SAFETY: every test calls this first and waits here until it is done,
+    // and this line runs only while no test holds a directory, so nothing
+    // reads the environment while it changes.
+    unsafe { std::env::set_var("SMIX_MACHINE_DIR", dir.path()) };
+    *shared = Arc::downgrade(&dir);
+    dir
 }
 
 /// An `adb` that is a shell script over one font scale kept in `dir`,
@@ -63,7 +68,7 @@ fn device(
 /// Run a flow that sets the text size to extra large (font scale 1.15) on
 /// `serial`; the one `readBack` entry of its step.
 async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> serde_json::Value {
-    isolated_ledger();
+    let _machine = isolated_ledger();
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("flow.yaml");
     std::fs::write(
