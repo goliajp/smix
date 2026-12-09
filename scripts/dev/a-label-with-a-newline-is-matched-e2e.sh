@@ -328,6 +328,19 @@ cli_on() { SMIX_RUNNER_PORT="$PORT" with_deadline 60 "$SMIX" "$@" --device "$SER
 read_tree() { cli_on tree --json >"$1" 2>"$(dirname "$1")/tree.err"; }
 run_android() { SMIX_RUNNER_PORT="$PORT" with_deadline 120 "$SMIX_RUN" --device "$SERIAL" --platform android --no-launch "$1"; }
 both_phases "$WORK/android" android run_android
+# one device at a time: an emulator and a simulator running together are
+# more than a small device budget holds, so what was started here is
+# stopped before the simulator is booted
+if [ "$PLATFORMS" = both ]; then
+  with_deadline 120 "$SMIX" runner down --platform android --device "$SERIAL" --runner-port "$PORT" >"$WORK/down.log" 2>&1 \
+    || fail "runner down before the simulator: $(tail -3 "$WORK/down.log")"
+  UP=0
+  if [ "$WE_BOOTED" = 1 ]; then
+    with_deadline 300 "$SMIX" sim shutdown --device "$E2E_ANDROID" >"$WORK/shutdown.log" 2>&1 \
+      || fail "sim shutdown before the simulator: $(tail -3 "$WORK/shutdown.log")"
+    WE_BOOTED=0
+  fi
+fi
 fi
 
 # ---- iOS --------------------------------------------------------------
