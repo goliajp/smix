@@ -2859,6 +2859,7 @@ version = "27.0.0"
 dependencies = [
  "serde",
  "serde_norway",
+ "tempfile",
 ]
 
 [[package]]
@@ -2982,6 +2983,7 @@ dependencies = [
  "smix-selector-resolver",
  "smix-simctl",
  "smix-target",
+ "tempfile",
  "tokio",
 ]
 
@@ -2993,6 +2995,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite",

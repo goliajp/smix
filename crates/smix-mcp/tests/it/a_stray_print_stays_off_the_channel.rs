@@ -18,8 +18,11 @@ fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
         .and_then(|l| l.local_addr())
         .expect("a free port")
         .port();
-    let machine = std::env::temp_dir().join(format!("smix-mcp-stray-print-{}", std::process::id()));
-    std::fs::create_dir_all(&machine).expect("machine dir");
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-mcp-stray-print-")
+        .tempdir()
+        .expect("machine dir");
+    let machine = scratch.path();
     // registered in that machine's own registry, so the made-up UDID is a
     // device the server may bind
     let sim: smix_simctl::registry::RegisteredSim = serde_json::from_value(serde_json::json!({
@@ -33,7 +36,7 @@ fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
         .env("SMIX_RUNNER_PORT", port.to_string())
         .env("SMIX_UDID", UDID)
-        .env("SMIX_MACHINE_DIR", &machine)
+        .env("SMIX_MACHINE_DIR", machine)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -74,7 +77,6 @@ fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
         .expect("stderr")
         .read_to_string(&mut err)
         .expect("stderr");
-    let _ = std::fs::remove_dir_all(&machine);
     // The print still happens; it is the path this test exists for.
     assert!(
         err.contains("runner down"),
