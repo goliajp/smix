@@ -72,6 +72,11 @@ impl Host {
     }
 
     pub(super) fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().expect("smix runs")
+    }
+
+    /// `smix` with these arguments, set to meet only the stand-ins.
+    pub(super) fn command(&self, args: &[&str]) -> std::process::Command {
         let sdk = self.dir.path().join("sdk");
         let path = format!(
             "{}:{}:{}",
@@ -79,7 +84,8 @@ impl Host {
             self.dir.path().join("bin").display(),
             std::env::var("PATH").expect("PATH is set")
         );
-        smix(&self.machine, args)
+        let mut command = smix(&self.machine, args);
+        command
             .env("PATH", path)
             .env("ANDROID_HOME", &sdk)
             .env("ANDROID_AVD_HOME", self.dir.path().join("avd"))
@@ -92,9 +98,8 @@ impl Host {
             .env_remove("SMIX_UNLOCK_PIN")
             .env_remove("SMIX_DEVICE_HOLD")
             .env_remove("SMIX_DEFAULT_LOCALE")
-            .current_dir(self.dir.path())
-            .output()
-            .expect("smix runs")
+            .current_dir(self.dir.path());
+        command
     }
 
     fn calls(&self, tool: &str) -> Vec<String> {
