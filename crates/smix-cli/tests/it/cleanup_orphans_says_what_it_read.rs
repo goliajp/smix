@@ -99,6 +99,12 @@ impl Place {
             .expect("the ledger reads")
             .len()
     }
+
+    /// How often this machine's `xcrun` was asked for the list.
+    fn listings(&self) -> usize {
+        std::fs::read_to_string(self.tools.path().join("listed"))
+            .map_or(0, |asked| asked.lines().count())
+    }
 }
 
 /// The one object on stdout, which is all that is on it.
@@ -172,5 +178,90 @@ fn a_phone_is_not_asked_of_the_simulator_list() {
         result["after"],
         json!({ "devices": 0, "settings": 0 }),
         "{result}"
+    );
+}
+
+/// A running simulator a killed run left changed is put back, and the look
+/// taken afterwards counts nothing left: the result has both counts.
+#[test]
+fn a_setting_put_back_is_counted_gone_by_the_look_taken_afterwards() {
+    let place = place("orphans-put-back", "Booted", LISTINGS);
+    std::fs::write(place.tools.path().join("appearance"), "dark\n").expect("write");
+    place.a_setting_left_changed(SIMULATOR);
+
+    let out = place.smix(&["cleanup", "--orphans", "--json"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    line(&said, &format!("put back {SIMULATOR}: 1 setting(s)"));
+    let now = std::fs::read_to_string(place.tools.path().join("appearance")).expect("read");
+    assert_eq!(now.trim(), "light", "the simulator was not set back");
+    assert_eq!(place.changed(SIMULATOR), 0, "the ledger still lists it");
+    assert_eq!(
+        object(&out),
+        json!({
+            "ok": true, "device": null, "verb": "cleanup", "before": null,
+            "after": { "devices": 0, "settings": 0 },
+            "verified": true, "why": null,
+        }),
+    );
+    // once for the cleanup, once for the look afterwards
+    assert_eq!(place.listings(), LISTINGS, "{said}");
+}
+
+/// How often one `cleanup --orphans` that reclaims no device (the idle
+/// limit is off) asks for the list: before it acts, and after.
+const LISTINGS: usize = 2;
+
+/// The list answers for the cleanup, which finds the simulator off and
+/// leaves it, and fails for the look afterwards: the cleanup did what it
+/// was asked, and what is left was not read.
+#[test]
+fn a_list_that_fails_after_the_cleanup_is_an_unverified_result() {
+    let place = place("orphans-unread-after", "Shutdown", LISTINGS - 1);
+    place.a_setting_left_changed(SIMULATOR);
+
+    let out = place.smix(&["cleanup", "--orphans", "--json"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert_eq!(place.listings(), LISTINGS, "{said}");
+    let result = object(&out);
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["verified"], false, "{result}");
+    assert!(result["after"].is_null(), "{result}");
+    let why = result["why"].as_str().expect("a reason");
+    assert!(
+        why.contains("could not be read after the cleanup")
+            && why.contains(SIMULATOR)
+            && why.contains("simctl could not list the simulators"),
+        "the reason does not name the device and the list: {why}"
+    );
+    assert_eq!(place.changed(SIMULATOR), 1, "the ledger lost its row");
+}
+
+/// The list fails for the cleanup itself: exit 1, the reason on stderr,
+/// and with `--json` the object every failing command prints.
+#[test]
+fn a_list_that_fails_for_the_cleanup_prints_the_failure_object() {
+    let place = place("orphans-unread", "Shutdown", 0);
+    place.a_setting_left_changed(SIMULATOR);
+
+    let out = place.smix(&["cleanup", "--orphans", "--json"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let unread = line(
+        &stderr,
+        &format!("could not put back {SIMULATOR}'s settings: "),
+    );
+    assert!(
+        unread.contains("simctl could not list the simulators"),
+        "{unread}"
+    );
+    assert_eq!(object(&out), json!({ "ok": false, "verb": "cleanup" }));
+    assert_eq!(place.changed(SIMULATOR), 1, "the ledger lost its row");
+    assert_eq!(
+        place.listings(),
+        1,
+        "nothing was done, and the list was read again"
     );
 }
