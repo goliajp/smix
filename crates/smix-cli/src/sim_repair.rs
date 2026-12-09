@@ -9,18 +9,19 @@ use smix_simctl::poster_store;
 
 use crate::CliError;
 use crate::device_ownership::{ShutdownVerdict, ownership_of, shutdown_verdict};
+use crate::outcome::Verified;
 
 pub(crate) async fn repair(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
-) -> Result<std::process::ExitCode, CliError> {
+) -> Result<Verified, CliError> {
     let data = poster_store::data_dir(udid).ok_or_else(|| {
         CliError::Other("HOME is not set, so the simulator's data cannot be found".into())
     })?;
     let broken = poster_store::broken_posters(&data);
     if broken.is_empty() {
         println!("repair: PosterBoard on {udid} can load its whole store; nothing to do");
-        return Ok(std::process::ExitCode::SUCCESS);
+        return Ok(Verified::Yes);
     }
     println!(
         "repair: PosterBoard on {udid} cannot load {} poster configuration(s):",
@@ -44,7 +45,12 @@ pub(crate) async fn repair(
             ))
         })?;
         println!("repaired: {udid} — PosterBoard writes a new store at the next boot");
-        return Ok(std::process::ExitCode::SUCCESS);
+        return Ok(match poster_store::broken_posters(&data).first() {
+            None => Verified::Yes,
+            Some(left) => Verified::No(format!(
+                "the store was removed and a poster configuration is still there: {left}"
+            )),
+        });
     }
     if let ShutdownVerdict::Refuse { message } = shutdown_verdict(ownership_of(udid), udid) {
         return Err(CliError::Other(format!(
@@ -65,5 +71,5 @@ pub(crate) async fn repair(
         )));
     }
     println!("repaired: {udid} — shut down, store rebuilt, booted again");
-    Ok(std::process::ExitCode::SUCCESS)
+    Ok(Verified::Yes)
 }

@@ -1,5 +1,7 @@
 //! `smix sim terminate` — stop an app, or end it the way the system does.
 
+use crate::outcome::{Verified, changes};
+use crate::sim_read_back;
 use smix_sdk::device_control::DeviceControl;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
@@ -29,6 +31,10 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         let serial = crate::resolve_android_serial(&args.device)?;
         let word = reclaim(&serial, app).await.map_err(failed)?;
         println!("{word}: {app} on {serial}");
+        // either word is what the process list said at the last look
+        changes::SIM_TERMINATE
+            .done(sim_read_back::device(&args.device, &serial), Verified::Yes)
+            .print();
         return Ok(());
     }
     if args.reclaim && kind != DeviceKind::Simulator {
@@ -43,6 +49,10 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         .await
         .map_err(|e| failed(e.to_string()))?;
     println!("terminated: {app} on {udid}");
+    let verified = sim_read_back::running(kind, &udid, app, false).await;
+    changes::SIM_TERMINATE
+        .done(sim_read_back::device(&args.device, &udid), verified)
+        .print();
     Ok(())
 }
 

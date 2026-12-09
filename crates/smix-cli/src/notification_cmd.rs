@@ -304,7 +304,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
                 )
                 .await?
             };
-            println!("opened: {device} {bundle} {opened:?}");
+            crate::sim_read_back::notification_opened(args.device(), &device, bundle, &opened);
             Ok(())
         }
     }

@@ -1,6 +1,8 @@
 //! An app's data: `smix sim uninstall` takes the app and its data off,
 //! `smix sim clear-data` empties the data and leaves the app installed.
 
+use crate::outcome::{Verified, changes};
+use crate::sim_read_back;
 use smix_simctl::registry::DeviceKind;
 
 /// Empty an app's data and leave it installed: its files, its
@@ -28,7 +30,24 @@ pub async fn uninstall(device: &str, app: &str) -> Result<(), crate::CliError> {
     })
     .await?;
     println!("uninstalled: {app} on {udid}");
+    let kind = crate::device_kind_of(device);
+    let verified = sim_read_back::installed(kind, &udid, app, false).await;
+    changes::SIM_UNINSTALL
+        .done(sim_read_back::device(device, &udid), verified)
+        .print();
     Ok(())
+}
+
+/// What is left of a simulator app's sandbox after it was emptied.
+async fn sandbox_emptied(udid: &str, app: &str) -> Verified {
+    match smix_simctl::SimctlClient::new()
+        .app_sandbox_remains(udid, app)
+        .await
+    {
+        Ok(left) if left.is_empty() => Verified::Yes,
+        Ok(left) => Verified::No(format!("still on disk: {}", left.join(", "))),
+        Err(e) => Verified::No(format!("the read back failed: {e}")),
+    }
 }
 
 pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
@@ -51,5 +70,14 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
     })
     .await?;
     println!("cleared: {app} on {udid}");
+    let acted_on = sim_read_back::device(&args.device, &udid);
+    match kind {
+        DeviceKind::Simulator => changes::SIM_CLEAR_DATA
+            .read(acted_on, sandbox_emptied(&udid, app).await)
+            .print(),
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => {
+            changes::SIM_CLEAR_DATA.unread(acted_on).print();
+        }
+    }
     Ok(())
 }

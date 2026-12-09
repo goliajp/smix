@@ -171,6 +171,9 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
     match sent {
         Ok(notes) => {
             println!("push: {device} {bundle}");
+            crate::outcome::changes::SIM_PUSH
+                .done(crate::sim_read_back::device(&args.device, &device))
+                .print();
             for n in notes {
                 eprintln!("note: {n}");
             }

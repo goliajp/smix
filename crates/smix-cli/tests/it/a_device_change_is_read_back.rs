@@ -13,12 +13,7 @@ use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use std::process::Output;
 
-#[allow(
-    dead_code,
-    reason = "the binary prints through each constant; this reads the rows"
-)]
-#[path = "../../src/outcome/changes.rs"]
-mod changes;
+use super::a_changed_state_is_read_back::changes;
 
 const APP: &str = "com.example.app";
 
@@ -78,6 +73,7 @@ impl Host {
             .env("ANDROID_HOME", &sdk)
             .env("ANDROID_AVD_HOME", self.dir.path().join("avd"))
             .env("HOME", &self.machine)
+            .env("SMIX_DEVICE_BUDGET_GIB", "64")
             .env_remove("ANDROID_SDK_ROOT")
             .env_remove("SMIX_SIMS_JSON")
             .env_remove("SMIX_DEVICE")
@@ -116,7 +112,10 @@ const OFFLINE: &str = "echo 'error: device offline' >&2; exit 1";
 fn boots_then(host_gone: &str, later: &str) -> String {
     format!(
         "*boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; echo 1; echo id-a; exit 0;;\n\
-         *dumpsys*|*settings\\ list*) touch '{host_gone}'; exit 0;;"
+         *dumpsys*|*settings\\ list*) touch '{host_gone}'; exit 0;;\n\
+         *emu\\ network\\ status*) echo 'download speed: 0 bits/s'; \
+         echo 'upload speed: 0 bits/s'; echo 'minimum latency: 0 ms'; \
+         echo 'maximum latency: 0 ms'; echo OK; exit 0;;"
     )
 }
 
@@ -256,8 +255,9 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
     let readings = boot_readings(&asked);
     assert!(
         readings.len() >= 11,
-        "the wait did not read the emulator for ten seconds ({} readings): {asked:?}",
-        readings.len()
+        "the wait did not read the emulator for ten seconds ({} readings): {asked:?}\n{}",
+        readings.len(),
+        text(&out)
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -460,7 +460,7 @@ fn an_install_is_read_back_from_where_the_package_now_lives() {
         assert_eq!(said["device"], emulator(), "{said}");
         read_back(&said, want);
         if want.is_ok() {
-            assert_eq!(said["after"]["package"], APP, "{said}");
+            assert_eq!(said["after"]["app"], APP, "{said}");
         }
         read += 1;
     }
@@ -557,7 +557,10 @@ fn an_opened_url_says_the_table_s_reason_and_who_is_in_front() {
 /// and says the table's reason.
 #[test]
 fn cleared_data_on_android_says_the_table_s_reason() {
-    let host = Host::with_adb("clear-data", &listed());
+    let host = Host::with_adb(
+        "clear-data",
+        &format!("{}\n*pm\\ clear*) echo Success; exit 0;;", listed()),
+    );
     let said = done(
         &host,
         &["sim", "clear-data", "--device", EMULATOR, "--app", APP],

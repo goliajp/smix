@@ -4,8 +4,10 @@ use crate::CliError;
 use crate::SimAction;
 use crate::host;
 use crate::load_registry;
+use crate::outcome::Device;
 use crate::register_emulator;
 use crate::registry_path;
+use crate::registry_said;
 use crate::resolution_json;
 use crate::resolution_line;
 use crate::resolve_device;
@@ -73,6 +75,11 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .map_err(|e| CliError::Other(e.to_string()))?;
             host::forget();
             println!("forgot `{alias}` -> {} in {}", sim.udid, path.display());
+            let was = Device {
+                id: sim.udid,
+                kind: sim.kind,
+            };
+            registry_said::unregistered(&alias, was);
         }
         SimAction::Resolve { device, json } => {
             let id = resolve_device(&device)?;
@@ -116,6 +123,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 )
                 .await?;
                 after_registering(&alias, kind)?;
+                registry_said::registered(&alias, &udid);
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             if avd.is_some() {
@@ -166,6 +174,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                  `smix sim allow-destructive --device {alias}`"
                 );
                 after_registering(&alias, kind)?;
+                registry_said::registered(&alias, &udid);
                 return Ok(std::process::ExitCode::SUCCESS);
             }
             // The shape check that used to live here now runs above
@@ -224,6 +233,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 smix_simctl::registry::store_dir(&path).display()
             );
             after_registering(&alias, smix_simctl::registry::DeviceKind::Simulator)?;
+            registry_said::registered(&alias, &device.udid);
         }
         SimAction::AllowDestructive { device } => {
             let path = registry_path()?;
@@ -231,6 +241,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             host::forget();
             match allowed {
                 Ok((alias, already)) => {
+                    registry_said::allowed(&alias);
                     if already {
                         println!("{alias}: destructive actions were already allowed");
                     } else {

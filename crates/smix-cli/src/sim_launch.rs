@@ -3,8 +3,18 @@
 use smix_simctl::registry::DeviceKind;
 use smix_simctl::{LaunchResult, SimctlClient};
 
+use crate::outcome::Verified;
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
+/// A launch that was carried out.
+pub(crate) struct Launched {
+    /// The device it ran on.
+    pub(crate) id: String,
+    /// What read the app as running afterwards, or why nothing did.
+    pub(crate) read: Result<&'static str, String>,
+}
+
+/// Start the app and say so, for a command that reports something else.
 pub(crate) async fn run(
     simctl: &SimctlClient,
     device: &str,
@@ -12,6 +22,18 @@ pub(crate) async fn run(
     child_env: &[(String, String)],
     launch_args: &[String],
 ) -> Result<(), CliError> {
+    launch(simctl, device, bundle_id, child_env, launch_args)
+        .await
+        .map(drop)
+}
+
+pub(crate) async fn launch(
+    simctl: &SimctlClient,
+    device: &str,
+    bundle_id: &str,
+    child_env: &[(String, String)],
+    launch_args: &[String],
+) -> Result<Launched, CliError> {
     let udid = resolve_device(device)?;
     let kind = device_kind_of(device);
     let pairs: Vec<(&str, &str)> = child_env
@@ -48,6 +70,7 @@ pub(crate) async fn run(
             .await
             .map_err(|e| CliError::Other(e.to_string()))?
     };
+    let read = read_back(device, kind, &udid, bundle_id).await;
     // `am start` reports no pid and the Android backend
     // returns 0 for it. Printing "(pid 0)" reads as a
     // process number rather than as its absence.
@@ -56,5 +79,86 @@ pub(crate) async fn run(
     } else {
         println!("launched: {bundle_id} on {udid} (pid {pid})");
     }
-    Ok(())
+    Ok(Launched { id: udid, read })
+}
+
+/// Read the app as running, before the launch is said.
+///
+/// On Android with a runner up for the device this waits until the
+/// runner's window list has the app: `am start -W` returns at the first
+/// frame, tens to hundreds of milliseconds before the accessibility
+/// window list shows the window, and a screen read in between finds the
+/// launcher.
+async fn read_back(
+    device: &str,
+    kind: DeviceKind,
+    id: &str,
+    app: &str,
+) -> Result<&'static str, String> {
+    let android = match kind {
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => true,
+        DeviceKind::Simulator | DeviceKind::PhysicalIos => false,
+    };
+    if !android {
+        return match crate::sim_read_back::running(kind, id, app, true).await {
+            Verified::Yes => Ok("the simulator's launchd"),
+            Verified::No(why) => Err(why),
+        };
+    }
+    let port = crate::runner_target::recorded_runner_port(device)
+        .map_err(|e| format!("whether a runner is up for the device could not be read: {e}"))?;
+    let Some(port) = port else {
+        return resumed_says(smix_adb::AdbClient::new().resumed_activity(id).await, app);
+    };
+    let (serial, name) = (id.to_string(), app.to_string());
+    tokio::task::spawn_blocking(move || {
+        smix_capsule::android_app_window::await_listed(&serial, port, &name)
+    })
+    .await
+    .map_err(|e| format!("the wait for the app's window ended early: {e}"))?
+    .map(|()| "the runner's window list")
+}
+
+/// What the activity manager's resumed activity says about a launch on a
+/// device with no runner to ask.
+fn resumed_says(
+    resumed: Result<Option<(String, String)>, smix_adb::AdbError>,
+    app: &str,
+) -> Result<&'static str, String> {
+    match resumed {
+        Ok(Some((package, _))) if package == app => Ok("adb dumpsys activity"),
+        Ok(Some((package, _))) => Err(format!(
+            "adb dumpsys activity says {package} is resumed, not {app} (no runner is up \
+             for the device, so its window list was not read)"
+        )),
+        Ok(None) => Err(format!(
+            "adb dumpsys activity names no resumed activity (no runner is up for the \
+             device, so its window list was not read); {app} was started"
+        )),
+        Err(e) => Err(format!("the read back failed: {e}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resumed(package: &str) -> Result<Option<(String, String)>, smix_adb::AdbError> {
+        Ok(Some((package.to_string(), ".Main".to_string())))
+    }
+
+    #[test]
+    fn without_a_runner_the_resumed_activity_is_what_is_read() {
+        assert_eq!(
+            resumed_says(resumed("dev.smix.fixture"), "dev.smix.fixture"),
+            Ok("adb dumpsys activity")
+        );
+        let other = resumed_says(resumed("com.example.other"), "dev.smix.fixture").unwrap_err();
+        assert!(
+            other.contains("com.example.other is resumed") && other.contains("no runner is up"),
+            "{other}"
+        );
+        let none = resumed_says(Ok(None), "dev.smix.fixture").unwrap_err();
+        assert!(none.contains("no resumed activity"), "{none}");
+    }
 }

@@ -141,13 +141,6 @@ impl Outcome {
 
     /// The command did not do what was asked, and exits non-zero: the
     /// change is not there to verify either.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no command printing a result so far fails after it has acted; this line goes with the first that does"
-        )
-    )]
     pub(crate) fn failed(mut self, why: String) -> Self {
         self.ok = false;
         self.verified = Verified::No(why);

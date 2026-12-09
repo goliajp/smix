@@ -20,7 +20,7 @@ use std::path::Path;
     reason = "the binary prints through each constant; this reads the rows"
 )]
 #[path = "../../src/outcome/changes.rs"]
-mod changes;
+pub(super) mod changes;
 
 use changes::{ALL, Readback, Row};
 

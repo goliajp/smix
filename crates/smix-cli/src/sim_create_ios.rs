@@ -54,6 +54,17 @@ pub(crate) async fn run(
              smix sim delete will refuse it; remove it with xcrun simctl delete {udid}"
         ))
     })?;
+    let verified = crate::sim_read_back::simulator_exists(simctl, &udid, true).await;
+    // before the text, whose last line is the UDID a script reads
+    crate::outcome::changes::SIM_CREATE
+        .done(
+            Some(crate::outcome::Device {
+                id: udid.clone(),
+                kind: smix_simctl::registry::DeviceKind::Simulator,
+            }),
+            verified,
+        )
+        .print();
     println!("created: simulator {name} ({udid}, {device_type}, {runtime})\n{udid}");
     Ok(())
 }

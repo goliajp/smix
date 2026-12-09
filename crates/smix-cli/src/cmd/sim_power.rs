@@ -8,6 +8,7 @@ use crate::boot_avd;
 use crate::boot_cold;
 use crate::boot_lock;
 use crate::boot_record;
+use crate::boot_said;
 use crate::boot_unlock;
 use crate::budget;
 use crate::budget_cmd;
@@ -21,10 +22,12 @@ use crate::emulator_console_path;
 use crate::free_console_serial;
 use crate::load_registry;
 use crate::lookup_registered;
+use crate::outcome::changes;
 use crate::resolve_device;
 use crate::settings_cmd;
 use crate::sim_create;
 use crate::sim_delete;
+use crate::sim_read_back;
 use crate::sim_repair;
 use crate::sim_shutdown;
 use smix_simctl::SimctlClient;
@@ -44,19 +47,28 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::Shutdown { device } => {
             let udid = resolve_device(&device)?;
             let emulator = device_kind_of(&device) == smix_simctl::registry::DeviceKind::Emulator;
-            sim_shutdown::shutdown(&simctl, &udid, emulator).await?;
+            let verified = sim_shutdown::shutdown(&simctl, &udid, emulator).await?;
+            changes::SIM_SHUTDOWN
+                .done(sim_read_back::device(&device, &udid), verified)
+                .print();
         }
         SimAction::Erase { device } => {
             let udid = resolve_device(&device)?;
             simctl.erase(&udid).await?;
             println!("erased: {udid}");
+            changes::SIM_ERASE
+                .done(sim_read_back::device(&device, &udid))
+                .print();
         }
         SimAction::Budget(args) => {
             budget_cmd::budget(args).await.map_err(CliError::Other)?;
         }
         SimAction::Repair { device } => {
             let udid = resolve_device(&device)?;
-            return sim_repair::repair(&simctl, &udid).await;
+            let verified = sim_repair::repair(&simctl, &udid).await?;
+            changes::SIM_REPAIR
+                .done(sim_read_back::device(&device, &udid), verified)
+                .print();
         }
         SimAction::Create(args) => sim_create::run(&simctl, args).await?,
         SimAction::Delete { device } => sim_delete::run(&simctl, &device).await?,
@@ -133,7 +145,8 @@ pub(crate) async fn boot_sim(
         } else {
             EmulatorState::WasOff
         });
-        if !already {
+        // the kernel that answered as booted, before any call of smix's own
+        let seen = if !already {
             let book = load_registry().registry;
             let at_port: Vec<(&str, &str)> = book
                 .all()
@@ -171,26 +184,29 @@ pub(crate) async fn boot_sim(
             let ready = adb
                 .wait_for_boot(&udid, std::time::Duration::from_secs(180))
                 .await;
-            if let Err(e) = ready {
-                let stopped = match adb.stop_emulator(&udid).await {
-                    Ok(()) => {
-                        boot_record::withdraw_emulator_boot(&udid);
-                        "it has been stopped and the ledger no longer says \
-                         smix booted it"
-                            .to_string()
-                    }
-                    Err(stop) => format!(
-                        "stopping it failed ({stop}), so the ledger still \
-                         says smix booted it — `smix sim shutdown --device {udid}` \
-                         once it answers"
-                    ),
-                };
-                return Err(CliError::Other(format!(
-                    "{avd} was started and {udid} did not come up \
-                     within 180s: {e}\n\
-                     {stopped}. What the emulator printed is in {}",
-                    console.display()
-                )));
+            match ready {
+                Ok(boot_id) => Ok(boot_id),
+                Err(e) => {
+                    let stopped = match adb.stop_emulator(&udid).await {
+                        Ok(()) => {
+                            boot_record::withdraw_emulator_boot(&udid);
+                            "it has been stopped and the ledger no longer says \
+                             smix booted it"
+                                .to_string()
+                        }
+                        Err(stop) => format!(
+                            "stopping it failed ({stop}), so the ledger still \
+                             says smix booted it — `smix sim shutdown --device {udid}` \
+                             once it answers"
+                        ),
+                    };
+                    return Err(CliError::Other(format!(
+                        "{avd} was started and {udid} did not come up \
+                         within 180s: {e}\n\
+                         {stopped}. What the emulator printed is in {}",
+                        console.display()
+                    )));
+                }
             }
         } else {
             // found running: its name tells this ledger from the next AVD on the port
@@ -202,13 +218,10 @@ pub(crate) async fn boot_sim(
                 _ => None,
             };
             boot_record::record_emulator_boot(&udid, claim, identity);
-        }
-        boot_unlock::leave_unlocked(&udid, unlock_pin.as_deref())
-            .await
-            .map_err(CliError::Other)?;
-        println!("booted: {udid}");
-        settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
-        return Ok(std::process::ExitCode::SUCCESS);
+            boot_said::boot_id_now(&udid).await
+        };
+        return boot_said::finish_emulator(&simctl, &device, &udid, seen, unlock_pin.as_deref())
+            .await;
     }
     // Wait for the device to finish booting, not just to accept
     // the boot. `simctl boot` returns while CoreSimulator is
@@ -232,5 +245,9 @@ pub(crate) async fn boot_sim(
     println!("booted: {udid}");
     boot_record::enforce_registered_locale(&simctl, &device, &udid).await?;
     settings_cmd::defaults::apply_at_boot(&simctl, &device, &udid).await?;
+    let verified = sim_read_back::simulator_booted(&simctl, &udid).await;
+    changes::SIM_BOOT
+        .done(sim_read_back::device(&device, &udid), verified)
+        .print();
     Ok(ExitCode::SUCCESS)
 }
