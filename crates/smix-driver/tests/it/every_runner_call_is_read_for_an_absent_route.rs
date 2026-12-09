@@ -192,5 +192,5 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
         "a runner call whose error is not read for a runner without the route"
     );
     assert_eq!(named, [1; MAKES_NO_FAILURE.len()], "each named call, once");
-    assert_eq!((read, handed_back), (62, 18));
+    assert_eq!((read, handed_back), (63, 18));
 }
