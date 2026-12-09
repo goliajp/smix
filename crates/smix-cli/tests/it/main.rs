@@ -10,6 +10,7 @@ mod a_device_with_no_prefix_never_meets_the_prefix_file;
 mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;
+mod a_ledger_settled_or_a_recording_started_is_read_back;
 mod a_phone_is_never_the_default_device;
 mod a_push_or_an_opened_notification_is_read_back;
 mod a_reader_that_left;
