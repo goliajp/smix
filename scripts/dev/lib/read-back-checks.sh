@@ -168,10 +168,12 @@ table_read() {
 import re, sys
 src = open(sys.argv[1]).read()
 body = src[src.index("changes! {"):]
-row = re.compile(r"(\w+)\s*=\s*(Read|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*\"([^\"]*)\"\s*)?\)\s*;")
+row = re.compile(r"(\w+)\s*=\s*(Read|Unread|ReadInPart)\(\s*\"([^\"]*)\"\s*(?:,\s*(?:\"([^\"]*)\"|smix_input::unread::(\w+))\s*)?\)\s*;")
+# a reason the table takes from smix-input is read where it is written
+named = dict(re.findall(r"pub const (\w+): &str =\s*\"([^\"]*)\";", open(sys.argv[3]).read()))
 out = open(sys.argv[2], "w")
-for _, kind, verb, why in row.findall(body):
-    out.write("%s\t%s\t%s\n" % (kind, verb, why))' "$1" "$WORK/table.tsv"
+for _, kind, verb, why, const in row.findall(body):
+    out.write("%s\t%s\t%s\n" % (kind, verb, named[const] if const else why))' "$1" "$WORK/table.tsv" "$(dirname "$1")/../../../smix-input/src/unread.rs"
 }
 why_of() { awk -F'\t' -v v="$1" '$2 == v { print $3 }' "$WORK/table.tsv"; }
 
