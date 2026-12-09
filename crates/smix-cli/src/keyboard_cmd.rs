@@ -13,7 +13,9 @@ pub struct KeyboardArgs {
     #[arg(long)]
     pub device: String,
     /// Keys to press, one after another: `tab shift+tab down space return
-    /// escape`, letters, and ctrl/shift/alt/cmd with `+`. Left out, print
+    /// escape`, letters, digits, f1–f12, and ctrl/shift/alt/cmd with `+`.
+    /// It sends keys; it does not connect a hardware keyboard (`smix sim
+    /// settings --device <udid> hardware-keyboard=on` does). Left out, print
     /// whether Full Keyboard Access is on.
     pub keys: Vec<Chord>,
     /// Switch Full Keyboard Access, which is what lets Tab, the arrows and
@@ -70,12 +72,10 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
         println!("keyboard: {udid} full keyboard access {state}");
         return Ok(());
     }
-    // measured with the same keys on one boot, runner up and down in turn:
-    // a UI-test session shows the outline and then takes no further key
-    refuse_beside_a_runner(
-        &udid,
-        "while one is, Full Keyboard Access takes the first key and ignores the rest",
-    )?;
+    let runner = crate::runner_target::recorded_runner_port(&udid)?;
+    if let Some(why) = keys_refused(&udid, on, runner) {
+        return Err(crate::CliError::Other(why));
+    }
     press(&udid, &args.keys)
         .await
         .map_err(crate::CliError::Other)?;
@@ -86,6 +86,21 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
     );
     changes::SIM_KEYBOARD.unread(device).print();
     Ok(())
+}
+
+/// Why keys are not sent: Full Keyboard Access is written on and a runner
+/// is up on `runner`. Measured with the same keys on one boot, runner up
+/// and down in turn: with both, the first key shows the outline and no
+/// further key registers. Without Full Keyboard Access a runner changes
+/// nothing about the keys.
+fn keys_refused(udid: &str, full_access: bool, runner: Option<u16>) -> Option<String> {
+    let port = runner.filter(|_| full_access)?;
+    Some(format!(
+        "{udid} has Full Keyboard Access on and a runner up on port {port}: with both, the \
+         first key registers and the rest are ignored. Turn one off first:\n  \
+         smix sim keyboard --device {udid} --full-access off\n  \
+         smix runner down --device {udid}"
+    ))
 }
 
 /// When the preference read is the one the system acts on: on is taken up
@@ -129,6 +144,22 @@ fn on_off(on: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_are_refused_only_with_full_access_on_and_a_runner_up() {
+        assert_eq!(keys_refused("U", false, None), None);
+        assert_eq!(keys_refused("U", false, Some(22087)), None);
+        assert_eq!(keys_refused("U", true, None), None);
+        assert_eq!(
+            keys_refused("U", true, Some(22087)).as_deref(),
+            Some(
+                "U has Full Keyboard Access on and a runner up on port 22087: with both, the \
+                 first key registers and the rest are ignored. Turn one off first:\n  \
+                 smix sim keyboard --device U --full-access off\n  \
+                 smix runner down --device U"
+            )
+        );
+    }
 
     #[test]
     fn on_without_a_reboot_is_said_to_wait_for_one() {
