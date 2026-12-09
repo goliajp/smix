@@ -1,10 +1,10 @@
 //! Which developer team signs the runner for a physical device.
 //!
 //! Building for a phone needs a team id. Xcode's own automatic signing
-//! will pick the identity and the profile once it has one — the research
-//! for this confirmed it: a single `DEVELOPMENT_TEAM=` plus
-//! `-allowProvisioningUpdates` was enough to produce a signed device
-//! build with nothing else configured.
+//! will pick the identity and the profile once it has one and is told the
+//! targets are signed that way: `DEVELOPMENT_TEAM=`, `CODE_SIGN_STYLE=Automatic`
+//! and `-allowProvisioningUpdates` produce a signed device build with
+//! nothing else configured.
 //!
 //! So the only question smix has to answer is *which team*, and IR-2
 //! decides how: by finding it, not by asking somebody to edit an

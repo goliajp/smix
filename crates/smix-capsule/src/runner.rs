@@ -323,12 +323,15 @@ pub fn xcodebuild_argv_for(project: &Path, udid: &str, target: RunnerTarget<'_>)
         "never".into(),
     ];
     if let RunnerTarget::Physical { team } = target {
-        // Both, together, are what makes an unconfigured checkout build
-        // for a phone: the team says who signs, and the flag lets Xcode
-        // create or update the profile rather than failing on a device
-        // it has not seen. Proven on 2026-08-06 — a bare checkout plus
-        // these two produced a signed device build.
+        // The three together are what makes an unconfigured checkout build
+        // for a phone: the team says who signs, the flag lets Xcode create
+        // or update the profile rather than failing on a device it has not
+        // seen, and the style says the targets are signed automatically.
+        // The project sets no style, and Xcode 27 then takes the test
+        // target as manually signed: it asks for a provisioning profile
+        // by name and stops before compiling.
         argv.push(format!("DEVELOPMENT_TEAM={team}"));
+        argv.push("CODE_SIGN_STYLE=Automatic".into());
         argv.push("-allowProvisioningUpdates".into());
     }
     argv

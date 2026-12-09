@@ -19,6 +19,10 @@ fn a_simulator_build_is_unchanged_and_unsigned() {
         "a simulator build needs no signing team: {argv:?}"
     );
     assert!(!argv.iter().any(|a| a == "-allowProvisioningUpdates"));
+    assert!(
+        !argv.iter().any(|a| a.starts_with("CODE_SIGN")),
+        "a simulator build says nothing about signing: {argv:?}"
+    );
 }
 
 #[test]
@@ -46,6 +50,20 @@ fn a_device_build_names_the_platform_the_team_and_the_flag() {
     );
     assert!(argv.iter().any(|a| a == "DEVELOPMENT_TEAM=KF79DRC524"));
     assert!(argv.iter().any(|a| a == "-allowProvisioningUpdates"));
+}
+
+#[test]
+fn a_device_build_says_its_targets_are_signed_automatically() {
+    // Without the style Xcode 27 stops before compiling with
+    // `"SmixRunnerUITests" requires a provisioning profile`, whatever
+    // the team: the project sets none, and the team alone does not
+    // make a target automatically signed.
+    let argv = argv_for(PHONE, RunnerTarget::Physical { team: "KF79DRC524" });
+    let styles: Vec<&String> = argv
+        .iter()
+        .filter(|a| a.starts_with("CODE_SIGN_STYLE"))
+        .collect();
+    assert_eq!(styles, ["CODE_SIGN_STYLE=Automatic"], "{argv:?}");
 }
 
 #[test]
