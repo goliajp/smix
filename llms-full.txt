@@ -2989,6 +2989,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 - iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow` sets it without a prompt.
 - Android: `adb shell pm grant <pkg> android.permission.<NAME>` or revoke.
 - Available keys: camera / microphone / location / contacts / photos / calendar / notifications / motion / faceid / siri / health.
+- iOS `bluetooth`, `health`, `faceid` and `homekit` cannot be set on a simulator: `simctl privacy` has no service for them. A flow's `setPermissions` naming one fails with the simulator tool's own words ("Operation not permitted"); `smix sim permission` refuses it by name and sends nothing.
 
 ## Deep links / openLink
 
