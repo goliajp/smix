@@ -38,6 +38,25 @@ pub(super) fn sweep_recorders(reg: &Option<SimRegistry>, verdicts: &HashMap<&str
     }
 }
 
+/// The devices whose ledger a second sweep would still settle: step 1's
+/// question, asked after the sweep. One whose holder is another live
+/// process was left alone on purpose and is not counted.
+pub(crate) fn left_open() -> Result<Vec<String>, String> {
+    let leases = smix_capsule::runner::machine_leases()?;
+    let mine = std::process::id();
+    Ok(read_books(&leases, Vec::new())?
+        .into_iter()
+        .filter(|(_, facts)| match facts {
+            Err(_) => true,
+            Ok(facts) => facts.existing.as_ref().is_some_and(|held| {
+                let alive = held.holder.pid_exists && held.holder.identity_matches;
+                !(alive && held.lease.holder.pid != mine)
+            }),
+        })
+        .map(|(id, _)| id)
+        .collect())
+}
+
 /// The action for one registered device before any platform shutdown or ledger write.
 #[derive(Debug, PartialEq, Eq)]
 enum Shutdown {

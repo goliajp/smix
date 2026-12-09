@@ -6,6 +6,7 @@ pub(crate) mod authoring;
 pub(crate) mod bench;
 pub(crate) mod capsule;
 pub(crate) mod diagnostic;
+pub(crate) mod host_read_back;
 pub(crate) mod lease;
 pub(crate) mod machine;
 pub(crate) mod run;

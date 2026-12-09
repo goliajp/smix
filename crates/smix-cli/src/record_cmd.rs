@@ -15,6 +15,8 @@ use crate::RecordAction;
 use smix_lease::{Resource, store};
 use smix_sdk::device_control::DeviceControl;
 
+mod read_back;
+
 /// What the ledger and the process table say of a device's recording.
 enum Recording<'a> {
     /// The ledger holds none.
@@ -145,6 +147,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // on it, by design, precisely so that this reads as a choice
             // rather than as something forgotten.
             println!("recording {} to {}", udid, output.display());
+            read_back::started(&leases, &udid, &output);
         }
         RecordAction::Stop { device } => {
             let udid = crate::resolve_device(&device)?;
@@ -155,6 +158,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // same way an abandoned one is closed.
             let Some(lease) = store::read(&leases, &udid).map_err(to_cli_error)? else {
                 println!("{udid}: not recording");
+                read_back::stopped(&leases, &udid);
                 return Ok(());
             };
             let row = lease.known_resources().find_map(|r| match r {
@@ -163,6 +167,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             });
             let Some((path, proc)) = row else {
                 println!("{udid}: not recording");
+                read_back::stopped(&leases, &udid);
                 return Ok(());
             };
             let outcomes =
@@ -192,6 +197,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             .map_err(to_cli_error)?;
             playable(std::path::Path::new(&path)).map_err(crate::CliError::Other)?;
             println!("stopped: {path}");
+            read_back::stopped(&leases, &udid);
         }
         RecordAction::Status { device } => {
             let udid = crate::resolve_device(&device)?;

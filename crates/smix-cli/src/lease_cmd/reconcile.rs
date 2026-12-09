@@ -86,5 +86,6 @@ pub(super) fn reconcile(
             }
         }
     }
+    read_back::reconciled(leases, &udid);
     Ok(0)
 }

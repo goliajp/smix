@@ -8,6 +8,7 @@
 //! here is written into a machine directory of the test's own, with
 //! identifiers of a made-up shape, and nothing is asked of a device.
 
+use super::a_changed_state_is_read_back::table_reason;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, host_tools};
@@ -16,13 +17,6 @@ use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use std::path::Path;
 use std::process::Command;
-
-#[allow(
-    dead_code,
-    reason = "the binary prints through each constant; this reads the rows"
-)]
-#[path = "../../src/outcome/changes.rs"]
-mod changes;
 
 const RESULT_KEYS: [&str; 7] = ["after", "before", "device", "ok", "verb", "verified", "why"];
 
@@ -380,16 +374,7 @@ fn a_file_writer_says_the_table_s_reason_beside_its_own_fields() {
     let c = smix(&m, &["migrate", flow.to_str().expect("utf-8")]);
     let said = result_with(c, "migrate", &["migrated", "warnings"]);
     assert_eq!(said["verified"], false, "{said}");
-    let reason = changes::ALL
-        .iter()
-        .find(|row| row.verb == "migrate")
-        .map(|row| match row.readback {
-            changes::Readback::Unread(why) => why,
-            changes::Readback::Read | changes::Readback::InPart(_) => {
-                panic!("`migrate` is read back")
-            }
-        })
-        .expect("`migrate` is in the table");
+    let reason = table_reason("migrate");
     assert_eq!(said["why"], reason, "{said}");
     assert!(said["device"].is_null(), "{said}");
     assert!(

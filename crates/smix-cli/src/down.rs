@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 mod sweep;
+pub(crate) use sweep::left_open;
 use sweep::*;
 
 type Books = BTreeMap<String, Result<smix_lease::Facts, smix_lease::store::LeaseError>>;
@@ -21,6 +22,7 @@ type Books = BTreeMap<String, Result<smix_lease::Facts, smix_lease::store::Lease
 fn pkill(sig: &str, pattern: &str, label: &str) -> bool {
     let hit = std::process::Command::new("pkill")
         .args([sig, "-f", pattern])
+        .stdout(std::process::Stdio::null())
         .status()
         .map(|s| s.success())
         .unwrap_or(false);

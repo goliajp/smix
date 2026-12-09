@@ -1,4 +1,6 @@
 use super::*;
+use crate::outcome::changes;
+use crate::runner_target::acted_on;
 
 // -------------------- CLI dispatch surface ------------------------------
 
@@ -161,6 +163,7 @@ pub async fn cmd_sample_tree(
         duration.as_millis(),
         output.display()
     );
+    changes::AUTHORING_SAMPLE_TREE.done(acted_on()).print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -173,6 +176,7 @@ pub async fn cmd_capture_tree(port: u16, out: PathBuf) -> Result<ExitCode, CliEr
     std::fs::write(&out, &bytes)
         .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
     eprintln!("captured a11y tree: {}", out.display());
+    changes::AUTHORING_CAPTURE_TREE.done(acted_on()).print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -222,6 +226,7 @@ pub async fn cmd_generate(
     std::fs::write(&output, &out)
         .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
     println!("wrote {}", output.display());
+    changes::AUTHORING_GENERATE.done(None).print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -241,6 +246,7 @@ pub async fn cmd_propose(
     std::fs::write(&output, &yaml)
         .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
     println!("wrote {}", output.display());
+    changes::AUTHORING_PROPOSE.done(None).print();
     Ok(ExitCode::SUCCESS)
 }
 
@@ -282,5 +288,6 @@ pub async fn cmd_capture_taps(
         events.len(),
         output.display()
     );
+    changes::AUTHORING_CAPTURE_TAPS.done(acted_on()).print();
     Ok(ExitCode::SUCCESS)
 }

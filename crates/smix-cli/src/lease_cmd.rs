@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 
 mod divergence;
 pub(crate) use divergence::Divergences;
+mod read_back;
 mod reconcile;
 use reconcile::*;
 mod runner_rows;
@@ -82,7 +83,10 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             unreachable!("clap requires a device or --scope")
         }
         LeaseAction::Migrate { from, dry_run } => migrate_both(leases, &from, dry_run)?,
-        LeaseAction::Prune { dry_run, device } => prune(leases, dry_run, device.as_deref()).await?,
+        LeaseAction::Prune { dry_run, device } => {
+            let pruned = prune(leases, dry_run, device.as_deref()).await?;
+            read_back::pruned(leases, dry_run, &pruned);
+        }
         LeaseAction::History { json } => crate::departures::print_history(leases, json)?,
     }
     Ok(0)
@@ -108,6 +112,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
             .any(|r| matches!(r, smix_lease::Resource::Booted { by_us: true }))
     }) {
         println!("{udid}: smix booted this one — it is already answered for");
+        read_back::claim_not_needed(&udid);
         return Ok(0);
     }
     store::record_claim(leases, &udid, reason).map_err(to_cli_error)?;
@@ -117,6 +122,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
          nothing here booted it. `smix lease release --device {udid}` ends it, and so \
          does the device going off."
     );
+    read_back::claimed(leases, &udid, reason);
     Ok(0)
 }
 
@@ -131,6 +137,7 @@ fn release(leases: &LeaseDir, device: &str) -> Result<(), crate::CliError> {
         });
     if !had {
         println!("{udid}: no claim here to release");
+        read_back::released(leases, &udid);
         return Ok(());
     }
     store::drop_resource_kind(
@@ -143,6 +150,7 @@ fn release(leases: &LeaseDir, device: &str) -> Result<(), crate::CliError> {
     )
     .map_err(to_cli_error)?;
     println!("{udid}: claim released");
+    read_back::released(leases, &udid);
     Ok(())
 }
 

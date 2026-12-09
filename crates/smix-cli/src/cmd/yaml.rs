@@ -45,5 +45,6 @@ pub(crate) async fn cmd_annotate(
     std::fs::write(&output, bytes)
         .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
     eprintln!("smix annotate: wrote {}", output.display());
+    crate::outcome::changes::ANNOTATE.done(None).print();
     Ok(ExitCode::SUCCESS)
 }

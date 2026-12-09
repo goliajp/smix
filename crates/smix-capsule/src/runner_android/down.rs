@@ -47,6 +47,11 @@ pub fn uninstall(serial: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the package [`uninstall`] removes is on the device.
+pub fn runner_installed(serial: &str) -> Result<bool, String> {
+    smix_adb::packages::installed(serial, TEST_PACKAGE)
+}
+
 /// Stop the instrumentation, drop the port forward, and clear the rows.
 pub fn down(serial: &str) -> Result<(), DownError> {
     down_with(serial, false)

@@ -114,8 +114,14 @@ fn fields(
 }
 
 fn answer(ok: bool, migrated: Option<&str>, warnings: &[String]) {
-    if crate::outcome::json() {
-        crate::outcome::print_read(ok, &fields(migrated, warnings));
+    let own = fields(migrated, warnings);
+    if ok {
+        crate::outcome::changes::MIGRATE
+            .done(None)
+            .with(&own)
+            .print();
+    } else if crate::outcome::json() {
+        crate::outcome::print_read(false, &own);
     }
 }
 

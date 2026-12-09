@@ -357,10 +357,9 @@ fn a_runner_command_keeps_its_progress_lines_off_stdout() {
 
     let out = down(&["--json"]);
     assert!(out.status.success(), "{}", text(&out));
-    assert_eq!(
-        object(&out, "smix runner down --json"),
-        serde_json::json!({ "ok": true, "verb": "runner down" }),
-    );
+    let said = object(&out, "smix runner down --json");
+    assert_eq!(said["ok"], true, "{said}");
+    assert_eq!(said["verb"], "runner down", "{said}");
     assert!(
         String::from_utf8_lossy(&out.stderr).contains(&closed),
         "the line is said on stderr instead: {}",

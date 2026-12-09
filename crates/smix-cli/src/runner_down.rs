@@ -6,6 +6,7 @@
 //! port was closed. `--device` now names the runner — its platform from
 //! the device, and on iOS the port its record gives.
 
+use crate::cmd::host_read_back::Runner;
 use crate::platform::resolve_run_platform;
 use crate::{CliError, RunPlatform};
 use smix_simctl::registry::DeviceKind;
@@ -156,20 +157,27 @@ pub(crate) fn run(
             )
         })?;
         let serial = crate::resolve_android_serial(&serial)?;
-        return smix_capsule::runner_android::down_with(&serial, take_over)
-            .map_err(|e| CliError::Other(e.to_string()));
+        let runner = Runner::before(Some(&serial), None);
+        smix_capsule::runner_android::down_with(&serial, take_over)
+            .map_err(|e| CliError::Other(e.to_string()))?;
+        runner.stopped();
+        return Ok(());
     }
-    let port = match device {
-        Some(d) => ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
-            .map_err(CliError::Other)?,
+    let (id, port) = match device {
+        Some(d) => (
+            Some(crate::resolve_device(&d)?),
+            ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
+                .map_err(CliError::Other)?,
+        ),
         None => {
             let (port, from_the_variable) = unnamed_down_port(port).map_err(CliError::Other)?;
             if let Some(note) = from_the_variable {
                 eprintln!("{note}");
             }
-            port
+            (None, port)
         }
     };
+    let runner = Runner::before(id.as_deref(), Some(port));
     if take_over {
         smix_capsule::runner::down_taking_over(port, include_unrecorded)
     } else if include_unrecorded {
@@ -177,7 +185,9 @@ pub(crate) fn run(
     } else {
         smix_capsule::runner::down(port)
     }
-    .map_err(|e| CliError::Other(e.to_string()))
+    .map_err(|e| CliError::Other(e.to_string()))?;
+    runner.stopped();
+    Ok(())
 }
 
 #[cfg(test)]

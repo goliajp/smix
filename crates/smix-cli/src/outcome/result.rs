@@ -4,7 +4,7 @@
 use super::Fields;
 use super::changes::{Read, ReadInPart, Unread};
 use serde::Serialize;
-use serde::ser::SerializeStruct;
+use serde::ser::{SerializeMap, SerializeStruct};
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
 
@@ -48,7 +48,12 @@ pub(crate) struct Outcome {
     verified: Verified,
     /// The command's own text already says the change was not verified.
     noted: bool,
+    /// The fields the command printed before it had a result, beside it.
+    own: Object,
 }
+
+/// The names a result's own fields have.
+const RESULT_FIELDS: [&str; 7] = ["ok", "device", "verb", "before", "after", "verified", "why"];
 
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
@@ -56,14 +61,17 @@ impl Serialize for Outcome {
             Verified::Yes => (true, None),
             Verified::No(why) => (false, Some(why)),
         };
-        let mut result = to.serialize_struct("Outcome", 7)?;
-        result.serialize_field("ok", &self.ok)?;
-        result.serialize_field("device", &self.device)?;
-        result.serialize_field("verb", self.verb)?;
-        result.serialize_field("before", &self.before)?;
-        result.serialize_field("after", &self.after)?;
-        result.serialize_field("verified", &verified)?;
-        result.serialize_field("why", &why)?;
+        let mut result = to.serialize_map(Some(RESULT_FIELDS.len() + self.own.len()))?;
+        result.serialize_entry("ok", &self.ok)?;
+        result.serialize_entry("device", &self.device)?;
+        result.serialize_entry("verb", self.verb)?;
+        result.serialize_entry("before", &self.before)?;
+        result.serialize_entry("after", &self.after)?;
+        result.serialize_entry("verified", &verified)?;
+        result.serialize_entry("why", &why)?;
+        for (name, value) in &self.own {
+            result.serialize_entry(name, value)?;
+        }
         result.end()
     }
 }
@@ -77,6 +85,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
         after: None,
         verified,
         noted,
+        own: Object::new(),
     }
 }
 
@@ -136,6 +145,21 @@ impl Outcome {
     /// The state read after the change.
     pub(crate) fn after<T: Fields>(mut self, fields: &T) -> Self {
         self.after = Some(state(fields));
+        self
+    }
+
+    /// The fields this command's `--json` had before it printed a result,
+    /// on the same level as the result's.
+    ///
+    /// # Panics
+    ///
+    /// When one of them has a result field's name.
+    pub(crate) fn with<T: Fields>(mut self, fields: &T) -> Self {
+        let own = state(fields);
+        if let Some(taken) = own.keys().find(|k| RESULT_FIELDS.contains(&k.as_str())) {
+            panic!("a command's own field is named `{taken}`, which the result has");
+        }
+        self.own.extend(own);
         self
     }
 
@@ -232,6 +256,31 @@ mod tests {
             said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
             "{said}"
         );
+    }
+
+    #[test]
+    fn a_command_s_own_fields_sit_beside_the_result_s() {
+        let said = printed(
+            &changes::MIGRATE
+                .done(None)
+                .with(&crate::outcome::fields!({ "warnings": ["one"] })),
+        );
+        assert!(
+            said.starts_with(r#"{"ok":true,"device":null,"verb":"migrate","#),
+            "{said}"
+        );
+        assert!(
+            said.ends_with(r#"not by reading a device","warnings":["one"]}"#),
+            "{said}"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "named `verified`, which the result has")]
+    fn an_own_field_cannot_take_a_result_field_s_name() {
+        let _ = changes::MIGRATE
+            .done(None)
+            .with(&crate::outcome::fields!({ "verified": true }));
     }
 
     #[test]

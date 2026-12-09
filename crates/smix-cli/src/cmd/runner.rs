@@ -1,5 +1,6 @@
 //! The runner family: bring the on-device runner up and down, forward it, install it.
 
+use super::host_read_back as read_back;
 use crate::CliError;
 use crate::RunnerAction;
 use crate::act;
@@ -13,106 +14,10 @@ use crate::runner_down;
 use crate::settings_cmd;
 use smix_capsule::bring_up::{RunnerRequest, bring_up};
 use smix_simctl::SimctlClient;
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// `smix runner install --path <dir>`: that directory, replaced whole,
-/// the previous tree kept beside it.
-pub(crate) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliError> {
-    // An explicit path is one directory the caller owns:
-    // replaced whole, the previous tree kept beside it.
-    if !force
-        && smix_runner_sources::stamp_is_current(
-            smix_runner_sources::read_installed_version(target)
-                .map_err(|e| CliError::Other(format!("runner install: {e}")))?
-                .as_deref(),
-        )
-    {
-        println!(
-            "runner install: {} already holds v{} — nothing to do (pass --force to re-extract).",
-            target.display(),
-            smix_runner_sources::SOURCES_VERSION
-        );
-        return Ok(());
-    }
-    let report = smix_runner_sources::extract_to(target, true)
-        .map_err(|e| CliError::Other(format!("runner install: {e}")))?;
-    let backup_note = report
-        .backup
-        .as_ref()
-        .map(|b| format!(" (previous tree backed up to {})", b.display()))
-        .unwrap_or_default();
-    // Said out loud rather than done quietly:
-    // deleting a directory the user never asked
-    // about should not be something they discover
-    // from `du`.
-    let pruned_note = if report.pruned_backups.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " Removed {} older backup tree(s), keeping the newest {}.",
-            report.pruned_backups.len(),
-            smix_runner_sources::BACKUPS_KEPT
-        )
-    };
-    println!(
-        "runner install: extracted {} files at v{} into {}{}.{}",
-        report.file_count,
-        report.version_written,
-        target.display(),
-        backup_note,
-        pruned_note
-    );
-    Ok(())
-}
-
-/// `smix runner install` with no path: the tree for this binary's sources
-/// under the machine directory, which `runner up` would have extracted
-/// anyway. `--force` removes that tree first — only this binary's; other
-/// sources' trees, and a build running in one of them, are not touched.
-pub(crate) fn runner_install_default(force: bool) -> Result<(), CliError> {
-    let machine = smix_lease::store::machine_root().ok_or_else(|| {
-        CliError::Other(
-            "runner install: no HOME or XDG_DATA_HOME, so there is no machine directory".into(),
-        )
-    })?;
-    let dir = smix_runner_sources::tree_dir(&machine, smix_runner_sources::RunnerPlatform::Ios);
-    if force && dir.exists() {
-        std::fs::remove_dir_all(&dir).map_err(|e| {
-            CliError::Other(format!(
-                "runner install --force: removing {}: {e}",
-                dir.display()
-            ))
-        })?;
-    }
-    let ensured =
-        smix_runner_sources::ensure_tree(&machine, smix_runner_sources::RunnerPlatform::Ios)
-            .map_err(|e| CliError::Other(format!("runner install: {e}")))?;
-    let pruned_note = if ensured.pruned.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " Removed {} tree(s) of older sources, keeping the {} most recently used.",
-            ensured.pruned.len(),
-            smix_runner_sources::BACKUPS_KEPT
-        )
-    };
-    if ensured.extracted {
-        println!(
-            "runner install: extracted v{} into {}.{pruned_note}",
-            smix_runner_sources::SOURCES_VERSION,
-            ensured.dir.display()
-        );
-    } else {
-        println!(
-            "runner install: {} already holds v{} — nothing to do (pass --force to re-extract).{pruned_note}",
-            ensured.dir.display(),
-            smix_runner_sources::SOURCES_VERSION
-        );
-    }
-    Ok(())
-}
+mod install;
 
 /// Refuse `runner up` flags that only the iOS path implements.
 ///
@@ -230,6 +135,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             }
             let serial = resolve_android_serial(&device)?;
             smix_capsule::runner_android::uninstall(&serial).map_err(CliError::Other)?;
+            read_back::runner_uninstalled(&serial);
         }
         RunnerAction::Down {
             platform,
@@ -266,16 +172,19 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                         .to_string(),
                 ));
             }
-            let port = match &device {
+            let (id, port) = match &device {
                 Some(d) => {
                     let typed = runner_down::PortSaid::new(port_flag, runner_port_from_env).typed();
-                    runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, typed)
-                        .map_err(CliError::Other)?
+                    let port =
+                        runner_down::ios_cycle_port(d, runner_down::recorded_port(d)?, typed)
+                            .map_err(CliError::Other)?;
+                    (Some(resolve_device(d)?), port)
                 }
-                None => act::runner_port(port_flag)?,
+                None => (None, act::runner_port(port_flag)?),
             };
             smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
                 .map_err(CliError::Other)?;
+            read_back::runner_cycled(id.as_deref(), port);
         }
         RunnerAction::Supervise {
             runner_project,
@@ -287,9 +196,9 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         }
         RunnerAction::Install { path, force } => {
             if let Some(target) = path {
-                runner_install_into(&target, force)?;
+                install::runner_install_into(&target, force)?;
             } else {
-                runner_install_default(force)?;
+                install::runner_install_default(force)?;
             }
         }
     }
@@ -344,6 +253,7 @@ pub(crate) async fn up(
         )
         .await
         .map_err(CliError::Other)?;
+        read_back::runner_up(&serial, port);
         return Ok(std::process::ExitCode::SUCCESS);
     }
     // port: --runner-port / SMIX_RUNNER_PORT, the registered port, 22087
@@ -395,6 +305,7 @@ pub(crate) async fn up(
     })
     .await
     .map_err(CliError::Other)?;
+    read_back::runner_up(&udid, port);
     Ok(ExitCode::SUCCESS)
 }
 

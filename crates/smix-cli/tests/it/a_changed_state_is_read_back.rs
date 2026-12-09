@@ -525,3 +525,9 @@ fn the_host_family_prints_through_the_one_result_type() {
         .collect();
     assert!(missing.is_empty(), "{}", said_missing(&missing));
 }
+
+/// The table's reason for a command that is not read back, for the test
+/// files that hold one family's commands to it.
+pub(super) fn table_reason(verb: &str) -> &'static str {
+    reason_of(verb)
+}

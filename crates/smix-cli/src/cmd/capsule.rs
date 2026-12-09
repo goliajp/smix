@@ -4,8 +4,10 @@ use crate::CapsuleAction;
 use crate::CliError;
 use crate::act;
 use crate::capsule;
+use crate::cmd::host_read_back as read_back;
 use crate::cmd::smix_workspace_root;
 use crate::device_kind_of;
+use crate::outcome::changes;
 use crate::resolve_device;
 use std::process::ExitCode;
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
@@ -42,11 +44,33 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             })
             .await
             .map_err(CliError::Other)?;
+            let (after, verified) = read_back::capsule(
+                true,
+                Some(port),
+                read_back::capsule_port(&root, &udid),
+                smix_capsule::runner::health_ok,
+            );
+            read_back::print(
+                changes::CAPSULE_UP.done(read_back::device(&udid), verified),
+                after,
+            );
         }
         CapsuleAction::Down { device, .. } => {
             let udid = resolve_device(&device)?;
             capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
+            // the record names the runner's port, and `down` deletes it
+            let was = read_back::capsule_port(&root, &udid).ok().flatten();
             capsule::down(&root, &udid).await.map_err(CliError::Other)?;
+            let (after, verified) = read_back::capsule(
+                false,
+                was,
+                read_back::capsule_port(&root, &udid),
+                smix_capsule::runner::health_ok,
+            );
+            read_back::print(
+                changes::CAPSULE_DOWN.done(read_back::device(&udid), verified),
+                after,
+            );
         }
     }
     Ok(ExitCode::SUCCESS)
