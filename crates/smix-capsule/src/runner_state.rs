@@ -215,12 +215,11 @@ pub fn legacy_evidence(root: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn temp_root(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("smix-runner-state-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp root");
-        dir
+    fn temp_root(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("smix-runner-state-{name}-"))
+            .tempdir()
+            .expect("temp root")
     }
 
     fn state(udid: &str, port: u16) -> RunnerState {
@@ -234,12 +233,14 @@ mod tests {
         }
     }
 
-    fn ledger(name: &str) -> smix_lease::store::LeaseDir {
-        let dir =
-            std::env::temp_dir().join(format!("smix-runner-ledger-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp ledger");
-        smix_lease::store::LeaseDir::at(dir)
+    /// the ledger lives as long as the directory beside it is kept
+    fn ledger(name: &str) -> (tempfile::TempDir, smix_lease::store::LeaseDir) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("smix-runner-ledger-{name}-"))
+            .tempdir()
+            .expect("temp ledger");
+        let leases = smix_lease::store::LeaseDir::at(dir.path());
+        (dir, leases)
     }
 
     fn runner_row(port: u16, pid: u32, bundle: Option<&str>) -> smix_lease::Resource {
@@ -257,7 +258,7 @@ mod tests {
 
     #[test]
     fn two_devices_each_find_their_own_runner_by_port() {
-        let leases = ledger("two-devices");
+        let (_ledger_dir, leases) = ledger("two-devices");
         smix_lease::store::add_resource(&leases, "UDID-A", runner_row(22087, 11, Some("com.a")))
             .expect("a");
         smix_lease::store::add_resource(&leases, "UDID-B", runner_row(22091, 22, Some("com.b")))
@@ -285,7 +286,7 @@ mod tests {
 
     #[test]
     fn dropping_one_runner_leaves_the_other_findable() {
-        let leases = ledger("drop-one");
+        let (_ledger_dir, leases) = ledger("drop-one");
         smix_lease::store::add_resource(&leases, "UDID-A", runner_row(22087, 11, Some("com.a")))
             .expect("a");
         smix_lease::store::add_resource(&leases, "UDID-B", runner_row(22091, 22, Some("com.b")))
@@ -318,7 +319,7 @@ mod tests {
 
     #[test]
     fn two_live_runners_on_one_port_are_refused_by_name() {
-        let leases = ledger("same-port-live");
+        let (_ledger_dir, leases) = ledger("same-port-live");
         let me = smix_lease::store::identify_self();
         smix_lease::store::add_resource(&leases, "UDID-A", live_row(22087, me)).expect("a");
         smix_lease::store::add_resource(&leases, "UDID-B", live_row(22087, parent_identity()))
@@ -332,7 +333,7 @@ mod tests {
 
     #[test]
     fn a_stale_row_on_the_port_does_not_hide_the_live_one() {
-        let leases = ledger("same-port-stale");
+        let (_ledger_dir, leases) = ledger("same-port-stale");
         smix_lease::store::add_resource(&leases, "UDID-GONE", runner_row(22087, 11, None))
             .expect("stale");
         let me = smix_lease::store::identify_self();
@@ -351,7 +352,7 @@ mod tests {
 
     #[test]
     fn rows_on_one_port_whose_runners_are_all_gone_find_nothing() {
-        let leases = ledger("same-port-gone");
+        let (_ledger_dir, leases) = ledger("same-port-gone");
         smix_lease::store::add_resource(&leases, "UDID-A", runner_row(22087, 11, None)).expect("a");
         smix_lease::store::add_resource(&leases, "UDID-B", runner_row(22087, 22, None)).expect("b");
         assert!(
@@ -364,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_row_written_before_bundle_and_log_existed_still_reads() {
-        let leases = ledger("old-row");
+        let (_ledger_dir, leases) = ledger("old-row");
         let path = leases.path().join("UDID-OLD.json");
         std::fs::write(
             &path,
@@ -382,7 +383,7 @@ mod tests {
 
     #[test]
     fn the_supervisor_pid_comes_from_the_same_device() {
-        let leases = ledger("supervisor");
+        let (_ledger_dir, leases) = ledger("supervisor");
         smix_lease::store::add_resource(&leases, "UDID-A", runner_row(22087, 11, None)).expect("a");
         smix_lease::store::add_resource(
             &leases,
@@ -412,7 +413,8 @@ mod tests {
     // assertion message before anything else.
     #[test]
     fn the_checkout_record_is_evidence_and_nothing_more() {
-        let root = temp_root("evidence");
+        let root_guard = temp_root("evidence");
+        let root = root_guard.path();
         {
             let store = smix_store::Store::open(&root.join(".smix")).expect("open");
             store
@@ -420,20 +422,22 @@ mod tests {
                 .put_json(&state("UDID-CHECKOUT", 22087))
                 .expect("put");
         }
-        let leases = ledger("evidence");
+        let (_ledger_dir, leases) = ledger("evidence");
         assert!(
             find(&leases, Lookup::Port(22087)).expect("reads").is_none(),
             "the checkout's record was read as the ledger's"
         );
-        let said = legacy_evidence(&root)
+        let said = legacy_evidence(root)
             .expect("the checkout's old runner record was not offered as evidence");
         assert!(
             said.contains("UDID-CHECKOUT") && said.contains(".smix"),
             "{said}"
         );
 
-        let bare = temp_root("evidence-bare");
-        assert!(legacy_evidence(&bare).is_none());
+        let bare_guard = temp_root("evidence-bare");
+
+        let bare = bare_guard.path();
+        assert!(legacy_evidence(bare).is_none());
         assert!(
             !bare.join(".smix").exists(),
             "looking for evidence created a store in the checkout"
@@ -442,16 +446,18 @@ mod tests {
 
     #[test]
     fn an_unreadable_record_is_cited_as_unreadable() {
-        let root = temp_root("evidence-corrupt");
+        let root_guard = temp_root("evidence-corrupt");
+        let root = root_guard.path();
         std::fs::create_dir_all(root.join(".smix/runner")).expect("mkdir");
         std::fs::write(root.join(".smix/runner/state.json"), "{not json").expect("write");
-        let said = legacy_evidence(&root).expect("an unreadable record was reported as no record");
+        let said = legacy_evidence(root).expect("an unreadable record was reported as no record");
         assert!(said.contains("is not a runner state"), "{said}");
     }
 
     #[test]
     fn the_pre_store_state_file_is_cited_too() {
-        let root = temp_root("evidence-file");
+        let root_guard = temp_root("evidence-file");
+        let root = root_guard.path();
         std::fs::create_dir_all(root.join(".smix/runner")).expect("mkdir");
         std::fs::write(
             root.join(".smix/runner/state.json"),
@@ -459,7 +465,7 @@ mod tests {
         )
         .expect("write");
         let said =
-            legacy_evidence(&root).expect("the pre-store state file was not offered as evidence");
+            legacy_evidence(root).expect("the pre-store state file was not offered as evidence");
         assert!(
             said.contains("UDID-FILE") && said.contains("state.json"),
             "{said}"

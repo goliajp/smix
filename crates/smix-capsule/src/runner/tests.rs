@@ -353,14 +353,16 @@ fn resolve_switch_default_when_neither() {
 
 #[test]
 fn workspace_root_walks_up_to_smix_dir() {
-    let root = std::env::temp_dir().join(format!("smix-runner-ws-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let scratch = tempfile::Builder::new()
+        .prefix("smix-runner-ws-")
+        .tempdir()
+        .unwrap();
+    let root = scratch.path().join("in");
     fs::create_dir_all(root.join(".smix")).unwrap();
     let nested = root.join("crates/smix-cli");
     fs::create_dir_all(&nested).unwrap();
     assert_eq!(workspace_root(&nested).unwrap(), root);
-    let outside = std::env::temp_dir().join(format!("smix-runner-no-ws-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&outside);
+    let outside = scratch.path().join("out");
     fs::create_dir_all(&outside).unwrap();
     assert!(workspace_root(&outside).is_none());
 }
