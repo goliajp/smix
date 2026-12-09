@@ -1891,9 +1891,22 @@ cannot be read, a device that would be reclaimed, or whose settings would
 be put back, is not taken for off: the command prints `could not reclaim
 <id>: whether <id> is running was not read: simctl could not list the
 simulators: …` (or `could not put back <id>'s settings: …`, or `adb could
-not list the emulators: …`), leaves the device and its ledger, and exits 1.
+not list its devices: …`), leaves the device and its ledger, and exits 1.
 A list that cannot be read fails no device it does not matter for: a
 machine without Xcode still reclaims its emulators.
+
+Which list a device is in is its kind in the registry (`smix sim register
+--kind`); an unregistered device is a simulator when its id is a simulator
+UDID and an emulator when it is `emulator-<port>`. A registered physical
+device is in neither list, and a cleanup reaches no phone: settings a
+killed run left changed on one are left as they are, and each run prints
+`left <id>'s settings as they are: <id> is registered as a physical device,
+and a cleanup reaches no phone: whether it is on was not read. Before the
+run that changed them: appearance was "no"; …` on stderr. The same line,
+with `nothing on this machine says what kind of device <id> is`, is printed
+for a ledger whose device is not registered and has neither form of id.
+Neither is a failure: the command still exits 0, and `after.settings`
+counts only what a second cleanup would put back.
 
 ### Perf regression (`smix bench`)
 

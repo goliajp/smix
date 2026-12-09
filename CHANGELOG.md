@@ -519,6 +519,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   killed run left changed), leaves the device and exits 1. Only a device
   that would be reclaimed or put back if it ran is asked about, so a list
   that cannot be read on a machine without that tool fails nothing else.
+  Which list a device is asked of is its kind in the registry; a
+  registered physical device, or a ledger whose device nothing on the
+  machine tells the kind of, is asked of neither. Settings a killed run
+  left changed on one are left, and stderr has `left <id>'s settings as
+  they are: …` with what each was before; that is not a failure.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io

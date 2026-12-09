@@ -97,7 +97,7 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: bool) {
     let (after, verified) = if orphans {
         let running = Running::listed().await;
         let devices = devices_left_behind(&running);
-        let settings = crate::env_orphans::left_changed(|id| running.has(id));
+        let settings = crate::env_orphans::left_changed(|id| running.runs(id));
         let counted = devices.and_then(|devices| {
             settings.map(|settings| fields!({ "devices": devices, "settings": settings }))
         });

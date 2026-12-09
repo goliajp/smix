@@ -3,6 +3,7 @@
 //! before in the device's ledger. With nobody holding the device any
 //! more, they are put back from there — the device itself left as it is.
 
+use crate::running_devices::Runs;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::{HolderProbe, Resource};
 
@@ -56,6 +57,22 @@ pub(crate) fn left_changed(
     Ok(left)
 }
 
+/// What each setting was before the run that changed it, for the owner
+/// of a device this command does not reach.
+fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
+    let was: Vec<String> = changes
+        .iter()
+        .map(|c| match &c.app {
+            Some(app) => format!("{} of {app} was {:?}", c.setting, c.before),
+            None => format!("{} was {:?}", c.setting, c.before),
+        })
+        .collect();
+    format!(
+        "Before the run that changed them: {}; `smix status` lists them until they are put back",
+        was.join(", ")
+    )
+}
+
 /// Put back the settings left changed on running devices nobody holds.
 /// Says each one; returns how many could not be put back.
 pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String> {
@@ -86,8 +103,16 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<usize, String>
             continue;
         }
         match running.has(&id) {
-            Ok(true) => {}
-            Ok(false) => continue,
+            Ok(Runs::Yes) => {}
+            Ok(Runs::No) => continue,
+            Ok(Runs::NotAsked(why)) => {
+                // said and left: nothing was read, so nothing failed either
+                eprintln!(
+                    "left {id}'s settings as they are: {why}. {}",
+                    before(&changes)
+                );
+                continue;
+            }
             Err(why) => {
                 failed += 1;
                 eprintln!("could not put back {id}'s settings: {why}");
