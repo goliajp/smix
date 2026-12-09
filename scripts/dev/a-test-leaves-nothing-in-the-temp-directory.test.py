@@ -23,7 +23,8 @@ NAMED = "tempfile.Named" + "TemporaryFile"
 
 CALL = "fn f() { let _ = std::env::temp_dir(); }\n"
 GUARDED = "#[test]\nfn t() { let _d = tempfile::tempdir().unwrap(); }\n"
-INSTALLS = 'fn i(d: &tempfile::TempDir) { extract_to(&d.path().join("runner"), true); }\n'
+INSTALLS = ('fn i(d: &tempfile::TempDir) { extract_to(&d.path().join("runner"), true); }\n'
+            'fn j(d: &tempfile::TempDir) { install_tree(&d.path().join("r"), b, s, t, &[]); }\n')
 CLEAN = {
     "crates/x/tests/it/t.rs": GUARDED + INSTALLS,
     "scripts/ok.sh": 'd="$(mktemp -d)"\ntrap \'rm -rf "$d"\' EXIT\n',
@@ -121,6 +122,33 @@ def main():
                                "fn a(t: &T) { extract_to(t.path(), true); }\n"}, 0)
     case("a tree where no test installs a tree is not this tree",
          {"crates/x/tests/it/t.rs": GUARDED}, 1, "reading air")
+    case("a tree where the tests call only one of the two install functions is not it either",
+         {"crates/x/tests/it/t.rs": GUARDED + INSTALLS.splitlines(True)[0]},
+         1, "0 test call(s) to `install_tree`")
+    for n, dst in enumerate(("self.dir.path()", "&fixture.dir.path()", "tmp().path()",
+                             "tempfile::tempdir().unwrap().as_ref()")):
+        case(f"an install whose destination is the test's directory itself, written `{dst}`",
+             {"crates/x/tests/it/u.rs": f"fn t() {{\n    extract_to({dst}, false).unwrap();\n}}\n"},
+             1, "crates/x/tests/it/u.rs:2 hands `extract_to` a `tempfile` directory itself")
+    case("an install into a directory inside one a fixture holds",
+         {"crates/x/tests/it/u.rs": 'fn t() { extract_to(&self.dir.path().join("runner"), false); }\n'}, 0)
+    case("a guard leaked where it is made",
+         {"crates/x/tests/it/u.rs": "fn d() -> &'static TempDir {\n"
+                                    "    Box::leak(Box::new(tempfile::tempdir().unwrap()))\n}\n"},
+         1, "crates/x/tests/it/u.rs:2 gives a `tempfile` value to `Box::leak`")
+    case("something else leaked", {"crates/x/src/h.rs": "fn h() { Box::leak(Box::new(Host::open())); }\n"}, 0)
+    case("a guard that is never dropped, in a static",
+         {"crates/x/tests/it/u.rs": "static D: OnceLock<ManuallyDrop<Dir>> = OnceLock::new();\n"
+                                    "struct S { d: ManuallyDrop<tempfile::TempDir> }\n"},
+         1, "crates/x/tests/it/u.rs:2 holds a `tempfile` value in a `ManuallyDrop`")
+    case("a file handle that is never dropped",
+         {"crates/x/src/h.rs": "struct S { f: ManuallyDrop<File> }\n"}, 0)
+    case("a guard's type imported under another name",
+         {"crates/x/tests/it/u.rs": "use tempfile::{Builder, TempDir as Scratch};\n"
+                                    "static D: OnceLock<Scratch> = OnceLock::new();\n"},
+         1, "crates/x/tests/it/u.rs:1 imports `TempDir` as `Scratch`")
+    case("another type imported under another name",
+         {"crates/x/src/h.rs": "use std::path::Path as P;\nuse tempfile::TempDir;\n"}, 0)
     case("shipping code that starts naming one", {"crates/x/src/new.rs": CALL},
          1, "crates/x/src/new.rs names 1 path(s)")
     case("a listed file that makes a second call", {shipping[0]: CALL + CALL},

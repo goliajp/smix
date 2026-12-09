@@ -16,10 +16,14 @@ refuses the forms that do not:
   turn such a directory back into one nobody removes. No `static` holds a
   `TempDir`, `NamedTempFile` or `TempPath`, in a `OnceLock` or otherwise:
   nothing drops a static when the process ends. The form that lets tests
-  share one is a `Weak` of it, which owns nothing. And no test hands
-  `extract_to` or `install_tree` such a directory itself (`dir.path()`)
-  as the destination: the install lock is made beside the destination and
-  stays, so it has to be beside a directory inside the test's own.
+  share one is a `Weak` of it, which owns nothing. A guard is not given to
+  `Box::leak` or `ManuallyDrop` where it is made, and the three types are
+  not imported under another name (`TempDir as T`), which the rule on
+  statics would not know. And no test hands `extract_to` or `install_tree`
+  such a directory itself as the destination (anything that ends in
+  `.path()`, or a guard made in the argument): the install lock is made
+  beside the destination and stays, so it has to be beside a directory
+  inside the test's own.
 * Python: a path made by `mkdtemp`, `mkstemp` or a named file that is not
   deleted on close says which directory it goes in (`dir=`). The form
   without one is `tempfile.TemporaryDirectory`, which removes itself.
@@ -28,9 +32,12 @@ refuses the forms that do not:
 
 The scan reads text. It does not see a fixed name under `/tmp` written as
 a literal: that is one file per name however many times it runs, and it
-is not what filled the disk. It does not follow a value either: a guard
-given to `mem::forget` through a variable, or a destination bound to a
-name before the call, reads like any other line.
+is not what filled the disk. It does not follow a value or a type either.
+These read like any other line: a guard given to `mem::forget`, `Box::leak`
+or `ManuallyDrop` through a variable; a destination bound to a name before
+the call, or a guard passed as the path it derefs to (`&dir`); a `static`
+of a struct one of whose fields is a guard; a guard's type behind a `type`
+alias.
 """
 
 from __future__ import annotations
@@ -42,7 +49,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from _rust_production import balanced, strip_comments, without_test_items  # noqa: E402
-from _shell_lines import code_lines  # noqa: E402
+from _temp_guards import OWNED, given_up, own_root  # noqa: E402
+from _shell_lines import code_lines, exit_cleanup  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 if sys.argv[1:2] == ["--root"]:
@@ -95,10 +103,8 @@ TEMP_DIR = re.compile(r"\btemp_dir\s*\(\s*\)")
 KEPT = re.compile(r"\.\s*(?:keep|into_path)\s*\(\s*\)")
 # the type of a `static`, a `static mut`, or a `static ref` in `lazy_static!`
 STATIC = re.compile(r"(?<!')\bstatic\s+(?:mut\s+|ref\s+)?\w+\s*:([^=;]*)[=;]")
-OWNED = r"(?:tempfile\s*::\s*)?(?:TempDir|NamedTempFile|TempPath)\b"
 WEAK = re.compile(rf"\bWeak\s*<\s*{OWNED}\s*>")
 INSTALL = re.compile(r"(?<!\bfn )\b(extract_to|install_tree)\s*\(")
-OWN_ROOT = re.compile(r"\s*&?\s*\w+\s*\.\s*path\s*\(\s*\)\s*")
 GUARD = re.compile(r"\btempfile::|\bTempDir\b|\btempdir\s*\(")
 PY_MAKER = re.compile(r"\b(mkdtemp|mkstemp|NamedTemporaryFile)\s*\(")
 SH_MAKER = re.compile(r"\bmktemp\b")
@@ -106,7 +112,6 @@ SH_MAKER = re.compile(r"\bmktemp\b")
 SH_ASSIGN = re.compile(r"\b([A-Za-z_]\w*)=\\?\"?\\?\$\((?:(?!\$\().)*?\bmktemp\b")
 # a template under a directory another variable holds: `mktemp -d "$WORK/x.XXXXXX"`
 SH_UNDER = re.compile(r"\bmktemp\b[^|;&)]*?\"?\$\{?([A-Za-z_]\w*)\}?/")
-SH_FUNCTION = re.compile(r"^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\)\s*\{?")
 
 problems: list[str] = []
 
@@ -141,11 +146,11 @@ def first_argument(src: str, open_at: int) -> str:
     return src[open_at + 1 : end]
 
 
-def scan_rust() -> tuple[int, int, int, int]:
+def scan_rust() -> tuple[int, int, int, dict[str, int]]:
     """(files read, shipping calls found, test files that take a guard,
-    installs a test makes into a directory inside its own)"""
+    installs a test makes into a directory inside its own, by function)"""
     seen: dict[str, int] = {}
-    guarded = installs = 0
+    guarded, installs = 0, {"extract_to": 0, "install_tree": 0}
     rust = files("crates", ".rs")
     for path in rust:
         name = rel(path)
@@ -176,11 +181,12 @@ def scan_rust() -> tuple[int, int, int, int]:
                     f"upgrades to an `Arc`, made again when no test holds one. The last test to "
                     f"let go removes it, a panicking one included."
                 )
+        problems.extend(f"{name}:{line_of(src, at)} {said}" for at, said in given_up(src))
         for m in INSTALL.finditer(src):
             if not wholly_tests and shipping[m.start() : m.end()] == m.group(0):
                 continue
-            if not OWN_ROOT.fullmatch(first_argument(src, m.end() - 1)):
-                installs += 1
+            if not own_root(first_argument(src, m.end() - 1)):
+                installs[m.group(1)] += 1
                 continue
             problems.append(
                 f"{name}:{line_of(src, m.start())} hands `{m.group(1)}` a `tempfile` directory "
@@ -231,40 +237,6 @@ def scan_python() -> tuple[int, int]:
                 f"`tempfile.TemporaryDirectory()`, or pass `dir=` naming a directory that one owns."
             )
     return len(scripts), placed
-
-
-def functions(lines: list[tuple[int, str]]) -> dict[str, str]:
-    """Each shell function's body as text, by name."""
-    out: dict[str, str] = {}
-    name, body = None, []
-    for _, line in lines:
-        m = SH_FUNCTION.match(line)
-        if name is None and m:
-            name, body = m.group(1), [line]
-            if re.search(r"\}\s*$", line) and "{" in line:
-                out[name], name = line, None
-            continue
-        if name is not None:
-            body.append(line)
-            if re.match(r"\s*\}\s*$", line):
-                out[name], name = "\n".join(body), None
-    return out
-
-
-def exit_cleanup(lines: list[tuple[int, str]]) -> str:
-    """The text an EXIT trap runs: the trap lines and the functions they call."""
-    known = functions(lines)
-    text = "\n".join(line for _, line in lines if re.search(r"\btrap\b.*\b(EXIT|0)\b", line))
-    taken: set[str] = set()
-    grew = True
-    while grew:
-        grew = False
-        for fn, body in known.items():
-            if fn not in taken and re.search(rf"(?<![\w-]){re.escape(fn)}(?![\w-])", text):
-                taken.add(fn)
-                text += "\n" + body
-                grew = True
-    return text
 
 
 def scan_shell() -> tuple[int, int]:
@@ -320,22 +292,22 @@ if problems:
     print(f"  {len(problems)} finding(s)")
     sys.exit(1)
 
-# a tree with no tests that take a directory, no test that installs a tree
-# (the two functions were renamed), or no trap that answers for a `mktemp`,
-# is not this tree: the scan would be reading the wrong place
-if not (rust_files and guarded and installs and sh_answered and py_files):
+# a tree with no tests that take a directory, no test that calls one of the
+# two install functions (it was renamed), or no trap that answers for a
+# `mktemp`, is not this tree: the scan would be reading the wrong place
+called = ", ".join(f"{n} test call(s) to `{fn}`" for fn, n in installs.items())
+if not (rust_files and guarded and all(installs.values()) and sh_answered and py_files):
     print("a-test-leaves-nothing-in-the-temp-directory: FAIL")
     print(
         f"  - read {rust_files} Rust file(s) of which {guarded} take a `tempfile` directory in test "
-        f"code and {installs} test call(s) to `extract_to` or `install_tree`, {py_files} Python "
-        f"script(s), and {sh_answered} `mktemp` line(s) a trap answers for: one of these is zero, "
-        f"so the scan is reading air"
+        f"code, with {called}, {py_files} Python script(s), and {sh_answered} `mktemp` line(s) a "
+        f"trap answers for: one of these is zero, so the scan is reading air"
     )
     sys.exit(1)
 
 print(
     f"a-test-leaves-nothing-in-the-temp-directory: clean — {rust_files} Rust files, {guarded} with "
-    f"test code that takes a self-removing directory, {installs} test install(s) into a directory "
+    f"test code that takes a self-removing directory, {called} into a directory "
     f"inside one, {shipping_calls} listed shipping call(s) in {len(SHIPPING_CALLS)} file(s); {py_files} Python scripts, {py_placed} temporary path(s) that "
     f"name their directory; {sh_files} shell scripts, {sh_answered} `mktemp` line(s) the EXIT trap "
     f"answers for, {len(SHELL_EXEMPT)} exempt"
