@@ -35,7 +35,9 @@ pub(crate) fn runner_installed(dir: &Path) {
         ),
         Ok(stamp) => {
             let verified = match &stamp {
-                _ if smix_runner_sources::stamp_is_current(stamp.as_deref()) => Verified::Yes,
+                _ if smix_runner_sources::stamp_is_current(stamp.as_deref()) => {
+                    Verified::read_as_asked(&stamp)
+                }
                 Some(other) => Verified::No(format!(
                     "{at} holds the stamp {other:?}, which is not this smix's"
                 )),
@@ -63,7 +65,10 @@ pub(crate) fn runner_uninstalled(serial: &str) {
             Some(fields!({ "installed": true })),
             Verified::No(format!("the runner's package is still listed on {serial}")),
         ),
-        Ok(false) => (Some(fields!({ "installed": false })), Verified::Yes),
+        Ok(false) => (
+            Some(fields!({ "installed": false })),
+            Verified::read_as_asked(&false),
+        ),
     };
     changes::RUNNER_UNINSTALL
         .done(device(serial), verified)
@@ -110,7 +115,7 @@ pub(crate) fn capsule(
         (true, Some(at), _) if Some(at) != port => Verified::No(format!(
             "the capsule's record names runner port {at}, not the one asked for"
         )),
-        (true, Some(_), Some(HealthRead::Answers)) => Verified::Yes,
+        (true, Some(_), Some(heard @ HealthRead::Answers)) => Verified::read_as_asked(&heard),
         (true, Some(at), Some(HealthRead::Refused) | None) => {
             Verified::No(format!("nothing answered /health on port {at}"))
         }
@@ -124,7 +129,9 @@ pub(crate) fn capsule(
         (false, None, Some(HealthRead::Inconclusive(why))) => Verified::No(format!(
             "whether anything still listens on the capsule's runner port could not be told: {why}"
         )),
-        (false, None, Some(HealthRead::Refused) | None) => Verified::Yes,
+        (false, None, heard @ (Some(HealthRead::Refused) | None)) => {
+            Verified::read_as_asked(&heard)
+        }
     };
     (Some(after), verified)
 }
@@ -149,7 +156,7 @@ pub(crate) fn swept(left: Result<crate::down::Left, String>) -> (Option<Object>,
         ),
         Ok(left) => {
             let verified = if left.open.is_empty() {
-                Verified::Yes
+                Verified::read_as_asked(&left.open)
             } else {
                 Verified::No(format!(
                     "{} ledger(s) are still open after the sweep: {}",
@@ -174,7 +181,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -186,7 +193,7 @@ mod tests {
     fn a_capsule_is_up_by_its_record_and_its_runner_and_down_by_neither() {
         let at = || Ok(Some(22087));
         let (after, verified) = capsule(true, at(), Ok(Some(22087)), |_| HealthRead::Answers);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "active": true, "runnerPort": 22087, "answers": true })
@@ -197,7 +204,7 @@ mod tests {
         assert!(why(&verified).contains("nothing answered /health on port 22087"));
 
         let (after, verified) = capsule(false, at(), Ok(None), |_| HealthRead::Refused);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(read(after)["active"], false);
         let (_, verified) = capsule(false, at(), Ok(Some(22087)), |_| HealthRead::Refused);
         assert!(why(&verified).contains("record is still there"));
@@ -205,7 +212,7 @@ mod tests {
         assert!(why(&verified).contains("still answers"));
         // nothing was active: no port to ask
         let (_, verified) = capsule(false, Ok(None), Ok(None), |_| panic!("no port to ask"));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
     }
 
     #[test]
@@ -239,14 +246,14 @@ mod tests {
             })
         };
         let (after, verified) = swept(left(&[], &[]));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(read(after), json!({ "ledgers": [], "held": [] }));
         let (after, verified) = swept(left(&["UDID-1"], &[]));
         assert!(why(&verified).contains("1 ledger(s) are still open"));
         assert_eq!(read(after), json!({ "ledgers": ["UDID-1"], "held": [] }));
         // a device somebody else holds was left on purpose, and is named
         let (after, verified) = swept(left(&[], &["UDID-2"]));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(read(after), json!({ "ledgers": [], "held": ["UDID-2"] }));
         let (after, verified) = swept(Err("EIO".into()));
         assert!(after.is_none());

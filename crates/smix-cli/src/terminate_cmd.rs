@@ -33,7 +33,10 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         println!("{word}: {app} on {serial}");
         // either word is what the process list said at the last look
         changes::SIM_TERMINATE
-            .done(sim_read_back::device(&args.device, &serial), Verified::Yes)
+            .done(
+                sim_read_back::device(&args.device, &serial),
+                Verified::read_as_asked(&word),
+            )
             .print();
         return Ok(());
     }

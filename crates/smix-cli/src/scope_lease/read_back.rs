@@ -34,7 +34,7 @@ fn held(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verified)
                 "until": hold.until,
             });
             let verified = if hold.holder == holder {
-                Verified::Yes
+                Verified::read_as_asked(&hold.holder)
             } else {
                 Verified::No(format!(
                     "the scope's file names {} as its holder, not {holder}",
@@ -58,7 +58,7 @@ fn renewal(
     let now = read.as_ref().ok().and_then(|scope| scope.holder.clone());
     let (after, verified) = held(read, &wrote.holder);
     let verified = match (verified, now) {
-        (Verified::Yes, Some(now)) => {
+        (Verified::Yes(_), Some(now)) => {
             let at = |time: &str| chrono::DateTime::parse_from_rfc3339(time).ok();
             let seen = matches!((at(&now.last_seen), at(&wrote.last_seen)), (Some(now), Some(wrote)) if now >= wrote);
             match (seen, &now.until) {
@@ -72,7 +72,7 @@ fn renewal(
                     ),
                     None => "the scope's file has no until after this renewal wrote one".into(),
                 }),
-                (true, _) => Verified::Yes,
+                (true, until) => Verified::read_as_asked(until),
             }
         }
         (verified, _) => verified,
@@ -95,7 +95,7 @@ fn let_go(read: Result<Scope, String>, holder: &str) -> (Option<Object>, Verifie
     } else if queued {
         Verified::No(format!("{holder} is still in the scope's queue"))
     } else {
-        Verified::Yes
+        Verified::read_as_asked(&(now, queued))
     };
     (Some(fields!({ "holder": now, "queued": queued })), verified)
 }
@@ -121,7 +121,7 @@ fn covers(
             scope.require_holder
         ))
     } else {
-        Verified::Yes
+        Verified::read_as_asked(&scope)
     };
     (
         Some(fields!({ "devices": scope.devices, "requireHolder": scope.require_holder })),
@@ -137,7 +137,10 @@ fn undeclared(listed: Result<Vec<String>, String>, name: &str) -> (Option<Object
             Some(fields!({ "declared": true })),
             Verified::No(format!("{name} is still among this machine's scopes")),
         ),
-        Ok(_) => (Some(fields!({ "declared": false })), Verified::Yes),
+        Ok(names) => (
+            Some(fields!({ "declared": false })),
+            Verified::read_as_asked(&names),
+        ),
     }
 }
 
@@ -197,7 +200,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -205,7 +208,7 @@ mod tests {
     fn a_hold_is_verified_by_the_holder_the_file_names() {
         let file = || scope(json!({ "devices": ["d"], "holder": hold("a") }));
         let (after, verified) = held(file(), "a");
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         let after = serde_json::Value::Object(after.expect("read"));
         assert_eq!(after["holder"], "a");
         assert_eq!(after["idleSecs"], 90);
@@ -232,7 +235,7 @@ mod tests {
         let wrote = hold_at(at, Some("10:30 tests"));
 
         let (after, verified) = renewal(file(at, Some("10:30 tests")), &wrote, true);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             serde_json::Value::Object(after.expect("read"))["lastSeen"],
             at
@@ -240,7 +243,7 @@ mod tests {
         // the holder's next command moved the time on
         assert_eq!(
             renewal(file(later, Some("10:30 tests")), &wrote, true).1,
-            Verified::Yes
+            Verified::read_in_a_test()
         );
 
         let earlier = renewal(file("2026-08-06T10:00:01+00:00", None), &wrote, false);
@@ -252,7 +255,7 @@ mod tests {
         // a renewal without --until wrote no label and compares none
         assert_eq!(
             renewal(file(at, Some("09:30 build")), &wrote, false).1,
-            Verified::Yes
+            Verified::read_in_a_test()
         );
 
         let taken = scope(json!({ "devices": ["d"], "holder": hold("b") }));
@@ -262,11 +265,11 @@ mod tests {
     #[test]
     fn a_release_is_verified_when_the_file_names_the_holder_nowhere() {
         let (after, verified) = let_go(scope(json!({ "devices": ["d"] })), "a");
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after, Some(fields!({ "holder": null, "queued": false })));
         // the next in line has it now
         let next = let_go(scope(json!({ "devices": ["d"], "holder": hold("b") })), "a");
-        assert_eq!(next.1, Verified::Yes);
+        assert_eq!(next.1, Verified::read_in_a_test());
         let still = let_go(scope(json!({ "devices": ["d"], "holder": hold("a") })), "a");
         assert!(why(&still.1).contains("still names a"));
     }
@@ -276,7 +279,7 @@ mod tests {
         let file = || scope(json!({ "devices": ["d", "e"], "requireHolder": true }));
         let asked = ["d".to_string(), "e".to_string()];
         let (after, verified) = covers(file(), &asked, true);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             after,
             Some(fields!({ "devices": ["d", "e"], "requireHolder": true }))
@@ -287,7 +290,10 @@ mod tests {
 
     #[test]
     fn a_removal_is_verified_by_a_listing_without_the_scope() {
-        assert_eq!(undeclared(Ok(vec!["t".into()]), "s").1, Verified::Yes);
+        assert_eq!(
+            undeclared(Ok(vec!["t".into()]), "s").1,
+            Verified::read_in_a_test()
+        );
         let still = undeclared(Ok(vec!["s".into(), "t".into()]), "s");
         assert!(why(&still.1).contains("still among"));
         assert_eq!(still.0, Some(fields!({ "declared": true })));

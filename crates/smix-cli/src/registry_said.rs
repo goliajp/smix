@@ -30,7 +30,7 @@ pub(crate) fn registered(alias: &str, id: &str) {
     match registry_row(alias) {
         Some((device, allowed)) => {
             let verified = if device.id.eq_ignore_ascii_case(id) {
-                Verified::Yes
+                Verified::read_as_asked(&device.id)
             } else {
                 Verified::No(format!("the registry has {alias} as {}", device.id))
             };
@@ -48,7 +48,7 @@ pub(crate) fn allowed(alias: &str) {
     match registry_row(alias) {
         Some((device, allowed)) => {
             let verified = if allowed {
-                Verified::Yes
+                Verified::read_as_asked(&allowed)
             } else {
                 Verified::No(format!("the registry still refuses them on {alias}"))
             };
@@ -63,8 +63,9 @@ pub(crate) fn allowed(alias: &str) {
 
 /// Read the registry again and say `alias` is gone from it.
 pub(crate) fn unregistered(alias: &str, was: Device) {
-    let verified = match registry_row(alias) {
-        None => Verified::Yes,
+    let row = registry_row(alias);
+    let verified = match &row {
+        None => Verified::read_as_asked(&row),
         Some((still, _)) => Verified::No(format!("the registry still has {alias} as {}", still.id)),
     };
     changes::SIM_UNREGISTER.done(Some(was), verified).print();

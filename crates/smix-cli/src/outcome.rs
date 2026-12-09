@@ -3,12 +3,14 @@
 
 pub(crate) mod changes;
 pub(crate) mod result;
+pub(crate) mod verified;
 
-pub(crate) use result::{Device, Verified};
+pub(crate) use result::Device;
 use serde::Serialize;
 use smix_simctl::registry::DeviceKind;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+pub(crate) use verified::Verified;
 
 /// The commands that cannot answer in an object: one hands through what
 /// simctl prints, two stay in the foreground until killed, one speaks a

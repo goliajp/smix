@@ -46,7 +46,10 @@ pub(super) fn verdict(
                 "{app} {permission} was set to {want}, and {detail}"
             )),
         ),
-        (Ok(Some(got)), None) if got == want => (Some(got), Verified::Yes),
+        (Ok(Some(got)), None) if got == want => {
+            let read = Verified::read_as_asked(&got);
+            (Some(got), read)
+        }
         (Ok(Some(got)), None) => {
             let why = format!("{app} {permission} was set to {want} and reads {got}");
             (Some(got), Verified::No(why))
@@ -78,7 +81,7 @@ mod tests {
         };
         assert_eq!(
             read(Ok(Some("granted"))),
-            (Some("granted".into()), Verified::Yes)
+            (Some("granted".into()), Verified::read_in_a_test())
         );
         assert_eq!(
             read(Ok(Some("denied"))),

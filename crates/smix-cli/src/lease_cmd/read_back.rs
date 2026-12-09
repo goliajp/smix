@@ -50,7 +50,7 @@ pub(super) fn claim(
                 None => "the ledger's claim gives no reason, not the one asked for".into(),
             })
         }
-        (Some(_), Some(_)) | (None, None) => Verified::Yes,
+        (Some(_), Some(_)) | (None, None) => Verified::read_as_asked(&found),
         (None, Some(_)) => Verified::No("the ledger still holds a claim after the release".into()),
     };
     (Some(after), verified)
@@ -95,7 +95,7 @@ pub(super) fn settled(judged: Result<Admission, String>) -> (Option<Object>, Ver
         }
     };
     let (word, owed, verified) = match &admission {
-        Admission::Granted => ("free", 0, Verified::Yes),
+        Admission::Granted => ("free", 0, Verified::read_as_asked(&admission)),
         Admission::Adoptable => (
             "adoptable",
             0,
@@ -173,7 +173,7 @@ pub(super) fn gone(
             "{ended} runner row(s) whose process has ended are still in a ledger they were deleted from"
         ))
     } else {
-        Verified::Yes
+        Verified::read_as_asked(&listed)
     };
     (
         Some(fields!({ "removed": removed, "stillThere": still })),
@@ -239,7 +239,7 @@ pub(super) fn arrived(
     }
     let missing = (ledgers.len() - found.len()) + (devices.len() - recorded.len());
     let verified = match missing {
-        0 => Verified::Yes,
+        0 => Verified::read_as_asked(&recorded),
         n => Verified::No(format!(
             "{n} of the {} thing(s) moved are not in this machine's books",
             ledgers.len() + devices.len()
@@ -294,7 +294,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -306,7 +306,7 @@ mod tests {
     fn a_claim_is_verified_by_its_reason_and_a_release_by_its_absence() {
         let held = || Ok(Some(Some("borrowed".to_string())));
         let (after, verified) = claim(Some("borrowed"), held());
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "claimed": true, "reason": "borrowed" })
@@ -322,7 +322,7 @@ mod tests {
         assert!(why(&claim(Some("borrowed"), Ok(None)).1).contains("no claim"));
 
         let (after, verified) = claim(None, Ok(None));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(read(after), json!({ "claimed": false }));
         assert!(why(&claim(None, held()).1).contains("still holds a claim"));
         let (after, verified) = claim(None, Err("not JSON".into()));
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn a_reconcile_is_verified_only_by_a_ledger_that_owes_nothing() {
         let (after, verified) = settled(Ok(Admission::Granted));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(read(after), json!({ "ledger": "free", "owed": 0 }));
         let (after, verified) = settled(Ok(Admission::Adoptable));
         assert!(why(&verified).contains("nothing was closed"));
@@ -347,7 +347,7 @@ mod tests {
     fn a_prune_is_verified_by_a_listing_without_what_it_deleted() {
         let removed = ["A".to_string(), "B".to_string()];
         let (after, verified) = gone(&removed, Ok(vec!["C".into()]), Ok(0));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "removed": ["A", "B"], "stillThere": [] })
@@ -369,7 +369,7 @@ mod tests {
         let ledgers = ["A".to_string(), "B".to_string()];
         let devices = ["dev".to_string()];
         let (after, verified) = arrived(&ledgers, &devices, |_| Ok(true), |_| Ok(true));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "ledgers": ["A", "B"], "devices": ["dev"] })
@@ -390,6 +390,6 @@ mod tests {
         );
         // with no device recorded the registry is not asked
         let (_, verified) = arrived(&ledgers, &[], |_| Ok(true), |_| panic!("not asked"));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
     }
 }

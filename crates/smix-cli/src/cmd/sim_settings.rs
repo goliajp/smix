@@ -23,7 +23,7 @@ use std::process::ExitCode;
 fn folded(device: Device, posture: Posture, folded: Folded) -> Outcome {
     match folded {
         Folded::Read => changes::SIM_POSTURE
-            .read(Some(device), Verified::Yes)
+            .read(Some(device), Verified::read_as_asked(&folded))
             .after(&fields!({ "posture": posture.name() })),
         Folded::CannotTell => changes::SIM_POSTURE.unread(Some(device)),
         Folded::NotRead(why) => changes::SIM_POSTURE.read(Some(device), Verified::No(why)),

@@ -160,7 +160,7 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
     // read above: the AVD's own file is there. An AVD is not a device
     // until it runs, so the result names none
     crate::outcome::changes::SIM_CREATE
-        .done(None, crate::outcome::Verified::Yes)
+        .done(None, crate::outcome::Verified::read_as_asked(&ini))
         .after(&crate::outcome::fields!({ "avd": args.name, "file": ini }))
         .print();
     Ok(())

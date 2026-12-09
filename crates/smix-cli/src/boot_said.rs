@@ -82,7 +82,7 @@ pub(crate) async fn finish_emulator(
         Ok(()) => {
             println!("booted: {serial}");
             changes::SIM_BOOT
-                .done(acted_on, Verified::Yes)
+                .done(acted_on, Verified::read_as_asked(&held))
                 .after(&fields!({ "bootId": seen }))
                 .print();
             Ok(ExitCode::SUCCESS)

@@ -9,7 +9,7 @@ use smix_selector_resolver::failure::ExpectationFailure;
 /// inside the element aimed at.
 pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
     match verdict {
-        ActVerdict::Confirmed => Verified::Yes,
+        ActVerdict::Confirmed => Verified::read_as_asked(verdict),
         ActVerdict::Missed(why) | ActVerdict::Unconfirmable(why) => Verified::No(why.clone()),
     }
 }
@@ -19,7 +19,7 @@ pub(crate) fn hit_check(verdict: &ActVerdict) -> Verified {
 /// change is the press seen to have gone back.
 pub(crate) fn back_seen(settled_by: Option<&str>) -> Verified {
     match settled_by {
-        Some("titleChanged" | "screenChanged") => Verified::Yes,
+        Some("titleChanged" | "screenChanged") => Verified::read_as_asked(&settled_by),
         Some(other) => Verified::No(format!(
             "the runner did not see the screen change after the back press: it settled by {other}"
         )),
@@ -37,7 +37,7 @@ pub(crate) fn scrolled_to(by_ocr: bool) -> Verified {
                 .into(),
         )
     } else {
-        Verified::Yes
+        Verified::read_as_asked(&by_ocr)
     }
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn typed_read_back(
     let (read, wanted) = (held.chars().count(), typed.chars().count());
     let held_as = Some(Held { chars: read });
     if texts.contains(&Some(typed)) {
-        return (held_as, Verified::Yes);
+        return (held_as, Verified::read_as_asked(held));
     }
     if let Some(role) = node.role.filter(|role| !takes_text(*role)) {
         return unverified(
@@ -177,7 +177,10 @@ pub(crate) fn keyboard_gone(
             Some(Keyboard { keyboard: true }),
             Verified::No("a keyboard is still in the tree read afterwards".into()),
         ),
-        Ok(_) => (Some(Keyboard { keyboard: false }), Verified::Yes),
+        Ok(tree) => (
+            Some(Keyboard { keyboard: false }),
+            Verified::read_as_asked(&tree),
+        ),
     }
 }
 
@@ -245,7 +248,7 @@ pub(crate) fn popup_gone(
         Some(title) if after.iter().any(|(_, t)| t == title) => Verified::No(format!(
             "a popup titled {title:?} is still listed after {pressed} was pressed"
         )),
-        Some(_) => Verified::Yes,
+        Some(_) => Verified::read_as_asked(&after),
     };
     (was, Some(ids(&after)), verified)
 }
@@ -276,7 +279,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -285,7 +288,7 @@ mod tests {
         for node in [field(Some("ada"), None), field(None, Some("ada"))] {
             let (held, verified) = typed_read_back("id:name", Ok(Some(node)), "ada");
             assert_eq!(held, Some(Held { chars: 3 }));
-            assert_eq!(verified, Verified::Yes);
+            assert_eq!(verified, Verified::read_in_a_test());
         }
     }
 
@@ -336,7 +339,7 @@ mod tests {
     #[test]
     fn only_a_screen_the_runner_saw_change_is_a_back_press_verified() {
         for seen in ["titleChanged", "screenChanged"] {
-            assert_eq!(back_seen(Some(seen)), Verified::Yes, "{seen}");
+            assert_eq!(back_seen(Some(seen)), Verified::read_in_a_test(), "{seen}");
         }
         let mut unseen = 0;
         for word in ["noIdentity", "sustainedAbsence", "gaveUp", "anything else"] {
@@ -349,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_target_found_by_ocr_is_not_a_scroll_verified() {
-        assert_eq!(scrolled_to(false), Verified::Yes);
+        assert_eq!(scrolled_to(false), Verified::read_in_a_test());
         assert!(why(&scrolled_to(true)).contains("OCR"));
     }
 
@@ -384,7 +387,10 @@ mod tests {
         assert!(why(&verified).contains("still"));
         assert_eq!(
             keyboard_gone(Ok(node(serde_json::json!({})))),
-            (Some(Keyboard { keyboard: false }), Verified::Yes)
+            (
+                Some(Keyboard { keyboard: false }),
+                Verified::read_in_a_test()
+            )
         );
     }
 
@@ -404,10 +410,13 @@ mod tests {
         let (was, now, verified) = popup_gone("popup-1", before(), Ok(listed(&[])));
         assert_eq!(was.expect("listed").popups, ["popup-1", "popup-2"]);
         assert_eq!(now, Some(Popups { popups: vec![] }));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
 
         let next = listed(&[("popup-1", "Allow mic?")]);
-        assert_eq!(popup_gone("popup-1", before(), Ok(next)).2, Verified::Yes);
+        assert_eq!(
+            popup_gone("popup-1", before(), Ok(next)).2,
+            Verified::read_in_a_test()
+        );
 
         let same = listed(&[("popup-1", "Allow camera?")]);
         let (_, _, verified) = popup_gone("popup-1", before(), Ok(same));

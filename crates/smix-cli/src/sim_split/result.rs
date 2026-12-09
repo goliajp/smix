@@ -91,7 +91,7 @@ mod tests {
         let said = Said {
             before: unsplit(),
             after: Some(split("a.b", "c.d", 0.326_171_875)),
-            verified: Verified::Yes,
+            verified: Verified::read_in_a_test(),
         };
         let got = serde_json::to_value(said.result(device())).expect("a result serializes");
         assert_eq!(got["verified"], true);

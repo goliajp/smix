@@ -31,7 +31,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             let acted_on = sim_read_back::device(&device, &launched.id);
             match launched.read {
                 Ok(through) => changes::SIM_LAUNCH
-                    .done(acted_on, Verified::Yes)
+                    .done(acted_on, Verified::read_as_asked(&through))
                     .after(&fields!({ "running": bundle_id, "readThrough": through })),
                 Err(why) => changes::SIM_LAUNCH.done(acted_on, Verified::No(why)),
             }
@@ -63,7 +63,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             let acted_on = sim_read_back::device(&device, &udid);
             match sim_read_back::after_install(kind, &udid, &app_path, placed).await {
                 Ok(app) => changes::SIM_INSTALL
-                    .done(acted_on, Verified::Yes)
+                    .done(acted_on, Verified::read_as_asked(&app))
                     .after(&fields!({ "app": app })),
                 Err(why) => changes::SIM_INSTALL.done(acted_on, Verified::No(why)),
             }

@@ -132,7 +132,7 @@ async fn read_back(
     };
     if !android {
         return match crate::sim_read_back::running(kind, id, app, true).await {
-            Verified::Yes => Ok("the simulator's launchd"),
+            Verified::Yes(_) => Ok("the simulator's launchd"),
             Verified::No(why) => Err(why),
         };
     }

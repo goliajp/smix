@@ -52,6 +52,6 @@ pub(super) async fn leave(
     Ok(Said {
         before,
         after: Some(result::filled_by(pkg)),
-        verified: Verified::Yes,
+        verified: Verified::read_as_asked(pkg),
     })
 }

@@ -56,7 +56,7 @@ pub(super) fn read(
 /// The settings asked for that do not read as asked, as a verdict.
 pub(crate) fn read_as_asked(missed: &[String]) -> Verified {
     if missed.is_empty() {
-        Verified::Yes
+        Verified::read_as_asked(missed)
     } else {
         Verified::No(missed.join("; "))
     }
@@ -90,7 +90,10 @@ pub(super) fn defaults_changed(
     read: Result<BTreeMap<String, String>, String>,
 ) -> Outcome {
     let (after, verified) = match read {
-        Ok(read) if read == *wrote => (Some(read), Verified::Yes),
+        Ok(read) if read == *wrote => {
+            let seen = Verified::read_as_asked(&read);
+            (Some(read), seen)
+        }
         Ok(read) => (
             Some(read),
             Verified::No("the defaults file reads back different from what was written".into()),

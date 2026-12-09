@@ -175,7 +175,9 @@ fn turned_to(device_orientation: &str) -> Option<Orientation> {
 fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
     let no = |why: String| (None, Verified::No(why));
     match read {
-        Read::Devicectl | Read::AndroidRunner(Turn::Read) => (Some(asked.as_wire()), Verified::Yes),
+        Read::Devicectl | Read::AndroidRunner(Turn::Read) => {
+            (Some(asked.as_wire()), Verified::read_as_asked(&read))
+        }
         Read::DevicectlNot(why) => no(why),
         Read::MayFold => no(
             "devicectl could not read this simulator's screens, so smix cannot tell whether it \
@@ -194,7 +196,7 @@ fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
                 .into(),
         ),
         Read::IosRunner(Ok(Some(said))) => match turned_to(&said) {
-            Some(now) if now == asked => (Some(now.as_wire()), Verified::Yes),
+            Some(now) if now == asked => (Some(now.as_wire()), Verified::read_as_asked(&now)),
             Some(now) => (
                 Some(now.as_wire()),
                 Verified::No(format!(
@@ -213,7 +215,7 @@ fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
 fn done(args: &OrientationArgs, device: crate::outcome::Device, read: Read) -> Result<(), String> {
     let asked = args.orientation.as_wire();
     let (now, verified) = verdict(args.orientation, read);
-    if verified == Verified::Yes {
+    if matches!(verified, Verified::Yes(_)) {
         println!("orientation: {} → {asked}", args.device);
     } else {
         println!("orientation: {} was sent {asked}", args.device);
@@ -243,7 +245,7 @@ mod tests {
         // the route names a device turned landscapeLeft as the interface does
         assert_eq!(
             ios(Ok(Some("landscapeRight"))),
-            (Some("landscapeLeft"), Verified::Yes)
+            (Some("landscapeLeft"), Verified::read_in_a_test())
         );
         assert_eq!(
             ios(Ok(Some("portrait"))),
@@ -301,7 +303,7 @@ mod tests {
         );
         assert_eq!(
             verdict(Orientation::Portrait, Read::Devicectl),
-            (Some("portrait"), Verified::Yes)
+            (Some("portrait"), Verified::read_in_a_test())
         );
         assert_eq!(
             verdict(
@@ -316,7 +318,7 @@ mod tests {
     fn an_emulator_s_turn_is_what_its_runner_read_of_the_rotation() {
         assert_eq!(
             verdict(Orientation::LandscapeRight, Read::AndroidRunner(Turn::Read)),
-            (Some("landscapeRight"), Verified::Yes)
+            (Some("landscapeRight"), Verified::read_in_a_test())
         );
         assert_eq!(
             verdict(

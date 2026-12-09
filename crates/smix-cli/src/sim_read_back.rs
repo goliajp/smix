@@ -39,7 +39,7 @@ pub(crate) async fn front_after(
 /// A read that answers yes or no, held against what was asked for.
 fn held(read: Result<bool, String>, want: bool, differs: impl FnOnce() -> String) -> Verified {
     match read {
-        Ok(is) if is == want => Verified::Yes,
+        Ok(is) if is == want => Verified::read_as_asked(&is),
         Ok(_) => Verified::No(differs()),
         Err(e) => Verified::No(format!("the read back failed: {e}")),
     }
@@ -132,7 +132,7 @@ pub(crate) async fn simulator_booted(simctl: &smix_simctl::SimctlClient, udid: &
             .map(|d| d.state)
     });
     match state {
-        Ok(Some(state)) if state == "Booted" => Verified::Yes,
+        Ok(Some(state)) if state == "Booted" => Verified::read_as_asked(&state),
         Ok(Some(state)) => Verified::No(format!("simctl says {udid} is {state}")),
         Ok(None) => Verified::No(format!("simctl does not list {udid}")),
         Err(e) => Verified::No(format!("the read back failed: {e}")),
@@ -221,7 +221,7 @@ pub(crate) async fn after_install(
         DeviceKind::Simulator => {
             let bundle = bundle_id_of(app_path)?;
             match installed(kind, id, &bundle, true).await {
-                Verified::Yes => Ok(bundle),
+                Verified::Yes(_) => Ok(bundle),
                 Verified::No(why) => Err(why),
             }
         }
@@ -303,7 +303,10 @@ mod tests {
 
     #[test]
     fn a_read_is_held_against_what_was_asked() {
-        assert_eq!(held(Ok(true), true, || unreachable!()), Verified::Yes);
+        assert_eq!(
+            held(Ok(true), true, || unreachable!()),
+            Verified::read_in_a_test()
+        );
         assert_eq!(
             held(Ok(true), false, || "still there".into()),
             Verified::No("still there".into())

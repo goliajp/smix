@@ -15,10 +15,10 @@ pub(crate) async fn shutdown(
     emulator: bool,
 ) -> Result<Verified, CliError> {
     let udid = udid.to_string();
-    if is_running(simctl, &udid, emulator).await == Ok(false) {
+    if let off @ Ok(false) = is_running(simctl, &udid, emulator).await {
         forget_the_boot(&udid);
         println!("shutdown: {udid} was already shut down; nothing to do");
-        return Ok(Verified::Yes);
+        return Ok(Verified::read_as_asked(&off));
     }
     // The boot row records who may shut a device down. It was once never
     // read: the shutdown went ahead and then cleared the row, and a device
@@ -60,7 +60,7 @@ pub(crate) async fn shutdown(
 fn read_off(running: Result<bool, String>, udid: &str, emulator: bool) -> Verified {
     let tool = if emulator { "adb" } else { "simctl" };
     match running {
-        Ok(false) => Verified::Yes,
+        Ok(false) => Verified::read_as_asked(&running),
         Ok(true) => Verified::No(format!("{tool} still lists {udid} as running")),
         Err(read) => Verified::No(read),
     }

@@ -3,6 +3,7 @@
 
 use super::Fields;
 use super::changes::{Read, ReadInPart, Unread};
+pub(crate) use super::verified::Verified;
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
 use smix_simctl::registry::DeviceKind;
@@ -22,14 +23,6 @@ impl Serialize for Device {
         device.serialize_field("kind", super::device_kind_word(self.kind))?;
         device.end()
     }
-}
-
-/// Whether what the command changed was read back and is what was asked
-/// for; when not, why it could not be read or what was read instead.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Verified {
-    Yes,
-    No(String),
 }
 
 type Object = serde_json::Map<String, serde_json::Value>;
@@ -58,7 +51,7 @@ const RESULT_FIELDS: [&str; 7] = ["ok", "device", "verb", "before", "after", "ve
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let (verified, why) = match &self.verified {
-            Verified::Yes => (true, None),
+            Verified::Yes(_) => (true, None),
             Verified::No(why) => (false, Some(why)),
         };
         let mut result = to.serialize_map(Some(RESULT_FIELDS.len() + self.own.len()))?;
@@ -241,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_verified_result_has_no_reason_and_nulls_where_nothing_was_read() {
-        let said = printed(&changes::TAP.done(None, Verified::Yes));
+        let said = printed(&changes::TAP.done(None, Verified::read_in_a_test()));
         assert_eq!(
             said,
             r#"{"ok":true,"device":null,"verb":"tap","before":null,"after":null,"verified":true,"why":null}"#
@@ -261,7 +254,7 @@ mod tests {
         );
         let said = printed(&changes::PRESS_KEY.unread(None));
         assert!(said.contains(r#""verified":false,"why":"a device button, a key on Android"#));
-        let said = printed(&changes::PRESS_KEY.read(None, Verified::Yes));
+        let said = printed(&changes::PRESS_KEY.read(None, Verified::read_in_a_test()));
         assert!(said.ends_with(r#""verified":true,"why":null}"#), "{said}");
     }
 
@@ -277,7 +270,7 @@ mod tests {
             "{said}"
         );
         let failed = changes::SIM_BOOT
-            .done(None, Verified::Yes)
+            .done(None, Verified::read_in_a_test())
             .failed("the device went offline".into());
         let said = printed(&failed);
         assert!(said.starts_with(r#"{"ok":false,"#), "{said}");
@@ -334,7 +327,7 @@ mod tests {
     #[should_panic(expected = "not written as an empty object")]
     fn a_state_with_nothing_in_it_is_refused() {
         let _ = changes::TAP
-            .done(None, Verified::Yes)
+            .done(None, Verified::read_in_a_test())
             .after(&crate::outcome::fields!({}));
     }
 }

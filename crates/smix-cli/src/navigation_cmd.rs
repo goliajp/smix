@@ -60,7 +60,7 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
     };
     let (verified, now) = match switched.unread {
         None => (
-            crate::outcome::Verified::Yes,
+            crate::outcome::Verified::read_as_asked(&mode),
             Some(crate::outcome::fields!({ "navigation": mode.as_str() })),
         ),
         Some(why) => (crate::outcome::Verified::No(why), None),

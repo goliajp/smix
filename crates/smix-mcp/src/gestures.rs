@@ -159,7 +159,7 @@ impl SmixMcpService {
         // the scroll ends only on a look that found the target wholly in view
         Ok(tap_report::acted(
             format!("scrolled to: {}", smix_selector::describe_selector(&sel)),
-            &ReadBack::verified(),
+            &ReadBack::verified(&sel),
         ))
     }
 

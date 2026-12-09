@@ -64,7 +64,7 @@ pub async fn cmd_window_size(
 fn read_back(same_dp: Result<(), String>, same_px: Option<bool>) -> Verified {
     match (same_dp, same_px) {
         (Err(why), _) => Verified::No(why),
-        (Ok(()), Some(true)) => Verified::Yes,
+        (Ok(()), Some(true)) => Verified::read_as_asked(&same_px),
         (Ok(()), Some(false)) => Verified::No(
             "the window reads back at the size asked for in dp, and the runner, which \
              compares in pixels, found it at another size"
@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn a_window_is_verified_only_when_dp_and_pixels_both_agree() {
-        assert_eq!(read_back(Ok(()), Some(true)), Verified::Yes);
+        assert_eq!(read_back(Ok(()), Some(true)), Verified::read_in_a_test());
         let cases = [
             (
                 Err("reads back at 800x600".to_string()),
@@ -97,7 +97,7 @@ mod tests {
         for (same_dp, same_px, part) in cases {
             match read_back(same_dp, same_px) {
                 Verified::No(why) => assert!(why.contains(part), "{why}"),
-                Verified::Yes => panic!("verified with {same_px:?}, expected `{part}`"),
+                Verified::Yes(_) => panic!("verified with {same_px:?}, expected `{part}`"),
             }
         }
     }

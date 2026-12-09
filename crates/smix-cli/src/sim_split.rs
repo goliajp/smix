@@ -149,7 +149,7 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
              device lets it stop only at certain points (1/3, 1/2 and 2/3 on a \
              stock tablet); the screen is left split as printed above"
         )),
-        Some(_) | None => Verified::Yes,
+        Some(_) | None => Verified::read_as_asked(&got),
     };
     Ok(Said {
         before: result::unsplit(),

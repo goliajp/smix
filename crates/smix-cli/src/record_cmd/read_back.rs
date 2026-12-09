@@ -43,7 +43,7 @@ fn recorded(
     }
     let verified = match (output, &found) {
         (None, Recording::None) => match stopped {
-            None | Some((_, Ok(false))) => Verified::Yes,
+            None | Some((_, Ok(false))) => Verified::read_as_asked(&found),
             Some((pid, Ok(true))) => Verified::No(format!(
                 "the recorder (pid {pid}) is still running after it was stopped"
             )),
@@ -55,7 +55,9 @@ fn recorded(
             None,
             Recording::Live { .. } | Recording::LeftBehind { .. } | Recording::Unverifiable { .. },
         ) => Verified::No("the ledger still holds a recording row".into()),
-        (Some(asked), Recording::Live { path, .. }) if *path == asked => Verified::Yes,
+        (Some(asked), Recording::Live { path, .. }) if *path == asked => {
+            Verified::read_as_asked(path)
+        }
         (Some(_), Recording::Live { path, .. }) => Verified::No(format!(
             "the ledger's recording writes to {path}, not the file asked for"
         )),
@@ -130,7 +132,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -138,7 +140,7 @@ mod tests {
     fn a_start_is_verified_by_a_live_recorder_writing_the_file_asked_for() {
         let live = || lease_recording("/tmp/run.mov", store::identify_self());
         let (after, verified) = recorded(live(), Some("/tmp/run.mov"), None);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         let after = serde_json::Value::Object(after.expect("read"));
         assert_eq!(after["recording"], true);
         assert_eq!(after["output"], "/tmp/run.mov");
@@ -158,7 +160,7 @@ mod tests {
     #[test]
     fn a_stop_is_verified_by_a_ledger_without_a_recording_row() {
         let (after, verified) = recorded(Ok(None), None, None);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after, Some(fields!({ "recording": false })));
         let still = recorded(lease_recording("/tmp/run.mov", ended()), None, None);
         assert!(why(&still.1).contains("still holds a recording row"));
@@ -176,7 +178,7 @@ mod tests {
     #[test]
     fn a_stop_is_not_verified_while_the_recorder_it_stopped_still_runs() {
         let (after, verified) = recorded(Ok(None), None, Some((4242, Ok(false))));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             after,
             Some(fields!({ "recording": false, "pid": 4242, "running": false }))

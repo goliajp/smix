@@ -37,7 +37,7 @@ pub(crate) async fn repair(
     let broken = poster_store::broken_posters(&data);
     if broken.is_empty() {
         println!("repair: PosterBoard on {udid} can load its whole store; nothing to do");
-        return Ok(repaired(Verified::Yes));
+        return Ok(repaired(Verified::read_as_asked(&broken)));
     }
     println!(
         "repair: PosterBoard on {udid} cannot load {} poster configuration(s):",
@@ -96,5 +96,5 @@ pub(crate) async fn repair(
         )));
     }
     println!("repaired: {udid} — shut down, store rebuilt, booted again");
-    Ok(repaired(Verified::Yes))
+    Ok(repaired(Verified::read_as_asked(&left)))
 }

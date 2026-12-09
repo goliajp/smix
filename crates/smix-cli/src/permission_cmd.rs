@@ -85,9 +85,9 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
     );
     let unreadable = state.is_none();
     match (&state, &verified) {
-        (Some(got), Verified::Yes) => println!("  reads back: {got}"),
+        (Some(got), Verified::Yes(_)) => println!("  reads back: {got}"),
         (None, Verified::No(why)) => println!("  not read back: {why}"),
-        (Some(_), Verified::No(_)) | (None, Verified::Yes) => {}
+        (Some(_), Verified::No(_)) | (None, Verified::Yes(_)) => {}
     }
     let device = crate::outcome::Device {
         id,

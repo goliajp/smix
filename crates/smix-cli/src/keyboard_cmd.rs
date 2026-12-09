@@ -119,7 +119,7 @@ fn written(
     read: Result<bool, smix_simctl::DeviceControlError>,
 ) -> (Option<bool>, Verified) {
     match read {
-        Ok(read) if read == asked => (Some(read), Verified::Yes),
+        Ok(read) if read == asked => (Some(read), Verified::read_as_asked(&read)),
         Ok(read) => (
             Some(read),
             Verified::No(format!(
@@ -171,7 +171,10 @@ mod tests {
 
     #[test]
     fn the_setting_read_after_the_write_decides() {
-        assert_eq!(written(true, Ok(true)), (Some(true), Verified::Yes));
+        assert_eq!(
+            written(true, Ok(true)),
+            (Some(true), Verified::read_in_a_test())
+        );
         assert_eq!(
             written(true, Ok(false)),
             (

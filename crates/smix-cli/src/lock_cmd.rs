@@ -70,7 +70,7 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
 fn simulator_locked(device: Device, locked: Locked) -> crate::outcome::result::Outcome {
     match locked {
         Locked::Already | Locked::Read => changes::SIM_LOCK
-            .done(Some(device), Verified::Yes)
+            .done(Some(device), Verified::read_as_asked(&locked))
             .after(&crate::outcome::fields!({ "locked": true })),
         Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
     }
@@ -114,7 +114,7 @@ async fn sleep(serial: &str) -> Result<(Option<Screen>, Verified), crate::CliErr
                     screen: "off",
                     locked: Some(locked),
                 };
-                return Ok((Some(screen), Verified::Yes));
+                return Ok((Some(screen), Verified::read_as_asked(&locked)));
             }
             Ok(Err(reason)) => reason,
             Err(e) => {
@@ -143,7 +143,9 @@ async fn woken(serial: &str) -> Result<Verified, crate::CliError> {
     loop {
         let looked = Instant::now();
         let last = match adb.wakefulness(serial).await {
-            Ok(Some(Wakefulness::Awake)) => return Ok(Verified::Yes),
+            Ok(Some(Wakefulness::Awake)) => {
+                return Ok(Verified::read_as_asked(&Wakefulness::Awake));
+            }
             Ok(last) => last,
             Err(e) => {
                 return Ok(Verified::No(format!(
@@ -173,7 +175,7 @@ pub async fn wake(device: &str) -> Result<(), crate::CliError> {
         Ok((woken(&s).await?, leased))
     })
     .await?;
-    let on = verified == Verified::Yes;
+    let on = matches!(verified, Verified::Yes(_));
     if on {
         println!(
             "wake: {serial} screen is on \
@@ -223,7 +225,7 @@ fn stay_awake_read(asked: bool, read: Result<String, String>) -> (Option<StayAwa
     let read = smix_adb::parse_stay_awake(&raw);
     let after = read.map(|stay_awake| StayAwake { stay_awake });
     if read == Some(asked) {
-        return (after, Verified::Yes);
+        return (after, Verified::read_as_asked(&read));
     }
     let said = match raw.trim() {
         "" => "nothing",
@@ -263,7 +265,7 @@ pub async fn stay_awake(device: &str, state: bool) -> Result<(), crate::CliError
     })
     .await?;
     let worded = on_off(state);
-    if verified == Verified::Yes {
+    if matches!(verified, Verified::Yes(_)) {
         println!(
             "stay-awake: {serial} {worded} \
              (a device setting — it outlives this run until set back)"
@@ -320,7 +322,7 @@ mod tests {
     fn the_setting_read_after_the_write_decides() {
         let (after, verified) = stay_awake_read(true, Ok("7\n".into()));
         assert_eq!(after, Some(StayAwake { stay_awake: true }));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         let (after, verified) = stay_awake_read(true, Ok("0\n".into()));
         assert_eq!(after, Some(StayAwake { stay_awake: false }));
         assert_eq!(

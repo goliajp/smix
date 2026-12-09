@@ -125,7 +125,7 @@ fn nothing_left(
         ),
         Ok(after) => {
             let verified = match left(&after) {
-                0 => Verified::Yes,
+                0 => Verified::read_as_asked(&after),
                 n => Verified::No(format!(
                     "{n} thing(s) a second cleanup would still close are left"
                 )),
@@ -176,7 +176,7 @@ mod tests {
     fn a_cleanup_is_read_back_by_what_a_second_one_would_close() {
         let none = fields!({ "owner": "task-a", "left": 0 });
         let (after, verified) = nothing_left(Ok(none.clone()), |a| count(a, &["left"]));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after, Some(none));
 
         let some = fields!({ "devices": 1, "settings": 2 });

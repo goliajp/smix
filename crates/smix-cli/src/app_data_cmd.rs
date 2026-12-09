@@ -44,7 +44,7 @@ async fn sandbox_emptied(udid: &str, app: &str) -> Verified {
         .app_sandbox_remains(udid, app)
         .await
     {
-        Ok(left) if left.is_empty() => Verified::Yes,
+        Ok(left) if left.is_empty() => Verified::read_as_asked(&left),
         Ok(left) => Verified::No(format!("still on disk: {}", left.join(", "))),
         Err(e) => Verified::No(format!("the read back failed: {e}")),
     }

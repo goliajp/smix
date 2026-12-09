@@ -30,7 +30,7 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
     let title = &opened.title;
     match &opened.read {
         Read::LeftTheDeliveredList => (
-            Verified::Yes,
+            Verified::read_as_asked(&opened.read),
             fields!({ "opened": title, "readThrough": "the app's delivered notifications" }),
         ),
         Read::BannerLeft => (
@@ -42,7 +42,7 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
             fields!({ "bannerOnScreen": false }),
         ),
         Read::Front(Ok(Some(front))) if front == app => (
-            Verified::Yes,
+            Verified::read_as_asked(front),
             fields!({ "opened": title, "front": front, "readThrough": "adb dumpsys activity" }),
         ),
         Read::Front(Ok(Some(front))) => (
@@ -98,14 +98,14 @@ mod tests {
     fn why(verified: Verified) -> String {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
     #[test]
     fn on_android_only_the_app_read_in_front_is_an_opened_notification() {
         let (verified, after) = read(Read::Front(Ok(Some(APP.into()))));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             serde_json::Value::Object(after),
             serde_json::json!({
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn on_ios_the_delivered_list_is_what_was_read_and_a_banner_leaving_is_no_evidence() {
         let (verified, after) = read(Read::LeftTheDeliveredList);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(after["readThrough"], "the app's delivered notifications");
         assert!(!after.contains_key("front"), "{after:?}");
         let (verified, after) = read(Read::BannerLeft);

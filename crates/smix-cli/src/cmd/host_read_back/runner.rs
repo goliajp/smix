@@ -72,7 +72,7 @@ pub(crate) fn serving(
         Some(port) if !up => Verified::No(format!(
             "nothing answered /health on port {port} after the runner came up"
         )),
-        Some(_) => Verified::Yes,
+        Some(port) => Verified::read_as_asked(&(port, up)),
     };
     (Some(after), verified)
 }
@@ -101,15 +101,15 @@ pub(crate) fn cycled(
     });
     let verified = match (verified, was, process) {
         (Verified::No(why), _, _) => Verified::No(why),
-        (Verified::Yes, Err(e), _) => Verified::No(format!(
+        (Verified::Yes(_), Err(e), _) => Verified::No(format!(
             "the ledger could not be read before the cycle, so the runner there now \
              cannot be told from the one before: {e}"
         )),
-        (Verified::Yes, Ok(None), _) | (Verified::Yes, Ok(Some(_)), None) => Verified::No(
+        (Verified::Yes(_), Ok(None), _) | (Verified::Yes(_), Ok(Some(_)), None) => Verified::No(
             "the ledger recorded no runner process before the cycle to tell the one there now from"
                 .into(),
         ),
-        (Verified::Yes, Ok(Some(was)), Some(now))
+        (Verified::Yes(_), Ok(Some(was)), Some(now))
             if was.pid == now.pid && was.started_at == now.started_at =>
         {
             Verified::No(format!(
@@ -119,7 +119,7 @@ pub(crate) fn cycled(
                 now.pid, now.started_at
             ))
         }
-        (Verified::Yes, Ok(Some(_)), Some(_)) => Verified::Yes,
+        (read @ Verified::Yes(_), Ok(Some(_)), Some(_)) => read,
     };
     (after, verified)
 }
@@ -155,7 +155,7 @@ pub(crate) fn stopped(
         (None, Some((port, HealthRead::Inconclusive(why)))) => Verified::No(format!(
             "whether anything still listens on port {port} could not be told: {why}"
         )),
-        (None, Some((_, HealthRead::Refused)) | None) => Verified::Yes,
+        (None, heard @ (Some((_, HealthRead::Refused)) | None)) => Verified::read_as_asked(&heard),
     };
     (Some(after), verified)
 }
@@ -175,13 +175,13 @@ pub(crate) fn stopped_on_android(
     after.insert("running".into(), running.as_ref().ok().copied().into());
     let verified = match (verified, running) {
         (Verified::No(why), _) => Verified::No(why),
-        (Verified::Yes, Err(e)) => Verified::No(format!(
+        (Verified::Yes(_), Err(e)) => Verified::No(format!(
             "whether the runner's process still runs on {serial} could not be read: {e}"
         )),
-        (Verified::Yes, Ok(true)) => Verified::No(format!(
+        (Verified::Yes(_), Ok(true)) => Verified::No(format!(
             "the runner's process is still running on {serial} after it was stopped"
         )),
-        (Verified::Yes, Ok(false)) => Verified::Yes,
+        (read @ Verified::Yes(_), Ok(false)) => read,
     };
     (Some(after), verified)
 }
@@ -333,7 +333,7 @@ impl Runner {
 /// there was to look for afterwards.
 fn known_before(unread: Option<&str>, verified: Verified) -> Verified {
     match (verified, unread) {
-        (Verified::Yes, Some(e)) => Verified::No(format!(
+        (Verified::Yes(_), Some(e)) => Verified::No(format!(
             "the ledger could not be read before the runner was stopped, so the port it \
              recorded was never asked: {e}"
         )),
@@ -349,7 +349,7 @@ mod tests {
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
-            Verified::Yes => panic!("verified"),
+            Verified::Yes(_) => panic!("verified"),
         }
     }
 
@@ -368,7 +368,7 @@ mod tests {
     #[test]
     fn a_runner_is_up_when_its_row_names_the_port_and_the_port_answers() {
         let (after, verified) = serving(22087, Ok(Some(22087)), |_| true);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "port": 22087, "recorded": true, "answers": true })
@@ -401,7 +401,7 @@ mod tests {
             after(57, "Thu Aug  6 10:05:00 2026"),
             |_| true,
         );
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(read_after),
             json!({
@@ -416,7 +416,7 @@ mod tests {
             after(41, "Thu Aug  6 10:05:00 2026"),
             |_| true,
         );
-        assert_eq!(reused.1, Verified::Yes);
+        assert_eq!(reused.1, Verified::read_in_a_test());
 
         let same = cycled(
             22087,
@@ -451,7 +451,7 @@ mod tests {
     #[test]
     fn a_runner_is_down_when_its_row_is_gone_and_its_port_refuses() {
         let (after, verified) = stopped(Some(22087), Ok(None), |_| HealthRead::Refused);
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "port": 22087, "recorded": false, "answers": false })
@@ -466,7 +466,7 @@ mod tests {
 
         // an Android runner with no row before: no port to ask
         let (after, verified) = stopped(None, Ok(None), |_| panic!("no port to ask"));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "port": null, "recorded": false, "answers": null })
@@ -492,7 +492,7 @@ mod tests {
     fn an_android_runner_is_down_when_the_device_has_no_process_of_it() {
         let host = || stopped(Some(22093), Ok(None), |_| HealthRead::Refused);
         let (after, verified) = stopped_on_android("emulator-5998", host(), Ok(false));
-        assert_eq!(verified, Verified::Yes);
+        assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             read(after),
             json!({ "port": 22093, "recorded": false, "answers": false, "running": false })
@@ -515,8 +515,11 @@ mod tests {
 
     #[test]
     fn a_stop_is_not_read_back_when_the_ledger_was_unreadable_before_it() {
-        assert_eq!(known_before(None, Verified::Yes), Verified::Yes);
-        let unread = known_before(Some("not JSON"), Verified::Yes);
+        assert_eq!(
+            known_before(None, Verified::read_in_a_test()),
+            Verified::read_in_a_test()
+        );
+        let unread = known_before(Some("not JSON"), Verified::read_in_a_test());
         assert!(why(&unread).contains("before the runner was stopped"));
         assert!(why(&unread).contains("not JSON"));
         let other = known_before(Some("not JSON"), Verified::No("the row is there".into()));

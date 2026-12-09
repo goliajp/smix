@@ -41,19 +41,34 @@ pub struct FieldRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadBack {
     /// The change was read back and read as asked.
-    pub verified: bool,
+    verified: bool,
     /// Why not; `None` when `verified` is true.
-    pub why: Option<String>,
+    why: Option<String>,
 }
 
 impl ReadBack {
-    /// Read back, and as asked.
+    /// Read back, and as asked. It is handed the value read after the
+    /// change and found to be what was asked for; holding it against what
+    /// was asked is the caller's. What this takes away is answering yes
+    /// with nothing read in hand.
     #[must_use]
-    pub fn verified() -> Self {
+    pub fn verified<T: ?Sized>(_read: &T) -> Self {
         Self {
             verified: true,
             why: None,
         }
+    }
+
+    /// Whether the change was read back and read as asked.
+    #[must_use]
+    pub fn is_verified(&self) -> bool {
+        self.verified
+    }
+
+    /// Why not; `None` when the change was verified.
+    #[must_use]
+    pub fn why(&self) -> Option<&str> {
+        self.why.as_deref()
     }
 
     /// Not read back, or read as something else.
@@ -71,7 +86,7 @@ impl ReadBack {
     #[must_use]
     pub fn of_key(pressed: Option<&KeyPressed>) -> Self {
         match pressed.and_then(KeyPressed::focus_moved) {
-            Some(Ok(())) => Self::verified(),
+            Some(Ok(())) => Self::verified(&pressed),
             Some(Err(stayed)) => Self::unverified(stayed),
             None => Self::unverified(PRESS_KEY),
         }
@@ -81,7 +96,7 @@ impl ReadBack {
     #[must_use]
     pub fn of_touch(verdict: &ActVerdict) -> Self {
         match verdict {
-            ActVerdict::Confirmed => Self::verified(),
+            ActVerdict::Confirmed => Self::verified(verdict),
             ActVerdict::Missed(what) => Self::unverified(format!("the touch missed: {what}")),
             ActVerdict::Unconfirmable(why) => Self::unverified(why.clone()),
         }
@@ -106,7 +121,7 @@ impl ReadBack {
             .as_ref()
             .is_some_and(|p| !p.is_empty() && field.value.as_ref() == Some(p));
         if empty && typed.is_empty() {
-            return Self::verified();
+            return Self::verified(&field);
         }
         if empty {
             return Self::unverified(format!(
@@ -116,7 +131,7 @@ impl ReadBack {
         }
         match field.value {
             None => Self::unverified("the field has no value in the tree to read back"),
-            Some(value) if value == typed => Self::verified(),
+            Some(value) if value == typed => Self::verified(&value),
             Some(value) => {
                 let read_len = value.chars().count();
                 if read_len > 0 && value.chars().all(|c| c == '•') {
@@ -145,7 +160,7 @@ impl ReadBack {
             (Err(e), _) => Self::unverified(format!(
                 "the simulator's running apps could not be read: {e}"
             )),
-            (Ok(true), true) | (Ok(false), false) => Self::verified(),
+            (Ok(running @ true), true) | (Ok(running @ false), false) => Self::verified(&running),
             (Ok(false), true) => Self::unverified(format!(
                 "{bundle} is not among the simulator's running apps after the launch"
             )),
@@ -161,7 +176,7 @@ impl ReadBack {
     #[must_use]
     pub fn of_runner(port: u16, wanted_up: bool, read: &HealthRead) -> Self {
         match (read, wanted_up) {
-            (HealthRead::Answers, true) | (HealthRead::Refused, false) => Self::verified(),
+            (HealthRead::Answers, true) | (HealthRead::Refused, false) => Self::verified(read),
             (HealthRead::Refused, true) => Self::unverified(format!(
                 "nothing answers /health on port {port} after the runner was brought up"
             )),
@@ -209,7 +224,7 @@ mod tests {
 
     #[test]
     fn verified_has_no_why_and_unverified_always_has_one() {
-        let yes = ReadBack::verified();
+        let yes = ReadBack::verified("read");
         assert_eq!(
             yes.fields(),
             serde_json::json!({ "ok": true, "verified": true, "why": null })
@@ -257,7 +272,7 @@ mod tests {
         };
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("one"), Some("two")))),
-            ReadBack::verified()
+            ReadBack::verified("read")
         );
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
@@ -297,12 +312,12 @@ mod tests {
     fn a_touch_is_verified_only_by_a_confirmed_landing() {
         assert_eq!(
             ReadBack::of_touch(&ActVerdict::Confirmed),
-            ReadBack::verified()
+            ReadBack::verified("read")
         );
         let unconfirmable = ReadBack::of_touch(&ActVerdict::Unconfirmable("no chain".into()));
         assert_eq!(unconfirmable, ReadBack::unverified("no chain"));
         let missed = ReadBack::of_touch(&ActVerdict::Missed("landed on id=b".into()));
-        assert!(!missed.verified);
+        assert!(!missed.is_verified());
         assert!(missed.why.is_some_and(|w| w.contains("landed on id=b")));
     }
 
@@ -311,7 +326,7 @@ mod tests {
         let typed = "hunter2-secret";
         assert_eq!(
             ReadBack::of_fill(typed, value(Some(typed))),
-            ReadBack::verified()
+            ReadBack::verified("read")
         );
         let cases: [(Result<FieldRead, String>, &str); 5] = [
             (value(Some("hunter2")), "7 characters where 14 were typed"),
@@ -332,7 +347,7 @@ mod tests {
         let mut walked = 0;
         for (read, said) in cases {
             let back = ReadBack::of_fill(typed, read);
-            assert!(!back.verified, "{back:?}");
+            assert!(!back.is_verified(), "{back:?}");
             let why = back.why.expect("an unverified fill says why");
             assert!(why.contains(said), "{why}");
             assert!(!why.contains("hunter2"), "the text came back out: {why}");
@@ -355,7 +370,7 @@ mod tests {
         for (typed, said) in cases {
             let dropped = ReadBack::of_fill(typed, shows_placeholder());
             assert!(
-                !dropped.verified,
+                !dropped.is_verified(),
                 "{typed:?} typed, the placeholder read back, and it was taken as the text"
             );
             let why = dropped.why.expect("an unverified fill says why");
@@ -368,7 +383,7 @@ mod tests {
         // emptied: the placeholder is what an empty field reads as
         assert_eq!(
             ReadBack::of_fill("", shows_placeholder()),
-            ReadBack::verified()
+            ReadBack::verified("read")
         );
         // another placeholder: the value is the field's own text
         let filled = FieldRead {
@@ -377,15 +392,21 @@ mod tests {
         };
         assert_eq!(
             ReadBack::of_fill("Search", Ok(filled)),
-            ReadBack::verified()
+            ReadBack::verified("read")
         );
     }
 
     #[test]
     fn an_app_is_verified_by_the_simulators_list_of_running_apps() {
         let b = "com.example.app";
-        assert_eq!(ReadBack::of_app(b, true, Ok(true)), ReadBack::verified());
-        assert_eq!(ReadBack::of_app(b, false, Ok(false)), ReadBack::verified());
+        assert_eq!(
+            ReadBack::of_app(b, true, Ok(true)),
+            ReadBack::verified("read")
+        );
+        assert_eq!(
+            ReadBack::of_app(b, false, Ok(false)),
+            ReadBack::verified("read")
+        );
         let not_up = ReadBack::of_app(b, true, Ok(false));
         assert!(
             not_up
@@ -400,7 +421,7 @@ mod tests {
         );
         for wanted in [true, false] {
             let unread = ReadBack::of_app(b, wanted, Err("simctl exited 1".into()));
-            assert!(!unread.verified);
+            assert!(!unread.is_verified());
             assert!(unread.why.is_some_and(|w| w.contains("simctl exited 1")));
         }
     }
@@ -408,9 +429,9 @@ mod tests {
     #[test]
     fn a_runner_is_up_when_its_port_answers_and_gone_only_when_it_refuses() {
         let up = ReadBack::of_runner(22087, true, &HealthRead::Answers);
-        assert_eq!(up, ReadBack::verified());
+        assert_eq!(up, ReadBack::verified("read"));
         let gone = ReadBack::of_runner(22087, false, &HealthRead::Refused);
-        assert_eq!(gone, ReadBack::verified());
+        assert_eq!(gone, ReadBack::verified("read"));
         let silent = ReadBack::of_runner(22087, true, &HealthRead::Refused);
         assert!(
             silent
@@ -432,7 +453,7 @@ mod tests {
         for wanted_up in [true, false] {
             let back = ReadBack::of_runner(22087, wanted_up, &timed_out);
             assert!(
-                !back.verified,
+                !back.is_verified(),
                 "wanted_up={wanted_up}: a read that timed out was taken as an answer"
             );
             let why = back.why.expect("an unverified read says why");

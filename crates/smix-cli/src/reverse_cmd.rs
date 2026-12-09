@@ -27,8 +27,10 @@ fn verdict(port: u16, asked: Asked, listed: &Result<Vec<(u16, u16)>, String>) ->
         .find(|(device_port, _)| *device_port == port)
         .map(|(_, host_port)| *host_port);
     match (asked, now) {
-        (Asked::Open { host_port }, Some(read)) if read == host_port => Verified::Yes,
-        (Asked::Close, None) => Verified::Yes,
+        (Asked::Open { host_port }, Some(read)) if read == host_port => {
+            Verified::read_as_asked(&read)
+        }
+        (Asked::Close, None) => Verified::read_as_asked(&now),
         (Asked::Open { host_port }, Some(read)) => Verified::No(format!(
             "adb reverse --list shows tcp:{port} -> tcp:{read}, not tcp:{host_port}"
         )),

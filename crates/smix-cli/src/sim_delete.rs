@@ -165,7 +165,7 @@ fn avd_is_gone(name: &str) -> crate::outcome::Verified {
     if ini.exists() {
         Verified::No(format!("{} is still there", ini.display()))
     } else {
-        Verified::Yes
+        Verified::read_as_asked(&ini)
     }
 }
 
