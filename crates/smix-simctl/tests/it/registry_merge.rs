@@ -33,7 +33,6 @@ fn sim(udid: &str, kind: DeviceKind, opt_in: bool) -> RegisteredSim {
         avd_name: None,
         locale: None,
         runner_port: None,
-        runner_bundle_prefix: None,
     }
 }
 

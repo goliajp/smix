@@ -38,16 +38,16 @@ impl BundlePrefix {
 }
 
 /// The prefix the runner for `device` is built under: the flag, else the
-/// device's registered one, else none, which keeps the project's ids.
-/// Only a registered physical iPhone may have one; for anything else a
-/// prefix from either place is refused, not dropped.
+/// one `registered` for the device, else none, which keeps the project's
+/// ids. Only a registered physical iPhone may have one; for anything else
+/// a prefix from either place is refused, not dropped.
 pub(crate) fn bundle_prefix_for(
     device: &str,
     flag: Option<&str>,
     row: Option<&RegisteredSim>,
+    registered: Option<&str>,
     android: bool,
 ) -> Result<Option<BundlePrefix>, String> {
-    let registered = row.and_then(|r| r.runner_bundle_prefix.as_deref());
     let kind = match (android, row) {
         (true, _) => DeviceKind::Emulator,
         (false, Some(row)) => row.kind,
@@ -152,10 +152,16 @@ pub(crate) async fn up(
     let platform =
         crate::platform::runner_up_platform(platform, lookup_registered(&device).map(|s| s.kind));
     let row = lookup_registered(&device);
+    // kept by the id of a registered device; an unregistered one has none
+    let registered = match &row {
+        Some(row) => crate::stored_prefix::stored(&row.udid).map_err(CliError::Other)?,
+        None => None,
+    };
     let prefix = bundle_prefix_for(
         &device,
         prefix_flag.as_deref(),
         row.as_ref(),
+        registered.as_deref(),
         platform == RunPlatform::Android,
     )
     .map_err(CliError::Other)?;
@@ -253,7 +259,7 @@ pub(crate) async fn up(
 mod tests {
     use super::*;
 
-    fn row(kind: DeviceKind, prefix: Option<&str>) -> RegisteredSim {
+    fn row(kind: DeviceKind) -> RegisteredSim {
         RegisteredSim {
             device_name: "fixture".into(),
             kind,
@@ -264,14 +270,14 @@ mod tests {
             avd_name: None,
             locale: None,
             runner_port: None,
-            runner_bundle_prefix: prefix.map(str::to_string),
         }
     }
 
     #[test]
     fn the_flag_wins_over_the_registered_prefix_and_none_keeps_the_project_s() {
-        let phone = row(DeviceKind::PhysicalIos, Some("com.example.recorded"));
-        let said = bundle_prefix_for("phone", Some("com.example.said"), Some(&phone), false)
+        let phone = row(DeviceKind::PhysicalIos);
+        let kept = Some("com.example.recorded");
+        let said = bundle_prefix_for("phone", Some("com.example.said"), Some(&phone), kept, false)
             .unwrap()
             .unwrap();
         assert_eq!(said.value, "com.example.said");
@@ -281,7 +287,7 @@ mod tests {
             said.says()
         );
 
-        let recorded = bundle_prefix_for("phone", None, Some(&phone), false)
+        let recorded = bundle_prefix_for("phone", None, Some(&phone), kept, false)
             .unwrap()
             .unwrap();
         assert_eq!(recorded.value, "com.example.recorded");
@@ -291,9 +297,8 @@ mod tests {
              com.example.recorded.SmixRunnerUITests (registered for phone)"
         );
 
-        let bare = row(DeviceKind::PhysicalIos, None);
         assert_eq!(
-            bundle_prefix_for("phone", None, Some(&bare), false),
+            bundle_prefix_for("phone", None, Some(&phone), None, false),
             Ok(None)
         );
     }
@@ -306,8 +311,9 @@ mod tests {
                 continue;
             }
             let android = matches!(kind, DeviceKind::Emulator | DeviceKind::PhysicalAndroid);
-            let plain = row(kind, None);
-            let why = bundle_prefix_for("dev", Some("com.example.said"), Some(&plain), android)
+            let plain = row(kind);
+            let said = Some("com.example.said");
+            let why = bundle_prefix_for("dev", said, Some(&plain), None, android)
                 .expect_err("the flag is refused");
             assert!(why.contains("--runner-bundle-prefix applies to a physical iPhone only"));
             assert!(
@@ -315,8 +321,8 @@ mod tests {
                 "{why}"
             );
 
-            let carrying = row(kind, Some("com.example.recorded"));
-            let why = bundle_prefix_for("dev", None, Some(&carrying), android)
+            let kept = Some("com.example.recorded");
+            let why = bundle_prefix_for("dev", None, Some(&plain), kept, android)
                 .expect_err("a registered one is refused too");
             assert!(
                 why.contains("runnerBundlePrefix com.example.recorded"),
@@ -324,21 +330,24 @@ mod tests {
             );
 
             assert_eq!(
-                bundle_prefix_for("dev", None, Some(&plain), android),
+                bundle_prefix_for("dev", None, Some(&plain), None, android),
                 Ok(None)
             );
             refused += 1;
         }
         assert_eq!(refused, 3);
 
-        let why = bundle_prefix_for("SOME-ID", Some("com.example.said"), None, false)
+        let why = bundle_prefix_for("SOME-ID", Some("com.example.said"), None, None, false)
             .expect_err("an unregistered device is taken for a simulator");
         assert!(
             why.contains("simulator's runner is built unsigned"),
             "{why}"
         );
         assert!(why.contains("--kind physical-ios"), "{why}");
-        assert_eq!(bundle_prefix_for("SOME-ID", None, None, false), Ok(None));
+        assert_eq!(
+            bundle_prefix_for("SOME-ID", None, None, None, false),
+            Ok(None)
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ use crate::resolution_line;
 use crate::resolve_device;
 use crate::runner_target::project_key;
 use crate::sim_list;
+use crate::stored_prefix;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
@@ -92,6 +93,9 @@ async fn register(
              --kind physical-ios if it is an iPhone."
         )));
     }
+    if runner_bundle_prefix.is_some() {
+        stored_prefix::can_be_kept().map_err(CliError::Other)?;
+    }
     let udid = registry::canonical_identifier(kind, &udid);
     registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
     if kind == smix_simctl::registry::DeviceKind::Emulator {
@@ -105,6 +109,7 @@ async fn register(
             kind,
         )
         .await?;
+        stored_prefix::set(&udid, None).map_err(CliError::Other)?;
         after_registering(&alias, kind)?;
         registry_said::registered(&alias, &udid);
         return Ok(std::process::ExitCode::SUCCESS);
@@ -136,7 +141,6 @@ async fn register(
                 avd_name: None,
                 locale,
                 runner_port,
-                runner_bundle_prefix,
                 kind,
                 // Never on by registration. Allowing
                 // destruction has to be its own decision, or
@@ -145,6 +149,8 @@ async fn register(
             },
         )?;
         host::forget();
+        // a registration says the whole of the device's settings: none given, none kept
+        stored_prefix::set(&udid, runner_bundle_prefix.as_deref()).map_err(CliError::Other)?;
         let verb = match outcome {
             smix_simctl::registry::RegisterOutcome::Added => "registered",
             smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -194,7 +200,6 @@ async fn register(
             avd_name: None,
             locale,
             runner_port,
-            runner_bundle_prefix: None,
             // Not a guess: this record is built from what
             // `simctl list devices` returned, and simctl only
             // ever lists simulators. A physical device is
@@ -204,6 +209,7 @@ async fn register(
         },
     )?;
     host::forget();
+    stored_prefix::set(&device.udid.to_ascii_uppercase(), None).map_err(CliError::Other)?;
     let verb = match outcome {
         smix_simctl::registry::RegisterOutcome::Added => "registered",
         smix_simctl::registry::RegisterOutcome::Updated => "updated",
@@ -231,6 +237,19 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .map_err(|e| CliError::Other(e.to_string()))?;
             host::forget();
             println!("forgot `{alias}` -> {} in {}", sim.udid, path.display());
+            // what is kept by the device's id goes with its last alias
+            let named = |(_, row): (&str, &registry::RegisteredSim)| {
+                row.udid.eq_ignore_ascii_case(&sim.udid)
+            };
+            if !load_registry().registry.all().any(named) {
+                stored_prefix::forget_device(&sim.udid).map_err(|e| {
+                    CliError::Other(format!(
+                        "{alias} is gone from the registry, and not everything this machine \
+                         kept for {}: {e}",
+                        sim.udid
+                    ))
+                })?;
+            }
             let was = Device {
                 id: sim.udid,
                 kind: sim.kind,

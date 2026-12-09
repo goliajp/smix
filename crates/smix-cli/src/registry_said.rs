@@ -25,27 +25,23 @@ fn no_row(alias: &str) -> Verified {
     Verified::No(format!("the registry has no {alias} when read again"))
 }
 
-/// The runner bundle id prefix the registry holds for `alias` now.
-fn bundle_prefix(alias: &str) -> Option<String> {
-    crate::load_registry()
-        .registry
-        .lookup(alias)
-        .and_then(|sim| sim.runner_bundle_prefix.clone())
-}
-
 /// Read the registry again and say what it now holds for `alias`.
 pub(crate) fn registered(alias: &str, id: &str) {
     match registry_row(alias) {
         Some((device, allowed)) => {
-            let verified = if device.id.eq_ignore_ascii_case(id) {
+            let mut verified = if device.id.eq_ignore_ascii_case(id) {
                 Verified::read_as_asked(&device.id)
             } else {
                 Verified::No(format!("the registry has {alias} as {}", device.id))
             };
             let mut after = fields!({ "alias": alias, "destructiveAllowed": allowed });
-            // shown when the device has one
-            if let Some(prefix) = bundle_prefix(alias) {
-                after.insert("runnerBundlePrefix".into(), prefix.into());
+            // shown when the device has one, read from where it is kept
+            match crate::stored_prefix::stored(&device.id) {
+                Ok(Some(prefix)) => {
+                    after.insert("runnerBundlePrefix".into(), prefix.into());
+                }
+                Ok(None) => {}
+                Err(unread) => verified = Verified::No(unread),
             }
             changes::SIM_REGISTER
                 .done(Some(device), verified)

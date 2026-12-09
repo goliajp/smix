@@ -6,19 +6,14 @@ use super::DeviceKind;
 /// Take `raw` as a bundle id prefix, or say why it is not one.
 ///
 /// A reverse-DNS string: at least two segments of ASCII letters, digits
-/// and hyphens, separated by single dots. The value goes onto an
-/// xcodebuild command line as a build setting and into two bundle ids.
+/// and hyphens, separated by single dots.
 ///
 /// # Errors
 ///
 /// The sentence to show the caller, naming the value and the rule.
 pub fn runner_bundle_prefix(raw: &str) -> Result<String, String> {
-    let segments: Vec<&str> = raw.split('.').collect();
-    let well_formed = segments.len() >= 2
-        && segments
-            .iter()
-            .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
-    if well_formed {
+    // one rule for the flag and for the file the value is kept in
+    if smix_lease::owners::runner_bundle_prefix::well_formed(raw) {
         return Ok(raw.to_string());
     }
     Err(format!(

@@ -94,7 +94,6 @@ pub(crate) async fn register(
             avd_name: avd.clone(),
             locale,
             runner_port,
-            runner_bundle_prefix: None,
             kind,
             destructive_opt_in: false,
         },

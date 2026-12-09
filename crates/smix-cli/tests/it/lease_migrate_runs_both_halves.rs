@@ -45,7 +45,6 @@ fn a_checkout(root: &Path) -> PathBuf {
             avd_name: None,
             locale: None,
             runner_port: None,
-            runner_bundle_prefix: None,
         },
     )
     .expect("register in the checkout");

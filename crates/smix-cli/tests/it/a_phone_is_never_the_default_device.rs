@@ -125,7 +125,6 @@ fn a_default_that_names_a_phone_stops_the_run() {
             avd_name: None,
             locale: None,
             runner_port: None,
-            runner_bundle_prefix: None,
         },
     )
     .expect("register on the disposable machine");

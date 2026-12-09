@@ -70,6 +70,7 @@ mod scope_text;
 mod settle_flags;
 mod sim_crashes;
 mod status_cmd;
+mod stored_prefix;
 mod swipe_cmd;
 mod terminate_cmd;
 mod tree_cmd;

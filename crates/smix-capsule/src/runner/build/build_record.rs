@@ -34,7 +34,12 @@ struct OnDisk {
     rest: serde_json::Map<String, serde_json::Value>,
 }
 
-fn path(leases: &LeaseDir, udid: &str) -> Result<PathBuf, LeaseError> {
+/// Where the record of device `udid` is kept.
+///
+/// # Errors
+///
+/// `udid` cannot be a file name.
+pub fn path(leases: &LeaseDir, udid: &str) -> Result<PathBuf, LeaseError> {
     // the ledger's own rule for an id that may name a file
     let ledger = lease_path(leases, udid)?;
     let name = ledger.file_name().expect("a ledger path names a file");
@@ -127,8 +132,13 @@ pub fn write(leases: &LeaseDir, udid: &str, signed: Option<&Signed>) -> Result<(
     std::fs::rename(&tmp, &at).map_err(|e| format!("{}: {e}", at.display()))
 }
 
-/// Remove the whole file: the device's ledger is gone.
-pub(super) fn remove(leases: &LeaseDir, udid: &str) -> Result<(), LeaseError> {
+/// Remove the whole file: the device's ledger is gone, or the device is
+/// no longer registered.
+///
+/// # Errors
+///
+/// The file is there and could not be removed.
+pub fn remove(leases: &LeaseDir, udid: &str) -> Result<(), LeaseError> {
     let at = path(leases, udid)?;
     match std::fs::remove_file(&at) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(LeaseError::Io {

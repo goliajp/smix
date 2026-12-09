@@ -700,7 +700,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   neither the ids are the ones they were. `sim register`'s result and
   `sim list --registered --json` show a registered prefix as
   `runnerBundlePrefix`, and `runner up --json` says which prefix it built
-  under. A prefix for a simulator or an Android device, and a value that
+  under. The registered prefix is a file of its own in the machine
+  directory, `runner-bundle-prefix/<UDID>`, and no part of the device's
+  registry row, so an smix 26.x installed on the same machine reads and
+  writes that row as before. Registering the device again without the
+  flag removes the file; `sim unregister` of the device's last alias
+  removes it and `runner-builds/<UDID>.json`, and names a file it could
+  not remove. A file that does not hold a prefix is an error that names
+  it. A prefix for a simulator or an Android device, and a value that
   is not a reverse-DNS string, are refused by name. The runner project
   writes every target's bundle id through one build setting,
   `SMIX_RUNNER_BUNDLE_PREFIX`.

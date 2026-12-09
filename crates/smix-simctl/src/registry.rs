@@ -244,15 +244,6 @@ pub struct RegisteredSim {
         skip_serializing_if = "Option::is_none"
     )]
     pub runner_port: Option<u16>,
-    /// What the iOS runner's bundle ids start with when it is built for
-    /// this physical iPhone, so the caller's team signs ids of its own.
-    /// Absent: the runner project's default.
-    #[serde(
-        default,
-        rename = "runnerBundlePrefix",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub runner_bundle_prefix: Option<String>,
 }
 
 impl RegisteredSim {

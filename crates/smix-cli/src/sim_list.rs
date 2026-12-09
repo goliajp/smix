@@ -149,7 +149,7 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
     let view = load_registry();
     let machine = smix_simctl::registry::SimRegistry::machine_dir();
     if json {
-        let rows: Vec<serde_json::Value> = view
+        let rows = view
             .registry
             .all()
             .map(|(alias, sim)| {
@@ -171,13 +171,14 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                         None => serde_json::json!({"machine": machine.as_ref().map(|m| m.display().to_string())}),
                     },
                 });
-                // shown when the device has one
-                if let Some(prefix) = &sim.runner_bundle_prefix {
-                    row["runnerBundlePrefix"] = prefix.as_str().into();
+                // shown when the device has one; a file that does not read is not none
+                if let Some(prefix) = crate::stored_prefix::stored(&sim.udid)? {
+                    row["runnerBundlePrefix"] = prefix.into();
                 }
-                row
+                Ok(row)
             })
-            .collect();
+            .collect::<Result<Vec<serde_json::Value>, String>>()
+            .map_err(CliError::Other)?;
         print_read(true, &crate::outcome::fields!({ "devices": rows }));
         return Ok(());
     }

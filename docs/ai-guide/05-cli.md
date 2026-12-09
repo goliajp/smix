@@ -109,7 +109,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
-| `sim unregister` | the registry, read again from disk, no longer has the alias | — |
+| `sim unregister` | the registry, read again from disk, no longer has the alias. The files kept by the id of a device whose last alias this was are removed and looked for again before the result is printed | — |
 | `sim allow-destructive` | the registry, read again from disk, allows destructive actions on the alias | `after.alias`, `after.destructiveAllowed` |
 
 Read in part, or never. `why` is word for word:
@@ -1285,7 +1285,8 @@ configure anything:
   hyphens, separated by single dots); anything else is a usage error.
   Priority: the flag, then the prefix the device was registered with
   (`smix sim register … --kind physical-ios --runner-bundle-prefix
-  <PREFIX>`), then `dev.smix`. `runner up` prints the ids before it
+  <PREFIX>`), then `dev.smix`. The flag is for that build: it does not
+  change the registered prefix. `runner up` prints the ids before it
   builds when a prefix is in effect. A simulator's runner is unsigned and
   an Android runner is an APK, so the flag, or a registered prefix, is
   refused for either rather than dropped.
@@ -2167,7 +2168,11 @@ where it accepts a UDID — from any directory on the machine, not just
 the tree you registered it from.
 
 `smix sim unregister <alias>` is the other half: it forgets a name, not
-a device, so another alias for the same device keeps working.
+a device, so another alias for the same device keeps working. When the
+last alias of a device goes, so do the two files this machine keeps by
+the device's id: its runner bundle id prefix and the record of how its
+runner was signed. A file that cannot be removed is named and the
+command exits 1.
 
 What is recorded, per device:
 
@@ -2181,7 +2186,13 @@ runtime, device type, and — for a physical device — whether destructive
 actions have been allowed on it. `--locale` and `--runner-port` are optional
 and set at registration. So is `--runner-bundle-prefix`, for a physical
 iPhone only (see *Physical devices*): `--json` rows carry it as
-`runnerBundlePrefix` when the device has one.
+`runnerBundlePrefix` when the device has one. The prefix is not part of
+the device's row: it is a file of its own in the machine directory,
+`runner-bundle-prefix/<UDID>`, holding the prefix and nothing else, so
+it belongs to the device whatever alias names it. Registering the
+device again without the flag removes the file. A file there that does
+not hold a prefix is an error that names it, in `sim list --registered
+--json` and in `runner up`, never a device without one.
 
 These live in a store on this machine rather than in a file you edit.
 `smix sim register` and `smix sim unregister` are the way in and out.

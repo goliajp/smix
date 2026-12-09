@@ -31,51 +31,9 @@ fn sim(name: &str) -> RegisteredSim {
         avd_name: None,
         locale: None,
         runner_port: None,
-        runner_bundle_prefix: None,
         kind: smix_simctl::registry::DeviceKind::Simulator,
         destructive_opt_in: false,
     }
-}
-
-#[test]
-fn a_runner_bundle_prefix_survives_the_store_and_old_rows_load_without_one() {
-    let root_guard = temp_root("bundle-prefix");
-    let path = root_guard.path().join(".smix/sims.json");
-    let with = RegisteredSim {
-        kind: smix_simctl::registry::DeviceKind::PhysicalIos,
-        runner_bundle_prefix: Some("com.example.team".to_string()),
-        ..sim("phone")
-    };
-    SimRegistry::register(&path, "phone", with).expect("register");
-    SimRegistry::register(&path, "plain", sim("plain")).expect("register");
-
-    let registry = SimRegistry::load(&path).expect("loads");
-    let phone = registry.lookup("phone").expect("phone");
-    assert_eq!(
-        phone.runner_bundle_prefix.as_deref(),
-        Some("com.example.team")
-    );
-    assert_eq!(
-        registry
-            .lookup("plain")
-            .expect("plain")
-            .runner_bundle_prefix,
-        None
-    );
-    assert_eq!(
-        serde_json::to_value(phone).unwrap()["runnerBundlePrefix"],
-        "com.example.team"
-    );
-
-    // a row written before the field existed
-    let old: RegisteredSim = serde_json::from_str(
-        r#"{"deviceName":"iPhone SE","udid":"LEGACY-UDID","runtime":"","deviceType":""}"#,
-    )
-    .expect("an old row loads");
-    assert_eq!(old.runner_bundle_prefix, None);
-    // and a row without one is written without the key
-    let written = serde_json::to_value(sim("plain")).unwrap();
-    assert!(written.get("runnerBundlePrefix").is_none(), "{written}");
 }
 
 #[test]
