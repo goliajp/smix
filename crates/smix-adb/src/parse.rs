@@ -99,20 +99,17 @@ pub(crate) fn unreverse_argv(device_port: u16) -> Vec<String> {
 /// Each line reads `<transport> tcp:<device> tcp:<host>`. The first
 /// column is adb's name for the connection it answered on — `host-34`,
 /// measured on emulator-5554 — and not the device's serial, so it is not
-/// read: the listing already belongs to the device `-s` named. A line
-/// that does not parse is not a pair and is left out: the caller asked
-/// which routes are open, and a zero would be an answer nobody could act
-/// on.
-pub(crate) fn parse_reverse_list(stdout: &str) -> Vec<(u16, u16)> {
-    stdout
-        .lines()
-        .filter_map(|line| {
-            let mut ports = line
-                .split_whitespace()
-                .filter_map(|tok| tok.strip_prefix("tcp:"))
-                .filter_map(|p| p.parse::<u16>().ok());
-            Some((ports.next()?, ports.next()?))
-        })
+/// read. A line of another shape is the error, as printed: left out, a
+/// port still open read as closed.
+pub(crate) fn parse_reverse_list(stdout: &str) -> Result<Vec<(u16, u16)>, String> {
+    let port = |spec: &str| spec.strip_prefix("tcp:")?.parse::<u16>().ok();
+    let pair = |line: &str| match line.split_whitespace().collect::<Vec<_>>()[..] {
+        [_, device, host] => port(device).zip(port(host)),
+        _ => None,
+    };
+    let lines = stdout.lines().filter(|line| !line.trim().is_empty());
+    lines
+        .map(|line| pair(line).ok_or_else(|| line.to_string()))
         .collect()
 }
 
