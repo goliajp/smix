@@ -107,6 +107,9 @@ pub(super) fn spawn(
     port: u16,
     program: Option<&Path>,
 ) -> Result<Started, String> {
+    if let Some(why) = already_forwarded(ledger, udid)? {
+        return Err(why);
+    }
     let runner_dir = root.join(".smix/runner");
     std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
     let log = runner_dir.join(format!("forward-{udid}.log"));
@@ -183,6 +186,43 @@ pub(super) fn spawn(
     };
     println!("runner up: port forward {port} -> device (pid {pid})");
     Ok(Started { child, proc, port })
+}
+
+/// The refusal for a device whose ledger already records a port forward
+/// that is still running.
+///
+/// A second forwarder cannot bind a port the first one holds, and the
+/// wait for "the port answers" is satisfied by the first: the bring-up
+/// went on through somebody else's pipe, and the ledger's one row was
+/// rewritten to name a process that had already failed to bind. On
+/// another port the row is rewritten just the same. Stopping the first
+/// here would cut the route of a runner that may be in use, so it is
+/// named and left to `runner down`, which asks who holds the device.
+fn already_forwarded(
+    ledger: &smix_lease::store::LeaseDir,
+    udid: &str,
+) -> Result<Option<String>, String> {
+    let Some((on, proc)) = crate::runner_rows::recorded_forward(ledger, udid)? else {
+        return Ok(None);
+    };
+    let probe = smix_lease::holder::probe_checked(&proc).map_err(|e| {
+        format!(
+            "a port forward is recorded for {udid} on port {on} (pid {}), and whether it \
+             is still running could not be read: {e}",
+            proc.pid
+        )
+    })?;
+    if !(probe.pid_exists && probe.identity_matches) {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "a port forward for {udid} is already recorded and running: pid {} on port {on} \
+         ({}). A device's ledger names one forward, and starting a second would leave \
+         this one running with no record.\n\
+         `smix runner down --device {udid}` stops it, and the runner it leads to; then run \
+         this again.",
+        proc.pid, proc.cmd
+    )))
 }
 
 /// Last few lines of a log, for putting inside an error message.
