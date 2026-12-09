@@ -18,7 +18,7 @@ mod forwarder;
     clippy::too_many_arguments,
     reason = "A bring-up attempt needs the chosen target, project, lease and attachment options"
 )]
-pub(crate) fn one_bring_up(
+pub(crate) fn attempt_with_its_pipe(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,
     udid: &str,
@@ -38,7 +38,7 @@ pub(crate) fn one_bring_up(
             Some(forwarder::spawn(ledger, root, udid, port, forwarder)?)
         }
     };
-    let attempt = runner_through_xcodebuild(
+    let attempt = one_bring_up(
         ledger,
         root,
         udid,
@@ -63,7 +63,7 @@ pub(crate) fn one_bring_up(
     clippy::too_many_arguments,
     reason = "A bring-up attempt needs the chosen target, project, lease and attachment options"
 )]
-fn runner_through_xcodebuild(
+fn one_bring_up(
     ledger: &smix_lease::store::LeaseDir,
     root: &Path,
     udid: &str,
