@@ -145,7 +145,7 @@ func smixTapAtCoordinate(
 func smixHittable(on app: XCUIApplication, identifier: String) -> HittableRoute.Answer {
   let answer: HittableRoute.Answer? = smixGuarded("hittable") {
     let el = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier == %@", identifier))
+      .matching(smixPredicate(for: .id(identifier)))
       .firstMatch
     guard el.exists else { return .absent }
     return .found(hittable: el.isHittable)
@@ -206,7 +206,7 @@ func smixTapById(on app: XCUIApplication, identifier: String) async -> Bool {
           // Re-query with a fresh predicate-based descendants query;
           // subscript queries can return stale-snapshotted elements.
           current = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@", identifier))
+            .matching(smixPredicate(for: .id(identifier)))
             .firstMatch
           if current.isHittable { break }
         }

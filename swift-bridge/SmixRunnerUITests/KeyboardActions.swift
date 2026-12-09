@@ -176,15 +176,10 @@ func smixFill(
     // app tree) finds nothing, fall back to the see-through set so
     // a typable field behind a native modal is still focus-tapped.
     _ = smixGuarded("fill-focus") { () -> Bool in
-      let typablePredicate = NSPredicate(format:
-        "(label == %@ OR identifier == %@) AND " +
-        "(elementType == 49 OR elementType == 50 OR elementType == 52 OR elementType == 45)",
-        selectorText, selectorText)
+      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
       var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
       if !element.exists {
-        let anyText = NSPredicate(format:
-          "elementType == 49 OR elementType == 50 OR elementType == 52 OR elementType == 45")
-        element = app.descendants(matching: .any).matching(anyText).firstMatch
+        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
       }
       if element.exists {
         if !element.hasFocus { smixActivate(element) }
@@ -242,15 +237,10 @@ func smixClear(
     // "all-windows": see-through fallback when the masked single
     // app tree yields nothing (mirrors fillHandler).
     _ = smixGuarded("clear-focus") { () -> Bool in
-      let typablePredicate = NSPredicate(format:
-        "(label == %@ OR identifier == %@) AND " +
-        "(elementType == 49 OR elementType == 50 OR elementType == 52 OR elementType == 45)",
-        selectorText, selectorText)
+      let typablePredicate = smixTypablePredicate(for: .text(selectorText))
       var element = app.descendants(matching: .any).matching(typablePredicate).firstMatch
       if !element.exists {
-        let anyText = NSPredicate(format:
-          "elementType == 49 OR elementType == 50 OR elementType == 52 OR elementType == 45")
-        element = app.descendants(matching: .any).matching(anyText).firstMatch
+        element = app.descendants(matching: .any).matching(smixTypable()).firstMatch
       }
       if element.exists && !element.hasFocus { smixActivate(element) }
       else if !element.exists, scope == "all-windows",

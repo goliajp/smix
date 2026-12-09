@@ -69,7 +69,7 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // on an iPad can land outside a popover card and close the card.
     if spent() { return stopped() }
     let hideKey = app.keyboards.buttons
-      .matching(NSPredicate(format: "label == %@ OR identifier == %@", "Hide keyboard", "Hide keyboard"))
+      .matching(smixPredicate(for: .text("Hide keyboard")))
       .firstMatch
     if hideKey.exists {
       tried.append("key:Hide keyboard")
