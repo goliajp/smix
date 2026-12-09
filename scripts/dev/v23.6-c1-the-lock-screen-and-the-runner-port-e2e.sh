@@ -26,6 +26,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../lib/e2e-binary.sh
 source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/read-back.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 ALIAS="${SMIX_C1_ANDROID:-$E2E_ANDROID}"
 # shellcheck source=../lib/gate-port.sh
@@ -102,7 +103,8 @@ relock() {
     || cannot_judge "the user is $(user_state) under the lock screen, not RUNNING_UNLOCKED — not the case this judges"
 }
 
-"$SMIX" sim wake --device "$SERIAL" >"$WORK/wake.log" 2>&1 || fail "wake: $(tail -3 "$WORK/wake.log")"
+read_back "$WORK/wake.json" sim wake --device "$SERIAL" \
+  || fail "wake failed or the screen did not read as on: $(cat "$WORK/wake.json" "$WORK/wake.json.err")"
 [ "$(keyguard)" = false ] || cannot_judge "$SERIAL shows a lock screen before this run set a PIN"
 adb -s "$SERIAL" shell dumpsys lock_settings | grep -q "CredentialType: NONE" \
   || cannot_judge "$SERIAL already has a lock-screen credential, which is not this run's to replace"

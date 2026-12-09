@@ -161,6 +161,7 @@ log "release build of smix"
 cargo build --release -p smix-cli >"$WORK/build.log" 2>&1 || { tail -20 "$WORK/build.log" >&2; fail "cargo build --release -p smix-cli"; }
 # shellcheck source=../lib/e2e-binary.sh
 source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/read-back.sh"
 log "fixtures"
 bash "$ROOT/scripts/dev/build-fixture-app.sh" >"$WORK/fx-ios.log" 2>&1 \
   || cannot_judge "the iOS fixture does not build here: $(tail -3 "$WORK/fx-ios.log" | tr '\n' ' ')"
@@ -226,7 +227,8 @@ done
 AND_ON=1
 "$SMIX" sim boot --device "$AND_ALIAS" >"$WORK/boot.log" 2>&1 || fail "sim boot --device $AND_ALIAS: $(tail -3 "$WORK/boot.log")"
 # the wait for an idle machine sits between the launch and the first measured tap, and may outlast the screen timeout
-"$SMIX" sim stay-awake --device "$AND_ALIAS" on >"$WORK/awake.log" 2>&1 || fail "sim stay-awake --device $AND_ALIAS: $(tail -2 "$WORK/awake.log")"
+read_back "$WORK/awake.json" sim stay-awake --device "$AND_ALIAS" on \
+  || fail "sim stay-awake --device $AND_ALIAS failed or was not read back: $(cat "$WORK/awake.json" "$WORK/awake.json.err")"
 and_rc=0
 measure_platform android "$AND_ALIAS" || and_rc=$?
 "$SMIX" sim shutdown --device "$AND_ALIAS" >"$WORK/down.log" 2>&1 || fail "sim shutdown --device $AND_ALIAS: $(tail -2 "$WORK/down.log")"

@@ -17,6 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=../lib/e2e-binary.sh
 source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/read-back.sh"
 source "$ROOT/scripts/lib/judged-run.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 source "$ROOT/scripts/lib/deadline.sh"
@@ -70,9 +71,11 @@ ios_push() { code "$SMIX" sim push --device "$UDID" --app "$IOS_APP" --payload "
 ios_titles() { "$SMIX" sim notification list --device "$UDID" --app "$IOS_APP" --json | python3 -c 'import json,sys; print(" ".join(n["title"] for n in json.load(sys.stdin)["notifications"]))'; }
 
 log "1. iOS: permission and payload"
-"$SMIX" sim permission --device "$UDID" --app "$IOS_APP" notifications deny >"$WORK/deny.log" 2>&1 || fail "1: deny: $(tail -3 "$WORK/deny.log")"
+read_back "$WORK/deny.json" sim permission --device "$UDID" --app "$IOS_APP" notifications deny \
+  || fail "1: deny failed or was not read back: $(cat "$WORK/deny.json" "$WORK/deny.json.err")"
 [ "$(ios_push "$WORK/one.json")" = 5 ] || fail "1: pushed to an app that may not be: $(cat "$WORK/out.log")"
-"$SMIX" sim permission --device "$UDID" --app "$IOS_APP" notifications allow >"$WORK/allow.log" 2>&1 || fail "1: allow: $(tail -3 "$WORK/allow.log")"
+read_back "$WORK/allow.json" sim permission --device "$UDID" --app "$IOS_APP" notifications allow \
+  || fail "1: allow failed or was not read back: $(cat "$WORK/allow.json" "$WORK/allow.json.err")"
 printf '{"body":{}}' >"$WORK/bad.json"
 [ "$(ios_push "$WORK/bad.json")" = 6 ] || fail "1: a payload without aps: $(cat "$WORK/out.log")"
 [ "$(code "$SMIX" sim push --device "$UDID" --app com.example.none --payload "$WORK/one.json")" = 4 ] || fail "1: no such app: $(cat "$WORK/out.log")"
@@ -95,7 +98,8 @@ sleep 8 # the banners leave the screen
 
 log "3. iOS: on the lock screen"
 "$SMIX" sim terminate --device "$UDID" --app "$IOS_APP" >/dev/null 2>&1 || true
-"$SMIX" sim lock --device "$UDID" >/dev/null || fail "3: lock"
+read_back "$WORK/lock.json" sim lock --device "$UDID" \
+  || fail "3: lock failed or did not read as locked: $(cat "$WORK/lock.json" "$WORK/lock.json.err")"
 [ "$(code "$SMIX" sim notification tap --device "$UDID" --app "$IOS_APP" --index 0 --runner-port "$IOS_PORT")" = 0 ] || fail "3: $(cat "$WORK/out.log")"
 [ -z "$(ios_titles)" ] || fail "3: left: $(ios_titles)"
 "$SMIX" tree --device "$UDID" --runner-port "$IOS_PORT" 2>/dev/null | grep -q "smix fixture" || fail "3: the app is not in front"

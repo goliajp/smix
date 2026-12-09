@@ -92,7 +92,7 @@ BOOT_LANG="$("$SMIX" sim settings --default | sed -n 's/^ *language=//p')"
 [ "$(setting "$WORK/on.json" language)" = "${BOOT_LANG:-fr}" ] \
   || fail "2: the simulator booted with $(setting "$WORK/on.json" language), not ${BOOT_LANG:-fr} (the file's fr, or this machine's default)"
 with_deadline 60 "$SMIX" sim accessibility --device "$UDID" --bold-text on --json >"$WORK/a11y.json" || fail "2: sim accessibility --bold-text on"
-python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["boldText"] is True' "$WORK/a11y.json" \
+python3 -c 'import json,sys; said = json.load(open(sys.argv[1])); assert said["verified"] is True and said["after"]["boldText"] is True' "$WORK/a11y.json" \
   || fail "2: sim accessibility reads bold text as $(cat "$WORK/a11y.json")"
 with_deadline 60 "$SMIX" sim locale --device "$UDID" ja-JP >/dev/null || fail "2: sim locale ja-JP"
 settings_json "$UDID" "$WORK/on2.json" || fail "2: sim settings after both"
@@ -113,7 +113,7 @@ settings_json "$SERIAL" "$WORK/emu.json" || fail "3: sim settings on the emulato
 EMU_RESTORE="bold-text=$(setting "$WORK/emu.json" bold-text) language=$(setting "$WORK/emu.json" language) region=$(setting "$WORK/emu.json" region)"
 case "$EMU_RESTORE" in *absent*|*region=default*) EMU_RESTORE="bold-text=$(setting "$WORK/emu.json" bold-text)" ;; esac
 with_deadline 60 "$SMIX" sim accessibility --device "$SERIAL" --bold-text on --json >"$WORK/ea11y.json" || fail "3: sim accessibility --bold-text on"
-python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["boldText"] is True' "$WORK/ea11y.json" \
+python3 -c 'import json,sys; said = json.load(open(sys.argv[1])); assert said["verified"] is True and said["after"]["boldText"] is True' "$WORK/ea11y.json" \
   || fail "3: sim accessibility reads bold text as $(cat "$WORK/ea11y.json")"
 with_deadline 60 "$SMIX" sim locale --device "$SERIAL" ja-JP >/dev/null || fail "3: sim locale ja-JP"
 settings_json "$SERIAL" "$WORK/emu2.json" || fail "3: sim settings after both"
