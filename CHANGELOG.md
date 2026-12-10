@@ -1243,8 +1243,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   Rust message; `sim log --json` and `run --parallel --json`, which hand
   on lines from another process, panicked a second time on the first.
   smix now prints `error: stdout could not be written: <the system's
-  words>` on stderr and exits 1. A reader that stopped reading is
-  unchanged: smix stops writing and the work decides the exit code.
+  words>` on stderr and exits 1. `--host` dropped the lines it could not
+  write and went on, and `sim screenshot -` ended as a failure of the host
+  saying `write stdout: …`; both now end the same way. `--host` first
+  stops the command on the other machine and its ssh, and
+  `run --parallel --json` first stops the runs it started and waits for
+  them, so none of them goes on after smix has ended. A reader that
+  stopped reading is unchanged: smix stops writing and the work decides
+  the exit code.
 - **`run --check` and `cleanup --orphans` say whose failure ended them.**
   `run --check --json` over a flow that is not there or does not parse
   prints the failure object with `cause: "flow"` and, as `message`, the

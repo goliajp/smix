@@ -77,6 +77,11 @@ pub fn child_argv(shard_flows: &[String], udid: &str, passthrough: &[String]) ->
 /// lines are handed on one at a time: children writing to one stdout at
 /// once could split each other's lines. A shard that could not be started
 /// answers for its flows here.
+///
+/// A line that cannot be written to stdout stops the handing on: the
+/// children are stopped and waited for, and smix ends with exit 1. Each
+/// child's output is read to its end before any child is waited for, so
+/// every pid signalled is one this process still holds.
 #[must_use]
 pub fn run_parallel(
     exe: &std::path::Path,
@@ -85,6 +90,7 @@ pub fn run_parallel(
     json_lines: bool,
 ) -> u8 {
     let mut running = Vec::new();
+    let started = std::sync::Arc::new(Started::default());
     for (udid, flows) in shards {
         if flows.is_empty() {
             continue;
@@ -98,11 +104,18 @@ pub fn run_parallel(
         }
         match command.spawn() {
             Ok(mut child) => {
+                started.add(child.id());
                 let relay = child.stdout.take().map(|out| {
+                    let started = started.clone();
                     std::thread::spawn(move || {
                         use std::io::BufRead;
                         for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                            crate::put_stdout(format_args!("{line}\n"));
+                            if let Err(gone) =
+                                crate::stdout::try_put_stdout(format_args!("{line}\n"))
+                            {
+                                started.give_up(gone);
+                                return;
+                            }
                         }
                     })
                 });
@@ -122,29 +135,77 @@ pub fn run_parallel(
             }
         }
     }
-    let mut codes = Vec::new();
+    let mut children = Vec::new();
     for (udid, child) in running {
+        let child = child.map(|(c, relay)| {
+            if let Some(relay) = relay {
+                relay
+                    .join()
+                    .expect("handing on a child's lines does not panic");
+            }
+            c
+        });
+        children.push((udid, child));
+    }
+    let mut codes = Vec::new();
+    for (udid, child) in children {
         let code = match child {
             None => 1,
-            Some((mut c, relay)) => {
-                let code = c
-                    .wait()
-                    .ok()
-                    .and_then(|s| s.code())
-                    .map_or(1, |c| c.clamp(0, 255) as u8);
-                if let Some(relay) = relay {
-                    relay
-                        .join()
-                        .expect("handing on a child's lines does not panic");
-                }
-                code
-            }
+            Some(mut c) => c
+                .wait()
+                .ok()
+                .and_then(|s| s.code())
+                .map_or(1, |c| c.clamp(0, 255) as u8),
         };
         eprintln!("smix run --parallel: sim {udid} exited {code}");
         codes.push(code);
     }
+    if let Some(gone) = started.gone.get() {
+        gone.exit();
+    }
     aggregate_exit(&codes)
 }
+
+/// The children started, and the stdout failure that stopped them.
+#[derive(Default)]
+struct Started {
+    pids: std::sync::Mutex<Vec<u32>>,
+    gone: std::sync::OnceLock<crate::stdout::Unwritable>,
+}
+
+impl Started {
+    /// A child started; one started after stdout failed is stopped at once.
+    fn add(&self, pid: u32) {
+        let mut pids = self.pids.lock().expect("no thread panics holding the pids");
+        pids.push(pid);
+        if self.gone.get().is_some() {
+            terminate(pid);
+        }
+    }
+
+    /// Stdout failed: stop every child started so far, once.
+    fn give_up(&self, gone: crate::stdout::Unwritable) {
+        let pids = self.pids.lock().expect("no thread panics holding the pids");
+        if self.gone.set(gone).is_ok() {
+            pids.iter().copied().for_each(terminate);
+        }
+    }
+}
+
+fn terminate(pid: u32) {
+    let Ok(pid) = i32::try_from(pid) else {
+        return;
+    };
+    // SAFETY: a plain kill(2) of a child this process started and has not
+    // waited for, so the pid is still its
+    unsafe {
+        libc::kill(pid, libc::SIGTERM);
+    }
+}
+
+// macOS has no /dev/full, the one stdout that refuses every write
+#[cfg(all(test, target_os = "linux"))]
+mod a_stdout_that_cannot_be_written;
 
 #[cfg(test)]
 mod tests {
