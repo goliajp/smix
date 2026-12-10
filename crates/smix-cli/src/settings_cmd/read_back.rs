@@ -135,10 +135,7 @@ mod tests {
     async fn a_keyboard_set_on_beside_a_runner_that_does_not_answer_is_unverified() {
         use hardware_keyboard::{Asked, connected, said};
         use smix_runner_client::{Focus, HttpRunnerClient};
-        let port = {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-            listener.local_addr().expect("addr").port()
-        };
+        let (_held, port) = nobody_listens();
         let e = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"))
             .keyboard_state(Focus::Skip)
             .await
@@ -174,5 +171,35 @@ mod tests {
             ),
             "{said}"
         );
+    }
+
+    /// A loopback port bound by a socket that never listens. A port bound
+    /// to 0 and given back goes to the next `bind` to port 0, which is how
+    /// the fake runners of the tests beside this one bind; Linux refuses a
+    /// connection to a bound socket that does not listen, so there the
+    /// socket is kept for as long as the returned value lives. A Mac lets
+    /// such a connection time out, so there the port is given back
+    fn nobody_listens() -> (Option<std::os::fd::OwnedFd>, u16) {
+        use std::os::fd::{FromRawFd, OwnedFd};
+        let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        // SAFETY: `sockaddr_in` is plain data, valid when zeroed, and the calls
+        // read or fill exactly `size` bytes of it
+        unsafe {
+            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+            assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
+            let bound = OwnedFd::from_raw_fd(fd);
+            let mut addr: libc::sockaddr_in = std::mem::zeroed();
+            addr.sin_family = libc::AF_INET as libc::sa_family_t;
+            addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
+            let at = std::ptr::addr_of_mut!(addr).cast::<libc::sockaddr>();
+            let bind = libc::bind(fd, at, size);
+            assert_eq!(bind, 0, "bind: {}", std::io::Error::last_os_error());
+            let mut len = size;
+            let named = libc::getsockname(fd, at, &mut len);
+            assert_eq!(named, 0, "getsockname: {}", std::io::Error::last_os_error());
+            let port = u16::from_be(addr.sin_port);
+            let held = cfg!(target_os = "linux").then_some(bound);
+            (held, port)
+        }
     }
 }
