@@ -9,18 +9,9 @@ use smix_error::Cause;
 impl CliError {
     /// `said` for a failure of `adb`'s, judged by what `e` is.
     pub(crate) fn adb_said(e: &AdbError, said: impl Into<String>) -> Self {
-        use AdbError as E;
-        match e {
-            // the tool was not found, did not start or did not come back
-            E::Spawn(_) | E::BinaryNotFound | E::NoSdk | E::CannotStart(_) | E::TimedOut { .. } => {
-                CliError::host(said)
-            }
-            // the emulator was told to quit and has not
-            E::StillListed { .. } => CliError::said(Cause::Device, said),
-            // adb answered and smix could not read the answer
-            E::Malformed { .. } => CliError::said(Cause::Smix, said),
-            // the enum is open: a variant added later is not judged here
-            E::NonZeroExit { .. } | _ => CliError::unjudged(
+        match super::adb_whose(e) {
+            Some(cause) => CliError::said(cause, said),
+            None => CliError::unjudged(
                 "a typed reason from adb for the command that exited non-zero",
                 said,
             ),

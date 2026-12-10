@@ -72,7 +72,9 @@ pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
         AdbError::Malformed { .. } => Some(Cause::Smix),
         // the emulator was told to quit and is still there
         AdbError::StillListed { .. } => Some(Cause::Device),
-        // the enum is open: a variant added later is not judged here
+        // `AdbError` is `#[non_exhaustive]` in another crate: a variant
+        // added later gets `None`, unjudged with its words, as an exit in
+        // failure does, until it is named here
         AdbError::NonZeroExit { .. } | _ => None,
     }
 }
@@ -130,7 +132,9 @@ mod tests {
                 continue;
             }
             let text = std::fs::read_to_string(&path).expect("a source file reads");
-            let shipped = text.find("\n#[cfg(test)]").map_or(&text[..], |at| &text[..at]);
+            let shipped = text
+                .find("\n#[cfg(test)]")
+                .map_or(&text[..], |at| &text[..at]);
             for _ in shipped.matches(&arm) {
                 let relative = path.strip_prefix(root).expect("under the root");
                 into.push(relative.display().to_string());
