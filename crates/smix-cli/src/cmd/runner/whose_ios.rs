@@ -159,3 +159,6 @@ pub(crate) fn reworded(inner: &CliError, said: String) -> CliError {
         | Cause::Server) => CliError::said(cause, said),
     }
 }
+
+#[cfg(test)]
+mod tests;

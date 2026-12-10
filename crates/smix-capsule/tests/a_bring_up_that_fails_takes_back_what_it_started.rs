@@ -48,7 +48,7 @@ fn the_phone_bring_up() {
             bundle_prefix: None,
         },
     );
-    println!("bring-up ended: {result:?}");
+    println!("bring-up ended: {:?}", result.map_err(|e| e.to_string()));
 }
 
 fn a_phone_checkout(xcodebuild: &str) -> (tempfile::TempDir, Started) {
@@ -217,7 +217,7 @@ fn the_emulator_bring_up() {
             ..Default::default()
         },
     );
-    println!("bring-up ended: {result:?}");
+    println!("bring-up ended: {:?}", result.map_err(|e| e.to_string()));
 }
 
 /// A checkout with a built APK to install and an `adb` that answers for
@@ -408,7 +408,7 @@ fn the_emulator_bring_up_of_a_runner_that_sees_no_app() {
             ..Default::default()
         },
     );
-    println!("bring-up ended: {result:?}");
+    println!("bring-up ended: {:?}", result.map_err(|e| e.to_string()));
 }
 
 fn the_one_instrumentation(root: &Path, said: &str) -> u32 {
@@ -547,7 +547,7 @@ fn the_emulator_bring_up_replacing_a_runner() {
             ..Default::default()
         },
     );
-    println!("bring-up ended: {result:?}");
+    println!("bring-up ended: {:?}", result.map_err(|e| e.to_string()));
 }
 
 /// A runner of another version answers and the device refuses to stop it:
