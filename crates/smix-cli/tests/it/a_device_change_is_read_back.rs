@@ -90,9 +90,7 @@ impl Host {
             .env("ANDROID_HOME", &sdk)
             .env("ANDROID_AVD_HOME", self.dir.path().join("avd"))
             .env("HOME", &self.machine)
-            // the room is weighed from the real process table, where other tests' stand-in
-            // emulator processes run beside this one: more than they can fill
-            .env("SMIX_DEVICE_BUDGET_GIB", "4096")
+            .env("SMIX_DEVICE_BUDGET_GIB", "64")
             .env_remove("ANDROID_SDK_ROOT")
             .env_remove("SMIX_SIMS_JSON")
             .env_remove("SMIX_DEVICE")
