@@ -122,6 +122,21 @@ fn an_avd_home_only_that_is_neither_0_nor_1() -> Driven {
     )
 }
 
+const NO_AVD_HOME: &str = "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1 counts only the emulators of \
+    this machine's AVD home, and there is none: neither ANDROID_AVD_HOME nor HOME is set";
+
+fn an_avd_home_only_with_no_avd_home() -> Driven {
+    let host = with_avds("whose-budget-no-avd-home", &[]);
+    let mut smix = host.command(&["sim", "budget", "--json"]);
+    smix.env("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY", "1")
+        .env_remove("ANDROID_AVD_HOME")
+        .env_remove("HOME");
+    Driven {
+        out: smix.output().expect("smix runs"),
+        said: NO_AVD_HOME.into(),
+    }
+}
+
 const BOOT_SIM: [&str; 5] = ["sim", "boot", "--device", "sim", "--json"];
 
 fn a_boot_weighed_against_a_budget_that_is_no_number() -> Driven {
@@ -138,7 +153,7 @@ fn a_boot_with_an_idle_limit_that_is_no_number() -> Driven {
     )
 }
 
-const POWER: [Row; 9] = [
+const POWER: [Row; 10] = [
     Row {
         origin: "boot_avd.rs:avd_to_start, a port with no AVD on record",
         cause: "flow",
@@ -175,6 +190,11 @@ const POWER: [Row; 9] = [
         drive: an_avd_home_only_that_is_neither_0_nor_1,
     },
     Row {
+        origin: "budget/running.rs:running, the AVD home setting with no AVD home",
+        cause: "flow",
+        drive: an_avd_home_only_with_no_avd_home,
+    },
+    Row {
         origin: "budget.rs:check_boot, the budget's setting",
         cause: "flow",
         drive: a_boot_weighed_against_a_budget_that_is_no_number,
@@ -189,5 +209,5 @@ const POWER: [Row; 9] = [
 #[test]
 fn a_failed_boot_says_whose_failure_it_is() {
     assert_eq!(drive(&POWER), POWER.len());
-    assert_eq!(POWER.len(), 9);
+    assert_eq!(POWER.len(), 10);
 }
