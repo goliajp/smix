@@ -144,3 +144,43 @@ fn the_device_side_port_matches_what_the_kotlin_runner_compiles_in() {
         "the runner listens on a port this crate no longer forwards to"
     );
 }
+
+fn answer(declared: &str, body: &str) -> Vec<u8> {
+    format!("HTTP/1.1 200 OK\r\nContent-Length: {declared}\r\n\r\n{body}").into_bytes()
+}
+
+#[test]
+fn an_answer_has_arrived_once_the_declared_length_is_read() {
+    assert_eq!(arrived(b"HTTP/1.1 200 OK\r\nContent-Le"), Ok(false));
+    assert_eq!(arrived(b"HTTP/1.1 200 OK\r\n\r\n{}"), Ok(false));
+    assert_eq!(arrived(&answer("2", "{")), Ok(false));
+    assert_eq!(arrived(&answer("2", "{}")), Ok(true));
+    assert_eq!(arrived(&answer("0", "")), Ok(true));
+}
+
+/// A length no answer can have used to overflow the sum it was added
+/// into: a panic in a debug build, and in a release build a small number
+/// that ended the read at once.
+#[test]
+fn a_length_no_answer_can_have_is_named_rather_than_added() {
+    let raw = answer(&usize::MAX.to_string(), "{}");
+    let head = raw.len() - 2;
+    let refused = arrived(&raw).expect_err("usize::MAX after a head overflows");
+    assert_eq!(
+        refused,
+        NoBody::ImpossibleLength {
+            head,
+            declared: usize::MAX
+        }
+    );
+    let said = refused.to_string();
+    assert!(
+        said.contains("impossible Content-Length") && said.contains(&usize::MAX.to_string()),
+        "{said}"
+    );
+    // the largest length that still fits is waited for, not refused
+    assert_eq!(
+        arrived(&answer(&(usize::MAX - head).to_string(), "{}")),
+        Ok(false)
+    );
+}

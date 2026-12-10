@@ -10,7 +10,7 @@ use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
 use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
-use crate::runner_android::get_body;
+use crate::runner_android::{NoBody, get_body};
 
 /// How long the app's window may take to be listed: the same ceiling a
 /// runner's bring-up gives the screen to settle.
@@ -31,8 +31,13 @@ const ELSEWHERE_FOR: Duration = Duration::from_secs(2);
 /// resumed, or which of the two reads failed.
 pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), String> {
     await_with(app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
-        let body = get_body(port, "/windows").map_err(|()| {
-            "the runner did not answer /windows, so its window list was not read".to_string()
+        let body = get_body(port, "/windows").map_err(|e| match e {
+            NoBody::NoAnswer => {
+                "the runner did not answer /windows, so its window list was not read".to_string()
+            }
+            NoBody::ImpossibleLength { .. } => {
+                format!("{e} (/windows), so its window list was not read")
+            }
         })?;
         let windows = parse_windows(&body).ok_or_else(|| {
             "the runner answered /windows with something that is not a window list, so its \
