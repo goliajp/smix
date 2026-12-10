@@ -6704,7 +6704,10 @@ the sentence every command says for a runner that never answered, and
 
 Exit 6 with `cause: "host"` means the command read nothing from the runner
 port, ever: nothing listens there, or something took the connection and
-closed it. Start a runner. A runner that answered once (its `/health`
+closed it. Start a runner. When the command was an action that is not
+sent twice (a tap, typed text), its message ends `the request was sent
+once and not sent again`: no answer was read, and that does not show the
+action did not happen. A runner that answered once (its `/health`
 included) and then refused the connection or closed it before answering
 is exit 1 with `cause: "host"`: the message says the runner died
 mid-session, or that the request was sent and no answer came back, and an
