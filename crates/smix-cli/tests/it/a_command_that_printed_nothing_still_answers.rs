@@ -65,7 +65,8 @@ const ROWS: &[Row] = &[
         place: "migrate_cmd.rs: stdin that is not text",
         drive: |h| piped(h, &["migrate", "--json"], &[0xff, 0xfe, 0x00]),
         exit: 1,
-        cause: "host",
+        // bytes the caller piped that are not UTF-8 are the caller's
+        cause: "flow",
     },
     Row {
         place: "migrate_cmd.rs: stdin that is not a flow",

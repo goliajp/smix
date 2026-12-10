@@ -25,8 +25,14 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         }
         let mut buf = String::new();
         if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
+            // bytes that are not UTF-8 are the caller's input; any other
+            // read error is this machine's
+            let cause = match e.kind() {
+                std::io::ErrorKind::InvalidData => Cause::Flow,
+                _ => Cause::Host,
+            };
             say(
-                Cause::Host,
+                cause,
                 &format!("smix migrate: failed to read stdin: {e}"),
             );
             return Ok(ExitCode::from(1));
