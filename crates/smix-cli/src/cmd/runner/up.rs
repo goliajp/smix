@@ -177,7 +177,7 @@ pub(crate) async fn up(
             |_| async { Ok(()) },
         )
         .await;
-        if let Err(why) = brought {
+        if let Err(why) = brought.map_err(|e| e.to_string()) {
             let left =
                 read_back::left::left(&was, read_back::runner::recorded_runner(&leases, &serial));
             eprintln!("error: {why}");
@@ -254,7 +254,7 @@ pub(crate) async fn up(
         }
     })
     .await
-    .map_err(CliError::Other)?;
+    .map_err(|e| CliError::Other(e.to_string()))?;
     let recorded = if physical {
         smix_capsule::runner::signed_as(&leases, &udid).map_err(CliError::host)?
     } else {

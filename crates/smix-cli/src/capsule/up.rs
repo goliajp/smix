@@ -46,7 +46,7 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         |_| std::future::ready(start_capture(&opts, mode).map(|token| rollback_token = token)),
     )
     .await;
-    if let Err(error) = runner {
+    if let Err(error) = runner.map_err(|e| e.to_string()) {
         if let Some(token) = rollback_token {
             let url = format!("{}/api/capture/rollback", opts.capture_endpoint);
             let body = serde_json::json!({ "udid": opts.udid, "token": token });

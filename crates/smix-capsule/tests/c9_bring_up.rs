@@ -136,7 +136,8 @@ async fn check(case: &str) {
         },
     )
     .await
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     if let Some(mut child) = foreign {
         child.kill().unwrap();
         child.wait().unwrap();
