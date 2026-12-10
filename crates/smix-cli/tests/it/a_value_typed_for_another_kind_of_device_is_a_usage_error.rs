@@ -42,7 +42,7 @@ fn declared() -> BTreeSet<String> {
 }
 
 /// A command line for each refusal, and words its sentence has.
-fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
+pub(super) fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
     let on = |device: &'static str, before: &[&'static str], after: &[&'static str]| {
         [before, &["--device", device], after].concat()
     };
@@ -171,7 +171,7 @@ fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
 /// whose stand-ins list the simulator and, once the emulator is
 /// registered, no Android device at all: the emulator is not running, so
 /// what refuses a value typed for it has only its record to go by.
-fn a_host(tag: &str) -> Host {
+pub(super) fn a_host(tag: &str) -> Host {
     let host = Host::with_adb(tag, ADB);
     host.xcrun(&simulator(&host));
     let avds = host.dir.path().join("avd");
