@@ -827,6 +827,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- `smix --version --json` prints one object and exits 0: `ok`, `version`,
+  `commit` (`null` where the build does not know it), `wireSchema.supports`
+  (the wire schemas this smix speaks to a runner) and `runnerSources.ios` /
+  `runnerSources.android` (the stamp of each runner project the binary
+  carries). `--json` is read before or after `--version` or `-V`. Until now
+  a `--json` after `--version` was not read and the text line was printed;
+  one before it was a usage error. The text line is unchanged, and its
+  beginning, `smix <version>`, stays as it is through 27.x.
+
 - The selectors guide has "Text over several lines": a line break in a label
   is a character like any other for `text:` and `label:`, in every verb
   that takes a selector, `assertNotVisible` included; which YAML styles

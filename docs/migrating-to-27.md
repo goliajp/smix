@@ -339,6 +339,19 @@ made. A flow's `sendPush` takes `via: fcm` the same way. `smix migrate
 --json` carries the migrated flow in `migrated` and the warnings in
 `warnings`; `smix find --json` has `reachable` beside `exists`.
 
+`smix --version --json` printed the text line in 26, `smix 26.16.0`, and
+exited 0: `--json` was not read. In 27 it prints one object, `ok`,
+`version`, `commit`, `wireSchema` and `runnerSources`
+([the CLI reference](ai-guide/05-cli.md#which-smix-this-is-smix---version)
+describes each), with `--json` before or after `--version`; 26 refused
+`smix --json --version` as a usage error. The text line of `smix --version`
+gains the commit in parentheses after the version, `smix 27.0.0
+(0123456789ab)`, and still begins `smix <version>`. A script that has to
+run on both reads the text line, which both print: `smix --version`
+matched with `^smix (\d+)\.` gives `26` or `27`. A script that asks
+`smix --version --json` can tell them apart by the first character of
+stdout, `{` from 27 and `s` from 26.
+
 ### A change that could not be confirmed exits 0
 
 In 26 a command that changed a device and then read something else back

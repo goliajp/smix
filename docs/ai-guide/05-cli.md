@@ -51,6 +51,39 @@ protocol on stdin and its exit code).
 - `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the
   PNG to stdout, where the object would go.
 
+### Which smix this is (`smix --version`)
+
+```bash
+smix --version          # smix 27.0.0 (0123456789ab)
+smix --version --json   # one object, exit 0
+```
+
+`smix --version` (or `-V`) prints one line on stdout and exits 0. The line
+begins `smix <version>`, the version being three numbers with dots between
+them, and that beginning does not change within 27.x: a script reads the
+major version with `^smix (\d+)\.`. What follows the version is a space and,
+in parentheses, the 12-digit commit the binary was built from, or `commit
+unknown` where the build could not tell.
+
+With `--json`, typed before or after `--version`, the answer is one object:
+
+| Field | What it is |
+|---|---|
+| `ok` | `true` |
+| `version` | the version, as in the text line: `"27.0.0"` |
+| `commit` | the 12-digit commit, or `null` where the build could not tell |
+| `wireSchema.supports` | the wire schemas this smix speaks to a runner, a list of numbers. A runner's `/health` names its own in `wireSchema.supports`, and `runner up` needs one in common |
+| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the iOS one as `after.stamp`. Two binaries with the same stamp build the same runner |
+
+`--version` answers for the binary that was run and reads nothing else on
+the line: with `--host <HOST>` the other machine is not asked, and `--owner`
+is not checked. It is a flag of `smix` itself; after a command (`smix sim
+boot --version`) it is a usage error, exit 2.
+
+`--help` prints text. `<command> --help --json` prints the same help and
+exits 0. `--json` belongs to a command, so `smix --json` with no command
+and `smix sim --json` are usage errors, exit 2.
+
 ### The result of a command that changes something
 
 ```json
