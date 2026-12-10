@@ -9,7 +9,70 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::store::check_device_id;
+use crate::store::{LeaseError, check_device_id};
+
+/// Why the prefix kept for a device could not be named, written, read or
+/// removed.
+#[derive(Debug, thiserror::Error)]
+pub enum PrefixError {
+    /// The device id cannot be a file name, by the ledger's rule.
+    #[error("{0}")]
+    BadId(LeaseError),
+    /// The device id is `.` or `..`, which the ledger takes and a file
+    /// named by the id alone cannot be.
+    #[error("{id:?} cannot name a device's file")]
+    DotId {
+        /// The id asked for.
+        id: String,
+    },
+    /// The value to keep is not a bundle id prefix.
+    #[error("{prefix:?} is not a bundle id prefix, and is not written to {}", at.display())]
+    NotAPrefix {
+        /// The value given.
+        prefix: String,
+        /// The file it would have been written to.
+        at: PathBuf,
+    },
+    /// The file or its directory could not be read, written or removed.
+    #[error("{}: {source}", at.display())]
+    Io {
+        /// The file or directory.
+        at: PathBuf,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// The file is there and does not hold a prefix.
+    #[error("{}", not_one(at, id, held.as_deref()))]
+    NotHeld {
+        /// The file.
+        at: PathBuf,
+        /// The device it is kept for.
+        id: String,
+        /// What it holds; `None` when it is not text.
+        held: Option<String>,
+    },
+    /// The file is there after it was removed.
+    #[error("{} is still there after it was removed", at.display())]
+    StillThere {
+        /// The file.
+        at: PathBuf,
+    },
+}
+
+fn not_one(at: &Path, id: &str, held: Option<&str>) -> String {
+    let held = match held {
+        Some(held) => format!("it holds {held:?}"),
+        None => "it is not text".to_string(),
+    };
+    format!(
+        "{} does not hold a bundle id prefix ({held}). It is not taken for a device with \
+         none: the runner would be signed under other ids than the caller set. Write the \
+         prefix again with `smix sim register <ALIAS> --device {id} --kind physical-ios \
+         --runner-bundle-prefix <PREFIX>`, or register the device again without the flag \
+         to remove the file.",
+        at.display()
+    )
+}
 
 /// Whether `raw` may be a bundle id prefix: a reverse-DNS string of at
 /// least two segments of ASCII letters, digits and hyphens, separated by
@@ -29,11 +92,11 @@ pub fn well_formed(raw: &str) -> bool {
 /// # Errors
 ///
 /// `id` cannot be a file name, by the ledger's rule for a device id.
-pub fn path(machine: &Path, id: &str) -> Result<PathBuf, String> {
-    check_device_id(id).map_err(|e| e.to_string())?;
+pub fn path(machine: &Path, id: &str) -> Result<PathBuf, PrefixError> {
+    check_device_id(id).map_err(PrefixError::BadId)?;
     // the ledger appends `.json` to an id; this file is named by the id alone
     if id == "." || id == ".." {
-        return Err(format!("{id:?} cannot name a device's file"));
+        return Err(PrefixError::DotId { id: id.to_string() });
     }
     Ok(machine.join("runner-bundle-prefix").join(id))
 }
@@ -44,17 +107,20 @@ pub fn path(machine: &Path, id: &str) -> Result<PathBuf, String> {
 ///
 /// `id` cannot be a file name, `prefix` is not a prefix, or the file
 /// could not be written.
-pub fn record(machine: &Path, id: &str, prefix: &str) -> Result<(), String> {
+pub fn record(machine: &Path, id: &str, prefix: &str) -> Result<(), PrefixError> {
     let at = path(machine, id)?;
     if !well_formed(prefix) {
-        return Err(format!(
-            "{prefix:?} is not a bundle id prefix, and is not written to {}",
-            at.display()
-        ));
+        return Err(PrefixError::NotAPrefix {
+            prefix: prefix.to_string(),
+            at,
+        });
     }
     let dir = at.parent().expect("a record path has a parent");
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    std::fs::write(&at, prefix).map_err(|e| format!("{}: {e}", at.display()))
+    std::fs::create_dir_all(dir).map_err(|source| PrefixError::Io {
+        at: dir.to_path_buf(),
+        source,
+    })?;
+    std::fs::write(&at, prefix).map_err(|source| PrefixError::Io { at, source })
 }
 
 /// The prefix kept for device `id`; `None` when there is no file.
@@ -63,26 +129,21 @@ pub fn record(machine: &Path, id: &str, prefix: &str) -> Result<(), String> {
 ///
 /// The file is there and could not be read, or does not hold a prefix:
 /// never read as a device with none.
-pub fn recorded(machine: &Path, id: &str) -> Result<Option<String>, String> {
+pub fn recorded(machine: &Path, id: &str) -> Result<Option<String>, PrefixError> {
     let at = path(machine, id)?;
-    let not_one = |held: &str| {
-        format!(
-            "{} does not hold a bundle id prefix ({held}). It is not taken for a device with \
-             none: the runner would be signed under other ids than the caller set. Write the \
-             prefix again with `smix sim register <ALIAS> --device {id} --kind physical-ios \
-             --runner-bundle-prefix <PREFIX>`, or register the device again without the flag \
-             to remove the file.",
-            at.display()
-        )
+    let not_one = |held: Option<String>| PrefixError::NotHeld {
+        at: at.clone(),
+        id: id.to_string(),
+        held,
     };
     match std::fs::read(&at) {
         Ok(bytes) => match String::from_utf8(bytes) {
             Ok(held) if well_formed(&held) => Ok(Some(held)),
-            Ok(held) => Err(not_one(&format!("it holds {held:?}"))),
-            Err(_) => Err(not_one("it is not text")),
+            Ok(held) => Err(not_one(Some(held))),
+            Err(_) => Err(not_one(None)),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{}: {e}", at.display())),
+        Err(source) => Err(PrefixError::Io { at, source }),
     }
 }
 
@@ -91,21 +152,18 @@ pub fn recorded(machine: &Path, id: &str) -> Result<Option<String>, String> {
 /// # Errors
 ///
 /// The file could not be removed, or is there after it was.
-pub fn forget(machine: &Path, id: &str) -> Result<(), String> {
+pub fn forget(machine: &Path, id: &str) -> Result<(), PrefixError> {
     let at = path(machine, id)?;
     match std::fs::remove_file(&at) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            return Err(format!("{}: {e}", at.display()));
+        Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+            return Err(PrefixError::Io { at, source });
         }
         _ => {}
     }
     match at.try_exists() {
         Ok(false) => Ok(()),
-        Ok(true) => Err(format!(
-            "{} is still there after it was removed",
-            at.display()
-        )),
-        Err(e) => Err(format!("{}: {e}", at.display())),
+        Ok(true) => Err(PrefixError::StillThere { at }),
+        Err(source) => Err(PrefixError::Io { at, source }),
     }
 }
 
@@ -119,19 +177,22 @@ mod tests {
     fn a_prefix_is_kept_under_the_machine_directory_by_the_device_s_id_and_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("runner-bundle-prefix").join(PHONE);
-        assert_eq!(path(dir.path(), PHONE), Ok(file.clone()));
-        assert_eq!(recorded(dir.path(), PHONE), Ok(None));
+        assert_eq!(path(dir.path(), PHONE).ok(), Some(file.clone()));
+        assert_eq!(recorded(dir.path(), PHONE).ok(), Some(None));
         record(dir.path(), PHONE, "com.example.team").unwrap();
         assert_eq!(std::fs::read(&file).unwrap(), b"com.example.team");
         assert_eq!(
-            recorded(dir.path(), PHONE),
+            recorded(dir.path(), PHONE).map_err(|e| e.to_string()),
             Ok(Some("com.example.team".to_string()))
         );
-        assert_eq!(recorded(dir.path(), "00008999-000A11C0FFEE007F"), Ok(None));
+        assert_eq!(
+            recorded(dir.path(), "00008999-000A11C0FFEE007F").ok(),
+            Some(None)
+        );
 
         record(dir.path(), PHONE, "com.example.other").unwrap();
         assert_eq!(
-            recorded(dir.path(), PHONE),
+            recorded(dir.path(), PHONE).map_err(|e| e.to_string()),
             Ok(Some("com.example.other".to_string()))
         );
         let beside: Vec<_> = std::fs::read_dir(file.parent().unwrap())
@@ -142,7 +203,7 @@ mod tests {
 
         forget(dir.path(), PHONE).unwrap();
         assert!(!file.exists());
-        assert_eq!(recorded(dir.path(), PHONE), Ok(None));
+        assert_eq!(recorded(dir.path(), PHONE).ok(), Some(None));
         forget(dir.path(), PHONE).expect("removing what is not there");
     }
 
@@ -160,7 +221,9 @@ mod tests {
         let mut refused = 0;
         for (body, held) in bodies {
             std::fs::write(&file, body).unwrap();
-            let why = recorded(dir.path(), PHONE).expect_err("not a prefix, and not none");
+            let why = recorded(dir.path(), PHONE)
+                .expect_err("not a prefix, and not none")
+                .to_string();
             for part in [
                 file.display().to_string(),
                 "does not hold a bundle id prefix".to_string(),
@@ -176,9 +239,13 @@ mod tests {
         // a directory where the file would be is not a device with none
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir(&file).unwrap();
-        let why = recorded(dir.path(), PHONE).expect_err("unreadable");
+        let why = recorded(dir.path(), PHONE)
+            .expect_err("unreadable")
+            .to_string();
         assert!(why.starts_with(&file.display().to_string()), "{why}");
-        let why = forget(dir.path(), PHONE).expect_err("not removed");
+        let why = forget(dir.path(), PHONE)
+            .expect_err("not removed")
+            .to_string();
         assert!(why.starts_with(&file.display().to_string()), "{why}");
         assert!(file.exists());
     }
@@ -186,7 +253,9 @@ mod tests {
     #[test]
     fn a_value_that_is_not_a_prefix_is_not_written() {
         let dir = tempfile::tempdir().unwrap();
-        let why = record(dir.path(), PHONE, "team").expect_err("one segment");
+        let why = record(dir.path(), PHONE, "team")
+            .expect_err("one segment")
+            .to_string();
         assert!(why.contains("\"team\" is not a bundle id prefix"), "{why}");
         assert!(!dir.path().join("runner-bundle-prefix").exists());
     }

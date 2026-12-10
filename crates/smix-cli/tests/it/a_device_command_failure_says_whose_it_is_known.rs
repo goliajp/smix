@@ -90,7 +90,8 @@ fn a_kept_prefix_that_does_not_read() -> Driven {
     let kept = host.machine.join("runner-bundle-prefix").join(PHONE);
     std::fs::write(&kept, "team").expect("write");
     let said = smix_lease::owners::runner_bundle_prefix::recorded(&host.machine, PHONE)
-        .expect_err("one segment is no prefix");
+        .expect_err("one segment is no prefix")
+        .to_string();
     Driven {
         out: host.run(&["sim", "list", "--registered", "--json"]),
         said,

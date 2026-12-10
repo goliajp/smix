@@ -28,7 +28,7 @@ fn carries(kind: DeviceKind) -> bool {
 /// The file is there and does not read as a prefix.
 pub(crate) fn stored(kind: DeviceKind, id: &str) -> Result<Option<String>, String> {
     match machine() {
-        Some(machine) if carries(kind) => kept::recorded(&machine, id),
+        Some(machine) if carries(kind) => kept::recorded(&machine, id).map_err(|e| e.to_string()),
         Some(_) | None => Ok(None),
     }
 }
@@ -145,9 +145,14 @@ impl Registration {
             Some((machine, None)) => kept::forget(machine, &self.id),
             None => Ok(()),
         }
-        .map_err(CliError::host)?;
+        .map_err(kept_failure)?;
         Ok(self.note)
     }
+}
+
+/// A prefix that a registration settled and could not then keep or remove.
+fn kept_failure(e: kept::PrefixError) -> CliError {
+    CliError::host(e.to_string())
 }
 
 /// Remove what this machine keeps by the id of a device no alias names any
@@ -177,10 +182,13 @@ pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
             Err(e) => Err(format!("{}: {e}", at.display())),
         }
     };
-    let failed: Vec<String> = [kept::forget(&machine, id), build_record()]
-        .into_iter()
-        .filter_map(Result::err)
-        .collect();
+    let failed: Vec<String> = [
+        kept::forget(&machine, id).map_err(|e| e.to_string()),
+        build_record(),
+    ]
+    .into_iter()
+    .filter_map(Result::err)
+    .collect();
     if failed.is_empty() {
         Ok(())
     } else {
@@ -191,6 +199,57 @@ pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One of each way keeping a prefix fails, at the file `at`.
+    fn every_failure() -> [(kept::PrefixError, Cause); 6] {
+        use kept::PrefixError as E;
+        let at = || PathBuf::from("/m/runner-bundle-prefix/00008999-000A11C0FFEE007E");
+        let bad = smix_lease::store::LeaseError::BadDeviceId {
+            device_id: "a b".into(),
+        };
+        [
+            // `registration` refused these before `apply` was reached
+            (E::BadId(bad), Cause::Smix),
+            (E::DotId { id: "..".into() }, Cause::Smix),
+            (
+                E::NotAPrefix {
+                    prefix: "team".into(),
+                    at: at(),
+                },
+                Cause::Smix,
+            ),
+            // a file of this machine's
+            (
+                E::Io {
+                    at: at(),
+                    source: std::io::Error::other("denied"),
+                },
+                Cause::Host,
+            ),
+            (E::StillThere { at: at() }, Cause::Host),
+            (
+                E::NotHeld {
+                    at: at(),
+                    id: "00008999-000A11C0FFEE007E".into(),
+                    held: None,
+                },
+                Cause::Host,
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_prefix_a_registration_could_not_keep_says_whose_failure_it_is() {
+        let mut judged = 0;
+        for (e, cause) in every_failure() {
+            let words = e.to_string();
+            let failed = kept_failure(e);
+            assert_eq!(failed.whose(), cause, "{words}");
+            assert_eq!(failed.to_string(), words);
+            judged += 1;
+        }
+        assert_eq!(judged, 6);
+    }
 
     // the command line refuses such a value first, so only a call reaches it
     #[test]
