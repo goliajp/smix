@@ -51,12 +51,15 @@ impl CliError {
         match e {
             E::Toolchain(_) => CliError::host(said),
             E::NotBooted { .. } | E::NotListed { .. } => CliError::said(Cause::Device, said),
-            E::NotSet { .. } | E::NoClient { .. } | E::NoKeyMessage { .. } | E::NoLockMessage => {
-                CliError::unjudged(
-                    "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
-                    said,
-                )
-            }
+            // a function of SimulatorKit's, called in this process, gave
+            // nothing back where it is written to give a message
+            E::NoKeyMessage { .. } | E::NoLockMessage => CliError::said(Cause::Smix, said),
+            // CoreSimulator or SimulatorKit said no, in an NSError's words
+            // or none, with no code smix knows
+            E::NotSet { .. } | E::NoClient { .. } => CliError::unjudged(
+                "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
+                said,
+            ),
         }
     }
 

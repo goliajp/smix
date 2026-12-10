@@ -199,8 +199,9 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // error/setting.rs: adb, for a command that exited non-zero
         // error/setting.rs: simctl or devicectl, for a command that exited
         //   non-zero
-        // error/setting.rs: CoreSimulator or SimulatorKit refusing a key
-        //   or a keyboard
+        // error/setting.rs: CoreSimulator not setting the hardware
+        //   keyboard, or SimulatorKit making no client for it (a key or
+        //   the lock button SimulatorKit made no message for is smix's)
         // error/setting.rs: a tool's error quoted inside another sentence
         // sim_log.rs: adb's log command
         // boot_unlock.rs: adb typing a credential
