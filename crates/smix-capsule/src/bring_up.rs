@@ -66,6 +66,15 @@ pub enum BringUpError {
     /// The Android runner did not come up; the sentence.
     #[error("{0}")]
     Android(String),
+    /// A failure after this command booted the simulator, and what it
+    /// leaves there; judged as `error` is.
+    #[error("{error}{left}")]
+    Left {
+        /// The failure's own words and type.
+        error: Box<BringUpError>,
+        /// What the command leaves on the device.
+        left: crate::left::Left,
+    },
 }
 
 /// Admit, prepare and start the selected runner. Simulator preparation runs
@@ -89,20 +98,35 @@ pub async fn bring_up<F: Future<Output = Result<(), String>>>(
             project,
             options,
         } => {
-            if matches!(target, crate::runner::RunnerTarget::Simulator) {
-                let claim = SimulatorBoot::admit(host, device)?
-                    .boot(&SimctlClient::new())
-                    .await?;
-                let leases = crate::runner::machine_leases().map_err(BringUpError::NoLedgers)?;
-                if let Some(fence) = crate::device_fence::refused(&leases, device) {
-                    return Err(BringUpError::Fenced(fence));
+            let mut booted = BootClaim::LeaveUnclaimed;
+            let brought = async {
+                if matches!(target, crate::runner::RunnerTarget::Simulator) {
+                    booted = SimulatorBoot::admit(host, device)?
+                        .boot(&SimctlClient::new())
+                        .await?;
+                    let leases =
+                        crate::runner::machine_leases().map_err(BringUpError::NoLedgers)?;
+                    if let Some(fence) = crate::device_fence::refused(&leases, device) {
+                        return Err(BringUpError::Fenced(fence));
+                    }
+                    prepare_simulator(booted)
+                        .await
+                        .map_err(BringUpError::NotPrepared)?;
                 }
-                prepare_simulator(claim)
-                    .await
-                    .map_err(BringUpError::NotPrepared)?;
+                crate::runner::up_on(root, device, port, bundle, project, options, target)
+                    .map_err(BringUpError::Runner)
             }
-            crate::runner::up_on(root, device, port, bundle, project, options, target)
-                .map_err(BringUpError::Runner)
+            .await;
+            // a failure after this command booted the simulator says it stays booted
+            brought.map_err(|error| match booted {
+                BootClaim::ClaimAsOurs => BringUpError::Left {
+                    error: Box::new(error),
+                    left: crate::left::Left::SimulatorBooted {
+                        udid: device.to_string(),
+                    },
+                },
+                BootClaim::LeaveUnclaimed => error,
+            })
         }
     }
 }

@@ -2,6 +2,7 @@
 //! builds it, mapped to whose failure it is; the sentence is kept whole.
 
 use super::*;
+use smix_capsule::left::Left;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 
@@ -113,6 +114,18 @@ fn attempts() -> Vec<(AttemptError, Cause)> {
             },
             Cause::Unknown,
         ),
+        // what the attempt leaves does not change whose failure it is
+        (
+            AttemptError::Left {
+                error: Box::new(AttemptError::Ledger("l".into())),
+                left: Left::SupervisorUnrecorded {
+                    udid: "U".into(),
+                    port: 1,
+                    sup_pid: 2,
+                },
+            },
+            Cause::Host,
+        ),
     ]
 }
 
@@ -178,6 +191,16 @@ fn cycles() -> Vec<(CycleError, Cause)> {
             Cause::Unknown,
         ),
         (CycleError::Up(UpError::NoApp), Cause::Flow),
+        (
+            CycleError::Left {
+                error: Box::new(CycleError::Up(UpError::NoApp)),
+                left: Left::PreviousRunnerStopped {
+                    udid: "U".into(),
+                    port: 1,
+                },
+            },
+            Cause::Flow,
+        ),
     ]
 }
 
@@ -235,7 +258,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 17 + 13 + 7 + 7);
+    assert_eq!(read_rows, 18 + 13 + 8 + 7);
 }
 
 #[test]
@@ -276,6 +299,22 @@ fn a_bring_up_stopped_before_the_runner_says_whose_failure_it_is() {
         (BringUpError::NotPrepared("p".into()), None, Cause::Smix),
         (BringUpError::Runner(UpError::NoApp), None, Cause::Flow),
         (BringUpError::Android("a".into()), None, Cause::Smix),
+        // a simulator left booted does not change whose failure it is
+        (
+            booted(BringUpError::NoLedgers("n".into())),
+            None,
+            Cause::Host,
+        ),
+        (
+            booted(BringUpError::NotPrepared("p".into())),
+            prepared(),
+            Cause::Device,
+        ),
+        (
+            booted(BringUpError::Runner(UpError::NoApp)),
+            None,
+            Cause::Flow,
+        ),
     ];
     let mut read_rows = 0;
     for (e, kept, cause) in rows {
@@ -283,5 +322,12 @@ fn a_bring_up_stopped_before_the_runner_says_whose_failure_it_is() {
         assert_eq!(judged.whose(), cause, "{judged}");
         read_rows += 1;
     }
-    assert_eq!(read_rows, 8);
+    assert_eq!(read_rows, 11);
+}
+
+fn booted(error: BringUpError) -> BringUpError {
+    BringUpError::Left {
+        error: Box::new(error),
+        left: Left::SimulatorBooted { udid: "U".into() },
+    }
 }

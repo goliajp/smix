@@ -101,6 +101,15 @@ pub enum CycleError {
     /// The runner was torn down and not brought back.
     #[error(transparent)]
     Up(UpError),
+    /// A failure after the teardown, and what it leaves on the device;
+    /// judged as `error` is.
+    #[error("{error}{left}")]
+    Left {
+        /// The failure's own words and type.
+        error: Box<CycleError>,
+        /// What the cycle leaves on the device.
+        left: crate::left::Left,
+    },
 }
 
 /// Why `runner supervise` stopped.

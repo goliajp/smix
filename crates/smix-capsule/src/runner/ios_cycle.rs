@@ -104,7 +104,13 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
-            .map_err(CycleError::Up)
+            .map_err(|up| CycleError::Left {
+                error: Box::new(CycleError::Up(up)),
+                left: crate::left::Left::PreviousRunnerStopped {
+                    udid: udid.clone(),
+                    port: cycle_port,
+                },
+            })
         }
     }
 }

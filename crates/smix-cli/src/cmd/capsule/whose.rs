@@ -32,10 +32,17 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
         // a window is on this machine's screen and a hard capsule was asked for
         CapsuleUpError::Guard(_) => CliError::host(said),
         CapsuleUpError::Record(unwritten) => record(&unwritten),
+        // what the command leaves is said after it; the failure decides
+        CapsuleUpError::Left { error, .. } => whose_ios::reworded(&not_up(*error), said),
         // the bring-up's own failure decides; a rollback that failed is
         // said after it
         CapsuleUpError::Runner { error, capture, .. } => {
-            let inner = match (*error, capture) {
+            // a simulator left booted is said in `said`; the failure under it decides
+            let error = match *error {
+                BringUpError::Left { error, .. } => *error,
+                error => error,
+            };
+            let inner = match (error, capture) {
                 (BringUpError::NotPrepared(why), Some(start)) => {
                     match capture_cause(&start.error) {
                         Cause::Unknown => CliError::unjudged(
@@ -107,6 +114,7 @@ pub(crate) fn not_down(e: CapsuleDownError) -> CliError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_capsule::left::Left;
 
     fn status() -> Step {
         Step::Capture(CaptureError::Status {
@@ -246,6 +254,40 @@ mod tests {
                 runner(B::Runner(smix_capsule::runner::UpError::NoApp), None, None),
                 Cause::Flow,
             ),
+            // what the command leaves does not change whose failure it is
+            (
+                runner(
+                    B::Left {
+                        error: Box::new(not_prepared()),
+                        left: Left::SimulatorBooted { udid: "U".into() },
+                    },
+                    started(CaptureError::Scheme("ftp://a".into())),
+                    None,
+                ),
+                Cause::Flow,
+            ),
+            (
+                CapsuleUpError::Left {
+                    error: Box::new(runner(
+                        B::Runner(smix_capsule::runner::UpError::NoApp),
+                        None,
+                        None,
+                    )),
+                    left: Left::CaptureNotRolledBack { udid: "U".into() },
+                },
+                Cause::Flow,
+            ),
+            (
+                CapsuleUpError::Left {
+                    error: Box::new(CapsuleUpError::Guard("a window".into())),
+                    left: Left::CapsuleUnrecorded {
+                        udid: "U".into(),
+                        port: 1,
+                        capture: true,
+                    },
+                },
+                Cause::Host,
+            ),
         ];
         let mut read = 0;
         for (error, cause) in rows {
@@ -255,7 +297,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 6);
+        assert_eq!(read, 9);
         let rolled = runner(
             B::NoLedgers("none".into()),
             None,

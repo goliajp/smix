@@ -62,9 +62,13 @@ pub(crate) fn reject_ios_only_up_flags(
 }
 
 /// A team or a prefix the caller gave that the runner there was not built
-/// with, or that nothing recorded can be compared with.
-fn given_and_not_in_effect(e: built_as::NotInEffect) -> CliError {
-    let said = e.to_string();
+/// with, or that nothing recorded can be compared with; `say` adds what the
+/// command leaves running when it fails after the runner came up.
+fn given_and_not_in_effect(
+    e: built_as::NotInEffect,
+    say: impl FnOnce(String) -> String,
+) -> CliError {
+    let said = say(e.to_string());
     match e {
         // the values are valid; this machine keeps no record of the build
         // they would be compared with
@@ -214,7 +218,7 @@ pub(crate) async fn up(
             team.as_deref(),
             prefix.as_ref(),
         )
-        .map_err(given_and_not_in_effect)?;
+        .map_err(|e| given_and_not_in_effect(e, |said| said))?;
     }
     let build = if physical {
         let prefix = prefix.as_ref().map(|p| p.value.as_str());
@@ -240,8 +244,16 @@ pub(crate) async fn up(
         },
     };
     super::up_ios::up(&root, &udid, port, request).await?;
+    // past here the runner is up and recorded: a failure says so
+    let left = |why: String| {
+        let left = smix_capsule::left::Left::RunnerUpAndRecorded {
+            udid: udid.clone(),
+            port,
+        };
+        format!("{why}{left}")
+    };
     let recorded = if physical {
-        smix_capsule::runner::signed_as(&leases, &udid).map_err(CliError::host)?
+        smix_capsule::runner::signed_as(&leases, &udid).map_err(|why| CliError::host(left(why)))?
     } else {
         None
     };
@@ -252,7 +264,7 @@ pub(crate) async fn up(
         team.as_deref(),
         prefix.as_ref(),
     )
-    .map_err(given_and_not_in_effect)?;
+    .map_err(|e| given_and_not_in_effect(e, left))?;
     if let Some(note) = &said.note {
         println!("runner up: {note}");
     }

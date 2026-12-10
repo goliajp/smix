@@ -31,6 +31,10 @@ pub(crate) fn not_brought_up(e: BringUpError, prepared: Option<CliError>) -> Cli
         BringUpError::Runner(up) => return not_up(up),
         // an Apple request never reaches the Android bring-up
         BringUpError::Android(_) => Cause::Smix,
+        // what the failure leaves is said after it; the failure decides
+        BringUpError::Left { error, .. } => {
+            return reworded(&not_brought_up(*error, prepared), said);
+        }
     };
     CliError::said(cause, said)
 }
@@ -101,6 +105,8 @@ pub(crate) fn not_attempted(e: AttemptError) -> CliError {
         AttemptError::ForwarderAfter { attempt, .. } => {
             return reworded(&not_attempted(*attempt), said);
         }
+        // what the attempt leaves is said after it; the failure decides
+        AttemptError::Left { error, .. } => return reworded(&not_attempted(*error), said),
     };
     CliError::said(cause, said)
 }
@@ -125,6 +131,8 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
             );
         }
         CycleError::Up(up) => return not_up(up),
+        // what the cycle leaves is said after it; the failure decides
+        CycleError::Left { error, .. } => return reworded(&not_cycled(*error), said),
     };
     CliError::said(cause, said)
 }

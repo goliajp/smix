@@ -115,6 +115,15 @@ pub enum AttemptError {
         /// What stopping the forwarder said, or why it was left running.
         forwarder: Result<String, String>,
     },
+    /// The attempt failed after its runner was up and recorded, and what
+    /// that leaves on the device; judged as `error` is.
+    #[error("{error}{left}")]
+    Left {
+        /// The failure's own words and type.
+        error: Box<AttemptError>,
+        /// What the attempt leaves on the device.
+        left: crate::left::Left,
+    },
 }
 
 fn either(said: &Result<String, String>) -> &str {
@@ -239,12 +248,26 @@ mod tests {
                 },
                 "s\nleft".into(),
             ),
+            (
+                AttemptError::Left {
+                    error: Box::new(AttemptError::Ledger("l".into())),
+                    left: crate::left::Left::SupervisorUnrecorded {
+                        udid: "U".into(),
+                        port: 1,
+                        sup_pid: 2,
+                    },
+                },
+                "l\nLeft on U: the runner this command started, recorded on port 1, and its \
+                 supervisor pid 2, which no row records (smix runner down --device U stops \
+                 the runner)"
+                    .into(),
+            ),
         ];
         let mut read = 0;
         for (error, said) in rows {
             assert_eq!(error.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 15);
+        assert_eq!(read, 16);
     }
 }

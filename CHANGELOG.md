@@ -498,6 +498,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- A failed `runner up` on iOS, `capsule up` or `runner cycle` that
+  started something adds a line after its own words naming what it
+  leaves: the simulator it booted (`Left on <udid>: the simulator this
+  command booted stays booted`), the runner up and recorded on its port,
+  a supervisor no row records, a capture with no rollback token, a runner
+  and capture with no capsule state for `capsule down` to find, or that
+  the runner a cycle stopped was not replaced. Exit codes are unchanged.
+
 - **`smix run --fail-fast` answers for the flows it did not run.** With
   `--json` each flow after the one that stopped the run prints `flow`,
   `runOutcome: "notRun"` and `because` (the path of the flow that stopped
@@ -903,7 +911,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   port <port>, recorded as pid <pid>`, the row is kept for `runner
   down`, and the `--json` result of the failed command carries
   `runnerLeft: { "device", "port", "pid" }` (`null` when nothing was
-  left). A failed Android `runner up --json` prints a result with `ok:
+  left, `{ "device", "unread" }` when the ledger did not read after the
+  failure, so an unread ledger is not said as nothing left). A failed
+  Android `runner up --json` prints a result with `ok:
   false` where it printed `{ "ok": false, "verb" }`; the exit code is 1
   as before. The refusal no longer ends with `smix runner down`: the
   runner it is about has been stopped, so it says `nothing of it is

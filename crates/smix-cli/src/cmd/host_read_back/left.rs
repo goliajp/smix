@@ -44,7 +44,9 @@ pub(crate) fn runner_left(id: &str, left: &Left) -> Object {
         Left::Runner { port, pid } => {
             serde_json::json!({ "device": id, "port": port, "pid": pid })
         }
-        Left::Nothing | Left::AsBefore | Left::Unread(_) => serde_json::Value::Null,
+        // the ledger did not read: not known, which is not the same as none
+        Left::Unread(why) => serde_json::json!({ "device": id, "unread": why }),
+        Left::Nothing | Left::AsBefore => serde_json::Value::Null,
     };
     fields!({ "runnerLeft": named })
 }
@@ -128,7 +130,11 @@ mod tests {
             serde_json::Value::Object(named),
             json!({ "runnerLeft": { "device": "emulator-5998", "port": 28080, "pid": 7 } })
         );
-        for none in [Left::Nothing, Left::AsBefore, Left::Unread("x".into())] {
+        assert_eq!(
+            serde_json::Value::Object(runner_left("emulator-5998", &Left::Unread("x".into()))),
+            json!({ "runnerLeft": { "device": "emulator-5998", "unread": "x" } })
+        );
+        for none in [Left::Nothing, Left::AsBefore] {
             assert_eq!(
                 serde_json::Value::Object(runner_left("emulator-5998", &none)),
                 json!({ "runnerLeft": null }),

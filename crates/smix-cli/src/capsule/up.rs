@@ -1,4 +1,5 @@
 use super::*;
+use smix_capsule::left::Left;
 
 /// End-to-end `capsule up`: guard + boot + capture start + stream URL +
 /// runner up (record mode) + state.json write. Each step fails fast to
@@ -38,6 +39,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     };
     let mut rollback_token = None;
     let mut capture = None;
+    let mut capture_started = false;
     let runner = smix_capsule::bring_up::bring_up(
         crate::host::host(),
         opts.root,
@@ -47,6 +49,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         |_| {
             std::future::ready(match start_capture(&opts, mode) {
                 Ok(token) => {
+                    capture_started = !opts.no_capture;
                     rollback_token = token;
                     Ok(())
                 }
@@ -60,16 +63,28 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     )
     .await;
     if let Err(error) = runner {
+        // a capture that started and gave no token is still running
+        let unstopped = capture_started && rollback_token.is_none();
         let rollback = rollback_token.and_then(|token| {
             let url = format!("{}/api/capture/rollback", opts.capture_endpoint);
             let body = serde_json::json!({ "udid": opts.udid, "token": token });
             post_json(&url, &body.to_string()).err()
         });
-        return Err(CapsuleUpError::Runner {
+        let error = CapsuleUpError::Runner {
             error: Box::new(error),
             capture,
             udid: opts.udid.to_string(),
             rollback,
+        };
+        return Err(if unstopped {
+            CapsuleUpError::left(
+                error,
+                Left::CaptureNotRolledBack {
+                    udid: opts.udid.to_string(),
+                },
+            )
+        } else {
+            error
         });
     }
 
@@ -83,7 +98,16 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
     };
-    write_state(opts.root, opts.udid, &state).map_err(CapsuleUpError::Record)?;
+    write_state(opts.root, opts.udid, &state).map_err(|unwritten| {
+        CapsuleUpError::left(
+            CapsuleUpError::Record(unwritten),
+            Left::CapsuleUnrecorded {
+                udid: opts.udid.to_string(),
+                port: opts.runner_port,
+                capture: !opts.no_capture,
+            },
+        )
+    })?;
     Ok(())
 }
 
@@ -147,6 +171,24 @@ pub(crate) enum CapsuleUpError {
     /// The capsule's record was not written.
     #[error(transparent)]
     Record(CapsuleStateError),
+    /// A failure after the runner or the capture started, and what it
+    /// leaves on the device; judged as `error` is.
+    #[error("{error}{left}")]
+    Left {
+        /// The failure's own words and type.
+        error: Box<CapsuleUpError>,
+        /// What the command leaves on the device.
+        left: Left,
+    },
+}
+
+impl CapsuleUpError {
+    fn left(error: CapsuleUpError, left: Left) -> Self {
+        CapsuleUpError::Left {
+            error: Box::new(error),
+            left,
+        }
+    }
 }
 
 fn rolled_back(udid: &str, rollback: Option<&CaptureError>) -> String {

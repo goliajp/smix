@@ -343,7 +343,16 @@ fn confirm_ready(
                 // The supervisor row sits beside the runner row in
                 // this device's lease; `runner down` reads it from
                 // there and stops the sidecar first.
-                record_supervisor_lease(ledger, udid, sup_pid).map_err(AttemptError::Ledger)?;
+                record_supervisor_lease(ledger, udid, sup_pid).map_err(|why| {
+                    AttemptError::Left {
+                        error: Box::new(AttemptError::Ledger(why)),
+                        left: crate::left::Left::SupervisorUnrecorded {
+                            udid: udid.to_string(),
+                            port,
+                            sup_pid,
+                        },
+                    }
+                })?;
                 println!(
                     "runner supervise: spawned pid={sup_pid} \
                      (log: .smix/runner/supervise-{udid}.log)"

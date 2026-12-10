@@ -388,6 +388,17 @@ matched with `^smix (\d+)\.` gives `26` or `27`. A script that asks
 `smix --version --json` can tell them apart by the first character of
 stdout, `{` from 27 and `s` from 26.
 
+### A failed `runner up`, `capsule up` or `runner cycle` says what it leaves
+
+When one of these fails after it booted a simulator, brought a runner up,
+started a capture or stopped the runner it was replacing, the error (and
+`message` under `--json`) keeps 26's words and adds a line after them that
+starts `Left on <udid>:` or `Nothing runs on <udid>`, naming what is still
+there and the command that stops it. A script that compares the whole
+message with 26's text compares its first line instead. The exit code is
+the same. On Android, the result's `runnerLeft` (new in 27) is
+`{ "device", "unread" }` when the ledger did not read after the failure.
+
 ### A change that could not be confirmed exits 0
 
 In 26 a command that changed a device and then read something else back
