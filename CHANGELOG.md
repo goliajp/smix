@@ -44,7 +44,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   with `cause` and `code`: `app` / `APP_NOT_RUNNING`, `device` /
   `DRIVER_ERROR`, `flow` / `DRIVER_ERROR` (`host` when the payload file
   could not be read). `smix run --json` for a flow stopped before its first
-  step has `cause` beside `error`.
+  step has `cause` beside `error`. A runner that answered `/health` with a
+  status that is not 2xx answered: exit 1, `cause: host`, and the message
+  is `runner /health returned status <status>: <body>` in place of the
+  sentence for a runner that never answered. `sim accessibility`, `sim
+  settings`, `sim notification list` and `sim launch`, which ask a runner
+  only when this machine records one for the device, finish without one
+  that does not answer and exit by their own outcome: `sim accessibility`
+  read exited 6 and `sim notification list` printed no list. Each says
+  `the runner recorded on port <port> did not answer, so <what> was not
+  read`; with `--json` the read forms carry it in `notRead` (a new field of
+  `sim accessibility --json` and `sim notification list --json`, already
+  one of `sim settings --json`).
 
 - **`smix run` exits 6 only when no runner answered.** 26 also exited 6
   when the runner port reaches another device than the one named, and when

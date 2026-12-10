@@ -738,7 +738,17 @@ cycle`, `runner supervise`, `runner up`, `runner down`, `runner forward`. A scri
 from `tap` or `tree` as "start the runner and try again" tests for 6
 instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`.
 1 now means a runner answered and the command still did not do what was
-asked.
+asked. That includes a runner that answered its `/health` check with a
+status that is not 2xx: the message is `runner /health returned status
+<status>: <body>` and `cause` is `host`.
+
+`sim accessibility`, `sim settings`, `sim notification list` and `sim
+launch` ask a runner only when this machine records one for the device, and
+finish without one that does not answer: they exit by their own outcome,
+never 6. What was not read is said as `the runner recorded on port <port>
+did not answer, so <what> was not read`, printed by the read forms and, with
+`--json`, in `notRead` (`notRead.app`, `notRead["hardware-keyboard"]`,
+`notRead.where`); a change is `verified: false` with the sentence in `why`.
 
 `smix run` exits 6 only when no runner answered. A harness that read 6
 from `smix run` as "the runner is too old" or "the port is another

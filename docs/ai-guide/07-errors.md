@@ -326,6 +326,11 @@ point, which is why it has its own code.
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
   ledger records, or `<your-app>` when it records none
+- `runner /health returned status <status>: <body>`: a runner is on the port and
+  answered its health check with an error. It answered, so the exit code is 1
+  and not 6, and starting another runner on the port is not the fix: read the
+  body (whole when it is the runner's own `{"error", "message"}`, its first
+  200 characters otherwise), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner
