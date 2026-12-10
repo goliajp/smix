@@ -1,8 +1,10 @@
 //! `smix sim terminate` — stop an app, or end it the way the system does.
 
+use crate::CliError;
 use crate::not_for_this_kind::Typed;
 use crate::outcome::{Verified, changes};
 use crate::sim_read_back;
+use smix_error::Cause;
 use smix_sdk::device_control::DeviceControl;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
@@ -25,12 +27,11 @@ pub struct TerminateArgs {
 }
 
 pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
-    let failed = |e: String| crate::CliError::Other(e);
     let kind = crate::device_kind_of(&args.device);
     let app = args.app.as_str();
     if args.reclaim && kind == DeviceKind::Emulator {
         let serial = crate::resolve_android_serial(&args.device)?;
-        let (word, running) = reclaim(&serial, app).await.map_err(failed)?;
+        let (word, running) = reclaim(&serial, app).await?;
         println!("{word}: {app} on {serial}");
         // either word is said when the process list, at the last look,
         // did not have the app
@@ -54,8 +55,7 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let udid = crate::resolve_device(&args.device)?;
     crate::device_control_for(kind, &udid)
         .terminate(&udid, app)
-        .await
-        .map_err(|e| failed(e.to_string()))?;
+        .await?;
     println!("terminated: {app} on {udid}");
     let verified = sim_read_back::stopped(kind, &udid, app).await;
     changes::SIM_TERMINATE
@@ -64,23 +64,26 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     Ok(())
 }
 
-async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), String> {
+async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), CliError> {
     let adb = smix_adb::AdbClient::new();
     let running = adb
         .process_running(serial, app)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(CliError::adb)?;
     if !running {
         return Ok(("not running", running));
     }
     let front = smix_sdk::android_device::AndroidDeviceControl::new()
         .frontmost_app(serial)
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     if front.is_some_and(|f| f.package == app) {
-        return Err(format!(
-            "{app} is in front, and the system never takes the app in front; send it to the \
-             background first (`smix press-key home --device {serial}`)"
+        // the caller asked for what the system never does to an app in front
+        return Err(CliError::said(
+            Cause::Flow,
+            format!(
+                "{app} is in front, and the system never takes the app in front; send it to \
+                 the background first (`smix press-key home --device {serial}`)"
+            ),
         ));
     }
     // an app that has just left the front counts as in use for a moment,
@@ -91,19 +94,23 @@ async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), String
         let looked = Instant::now();
         adb.kill_background(serial, app)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(CliError::adb)?;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let running = adb
             .process_running(serial, app)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(CliError::adb)?;
         if !running {
             return Ok(("reclaimed", running));
         }
         if looked >= deadline {
-            return Err(format!(
-                "{app} is still running 15 s on: the system does not reclaim an app that holds \
-                 something in use, such as a foreground service"
+            // the app holds something the system will not take from it
+            return Err(CliError::said(
+                Cause::App,
+                format!(
+                    "{app} is still running 15 s on: the system does not reclaim an app that \
+                     holds something in use, such as a foreground service"
+                ),
             ));
         }
     }

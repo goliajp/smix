@@ -34,7 +34,7 @@ struct StayAwake {
 impl Fields for StayAwake {}
 
 fn failed(e: AdbError) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
+    crate::CliError::adb(e)
 }
 
 /// Turning the screen off ends what anyone is doing on the device, so it

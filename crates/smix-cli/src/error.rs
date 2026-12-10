@@ -230,6 +230,7 @@ impl std::fmt::Display for CliError {
 
 impl std::error::Error for CliError {}
 
+mod setting;
 #[cfg(test)]
 mod unjudged;
 
