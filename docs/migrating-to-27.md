@@ -907,6 +907,28 @@ recorded a runner or stopped the runner it was replacing. A `match`
 reads `error` for the failure itself; `left` (`smix_capsule::left::Left`)
 says what stays on the device.
 
+## Errors of the native bindings
+
+The Swift and Kotlin SDKs' `DriveError.Transport` (Kotlin
+`DriveException.Transport`) has three new fields after `detail`: `code`, the
+failure code the CLI gives the same error (`DRIVER_ERROR`,
+`ELEMENT_NOT_FOUND`, …, or none for a key name or swipe direction refused
+before any request); `whose`, the CLI's `cause` (`smix`, `app`, `server`,
+`host`, `device`, `flow` or `unknown`); and `hint`. A Swift
+`case let .Transport(detail)` becomes
+`case let .Transport(detail, code, whose, hint)`, or binds only what it reads.
+`detail` holds the words it held in 26.
+
+The napi addon `@goliapkg/smix-node` rejects with an `Error` whose `message`
+is unchanged and which has `code`, `cause` and `hint` properties (`code` and
+`hint` are `null` where there is none). Read `err.cause` where code matched
+words in `err.message`.
+
+In Rust, `smix_ffi::driving::DriveError` converts from
+`smix_driver::binding::BindingFailure` and no longer from
+`RunnerTransportError`; `BindingDriver::told(result)` gives the
+`BindingFailure` of a runner error.
+
 ## Rust access to simctl
 
 `App::simctl()` returns `Option<&SimctlClient>`. Use `if let Some(simctl) = app.simctl()`

@@ -47,6 +47,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (the one sentence for a recorded runner that did not answer),
   `smix_adapter_maestro::StoppedAt` and `FlowOutcome::stopped` (where a run
   that reached no step stopped).
+- **For the Swift, Kotlin and TypeScript SDKs' native bindings: a failed
+  call says its code and whose failure it is.** The UniFFI
+  `DriveError.Transport` has three new fields beside `detail`: `code` (the
+  failure code the CLI gives the same error, such as `DRIVER_ERROR`; none
+  for a key name or swipe direction refused before any request), `whose`
+  (the CLI's `cause`: `smix`, `app`, `server`, `host`, `device`, `flow` or
+  `unknown`; Kotlin's `Throwable.cause` holds the other name) and `hint`. A Swift `case let .Transport(detail)` or a Kotlin
+  `DriveException.Transport(detail)` constructor call needs the new fields.
+  The napi addon (`@goliapkg/smix-node`) rejects with an `Error` that has
+  `code`, `cause` and `hint` properties; its `message` is the words it had.
+  A runner that answers it has no such route is asked its `/health` on
+  every call of either binding, and the hint names the runner's version,
+  as the iOS driver's does; the binding's `pressKey` said only that the
+  route was absent and gave two possible reasons. For the library crates:
+  `smix_driver::binding::BindingFailure` is new (`message`, `code`,
+  `cause`, `hint`), with `BindingDriver::failure` and `BindingDriver::told`;
+  `smix_ffi::driving::DriveError` no longer converts from
+  `RunnerTransportError` and converts from `BindingFailure` instead.
 
 - **Exit 6 is read from the type of the error, and a runner that answered
   once is not said never to have answered.** No sentence can ask for exit

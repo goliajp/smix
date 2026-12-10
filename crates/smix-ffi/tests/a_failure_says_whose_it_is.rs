@@ -38,15 +38,15 @@ async fn session_without_routes(version: &str) -> (Arc<SmixSession>, Asked) {
     (session, asked)
 }
 
-/// The fields of a failed call: code, cause, and the hint.
+/// The fields of a failed call: code, whose failure it is, the hint and the words.
 fn read(err: DriveError) -> (Option<String>, String, Option<String>, String) {
     match err {
         DriveError::Transport {
             detail,
             code,
-            cause,
+            whose,
             hint,
-        } => (code, cause, hint, detail),
+        } => (code, whose, hint, detail),
         DriveError::Cancelled => panic!("cancelled"),
     }
 }

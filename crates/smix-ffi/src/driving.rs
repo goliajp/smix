@@ -43,8 +43,9 @@ pub enum DriveError {
         /// request.
         code: Option<String>,
         /// Whose failure it is: `smix`, `app`, `server`, `host`, `device`,
-        /// `flow` or `unknown`, as the CLI's `cause`.
-        cause: String,
+        /// `flow` or `unknown`: the CLI's `cause`, under another name
+        /// because Kotlin's `Throwable.cause` takes that one.
+        whose: String,
         /// What to do next, when the error says.
         hint: Option<String>,
     },
@@ -58,7 +59,7 @@ impl From<BindingFailure> for DriveError {
         DriveError::Transport {
             detail: failure.message,
             code: Some(failure.code.as_str().to_string()),
-            cause: failure.cause.as_str().to_string(),
+            whose: failure.cause.as_str().to_string(),
             hint: failure.hint,
         }
     }
@@ -69,7 +70,7 @@ fn refused(detail: String) -> DriveError {
     DriveError::Transport {
         detail,
         code: None,
-        cause: "flow".to_string(),
+        whose: "flow".to_string(),
         hint: None,
     }
 }
@@ -79,7 +80,7 @@ fn unencoded(detail: String) -> DriveError {
     DriveError::Transport {
         detail,
         code: None,
-        cause: "smix".to_string(),
+        whose: "smix".to_string(),
         hint: None,
     }
 }
