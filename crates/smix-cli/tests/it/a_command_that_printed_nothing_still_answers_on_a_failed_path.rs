@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::process::Output;
 
-use super::a_command_that_printed_nothing_still_answers::{A_FLOW, a_flow};
+use super::a_command_that_printed_nothing_still_answers::A_FLOW;
 use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
@@ -78,7 +78,7 @@ fn migrate_in_place_that_cannot_write_its_temporary_file_is_the_machine_s() {
 #[test]
 fn migrate_in_place_that_cannot_rename_over_the_flow_is_the_machine_s() {
     let host = Host::new("migrate-rename");
-    let flow = a_flow(&host, "f.yaml", A_FLOW);
+    let flow = super::a_command_that_printed_nothing_still_answers::a_flow(&host, "f.yaml", A_FLOW);
     let flags = |flag: &str| {
         let done = std::process::Command::new("chflags")
             .args([flag, flow.as_str()])
