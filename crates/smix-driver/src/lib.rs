@@ -157,6 +157,7 @@ pub mod key_route;
 pub use ios_driver::keyboard_record::KeyboardRecord;
 pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 mod ios_driver {
+    mod focus_not_taken;
     mod input;
     pub(crate) mod keyboard_record;
     pub(crate) mod keys;
