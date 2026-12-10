@@ -1,8 +1,9 @@
-//! Whether `smix sim boot --cold` can do what it says on this device.
+//! Whether `smix sim boot --cold` and `--window` can do what they say on
+//! this device.
 //!
-//! Only an Android emulator has a Quick Boot snapshot to skip. Anywhere
-//! else the flag would change nothing, and saying nothing about that
-//! would read as a cold boot that happened.
+//! Only an Android emulator has a Quick Boot snapshot to skip, or a window
+//! to show. Anywhere else the flag would change nothing, and saying nothing
+//! about that would read as a cold boot, or a window, that happened.
 
 use crate::CliError;
 use crate::not_for_this_kind::Typed;
@@ -53,15 +54,19 @@ pub(crate) fn cold_boot_refusal(device: &str, kind: DeviceKind, running: bool) -
     }
 }
 
-/// Why `--window` cannot be honoured, or
-/// `None` when it can. A simulator `simctl` boots has no window at all.
+/// Why `--window` cannot be honoured, or `None` when it can. A simulator
+/// `simctl` boots has no window at all, so the flag would change nothing.
 pub(crate) fn no_window_refusal(device: &str, kind: DeviceKind, running: bool) -> Option<String> {
     match kind {
         DeviceKind::Emulator if running => Some(format!(
             "{device} is already running, with whatever window it was started with. Stop \
              it first — `smix sim shutdown --device {device}` — then boot it again with the flag."
         )),
-        DeviceKind::Emulator | DeviceKind::Simulator => None,
+        DeviceKind::Emulator => None,
+        DeviceKind::Simulator => Some(format!(
+            "{device} is an iOS simulator, and --window shows an Android emulator's \
+             window: `simctl boot` opens none. Boot it without --window."
+        )),
         DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => Some(format!(
             "{device} is a physical device; smix does not boot phones, so there is \
              no window for a window flag to change."

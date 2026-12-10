@@ -80,7 +80,7 @@ pub(crate) enum SimAction {
         /// snapshot, which keeps whatever state the device stopped in.
         #[arg(long)]
         cold: bool,
-        /// Show the Android emulator's window on the desktop; it has none otherwise.
+        /// Show the Android emulator's window (it has none otherwise); refused for a simulator.
         #[arg(long)]
         window: bool,
         /// Wait up to this many milliseconds for room when the machine has none.
