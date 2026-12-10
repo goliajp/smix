@@ -71,6 +71,7 @@ fn main() {
                 touchable_rects: Vec::new(),
             }],
             unreadable_windows: Some(1),
+            no_runner_answered: false,
         });
         let p = f.to_prompt();
         black_box(p.len());

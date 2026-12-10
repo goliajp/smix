@@ -21,6 +21,12 @@ use smix_runner_client::{HttpRunnerClient, RunnerTransportError};
 /// A runner that reads each request whole and closes without answering.
 /// Returns its port and the number of requests it has read.
 fn hangs_up_after_reading() -> (u16, Arc<AtomicUsize>) {
+    hangs_up(false)
+}
+
+/// The same runner; with `answers_health` it answers `/health` and hangs
+/// up on everything else, and counts only what it hung up on.
+fn hangs_up(answers_health: bool) -> (u16, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind a loopback port");
     let port = listener
         .local_addr()
@@ -54,6 +60,12 @@ fn hangs_up_after_reading() -> (u16, Arc<AtomicUsize>) {
                     }
                 }
             }
+            if answers_health && buf.starts_with(b"GET /health") {
+                let _ = s.write_all(
+                    b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}",
+                );
+                continue;
+            }
             count.fetch_add(1, Ordering::SeqCst);
             // Close without a response: the request went in, nothing came out.
             let _ = s.flush(); // the peer is about to be dropped either way
@@ -64,8 +76,12 @@ fn hangs_up_after_reading() -> (u16, Arc<AtomicUsize>) {
 
 #[tokio::test]
 async fn typing_that_went_unanswered_is_not_typed_again() {
-    let (port, seen) = hangs_up_after_reading();
+    // the runner answered this client once: one that never did is the
+    // test below, since a port that takes a request and has never answered
+    // anything is said to have no runner behind it
+    let (port, seen) = hangs_up(true);
     let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    client.ensure_reachable().await.expect("/health answers");
     let err = client
         .input_text("mock@example.test")
         .await
@@ -84,6 +100,28 @@ async fn typing_that_went_unanswered_is_not_typed_again() {
     assert!(
         said.contains("/input-text") && said.contains("not sent again"),
         "the sentence should name the route and that it was not repeated: {said}"
+    );
+}
+
+#[tokio::test]
+async fn typing_at_a_port_that_never_answered_anything_is_sent_once_and_is_no_runner() {
+    let (port, seen) = hangs_up_after_reading();
+    let client = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"));
+    let err = client
+        .input_text("mock@example.test")
+        .await
+        .expect_err("nothing answered");
+    assert_eq!(seen.load(Ordering::SeqCst), 1, "typed more than once");
+    assert!(
+        matches!(err, RunnerTransportError::Unreachable { .. }),
+        "nothing was ever read from the port, got: {err:?}"
+    );
+    let said = err.to_string();
+    assert!(
+        said.contains("/input-text")
+            && said.contains(smix_runner_client::NEVER_ANSWERED)
+            && said.contains("sent once and not sent again"),
+        "{said}"
     );
 }
 

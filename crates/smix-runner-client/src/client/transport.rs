@@ -75,7 +75,14 @@ impl HttpRunnerClient {
                         // with no runner behind it. A wait this side gave
                         // up on is not that: something may be working
                         if !is_connect && !e.is_timeout() && !self.has_answered() {
-                            return Err(self.never_answered(endpoint, Some(&err_str)));
+                            // an action is not sent twice, and the port did
+                            // take it: the sentence keeps that
+                            let under = if send_again(replay, is_connect) {
+                                err_str
+                            } else {
+                                format!("{err_str}; the request was sent once and not sent again")
+                            };
+                            return Err(self.never_answered(endpoint, Some(&under)));
                         }
                         if !send_again(replay, is_connect) {
                             return Err(RunnerTransportError::SentWithoutAnswer {

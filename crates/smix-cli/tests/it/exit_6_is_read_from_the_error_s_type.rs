@@ -208,6 +208,49 @@ fn a_port_that_takes_the_connection_and_never_answers_is_exit_6_from_every_comma
     std::fs::remove_dir_all(&m).unwrap();
 }
 
+/// The calls that ask `/health` before a command's first request, in the
+/// shipped code under `dir`: a file's path and how many it holds.
+fn asks_for_health_first(dir: &str) -> (usize, Vec<(String, usize)>) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir);
+    let (mut read, mut found) = (0, Vec::new());
+    for (path, body) in super::source_tree::files(&root, "rs") {
+        read += 1;
+        let shipped = body.split("#[cfg(test)]").next().expect("a first part");
+        let calls = shipped.matches(".ensure_reachable(").count()
+            + shipped.matches("App::connect_to_runner").count();
+        if calls > 0 {
+            let file = path.strip_prefix(&root).unwrap().display().to_string();
+            found.push((file, calls));
+        }
+    }
+    found.sort();
+    (read, found)
+}
+
+#[test]
+fn the_other_commands_are_exit_6_too_on_a_port_that_takes_the_connection_and_never_answers() {
+    // no command of this crate asks `/health` itself: the flow runner
+    // does, for `smix run`, and every other command's first request is
+    // the one it is for
+    let (read, here) = asks_for_health_first("src");
+    assert!(read > 200, "only {read} source files were read");
+    assert_eq!(here, Vec::<(String, usize)>::new());
+    let (_, flow_runner) = asks_for_health_first("../smix-adapter-maestro/src");
+    assert_eq!(flow_runner, [("entry/prepare.rs".to_string(), 2)]);
+
+    let walked = super::a_failure_says_whose_it_is::each_other_command_is_exit_6_at(
+        "open-port-others",
+        takes_the_connection_and_never_answers,
+    );
+    assert_eq!(
+        (walked.sent, walked.by_name, walked.asks_nothing),
+        (9, 2, 5)
+    );
+    // with the 18 walked by name above, 26 command lines send their first
+    // request without asking `/health`; the ninth here is `smix run`
+    assert_eq!(walked.not_asking_health_first, 8);
+}
+
 #[test]
 fn a_wait_whose_look_the_runner_answered_500_is_that_failure_and_not_a_timeout() {
     let m = machine("wait-500");

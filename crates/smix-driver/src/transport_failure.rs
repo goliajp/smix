@@ -108,17 +108,6 @@ pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
     }
 }
 
-/// The start of a failure built from a runner client's error: whose it
-/// is, and whether it is of a runner that never answered. A site that
-/// says the error in its own words spreads this under them, so the type
-/// of the error outlives the sentence.
-pub fn transport_init(e: &RunnerTransportError) -> FailureInit {
-    FailureInit {
-        no_runner_answered: no_runner_answered(e),
-        ..FailureInit::caused_by(transport_cause(e))
-    }
-}
-
 /// What a transport error means to a caller, in one place.
 ///
 /// Exported rather than copied: a second translation of the same errors

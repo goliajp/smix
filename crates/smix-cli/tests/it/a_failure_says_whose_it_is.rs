@@ -377,12 +377,55 @@ pub(super) fn emulator_with_a_notification(host: &Host) -> String {
     )
 }
 
+/// What a walk over the files that resolve a runner port met.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Walked {
+    /// Command lines sent, each seen to exit 6 as the host's failure.
+    pub(super) sent: usize,
+    /// Of those, the ones whose first request is not `/health`.
+    pub(super) not_asking_health_first: usize,
+    /// Files whose commands are walked by name elsewhere.
+    pub(super) by_name: usize,
+    /// Files whose commands ask the runner for nothing.
+    pub(super) asks_nothing: usize,
+}
+
+/// Whether the commands of `file` ask `/health` before anything else:
+/// only the flow runner does, through the SDK's connect, and a file hands
+/// its port to it by naming its crate.
+fn asks_health_first(file: &str) -> bool {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file);
+    let body = std::fs::read_to_string(&path).expect("a source file reads");
+    body.contains("smix_adapter_maestro")
+}
+
 /// Every file that resolves a runner port, and whether its commands then
 /// ask that runner for something. The ones that do are run with no runner;
 /// a file this does not name fails the test until it is placed.
 #[test]
 fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
-    let host = Host::new("no-runner-others");
+    let walked = each_other_command_is_exit_6_at(
+        "no-runner-others",
+        super::nobody_listens::nobody_listens,
+    );
+    assert_eq!(
+        walked,
+        Walked {
+            sent: 9,
+            not_asking_health_first: 8,
+            by_name: 2,
+            asks_nothing: 5,
+        }
+    );
+}
+
+/// Each such command, sent to the port `at` gives, exits 6 as the host's
+/// failure.
+pub(super) fn each_other_command_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(
+    name: &str,
+    at: impl Fn() -> P,
+) -> Walked {
+    let host = Host::new(name);
     host.adb(&emulator_with_a_notification(&host));
     let out = host.at("out.json");
     let baseline = host.at("baseline.json");
@@ -395,7 +438,7 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
 
-    let ios = Host::new("no-runner-simulator");
+    let ios = Host::new(&format!("{name}-simulator"));
     ios.xcrun(&simulator(&ios));
     let shot = host.at("shot.png");
     // a made-up phone: the stand-in devicectl offers it nothing
@@ -411,12 +454,17 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     let registered = host.run(&phone);
     assert_eq!(registered.status.code(), Some(0), "{}", text(&registered));
 
-    let (mut walked, mut walked_by_name, mut asks_nothing) = (0, 0, 0);
+    let mut walked = Walked {
+        sent: 0,
+        not_asking_health_first: 0,
+        by_name: 0,
+        asks_nothing: 0,
+    };
     for (file, sites) in files_that_resolve_a_runner_port() {
         let lines: Vec<Vec<&str>> = match file.as_str() {
             // walked by name, and held to the whole failure, above
             "cmd/act.rs" | "cmd/screen.rs" => {
-                walked_by_name += 1;
+                walked.by_name += 1;
                 continue;
             }
             // these start, stop or look for a runner and ask it for nothing
@@ -426,7 +474,7 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
             // end or start one
             "main.rs" | "cmd/diagnostic.rs" | "cmd/machine.rs" | "cmd/capsule.rs"
             | "cmd/runner.rs" => {
-                asks_nothing += 1;
+                walked.asks_nothing += 1;
                 continue;
             }
             // a phone devicectl cannot capture is seen through its runner
@@ -466,10 +514,12 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
         };
         // a way to a runner's port with no command line here
         assert_eq!(lines.len(), sites, "{file}: {lines:?}");
+        let health_first = asks_health_first(&file);
         for args in lines {
-            let port = super::nobody_listens::nobody_listens();
+            let port = at();
+            let port = port.as_ref().to_str().expect("a port is digits");
             let mut line = args.clone();
-            line.extend(["--runner-port", &port, "--json"]);
+            line.extend(["--runner-port", port, "--json"]);
             let on = if file == "orientation_cmd.rs" {
                 &ios
             } else {
@@ -487,10 +537,9 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
                 .unwrap_or_else(|e| panic!("{line:?} printed no one object ({e}): {}", text(&o)));
             assert_eq!(said["ok"], false, "{line:?}: {said}");
             assert_eq!(said["cause"], "host", "{line:?}: {said}");
-            walked += 1;
+            walked.sent += 1;
+            walked.not_asking_health_first += usize::from(!health_first);
         }
     }
-    assert_eq!(walked, 9);
-    assert_eq!(walked_by_name, 2);
-    assert_eq!(asks_nothing, 5);
+    walked
 }
