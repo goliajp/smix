@@ -6,6 +6,7 @@
 //! from any platform becomes a flow.
 
 use crate::CliError;
+use smix_adapter_maestro::EmitError;
 use smix_authoring_propose::{AmendError, ApplyError};
 use smix_error::Cause;
 use smix_recorder::{RecorderError, RecorderErrorReason};
@@ -97,7 +98,7 @@ pub(crate) fn not_amended(e: &AmendError) -> CliError {
         // the local tool answered with edits this flow cannot take
         AmendError::Apply(ApplyError::Invalid(_) | ApplyError::NoSelector { .. }) => Cause::Host,
         // steps smix parsed and edited that it cannot write back
-        AmendError::Emit(_) => Cause::Smix,
+        AmendError::Emit(EmitError::Unsupported { .. } | EmitError::Serialize(_)) => Cause::Smix,
     };
     CliError::said(cause, format!("propose: {e:?}"))
 }
@@ -110,4 +111,58 @@ pub(crate) fn own_json(what: &str, e: &serde_json::Error) -> CliError {
 /// A file of this machine's that could not be written.
 pub(crate) fn not_written(path: &std::path::Path, e: &std::io::Error) -> CliError {
     CliError::host(format!("write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reasons no generator gives today, and the stages of `propose`
+    /// and the JSON of smix's own that no command line reaches.
+    #[test]
+    fn what_no_command_line_reaches_is_judged_from_its_type() {
+        let reasons = [
+            RecorderErrorReason::CleanupFailed,
+            RecorderErrorReason::CleanupEmptyOutput,
+            RecorderErrorReason::CleanupInvalidOutput,
+        ];
+        let mut judged = 0;
+        for reason in reasons {
+            for recorded in [Recorded::InAFile, Recorded::ByTheRunner] {
+                let e = GenerateError::Rust(RecorderError::new(reason, "the tool said no"));
+                let e = e.of(recorded);
+                assert_eq!(e.whose(), Cause::Host, "{reason}");
+                assert_eq!(
+                    e.to_string(),
+                    format!("generate rust: RecorderError[{reason}]: the tool said no")
+                );
+                judged += 1;
+            }
+        }
+        assert_eq!(judged, 6);
+
+        let emit = [
+            EmitError::Unsupported { verb: "swipe" },
+            EmitError::Serialize("no".into()),
+        ];
+        for e in emit {
+            let said = format!("propose: Emit({e:?})");
+            let e = not_amended(&AmendError::Emit(e));
+            assert_eq!(e.whose(), Cause::Smix);
+            assert_eq!(e.to_string(), said);
+        }
+        let no_selector = ApplyError::NoSelector {
+            step_index: 0,
+            verb: "back",
+        };
+        assert_eq!(
+            not_amended(&AmendError::Apply(no_selector)).whose(),
+            Cause::Host
+        );
+
+        let not_json = serde_json::from_str::<u8>("x").expect_err("not a number");
+        let e = own_json("parse tree", &not_json);
+        assert_eq!(e.whose(), Cause::Smix);
+        assert_eq!(e.to_string(), format!("parse tree: {not_json}"));
+    }
 }
