@@ -670,6 +670,13 @@ structured failure directly from `smix_error`, import `ExpectationFailure`,
 and add the matching `smix-selector-resolver` dependency. `FailureCode`,
 `False`, text masking and string similarity remain in `smix_error`.
 
+Every failure now carries `cause`, the word for whose failure it is, and
+`FailureInit` has no `Default`. Replace `..Default::default()` with
+`..FailureInit::caused_by(cause)`, where `cause` is a `smix_error::Cause`;
+`code.usual_cause()` is the cause a code usually has. A reader that
+deserializes failure JSON into `ExpectationFailure` needs the `cause` key
+to be there; JSON written by smix 26 does not have it.
+
 ## Rust telemetry readers and writers
 
 Use `smix_store::telemetry` in place of `smix_simctl` when importing

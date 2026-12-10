@@ -6,6 +6,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **Every structured failure says whose it is.** `ExpectationFailure`
+  has a `cause` field, serialized as `"cause"`: one of `smix`, `app`,
+  `server`, `host`, `device`, `flow`, `unknown` (`smix_error::Cause`). It
+  is stated where the failure is built and has no default: a failure JSON
+  without `cause` no longer deserializes into `ExpectationFailure`, and
+  `FailureInit` no longer implements `Default`. Build one with
+  `FailureInit { .., ..FailureInit::caused_by(cause) }`;
+  `FailureCode::usual_cause()` gives the cause a code usually has. The
+  seven words and each code's usual cause are tabled in the errors guide.
 - The Rust subprocess history, flow attempt history and app-data reset
   counters now live in `smix_store::telemetry`. Callers using these APIs
   directly should update their imports. Existing telemetry data remains readable.
