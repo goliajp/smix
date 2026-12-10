@@ -209,9 +209,11 @@ fn a_failure_with_only_a_sentence_is_unknown_and_says_what_is_missing() {
     drive(&host, "sentence", &cases);
     let said = object(&host.run(&[&line[..], &["--json"]].concat()), "permission");
     let message = said["message"].as_str().expect("a message");
+    // the error's own words and nothing after them: a script matches on it
+    let stderr = text(&host.run(&line));
     assert!(
-        message.ends_with("(this command does not yet say whose failure this is)"),
-        "{message}"
+        stderr.contains(&format!("error: {message}")),
+        "the message is not the sentence on stderr: {message:?} / {stderr}"
     );
     assert!(message.contains("no-such-permission"), "{message}");
 }

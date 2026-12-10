@@ -64,12 +64,12 @@ protocol on stdin and its exit code).
   machine `--host` could not reach to stage files or start ssh on (`host`,
   exit 255); a ledger `cleanup` could not read (`host`).
   `code` is `DRIVER_ERROR` for all of these but a screenshot held back by
-  the pacer (`CAPTURE_BACKPRESSURE`). Two kinds are `cause: "unknown"`,
-  and their `message` ends, in parentheses, with the evidence that is
-  missing: a tool that exited non-zero (`the tool's exit code and stderr
-  are all there is, and smix does not read whose failure they name`; the
-  stderr is in `message`), and an error the command has only a sentence
-  for (`this command does not yet say whose failure this is`). For a line
+  the pacer (`CAPTURE_BACKPRESSURE`). Two kinds are `cause: "unknown"`:
+  a tool that exited non-zero (its exit code and stderr are in `message`,
+  and smix does not read whose failure they name), and an error the
+  command has only a sentence for. `unknown` says smix did not establish
+  whose failure it is, not that it is nobody's. `message` is the sentence
+  stderr carries after `error: `, with nothing added. For a line
   that does not parse, `--json` is read off the words as typed: a word of
   its own before any `--`; `verb` is the deepest command the words name.
 - A command that reports a failure in a result of its own (a change that

@@ -19,7 +19,8 @@ pub(crate) enum CliError {
     },
     /// A typed value that cannot apply to this kind of device.
     NotForThisKind(NotForThisKind),
-    /// A sentence with nobody named: printed as `unknown`, see [`NOT_JUDGED`].
+    /// A sentence with nobody named: printed as `unknown`. The places that
+    /// build one are counted in `unjudged`.
     Other(String),
 }
 
@@ -66,7 +67,7 @@ impl CliError {
             CliError::Failed { said, failure } => (fail(&said), Some(failure)),
             CliError::Simctl(e) => {
                 let said = e.to_string();
-                let failure = Failure::said(simctl_cause(&e), simctl_code(&e), simctl_message(&e));
+                let failure = Failure::said(simctl_cause(&e), simctl_code(&e), said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
             CliError::Registry(e) => {
@@ -79,24 +80,18 @@ impl CliError {
                 use crate::runner_target::unanswered;
                 // no runner answering is the one bare sentence whose party
                 // is known: the exit code is read from the same words
-                let (cause, message) = if unanswered::said_by(&said) {
-                    (unanswered::CAUSE, said.clone())
+                let cause = if unanswered::said_by(&said) {
+                    unanswered::CAUSE
                 } else {
-                    (Cause::Unknown, format!("{said} ({NOT_JUDGED})"))
+                    Cause::Unknown
                 };
-                let failure = Failure::said(cause, FailureCode::DriverError, message);
+                // the message is the error's own words: a script matches on it
+                let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
         }
     }
 }
-
-/// What the message of a bare sentence ends with: the evidence missing is
-/// the command's own word on whose failure it is.
-pub(crate) const NOT_JUDGED: &str = "this command does not yet say whose failure this is";
-
-/// What the message of a tool's non-zero exit ends with.
-pub(crate) const EXIT_DOES_NOT_SAY: &str = "the tool's exit code and stderr are all there is, and smix does not read whose failure they name";
 
 /// Whose failure a device tool's error is, as far as the error itself says.
 fn simctl_cause(e: &DeviceControlError) -> Cause {
@@ -125,15 +120,6 @@ fn simctl_code(e: &DeviceControlError) -> FailureCode {
     match e {
         DeviceControlError::CaptureBackpressure { .. } => FailureCode::CaptureBackpressure,
         _ => FailureCode::DriverError,
-    }
-}
-
-fn simctl_message(e: &DeviceControlError) -> String {
-    match simctl_cause(e) {
-        Cause::Unknown => format!("{e} ({EXIT_DOES_NOT_SAY})"),
-        Cause::Smix | Cause::App | Cause::Server | Cause::Host | Cause::Device | Cause::Flow => {
-            e.to_string()
-        }
     }
 }
 
@@ -223,10 +209,9 @@ mod tests {
             let (_, failure) = e.exit();
             let failure = failure.expect("every error prints a failure");
             assert_eq!(failure.cause(), cause);
-            assert_eq!(
-                failure.message().ends_with(&format!("({NOT_JUDGED})")),
-                cause == Cause::Unknown
-            );
+            if cause == Cause::Unknown {
+                assert_eq!(failure.message(), "a sentence");
+            }
             judged += usize::from(cause != Cause::Unknown);
         }
         assert_eq!(judged, 5);
@@ -254,7 +239,6 @@ mod tests {
             udid: "made-up".into(),
         };
         assert_eq!(simctl_cause(&locked), Cause::Device);
-        assert_eq!(simctl_message(&locked), locked.to_string());
         let paced = DeviceControlError::CaptureBackpressure {
             retry_after: Duration::from_millis(1),
         };
@@ -263,7 +247,6 @@ mod tests {
         let exited = DeviceControlError::non_zero_exit("simctl terminate", 3, "refused");
         assert_eq!(simctl_cause(&exited), Cause::Unknown);
         assert_eq!(simctl_code(&exited), FailureCode::DriverError);
-        assert!(simctl_message(&exited).ends_with(&format!("({EXIT_DOES_NOT_SAY})")));
     }
 
     #[test]
