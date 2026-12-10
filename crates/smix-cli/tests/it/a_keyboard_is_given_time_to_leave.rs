@@ -114,8 +114,9 @@ fn a_keyboard_that_never_leaves_is_not_verified_and_says_how_long_it_was_read_fo
         (2.0..3.0).contains(&seconds),
         "the keyboard is given 2 s to leave: {why}"
     );
+    // the reason prints tenths, so it may round up by half of one
     assert!(
-        took.as_secs_f64() >= seconds,
+        took.as_secs_f64() >= seconds - 0.05,
         "the reason names {seconds} s and the whole command took {took:?}"
     );
     std::fs::remove_dir_all(&m).unwrap();

@@ -290,9 +290,11 @@ fn every_init_literal_states_a_cause_or_spreads_one_that_was_given() {
     );
     // exact, so a walk that read nothing cannot pass; a literal added or
     // removed changes the second number
+    // 182: the 181 counted when the cause was added, and the failure for a
+    // tapped field that took no keyboard focus, which spreads `Unknown`
     assert_eq!(
         (named, spread),
-        (1, 181),
+        (1, 182),
         "literals that name the cause, and that spread it"
     );
     assert!(
