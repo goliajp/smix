@@ -76,7 +76,12 @@ mod tests {
     #[test]
     fn no_window_is_refused_where_it_would_change_nothing() {
         assert_eq!(no_window_refusal("e", DeviceKind::Emulator, false), None);
-        assert_eq!(no_window_refusal("s", DeviceKind::Simulator, false), None);
+        // a simulator is refused too: `simctl boot` opens no window, so the
+        // flag would change nothing there, and a typed value that changes
+        // nothing is said, not dropped
+        let why = no_window_refusal("s", DeviceKind::Simulator, false).expect("refused");
+        assert!(why.contains("--window"), "{why}");
+        assert!(why.contains("iOS simulator"), "{why}");
         let why = no_window_refusal("e", DeviceKind::Emulator, true).expect("refused");
         assert!(why.contains("smix sim shutdown --device e"), "{why}");
         for kind in [DeviceKind::PhysicalIos, DeviceKind::PhysicalAndroid] {

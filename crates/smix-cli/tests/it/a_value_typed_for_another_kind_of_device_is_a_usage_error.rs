@@ -80,6 +80,11 @@ fn lines() -> Vec<(&'static str, Vec<&'static str>, &'static str)> {
             "has no boot snapshot to skip",
         ),
         (
+            "BootFlag",
+            on(SIM, &["sim", "boot"], &["--window"]),
+            "is an iOS simulator, and --window shows an Android emulator's window",
+        ),
+        (
             "BootUnlockPin",
             on(SIM, &["sim", "boot"], &["--unlock-pin", "1357"]),
             "is not an Android emulator",
@@ -278,7 +283,34 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         );
         refused += 1;
     }
-    assert_eq!(refused, 15);
+    // fifteen, and `sim boot --window` for a simulator, which was taken
+    // and did nothing: a simulator has no window for the flag to show
+    assert_eq!(refused, 16);
+}
+
+/// `--window` typed for a simulator is refused by name, and the boot it
+/// was typed on does not happen.
+#[test]
+fn window_typed_for_a_simulator_is_refused_and_boots_nothing() {
+    let host = a_host("window-for-a-simulator");
+    let boots = |host: &Host| {
+        host.asked_xcrun()
+            .iter()
+            .filter(|call| call.starts_with("simctl boot "))
+            .count()
+    };
+    let out = host.run(&["sim", "boot", "--device", SIM, "--window"]);
+    let said = text(&out);
+    assert_eq!(out.status.code(), Some(USAGE), "{said}");
+    assert!(said.contains("--window"), "{said}");
+    assert!(said.contains("iOS simulator"), "{said}");
+    assert!(!said.contains("booted:"), "{said}");
+    assert_eq!(boots(&host), 0, "{:?}", host.asked_xcrun());
+
+    // the same boot without the flag is one the stand-in records
+    let plain = host.run(&["sim", "boot", "--device", SIM]);
+    assert_eq!(plain.status.code(), Some(0), "{}", text(&plain));
+    assert_eq!(boots(&host), 1, "{:?}", host.asked_xcrun());
 }
 
 /// A refusal of this kind is built in one place, which gives it its code:
