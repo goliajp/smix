@@ -68,17 +68,12 @@ pub(crate) async fn run_sequential(
     // a device the project deliberately registered, and never a
     // physical one.
     let device = run_device::run_device_ref(device.as_deref(), || {
-        let path = registry_path().map_err(|e| e.to_string());
-        let pointer = run_device::project_pointer(path, &project_key())?;
+        let pointer = run_device::project_pointer(registry_path(), &project_key())?;
         run_device::default_device(pointer, |alias| {
             crate::lookup_registered(alias).map(|sim| sim.kind)
         })
-    })
-    .map_err(CliError::Other)?;
-    let udid = run_device::run_udid(device.as_deref(), |d| {
-        resolve_device(d).map_err(|e| e.to_string())
-    })
-    .map_err(CliError::Other)?;
+    })?;
+    let udid = run_device::run_udid(device.as_deref(), resolve_device)?;
     fence::refuse_if_outside(udid.as_deref()).await?;
     // Announce the run before it starts, and hold the device for
     // as long as this command lasts — every flow, every retry.

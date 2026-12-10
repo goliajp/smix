@@ -157,14 +157,16 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         ("capsule", 5),
         ("lease", 3),
         ("machine", 2),
-        ("run", 8),
+        // every place of run is judged: a roster, a flow path and a device
+        // reference are the caller's, a node that cannot be reached the host's
+        ("run", 0),
         // 41 and 95 where the count became places that build one: a test's
         // pattern left runner, two tests' left sim
         ("runner", 41),
         ("sim", 95),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 183);
+    assert_eq!(counted.bare.values().sum::<usize>(), 175);
 }
 
 #[test]

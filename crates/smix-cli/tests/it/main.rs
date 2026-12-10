@@ -26,6 +26,7 @@ mod a_push_or_an_opened_notification_is_read_back;
 mod a_read_back_looks_until_the_bound;
 mod a_reader_that_left;
 mod a_recorded_runner_that_does_not_answer_is_said;
+mod a_run_failure_says_whose_it_is;
 mod a_runner_bundle_prefix_is_for_a_physical_iphone;
 mod a_runner_bundle_prefix_is_kept_in_a_file_of_its_own;
 mod a_runner_or_a_capsule_changed_is_read_back;
