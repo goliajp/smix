@@ -85,9 +85,10 @@ fn the_places_that_do_not_say_whose_failure_it_is_are_counted() {
         // 42 where the two changes first met: a phone's screenshot through its
         // runner builds its sentence in runner_target/, not in the sim family
         ("runner", 42),
-        ("sim", 98),
+        // 97 since cmd/run.rs asks the error whose failure it is and names the variant no more
+        ("sim", 97),
     ]);
     assert_eq!(counted, expected);
     // only ever smaller: a place judged leaves the count
-    assert_eq!(counted.values().sum::<usize>(), 187);
+    assert_eq!(counted.values().sum::<usize>(), 186);
 }
