@@ -15,7 +15,7 @@ fn acted_through(port: u16) -> Option<crate::outcome::Device> {
 pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliError> {
     let tree_json = act::fetch_tree_json(port)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(act::ActError::sentence_only)?;
     let tree: A11yNode = serde_json::from_value(tree_json)
         .map_err(|e| CliError::Other(format!("parse tree: {e}")))?;
     let candidates = suggest_selectors(&tree, &partial);
@@ -60,7 +60,7 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
         .map_err(|e| CliError::Other(format!("parse baseline: {e}")))?;
     let curr_json = act::fetch_tree_json(port)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(act::ActError::sentence_only)?;
     let curr: A11yNode = serde_json::from_value(curr_json)
         .map_err(|e| CliError::Other(format!("parse current tree: {e}")))?;
     let diff = diff_a11y_trees(&base, &curr);
@@ -137,7 +137,7 @@ pub async fn cmd_sample_tree(
     while std::time::Instant::now() < end {
         let tree_json = act::fetch_tree_json(port)
             .await
-            .map_err(|e| CliError::Other(e.to_string()))?;
+            .map_err(act::ActError::sentence_only)?;
         let tree: A11yNode = serde_json::from_value(tree_json)
             .map_err(|e| CliError::Other(format!("parse: {e}")))?;
         samples.push(tree);
@@ -195,7 +195,7 @@ pub async fn cmd_sample_tree(
 pub async fn cmd_capture_tree(port: u16, out: PathBuf) -> Result<ExitCode, CliError> {
     let tree_json = act::fetch_tree_json(port)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(act::ActError::sentence_only)?;
     let bytes = serde_json::to_vec_pretty(&tree_json)
         .map_err(|e| CliError::Other(format!("serialize: {e}")))?;
     std::fs::write(&out, &bytes)

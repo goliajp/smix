@@ -92,6 +92,6 @@ pub(crate) fn runner_failure(
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message: format!("AndroidDriver::{method}: {e}"),
-        ..FailureInit::caused_by(crate::transport_cause(&e))
+        ..crate::transport_init(&e)
     })
 }

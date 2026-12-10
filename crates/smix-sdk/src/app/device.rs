@@ -271,7 +271,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("stop_record failed: {e}"),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                ..smix_driver::transport_init(&e)
             })
         })?;
         let issued = self.ledger.get_all();

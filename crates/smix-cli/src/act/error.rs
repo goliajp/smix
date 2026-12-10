@@ -59,6 +59,20 @@ impl ActError {
         }
     }
 
+    /// This failure for a command that prints its sentence and nothing
+    /// else of it: whose it is and whether a runner ever answered are
+    /// read from the failure, never from the sentence.
+    pub(crate) fn sentence_only(self) -> crate::CliError {
+        let said = self.to_string();
+        match &self {
+            ActError::Failed { failure, .. } => crate::CliError::driver(failure, said),
+            ActError::BadSelector(..) => crate::CliError::said(Cause::Flow, said),
+            ActError::Said { cause, .. } => crate::CliError::said(*cause, said),
+            // nothing read here says whether the app never showed it
+            ActError::Timeout { .. } => crate::CliError::said(Cause::Unknown, said),
+        }
+    }
+
     pub(crate) fn prompt(failure: ExpectationFailure) -> Self {
         ActError::Failed {
             said: format!("runner transport: {}", failure.to_prompt()),
@@ -91,7 +105,8 @@ impl From<ActError> for crate::CliError {
         let said = e.to_string();
         // read from the driver's mark, set where the runner client's error
         // was still a type
-        let no_runner = matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
+        let no_runner =
+            matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
         let failure = match e {
             // what was typed does not parse: nothing was sent
             ActError::BadSelector(..) => {

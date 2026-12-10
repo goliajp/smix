@@ -49,12 +49,15 @@ pub fn screenshot(port: u16) -> Result<Vec<u8>, ScreenshotError> {
 /// Why a screenshot could not be fetched from the runner.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ScreenshotError {
-    /// Nothing is answering on the port.
+    /// Nothing is answering on the port. The sentence starts with the words
+    /// every other call to a runner says it in.
     #[error(
-        "no runner is answering on port {port}, and this device has no other way to be \
+        "{never} http://127.0.0.1:{port}: no runner is answering on port {port}, and this \
+         device has no other way to be \
          seen: it does not offer devicectl's screenshot capability (a connected iPhone does \
          under Xcode 27; nothing does under Xcode <= 26), and simctl does not reach a phone.\n\
-         Bring the runner up first:\n  smix runner up --device <device> --app <id>"
+         Bring the runner up first:\n  smix runner up --device <device> --app <id>",
+        never = smix_runner_client::NEVER_ANSWERED
     )]
     NoRunner {
         /// The port that was dialed.

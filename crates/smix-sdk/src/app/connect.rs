@@ -211,9 +211,8 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("open_session wire: {e}"),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                ..smix_driver::transport_init(&e)
             })
-            .of_no_runner_answering(smix_driver::no_runner_answered(&e))
         })?;
         self.driver.set_session_id(Some(resp.session_id));
         // Hook the state atomic into the client so future
@@ -276,9 +275,9 @@ impl App {
                 code: Some(FailureCode::DriverError),
                 message: probe_said("runner", &e),
                 hint: Some(format!("check SmixRunner started on port {port}")),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })
-            .of_no_runner_answering(smix_driver::no_runner_answered(&e))
         })?;
         Ok(App {
             driver: Box::new(SimctlDriver::new(client)),
@@ -343,9 +342,9 @@ impl App {
                 hint: Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })
-            .of_no_runner_answering(smix_driver::no_runner_answered(&e))
         })?;
         Ok(App {
             driver: Box::new(AndroidDriver::new(client)),

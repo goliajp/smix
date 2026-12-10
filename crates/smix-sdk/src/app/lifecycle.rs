@@ -108,7 +108,7 @@ impl App {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("clear_app_data terminate: {e}"),
-                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                    ..smix_driver::transport_init(&e)
                 })
             })?;
         // The response's `ok` went unread — a failed cooperative
@@ -143,7 +143,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("clear_app_data launch: {e}"),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                ..smix_driver::transport_init(&e)
             })
         })?;
         if !launched.ok {

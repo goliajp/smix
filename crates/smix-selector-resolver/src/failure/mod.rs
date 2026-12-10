@@ -131,6 +131,8 @@ pub struct FailureInit {
     pub windows: Vec<WindowInfo>,
     /// See [`ExpectationFailure::unreadable_windows`].
     pub unreadable_windows: Option<u32>,
+    /// See [`ExpectationFailure::no_runner_answered`].
+    pub no_runner_answered: bool,
 }
 
 impl FailureInit {
@@ -151,6 +153,7 @@ impl FailureInit {
             visible_total: None,
             windows: Vec::new(),
             unreadable_windows: None,
+            no_runner_answered: false,
         }
     }
 
@@ -205,15 +208,7 @@ impl ExpectationFailure {
             visible_total: init.visible_total,
             windows: init.windows,
             unreadable_windows: init.unreadable_windows,
-            no_runner_answered: false,
+            no_runner_answered: init.no_runner_answered,
         }
-    }
-
-    /// This failure, as one of a request no runner ever answered when
-    /// `never` says so. See [`ExpectationFailure::no_runner_answered`].
-    #[must_use]
-    pub fn of_no_runner_answering(mut self, never: bool) -> Self {
-        self.no_runner_answered = never;
-        self
     }
 }

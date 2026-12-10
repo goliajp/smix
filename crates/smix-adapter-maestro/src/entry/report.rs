@@ -204,6 +204,10 @@ pub fn unstarted_report(
 /// What a run was doing when it stopped before its first step. One exit
 /// code is given at more than one of them, so a record of the run that
 /// names why it stopped reads this beside the code.
+///
+/// The enum is exhaustive on purpose: a reader matches every variant with
+/// no catch-all arm, so a variant added here is a breaking change and
+/// comes with a major version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoppedAt {
     /// Reading the flow file, the files it names and the apps config.

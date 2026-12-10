@@ -124,7 +124,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("session still_valid: {e}"),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                ..smix_driver::transport_init(&e)
             })
         })?;
         Ok(resp
@@ -185,7 +185,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("session relaunch_app: {e}"),
-                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                ..smix_driver::transport_init(&e)
             })
         })?;
         // `ok` went unread here too — a crash-guard fallback is 200 +
@@ -232,7 +232,7 @@ impl Session {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("session renew_activation: {e}"),
-                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
+                    ..smix_driver::transport_init(&e)
                 })
             })
     }

@@ -27,10 +27,7 @@ pub(crate) fn exit(error: &str) -> std::process::ExitCode {
 pub(crate) fn phone_screen(port: u16) -> Result<Vec<u8>, CliError> {
     smix_capsule::runner::screenshot(port).map_err(|e| match e {
         // nothing listens on that port of this machine
-        ScreenshotError::NoRunner { .. } => CliError::no_runner_answered(format!(
-            "{} http://127.0.0.1:{port}: {e}",
-            smix_runner_client::NEVER_ANSWERED
-        )),
+        ScreenshotError::NoRunner { .. } => CliError::no_runner_answered(e.to_string()),
         ScreenshotError::Refused { .. }
         | ScreenshotError::Empty
         | ScreenshotError::Truncated(_) => CliError::Other(e.to_string()),
@@ -108,7 +105,9 @@ mod tests {
                 shipped_sources(&path, into);
             } else if path.extension().is_some_and(|x| x == "rs") {
                 let text = std::fs::read_to_string(&path).expect("a source file reads");
-                let shipped = text.find("\n#[cfg(test)]").map_or(&text[..], |at| &text[..at]);
+                let shipped = text
+                    .find("\n#[cfg(test)]")
+                    .map_or(&text[..], |at| &text[..at]);
                 into.push((path.display().to_string(), shipped.to_string()));
             }
         }

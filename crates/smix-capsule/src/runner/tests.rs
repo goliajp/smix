@@ -33,6 +33,12 @@ fn screenshot_failure_names_a_different_fix_each() {
     let no_runner = ScreenshotError::NoRunner { port: 22087 }.to_string();
     assert!(no_runner.contains("smix runner up"), "{no_runner}");
     assert!(no_runner.contains("22087"), "{no_runner}");
+    // the words every other call to a runner says it in, from the constant
+    let start = format!(
+        "{} http://127.0.0.1:22087: no runner is answering on port 22087, ",
+        smix_runner_client::NEVER_ANSWERED
+    );
+    assert!(no_runner.starts_with(&start), "{no_runner}");
 
     let refused = ScreenshotError::Refused {
         status: 503,
