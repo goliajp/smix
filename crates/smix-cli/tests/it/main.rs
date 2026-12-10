@@ -21,6 +21,7 @@ mod a_runner_or_a_capsule_changed_is_read_back;
 mod a_scope_is_taken_in_turn;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
+mod a_team_is_for_a_physical_iphone;
 mod a_verified_result_is_built_from_a_read;
 mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
