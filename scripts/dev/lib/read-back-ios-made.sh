@@ -12,6 +12,10 @@
 # down so; both are given a book of this run's own, and the machine's is
 # left as it was.
 #
+# SMIX_E2E_MAKES_NO_SIMULATOR, when set, is the reason this run may not
+# make one (a machine whose simulators are someone's to keep): the two
+# commands are then not run and the reason is the skip's words.
+#
 # Needs scripts/dev/lib/read-back-checks.sh, `simulator_state`, UDID and
 # WORK. Sets MADE, the UDID of the simulator made, for the script's
 # teardown; it is empty again once the delete was witnessed.
@@ -45,6 +49,10 @@ made_off_disk() { SAW="$SIM_RECORDS/$MADE"; [ -d "$SIM_RECORDS" ] && [ ! -e "$SI
 # `sim create --ios`, then `sim delete` of what it made
 ios_made() {
   local type runtime name="smix-read-back-$$"
+  if [ -n "${SMIX_E2E_MAKES_NO_SIMULATOR:-}" ]; then
+    left_out IOS-CREATE "sim create and sim delete were not run, so neither has a reading here: $SMIX_E2E_MAKES_NO_SIMULATOR"
+    return 0
+  fi
   type="$(record_of "$UDID" deviceType)"
   runtime="$(record_of "$UDID" runtime)"
   if [ -z "$type" ] || [ -z "$runtime" ]; then
