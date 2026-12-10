@@ -42,10 +42,12 @@ fn take_back(
 ) -> String {
     let mut left = Vec::new();
     let recorded = child.as_ref().map(|child| child.id());
+    let (mut runner_stays, mut forward_stays) = (false, false);
     if let Some(child) = child {
         // the host's side of `am instrument -w`; one that already ended
         // is only collected
         if let Err(e) = child.kill().and_then(|()| child.wait()) {
+            runner_stays = true;
             left.push(format!(
                 "`am instrument` (pid {}) could not be stopped: {e}",
                 child.id()
@@ -57,31 +59,47 @@ fn take_back(
         .and_then(|()| smix_adb::packages::running(serial, TEST_PACKAGE))
     {
         Ok(false) => {}
-        Ok(true) => left.push(format!(
-            "the runner's process is still on {serial} after `am force-stop {TEST_PACKAGE}`"
-        )),
-        Err(e) => left.push(e),
+        Ok(true) => {
+            runner_stays = true;
+            left.push(format!(
+                "the runner's process is still on {serial} after `am force-stop {TEST_PACKAGE}`"
+            ));
+        }
+        Err(e) => {
+            runner_stays = true;
+            left.push(e);
+        }
     }
     if let Err(e) = smix_adb::forwarding::remove(serial, port) {
+        forward_stays = true;
         left.push(e);
     }
-    let verdict = if left.is_empty() {
-        Ok(format!(
+    let pid = match recorded {
+        Some(pid) => format!(", recorded as pid {pid}"),
+        None => String::new(),
+    };
+    let stays = match (runner_stays, forward_stays) {
+        (false, false) => None,
+        (true, false) => Some(format!("the runner behind host port {port}{pid}")),
+        (true, true) => Some(format!(
+            "the runner behind host port {port}{pid}, and the adb forward of that port"
+        )),
+        (false, true) => Some(format!(
+            "the adb forward of host port {port}; the runner itself is stopped"
+        )),
+    };
+    let verdict = match stays {
+        None => Ok(format!(
             "The runner this bring-up started was stopped and the forward of host port \
              {port} removed: nothing of it is running on {serial}. The runner's package \
              stays installed there."
-        ))
-    } else {
-        let pid = match recorded {
-            Some(pid) => format!(", recorded as pid {pid}"),
-            None => String::new(),
-        };
-        Err(DownError::Failed(format!(
+        )),
+        Some(stays) => Err(DownError::Failed(format!(
             "Not everything this bring-up started was taken back: {}. Left on {serial}: \
-             the runner behind host port {port}{pid}. The ledger row is kept; `smix runner \
-             down --device {serial}` finishes it.",
+             {stays}. The ledger row is kept; `smix runner down --device {serial}` \
+             finishes it.",
             left.join("; ")
-        )))
+        ))),
     };
     let rows = crate::runner::machine_leases().and_then(|leases| {
         settle_android_rows(&leases, serial, &verdict).map_err(|e| e.to_string())

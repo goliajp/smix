@@ -630,3 +630,50 @@ fn a_forward_that_is_refused_on_android_names_the_package_it_leaves_installed() 
     );
     no_android_runner_is_recorded(root, &said);
 }
+
+/// The runner is stopped and the device refuses to drop the forward: what
+/// stays is the forward, and the failure does not call it a runner.
+#[test]
+fn a_forward_that_could_not_be_removed_on_android_is_named_as_the_forward() {
+    if std::env::var(CASE).is_ok() {
+        return the_emulator_bring_up();
+    }
+    let (dir, _started) = an_emulator_checkout_answering(
+        "sleep 1\necho 'INSTRUMENTATION_FAILED'\nexit 1",
+        "*'forward --remove'*) echo 'error: listener not found' >&2; exit 1 ;;",
+    );
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_forward_that_could_not_be_removed_on_android_is_named_as_the_forward",
+        "emulator",
+        &[],
+    );
+    assert!(
+        said.contains("instrumentation ended"),
+        "the bring-up did not end at the instrumentation's exit:\n{said}"
+    );
+    let (_, port) = asked_of_adb(root, &said);
+    let named = format!(
+        "Left on {EMULATOR}: the adb forward of host port {port}; the runner itself is stopped"
+    );
+    assert!(
+        said.contains(&named),
+        "the forward left in place is not named ({named:?}):\n{said}"
+    );
+    assert!(
+        !said.contains("the runner behind host port"),
+        "a runner that was stopped is said to be left:\n{said}"
+    );
+    let lease = smix_lease::store::read(&LeaseDir::at(root.join("leases")), EMULATOR)
+        .expect("read the ledger");
+    let kept = lease
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .filter(|r| matches!(r, Resource::AndroidRunner { .. }))
+        .count();
+    assert_eq!(
+        kept, 1,
+        "the row `runner down` finds the forward by was not kept:\n{said}"
+    );
+}
