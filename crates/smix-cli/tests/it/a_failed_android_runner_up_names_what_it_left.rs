@@ -190,7 +190,7 @@ fn a_runner_taken_back_leaves_nothing_and_the_result_says_so() {
         "a runner row outlived its runner:\n{said}"
     );
     assert!(
-        said.contains(&format!("nothing of it is left on {EMULATOR}")),
+        said.contains(&format!("nothing of it is running on {EMULATOR}")),
         "{said}"
     );
     assert!(

@@ -621,9 +621,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   left). A failed Android `runner up --json` prints a result with `ok:
   false` where it printed `{ "ok": false, "verb" }`; the exit code is 1
   as before. The refusal no longer ends with `smix runner down`: the
-  runner it is about has been stopped, so it says `nothing of it is left
-  on <serial>` and names `smix runner up` as the way on, and "The runner
-  is fine" reads "The runner was not at fault". An `up` that cannot stop
+  runner it is about has been stopped, so it says `nothing of it is
+  running on <serial>` (the runner's package stays installed) and names
+  `smix runner up` as the way on, and "The runner is fine" reads "The
+  runner was not at fault". An `up` that cannot stop
   the runner it is replacing (another version's, or a rebuilt APK's)
   says `Still on <serial>: the runner that answered on host port <port>
   before this command`, and that it installed, forwarded and recorded

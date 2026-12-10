@@ -1453,7 +1453,8 @@ within the time limit, or answers and sees no application window, takes
 back what it started before it returns: the `am instrument` it launched,
 the runner's process on the device (read back from the device's process
 list), the `adb forward` of the host port and the ledger row. The error
-then ends with `nothing of it is left on <serial>`, and what it names as
+then ends with `nothing of it is running on <serial>` (the runner's
+package stays installed on the device), and what it names as
 the way on is the next `runner up`, since there is no runner to bring
 down. When something could not be taken back the error ends with `Left
 on <serial>: the runner behind host port <port>, recorded as pid <pid>`,

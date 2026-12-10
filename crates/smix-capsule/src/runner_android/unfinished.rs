@@ -68,7 +68,8 @@ fn take_back(
     let verdict = if left.is_empty() {
         Ok(format!(
             "The runner this bring-up started was stopped and the forward of host port \
-             {port} removed: nothing of it is left on {serial}."
+             {port} removed: nothing of it is running on {serial}. The runner's package \
+             stays installed there."
         ))
     } else {
         let pid = match recorded {
