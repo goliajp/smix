@@ -194,7 +194,11 @@ fn no_result_is_failed_without_a_cause() {
     // a constant, or a value named for what it is: never the sentence
     let with_cause = all
         .iter()
-        .filter(|a| a.starts_with("Cause::") || a.starts_with("first.cause,"))
+        .filter(|a| {
+            a.starts_with("Cause::")
+                || a.starts_with("first.cause,")
+                || a.starts_with("error.whose(),")
+        })
         .count();
     // the commands' six and the two the result's own tests make
     assert_eq!(all.len(), 8, "calls of `.failed(`");

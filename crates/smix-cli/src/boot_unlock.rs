@@ -44,7 +44,10 @@ pub(crate) fn credential(
 
 /// Leaves `serial` unlocked — its user unlocked and its lock screen gone —
 /// entering `credential` if it is locked behind one.
-pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Result<(), String> {
+pub(crate) async fn leave_unlocked(
+    serial: &str,
+    credential: Option<&str>,
+) -> Result<(), smix_adb::UnlockError> {
     match smix_adb::AdbClient::new()
         .unlock_user(serial, credential)
         .await
@@ -67,7 +70,28 @@ pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Re
             );
             Ok(())
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(e),
+    }
+}
+
+/// `said` for a lock screen left in the way, judged by what `e` is.
+pub(crate) fn still_locked(e: &smix_adb::UnlockError, said: String) -> CliError {
+    use smix_adb::UnlockError as E;
+    match e {
+        // the device is locked and stays so, as a simulator that is
+        // locked is the device's
+        E::NeedsCredential { .. }
+        | E::NeedsCredentialAgain { .. }
+        | E::Pattern { .. }
+        | E::NoBouncer { .. }
+        | E::StillLocked { .. }
+        | E::DidNotUnlockItself { .. }
+        | E::LockScreenStayed { .. } => CliError::said(smix_error::Cause::Device, said),
+        E::Typing { .. } => CliError::unjudged(
+            "a typed reason from adb for the input command that exited non-zero",
+            said,
+        ),
+        E::Adb(e) => CliError::adb_said(e, said),
     }
 }
 
