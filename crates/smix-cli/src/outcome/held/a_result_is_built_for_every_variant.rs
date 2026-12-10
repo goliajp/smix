@@ -89,9 +89,16 @@ fn a_result_is_built_for_every_variant_in_thirteen_commands() {
     .into();
     let got: BTreeSet<&str> = found.keys().map(String::as_str).collect();
     assert_eq!(
-        got.len(),
+        got.intersection(&want).count(),
         13,
         "commands with a walk test over every value: {found:#?}"
     );
-    assert_eq!(got, want, "walk tests found: {found:#?}");
+    // walks written after the thirteen, for the other commands whose result
+    // is built from an enum
+    let later: BTreeSet<&str> = ["press-key", "runner down"].into();
+    assert_eq!(
+        got.difference(&want).copied().collect::<BTreeSet<_>>(),
+        later,
+        "walk tests found: {found:#?}"
+    );
 }

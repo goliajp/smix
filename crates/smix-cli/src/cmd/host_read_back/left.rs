@@ -142,4 +142,41 @@ mod tests {
             );
         }
     }
+
+    /// A failed bring-up's result for every thing the ledger can say it
+    /// left: one object, not ok, not verified, with its reason and cause.
+    #[test]
+    fn every_failed_bring_up_ends_in_one_failure_object_whatever_it_left() {
+        let lefts = [
+            Left::Nothing,
+            Left::AsBefore,
+            Left::Runner { port: 0, pid: 0 },
+            Left::Unread(String::new()),
+        ];
+        let mut built = 0;
+        for left in &lefts {
+            match left {
+                Left::Nothing | Left::AsBefore | Left::Runner { .. } | Left::Unread(_) => {}
+            }
+            for id in ["emulator-5998", ""] {
+                for why in ["adb: device offline", ""] {
+                    let at = format!("{left:?} {id:?} {why:?}");
+                    let result =
+                        std::panic::catch_unwind(|| runner_up_failed(id, why.into(), left));
+                    let json =
+                        serde_json::to_value(result.expect(&at)).expect("a result serializes");
+                    let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
+                    assert_eq!(object["ok"], false, "{at}: {json}");
+                    assert_eq!(object["verb"], "runner up", "{at}: {json}");
+                    assert_eq!(object["verified"], false, "{at}: {json}");
+                    assert!(object["cause"].is_string(), "{at}: {json}");
+                    let reason = object["why"].as_str().unwrap_or_default();
+                    assert!(!reason.trim().is_empty(), "{at}: {json}");
+                    assert!(object.contains_key("runnerLeft"), "{at}: {json}");
+                    built += 1;
+                }
+            }
+        }
+        assert_eq!(built, 4 * 2 * 2);
+    }
 }

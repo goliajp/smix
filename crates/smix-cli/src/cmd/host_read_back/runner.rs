@@ -516,4 +516,64 @@ mod tests {
         let other = known_before(Some("not JSON"), Verified::No("the row is there".into()));
         assert_eq!(why(&other), "the row is there");
     }
+
+    /// Every answer the port gives, with every ledger row read before and
+    /// after, on the host alone and with each thing the device said.
+    #[test]
+    fn every_stop_ends_in_a_result_whatever_the_ledger_and_the_port_said() {
+        use crate::outcome::held::{devices, held};
+        let healths = || {
+            let all = [
+                HealthRead::Answers,
+                HealthRead::Refused,
+                HealthRead::Inconclusive("no status line within 2s".into()),
+            ];
+            for heard in &all {
+                match heard {
+                    HealthRead::Answers | HealthRead::Refused | HealthRead::Inconclusive(_) => {}
+                }
+            }
+            all
+        };
+        let recorded = || [Ok(None), Ok(Some(22087)), Err("EIO".to_string())];
+        let on_device = [
+            None,
+            Some(Ok(true)),
+            Some(Ok(false)),
+            Some(Err("adb: offline".into())),
+        ];
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for port in [Some(22087), None] {
+                for row in recorded() {
+                    for heard in healths() {
+                        for unread_before in [None, Some("not JSON")] {
+                            for running in &on_device {
+                                let host = stopped(port, row.clone(), |_| heard.clone());
+                                let host = (host.0, known_before(unread_before, host.1));
+                                let (after, verified) = match running {
+                                    None => host,
+                                    Some(running) => stopped_on_android("S", host, running.clone()),
+                                };
+                                let yes = matches!(verified, Verified::Yes(_));
+                                let at = format!(
+                                    "{device:?} {port:?} {row:?} {heard:?} {unread_before:?} {running:?}"
+                                );
+                                let device = device.clone();
+                                held("runner down", yes, &at, || {
+                                    changes::RUNNER_DOWN
+                                        .done(Some(device), verified)
+                                        .after_read(after.as_ref())
+                                });
+                                built += 1;
+                                as_asked += usize::from(yes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(built, 4 * 2 * 3 * 3 * 2 * 4);
+        assert!(as_asked > 0, "no stop was read as asked");
+    }
 }

@@ -303,4 +303,67 @@ mod tests {
         }
         assert_eq!(checked, 2);
     }
+
+    /// Every way a key is sent, with every keyboard state read before and
+    /// after it, on every device a result names.
+    #[test]
+    fn every_key_sent_ends_in_a_result_whatever_was_read_around_it() {
+        use crate::outcome::held::{devices, held};
+        let states = || {
+            let mut states = Vec::new();
+            for hardware_keyboard in [HardwareKeyboard::Connected, HardwareKeyboard::NotConnected] {
+                for device in [KeyboardDevice::Simulator, KeyboardDevice::Physical] {
+                    for (focused, focus_read) in [
+                        (Some("a"), true),
+                        (Some("b"), true),
+                        (None, true),
+                        (None, false),
+                    ] {
+                        states.push(KeyboardState {
+                            hardware_keyboard,
+                            device,
+                            udid: None,
+                            focused: focused.map(element),
+                            focus_read,
+                        });
+                    }
+                }
+            }
+            states
+        };
+        let befores = || std::iter::once(None).chain(states().into_iter().map(Some));
+        let afters = || {
+            let mut afters = vec![AfterKey::NotAsked, AfterKey::Unread("EIO".into())];
+            afters.extend(states().into_iter().map(AfterKey::Read));
+            afters
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for sent_as in SentAs::ALL {
+                for before in befores() {
+                    for after in afters() {
+                        for hardware_keyboard_set in [true, false] {
+                            let pressed = KeyPressed {
+                                sent_as,
+                                before: before.clone(),
+                                after: after.clone(),
+                                hardware_keyboard_set,
+                            };
+                            let yes = pressed.focus_moved() == Some(Ok(()));
+                            let at = format!("{device:?} {pressed:?}");
+                            let device = device.clone();
+                            held("press-key", yes, &at, || {
+                                pressed_on_ios(Some(device), &pressed)
+                            });
+                            built += 1;
+                            as_asked += usize::from(yes);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(states().len(), 16);
+        assert_eq!(built, 4 * 4 * 17 * 18 * 2);
+        assert!(as_asked > 0, "no walk read a focus that moved");
+    }
 }
