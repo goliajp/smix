@@ -348,7 +348,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `hover`) print one result: `ok`, `device` (`id` and `kind`, or `null`),
     `verb`, `before`, `after`, `verified` and `why`. `verified` is the hit
     check for `tap` and `long-press`, the field read again for `fill`, the
-    tree read again for `hide-keyboard`, the popups listed again for
+    tree read again for `hide-keyboard` (until the keyboard is out of it,
+    for up to 2 s: a keyboard still leaving is in the tree for a moment
+    after the runner answers), the popups listed again for
     `system-popup-action`, the size read back for `window-size` (in dp and
     in the runner's pixels), what the runner saw of the screen for
     `press-key back` (true only for a title or screen it saw change), the

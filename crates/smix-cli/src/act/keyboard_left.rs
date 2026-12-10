@@ -13,7 +13,7 @@ use smix_screen::A11yNode;
 use std::time::Duration;
 
 /// How long a keyboard that was told to go is given to leave the tree:
-/// what the runners give a keyboard to come up.
+/// what the iOS runner gives a keyboard to come up.
 pub(crate) const LEAVES_WITHIN: Duration = Duration::from_secs(2);
 
 /// Whether a software keyboard shows.
