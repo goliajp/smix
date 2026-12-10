@@ -36,16 +36,24 @@ pub(super) struct Row {
 /// number driven.
 pub(super) fn drive(rows: &[Row]) -> usize {
     let mut driven = 0;
+    // every row is driven before any is judged, so one run names them all
+    let mut wrong = Vec::new();
     for row in rows {
         let Driven { out, said } = (row.drive)();
         let what = row.origin;
         assert_eq!(out.status.code(), Some(1), "{what}: {}", text(&out));
         let printed = object(&out, what);
         assert_eq!(printed["ok"], false, "{what}: {printed}");
-        assert_eq!(printed["message"], said.as_str(), "{what}: {printed}");
-        assert_eq!(printed["cause"], row.cause, "{what}: {printed}");
+        if printed["message"] != said.as_str() {
+            wrong.push(format!("{what}: said {} for {said:?}", printed["message"]));
+        }
+        if printed["cause"] != row.cause {
+            let cause = &printed["cause"];
+            wrong.push(format!("{what}: cause {cause} for {:?}", row.cause));
+        }
         driven += 1;
     }
+    assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
     driven
 }
 
