@@ -31,12 +31,29 @@ struct Row {
     /// What the row puts on the machine before the command.
     arrange: fn(&Host, &LeaseDir) -> Left,
     cause: &'static str,
-    /// Words the failure's message holds.
-    says: &'static str,
+    /// The whole message of the failure, given what the row arranged.
+    says: fn(&Host, &LeaseDir, &Left) -> String,
 }
 
 fn nothing() -> Left {
     Left(None)
+}
+
+/// What the ledger says when it is read.
+fn unread(_: &Host, leases: &LeaseDir, _: &Left) -> String {
+    store::read(leases, SIMULATOR)
+        .expect_err("the ledger is not one")
+        .to_string()
+}
+
+/// What a recorder that does not end when interrupted leaves said.
+fn ignored(host: &Host, left: &Left) -> String {
+    let pid = left.0.as_ref().expect("a recorder runs").id();
+    let path = host.at("run.mp4");
+    format!(
+        "recording pid {pid} ignored SIGINT for 10s — {path} may be truncated; \
+         left running rather than hard-killed"
+    )
 }
 
 /// A ledger that is not one.
@@ -88,14 +105,14 @@ const ROWS: [Row; 7] = [
         action: "status",
         arrange: unread_ledger,
         cause: "host",
-        says: "is malformed",
+        says: unread,
     },
     Row {
         name: "start: a ledger that does not read",
         action: "start",
         arrange: unread_ledger,
         cause: "host",
-        says: "is malformed",
+        says: unread,
     },
     Row {
         name: "start: the recording the last session left does not stop",
@@ -106,28 +123,38 @@ const ROWS: [Row; 7] = [
             left
         },
         cause: "host",
-        says: "could not be settled after its last holder died",
+        says: |host, _, left| {
+            let why = ignored(host, left);
+            format!("device {SIMULATOR} could not be settled after its last holder died:\n{why}")
+        },
     },
     Row {
         name: "stop: a recorder that does not end when interrupted",
         action: "stop",
         arrange: deaf_recorder,
         cause: "host",
-        says: "was not stopped cleanly: recording pid",
+        says: |host, _, left| {
+            let (path, why) = (host.at("run.mp4"), ignored(host, left));
+            format!("{SIMULATOR}: the recording to {path} was not stopped cleanly: {why}")
+        },
     },
     Row {
         name: "stop: a recording that is not where the ledger says",
         action: "stop",
         arrange: |host, leases| ended_recording(host, leases, None),
         cause: "host",
-        says: "the recording is not at ",
+        says: |host, _, _| {
+            let path = host.at("run.mp4");
+            let e = std::fs::File::open(&path).expect_err("nothing is there");
+            format!("the recording is not at {path}: {e}")
+        },
     },
     Row {
         name: "stop: a recording that holds nothing",
         action: "stop",
         arrange: |host, leases| ended_recording(host, leases, Some(b"")),
         cause: "device",
-        says: " is empty",
+        says: |host, _, _| format!("{} is empty — nothing was recorded", host.at("run.mp4")),
     },
     Row {
         name: "stop: a recording the recorder did not finish",
@@ -136,16 +163,23 @@ const ROWS: [Row; 7] = [
             ended_recording(host, leases, Some(b"\0\0\0\x10ftyp\0\0\0\0\0\0\0\0"))
         },
         cause: "host",
-        says: "has no `moov` box",
+        says: |host, _, _| {
+            format!(
+                "{} has no `moov` box (16 bytes) — the recorder did not finish it, and players \
+                 will not open it",
+                host.at("run.mp4")
+            )
+        },
     },
 ];
 
-fn failed(row: &Row) -> serde_json::Value {
+/// The failure a row ends in, and the message it should have.
+fn failed(row: &Row) -> (serde_json::Value, String) {
     let host = Host::new("record-whose");
     std::fs::write(host.at("on"), b"").expect("the temp dir is writable");
     host.xcrun(&simulator(&host));
     let leases = LeaseDir::at(host.machine.join("leases"));
-    let _left = (row.arrange)(&host, &leases);
+    let left = (row.arrange)(&host, &leases);
     let output = host.at("new.mp4");
     let mut line = vec!["record", row.action, "--device", SIMULATOR];
     if row.action == "start" {
@@ -154,7 +188,7 @@ fn failed(row: &Row) -> serde_json::Value {
     line.push("--json");
     let out = host.run(&line);
     assert_eq!(out.status.code(), Some(1), "{}: {}", row.name, text(&out));
-    object(&out, row.name)
+    (object(&out, row.name), (row.says)(&host, &leases, &left))
 }
 
 #[test]
@@ -163,12 +197,14 @@ fn a_record_command_that_fails_says_whose_failure_it_is() {
     // every row is driven before any is judged: one run reads them all
     let mut wrong = Vec::new();
     for row in &ROWS {
-        let failure = failed(row);
-        let message = failure["message"].as_str().unwrap_or_default();
-        if failure["ok"] != false || !message.contains(row.says) || failure["cause"] != row.cause {
+        let (failure, says) = failed(row);
+        if failure["ok"] != false
+            || failure["message"] != says.as_str()
+            || failure["cause"] != row.cause
+        {
             wrong.push(format!(
-                "{}: wanted {} and {:?}, got {failure}",
-                row.name, row.cause, row.says
+                "{}: wanted {} and {says:?}, got {failure}",
+                row.name, row.cause
             ));
         }
         driven += 1;

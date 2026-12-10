@@ -60,6 +60,7 @@ mod an_act_is_read_back;
 mod an_act_is_read_from_the_tree;
 mod an_act_refused_prints_the_failure_shape;
 mod an_authoring_failure_says_whose_it_is;
+mod an_authoring_failure_says_whose_it_is_propose;
 mod an_authoring_failure_says_whose_it_is_recording;
 mod an_emulator_adb_does_not_list;
 mod an_exit_code_means_one_thing;

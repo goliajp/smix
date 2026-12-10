@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// What stands in for the runner or the local `claude` in a row.
 #[derive(Clone, Copy)]
-enum With {
+pub(super) enum With {
     None,
     /// A runner whose screen has nothing on it.
     Screen,
@@ -24,65 +24,83 @@ enum With {
     ClaudeSays(&'static str),
 }
 
-struct Row {
-    name: &'static str,
+pub(super) struct Row {
+    pub(super) name: &'static str,
     /// What the row puts in its directory and the words after `authoring`.
-    arrange: fn(&Path) -> Vec<String>,
-    with: With,
-    cause: &'static str,
-    /// What the failure's message starts with.
-    says: &'static str,
+    pub(super) arrange: fn(&Path) -> Vec<String>,
+    pub(super) with: With,
+    pub(super) cause: &'static str,
+    /// The whole message of the failure, given the row's directory.
+    pub(super) says: fn(&Path) -> String,
 }
 
-fn at(dir: &Path, name: &str) -> String {
+pub(super) fn at(dir: &Path, name: &str) -> String {
     dir.join(name).to_str().expect("a utf-8 path").to_string()
 }
 
-fn write(dir: &Path, name: &str, content: &str) -> String {
+pub(super) fn write(dir: &Path, name: &str, content: &str) -> String {
     std::fs::write(dir.join(name), content).expect("a file is written");
     at(dir, name)
 }
 
 /// A file in a directory that is not there.
-fn nowhere(dir: &Path) -> String {
+pub(super) fn nowhere(dir: &Path) -> String {
     at(&dir.join("no-such-directory"), "out")
 }
 
-fn words(all: &[&str]) -> Vec<String> {
+/// What the system says when `path` is read and is not there.
+pub(super) fn not_there(path: &str) -> std::io::Error {
+    std::fs::read(path).expect_err("nothing is there")
+}
+
+/// The sentence of a file written into a directory that is not there.
+pub(super) fn not_written(dir: &Path) -> String {
+    let path = nowhere(dir);
+    let e = std::fs::write(&path, b"").expect_err("its directory is not there");
+    format!("write {path}: {e}")
+}
+
+pub(super) fn words(all: &[&str]) -> Vec<String> {
     all.iter().map(|w| (*w).to_string()).collect()
 }
 
-const FLOW: &str = "appId: smix.authoring.test\n---\n- tapOn: go\n";
 const TAP: &str = r#"[{"kind":"tap","selector":{"id":"go"},"timestampMs":1}]"#;
 const FOCUSED: &str = r#"[{"kind":"tap","selector":{"focused":true},"timestampMs":1}]"#;
+const NOT_AN_ACTION: &str = r#"[{"kind":"no-such-kind"}]"#;
 
 fn generate(input: &str, format: &str, output: &str) -> Vec<String> {
     words(&["generate", input, "--format", format, "--output", output])
-}
-
-fn propose(dir: &Path, flow: &str, output: &str) -> Vec<String> {
-    let bundle = at(dir, "bundle");
-    words(&["propose", flow, "--bundle-dir", &bundle, "--output", output])
 }
 
 fn capture_taps(output: &str) -> Vec<String> {
     words(&["capture-taps", "--duration-ms", "1", "--output", output])
 }
 
-const ROWS: [Row; 18] = [
+/// What serde says of `text` read as recorded actions.
+fn not_actions(text: &str) -> String {
+    let e = serde_json::from_str::<Vec<smix_recorder::IRAction>>(text).expect_err("no actions");
+    format!("parse IRAction JSON: {e}")
+}
+
+const EMPTY: &str = "RecorderError[empty-session]: cannot emit";
+
+const ROWS: [Row; 13] = [
     Row {
         name: "diff-tree: a baseline that is not there",
         arrange: |dir| words(&["diff-tree", &at(dir, "no-baseline.json")]),
         with: With::Screen,
         cause: "flow",
-        says: "read baseline: ",
+        says: |dir| format!("read baseline: {}", not_there(&at(dir, "no-baseline.json"))),
     },
     Row {
         name: "diff-tree: a baseline that is not a tree",
         arrange: |dir| words(&["diff-tree", &write(dir, "baseline.json", "not a tree")]),
         with: With::Screen,
         cause: "flow",
-        says: "parse baseline: ",
+        says: |_| {
+            let e = serde_json::from_str::<smix_screen::A11yNode>("not a tree").expect_err("no");
+            format!("parse baseline: {e}")
+        },
     },
     Row {
         name: "sample-tree: a scaffold that cannot be written",
@@ -92,21 +110,24 @@ const ROWS: [Row; 18] = [
         },
         with: With::Screen,
         cause: "host",
-        says: "write ",
+        says: not_written,
     },
     Row {
         name: "capture-tree: a tree that cannot be written",
         arrange: |dir| words(&["capture-tree", &nowhere(dir)]),
         with: With::Screen,
         cause: "host",
-        says: "write ",
+        says: not_written,
     },
     Row {
         name: "generate: a recording that is not there",
         arrange: |dir| generate(&at(dir, "no-actions.json"), "maestro", &at(dir, "out")),
         with: With::None,
         cause: "flow",
-        says: "read ",
+        says: |dir| {
+            let input = at(dir, "no-actions.json");
+            format!("read {input}: {}", not_there(&input))
+        },
     },
     Row {
         name: "generate: a file that is not a recording",
@@ -116,7 +137,7 @@ const ROWS: [Row; 18] = [
         },
         with: With::None,
         cause: "flow",
-        says: "parse IRAction JSON: ",
+        says: |_| not_actions("not json"),
     },
     Row {
         name: "generate: a recording of nothing, to maestro",
@@ -126,7 +147,7 @@ const ROWS: [Row; 18] = [
         },
         with: With::None,
         cause: "flow",
-        says: "generate maestro: RecorderError[empty-session]: ",
+        says: |_| format!("generate maestro: {EMPTY} maestro yaml from zero actions"),
     },
     Row {
         name: "generate: a recording of nothing, to rust",
@@ -136,7 +157,7 @@ const ROWS: [Row; 18] = [
         },
         with: With::None,
         cause: "flow",
-        says: "generate rust: RecorderError[empty-session]: ",
+        says: |_| format!("generate rust: {EMPTY} Rust source from zero actions"),
     },
     Row {
         name: "generate: a selector maestro cannot write, asked for as maestro",
@@ -146,7 +167,11 @@ const ROWS: [Row; 18] = [
         },
         with: With::None,
         cause: "flow",
-        says: "generate maestro: RecorderError[malformed-action]: recorded tap uses a `focused`",
+        says: |_| {
+            "generate maestro: RecorderError[malformed-action]: recorded tap uses a `focused` \
+                 selector, which maestro yaml cannot express; generate Rust instead"
+                .into()
+        },
     },
     Row {
         name: "generate: a flow that cannot be written",
@@ -156,70 +181,33 @@ const ROWS: [Row; 18] = [
         },
         with: With::None,
         cause: "host",
-        says: "write ",
-    },
-    Row {
-        name: "propose: a flow that is not there",
-        arrange: |dir| propose(dir, &at(dir, "no-flow.yaml"), &at(dir, "out")),
-        with: With::None,
-        cause: "flow",
-        says: "propose: ReadFlow(",
-    },
-    Row {
-        name: "propose: a file that is not a flow",
-        arrange: |dir| {
-            let flow = write(dir, "flow.yaml", ": : not a flow\n- [");
-            propose(dir, &flow, &at(dir, "out"))
-        },
-        with: With::None,
-        cause: "flow",
-        says: "propose: ParseFlow(",
-    },
-    Row {
-        name: "propose: no claude on this machine",
-        arrange: |dir| propose(dir, &write(dir, "flow.yaml", FLOW), &at(dir, "out")),
-        with: With::NoClaude,
-        cause: "host",
-        says: "propose: Propose(",
-    },
-    Row {
-        name: "propose: an edit of a step the flow does not have",
-        arrange: |dir| propose(dir, &write(dir, "flow.yaml", FLOW), &at(dir, "out")),
-        with: With::ClaudeSays(r#"{"edits":[{"op":"reorderStep","from_index":9,"to_index":0}]}"#),
-        cause: "host",
-        says: "propose: Apply(",
-    },
-    Row {
-        name: "propose: an amended flow that cannot be written",
-        arrange: |dir| propose(dir, &write(dir, "flow.yaml", FLOW), &nowhere(dir)),
-        with: With::ClaudeSays(r#"{"edits":[]}"#),
-        cause: "host",
-        says: "write ",
+        says: not_written,
     },
     Row {
         name: "capture-taps: the runner recorded what is not an action",
         arrange: |dir| capture_taps(&at(dir, "out")),
-        with: With::Recorded(r#"[{"kind":"no-such-kind"}]"#),
+        with: With::Recorded(NOT_AN_ACTION),
         cause: "smix",
-        says: "parse IRAction JSON: ",
+        says: |_| not_actions(NOT_AN_ACTION),
     },
     Row {
         name: "capture-taps: nothing was done while it recorded",
         arrange: |dir| capture_taps(&at(dir, "out")),
         with: With::Recorded("[]"),
         cause: "flow",
-        says: "generate maestro: RecorderError[empty-session]: ",
+        says: |_| format!("generate maestro: {EMPTY} maestro yaml from zero actions"),
     },
     Row {
         name: "capture-taps: a flow that cannot be written",
         arrange: |dir| capture_taps(&nowhere(dir)),
         with: With::Recorded(TAP),
         cause: "host",
-        says: "write ",
+        says: not_written,
     },
 ];
 
-fn failed(row: &Row) -> serde_json::Value {
+/// The failure a row ends in, and the message it should have.
+fn failed(row: &Row) -> (serde_json::Value, String) {
     let m = machine("authoring-whose");
     let mut line = vec!["authoring".to_string()];
     line.extend((row.arrange)(&m));
@@ -260,27 +248,34 @@ fn failed(row: &Row) -> serde_json::Value {
     }
     let out = command.output().expect("smix runs");
     assert_eq!(out.status.code(), Some(1), "{}: {}", row.name, text(&out));
-    object(&out, row.name)
+    (object(&out, row.name), (row.says)(&m))
 }
 
-#[test]
-fn an_authoring_command_that_fails_says_whose_failure_it_is() {
+/// How many rows were driven, and the ones that did not fail as written.
+pub(super) fn wrong(rows: &[Row]) -> (usize, Vec<String>) {
     let mut driven = 0;
     // every row is driven before any is judged: one run reads them all
     let mut wrong = Vec::new();
-    for row in &ROWS {
-        let failure = failed(row);
-        let message = failure["message"].as_str().unwrap_or_default();
-        if failure["ok"] != false || !message.starts_with(row.says) || failure["cause"] != row.cause
+    for row in rows {
+        let (failure, says) = failed(row);
+        if failure["ok"] != false
+            || failure["message"] != says.as_str()
+            || failure["cause"] != row.cause
         {
             wrong.push(format!(
-                "{}: wanted {} and {:?}, got {failure}",
-                row.name, row.cause, row.says
+                "{}: wanted {} and {says:?}, got {failure}",
+                row.name, row.cause
             ));
         }
         driven += 1;
     }
+    (driven, wrong)
+}
+
+#[test]
+fn an_authoring_command_that_fails_says_whose_failure_it_is() {
+    let (driven, wrong) = wrong(&ROWS);
     assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(driven, ROWS.len());
-    assert_eq!(driven, 18);
+    assert_eq!(driven, 13);
 }
