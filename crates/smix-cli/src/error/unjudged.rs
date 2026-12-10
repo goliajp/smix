@@ -155,9 +155,9 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         ("act", 1),
         // 22: six places said a runner's failure as a bare sentence, four of
         // a tree that was not read and two of a recording; each is now built
-        // from the failure's type, which is where exit 6 is read; 5 with the
-        // 17 places of the authoring commands judged, the 5 left are record's
-        ("authoring", 5),
+        // from the failure's type, which is where exit 6 is read; none with
+        // the 17 places of the authoring commands and the 5 of record judged
+        ("authoring", 0),
         ("capsule", 5),
         ("lease", 3),
         ("machine", 2),
@@ -174,7 +174,7 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         ("sim", 1),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 21);
+    assert_eq!(counted.bare.values().sum::<usize>(), 16);
 }
 
 #[test]
