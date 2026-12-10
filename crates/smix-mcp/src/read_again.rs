@@ -2,12 +2,14 @@
 //! field an app keeps the value of takes the text, a moment after the
 //! call that asked for it has returned. Each is read until it is what was
 //! asked for or for [`smix_sdk::looked::BOUND`]; what was read last is the
-//! answer. A read that fails is not made again.
+//! answer. A field that has come to rest on other text than was typed is
+//! answered at the second look that reads it. A read that fails is not
+//! made again.
 
 use std::future::Future;
 
 use crate::read_back::FieldRead;
-use smix_sdk::looked;
+use smix_sdk::looked::{self, Ended};
 
 /// Whether an app that was stopped is still running, read with `running`
 /// until it is not.
@@ -18,23 +20,37 @@ where
     looked::until(running, |running| !*running).await
 }
 
-/// A field after `typed` went into it, read with `field` while it shows
-/// other text than was typed, or its placeholder after text was typed. A
-/// field with no value to read and one that shows its value masked are
-/// not read again: more looks read the same.
-pub async fn after_a_fill<Fut>(typed: &str, field: impl FnMut() -> Fut) -> Result<FieldRead, String>
+/// A field after `typed` went into it, read with `field` until it has
+/// come to rest, with how the looking ended. An empty field, its
+/// placeholder and the start of the text are text still on its way in and
+/// are looked at for the bound; other text is the answer once two looks in
+/// a row read it, since a field that reformats what it is given goes on
+/// reading so. A field with no value to read and one that shows its value
+/// masked are not read again: more looks read the same.
+pub async fn after_a_fill<Fut>(
+    typed: &str,
+    field: impl FnMut() -> Fut,
+) -> Result<(FieldRead, Ended), String>
 where
     Fut: Future<Output = Result<FieldRead, String>>,
 {
-    looked::until(field, |read| !may_still_take(read, typed)).await
+    looked::until_settled(
+        field,
+        |read| !may_still_take(read, typed),
+        |read| on_its_way(read, typed),
+        |a, b| a.value == b.value,
+    )
+    .await
+}
+
+fn shows_its_placeholder(read: &FieldRead) -> bool {
+    read.placeholder
+        .as_ref()
+        .is_some_and(|p| !p.is_empty() && read.value.as_ref() == Some(p))
 }
 
 fn may_still_take(read: &FieldRead, typed: &str) -> bool {
-    let empty = read
-        .placeholder
-        .as_ref()
-        .is_some_and(|p| !p.is_empty() && read.value.as_ref() == Some(p));
-    if empty {
+    if shows_its_placeholder(read) {
         return !typed.is_empty();
     }
     match &read.value {
@@ -42,4 +58,12 @@ fn may_still_take(read: &FieldRead, typed: &str) -> bool {
         Some(value) if value == typed => false,
         Some(value) => value.is_empty() || !value.chars().all(|c| c == '\u{2022}'),
     }
+}
+
+fn on_its_way(read: &FieldRead, typed: &str) -> bool {
+    shows_its_placeholder(read)
+        || read
+            .value
+            .as_ref()
+            .is_some_and(|v| typed.starts_with(v.as_str()))
 }

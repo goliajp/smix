@@ -4,6 +4,7 @@ use crate::outcome::{Fields, Verified, looked};
 use smix_driver::ActVerdict;
 use smix_screen::{A11yNode, Role};
 use smix_selector_resolver::failure::ExpectationFailure;
+use std::future::Future;
 
 /// A touch's hit check as a result's `verified`: the point aimed at was
 /// inside the element aimed at.
@@ -57,7 +58,7 @@ const BULLETS: [char; 2] = ['\u{2022}', '\u{25CF}'];
 /// holds after a password was typed into it is the password, or most of it.
 pub(crate) fn typed_read_back(
     selector: &str,
-    read: Result<Option<A11yNode>, ExpectationFailure>,
+    read: Result<(Option<A11yNode>, looked::Ended), ExpectationFailure>,
     typed: &str,
 ) -> (Option<Held>, Verified) {
     let unverified = |held, why: String| (held, Verified::No(why));
@@ -69,14 +70,15 @@ pub(crate) fn typed_read_back(
                 format!("the field could not be read after typing: {}", e.message),
             );
         }
-        Ok(None) => {
+        Ok((None, _)) => {
             return unverified(
                 None,
                 format!("nothing matches {selector} after typing, so the field could not be read"),
             );
         }
-        Ok(Some(node)) => node,
+        Ok((Some(node), ended)) => (node, ended),
     };
+    let (node, ended) = node;
     let Some((held, instead)) = held_instead(&node, typed) else {
         return unverified(None, "the field has no value the tree can read".into());
     };
@@ -90,7 +92,7 @@ pub(crate) fn typed_read_back(
             let why = if typed.is_empty() {
                 empty.to_string()
             } else {
-                looked::for_the_bound(format_args!("{empty},"))
+                looked::as_it_ended(ended, format_args!("{empty},"))
             };
             unverified(Some(Held { chars: 0 }), why)
         }
@@ -111,9 +113,12 @@ pub(crate) fn typed_read_back(
         ),
         Some(Instead::OtherText) => unverified(
             held_as,
-            looked::for_the_bound(format_args!(
-                "the field reads back {read} characters that are not the {wanted} typed,"
-            )),
+            looked::as_it_ended(
+                ended,
+                format_args!(
+                    "the field reads back {read} characters that are not the {wanted} typed,"
+                ),
+            ),
         ),
     }
 }
@@ -145,17 +150,36 @@ fn held_instead<'a>(node: &'a A11yNode, typed: &str) -> Option<(&'a str, Option<
     Some((held, instead))
 }
 
-/// Whether a field read after typing may still be taking the text: it
-/// shows other text than was typed, or its placeholder after text was
-/// typed. An app that keeps the field's value itself writes it a moment
-/// after the keys went in.
-pub(crate) fn may_still_take(read: &Option<A11yNode>, typed: &str) -> bool {
-    let instead = read.as_ref().and_then(|node| held_instead(node, typed));
-    match instead {
-        Some((_, Some(Instead::Placeholder))) => !typed.is_empty(),
-        Some((_, Some(Instead::OtherText))) => true,
-        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | Some((_, None)) | None => false,
+/// The field read after `typed` went into it, with `look`, until it has
+/// come to rest. An app that keeps the field's value itself writes it a
+/// moment after the keys went in, so an empty field, its placeholder and
+/// the start of the text are looked at for the bound; other text is the
+/// answer once two looks in a row read it, since a field that reformats
+/// what it is given goes on reading so.
+pub(crate) async fn field_after_typing<Fut>(
+    look: impl FnMut() -> Fut,
+    typed: &str,
+) -> Result<(Option<A11yNode>, looked::Ended), ExpectationFailure>
+where
+    Fut: Future<Output = Result<Option<A11yNode>, ExpectationFailure>>,
+{
+    fn held<'a>(read: &'a Option<A11yNode>, typed: &str) -> Option<(&'a str, Option<Instead>)> {
+        read.as_ref().and_then(|node| held_instead(node, typed))
     }
+    let answered = |read: &Option<A11yNode>| match held(read, typed) {
+        Some((_, Some(Instead::Placeholder))) => typed.is_empty(),
+        Some((_, Some(Instead::OtherText))) => false,
+        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | Some((_, None)) | None => true,
+    };
+    let on_its_way = |read: &Option<A11yNode>| match held(read, typed) {
+        Some((_, Some(Instead::Placeholder))) => true,
+        Some((text, Some(Instead::OtherText))) => typed.starts_with(text),
+        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | Some((_, None)) | None => false,
+    };
+    let same = |a: &Option<A11yNode>, b: &Option<A11yNode>| {
+        held(a, typed).map(|(text, _)| text) == held(b, typed).map(|(text, _)| text)
+    };
+    looked::until_settled(look, answered, on_its_way, same).await
 }
 
 /// Which roles are fields text is typed into. Every role is named, so a
@@ -296,6 +320,33 @@ mod tests {
         node(serde_json::json!({ "value": value, "text": text }))
     }
 
+    /// The verdict on a field last read when the bound had passed.
+    fn read_back(
+        selector: &str,
+        read: Result<Option<A11yNode>, ExpectationFailure>,
+        typed: &str,
+    ) -> (Option<Held>, Verified) {
+        let read = read.map(|node| (node, looked::Ended::Bound));
+        typed_read_back(selector, read, typed)
+    }
+
+    #[test]
+    fn other_text_is_said_as_the_looking_ended() {
+        let other = |ended| Ok((Some(field(Some("HUNTER2"), None)), ended));
+        let (held, verified) = typed_read_back("id:pw", other(looked::Ended::Settled), "hunter2");
+        assert_eq!(held, Some(Held { chars: 7 }));
+        assert_eq!(
+            why(&verified),
+            "the field reads back 7 characters that are not the 7 typed, and read the same at \
+             two looks in a row"
+        );
+        let (_, verified) = typed_read_back("id:pw", other(looked::Ended::Bound), "hunter2");
+        assert_eq!(
+            why(&verified),
+            "the field reads back 7 characters that are not the 7 typed, after looking for 3 s"
+        );
+    }
+
     fn why(verified: &Verified) -> &str {
         match verified {
             Verified::No(why) => why,
@@ -306,7 +357,7 @@ mod tests {
     #[test]
     fn a_field_holding_what_was_typed_is_verified_by_value_or_by_text() {
         for node in [field(Some("ada"), None), field(None, Some("ada"))] {
-            let (held, verified) = typed_read_back("id:name", Ok(Some(node)), "ada");
+            let (held, verified) = read_back("id:name", Ok(Some(node)), "ada");
             assert_eq!(held, Some(Held { chars: 3 }));
             assert_eq!(verified, Verified::read_in_a_test());
         }
@@ -314,8 +365,7 @@ mod tests {
 
     #[test]
     fn a_field_holding_something_else_says_how_much_and_never_what() {
-        let (held, verified) =
-            typed_read_back("id:pw", Ok(Some(field(Some("hunter"), None))), "hunter2");
+        let (held, verified) = read_back("id:pw", Ok(Some(field(Some("hunter"), None))), "hunter2");
         assert_eq!(held, Some(Held { chars: 6 }));
         let said = why(&verified);
         assert!(
@@ -325,8 +375,7 @@ mod tests {
         assert!(!said.contains("hunter"), "{said}");
 
         let dots = "\u{2022}".repeat(7);
-        let (held, verified) =
-            typed_read_back("id:pw", Ok(Some(field(Some(&dots), None))), "hunter2");
+        let (held, verified) = read_back("id:pw", Ok(Some(field(Some(&dots), None))), "hunter2");
         assert_eq!(held, Some(Held { chars: 7 }));
         assert!(why(&verified).contains("7 dots after 7 characters"));
     }
@@ -334,7 +383,7 @@ mod tests {
     #[test]
     fn a_placeholder_read_back_is_an_empty_field() {
         let hint = node(serde_json::json!({ "value": "Email", "placeholderValue": "Email" }));
-        let (held, verified) = typed_read_back("id:f", Ok(Some(hint)), "Email");
+        let (held, verified) = read_back("id:f", Ok(Some(hint)), "Email");
         assert_eq!(held, Some(Held { chars: 0 }));
         assert!(why(&verified).contains("placeholder"));
     }
@@ -342,7 +391,7 @@ mod tests {
     #[test]
     fn what_is_not_an_input_field_is_not_compared_as_one() {
         let label = node(serde_json::json!({ "role": "staticText", "value": "Email address" }));
-        let (held, verified) = typed_read_back("text:Email", Ok(Some(label)), "ada");
+        let (held, verified) = read_back("text:Email", Ok(Some(label)), "ada");
         assert_eq!(held, Some(Held { chars: 13 }));
         let said = why(&verified);
         assert!(
@@ -351,7 +400,7 @@ mod tests {
         );
         for role in ["textField", "secureTextField", "searchField"] {
             let field = node(serde_json::json!({ "role": role, "value": "ad" }));
-            let (_, verified) = typed_read_back("id:f", Ok(Some(field)), "ada");
+            let (_, verified) = read_back("id:f", Ok(Some(field)), "ada");
             assert!(why(&verified).contains("2 characters"), "{role}");
         }
     }
@@ -378,18 +427,18 @@ mod tests {
 
     #[test]
     fn a_field_that_cannot_be_read_is_not_verified() {
-        let (held, verified) = typed_read_back("text:Email", Ok(None), "a@b.c");
+        let (held, verified) = read_back("text:Email", Ok(None), "a@b.c");
         assert_eq!(held, None);
         assert!(why(&verified).contains("nothing matches text:Email"));
 
-        let (_, verified) = typed_read_back("id:f", Ok(Some(field(None, None))), "x");
+        let (_, verified) = read_back("id:f", Ok(Some(field(None, None))), "x");
         assert!(why(&verified).contains("no value"));
 
         let failure = ExpectationFailure::new(FailureInit {
             message: "the runner said hunter2 twice".into(),
             ..FailureInit::caused_by(smix_error::FailureCode::DriverError.usual_cause())
         });
-        let (held, verified) = typed_read_back("id:f", Err(failure), "hunter2");
+        let (held, verified) = read_back("id:f", Err(failure), "hunter2");
         assert_eq!(held, None);
         let said = why(&verified);
         assert!(said.contains("could not be read"), "{said}");

@@ -47,6 +47,79 @@ where
     }
 }
 
+/// How the looking of [`until_settled`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ended {
+    /// What was read needs no further look: it is what was asked for, or
+    /// something more looks would read the same way.
+    Answered,
+    /// Two looks in a row read the same thing, and it is not what was
+    /// asked for.
+    Settled,
+    /// [`BOUND`] passed while the asked state was still on its way, or
+    /// while what was read still changed from one look to the next.
+    Bound,
+}
+
+/// Read with `look` a state that can come to rest on something other than
+/// what was asked: the looking ends at once when `answered` holds, ends
+/// when two looks in a row read the `same` thing that is not `on_its_way`,
+/// and otherwise goes on for [`BOUND`]. What was read last is returned
+/// with how the looking ended; a read that fails ends it at once.
+pub async fn until_settled<T, E, Fut>(
+    look: impl FnMut() -> Fut,
+    answered: impl Fn(&T) -> bool,
+    on_its_way: impl Fn(&T) -> bool,
+    same: impl Fn(&T, &T) -> bool,
+) -> Result<(T, Ended), E>
+where
+    Fut: Future<Output = Result<T, E>>,
+{
+    until_settled_within(BOUND, BETWEEN_LOOKS, look, answered, on_its_way, same).await
+}
+
+async fn until_settled_within<T, E, Fut>(
+    bound: Duration,
+    rest: Duration,
+    mut look: impl FnMut() -> Fut,
+    answered: impl Fn(&T) -> bool,
+    on_its_way: impl Fn(&T) -> bool,
+    same: impl Fn(&T, &T) -> bool,
+) -> Result<(T, Ended), E>
+where
+    Fut: Future<Output = Result<T, E>>,
+{
+    let began = Instant::now();
+    let mut before: Option<T> = None;
+    loop {
+        let read = look().await?;
+        if answered(&read) {
+            return Ok((read, Ended::Answered));
+        }
+        let stayed = before.as_ref().is_some_and(|before| same(before, &read));
+        if stayed && !on_its_way(&read) {
+            return Ok((read, Ended::Settled));
+        }
+        if began.elapsed() >= bound {
+            return Ok((read, Ended::Bound));
+        }
+        before = Some(read);
+        tokio::time::sleep(rest).await;
+    }
+}
+
+/// `read`, the sentence for what was last read, as [`until_settled`]
+/// ended: alone, with its having stayed so across two looks, or with how
+/// long it was looked for.
+#[must_use]
+pub fn as_it_ended(ended: Ended, read: impl std::fmt::Display) -> String {
+    match ended {
+        Ended::Answered => read.to_string(),
+        Ended::Settled => format!("{read} and read the same at two looks in a row"),
+        Ended::Bound => for_the_bound(read),
+    }
+}
+
 /// `read`, the sentence for what was last read, with how long it was
 /// looked for.
 #[must_use]
@@ -113,6 +186,98 @@ mod tests {
         let read = |n| if n < 2 { Ok(0) } else { Err("offline".into()) };
         assert_eq!(counted(&looks, read, 9).await, Err("offline".to_string()));
         assert_eq!(looks.get(), 2);
+    }
+
+    /// `until_settled` over `read(n)` as the n-th look: a number is as
+    /// asked from `asked` on, and on its way while it is below `arrived`.
+    async fn settling(
+        looks: &Cell<u32>,
+        read: impl Fn(u32) -> Result<u32, String>,
+        asked: u32,
+        arrived: u32,
+    ) -> (Result<(u32, Ended), String>, Duration) {
+        let began = Instant::now();
+        let last = until_settled_within(
+            TINY,
+            REST,
+            || {
+                looks.set(looks.get() + 1);
+                std::future::ready(read(looks.get()))
+            },
+            |n| *n >= asked,
+            |n| *n < arrived,
+            |a, b| a == b,
+        )
+        .await;
+        (last, began.elapsed())
+    }
+
+    #[tokio::test]
+    async fn what_was_asked_at_the_second_look_is_the_answer_then() {
+        let looks = Cell::new(0);
+        let (last, _) = settling(&looks, |n| Ok(n * 10), 20, 0).await;
+        assert_eq!(last, Ok((20, Ended::Answered)));
+        assert_eq!(looks.get(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_same_other_thing_at_two_looks_is_the_answer_at_the_second() {
+        let looks = Cell::new(0);
+        let (last, took) = settling(&looks, |_| Ok(5), 9, 0).await;
+        assert_eq!(last, Ok((5, Ended::Settled)));
+        assert_eq!(looks.get(), 2, "looks at a state that had settled");
+        assert!(
+            took < TINY,
+            "returned after {took:?} for a bound of {TINY:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn what_changes_at_every_look_is_looked_at_for_the_bound() {
+        let looks = Cell::new(0);
+        // 5, 6, 5, 6: never the same twice, never what was asked
+        let (last, took) = settling(&looks, |n| Ok(5 + n % 2), 9, 0).await;
+        let Ok((read, ended)) = last else {
+            panic!("{last:?}")
+        };
+        assert_eq!(ended, Ended::Bound, "last read {read}");
+        assert!(looks.get() > 2, "{} looks", looks.get());
+        assert!(
+            took >= TINY && took < TINY * 50,
+            "returned after {took:?} for a bound of {TINY:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn what_is_still_on_its_way_is_looked_at_for_the_bound_though_it_reads_the_same() {
+        let looks = Cell::new(0);
+        let (last, took) = settling(&looks, |_| Ok(5), 9, 6).await;
+        assert_eq!(last, Ok((5, Ended::Bound)));
+        assert!(looks.get() > 2, "{} looks", looks.get());
+        assert!(
+            took >= TINY,
+            "returned after {took:?} for a bound of {TINY:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_read_that_fails_ends_the_settling_too() {
+        let looks = Cell::new(0);
+        let read = |n| if n < 2 { Ok(0) } else { Err("offline".into()) };
+        let (last, _) = settling(&looks, read, 9, 0).await;
+        assert_eq!(last, Err("offline".to_string()));
+        assert_eq!(looks.get(), 2);
+    }
+
+    #[test]
+    fn the_sentence_says_how_the_looking_ended() {
+        let said = |ended| as_it_ended(ended, "reads 5,");
+        assert_eq!(said(Ended::Answered), "reads 5,");
+        assert_eq!(
+            said(Ended::Settled),
+            "reads 5, and read the same at two looks in a row"
+        );
+        assert_eq!(said(Ended::Bound), for_the_bound("reads 5,"));
     }
 
     #[test]

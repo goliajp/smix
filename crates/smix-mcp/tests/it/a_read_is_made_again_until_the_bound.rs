@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use smix_mcp::read_again::{after_a_fill, after_a_stop};
 use smix_mcp::read_back::{FieldRead, ReadBack};
-use smix_sdk::looked::{BOUND, for_the_bound};
+use smix_sdk::looked::{BOUND, Ended, for_the_bound};
 
 const APP: &str = "com.example.app";
 
@@ -76,15 +76,55 @@ async fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
     assert!(ReadBack::of_fill("ada", read).is_verified());
 }
 
+/// The start of the text is text still arriving, so it is looked at for
+/// the bound though every look reads the same.
 #[tokio::test]
 async fn a_field_that_never_takes_the_text_is_said_with_how_long_it_was_looked_for() {
     let looks = Cell::new(0);
     let began = Instant::now();
     let read = after_a_fill("ada", counted(&looks, |_| field("ad"))).await;
     assert!(began.elapsed() >= BOUND);
-    assert!(looks.get() > 1, "{} looks", looks.get());
+    assert!(looks.get() > 2, "{} looks", looks.get());
+    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Bound));
     let said = for_the_bound("the field reads back 2 characters where 3 were typed");
     assert_eq!(ReadBack::of_fill("ada", read).why(), Some(said.as_str()));
+}
+
+#[tokio::test]
+async fn other_text_read_the_same_at_two_looks_is_the_answer_at_the_second() {
+    let looks = Cell::new(0);
+    let began = Instant::now();
+    let read = after_a_fill("ada", counted(&looks, |_| field("ADA"))).await;
+    let took = began.elapsed();
+    assert_eq!(looks.get(), 2, "looks at a field that had settled");
+    assert!(took < BOUND / 3, "returned after {took:?} for {BOUND:?}");
+    assert_eq!(
+        ReadBack::of_fill("ada", read).why(),
+        Some(
+            "the field reads back 3 characters that are not the ones typed and read the same \
+             at two looks in a row"
+        )
+    );
+}
+
+#[tokio::test]
+async fn text_that_changes_at_every_look_is_looked_at_for_the_bound() {
+    let looks = Cell::new(0);
+    let began = Instant::now();
+    let changing = |n| field(&format!("x{n}"));
+    let read = after_a_fill("ada", counted(&looks, changing)).await;
+    assert!(began.elapsed() >= BOUND);
+    assert!(looks.get() > 2, "{} looks", looks.get());
+    let last = format!("x{}", looks.get()).chars().count();
+    let said = for_the_bound(format_args!(
+        "the field reads back {last} characters that are not the ones typed"
+    ));
+    let said_longer = for_the_bound(format_args!(
+        "the field reads back {last} characters where 3 were typed"
+    ));
+    let back = ReadBack::of_fill("ada", read);
+    let why = back.why().expect("a reason");
+    assert!(why == said || why == said_longer, "{why}");
 }
 
 #[tokio::test]

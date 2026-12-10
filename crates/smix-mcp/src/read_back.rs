@@ -102,14 +102,14 @@ impl ReadBack {
         }
     }
 
-    /// A field after `typed` went into it. A value that is the field's
-    /// placeholder is an empty field. The text is never repeated: only how
-    /// many characters each side has.
+    /// A field after `typed` went into it, with how the looking at it
+    /// ended. A value that is the field's placeholder is an empty field.
+    /// The text is never repeated: only how many characters each side has.
     #[must_use]
-    pub fn of_fill(typed: &str, read: Result<FieldRead, String>) -> Self {
+    pub fn of_fill(typed: &str, read: Result<(FieldRead, looked::Ended), String>) -> Self {
         let typed_len = typed.chars().count();
-        let field = match read {
-            Ok(field) => field,
+        let (field, ended) = match read {
+            Ok(read) => read,
             Err(e) => {
                 return Self::unverified(format!(
                     "the field could not be read after the fill: {e}"
@@ -124,10 +124,13 @@ impl ReadBack {
             return Self::verified(&field);
         }
         if empty {
-            return Self::unverified(looked::for_the_bound(format_args!(
-                "the field reads back its placeholder, as an empty field does, where \
-                 {typed_len} were typed"
-            )));
+            return Self::unverified(looked::as_it_ended(
+                ended,
+                format_args!(
+                    "the field reads back its placeholder, as an empty field does, where \
+                     {typed_len} were typed"
+                ),
+            ));
         }
         match field.value {
             None => Self::unverified("the field has no value in the tree to read back"),
@@ -140,13 +143,21 @@ impl ReadBack {
                          {typed_len} typed), so the text cannot be compared"
                     ))
                 } else if read_len == typed_len {
-                    Self::unverified(looked::for_the_bound(format_args!(
-                        "the field reads back {read_len} characters that are not the ones typed"
-                    )))
+                    Self::unverified(looked::as_it_ended(
+                        ended,
+                        format_args!(
+                            "the field reads back {read_len} characters that are not the ones \
+                             typed"
+                        ),
+                    ))
                 } else {
-                    Self::unverified(looked::for_the_bound(format_args!(
-                        "the field reads back {read_len} characters where {typed_len} were typed"
-                    )))
+                    Self::unverified(looked::as_it_ended(
+                        ended,
+                        format_args!(
+                            "the field reads back {read_len} characters where {typed_len} were \
+                             typed"
+                        ),
+                    ))
                 }
             }
         }
@@ -215,11 +226,33 @@ impl ReadBack {
 mod tests {
     use super::*;
 
-    fn value(v: Option<&str>) -> Result<FieldRead, String> {
-        Ok(FieldRead {
+    /// A field last read when the bound had passed.
+    fn value(v: Option<&str>) -> Result<(FieldRead, looked::Ended), String> {
+        let field = FieldRead {
             value: v.map(str::to_string),
             placeholder: None,
-        })
+        };
+        Ok((field, looked::Ended::Bound))
+    }
+
+    #[test]
+    fn other_text_is_said_as_the_looking_ended() {
+        let other = |ended| value(Some("HUNTER2")).map(|(field, _)| (field, ended));
+        let said = |ended| ReadBack::of_fill("hunter2", other(ended)).why;
+        assert_eq!(
+            said(looked::Ended::Settled).as_deref(),
+            Some(
+                "the field reads back 7 characters that are not the ones typed and read the \
+                 same at two looks in a row"
+            )
+        );
+        assert_eq!(
+            said(looked::Ended::Bound).as_deref(),
+            Some(
+                "the field reads back 7 characters that are not the ones typed after looking \
+                 for 3 s"
+            )
+        );
     }
 
     #[test]
@@ -328,7 +361,7 @@ mod tests {
             ReadBack::of_fill(typed, value(Some(typed))),
             ReadBack::verified("read")
         );
-        let cases: [(Result<FieldRead, String>, &str); 5] = [
+        let cases: [(Result<(FieldRead, looked::Ended), String>, &str); 5] = [
             (value(Some("hunter2")), "7 characters where 14 were typed"),
             (
                 value(Some("hunter2-secreT")),
@@ -359,10 +392,11 @@ mod tests {
     #[test]
     fn a_field_that_reads_back_its_placeholder_is_an_empty_field() {
         let shows_placeholder = || {
-            Ok(FieldRead {
+            let field = FieldRead {
                 value: Some("Search".into()),
                 placeholder: Some("Search".into()),
-            })
+            };
+            Ok((field, looked::Ended::Bound))
         };
         // the input was dropped: the field is empty and shows its placeholder
         let cases = [("Search", "6 were typed"), ("abc", "3 were typed")];
@@ -391,7 +425,7 @@ mod tests {
             placeholder: Some("Find".into()),
         };
         assert_eq!(
-            ReadBack::of_fill("Search", Ok(filled)),
+            ReadBack::of_fill("Search", Ok((filled, looked::Ended::Answered))),
             ReadBack::verified("read")
         );
     }
