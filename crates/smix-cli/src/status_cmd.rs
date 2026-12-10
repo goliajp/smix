@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use serde::Serialize;
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 
 /// Take `--owner` (or `SMIX_OWNER`) for this command and the processes it
@@ -98,6 +99,15 @@ struct Report {
     runners: Vec<runners::RunnerRow>,
     /// Device rows the display rule left out of `devices`.
     hidden: usize,
+    /// What could not be read; the result is not ok when there is any.
+    unreadable: Vec<Unread>,
+}
+
+/// One thing `status` could not read, and whose failure that is.
+#[derive(Debug, Serialize)]
+struct Unread {
+    cause: Cause,
+    message: String,
 }
 
 impl crate::outcome::Fields for Report {}
@@ -202,9 +212,23 @@ pub(crate) async fn run(ask: Ask) -> Result<ExitCode, crate::CliError> {
         devices,
         runners,
         hidden: hidden.len(),
+        // each is a ledger of this machine or of the checkout, or the
+        // host's table of listeners, that could not be read
+        unreadable: read
+            .unreadable
+            .iter()
+            .map(|message| Unread {
+                cause: Cause::Host,
+                message: message.clone(),
+            })
+            .collect(),
     };
     if ask.json {
-        crate::outcome::print_read(read.unreadable.is_empty(), &report);
+        // the cause of the first one listed
+        match report.unreadable.first() {
+            Some(first) => crate::outcome::print_failed_read(first.cause, &report),
+            None => crate::outcome::print_read(true, &report),
+        }
     } else {
         print!("{}", display::render(&report, only.is_some()));
     }

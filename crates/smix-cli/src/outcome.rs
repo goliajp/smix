@@ -13,6 +13,7 @@ pub(crate) mod version;
 pub(crate) use failure::Failure;
 pub(crate) use result::{Device, Outcome};
 use serde::Serialize;
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -187,6 +188,22 @@ pub(crate) fn read_object<T: Fields>(ok: bool, fields: &T) -> serde_json::Value 
 pub(crate) fn print_read<T: Fields>(ok: bool, fields: &T) {
     ANSWERED.store(true, Ordering::Relaxed);
     put(&read_object(ok, fields), true);
+}
+
+/// Print the object of a read that failed: `fields` with `ok: false` and
+/// whose failure it is beside them.
+///
+/// # Panics
+///
+/// When `fields` already has a `cause`: a mistake in the command.
+pub(crate) fn print_failed_read<T: Fields>(cause: Cause, fields: &T) {
+    let serde_json::Value::Object(mut object) = read_object(false, fields) else {
+        unreachable!("a read's object is an object");
+    };
+    let before = object.insert("cause".into(), cause.as_str().into());
+    assert!(before.is_none(), "a command's fields already name `cause`");
+    ANSWERED.store(true, Ordering::Relaxed);
+    put(&object, true);
 }
 
 /// [`print_read`] on one line, for the commands whose object 26 printed

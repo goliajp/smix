@@ -183,6 +183,7 @@ mod tests {
             devices,
             runners: Vec::new(),
             hidden,
+            unreadable: Vec::new(),
         }
     }
 
