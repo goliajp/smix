@@ -230,8 +230,7 @@ impl crate::SimctlClient {
     /// could not be pressed. Once it has been, what follows is a
     /// [`Locked`], not an error.
     pub async fn lock(&self, udid: &str) -> Result<Locked, crate::DeviceControlError> {
-        let failed =
-            |e: KeyboardError| crate::DeviceControlError::non_zero_exit("lock", 1, e.to_string());
+        let failed = |source| crate::DeviceControlError::LockButton { source };
         if self.is_locked(udid).await? {
             return Ok(Locked::Already);
         }

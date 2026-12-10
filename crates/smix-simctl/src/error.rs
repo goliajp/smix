@@ -123,6 +123,15 @@ pub enum DeviceControlError {
         /// nothing to take it.
         why: String,
     },
+    /// The lock button was not pressed: the simulator's keyboard, which
+    /// SimulatorKit gives this process, was not reached or did not take it.
+    ///
+    /// Since smix 27.0.0.
+    #[error("lock exited 1 (0ms): {source}")]
+    LockButton {
+        /// Why, as the keyboard said.
+        source: crate::keyboard::KeyboardError,
+    },
     /// `xcrun simctl <sub>` did not complete within the deadline.
     #[error("{subcommand} timed out after {ms}ms")]
     Timeout {

@@ -173,6 +173,7 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::NoLauncher { .. } => Cause::App,
         // the tool answered and smix could not read the answer
         E::Malformed { .. } => Cause::Smix,
+        E::LockButton { source } => setting::keyboard_cause(source),
         // the enum is open: a variant added later is not judged here
         E::NonZeroExit { .. } | _ => Cause::Unknown,
     }

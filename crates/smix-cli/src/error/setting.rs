@@ -6,6 +6,23 @@ use super::CliError;
 use smix_adb::AdbError;
 use smix_error::Cause;
 
+/// Whose failure an error of a simulator's keyboard, or of its lock button,
+/// is; `Unknown` where CoreSimulator or SimulatorKit said no in words smix
+/// cannot tell apart.
+pub(crate) fn keyboard_cause(e: &smix_simctl::keyboard::KeyboardError) -> Cause {
+    use smix_simctl::keyboard::KeyboardError as E;
+    match e {
+        E::Toolchain(_) => Cause::Host,
+        E::NotBooted { .. } | E::NotListed { .. } => Cause::Device,
+        // a function of SimulatorKit's, called in this process, gave
+        // nothing back where it is written to give a message
+        E::NoKeyMessage { .. } | E::NoLockMessage => Cause::Smix,
+        // CoreSimulator or SimulatorKit said no, in an NSError's words or
+        // none, with no code smix knows
+        E::NotSet { .. } | E::NoClient { .. } => Cause::Unknown,
+    }
+}
+
 impl CliError {
     /// `said` for a failure of `adb`'s, judged by what `e` is.
     pub(crate) fn adb_said(e: &AdbError, said: impl Into<String>) -> Self {
@@ -37,20 +54,18 @@ impl CliError {
     /// A failure of a simulator's keyboard in its own words, judged by
     /// what `e` is.
     pub(crate) fn keys(e: smix_simctl::keyboard::KeyboardError) -> Self {
-        use smix_simctl::keyboard::KeyboardError as E;
         let said = e.to_string();
-        match e {
-            E::Toolchain(_) => CliError::host(said),
-            E::NotBooted { .. } | E::NotListed { .. } => CliError::said(Cause::Device, said),
-            // a function of SimulatorKit's, called in this process, gave
-            // nothing back where it is written to give a message
-            E::NoKeyMessage { .. } | E::NoLockMessage => CliError::said(Cause::Smix, said),
-            // CoreSimulator or SimulatorKit said no, in an NSError's words
-            // or none, with no code smix knows
-            E::NotSet { .. } | E::NoClient { .. } => CliError::unjudged(
+        match keyboard_cause(&e) {
+            Cause::Unknown => CliError::unjudged(
                 "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
                 said,
             ),
+            cause @ (Cause::Flow
+            | Cause::App
+            | Cause::Device
+            | Cause::Host
+            | Cause::Smix
+            | Cause::Server) => CliError::said(cause, said),
         }
     }
 
@@ -156,10 +171,10 @@ mod tests {
         assert_eq!(judged, 8);
     }
 
-    #[test]
-    fn a_keyboard_error_says_whose_failure_it_is_and_keeps_its_words() {
+    /// One keyboard error of each kind, and whose failure it is.
+    fn keyboard_errors() -> [(smix_simctl::keyboard::KeyboardError, Cause); 7] {
         use smix_simctl::keyboard::KeyboardError as E;
-        let all = [
+        [
             (
                 E::Toolchain("SimulatorKit could not be loaded from /x".into()),
                 Cause::Host,
@@ -184,13 +199,33 @@ mod tests {
             // a function of this process gave nothing back: smix's own
             (E::NoKeyMessage { usage: 0x2b }, Cause::Smix),
             (E::NoLockMessage, Cause::Smix),
-        ];
+        ]
+    }
+
+    #[test]
+    fn a_keyboard_error_says_whose_failure_it_is_and_keeps_its_words() {
         let mut judged = 0;
-        for (e, cause) in all {
+        for (e, cause) in keyboard_errors() {
             let words = e.to_string();
             let error = CliError::keys(e);
             assert_eq!(error.whose(), cause, "{words}");
             assert_eq!(error.to_string(), words);
+            judged += 1;
+        }
+        assert_eq!(judged, 7);
+    }
+
+    /// A lock button that was not pressed is judged as the keyboard's error
+    /// it carries, in the sentence `sim lock` printed for it before.
+    #[test]
+    fn a_lock_button_not_pressed_says_whose_failure_it_is() {
+        use smix_simctl::DeviceControlError;
+        let mut judged = 0;
+        for (source, cause) in keyboard_errors() {
+            let before = DeviceControlError::non_zero_exit("lock", 1, source.to_string());
+            let error = CliError::Simctl(DeviceControlError::LockButton { source });
+            assert_eq!(error.whose(), cause, "{before}");
+            assert_eq!(error.to_string(), before.to_string());
             judged += 1;
         }
         assert_eq!(judged, 7);
