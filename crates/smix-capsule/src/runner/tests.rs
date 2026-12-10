@@ -363,14 +363,17 @@ fn workspace_root_walks_up_to_smix_dir() {
         .prefix("smix-runner-ws-")
         .tempdir()
         .unwrap();
-    let root = scratch.path().join("in");
+    // a `.smix` above the part the test owns stands for `~/.smix`
+    fs::create_dir_all(scratch.path().join(".smix")).unwrap();
+    let top = scratch.path().join("ws");
+    let root = top.join("in");
     fs::create_dir_all(root.join(".smix")).unwrap();
     let nested = root.join("crates/smix-cli");
     fs::create_dir_all(&nested).unwrap();
     assert_eq!(workspace_root(&nested).unwrap(), root);
-    let outside = scratch.path().join("out");
+    let outside = top.join("out");
     fs::create_dir_all(&outside).unwrap();
-    assert!(workspace_root(&outside).is_none());
+    assert_eq!(workspace_root(&outside), None);
 }
 
 // --- port-scoped sweep -------------------------------------------
