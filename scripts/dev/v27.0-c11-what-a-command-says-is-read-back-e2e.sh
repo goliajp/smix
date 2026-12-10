@@ -16,8 +16,10 @@
 # asked. A failed check does not stop the run. The last line is
 # `C11-RESULTS-PASS`, or `C11-RESULTS-FAIL n=<failed checks>`.
 #
-#   v27.0-c11-what-a-command-says-is-read-back-e2e.sh [--no-reboots] [--no-capsule]
+#   v27.0-c11-what-a-command-says-is-read-back-e2e.sh [--no-reboots] [--no-capsule] [--android-only | --ios-only]
 #
+#   --android-only, --ios-only  drive one of the two devices; the other is
+#                 neither read nor booted, and the summary names what ran
 #   --no-reboots  leave out the six rounds of `sim boot` followed at once by
 #                 `sim install` on the emulator (about fifteen minutes)
 #   --no-capsule  leave out `capsule up` and `capsule down` on the simulator
@@ -34,11 +36,13 @@ set -uo pipefail
 unset SMIX_E2E_PHYSICAL_ANDROID SMIX_E2E_PHYSICAL_IOS
 
 # shellcheck disable=SC2034  # CAPSULE is read by lib/read-back-ios.sh
-REBOOTS=1 CAPSULE=1
+REBOOTS=1 CAPSULE=1 LEGS="android ios"
 for arg in "$@"; do
   case "$arg" in
     --no-reboots) REBOOTS=0 ;;
     --no-capsule) CAPSULE=0 ;;
+    --android-only) [ "$LEGS" = "android ios" ] || { echo "one of --android-only and --ios-only" >&2; exit 2; }; LEGS="android" ;;
+    --ios-only) [ "$LEGS" = "android ios" ] || { echo "one of --android-only and --ios-only" >&2; exit 2; }; LEGS="ios" ;;
     *) sed -n '2,30p' "$0" >&2; exit 2 ;;
   esac
 done
@@ -415,9 +419,10 @@ ios_power() {
 # the emulator goes before the simulator boots: a 24 GB host has room for one
 table_read "$ROOT/crates/smix-cli/src/outcome/changes.rs"
 [ "$(grep -c . "$WORK/table.tsv")" -gt 0 ] || cannot_judge "the table of commands in crates/smix-cli/src/outcome/changes.rs read as empty"
-android_leg
-ios_leg
+case " $LEGS " in *" android "*) android_leg ;; esac
+case " $LEGS " in *" ios "*) ios_leg ;; esac
 
+note LEGS "devices driven by this run: $LEGS"
 note TABLE-NOT-ASKED "commands of the table this run did not ask: $(table_not_asked)"
 note SUMMARY "passed $PASSES, failed $FAILS, skipped $SKIPS"
 if [ "$FAILS" = 0 ]; then
