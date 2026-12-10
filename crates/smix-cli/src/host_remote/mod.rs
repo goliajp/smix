@@ -99,6 +99,13 @@ fn send_and_run(
     let key = compose::Caller::key_here();
     let script = compose::for_line(cli, command, (args, key), &env, base);
     match relay(host, ssh(host).arg(script), staged) {
+        Ok(relay::Relayed {
+            unwritable: Some(gone),
+            ..
+        }) => {
+            gone.say();
+            ExitCode::from(1)
+        }
         Ok(relayed) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
             relayed.release();
             eprintln!("smix: stopped; the command on {host} was stopped too");

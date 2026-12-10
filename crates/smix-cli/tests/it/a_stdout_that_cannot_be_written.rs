@@ -13,12 +13,12 @@ use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
 /// A stdout every write to fails.
-fn unwritable() -> Stdio {
+pub(super) fn unwritable() -> Stdio {
     let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
     Stdio::from(full.expect("Linux has /dev/full"))
 }
 
-fn says_so(out: &Output, what: &str) {
+pub(super) fn says_so(out: &Output, what: &str) {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         !stderr.contains("panicked"),
@@ -97,4 +97,18 @@ fn a_relayed_parallel_line_exits_1() {
         "the parallel path was not taken:\n{stderr}"
     );
     says_so(&out, "run --parallel --json");
+}
+
+#[test]
+fn a_screenshot_written_to_stdout_exits_1() {
+    let host = Host::with_adb(
+        "stdout-unwritable-shot",
+        &format!("{}\n*screencap*) printf 'a picture';;", listed()),
+    );
+    let out = host
+        .command(&["sim", "screenshot", "--device", EMULATOR, "-"])
+        .stdout(unwritable())
+        .output()
+        .expect("smix runs");
+    says_so(&out, "sim screenshot -");
 }

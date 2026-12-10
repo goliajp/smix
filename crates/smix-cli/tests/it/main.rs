@@ -64,6 +64,8 @@ mod a_simulator_change_is_read_back;
 // macOS has no /dev/full, the one stdout that refuses every write
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written;
+#[cfg(target_os = "linux")]
+mod a_stdout_that_cannot_be_written_stops_what_it_started;
 mod a_team_is_for_a_physical_iphone;
 mod a_turn_is_read_until_it_stays;
 mod a_value_read_once_and_lost_is_not_verified;

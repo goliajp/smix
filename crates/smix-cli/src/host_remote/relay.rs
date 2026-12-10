@@ -14,6 +14,9 @@ pub(super) struct Relayed {
     /// goes while the command there prints its object leaves part of one,
     /// and the caller reads one object, not that part and a failure after.
     pub(super) held: Vec<String>,
+    /// A line of the command's stdout could not be written here: ssh and
+    /// the command over there were stopped for it.
+    pub(super) unwritable: Option<crate::stdout::Unwritable>,
 }
 
 impl Relayed {
@@ -54,8 +57,10 @@ pub(super) fn relay(host: &str, cmd: &mut Command, staged: &[Staged]) -> std::io
     let remote_pid = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
     let said_pid = remote_pid.clone();
     let hold = crate::outcome::json();
+    let ssh_pid = child.id();
     let pass = |from: Box<dyn std::io::Read + Send>, to_err: bool, swaps: Vec<(String, String)>| {
         let said_pid = said_pid.clone();
+        let host = host.to_owned();
         std::thread::spawn(move || {
             let mut held = Vec::new();
             for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
@@ -71,11 +76,17 @@ pub(super) fn relay(host: &str, cmd: &mut Command, staged: &[Staged]) -> std::io
                     let _ = writeln!(std::io::stderr(), "{line}");
                 } else if hold {
                     held.push(line);
-                } else {
-                    let _ = writeln!(std::io::stdout(), "{line}");
+                } else if let Err(gone) = crate::stdout::try_put_stdout(format_args!("{line}\n")) {
+                    // nothing more the command prints can reach the caller
+                    stop(
+                        &host,
+                        said_pid.load(std::sync::atomic::Ordering::SeqCst),
+                        ssh_pid,
+                    );
+                    return (held, Some(gone));
                 }
             }
-            held
+            (held, None)
         })
     };
     let out = child
@@ -90,15 +101,39 @@ pub(super) fn relay(host: &str, cmd: &mut Command, staged: &[Staged]) -> std::io
     if let Some(w) = watch {
         w.abort();
     }
-    let mut held = Vec::new();
+    let (mut held, mut unwritable) = (Vec::new(), None);
     let outputs = out.map(|t| (t, "stdout")).into_iter();
     for (t, which) in outputs.chain(err.map(|t| (t, "stderr"))) {
         match t.join() {
-            Ok(lines) => held.extend(lines),
+            Ok((lines, gone)) => {
+                held.extend(lines);
+                unwritable = unwritable.or(gone);
+            }
             Err(_) => eprintln!("warning: --host: remote output for {which} was cut short"),
         }
     }
-    Ok(Relayed { status, held })
+    Ok(Relayed {
+        status,
+        held,
+        unwritable,
+    })
+}
+
+/// Stop the command over there, when its pid was said, and the ssh this
+/// process started and has not yet waited for.
+fn stop(host: &str, remote: u32, ssh: u32) {
+    if remote != 0
+        && let Err(why) = end_remote(host, remote)
+    {
+        eprintln!("warning: --host: {why}");
+    }
+    let Ok(ssh) = i32::try_from(ssh) else {
+        return;
+    };
+    // SAFETY: a plain kill(2) of the ssh this process started and still waits for
+    unsafe {
+        libc::kill(ssh, libc::SIGTERM);
+    }
 }
 
 /// Stop the command over there, then ssh, when this command is stopped.

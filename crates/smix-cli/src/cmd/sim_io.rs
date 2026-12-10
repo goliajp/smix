@@ -175,10 +175,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 }
             };
             if out.as_os_str() == "-" {
-                use std::io::Write;
-                std::io::stdout()
-                    .write_all(&png)
-                    .map_err(|e| CliError::host(format!("write stdout: {e}")))?;
+                crate::stdout::put_stdout_bytes(&png);
             } else {
                 std::fs::write(&out, &png)
                     .map_err(|e| CliError::host(format!("write {}: {e}", out.display())))?;
