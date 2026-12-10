@@ -77,9 +77,9 @@ async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), CliErr
         .frontmost_app(serial)
         .await?;
     if front.is_some_and(|f| f.package == app) {
-        // the caller asked for what the system never does to an app in front
+        // the flag is valid; it is the device's present state that refuses
         return Err(CliError::said(
-            Cause::Flow,
+            Cause::Device,
             format!(
                 "{app} is in front, and the system never takes the app in front; send it to \
                  the background first (`smix press-key home --device {serial}`)"
