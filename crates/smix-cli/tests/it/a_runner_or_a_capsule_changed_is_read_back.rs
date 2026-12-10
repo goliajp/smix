@@ -9,7 +9,7 @@
 
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, read_back};
 use super::a_push_or_an_opened_notification_is_read_back::said;
-use super::a_scope_is_taken_in_turn::smix;
+use super::a_scope_is_taken_in_turn::{smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::every_command_answers_in_json::EMULATOR;
 use super::host_state_is_read_back::{
@@ -190,6 +190,7 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
         json!({ "active": false, "runnerPort": free, "answers": false }),
         "{said_free}"
     );
+    assert_eq!(said_free.get("oldRecord"), None, "{said_free}");
     // nobody recorded that smix booted it, so it is not shut down
     let asked = host.asked_xcrun();
     assert_eq!(
@@ -199,5 +200,121 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
             .count(),
         0,
         "{asked:?}"
+    );
+}
+
+/// The file an smix before the store kept a capsule in, naming `port`.
+fn an_old_record(host: &Host, port: u16) -> std::path::PathBuf {
+    let record = host
+        .dir
+        .path()
+        .join(".smix/capsule")
+        .join(format!("{SIMULATOR}.state.json"));
+    std::fs::create_dir_all(record.parent().expect("a parent")).expect("the temp dir is writable");
+    std::fs::write(
+        &record,
+        json!({
+            "mode": "hard", "udid": SIMULATOR, "started_at": "2026-07-01T10:00:00+00:00",
+            "runner_port": port, "capture_endpoint": "http://127.0.0.1:9",
+            "window_was_on_screen": false, "no_capture": true,
+        })
+        .to_string(),
+    )
+    .expect("the temp dir is writable");
+    record
+}
+
+/// The result names the old record's file, the one that is on disk.
+fn names(said: &serde_json::Value, record: &std::path::Path) {
+    let named = said["oldRecord"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no oldRecord: {said}"));
+    assert_eq!(
+        std::fs::canonicalize(named).expect("the file the result names"),
+        std::fs::canonicalize(record).expect("the old record"),
+        "{said}"
+    );
+}
+
+/// A file under `.smix/capsule/` is what an smix before the store wrote.
+/// It is not a capsule that is up: `capsule down` says no capsule is
+/// active however often it runs, names the file, and leaves it as it is.
+#[test]
+fn an_old_capsule_file_is_named_and_is_not_an_active_capsule() {
+    let down = ["capsule", "down", "--device", SIMULATOR];
+    let host = Host::new("capsule-down-file");
+    host.xcrun(&simulator(&host));
+    let (_, free) = a_workspace("capsule-down-file-port");
+    let record = an_old_record(&host, free);
+    let written = std::fs::read(&record).expect("the old record");
+    let mut downs = 0;
+    for _ in 0..2 {
+        let said = said(&host, &down);
+        assert_eq!(
+            said["after"],
+            json!({ "active": false, "runnerPort": free, "answers": false }),
+            "an old file was read as an active capsule: {said}"
+        );
+        verified(&said);
+        names(&said, &record);
+        assert_eq!(
+            std::fs::read(&record).ok().as_ref(),
+            Some(&written),
+            "{record:?} was deleted or rewritten"
+        );
+        downs += 1;
+    }
+    assert_eq!(downs, 2);
+
+    let out = host
+        .command(&down)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    let line = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{line}");
+    for part in [
+        &format!(".smix/capsule/{SIMULATOR}.state.json"),
+        "this version neither writes nor deletes it",
+        "delete the file",
+    ] {
+        assert!(line.contains(part), "{part:?} missing from: {line}");
+    }
+}
+
+/// The port an old record names is asked, and nothing else is done on the
+/// file's word: a runner answering there is reported, not stopped.
+#[test]
+fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
+    let host = Host::new("capsule-down-file-runner");
+    host.xcrun(&simulator(&host));
+    let (port, asked) = a_runner_that_hangs_up();
+    let record = an_old_record(&host, port);
+    let said = said(&host, &["capsule", "down", "--device", SIMULATOR]);
+    assert_eq!(
+        said["after"],
+        json!({ "active": false, "runnerPort": port, "answers": true }),
+        "{said}"
+    );
+    read_back(&said, Err("still answers /health"));
+    names(&said, &record);
+    let asked = asked.lock().expect("the request log").clone();
+    assert_eq!(
+        asked.iter().filter(|a| *a == "GET /health").count(),
+        asked.len(),
+        "the runner was sent more than a question: {asked:?}"
+    );
+    assert!(
+        !asked.is_empty(),
+        "the port the old record names was not asked"
+    );
+    let simctl = host.asked_xcrun();
+    assert_eq!(
+        simctl
+            .iter()
+            .filter(|l| l.starts_with("simctl shutdown"))
+            .count(),
+        0,
+        "{simctl:?}"
     );
 }
