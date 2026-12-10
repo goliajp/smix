@@ -97,6 +97,7 @@ crates/smix-capsule/src/signing.rs	.ok()	optional	openssl that cannot start leav
 crates/smix-capsule/src/signing.rs	child.stdin.take()?.write_all(&pem.stdout).ok()?;	optional	a failed pipe write to openssl leaves the team unknown; the caller reports the identity without one
 crates/smix-capsule/src/signing.rs	child.wait_with_output().ok()	optional	openssl that does not finish leaves the team unknown; the caller reports the identity without one
 crates/smix-capsule/src/test_apk.rs	let Some(built) = candidate.metadata().ok().and_then(|m| m.modified().ok()) else {	optional	the APK may not have been built yet; Ok(None) makes the caller build it
+crates/smix-cli/src/act/keyboard_left.rs	let tree = d.tree(None).await.ok()?;	optional	the read after a refused hide-keyboard only fills `after`; when the tree cannot be read `after` is left out of the failure, which already says why the command failed
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
 crates/smix-cli/src/authoring.rs	let _ = suggest_selectors(&live_tree(), "id: qa-*").len();	optional	a test that the wildcard form survives a real tree; what it finds is not the assertion
