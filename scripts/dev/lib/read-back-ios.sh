@@ -99,16 +99,8 @@ ios_screen() {
   verified IOS-TAP-SUBMIT "tap id:fixture-submit"
   witness IOS-FILL-WITNESS-APP independent "the app shows the text it was given once Submit is pressed" 15 app_says fixture-result "$TYPED"
 
-  on IOS-TAP-ASK 120 tap id:fixture-ask-notifications
-  verified IOS-TAP-ASK "tap id:fixture-ask-notifications"
-  if until_ok 20 popup_listed "allow"; then
-    on IOS-POPUP-ACTION 90 system-popup-action "$POPUP" "$BUTTON"
-    verified IOS-POPUP-ACTION "system-popup-action $POPUP $BUTTON"
-    holds IOS-POPUP-ACTION-FIELDS IOS-POPUP-ACTION "before.popups lists the popup pressed" 'a in r["before"]["popups"]' "$POPUP"
-    witness IOS-POPUP-ACTION-WITNESS independent "the app's own label, set from the answer the prompt gave it" 20 app_says fixture-notifications "notifications allowed"
-  else
-    flunk IOS-POPUP-ACTION "no system prompt with an Allow button after the app asked for notifications :: $SAW"
-  fi
+  ios_ask
+  ios_tap_under_keyboard
 
   if scroll_stage IOS id:fixture-open-scroll; then
     witness IOS-BACK-WITNESS independent "the first screen is back in the tree" 15 app_has fixture-submit ""
@@ -136,16 +128,14 @@ ios_screen() {
 
 # shellcheck source=read-back-ios-keyboard.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-keyboard.sh"
+# shellcheck source=read-back-ios-ask.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-ask.sh"
 
 # the three that are never read, and the commands that read this
 # machine's own books
 ios_unread_and_books() {
   local pid data
-  printf '{"aps":{"alert":{"title":"Read back","body":"one"}}}' >"$WORK/apns.json"
-  ask IOS-PUSH 90 sim push --device "$UDID" --app "$IOS_APPID" --payload "$WORK/apns.json"
-  unverified IOS-PUSH "sim push" "sim push"
-  ask IOS-PUSH-LISTED 60 sim notification list --device "$UDID" --app "$IOS_APPID"
-  note IOS-PUSH-LISTED "sim notification list afterwards: $(head -c 400 "$WORK/IOS-PUSH-LISTED.json")"
+  ios_push
   ask IOS-KEYCHAIN-RESET 120 sim keychain-reset --device "$UDID"
   unverified IOS-KEYCHAIN-RESET "sim keychain-reset" "sim keychain-reset"
   ask IOS-PERMISSION-FACEID 120 sim permission --device "$UDID" --app "$IOS_APPID" faceid grant
