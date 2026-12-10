@@ -127,6 +127,9 @@ smix runner down --runner-port <N> --include-unrecorded
 
 Delete the file once nothing it names is running; 27 neither writes nor
 deletes it.
+An old file that does not read stops `capsule down` before anything is
+asked or stopped, the capsule in the store included: exit 1, `cause:
+host`, the file named. Move or delete it, then run `capsule down` again.
 
 ### `capsule down --runner-port` is checked against the capsule's record
 

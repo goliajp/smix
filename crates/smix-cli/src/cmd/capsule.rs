@@ -160,7 +160,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 result
                     .failed(Cause::Host, why)
                     .noted()
-                    .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                    .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                     .print();
                 return Ok(ExitCode::from(1));
             }
@@ -185,7 +185,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                         old.path.display()
                     );
                     result
-                        .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                        .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                         .print();
                 }
                 None => result.print(),

@@ -858,6 +858,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   With no capsule recorded at all, a typed port has nothing to be
   compared against: nothing on it is asked or stopped, and a `note:` line
   on stderr says the port was not used.
+  An old file that does not read stops the command before anything is
+  asked or stopped (exit 1, `cause: host`, the file named), and an old
+  file whose path is not UTF-8 is named in `oldRecord` as the text line
+  shows it.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It
