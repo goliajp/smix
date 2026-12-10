@@ -39,6 +39,7 @@ mod a_runner_or_a_capsule_changed_is_read_back;
 mod a_scope_is_taken_in_turn;
 mod a_setting_command_failure_says_whose_it_is;
 mod a_setting_command_failure_says_whose_it_is_at_boot;
+mod a_setting_command_failure_says_whose_it_is_defaults;
 mod a_setting_command_failure_says_whose_it_is_made;
 mod a_setting_command_failure_says_whose_it_is_removed;
 mod a_setting_sent_is_not_a_setting_read;
