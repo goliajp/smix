@@ -113,6 +113,7 @@ pub(crate) async fn run(
             activate,
             fail_fast,
             retry,
+            junit,
             nodes_path,
         )
         .await;

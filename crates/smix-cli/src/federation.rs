@@ -17,6 +17,8 @@ mod remote;
 pub use remote::*;
 mod merge;
 pub use merge::*;
+mod junit;
+pub use junit::*;
 mod unstarted;
 pub use unstarted::NoFlowReachedAStep;
 

@@ -1,6 +1,7 @@
 use super::*;
 
 mod dispatch;
+mod junit;
 mod merge;
 mod parse;
 

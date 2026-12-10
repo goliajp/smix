@@ -178,6 +178,21 @@ pub fn run_federation(
     passthrough: &[String],
     pull_to: Option<&std::path::Path>,
 ) -> Result<MergedReport, FederationRunError> {
+    let slot_results = fan_out(nodes, assignments, flows, passthrough, RemoteFormat::Json)?;
+    let results = fold_slot_results(nodes, &slot_results)?;
+    pull_artifacts(nodes, pull_to)?;
+    Ok(merge_reports(&results))
+}
+
+/// Every node passes its readiness check, then each slot's flows run on
+/// its node over ssh, all at once: what each slot exited with and printed.
+pub(super) fn fan_out(
+    nodes: &[NodeSpec],
+    assignments: &[SlotAssignment],
+    flows: &[String],
+    passthrough: &[String],
+    format: RemoteFormat,
+) -> Result<Vec<SlotResult>, FederationRunError> {
     for node in nodes {
         let gate = run_ssh(&readiness_argv(node)).map_err(|e| FederationRunError::Spawn {
             node: node.name.clone(),
@@ -198,11 +213,12 @@ pub fn run_federation(
         }
         let node = &nodes[assignment.node];
         let slot_flows: Vec<String> = assignment.flows.iter().map(|&i| flows[i].clone()).collect();
-        let argv = remote_argv(
+        let argv = remote_argv_as(
             node,
             &slot_flows,
             &assignment.device,
             &slot_passthrough(node, passthrough),
+            format,
         );
         let child = std::process::Command::new("ssh")
             .args(&argv)
@@ -241,27 +257,33 @@ pub fn run_federation(
         });
     }
 
-    let results = fold_slot_results(nodes, &slot_results)?;
+    Ok(slot_results)
+}
 
-    if let Some(local_dir) = pull_to {
-        let local = local_dir.display().to_string();
-        for node in nodes {
-            let pull =
-                run_rsync(&artifact_pull_argv(node, FED_ARTIFACT_DIR, &local)).map_err(|e| {
-                    FederationRunError::Spawn {
-                        node: node.name.clone(),
-                        source: e,
-                    }
-                })?;
-            if pull.exit != 0 {
-                return Err(FederationRunError::ArtifactPull {
-                    node: node.name.clone(),
-                    exit: pull.exit,
-                    stderr: pull.stderr,
-                });
+/// Copy each node's `--debug-output` files under `pull_to`, when one was
+/// asked for: a copy that fails fails the run.
+pub(super) fn pull_artifacts(
+    nodes: &[NodeSpec],
+    pull_to: Option<&std::path::Path>,
+) -> Result<(), FederationRunError> {
+    let Some(local_dir) = pull_to else {
+        return Ok(());
+    };
+    let local = local_dir.display().to_string();
+    for node in nodes {
+        let pull = run_rsync(&artifact_pull_argv(node, FED_ARTIFACT_DIR, &local)).map_err(|e| {
+            FederationRunError::Spawn {
+                node: node.name.clone(),
+                source: e,
             }
+        })?;
+        if pull.exit != 0 {
+            return Err(FederationRunError::ArtifactPull {
+                node: node.name.clone(),
+                exit: pull.exit,
+                stderr: pull.stderr,
+            });
         }
     }
-
-    Ok(merge_reports(&results))
+    Ok(())
 }

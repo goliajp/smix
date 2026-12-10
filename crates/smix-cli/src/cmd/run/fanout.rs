@@ -26,6 +26,7 @@ pub(crate) async fn run_nodes(
     activate: bool,
     fail_fast: bool,
     retry: u32,
+    junit: bool,
     nodes_path: &Path,
 ) -> Result<ExitCode, CliError> {
     let yaml = std::fs::read_to_string(nodes_path)
@@ -112,6 +113,18 @@ pub(crate) async fn run_nodes(
     let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();
     let slots = federation::expand_slots(&node_specs);
     let assignments = federation::assign_flows(flow_strs.len(), &slots);
+    if junit {
+        let merged = federation::run_federation_junit(
+            &node_specs,
+            &assignments,
+            &flow_strs,
+            &passthrough,
+            debug_output.as_deref(),
+        )
+        .map_err(not_merged)?;
+        print!("{}", merged.document);
+        return Ok(ExitCode::from(merged.aggregate_exit));
+    }
     let merged = federation::run_federation(
         &node_specs,
         &assignments,
