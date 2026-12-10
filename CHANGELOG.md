@@ -1055,7 +1055,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
   down` on Android, `sim settings` and `fill` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
-  last read, and `why` ends in `after looking for 3 s`.
+  last read, and `why` ends in `after looking for 3 s`. The same holds of
+  the MCP tools `smix_stop_app` (which said it read the list once) and
+  `smix_fill`, of the focus read after a key by `press-key` and
+  `smix_press_key`, of what an app reads after `sim accessibility` changed
+  a switch, and of the orientation the iOS runner reads after `sim
+  orientation`. A key that moves no focus is answered after those 3 s, and
+  its `why` now reads `the focused element is the same before and after the
+  key (…) after looking for 3 s; what else the key did is the app's state`.
+  `smix_stop_app` says `<bundle> is still among the simulator's running
+  apps after looking for 3 s`.
+- **Rust: `smix_driver::looked` (also `smix_sdk::looked`)** is the one
+  implementation of that rule: `until(look, asked)` makes the read `look`
+  until `asked` holds of what was read or `BOUND` (3 s) has passed and
+  returns the last read, ending at once on a read that fails;
+  `for_the_bound(read)` is the sentence for a last read that was not what
+  was asked. `smix_mcp::read_again::{after_a_stop, after_a_fill}` are the
+  two reads the MCP server makes with it.
 
 - **`smix sim boot` does not start a second emulator of an AVD whose
   emulator is already on the machine.** An Android guest that restarts

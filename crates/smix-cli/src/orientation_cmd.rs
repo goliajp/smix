@@ -2,7 +2,7 @@
 //! emulator the way the flow step `setOrientation` does, through the
 //! device's runner.
 
-use crate::outcome::Verified;
+use crate::outcome::{Verified, looked};
 use smix_driver::{Orientation, Platform, Turn};
 use smix_simctl::SimctlClient;
 use smix_simctl::posture::{Facing, Turned};
@@ -110,15 +110,19 @@ async fn cmd_orientation(
                 Read::MayFold
             } else {
                 // the runner's turn answers before anything is read, so the
-                // device is asked once more which way it is turned
-                let space = crate::runner_target::runner_client(port)
-                    .coordinate_space(0.5, 0.5)
-                    .await;
-                Read::IosRunner(
+                // device is asked which way it is turned until it is that way
+                let runner = crate::runner_target::runner_client(port);
+                let look = || async {
+                    let space = runner.coordinate_space(0.5, 0.5).await;
                     space
                         .map(|s| s.map(|s| s.device_orientation))
-                        .map_err(|e| e.to_string()),
-                )
+                        .map_err(|e| e.to_string())
+                };
+                let as_asked = |said: &Option<String>| {
+                    said.as_deref()
+                        .is_none_or(|said| turned_to(said) == Some(args.orientation))
+                };
+                Read::IosRunner(looked::until(look, as_asked).await)
             }
         }
     };
@@ -199,15 +203,15 @@ fn verdict(asked: Orientation, read: Read) -> (Option<&'static str>, Verified) {
             Some(now) if now == asked => (Some(now.as_wire()), Verified::read_as_asked(&now)),
             Some(now) => (
                 Some(now.as_wire()),
-                Verified::No(format!(
+                Verified::No(looked::for_the_bound(format_args!(
                     "asked for {} and the runner reads the device as {}",
                     asked.as_wire(),
                     now.as_wire()
-                )),
+                ))),
             ),
-            None => no(format!(
-                "the runner reads the device's orientation as {said} after the turn"
-            )),
+            None => no(looked::for_the_bound(format_args!(
+                "the runner reads the device's orientation as {said}"
+            ))),
         },
     }
 }
@@ -336,7 +340,9 @@ mod tests {
             (
                 Some("portrait"),
                 Verified::No(
-                    "asked for landscapeLeft and the runner reads the device as portrait".into()
+                    "asked for landscapeLeft and the runner reads the device as portrait after looking \
+                     for 3 s"
+                        .into()
                 )
             )
         );
@@ -345,7 +351,8 @@ mod tests {
             (
                 Some("landscapeRight"),
                 Verified::No(
-                    "asked for landscapeLeft and the runner reads the device as landscapeRight"
+                    "asked for landscapeLeft and the runner reads the device as landscapeRight after \
+                     looking for 3 s"
                         .into()
                 )
             )
@@ -355,7 +362,8 @@ mod tests {
             (
                 None,
                 Verified::No(
-                    "the runner reads the device's orientation as unknown after the turn".into()
+                    "the runner reads the device's orientation as unknown after looking for 3 s"
+                        .into()
                 )
             )
         );

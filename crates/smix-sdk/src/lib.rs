@@ -117,6 +117,10 @@ fn now_ms() -> f64 {
 pub use smix_driver::Reach;
 pub use smix_driver::ScreenAtTouch;
 pub use smix_driver::key_route::{KeyAsked, SentAs};
+/// Reading back a change the device finishes after the call that asked for
+/// it has returned: the read is made again until it is what was asked for,
+/// or for a stated bound.
+pub use smix_driver::looked;
 /// Which device a runner port actually reaches — the check that
 /// stands between `--device` and acting on somebody else's machine.
 pub use smix_driver::port_owner;

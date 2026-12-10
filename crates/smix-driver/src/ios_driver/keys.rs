@@ -106,15 +106,29 @@ impl KeyPressed {
         if !after.focus_read {
             return Some(Err(unread("after")));
         }
-        let same = match (&before.focused, &after.focused) {
-            (Some(a), Some(b)) if same_element(a, b) => b.to_string(),
-            (None, None) => "nothing is focused".into(),
-            (Some(_), Some(_)) | (Some(_), None) | (None, Some(_)) => return Some(Ok(())),
+        let Some(same) = stayed(before, after) else {
+            return Some(Ok(()));
         };
+        // the read after a key is made again for the bound while it is the same
+        let stayed = crate::looked::for_the_bound(format_args!(
+            "the focused element is the same before and after the key ({same})"
+        ));
         Some(Err(format!(
-            "the focused element is the same before and after the key ({same}); what else the \
-             key did is the app's state"
+            "{stayed}; what else the key did is the app's state"
         )))
+    }
+}
+
+/// What has the focus in both reads when it is the same thing, both of
+/// them having read it.
+fn stayed(before: &KeyboardState, after: &KeyboardState) -> Option<String> {
+    if !before.focus_read || !after.focus_read {
+        return None;
+    }
+    match (&before.focused, &after.focused) {
+        (Some(a), Some(b)) if same_element(a, b) => Some(b.to_string()),
+        (None, None) => Some("nothing is focused".into()),
+        (Some(_), Some(_)) | (Some(_), None) | (None, Some(_)) => None,
     }
 }
 
@@ -253,17 +267,25 @@ impl KeyPath {
                 return Err(KeyFailure::NotPressed(why.cause(), said));
             }
         };
-        let after = if judged && before.is_some() {
-            // the key is down: a read that fails now is said, never an error
-            match self.state(runner, Focus::Read).await {
-                Ok(Some(state)) => AfterKey::Read(state),
-                Ok(None) => AfterKey::Unread(
-                    "the runner answered that it has no /keyboard-state route".into(),
-                ),
-                Err(e) => AfterKey::Unread(e.to_string()),
+        let after = match (&before, judged) {
+            (Some(before), true) => {
+                // focus moves a moment after the key: read while it is where it was
+                let moved = |after: &Option<KeyboardState>| {
+                    after
+                        .as_ref()
+                        .is_none_or(|after| stayed(before, after).is_none())
+                };
+                let read = crate::looked::until(|| self.state(runner, Focus::Read), moved).await;
+                // the key is down: a read that fails now is said, never an error
+                match read {
+                    Ok(Some(state)) => AfterKey::Read(state),
+                    Ok(None) => AfterKey::Unread(
+                        "the runner answered that it has no /keyboard-state route".into(),
+                    ),
+                    Err(e) => AfterKey::Unread(e.to_string()),
+                }
             }
-        } else {
-            AfterKey::NotAsked
+            (Some(_), false) | (None, true | false) => AfterKey::NotAsked,
         };
         Ok(KeyPressed {
             sent_as,

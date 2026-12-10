@@ -1,4 +1,5 @@
 use crate::*;
+use smix_mcp::read_again;
 use smix_mcp::read_back::{self, FieldRead, ReadBack};
 
 #[tool_router(router = act_router, vis = "pub(crate)")]
@@ -87,7 +88,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens."
+        description = "Type text into a field, replacing what it holds. Names the field like smix_tap, except ocrText — an OCR hit is a text frame, not a focusable element. Tap the field first if it is not already focused. Filling the same field twice leaves the second value, not both. Reads the field's value afterwards, for up to 3 s while it shows other text: verified: true when it is the text typed, verified: false with the reason otherwise (a secure field shows its value masked); the text itself is never repeated. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix fill
     async fn smix_fill(
@@ -123,14 +124,17 @@ impl SmixMcpService {
         app.fill(&sel, &params.text)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let read = match app.find_one(&sel).await {
-            Ok(Some(field)) => Ok(FieldRead {
-                value: field.value,
-                placeholder: field.placeholder_value,
-            }),
-            Ok(None) => Err("no element answers to that selector any more".to_string()),
-            Err(e) => Err(e.message),
+        let field = || async {
+            match app.find_one(&sel).await {
+                Ok(Some(field)) => Ok(FieldRead {
+                    value: field.value,
+                    placeholder: field.placeholder_value,
+                }),
+                Ok(None) => Err("no element answers to that selector any more".to_string()),
+                Err(e) => Err(e.message),
+            }
         };
+        let read = read_again::after_a_fill(&params.text, field).await;
         // The value never comes back out — see `cmd_fill` in smix-cli
         // for why the length is the whole confirmation. This surface is
         // the more exposed of the two: an MCP result is written into the
@@ -172,7 +176,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read once, right after the stop, so an app still on its way out answers verified: false. Needs a device bound with smix_use."
+        description = "Terminate an app by bundle id. Already-stopped is a no-op success. Answers verified: true when the simulator no longer lists the app among its running apps; the list is read for up to 3 s after the stop, and an app still listed then answers verified: false. Needs a device bound with smix_use."
     )]
     /// CLI: smix sim terminate
     async fn smix_stop_app(
@@ -187,7 +191,7 @@ impl SmixMcpService {
         app.terminate(&params.bundle_id)
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        let read = running(app.udid(), &params.bundle_id).await;
+        let read = read_again::after_a_stop(|| running(app.udid(), &params.bundle_id)).await;
         Ok(tap_report::acted(
             format!("stopped: {}", params.bundle_id),
             &ReadBack::of_app(&params.bundle_id, false, read),
@@ -195,7 +199,7 @@ impl SmixMcpService {
     }
 
     #[tool(
-        description = "Press a named key (return, delete, back, home, volume up, tab, escape, the arrows, maestro's spellings) or a combination (shift+tab, cmd+a). On an iPhone or iPad simulator the key goes where the device's keyboard state says: with a hardware keyboard set on through `smix sim settings --device <udid> hardware-keyboard=on` and reported connected, every key and combination is a hardware key; without that setting, whatever the device reports, return, space and delete are the software keyboard's, and tab, escape, the arrows and combinations are refused naming that setting. A key press never connects a keyboard. Answers verified: true when the focused element read after the key is another one than before; verified: false with the reason when focus stayed, and for a device button. Needs smix_use, then the session smix_launch_app opens."
+        description = "Press a named key (return, delete, back, home, volume up, tab, escape, the arrows, maestro's spellings) or a combination (shift+tab, cmd+a). On an iPhone or iPad simulator the key goes where the device's keyboard state says: with a hardware keyboard set on through `smix sim settings --device <udid> hardware-keyboard=on` and reported connected, every key and combination is a hardware key; without that setting, whatever the device reports, return, space and delete are the software keyboard's, and tab, escape, the arrows and combinations are refused naming that setting. A key press never connects a keyboard. Answers verified: true when the focused element read after the key is another one than before; verified: false with the reason when focus stayed for the 3 s it was read, and for a device button. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix press-key
     async fn smix_press_key(

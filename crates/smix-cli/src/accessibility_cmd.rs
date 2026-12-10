@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use smix_simctl::SimctlClient;
 
+use crate::outcome::looked;
 use crate::settings_cmd::key::{Key, Platform, Value};
 
 /// What the command line said.
@@ -112,12 +113,22 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
         Some(port) => {
             let client = smix_runner_client::HttpRunnerClient::new(port);
-            asked_of_the_runner(port, client.accessibility().await, &mut missed)
+            // an app is told of a changed switch a moment after the setting holds it
+            let agrees = |app: &serde_json::Value| {
+                asked.is_empty() || app_disagrees(platform, &read, app).is_empty()
+            };
+            let answer = looked::until(|| client.accessibility(), agrees).await;
+            asked_of_the_runner(port, answer, &mut missed)
         }
         None => (None, None),
     };
     if let Some(app) = &app {
-        missed.extend(app_disagrees(platform, &read, app));
+        let disagrees = app_disagrees(platform, &read, app).into_iter();
+        if asked.is_empty() {
+            missed.extend(disagrees);
+        } else {
+            missed.extend(disagrees.map(looked::for_the_bound));
+        }
     }
     let device = crate::outcome::Device {
         id: id.clone(),

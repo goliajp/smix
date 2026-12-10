@@ -7,7 +7,7 @@
 //! line uses for the same command.
 
 use smix_capsule::HealthRead;
-use smix_sdk::{ActVerdict, KeyPressed};
+use smix_sdk::{ActVerdict, KeyPressed, looked};
 
 /// Why `smix_swipe` and `smix_drag` are never verified, and why
 /// `smix_press_key` is not where no focus was read around the key: the
@@ -124,10 +124,10 @@ impl ReadBack {
             return Self::verified(&field);
         }
         if empty {
-            return Self::unverified(format!(
+            return Self::unverified(looked::for_the_bound(format_args!(
                 "the field reads back its placeholder, as an empty field does, where \
                  {typed_len} were typed"
-            ));
+            )));
         }
         match field.value {
             None => Self::unverified("the field has no value in the tree to read back"),
@@ -140,13 +140,13 @@ impl ReadBack {
                          {typed_len} typed), so the text cannot be compared"
                     ))
                 } else if read_len == typed_len {
-                    Self::unverified(format!(
+                    Self::unverified(looked::for_the_bound(format_args!(
                         "the field reads back {read_len} characters that are not the ones typed"
-                    ))
+                    )))
                 } else {
-                    Self::unverified(format!(
+                    Self::unverified(looked::for_the_bound(format_args!(
                         "the field reads back {read_len} characters where {typed_len} were typed"
-                    ))
+                    )))
                 }
             }
         }
@@ -164,9 +164,9 @@ impl ReadBack {
             (Ok(false), true) => Self::unverified(format!(
                 "{bundle} is not among the simulator's running apps after the launch"
             )),
-            (Ok(true), false) => Self::unverified(format!(
-                "{bundle} is still among the simulator's running apps after the stop"
-            )),
+            (Ok(true), false) => Self::unverified(looked::for_the_bound(format_args!(
+                "{bundle} is still among the simulator's running apps"
+            ))),
         }
     }
 
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
             ReadBack::unverified(
-                "the focused element is the same before and after the key (the button \"two\"); \
+                "the focused element is the same before and after the key (the button \"two\") after looking for 3 s; \
                  what else the key did is the app's state"
             )
         );
