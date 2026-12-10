@@ -86,6 +86,18 @@ pub struct ExpectationFailure {
 /// Not `Default`: a failure that does not say whose it is cannot be
 /// built. A site that sets a few fields takes the rest from
 /// [`FailureInit::caused_by`].
+///
+/// ```
+/// use smix_error::Cause;
+/// use smix_selector_resolver::failure::FailureInit;
+/// let init = FailureInit::caused_by(Cause::Flow);
+/// assert_eq!(init.cause, Cause::Flow);
+/// ```
+///
+/// ```compile_fail
+/// use smix_selector_resolver::failure::FailureInit;
+/// let init = FailureInit::default();
+/// ```
 pub struct FailureInit {
     /// See [`ExpectationFailure::cause`].
     pub cause: Cause,

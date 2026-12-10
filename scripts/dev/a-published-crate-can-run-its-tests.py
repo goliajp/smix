@@ -77,6 +77,10 @@ REACHES_ON_PURPOSE = {
         "pins one assertion to the shared corpus, and takes its plain-listener "
         "runner from smix-runner-client's tests by `#[path]`"
     ),
+    "smix-selector-resolver": (
+        "reads every crate's sources for a failure built without a stated cause, "
+        "and counts the sites that take a code's usual cause"
+    ),
     "smix-store": "pins ledger assertions to the runner's own writes",
 }
 

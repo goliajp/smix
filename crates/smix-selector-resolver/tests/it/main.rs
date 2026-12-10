@@ -1,4 +1,5 @@
 mod a_chain_is_tried_in_order;
+mod a_failure_cannot_be_built_without_a_cause;
 mod a_hidden_page_yields_to_the_shown_one;
 mod a_label_over_several_lines_resolves;
 mod a_miss_off_screen_is_named;
@@ -12,3 +13,4 @@ mod focus_is_never_a_key;
 mod perf_gate;
 mod resolve_compiled;
 mod resolver;
+mod workspace_sources;
