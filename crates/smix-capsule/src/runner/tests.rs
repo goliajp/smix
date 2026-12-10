@@ -370,10 +370,10 @@ fn workspace_root_walks_up_to_smix_dir() {
     fs::create_dir_all(root.join(".smix")).unwrap();
     let nested = root.join("crates/smix-cli");
     fs::create_dir_all(&nested).unwrap();
-    assert_eq!(workspace_root(&nested).unwrap(), root);
+    assert_eq!(workspace_root_up_to(&nested, Some(&top)).unwrap(), root);
     let outside = top.join("out");
     fs::create_dir_all(&outside).unwrap();
-    assert_eq!(workspace_root(&outside), None);
+    assert_eq!(workspace_root_up_to(&outside, Some(&top)), None);
 }
 
 // --- port-scoped sweep -------------------------------------------

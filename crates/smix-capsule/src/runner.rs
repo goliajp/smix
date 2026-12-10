@@ -28,6 +28,7 @@ mod screenshot;
 mod serving;
 mod supervise;
 mod up_error;
+mod workspace;
 use after_teardown::port_after_teardown;
 pub use argv::*;
 pub use bring_up::AttemptError;
@@ -42,6 +43,7 @@ pub use screenshot::*;
 pub use serving::*;
 pub use supervise::*;
 pub use up_error::*;
+pub use workspace::*;
 
 /// Persisted handle for the host-side xcodebuild process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,19 +263,6 @@ pub fn resolve_switch(config: Option<bool>, env_name: &str) -> ResolvedSwitch {
             source: SwitchSource::Default,
         },
     }
-}
-
-/// Walk up from `start` to the directory containing `.smix/` — the smix
-/// workspace root (same anchor the sim registry lives under).
-pub fn workspace_root(start: &Path) -> Option<PathBuf> {
-    let mut dir = Some(start);
-    while let Some(d) = dir {
-        if d.join(".smix").is_dir() {
-            return Some(d.to_path_buf());
-        }
-        dir = d.parent();
-    }
-    None
 }
 
 /// The command line of `pid` — `Ok(None)` if the pid is gone, `Err` when
