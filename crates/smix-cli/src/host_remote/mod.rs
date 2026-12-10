@@ -7,7 +7,7 @@
 //! the device ledger are that machine's, and a runner with `bench-lock`
 //! runs the command under `bench-lock heavy`.
 
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 
 use crate::host_files;
 use crate::outcome::failure::say;
@@ -16,7 +16,7 @@ use smix_error::Cause;
 /// Exit code for a transport failure, as ssh itself uses it.
 mod after;
 mod version;
-use after::{bring_back, cleanup_note, end_remote};
+use after::{bring_back, cleanup_note};
 
 const SSH_FAILED: u8 = 255;
 
@@ -25,9 +25,11 @@ const SSH_FAILED: u8 = 255;
 static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 mod compose;
 mod files;
+mod relay;
 mod ssh;
 use files::{Staged, rewrite, stage, stage_id};
-use ssh::{PID_LINE, parent_of, rsync, ssh};
+use relay::relay;
+use ssh::{parent_of, rsync, ssh};
 
 /// Run `cmd`, typed as `argv`, on `host`.
 pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
@@ -97,18 +99,12 @@ fn send_and_run(
     let key = compose::Caller::key_here();
     let script = compose::for_line(cli, command, (args, key), &env, base);
     match relay(host, ssh(host).arg(script), staged) {
-        Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
+        Ok(relayed) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
+            relayed.release();
             eprintln!("smix: stopped; the command on {host} was stopped too");
             ExitCode::from(143)
         }
-        Ok(s) => match s.code() {
-            Some(255) => {
-                eprintln!("error: --host: ssh to {host} failed");
-                ExitCode::from(SSH_FAILED)
-            }
-            Some(c) => ExitCode::from(u8::try_from(c).unwrap_or(1)),
-            None => ExitCode::from(1),
-        },
+        Ok(relayed) => ended(host, &relayed),
         Err(e) => {
             say(
                 Cause::Host,
@@ -119,115 +115,35 @@ fn send_and_run(
     }
 }
 
-/// Run `cmd`, passing its output on line by line with each staged path
-/// said as the path it was given here: a caller reads `wrote shot.png`, not
-/// where the file sat on the other machine.
-fn relay(
-    host: &str,
-    cmd: &mut Command,
-    staged: &[Staged],
-) -> std::io::Result<std::process::ExitStatus> {
-    use std::io::{BufRead, Write};
-    let swaps: Vec<(String, String)> = staged
-        .iter()
-        .map(|s| (s.remote.clone(), s.local.display().to_string()))
-        .collect();
-    let mut child = cmd
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let remote_pid = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let said_pid = remote_pid.clone();
-    let pass = |from: Box<dyn std::io::Read + Send>, to_err: bool, swaps: Vec<(String, String)>| {
-        let said_pid = said_pid.clone();
-        std::thread::spawn(move || {
-            for line in std::io::BufReader::new(from).lines().map_while(Result::ok) {
-                if let Some(pid) = line
-                    .strip_prefix(PID_LINE)
-                    .and_then(|p| p.trim().parse().ok())
-                {
-                    said_pid.store(pid, std::sync::atomic::Ordering::SeqCst);
-                    continue;
-                }
-                let line = said_here(&line, &swaps);
-                if to_err {
-                    let _ = writeln!(std::io::stderr(), "{line}");
-                } else {
-                    let _ = writeln!(std::io::stdout(), "{line}");
-                }
-            }
-        })
-    };
-    let out = child
-        .stdout
-        .take()
-        .map(|o| pass(Box::new(o), false, swaps.clone()));
-    let err = child.stderr.take().map(|e| pass(Box::new(e), true, swaps));
-    let watch = tokio::runtime::Handle::try_current()
-        .ok()
-        .map(|rt| rt.spawn(end_on_signal(host.to_owned(), remote_pid, child.id())));
-    let status = child.wait()?;
-    if let Some(w) = watch {
-        w.abort();
-    }
-    let outputs = out.map(|t| (t, "stdout")).into_iter();
-    for (t, which) in outputs.chain(err.map(|t| (t, "stderr"))) {
-        if t.join().is_err() {
-            eprintln!("warning: --host: remote output for {which} was cut short");
+/// The exit of a command whose ssh ended by itself. ssh's own 255 and a
+/// signal that stopped ssh are the connection's, not the command's: what
+/// the command printed may be cut off, so it goes to stderr and stdout
+/// carries the failure.
+fn ended(host: &str, relayed: &relay::Relayed) -> ExitCode {
+    use std::os::unix::process::ExitStatusExt;
+    let status = relayed.status;
+    let why = match (status.code(), status.signal()) {
+        (Some(255), _) => format!("error: --host: ssh to {host} failed"),
+        (Some(c), _) => {
+            relayed.release();
+            return ExitCode::from(u8::try_from(c).unwrap_or(1));
         }
-    }
-    Ok(status)
-}
-
-/// Stop the command over there, then ssh, when this command is stopped.
-/// Without a terminal nothing tells the other end that the caller went: a
-/// `sim boot --wait-ms` there went on waiting, holding its lock, for twenty
-/// minutes after the caller had been stopped. The outputs are still
-/// brought back and the staging removed afterwards. A caller killed
-/// outright (SIGKILL) or a network that drops leaves the command running
-/// until it ends by itself.
-async fn end_on_signal(
-    host: String,
-    remote: std::sync::Arc<std::sync::atomic::AtomicU32>,
-    ssh: u32,
-) {
-    use tokio::signal::unix::{SignalKind, signal};
-    let (Ok(mut term), Ok(mut int), Ok(mut hup)) = (
-        signal(SignalKind::terminate()),
-        signal(SignalKind::interrupt()),
-        signal(SignalKind::hangup()),
-    ) else {
-        return;
-    };
-    tokio::select! {
-        _ = term.recv() => {}
-        _ = int.recv() => {}
-        _ = hup.recv() => {}
-    }
-    STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);
-    let pid = remote.load(std::sync::atomic::Ordering::SeqCst);
-    if pid != 0 {
-        match tokio::task::spawn_blocking(move || end_remote(&host, pid)).await {
-            Ok(Ok(())) => {}
-            Ok(Err(why)) => eprintln!("warning: --host: {why}"),
-            Err(e) => {
-                eprintln!("warning: --host: stopping pid {pid} over there did not finish: {e}")
-            }
+        (None, Some(signal)) => {
+            format!("error: --host: ssh to {host} was stopped by signal {signal}")
         }
-    }
-    let Ok(ssh) = i32::try_from(ssh) else {
-        return;
+        (None, None) => format!("error: --host: ssh to {host} ended without an exit code"),
     };
-    // SAFETY: a plain kill(2) of the ssh this process started and still waits for
-    unsafe {
-        libc::kill(ssh, libc::SIGTERM);
+    relayed.keep_on_stderr();
+    say(Cause::Host, &why);
+    match status.code() {
+        Some(_) => ExitCode::from(SSH_FAILED),
+        None => ExitCode::from(1),
     }
 }
 
 /// `line` with each staged path, as the other machine names it (under its
 /// home, or from it), replaced by the path given here.
-fn said_here(line: &str, swaps: &[(String, String)]) -> String {
+pub(super) fn said_here(line: &str, swaps: &[(String, String)]) -> String {
     let mut line = line.to_owned();
     for (remote, local) in swaps {
         // the absolute spelling first: it contains the relative one

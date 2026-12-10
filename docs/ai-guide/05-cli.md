@@ -69,7 +69,9 @@ protocol on stdin and its exit code).
   screenshot - --json`, `capsule down --runner-port` naming another port
   than the capsule's, a file `--host` cannot send (`flow`, exit 2); a
   machine `--host` could not reach to stage files or start ssh on (`host`,
-  exit 255); a ledger `cleanup` could not read (`host`).
+  exit 255); an ssh that `--host` started ending with 255 or stopped by a
+  signal after the command over there began (`host`, exit 255 or 1); a
+  ledger `cleanup` could not read (`host`).
   `code` is `DRIVER_ERROR` for all of these but a screenshot held back by
   the pacer (`CAPTURE_BACKPRESSURE`). One kind is `cause: "unknown"`:
   another program or the system ended in failure and gave only words,
@@ -827,9 +829,17 @@ smix lease status --scope qa --host build-mac
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,
   and the command there runs until it ends by itself.
 - **Exit code** is the command's own; 255 means ssh could not reach the
-  machine. When the other machine runs a different smix version, a note
-  on stderr says so. `SMIX_HOST_SMIX=<path there>` runs a smix other than
-  the one on that machine's `PATH`.
+  machine or the connection went, and 1 with `--host: ssh to <machine> was
+  stopped by signal <n>` on stderr means ssh itself was stopped. When the
+  other machine runs a different smix version, a note on stderr says so.
+  `SMIX_HOST_SMIX=<path there>` runs a smix other than the one on that
+  machine's `PATH`.
+- **`--json`.** Stdout is held until ssh has ended, then printed as the
+  command there printed it. When ssh ended with 255 or by a signal, what
+  the command had printed may be cut off: it goes to stderr after a line
+  saying so, and stdout is one failure object, `cause: "host"`, whose
+  `message` is the sentence on stderr after `error: `. Without `--json`
+  the output is passed on line by line while the command runs.
 - **A boot** waits for room first holding no lock (`smix sim budget --device
   <device> --wait-ms <ms>`), then boots under `bench-lock heavy` (its note:
   `smix boots <device> (<udid>) for <SMIX_LEASE_HOLDER or SMIX_OWNER>`), so

@@ -241,6 +241,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   screenshot - --json`, `capsule down --runner-port` naming another port
   (`flow`, exit 2), and a `--host` that cannot send a file (`flow`, exit
   2) or reach the machine before the command started (`host`, exit 255).
+  After the command over there started, an ssh that ends with 255 or is
+  stopped by a signal prints the shape too (`host`, exit 255 or 1): with
+  `--json` the command's stdout is held until ssh has ended, and what it
+  printed before the connection went is said on stderr instead, so stdout
+  is one object and not part of one followed by another. A signal that
+  stopped ssh was exit 1 with nothing said; it now says `--host: ssh to
+  <machine> was stopped by signal <n>`.
 - **`smix runner up --team <TEAM_ID>` is refused for a device whose runner
   is not signed.** On a simulator, an emulator or an Android phone the team
   was taken and dropped. The command now exits 2 before anything is built,
