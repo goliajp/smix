@@ -2,7 +2,7 @@
 //! every window.
 
 use super::opened::{Opened, Read};
-use super::{Notice, Row, middle, other, row_of, until, walk, words};
+use super::{Notice, Row, middle, other, row_of, runner, until, walk, words};
 use crate::outcome::looked;
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
@@ -112,7 +112,7 @@ impl Screen {
             .client
             .accessibility_tree_only(None)
             .await
-            .map_err(other)?;
+            .map_err(runner)?;
         Ok(rows_in(&tree.root, shade))
     }
 
@@ -121,7 +121,7 @@ impl Screen {
             .tap_at_norm_coord(at.0, at.1)
             .await
             .map(drop)
-            .map_err(other)
+            .map_err(runner)
     }
 }
 
@@ -153,7 +153,7 @@ pub(super) async fn tap(
                     .client
                     .swipe_at_norm_coord((0.5, 0.75), (0.5, 0.35))
                     .await
-                    .map_err(other)?;
+                    .map_err(runner)?;
             } else {
                 break;
             }

@@ -95,6 +95,12 @@ fn other(e: impl std::fmt::Display) -> crate::CliError {
     crate::CliError::Other(e.to_string())
 }
 
+/// A runner client's error in its own words, with its type kept: the one
+/// of a runner that never answered is read by the list.
+fn runner(e: smix_runner_client::RunnerTransportError) -> crate::CliError {
+    crate::CliError::runner(&e, e.to_string())
+}
+
 fn walk<'a>(n: &'a A11yNode, path: &mut Vec<&'a A11yNode>, see: &mut dyn FnMut(&[&'a A11yNode])) {
     path.push(n);
     see(path);
@@ -274,9 +280,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
             // does not answer leaves where each shows unread
             let (rows, unread) = match (looked, up) {
                 (Some(Ok(rows)), _) => (Some(rows), None),
-                (Some(Err(e)), Some(p))
-                    if crate::runner_target::unanswered::said_by(&e.to_string()) =>
-                {
+                (Some(Err(crate::CliError::NoRunnerAnswered { .. })), Some(p)) => {
                     let what = "where each notification shows on the screen";
                     (
                         None,

@@ -89,6 +89,9 @@ impl ActError {
 impl From<ActError> for crate::CliError {
     fn from(e: ActError) -> Self {
         let said = e.to_string();
+        // read from the driver's mark, set where the runner client's error
+        // was still a type
+        let no_runner = matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
         let failure = match e {
             // what was typed does not parse: nothing was sent
             ActError::BadSelector(..) => {
@@ -105,9 +108,11 @@ impl From<ActError> for crate::CliError {
                 Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone()).with(read)
             }
         };
-        crate::CliError::Failed {
-            said,
-            failure: Box::new(failure),
+        let failure = Box::new(failure);
+        if no_runner {
+            crate::CliError::NoRunnerAnswered { said, failure }
+        } else {
+            crate::CliError::Failed { said, failure }
         }
     }
 }

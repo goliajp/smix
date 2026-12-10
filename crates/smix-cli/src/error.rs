@@ -19,6 +19,13 @@ pub(crate) enum CliError {
     },
     /// A typed value that cannot apply to this kind of device.
     NotForThisKind(NotForThisKind),
+    /// No runner answered on the port the command dialled: the one error a
+    /// command exits 6 for. Built from the runner client's typed error and
+    /// never from a sentence, which carries what the caller typed.
+    NoRunnerAnswered {
+        said: String,
+        failure: Box<Failure>,
+    },
     /// A sentence with nobody named: printed as `unknown`. The places that
     /// build one are counted in `unjudged`.
     Other(String),
@@ -51,6 +58,43 @@ impl CliError {
         Self::said(Cause::Host, said)
     }
 
+    /// A runner client's error, said as `said`: the one of a runner that
+    /// never answered when the error is that type, and otherwise a failure
+    /// of whoever the one translation of a transport error names.
+    pub(crate) fn runner(e: &smix_driver::RunnerTransportError, said: impl Into<String>) -> Self {
+        if smix_driver::no_runner_answered(e) {
+            Self::no_runner_answered(said)
+        } else {
+            Self::said(smix_driver::transport_cause(e), said)
+        }
+    }
+
+    /// A driver's failure, said as `said` with nothing else of it printed:
+    /// the one of a runner that never answered when the driver marked it so.
+    pub(crate) fn driver(
+        failure: &smix_selector_resolver::failure::ExpectationFailure,
+        said: impl Into<String>,
+    ) -> Self {
+        if failure.no_runner_answered {
+            Self::no_runner_answered(said)
+        } else {
+            Self::said(failure.cause, said)
+        }
+    }
+
+    /// No runner answered on the port, said as `said`.
+    pub(crate) fn no_runner_answered(said: impl Into<String>) -> Self {
+        let said = said.into();
+        CliError::NoRunnerAnswered {
+            failure: Box::new(Failure::said(
+                crate::runner_target::unanswered::CAUSE,
+                FailureCode::DriverError,
+                said.clone(),
+            )),
+            said,
+        }
+    }
+
     /// A failure nothing at the place can judge: `lacking` names the
     /// evidence that would say whose it is.
     #[cfg_attr(
@@ -72,14 +116,11 @@ impl CliError {
             CliError::DeviceInUse(_) => Cause::Host,
             // the caller's own writing
             CliError::NotForThisKind(_) => Cause::Flow,
-            CliError::Failed { failure, .. } => failure.cause(),
+            CliError::Failed { failure, .. } | CliError::NoRunnerAnswered { failure, .. } => {
+                failure.cause()
+            }
             CliError::Simctl(e) => simctl_cause(e),
             CliError::Registry(e) => registry_cause(e),
-            // no runner answering is the one bare sentence whose party is
-            // known: the exit code is read from the same words
-            CliError::Other(said) if crate::runner_target::unanswered::said_by(said) => {
-                crate::runner_target::unanswered::CAUSE
-            }
             CliError::Other(_) | CliError::Unjudged(_) => Cause::Unknown,
         }
     }
@@ -102,6 +143,9 @@ impl CliError {
                 (refused.exit(), Some(Box::new(refused.failure())))
             }
             CliError::Failed { said, failure } => (fail(&said), Some(failure)),
+            CliError::NoRunnerAnswered { said, failure } => {
+                (crate::runner_target::unanswered::exit(&said), Some(failure))
+            }
             CliError::Simctl(e) => {
                 let said = e.to_string();
                 let failure = Failure::said(cause, simctl_code(&e), said.clone());
@@ -183,7 +227,9 @@ impl std::fmt::Display for CliError {
             CliError::DeviceInUse(s) | CliError::Other(s) | CliError::Unjudged(s) => {
                 write!(f, "{s}")
             }
-            CliError::Failed { said, .. } => write!(f, "{said}"),
+            CliError::Failed { said, .. } | CliError::NoRunnerAnswered { said, .. } => {
+                write!(f, "{said}")
+            }
             CliError::NotForThisKind(refused) => write!(f, "{}", refused.why),
         }
     }
@@ -219,6 +265,7 @@ mod tests {
                 )),
             },
             CliError::not_for_this_kind(Typed::BootFlag, "not here"),
+            CliError::no_runner_answered("nothing answered"),
             CliError::Other("a sentence".into()),
             CliError::unjudged("anything in the tool's words", "a sentence"),
         ]
@@ -228,11 +275,13 @@ mod tests {
     fn every_error_ends_in_a_failure_and_only_a_bare_sentence_is_not_judged() {
         let mut judged = 0;
         let all = one_of_each();
-        assert_eq!(all.len(), 7);
+        assert_eq!(all.len(), 8);
         for e in all {
             // one arm a variant, so a new variant is a compile error here
             let cause = match &e {
-                CliError::Simctl(_) | CliError::DeviceInUse(_) => Cause::Host,
+                CliError::Simctl(_)
+                | CliError::DeviceInUse(_)
+                | CliError::NoRunnerAnswered { .. } => Cause::Host,
                 CliError::Registry(_) | CliError::NotForThisKind(_) => Cause::Flow,
                 CliError::Failed { .. } => Cause::App,
                 CliError::Other(_) | CliError::Unjudged(_) => Cause::Unknown,
@@ -248,7 +297,7 @@ mod tests {
             }
             judged += usize::from(cause != Cause::Unknown);
         }
-        assert_eq!(judged, 5);
+        assert_eq!(judged, 6);
     }
 
     #[test]

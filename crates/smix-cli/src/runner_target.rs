@@ -313,22 +313,17 @@ mod acted_on;
 pub(crate) mod unanswered;
 pub(crate) use acted_on::acted_on;
 
-/// Print a command's failure and give its exit code: 6, with how to start
-/// the runner, when no runner answered on the port it dialled; 1 otherwise.
+/// Print a command's failure and give its exit code, 1.
 pub(crate) fn fail(error: &str) -> std::process::ExitCode {
-    let unanswered = unanswered::said_by(error);
-    let start = match NAMED_DEVICE.get() {
-        Some((device, probe)) if unanswered => format!(
-            "\n  start it with: {}",
-            runner_up_command(
-                device,
-                matches!(probe, smix_target::port_owner::OwnerProbe::Android)
-            )
-        ),
-        _ => String::new(),
-    };
-    eprintln!("error: {error}{start}");
-    std::process::ExitCode::from(if unanswered { 6 } else { 1 })
+    eprintln!("error: {error}");
+    std::process::ExitCode::from(1)
+}
+
+/// The command that starts a runner on the device the command line named.
+fn start_for_the_named_device() -> Option<String> {
+    let (device, probe) = NAMED_DEVICE.get()?;
+    let android = matches!(probe, smix_target::port_owner::OwnerProbe::Android);
+    Some(runner_up_command(device, android))
 }
 
 /// A runner client on `port` that checks, before its first request, that

@@ -3,7 +3,7 @@
 //! background or gone keeps the runner waiting half a minute.
 
 use super::opened::{Opened, Read};
-use super::{Notice, Row, is_row, middle, other, row_of, until, walk, which, words};
+use super::{Notice, Row, is_row, middle, row_of, runner, until, walk, which, words};
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
 use smix_simctl::SimctlClient;
@@ -86,7 +86,7 @@ impl Screen {
     }
 
     pub(super) async fn look(&self) -> Result<Looked, crate::CliError> {
-        let tree = self.0.get_tree(None).await.map_err(other)?;
+        let tree = self.0.get_tree(None).await.map_err(runner)?;
         Ok(looked(&tree.root))
     }
 
@@ -95,11 +95,11 @@ impl Screen {
             .tap_at_norm_coord(at.0, at.1)
             .await
             .map(drop)
-            .map_err(other)
+            .map_err(runner)
     }
 
     async fn drag(&self, from: (f64, f64), to: (f64, f64)) -> Result<(), crate::CliError> {
-        self.0.swipe_at_norm_coord(from, to).await.map_err(other)?;
+        self.0.swipe_at_norm_coord(from, to).await.map_err(runner)?;
         // what it moved comes to rest
         tokio::time::sleep(Duration::from_millis(1200)).await;
         Ok(())
@@ -109,7 +109,7 @@ impl Screen {
         self.0
             .press_key(smix_input::KeyName::Home)
             .await
-            .map_err(other)?;
+            .map_err(runner)?;
         tokio::time::sleep(Duration::from_millis(1200)).await;
         Ok(())
     }

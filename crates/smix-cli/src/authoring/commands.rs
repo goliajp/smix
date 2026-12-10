@@ -295,7 +295,7 @@ pub async fn cmd_capture_taps(
     client
         .start_record()
         .await
-        .map_err(|e| CliError::Other(format!("record start: {e}")))?;
+        .map_err(|e| CliError::runner(&e, format!("record start: {e}")))?;
     println!(
         "capturing for {} ms on port {port} — drive the app now…",
         duration.as_millis()
@@ -304,7 +304,7 @@ pub async fn cmd_capture_taps(
     let events = client
         .stop_record_actions()
         .await
-        .map_err(|e| CliError::Other(format!("record stop: {e}")))?;
+        .map_err(|e| CliError::runner(&e, format!("record stop: {e}")))?;
     let json = serde_json::to_vec(&events)
         .map_err(|e| CliError::Other(format!("serialize events: {e}")))?;
     let out = generate_actions_json(&json, format, &app_id, &test_fn_name)?;

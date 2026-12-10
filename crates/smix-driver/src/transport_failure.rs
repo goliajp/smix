@@ -96,12 +96,25 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
     }
 }
 
+/// Whether `e` is the runner client saying no runner ever answered on the
+/// port: the one error a command exits 6 for.
+pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
+    match e {
+        RunnerTransportError::Unreachable { .. } => true,
+        // the enum is non_exhaustive: every other error, and one added
+        // later, is of a runner that answered or of a request not sent,
+        // and exits 1
+        _ => false,
+    }
+}
+
 /// What a transport error means to a caller, in one place.
 ///
 /// Exported rather than copied: a second translation of the same errors
 /// drifts from this one, and the thing that drifts first is the hint —
 /// which is the half a reader acts on.
 pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
+    let never = no_runner_answered(&e);
     let (code, hint) = match &e {
         RunnerTransportError::Unreachable { .. } => (
             FailureCode::DriverError,
@@ -258,6 +271,7 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
         hint,
         ..FailureInit::caused_by(cause)
     })
+    .of_no_runner_answering(never)
 }
 
 /// Extract the base text or id pattern from a Selector for suggestion

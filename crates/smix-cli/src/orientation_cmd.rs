@@ -59,9 +59,31 @@ pub async fn run(simctl: &SimctlClient, args: OrientationArgs) -> Result<(), cra
     let turn = async {
         cmd_orientation(simctl, args, udid, port, platform, device)
             .await
-            .map_err(crate::CliError::Other)
+            .map_err(|stopped| match stopped {
+                Stopped::Said(said) => crate::CliError::Other(said),
+                Stopped::Driver(failure) => crate::CliError::driver(&failure, failure.to_prompt()),
+            })
     };
     crate::device_for::holding(kind, &id, turn).await
+}
+
+/// Why a turn stopped: a sentence, or a driver's failure with its type
+/// kept, which is what says no runner answered.
+enum Stopped {
+    Said(String),
+    Driver(Box<smix_selector_resolver::failure::ExpectationFailure>),
+}
+
+impl From<String> for Stopped {
+    fn from(said: String) -> Self {
+        Stopped::Said(said)
+    }
+}
+
+impl From<smix_selector_resolver::failure::ExpectationFailure> for Stopped {
+    fn from(failure: smix_selector_resolver::failure::ExpectationFailure) -> Self {
+        Stopped::Driver(Box::new(failure))
+    }
 }
 
 async fn cmd_orientation(
@@ -71,7 +93,7 @@ async fn cmd_orientation(
     port: u16,
     platform: Platform,
     device: crate::outcome::Device,
-) -> Result<(), String> {
+) -> Result<(), Stopped> {
     // a foldable simulator ignores the runner's turn; the flow step goes
     // through Device Hub for it, and so does this
     let mut may_fold = false;
@@ -83,11 +105,13 @@ async fn cmd_orientation(
             Orientation::LandscapeRight => Facing::LandscapeRight,
         };
         match simctl.turn_foldable(udid, facing).await {
-            Ok(Turned::Done) => return done(&args, device, Read::Devicectl),
-            Ok(Turned::NotRead(why)) => return done(&args, device, Read::DevicectlNot(why)),
+            Ok(Turned::Done) => return Ok(done(&args, device, Read::Devicectl)?),
+            Ok(Turned::NotRead(why)) => {
+                return Ok(done(&args, device, Read::DevicectlNot(why))?);
+            }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(e.to_string().into()),
         }
     }
     if udid.is_none() {
@@ -98,15 +122,13 @@ async fn cmd_orientation(
             let runner = crate::runner_target::runner_client(port);
             let turn = smix_driver::AndroidDriver::new(runner)
                 .turn(args.orientation)
-                .await
-                .map_err(|e| e.to_prompt())?;
+                .await?;
             Read::AndroidRunner(turn)
         }
         Platform::Ios => {
             crate::act::driver_for(platform, port)
                 .set_orientation(args.orientation)
-                .await
-                .map_err(|e| e.to_prompt())?;
+                .await?;
             if may_fold {
                 Read::MayFold
             } else {
@@ -131,7 +153,7 @@ async fn cmd_orientation(
             }
         }
     };
-    done(&args, device, read)
+    Ok(done(&args, device, read)?)
 }
 
 /// Turn an emulator as a hand would: its gravity sensor reads the side

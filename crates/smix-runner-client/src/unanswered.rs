@@ -38,6 +38,9 @@ impl crate::HttpRunnerClient {
         }
         let answered = self.client.get(self.url("/health", None)).send().await;
         let ok = matches!(&answered, Ok(res) if res.status().is_success());
+        if answered.is_ok() {
+            self.answered.store(true, Ordering::Release);
+        }
         if let Some(monitor) = &self.sim_health {
             if ok {
                 monitor.record_health_ok();
@@ -55,14 +58,31 @@ impl crate::HttpRunnerClient {
                 let body = self.body_of("/health", res).await?;
                 Err(crate::classify_error_body("/health", status, &body))
             }
-            Err(_) => Err(crate::RunnerTransportError::Unreachable {
-                endpoint: "/health".into(),
-                message: format!(
-                    "{} {} — start it with `smix runner up`",
-                    NEVER_ANSWERED, self.base
-                ),
-            }),
+            Err(_) => Err(self.never_answered("/health", None)),
         }
+    }
+
+    /// The error of a request to `endpoint` on a port nothing has ever
+    /// answered on; `under` is the error the request itself ended with.
+    pub(crate) fn never_answered(
+        &self,
+        endpoint: &str,
+        under: Option<&str>,
+    ) -> crate::RunnerTransportError {
+        let under = under.map(|e| format!(" ({e})")).unwrap_or_default();
+        crate::RunnerTransportError::Unreachable {
+            endpoint: endpoint.to_string(),
+            message: format!(
+                "{NEVER_ANSWERED} {} — start it with `smix runner up`{under}",
+                self.base
+            ),
+        }
+    }
+
+    /// Whether any answer was ever read on this client. A request that
+    /// gets none after that is of a runner that was there.
+    pub(crate) fn has_answered(&self) -> bool {
+        self.answered.load(std::sync::atomic::Ordering::Acquire)
     }
 }
 

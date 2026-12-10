@@ -247,6 +247,8 @@ pub struct HttpRunnerClient {
     base: String,
     client: reqwest::Client,
     reachable: Arc<AtomicBool>,
+    /// Set once any answer was read on this client, whatever its status.
+    answered: Arc<AtomicBool>,
     /// Target bundle id, sent as `App-Bundle-Id` header on every
     /// request. `None` = client doesn't say; runner uses its
     /// boot-time default `app`.

@@ -37,6 +37,7 @@ impl HttpRunnerClient {
             base: base.into(),
             client,
             reachable: Arc::new(AtomicBool::new(false)),
+            answered: Arc::new(AtomicBool::new(false)),
             target_bundle_id: None,
             auto_activate: false,
             input_dispatch_mode: None,

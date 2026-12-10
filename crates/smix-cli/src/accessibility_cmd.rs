@@ -165,7 +165,7 @@ fn asked_of_the_runner(
 ) -> (Option<serde_json::Value>, Option<String>) {
     match answer {
         Ok(app) => (Some(app), None),
-        Err(e) if crate::runner_target::unanswered::said_by(&e.to_string()) => (
+        Err(e) if smix_driver::no_runner_answered(&e) => (
             None,
             Some(smix_runner_client::recorded_and_unanswered(
                 port,

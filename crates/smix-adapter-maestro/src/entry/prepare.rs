@@ -116,12 +116,8 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
 /// The exit code of a run stopped before it had a runner to drive through:
 /// 6 only when no runner answered on the port, 1 for a port that reaches
 /// another device and for a runner that answered and opened no session.
-fn exit_with_no_session(said: &str) -> u8 {
-    if said.contains(smix_driver::NEVER_ANSWERED) {
-        6
-    } else {
-        1
-    }
+fn exit_with_no_session(e: &smix_sdk::ExpectationFailure) -> u8 {
+    if e.no_runner_answered { 6 } else { 1 }
 }
 
 /// What the runner on `port` says its version is, beside this CLI's.
@@ -199,7 +195,7 @@ pub(super) async fn connect_runner(
                 "error: connect_to_runner({}, platform={:?}) failed: {e}",
                 args.runner_port, args.platform
             );
-            return Err(Stopped::new(e.cause, exit_with_no_session(&said), said));
+            return Err(Stopped::new(e.cause, exit_with_no_session(&e), said));
         }
     };
     let configure = |app: smix_sdk::App| -> smix_sdk::App {
@@ -275,7 +271,7 @@ pub(super) async fn open_session(
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
-                let never_answered = exit_with_no_session(&e.to_string()) == 6;
+                let never_answered = e.no_runner_answered;
                 let version = if never_answered {
                     String::new()
                 } else {
@@ -290,7 +286,7 @@ pub(super) async fn open_session(
                 // a runner that answered and opens no session is one this machine
                 // installed: neither the device nor the app was asked anything
                 let cause = if never_answered { e.cause } else { Cause::Host };
-                return Err(Stopped::new(cause, exit_with_no_session(&said), said));
+                return Err(Stopped::new(cause, exit_with_no_session(&e), said));
             }
         },
         FlowPlatform::Android => AppHolder::Loose(app),

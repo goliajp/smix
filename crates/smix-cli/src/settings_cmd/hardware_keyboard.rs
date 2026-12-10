@@ -226,7 +226,7 @@ pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
 /// The one sentence for a recorded runner that did not answer; `None` for
 /// a runner that answered with an error.
 fn unanswered_on(port: u16, e: &RunnerTransportError) -> Option<String> {
-    crate::runner_target::unanswered::said_by(&e.to_string()).then(|| {
+    smix_driver::no_runner_answered(e).then(|| {
         smix_runner_client::recorded_and_unanswered(
             port,
             "whether a hardware keyboard is connected",

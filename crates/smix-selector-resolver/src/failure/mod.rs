@@ -79,6 +79,14 @@ pub struct ExpectationFailure {
     /// and "the app's window could not be read" are different failures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unreadable_windows: Option<u32>,
+    /// No runner ever answered on the port this failure's request went to.
+    ///
+    /// Set where the runner client's error is still a type; the exit code
+    /// for a runner that is not there is read from this and never from
+    /// `message`, which carries what the caller typed. Not on the wire: a
+    /// failure read back from JSON was built on another process's port.
+    #[serde(skip)]
+    pub no_runner_answered: bool,
 }
 
 /// Builder/Init form for ergonomic construction.
@@ -197,6 +205,15 @@ impl ExpectationFailure {
             visible_total: init.visible_total,
             windows: init.windows,
             unreadable_windows: init.unreadable_windows,
+            no_runner_answered: false,
         }
+    }
+
+    /// This failure, as one of a request no runner ever answered when
+    /// `never` says so. See [`ExpectationFailure::no_runner_answered`].
+    #[must_use]
+    pub fn of_no_runner_answering(mut self, never: bool) -> Self {
+        self.no_runner_answered = never;
+        self
     }
 }
