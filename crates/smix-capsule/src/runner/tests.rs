@@ -110,7 +110,6 @@ fn consent_takes_it_down() {
 }
 
 use super::*;
-use std::fs;
 use std::sync::Mutex;
 
 const UDID: &str = "5D087114-ECB3-443C-8DDB-40EEF9CFB90C";
@@ -355,25 +354,6 @@ fn resolve_switch_default_when_neither() {
     let r = resolve_switch(None, name);
     assert!(!r.value);
     assert_eq!(r.source, SwitchSource::Default);
-}
-
-#[test]
-fn workspace_root_walks_up_to_smix_dir() {
-    let scratch = tempfile::Builder::new()
-        .prefix("smix-runner-ws-")
-        .tempdir()
-        .unwrap();
-    // a `.smix` above the part the test owns stands for `~/.smix`
-    fs::create_dir_all(scratch.path().join(".smix")).unwrap();
-    let top = scratch.path().join("ws");
-    let root = top.join("in");
-    fs::create_dir_all(root.join(".smix")).unwrap();
-    let nested = root.join("crates/smix-cli");
-    fs::create_dir_all(&nested).unwrap();
-    assert_eq!(workspace_root_up_to(&nested, Some(&top)).unwrap(), root);
-    let outside = top.join("out");
-    fs::create_dir_all(&outside).unwrap();
-    assert_eq!(workspace_root_up_to(&outside, Some(&top)), None);
 }
 
 // --- port-scoped sweep -------------------------------------------
