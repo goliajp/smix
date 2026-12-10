@@ -80,9 +80,9 @@ async fn cmd_orientation(
             Orientation::LandscapeRight => Facing::LandscapeRight,
         };
         match simctl.turn_foldable(udid, facing).await {
-            Ok(Turned::Done) => return Ok(done(&args, device, Read::Devicectl)?),
+            Ok(Turned::Done) => return done(&args, device, Read::Devicectl),
             Ok(Turned::NotRead(why)) => {
-                return Ok(done(&args, device, Read::DevicectlNot(why))?);
+                return done(&args, device, Read::DevicectlNot(why));
             }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
@@ -130,7 +130,7 @@ async fn cmd_orientation(
             }
         }
     };
-    Ok(done(&args, device, read)?)
+    done(&args, device, read)
 }
 
 /// Turn an emulator as a hand would: its gravity sensor reads the side
