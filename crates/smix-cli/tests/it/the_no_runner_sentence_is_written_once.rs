@@ -60,6 +60,9 @@ fn the_words_for_a_runner_that_never_answered_are_typed_in_one_place() {
             "smix-runner-client/src/client/transport.rs",
             "smix-runner-client/src/lib.rs",
             "smix-runner-client/src/unanswered.rs",
+            // a health probe that failed is said as unreachable only when
+            // the runner never answered
+            "smix-sdk/src/app/connect.rs",
         ]
     );
 }
