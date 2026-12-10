@@ -52,7 +52,42 @@ fn down_with_an_old_record_that_does_not_read() -> Output {
     down(&host, "sim-a")
 }
 
-const ROWS: [Row; 4] = [
+/// Put `record` where the store keeps the simulator's capsule.
+fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
+    let host = with_a_simulator(tag);
+    let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("the store opens");
+    store.capsules().put(SIMULATOR, record).expect("put");
+    store.sync().expect("on disk");
+    host
+}
+
+/// A capsule on a port nothing listens on, whose capture is at `endpoint`.
+fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
+    format!(
+        "{{\"mode\":\"hard\",\"udid\":\"{SIMULATOR}\",\"started_at\":\"2026-12-11T00:00:00Z\",\
+         \"runner_port\":{port},\"capture_endpoint\":\"{endpoint}\",\
+         \"window_was_on_screen\":false,\"no_capture\":false}}"
+    )
+}
+
+fn down_with_a_record_that_does_not_read() -> Output {
+    let host = with_a_capsule_recorded("capsule-down-damaged", b"{not a capsule");
+    down(&host, "sim-a")
+}
+
+fn down_with_a_capture_endpoint_that_is_no_http_address() -> Output {
+    let record = a_capsule_capturing_at(22972, "ftp://made-up");
+    let host = with_a_capsule_recorded("capsule-down-scheme", record.as_bytes());
+    down(&host, "sim-a")
+}
+
+fn down_with_no_capture_server() -> Output {
+    let record = a_capsule_capturing_at(22973, "http://127.0.0.1:1");
+    let host = with_a_capsule_recorded("capsule-down-no-server", record.as_bytes());
+    down(&host, "sim-a")
+}
+
+const ROWS: [Row; 7] = [
     Row {
         origin: "capsule.rs:capsule_supports (up)",
         fails: "the caller asks for a capsule on a device that is no simulator",
@@ -81,10 +116,31 @@ const ROWS: [Row; 4] = [
         says: "read ",
         drive: down_with_an_old_record_that_does_not_read,
     },
+    Row {
+        origin: "capsule/state.rs:read_state (Record)",
+        fails: "the capsule record in this machine's store does not read",
+        cause: "host",
+        says: "read capsule 00000000-0000-4000-8000-0000000C12A0: ",
+        drive: down_with_a_record_that_does_not_read,
+    },
+    Row {
+        origin: "capsule/capture_http.rs:parse_url (Scheme)",
+        fails: "the capture endpoint the capsule was brought up with is no http address",
+        cause: "flow",
+        says: "its record is kept: capture: only http:// supported, got ftp://made-up",
+        drive: down_with_a_capture_endpoint_that_is_no_http_address,
+    },
+    Row {
+        origin: "capsule/capture_http.rs:post_json (connect)",
+        fails: "nothing on this machine takes a connection at the capture endpoint",
+        cause: "host",
+        says: "its record is kept: capture: connect 127.0.0.1:1: ",
+        drive: down_with_no_capture_server,
+    },
 ];
 
 #[test]
 fn a_failed_capsule_command_says_whose_failure_it_is() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 4);
+    assert_eq!(ROWS.len(), 7);
 }
