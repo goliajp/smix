@@ -1,6 +1,8 @@
 //! `smix sim push` — a whole push payload handed to an app: APNs on a
 //! simulator, FCM on an emulator.
 
+use crate::outcome::Failure;
+use smix_error::{Cause, FailureCode};
 use smix_sdk::android_fcm::{self, PushRefused};
 use smix_simctl::notifications::Authorization;
 use smix_simctl::registry::DeviceKind;
@@ -50,34 +52,68 @@ fn via_refused(via: Via) -> PushRefused {
 
 /// The payload to deliver the default way. `via` is judged before anything
 /// is read: a refusal does not first wait on standard input.
-fn payload_for(
+fn payload_for<E: From<PushRefused>>(
     via: Option<Via>,
-    read: impl FnOnce() -> Result<String, PushRefused>,
-) -> Result<String, PushRefused> {
+    read: impl FnOnce() -> Result<String, E>,
+) -> Result<String, E> {
     match via {
         // never the default way in its place
-        Some(via) => Err(via_refused(via)),
+        Some(via) => Err(via_refused(via).into()),
         None => read(),
     }
 }
 
-fn code(why: &PushRefused) -> u8 {
-    match why {
-        PushRefused::Device(_) => 1,
-        PushRefused::NotInstalled(_) => 4,
-        PushRefused::NotAllowed(_) => 5,
-        PushRefused::Payload(_) => 6,
+/// Why nothing was pushed.
+#[derive(Debug, PartialEq, Eq)]
+enum Refused {
+    /// The payload could not be read from where `--payload` said.
+    Unread(String),
+    Push(PushRefused),
+}
+
+impl From<PushRefused> for Refused {
+    fn from(why: PushRefused) -> Self {
+        Refused::Push(why)
     }
 }
 
-fn read(from: &str) -> Result<String, PushRefused> {
+/// A refusal as the failure the command ends in: whose it is, its code,
+/// and its sentence. Every one exits 1.
+fn failure(why: &Refused) -> Failure {
+    let (cause, code, said) = match why {
+        Refused::Unread(said) => (
+            Cause::Host,
+            FailureCode::DriverError,
+            format!("payload: {said}"),
+        ),
+        Refused::Push(push) => match push {
+            PushRefused::Payload(_) => (
+                Cause::Flow,
+                FailureCode::DriverError,
+                format!("payload: {push}"),
+            ),
+            PushRefused::NotInstalled(_) => {
+                (Cause::App, FailureCode::AppNotRunning, push.to_string())
+            }
+            PushRefused::NotAllowed(_) => {
+                (Cause::Device, FailureCode::DriverError, push.to_string())
+            }
+            // simctl's or adb's own words: they do not say whether the
+            // device or the machine's tool is at fault
+            PushRefused::Device(_) => (Cause::Unknown, FailureCode::DriverError, push.to_string()),
+        },
+    };
+    Failure::said(cause, code, format!("push: {said}"))
+}
+
+fn read(from: &str) -> Result<String, Refused> {
     let read = if from == "-" {
         let mut s = String::new();
         std::io::stdin().read_to_string(&mut s).map(|_| s)
     } else {
         std::fs::read_to_string(from)
     };
-    read.map_err(|e| PushRefused::Payload(format!("cannot read {from}: {e}")))
+    read.map_err(|e| Refused::Unread(format!("cannot read {from}: {e}")))
 }
 
 /// The payload as `simctl push` takes it: the key that names the app is
@@ -162,7 +198,9 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
     };
     let sent = match payload_for(args.via, || read(&args.payload)) {
         Err(e) => Err(e),
-        Ok(payload) if ios => to_simulator(simctl, &device, bundle, &payload).await,
+        Ok(payload) if ios => to_simulator(simctl, &device, bundle, &payload)
+            .await
+            .map_err(Refused::Push),
         Ok(payload) => {
             // the SDK drops a message whose id it has seen
             let id = format!(
@@ -170,7 +208,9 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
                 std::process::id(),
                 chrono::Utc::now().timestamp_micros()
             );
-            android_fcm::push(&smix_adb::AdbClient::new(), &device, bundle, &payload, &id).await
+            android_fcm::push(&smix_adb::AdbClient::new(), &device, bundle, &payload, &id)
+                .await
+                .map_err(Refused::Push)
         }
     };
     match sent {
@@ -183,12 +223,11 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
             Ok(ExitCode::SUCCESS)
         }
         Err(why) => {
-            let kind = match &why {
-                PushRefused::Payload(_) => "payload: ",
-                _ => "",
-            };
-            eprintln!("error: push: {kind}{why}");
-            Ok(ExitCode::from(code(&why)))
+            let failure = failure(&why);
+            Err(crate::CliError::Failed {
+                said: failure.message().to_string(),
+                failure: Box::new(failure),
+            })
         }
     }
 }
@@ -213,7 +252,7 @@ mod tests {
 
     #[test]
     fn a_way_smix_cannot_deliver_is_refused_before_the_payload_is_read() {
-        let refused = payload_for(Some(Via::Fcm), || {
+        let refused = payload_for::<PushRefused>(Some(Via::Fcm), || {
             panic!("the payload was read before `--via` was judged")
         })
         .expect_err("smix cannot send through FCM");
@@ -226,9 +265,8 @@ mod tests {
             said.contains("simctl push") && said.contains("broadcast"),
             "{said}"
         );
-        assert_eq!(code(&refused), 1);
         assert_eq!(
-            payload_for(None, || Ok("{}".into())),
+            payload_for::<PushRefused>(None, || Ok("{}".into())),
             Ok("{}".to_string()),
             "left out, the payload is read"
         );
@@ -259,13 +297,27 @@ mod tests {
     }
 
     #[test]
-    fn each_refusal_has_an_exit_code_of_its_own() {
+    fn each_refusal_says_whose_it_is_and_a_payload_s_says_it_is_the_payload() {
         let all = [
-            PushRefused::Device(String::new()),
-            PushRefused::NotInstalled(String::new()),
-            PushRefused::NotAllowed(String::new()),
-            PushRefused::Payload(String::new()),
+            Refused::Unread("x".into()),
+            Refused::Push(PushRefused::Payload("x".into())),
+            Refused::Push(PushRefused::NotInstalled("x".into())),
+            Refused::Push(PushRefused::NotAllowed("x".into())),
+            Refused::Push(PushRefused::Device("x".into())),
         ];
-        assert_eq!(all.each_ref().map(code), [1, 4, 5, 6]);
+        let said = all.each_ref().map(|why| {
+            let f = failure(why);
+            (f.cause(), f.message().to_string())
+        });
+        assert_eq!(
+            said,
+            [
+                (Cause::Host, "push: payload: x".to_string()),
+                (Cause::Flow, "push: payload: x".to_string()),
+                (Cause::App, "push: x".to_string()),
+                (Cause::Device, "push: x".to_string()),
+                (Cause::Unknown, "push: x".to_string()),
+            ]
+        );
     }
 }

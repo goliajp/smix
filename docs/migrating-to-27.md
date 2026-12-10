@@ -656,6 +656,10 @@ script that branches on a code needs these changes:
 | a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
+| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `authoring` | 1 | 6 |
+| the app is not installed | `smix sim push` | 4 | 1 |
+| the app may not show notifications | `smix sim push` | 5 | 1 |
+| the payload is not one the platform takes, or could not be read | `smix sim push` | 6 | 1 |
 | the trees differ | `smix authoring diff-tree` | 2 | 1 |
 | a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
 | the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
@@ -670,9 +674,9 @@ The whole set, with the codes that did not change:
 | 1 | general failure | the command ran and did not do what was asked |
 | 2 | usage error; also a flow that did not parse, a difference found by `authoring diff-tree`, a failure of `migrate` or `cleanup --orphans` | usage error only: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime; also a refusal by a held lease scope, by `guard lifecycle`, by `lease renew`, `lease scope --remove` and `lease claim` | a flow step failed at runtime (`smix run`) |
-| 4 | `smix run`: a direction a step does not know | the flow file is invalid, in any way (`smix run` and `run --check`) |
-| 5 | `smix run`: a `runFlow` cycle or file IO | not used by `smix run` |
-| 6 | `smix run`: no runner answered | unchanged |
+| 4 | `smix run`: a direction a step does not know; `smix sim push`: the app is not installed | the flow file is invalid, in any way (`smix run` and `run --check`) |
+| 5 | `smix run`: a `runFlow` cycle or file IO; `smix sim push`: the app may not show notifications | not used |
+| 6 | `smix run`: no runner answered; `smix sim push`: the payload was refused | no runner answered on the runner port the command resolved, from every command that asks a runner |
 | 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
 | 75 | `smix lease acquire`: the scope is held | not used |
 | 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
@@ -680,9 +684,21 @@ The whole set, with the codes that did not change:
 
 `smix lease owner`, which answered in codes 0, 3 and 4, is gone: `smix
 status --device <DEVICE>` exits 0 and answers in its `owner` field (see
-"Commands merged, renamed and removed"). `smix sim push` keeps 4, 5 and 6 for an app
-that is not installed, one that may not show notifications and a payload
-the platform does not take. `smix lease status` exits as it did.
+"Commands merged, renamed and removed"). `smix lease status` exits as it did.
+
+`smix sim push` exits 1 for every refusal. A script that branched on 4, 5
+or 6 runs it with `--json` and reads the failure's `cause` and `code`:
+`app` / `APP_NOT_RUNNING` for an app that is not installed, `device` for
+one that may not show notifications, `flow` for a payload the platform does
+not take (`host` when the payload file could not be read). The sentence on
+stderr is as it was.
+
+A command that asks a runner exits 6 when none answered on the port it
+resolved, as `smix run` always has; 26 exited 1. A script that treated 1
+from `tap` or `tree` as "start the runner and try again" tests for 6
+instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`.
+1 now means a runner answered and the command still did not do what was
+asked.
 
 A harness that stops a batch on 7 now also stops when a lease scope is
 held by somebody else; in 26 that was one failed flow. The plugin's hook

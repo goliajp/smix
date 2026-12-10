@@ -32,7 +32,7 @@ pub(super) fn read_flow(
         Ok(f) => f,
         Err(e) => {
             let said = format!("error: parse {}: {e}", args.flow.display());
-            return Err(Stopped::new(parse_error_exit(&e), said));
+            return Err(Stopped::parse(&e, said));
         }
     };
 
@@ -77,11 +77,15 @@ pub(super) fn read_flow(
             Ok(c) => c,
             Err(e) => {
                 let said = format!("error: apps-config {}: {e}", config_path.display());
-                return Err(Stopped::new(2, said));
+                return Err(Stopped::new(Cause::Flow, 2, said));
             }
         };
         if let Err(e) = crate::resolve_app_into_flow(&mut flow, &cfg, args.platform.to_driver()) {
-            return Err(Stopped::new(2, format!("error: resolve app: {e}")));
+            return Err(Stopped::new(
+                Cause::Flow,
+                2,
+                format!("error: resolve app: {e}"),
+            ));
         }
         apps = Some(cfg);
     }
@@ -90,7 +94,11 @@ pub(super) fn read_flow(
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
     let Some(bundle_id) = app_under_test(args.bundle_id.as_deref(), &mut flow) else {
-        return Err(Stopped::new(2, no_app_to_open(&args.flow, front)));
+        return Err(Stopped::new(
+            Cause::Flow,
+            2,
+            no_app_to_open(&args.flow, front),
+        ));
     };
     Ok((flow, apps, bundle_id))
 }
@@ -161,7 +169,7 @@ pub(super) async fn connect_runner(
                 "error: connect_to_runner({}, platform={:?}) failed: {e}",
                 args.runner_port, args.platform
             );
-            return Err(Stopped::new(6, said));
+            return Err(Stopped::new(e.cause, 6, said));
         }
     };
     let configure = |app: smix_sdk::App| -> smix_sdk::App {
@@ -243,7 +251,7 @@ pub(super) async fn open_session(
                      Fix: `smix runner install --force` to re-extract the runner this \
                      CLI ships with, then retry."
                 );
-                return Err(Stopped::new(6, said));
+                return Err(Stopped::new(e.cause, 6, said));
             }
         },
         FlowPlatform::Android => AppHolder::Loose(app),
@@ -281,7 +289,7 @@ pub(super) async fn prepare_device(
         ),
     )
     .await
-    .map_err(|said| (Stopped::new(3, said), false))?;
+    .map_err(|said| (Stopped::new(Cause::Unknown, 3, said), false))?;
 
     // 4. foreground unless --no-launch (iOS only; Android brings app
     // to foreground via launchApp step).
@@ -290,7 +298,7 @@ pub(super) async fn prepare_device(
         && let Err(e) = holder.app().foreground(&bundle_id).await
     {
         let said = format!("error: foreground({}) failed: {e}", bundle_id);
-        return Err((Stopped::new(3, said), holds_animations));
+        return Err((Stopped::new(e.cause, 3, said), holds_animations));
     }
     Ok(holds_animations)
 }

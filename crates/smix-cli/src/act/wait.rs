@@ -70,6 +70,8 @@ pub async fn cmd_wait_for(
             println!("{} {selector_str}", if absent { "gone" } else { "visible" });
             Ok(())
         }
+        // the wait ended on a look that could not be made, not on the screen
+        Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
         Err(_) => {
             ended(false);
             Err(ActError::Timeout {

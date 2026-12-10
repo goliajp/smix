@@ -5,7 +5,7 @@
 use crate::{Adapter, AppsConfig, RunError, RunReport, RunStepReport, parse_flow_file};
 use smix_driver::Platform as DriverPlatform;
 use smix_sdk::App;
-use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
+use smix_sdk::{Cause, ExpectationFailure, FailureCode, FailureInit};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -306,13 +306,18 @@ mod json_failure {
         assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);
         assert!(said["failure"].get("stepIndex").is_some(), "{said}");
 
-        let stopped = unstarted_report(Path::new("f.yaml"), "error: parse f.yaml: bad");
+        let stopped = unstarted_report(
+            Path::new("f.yaml"),
+            "error: parse f.yaml: bad",
+            smix_sdk::Cause::Flow,
+        );
         assert_eq!(
             serde_json::Value::Object(stopped),
             serde_json::json!({
                 "ok": false,
                 "flow": "f.yaml",
                 "runOutcome": "failure",
+                "cause": "flow",
                 "error": "parse f.yaml: bad",
             })
         );

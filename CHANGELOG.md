@@ -6,6 +6,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **Exit 6 means no runner answered, from every command that asks one, and
+  `smix sim push` exits 1 for every refusal.** In 26 only `smix run` exited
+  6 for a runner that was not up; `tap`, `find`, `wait-for`, `fill`,
+  `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`,
+  `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`,
+  `system-popups`, `system-popup-action`, `sim orientation`, `sim
+  notification tap` and `authoring` exited 1, the code of a command its
+  runner refused. They exit 6 now, and with `--json` the failure's `cause`
+  is `host`; a runner that answered and refused, or went away before it
+  answered, is still 1. `wait-for` with no runner used to wait out its
+  timeout and say the element was not found; it now says no runner
+  answered. `smix sim push` exited 4 for an app that is not installed, 5
+  for one that may not show notifications and 6 for a payload the platform
+  does not take, the numbers `smix run` uses for an invalid flow and a
+  missing runner. It exits 1 for each, and with `--json` prints the failure
+  with `cause` and `code`: `app` / `APP_NOT_RUNNING`, `device` /
+  `DRIVER_ERROR`, `flow` / `DRIVER_ERROR` (`host` when the payload file
+  could not be read). `smix run --json` for a flow stopped before its first
+  step has `cause` beside `error`.
+
 - **A value typed for a kind of device it cannot apply to is a usage
   error, exit 2, from every command.** 26 exited 1 for these, except a permission only
   iOS has typed for an Android device, where 26 sent nothing and exited

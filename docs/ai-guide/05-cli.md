@@ -324,7 +324,7 @@ A code means the same thing from every `smix` command:
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
-| 6 | no runner answered on the runner port `smix run` resolved (runner not up / port wrong) |
+| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From `smix run` and from every command that asks a runner: `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `authoring`. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A runner that answered and refused, or took the request and went away before answering, is 1 |
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
@@ -364,8 +364,8 @@ registered with, a runner built with another team, `sim boot --cold` or
 does not exist, `text-size=huge`) is 1 too.
 
 `smix run` over several flows exits with the largest code any of them
-gave. A run ended by SIGINT exits 130 and by SIGTERM 143. One command keeps
-codes of its own in this release: `smix sim push` (below).
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143. No command keeps
+codes of its own.
 
 ### Output formats
 
@@ -375,7 +375,9 @@ codes of its own in this release: `smix sim push` (below).
   `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
   A flow stopped before its first step (a flow file that does not parse, no
   runner answering, a device somebody else holds) prints `ok`, `flow`,
-  `runOutcome` and `error`, so several flows always give one object each.
+  `runOutcome`, `cause` (whose failure it is: `flow` for a file that is
+  written wrong, `host` for one that could not be read or a runner that did
+  not answer) and `error`, so several flows always give one object each.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.
@@ -710,9 +712,13 @@ still `tapOn` a banner that is on screen.
   services hands one over. FCM's `data` values are strings, so nested JSON
   goes there as text. That needs a root shell: an emulator image with Google
   APIs and without the Play Store.
-- **Exit codes**: 0 delivered; 4 the app is not installed; 5 it may not show
-  notifications (an Android data message is delivered anyway, with a note);
-  6 the payload is not one the platform takes; 1 anything else. Android
+- **Exit codes**: 0 delivered; 1 refused, whatever the reason. The reason
+  is the sentence on stderr, and with `--json` the failure's `cause` and
+  `code`: `app` / `APP_NOT_RUNNING` the app is not installed; `device` /
+  `DRIVER_ERROR` it may not show notifications (an Android data message is
+  delivered anyway, with a note); `flow` / `DRIVER_ERROR` the payload is not
+  one the platform takes; `host` the payload file could not be read;
+  `unknown` anything else simctl or adb said. Android
   delivers nothing to a force-stopped app, a real push included, and `push`
   says so; `smix sim terminate` force-stops. For a killed app that
   still gets pushes, send it to the background and run `smix sim terminate

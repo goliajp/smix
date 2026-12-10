@@ -48,6 +48,16 @@ impl Failure {
         }
     }
 
+    /// Whose failure it is.
+    pub(crate) fn cause(&self) -> Cause {
+        self.cause
+    }
+
+    /// Its sentence.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
+    }
+
     /// The state read after the failure.
     pub(crate) fn after(mut self, read: Option<Object>) -> Self {
         self.after = read;

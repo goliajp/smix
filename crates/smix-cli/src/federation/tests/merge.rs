@@ -140,6 +140,7 @@ fn a_slot_whose_flow_never_started_keeps_the_other_slots_reports() {
     let unstarted = serde_json::Value::Object(smix_adapter_maestro::unstarted_report(
         std::path::Path::new("broken.yaml"),
         "error: parse broken.yaml: not a flow",
+        smix_error::Cause::Flow,
     ));
     let leaf_ok = r#"{"flow":"c.yaml","runOutcome":"success","warnings":[],"steps":[]}"#;
     let slots = vec![

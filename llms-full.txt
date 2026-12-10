@@ -3088,6 +3088,39 @@ protocol on stdin and its exit code).
 - `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the
   PNG to stdout, where the object would go.
 
+### Which smix this is (`smix --version`)
+
+```bash
+smix --version          # smix 27.0.0 (0123456789ab)
+smix --version --json   # one object, exit 0
+```
+
+`smix --version` (or `-V`) prints one line on stdout and exits 0. The line
+begins `smix <version>`, the version being three numbers with dots between
+them, and that beginning does not change within 27.x: a script reads the
+major version with `^smix (\d+)\.`. What follows the version is a space and,
+in parentheses, the 12-digit commit the binary was built from, or `commit
+unknown` where the build could not tell.
+
+With `--json`, typed before or after `--version`, the answer is one object:
+
+| Field | What it is |
+|---|---|
+| `ok` | `true` |
+| `version` | the version, as in the text line: `"27.0.0"` |
+| `commit` | the 12-digit commit, or `null` where the build could not tell |
+| `wireSchema.supports` | the wire schemas this smix speaks to a runner, a list of numbers. A runner's `/health` names its own in `wireSchema.supports`, and `runner up` needs one in common |
+| `runnerSources.ios`, `runnerSources.android` | the stamp of the iOS and of the Android runner project this binary carries: the version, a space, and 16 hex digits read from the packed sources. `runner install --json` reports the iOS one as `after.stamp`. Two binaries with the same stamp build the same runner |
+
+`--version` answers for the binary that was run and reads nothing else on
+the line: with `--host <HOST>` the other machine is not asked, and `--owner`
+is not checked. It is a flag of `smix` itself; after a command (`smix sim
+boot --version`) it is a usage error, exit 2.
+
+`--help` prints text. `<command> --help --json` prints the same help and
+exits 0. `--json` belongs to a command, so `smix --json` with no command
+and `smix sim --json` are usage errors, exit 2.
+
 ### The result of a command that changes something
 
 ```json
@@ -3328,7 +3361,7 @@ A code means the same thing from every `smix` command:
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
-| 6 | no runner answered on the runner port `smix run` resolved (runner not up / port wrong) |
+| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From `smix run` and from every command that asks a runner: `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `authoring`. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A runner that answered and refused, or took the request and went away before answering, is 1 |
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
@@ -3343,7 +3376,7 @@ with `ok: false`, `verb`, `cause: "flow"` and `message`:
 | `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
 | `sim register` | `--runner-bundle-prefix`; `--avd` | a `--kind` other than `physical-ios`; a `--kind` other than `emulator` |
 | `sim permission <name> grant\|revoke\|reset` | a permission only the other platform has; `bluetooth`, `health`, `faceid`, `homekit` | an Android device or a simulator; a simulator |
-| `sim boot` | `--cold`, `--unlock-pin` | a simulator |
+| `sim boot` | `--cold`, `--window`, `--unlock-pin` | a simulator |
 | `sim launch` | `--child-env` | anything but a simulator |
 | `sim terminate` | `--reclaim` | an Android phone |
 | `sim locale` | `--reboot` | an emulator |
@@ -3363,13 +3396,13 @@ fault there, and its kind is its record's.
 `capsule down --runner-port <N>` typed with a port other than the one the
 capsule is recorded on is a usage error as well. A refusal decided from
 what the device or a record says is 1: a bundle prefix the device was
-registered with, a runner built with another team, `sim boot --cold` for an
-emulator that is already running. A value no device takes (a setting that
+registered with, a runner built with another team, `sim boot --cold` or
+`--window` for an emulator that is already running. A value no device takes (a setting that
 does not exist, `text-size=huge`) is 1 too.
 
 `smix run` over several flows exits with the largest code any of them
-gave. A run ended by SIGINT exits 130 and by SIGTERM 143. One command keeps
-codes of its own in this release: `smix sim push` (below).
+gave. A run ended by SIGINT exits 130 and by SIGTERM 143. No command keeps
+codes of its own.
 
 ### Output formats
 
@@ -3379,7 +3412,9 @@ codes of its own in this release: `smix sim push` (below).
   `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
   A flow stopped before its first step (a flow file that does not parse, no
   runner answering, a device somebody else holds) prints `ok`, `flow`,
-  `runOutcome` and `error`, so several flows always give one object each.
+  `runOutcome`, `cause` (whose failure it is: `flow` for a file that is
+  written wrong, `host` for one that could not be read or a runner that did
+  not answer) and `error`, so several flows always give one object each.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.
@@ -3630,7 +3665,7 @@ smix sim create --ios --profile "iPhone 16" --name <NAME>   # make a new simulat
 smix sim delete --device <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
 smix sim register <ALIAS> --device emulator-<port> --kind emulator --avd <AVD>   # an Android emulator, registered while it is off; `sim boot` starts that AVD on that port (a running one is registered without --avd, its AVD read off it)
 smix sim boot --device <ALIAS>          # an Android emulator runs with no window on the desktop unless asked
-smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an emulator already running and on a phone
+smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an iOS simulator, whose boot opens no window (exit 2, nothing is booted), on an emulator already running and on a phone (exit 1)
 smix sim boot --device <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
 smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of letters and digits) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down
 smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it; an emulator alias whose process is running while adb does not list it is waited for up to 30 s, then its process is ended (SIGTERM, then SIGKILL) only when this machine's ledger says smix started that very process (same pid, same start time) and no other live process holds the device; otherwise exit 1 naming the pid, nothing ended
@@ -3714,9 +3749,13 @@ still `tapOn` a banner that is on screen.
   services hands one over. FCM's `data` values are strings, so nested JSON
   goes there as text. That needs a root shell: an emulator image with Google
   APIs and without the Play Store.
-- **Exit codes**: 0 delivered; 4 the app is not installed; 5 it may not show
-  notifications (an Android data message is delivered anyway, with a note);
-  6 the payload is not one the platform takes; 1 anything else. Android
+- **Exit codes**: 0 delivered; 1 refused, whatever the reason. The reason
+  is the sentence on stderr, and with `--json` the failure's `cause` and
+  `code`: `app` / `APP_NOT_RUNNING` the app is not installed; `device` /
+  `DRIVER_ERROR` it may not show notifications (an Android data message is
+  delivered anyway, with a note); `flow` / `DRIVER_ERROR` the payload is not
+  one the platform takes; `host` the payload file could not be read;
+  `unknown` anything else simctl or adb said. Android
   delivers nothing to a force-stopped app, a real push included, and `push`
   says so; `smix sim terminate` force-stops. For a killed app that
   still gets pushes, send it to the background and run `smix sim terminate

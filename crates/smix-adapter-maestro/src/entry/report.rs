@@ -131,23 +131,42 @@ pub(super) fn json_failure_payload(
 pub(super) struct Stopped {
     pub(super) code: u8,
     pub(super) said: String,
+    /// Whose failure it is.
+    pub(super) cause: Cause,
 }
 
 impl Stopped {
-    pub(super) fn new(code: u8, said: String) -> Self {
-        Self { code, said }
+    pub(super) fn new(cause: Cause, code: u8, said: String) -> Self {
+        Self { code, said, cause }
+    }
+
+    /// A flow that did not parse: the flow's when it is written wrong, the
+    /// machine's when it, or a file it names, could not be read.
+    pub(super) fn parse(e: &crate::ParseError, said: String) -> Self {
+        let cause = if e.flow_is_invalid() {
+            Cause::Flow
+        } else {
+            Cause::Host
+        };
+        Self::new(cause, parse_error_exit(e), said)
     }
 }
 
 /// What a run that reached no step prints with the JSON format: the flow
 /// it was, and why it did not start, under the names a run that failed in
-/// a step uses. A batch then answers once for every flow it was given.
-pub fn unstarted_report(flow: &Path, said: &str) -> serde_json::Map<String, serde_json::Value> {
+/// a step uses, and whose failure it is. A batch then answers once for
+/// every flow it was given.
+pub fn unstarted_report(
+    flow: &Path,
+    said: &str,
+    cause: Cause,
+) -> serde_json::Map<String, serde_json::Value> {
     let said = said.strip_prefix("error: ").unwrap_or(said);
     [
         ("ok", false.into()),
         ("flow", flow.display().to_string().into()),
         ("runOutcome", "failure".into()),
+        ("cause", cause.as_str().into()),
         ("error", said.into()),
     ]
     .into_iter()
@@ -159,7 +178,7 @@ pub fn unstarted_report(flow: &Path, said: &str) -> serde_json::Map<String, serd
 pub(super) fn stopped_before_a_step(args: &FlowArgs, s: &Stopped, reported_json: &mut bool) -> u8 {
     eprintln!("{}", s.said);
     if args.format == OutputFormat::Json {
-        let report = serde_json::Value::Object(unstarted_report(&args.flow, &s.said));
+        let report = serde_json::Value::Object(unstarted_report(&args.flow, &s.said, s.cause));
         println!("{report}");
         *reported_json = true;
     }

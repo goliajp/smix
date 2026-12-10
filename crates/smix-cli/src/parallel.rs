@@ -113,7 +113,10 @@ pub fn run_parallel(
                 eprintln!("{why}");
                 for flow in flows.iter().filter(|_| json_lines) {
                     let flow = std::path::Path::new(flow);
-                    crate::outcome::print_line(&smix_adapter_maestro::unstarted_report(flow, &why));
+                    // the machine could not start the process
+                    let host = smix_error::Cause::Host;
+                    let said = smix_adapter_maestro::unstarted_report(flow, &why, host);
+                    crate::outcome::print_line(&said);
                 }
                 running.push((udid.clone(), None));
             }

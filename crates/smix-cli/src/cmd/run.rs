@@ -192,17 +192,33 @@ pub(crate) async fn run(
     )
     .await;
     if let Err(e) = &ran {
-        answer_unstarted(&asked, &e.to_string());
+        answer_unstarted(&asked, &e.to_string(), whose(e));
     }
     ran
+}
+
+/// Whose failure a refusal before any flow started is: what the failure
+/// says when it carries one, what was typed for a value no device of that
+/// kind takes, this machine for a device another session on it holds or a
+/// record or tool of its own that failed.
+fn whose(e: &CliError) -> smix_error::Cause {
+    use smix_error::Cause;
+    match e {
+        CliError::Failed { failure, .. } => failure.cause(),
+        CliError::NotForThisKind(_) => Cause::Flow,
+        CliError::DeviceInUse(_) | CliError::Simctl(_) | CliError::Registry(_) => Cause::Host,
+        // a sentence alone does not say whose it is
+        CliError::Other(_) => Cause::Unknown,
+    }
 }
 
 /// With `--json`, answer for flows that were refused before any of them
 /// started (no such device, the device held by someone else): the reader
 /// gets one object for each flow it asked for, as it does when they run.
-fn answer_unstarted(flows: &[PathBuf], why: &str) {
+fn answer_unstarted(flows: &[PathBuf], why: &str, cause: smix_error::Cause) {
     for flow in flows {
-        crate::outcome::print_line(&smix_adapter_maestro::unstarted_report(flow, why));
+        let said = smix_adapter_maestro::unstarted_report(flow, why, cause);
+        crate::outcome::print_line(&said);
     }
     if !flows.is_empty() {
         crate::outcome::answered();
@@ -215,7 +231,8 @@ pub(crate) fn refused_before_dispatch(cmd: &crate::Cmd, why: &str) {
         && args.json
         && !args.check
     {
-        answer_unstarted(&args.flows, why);
+        // a scope this machine records refused it, or could not be read
+        answer_unstarted(&args.flows, why, smix_error::Cause::Host);
     }
 }
 
