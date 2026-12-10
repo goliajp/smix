@@ -7,6 +7,7 @@ use crate::device_kind_of;
 use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::sim_log;
+use smix_error::Cause;
 use smix_simctl::SimctlClient;
 use std::process::ExitCode;
 
@@ -87,14 +88,24 @@ pub(crate) fn exec_argv(verb: &str, udid: &str, args: &[String]) -> Vec<String> 
     argv
 }
 
+/// The caller wrote a device where the verb takes none.
+fn a_second_device(verb: &str, args: &[String]) -> Option<CliError> {
+    exec_arity_complaint(verb, args).map(|complaint| CliError::said(Cause::Flow, complaint))
+}
+
+/// `exec` came back, so this process is not the tool: it was not started.
+fn not_become(err: &std::io::Error) -> CliError {
+    CliError::host(format!("exec xcrun simctl: {err}"))
+}
+
 pub(crate) async fn cmd_sim_exec(
     device: &str,
     verb: &str,
     args: &[String],
 ) -> Result<ExitCode, CliError> {
     let udid = resolve_device(device)?;
-    if let Some(complaint) = exec_arity_complaint(verb, args) {
-        return Err(CliError::Other(complaint));
+    if let Some(refused) = a_second_device(verb, args) {
+        return Err(refused);
     }
     let argv = exec_argv(verb, &udid, args);
     // exec(2), not spawn: the caller's pid becomes simctl itself, so shell
@@ -105,7 +116,7 @@ pub(crate) async fn cmd_sim_exec(
         .arg("simctl")
         .args(&argv)
         .exec();
-    Err(CliError::Other(format!("exec xcrun simctl: {err}")))
+    Err(not_become(&err))
 }
 
 pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitCode, CliError> {
@@ -138,8 +149,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                     use smix_sdk::device_control::DeviceControl;
                     smix_sdk::android_device::AndroidDeviceControl::new()
                         .screenshot(&udid)
-                        .await
-                        .map_err(|e| CliError::Other(e.to_string()))?
+                        .await?
                 }
                 DeviceKind::PhysicalIos => {
                     // Two routes, and the phone says which. Until
@@ -156,10 +166,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                         .await
                         .ok();
                     match phone_screenshot_route(offers) {
-                        PhoneScreenshotRoute::Devicectl => phone
-                            .screenshot(&udid)
-                            .await
-                            .map_err(|e| CliError::Other(e.to_string()))?,
+                        PhoneScreenshotRoute::Devicectl => phone.screenshot(&udid).await?,
                         PhoneScreenshotRoute::Runner => {
                             let port = act::runner_port(port_flag)?;
                             crate::runner_target::unanswered::phone_screen(port)?
@@ -171,10 +178,10 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 use std::io::Write;
                 std::io::stdout()
                     .write_all(&png)
-                    .map_err(|e| CliError::Other(format!("write stdout: {e}")))?;
+                    .map_err(|e| CliError::host(format!("write stdout: {e}")))?;
             } else {
                 std::fs::write(&out, &png)
-                    .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
+                    .map_err(|e| CliError::host(format!("write {}: {e}", out.display())))?;
                 if crate::outcome::json() {
                     crate::outcome::print_read(
                         true,
@@ -212,27 +219,21 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 }
             };
             if remove {
-                control
-                    .reverse_port_remove(&serial, port)
-                    .await
-                    .map_err(|e| CliError::Other(e.to_string()))?;
+                control.reverse_port_remove(&serial, port).await?;
                 smix_lease::store::drop_reverse(&leases, &serial, port)
-                    .map_err(|e| CliError::Other(e.to_string()))?;
+                    .map_err(|e| CliError::lease_said(&e, e.to_string()))?;
                 println!("reverse: {serial} tcp:{port} closed");
             } else {
                 // The device's own port is the default: a caller
                 // who wants them to differ says so.
                 let host_port = to.unwrap_or(port);
-                control
-                    .reverse_port(&serial, port, host_port)
-                    .await
-                    .map_err(|e| CliError::Other(e.to_string()))?;
+                control.reverse_port(&serial, port, host_port).await?;
                 // Written after adb took it, never before. A row
                 // for a route that was never opened would have
                 // the next teardown close something that is not
                 // there, and report a clean device either way.
                 smix_lease::store::record_reverse(&leases, &serial, &serial, port, host_port)
-                    .map_err(|e| CliError::Other(e.to_string()))?;
+                    .map_err(|e| CliError::lease_said(&e, e.to_string()))?;
                 println!(
                     "reverse: {serial} tcp:{port} -> 127.0.0.1:{host_port} \
                      (stays open until `smix sim reverse --device {device} {port} --remove`, \
@@ -286,6 +287,24 @@ mod tests {
     }
 
     const UDID: &str = "5D087114-ECB3-443C-8DDB-40EEF9CFB90C";
+
+    // `sim exec` prints no object, so whose failure it is is read here
+    #[test]
+    fn a_second_device_is_the_caller_s_writing() {
+        let args = [UDID.to_string(), "app://x".to_string()];
+        let refused = a_second_device("openurl", &args).expect("a device after the verb");
+        assert_eq!(refused.whose(), Cause::Flow);
+        let complaint = exec_arity_complaint("openurl", &args).expect("the same");
+        assert_eq!(refused.to_string(), complaint);
+    }
+
+    #[test]
+    fn a_tool_that_exec_did_not_become_is_the_host_s() {
+        let err = std::io::Error::from(std::io::ErrorKind::NotFound);
+        let said = not_become(&err);
+        assert_eq!(said.whose(), Cause::Host);
+        assert_eq!(said.to_string(), format!("exec xcrun simctl: {err}"));
+    }
 
     /// The mistake that produced an opaque OSStatus -50.
     #[test]
