@@ -130,3 +130,192 @@ pub(crate) fn sources(e: &smix_runner_sources::ExtractError, said: String) -> Cl
         E::DestinationNotEmpty(_) => CliError::said(Cause::Flow, said),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smix_adb::NoAnswer;
+    use smix_adb::packages::NotRemoved;
+    use smix_capsule::runner_android::{AndroidDownError, ForwardReceipt, UninstallError};
+    use std::os::unix::process::ExitStatusExt;
+
+    fn not_run() -> NoAnswer {
+        NoAnswer::not_run("adb -s e forward --list", &std::io::Error::other("no adb"))
+    }
+
+    fn exited() -> NoAnswer {
+        let out = std::process::Output {
+            status: std::process::ExitStatus::from_raw(256),
+            stdout: Vec::new(),
+            stderr: b"device offline".to_vec(),
+        };
+        NoAnswer::exited("adb -s e forward --list", &out)
+    }
+
+    fn uninstall_rows() -> Vec<(UninstallError, Cause)> {
+        let serial = || "e".to_string();
+        let unread = |why| UninstallError::ForwardsUnread {
+            serial: serial(),
+            why,
+        };
+        let left = |left| UninstallError::ForwardsLeft {
+            serial: serial(),
+            left,
+        };
+        vec![
+            (UninstallError::Adb("does not start".into()), Cause::Host),
+            (UninstallError::NotStopped(not_run()), Cause::Host),
+            (UninstallError::NotStopped(exited()), Cause::Unknown),
+            (UninstallError::PackagesUnread(not_run()), Cause::Host),
+            (UninstallError::PackagesUnread(exited()), Cause::Unknown),
+            (unread(not_run()), Cause::Host),
+            (unread(exited()), Cause::Unknown),
+            (left(vec![(1, not_run()), (2, not_run())]), Cause::Host),
+            (left(vec![(1, not_run()), (2, exited())]), Cause::Unknown),
+            (
+                UninstallError::NotRemoved(NotRemoved::NotRun {
+                    package: "a.b".into(),
+                    kind: std::io::ErrorKind::NotFound,
+                    error: "no adb".into(),
+                }),
+                Cause::Host,
+            ),
+            (
+                UninstallError::NotRemoved(NotRemoved::Refused {
+                    package: "a.b".into(),
+                    serial: serial(),
+                    said: "Failure".into(),
+                }),
+                Cause::Unknown,
+            ),
+        ]
+    }
+
+    #[test]
+    fn an_adb_that_was_not_run_is_the_host_and_one_that_said_no_is_not_judged() {
+        let mut read = 0;
+        for (error, cause) in uninstall_rows() {
+            let said = error.to_string();
+            let judged = not_uninstalled(error);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 11);
+    }
+
+    #[test]
+    fn a_down_on_android_that_did_not_finish_is_read_part_by_part() {
+        let unfinished = |not_stopped: Option<NoAnswer>, forwards: ForwardReceipt| {
+            android_not_down(AndroidDownError::Unfinished {
+                said: "said".into(),
+                not_stopped,
+                forwards,
+            })
+            .whose()
+        };
+        let none = ForwardReceipt::default;
+        let unread = |why| ForwardReceipt {
+            unread: Some(why),
+            ..ForwardReceipt::default()
+        };
+        let left = |why| ForwardReceipt {
+            failed: vec![(22094, why)],
+            ..ForwardReceipt::default()
+        };
+        assert_eq!(unfinished(Some(not_run()), none()), Cause::Host);
+        assert_eq!(unfinished(Some(exited()), none()), Cause::Unknown);
+        assert_eq!(unfinished(None, unread(not_run())), Cause::Host);
+        assert_eq!(unfinished(None, unread(exited())), Cause::Unknown);
+        assert_eq!(unfinished(None, left(not_run())), Cause::Host);
+        assert_eq!(unfinished(None, left(exited())), Cause::Unknown);
+        assert_eq!(unfinished(Some(not_run()), left(exited())), Cause::Unknown);
+        let refused = android_not_down(AndroidDownError::Refused("held".into()));
+        assert_eq!(refused.whose(), Cause::Host);
+    }
+
+    #[test]
+    fn a_usbmux_error_says_whose_failure_it_is() {
+        use smix_usbmux::UsbmuxError as E;
+        let rows = [
+            (E::NoDaemon, Cause::Host),
+            (E::Io(std::io::Error::other("closed")), Cause::Host),
+            (
+                E::MissingField {
+                    field: "DeviceList".into(),
+                },
+                Cause::Smix,
+            ),
+            (
+                E::Refused {
+                    number: 2,
+                    detail: "device not connected".into(),
+                },
+                Cause::Unknown,
+            ),
+        ];
+        let mut read = 0;
+        for (error, cause) in rows {
+            let said = error.to_string();
+            let judged = usbmux(error);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 4);
+    }
+
+    #[test]
+    fn a_target_that_cannot_be_dialled_says_whose_failure_it_is() {
+        let rows = [
+            (
+                TargetError::MissingPort {
+                    endpoint: "http://127.0.0.1".into(),
+                },
+                Cause::Flow,
+            ),
+            (
+                TargetError::BadEnvPort(smix_target::BadEnvPort("soon".into())),
+                Cause::Flow,
+            ),
+            (
+                TargetError::SimctlUnanswered {
+                    device: "made-up".into(),
+                    why: "timed out".into(),
+                },
+                Cause::Host,
+            ),
+            (
+                TargetError::NoPlatform(NoPlatform::MixedPort(22087)),
+                Cause::Flow,
+            ),
+            (
+                TargetError::Registry(smix_simctl::registry::RegistryError::UnknownDevice {
+                    device_ref: "made-up".into(),
+                    known: Vec::new(),
+                }),
+                Cause::Flow,
+            ),
+        ];
+        let mut read = 0;
+        for (error, cause) in rows {
+            let said = error.to_string();
+            let judged = not_dialled(error);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 5);
+        let no_avd = EmulatorAddress::NoIdentityRecorded {
+            serial: "emulator-5996".into(),
+        };
+        assert_eq!(emulator_cause(&no_avd), Cause::Host);
+    }
+
+    #[test]
+    fn a_directory_that_holds_something_is_the_caller_s() {
+        let full = smix_runner_sources::ExtractError::DestinationNotEmpty("/made/up".into());
+        let said = format!("runner install: {full}");
+        assert_eq!(sources(&full, said).whose(), Cause::Flow);
+    }
+}

@@ -33,20 +33,17 @@ fn install_where_the_machine_directory_is_a_file() -> Output {
 }
 
 fn install_again_over_a_tree_that_cannot_be_removed() -> Output {
-    use std::os::unix::fs::PermissionsExt;
     let host = host("install-force");
     let first = run(&host, &["runner", "install", "--json"]);
     let tree = object(&first, "runner install")["after"]["path"]
         .as_str()
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| panic!("the tree's place: {}", text(&first)));
-    let holds = tree.parent().expect("a tree stands in a directory");
-    let closed = std::fs::Permissions::from_mode(0o555);
-    std::fs::set_permissions(holds, closed).expect("close the directory");
-    let out = run(&host, &["runner", "install", "--force", "--json"]);
-    let open = std::fs::Permissions::from_mode(0o755);
-    std::fs::set_permissions(holds, open).expect("open the directory again");
-    out
+    // a file where the tree stood: a directory closed by its mode stops
+    // nobody who runs the tests as root
+    std::fs::remove_dir_all(&tree).expect("take the tree away");
+    std::fs::write(&tree, "1").expect("a file in its place");
+    run(&host, &["runner", "install", "--force", "--json"])
 }
 
 const ROWS: [Row; 4] = [
