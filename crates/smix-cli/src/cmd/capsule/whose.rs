@@ -176,8 +176,15 @@ mod tests {
             (one(Step::Capture(malformed())), Cause::Smix),
             (one(status()), Cause::Unknown),
             (one(Step::Shutdown(timed_out)), Cause::Host),
+            // the first failed step decides; a later one that says nothing
+            // typed does not take its cause away, and a later named one does
+            // not give the first one a cause
             (
                 CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]),
+                Cause::Host,
+            ),
+            (
+                CapsuleDownError::Unfinished(vec![status(), Step::Runner("left".into())]),
                 Cause::Unknown,
             ),
             (
@@ -200,7 +207,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 12);
+        assert_eq!(read, 13);
         let both = CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]);
         assert_eq!(
             both.to_string(),
