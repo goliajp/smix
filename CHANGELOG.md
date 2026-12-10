@@ -34,7 +34,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
   `Unanswered`) and `BringUpError::Runner` holds `UpError`, where both
   held a `String`; `device_fence::refused` is new. Each error's `Display`
-  is the sentence the `String` held.
+  is the sentence the `String` held. `BringUpError`, `AttemptError` and
+  `CycleError` have a variant `Left { error, left }` for a failure after
+  the step started something: `error` is the failure, `left` a
+  `smix_capsule::left::Left` (new) naming what stays on the device, and
+  its `Display` is the failure's sentence followed by a line for `left`.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

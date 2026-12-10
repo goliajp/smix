@@ -893,6 +893,11 @@ returned `String`, and so does `BringUpAttempter::attempt`
 `AlreadyServing::Refuse { message }` adds `..` or reads the new `by`
 field. `BringUpError::Fenced` and `BringUpError::Runner` hold
 `device_fence::Fence` and `UpError` where they held a `String`.
+`BringUpError`, `AttemptError` and `CycleError` have a variant
+`Left { error, left }`: a failure after the step booted a simulator,
+recorded a runner or stopped the runner it was replacing. A `match`
+reads `error` for the failure itself; `left` (`smix_capsule::left::Left`)
+says what stays on the device.
 
 ## Rust access to simctl
 
