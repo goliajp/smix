@@ -205,3 +205,6 @@ mod tests;
 
 #[cfg(test)]
 mod launch_and_link_tests;
+
+#[cfg(test)]
+mod a_device_still_starting_tests;

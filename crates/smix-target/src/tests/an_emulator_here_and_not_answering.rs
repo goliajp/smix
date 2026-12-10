@@ -75,6 +75,24 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
 }
 
 #[test]
+fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line() {
+    // the process started for this AVD took the port, and the emulator
+    // itself did not say which AVD it runs: not an address
+    let fake = Fake {
+        listed: vec![("emulator-5556", "device", None)],
+        processes: vec![(4242, "pixel_avd", Some("5556"))],
+        ..Fake::default()
+    };
+    assert_eq!(
+        pixel(&fake),
+        not_answering(Unanswering::Unnamed {
+            serial: "emulator-5556".into(),
+            state: "device".into(),
+        })
+    );
+}
+
+#[test]
 fn a_live_emulator_process_adb_does_not_list_is_named_by_its_pid() {
     let fake = Fake {
         processes: vec![(4242, "pixel_avd", Some("5554"))],

@@ -123,6 +123,22 @@ async fn a_user_still_being_unlocked_is_not_a_credential_nobody_entered() {
 }
 
 #[tokio::test]
+async fn a_user_still_being_started_is_a_device_still_starting() {
+    let result = lookup(&[
+        (RESOLVE, NO_ACTIVITY),
+        (USER, "echo '  Started users state: [0=BOOTING]'"),
+    ])
+    .await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "\"No activity found\""),
+            reading(USER, "\"Started users state: [0=BOOTING]\""),
+        ])
+    );
+}
+
+#[tokio::test]
 async fn a_locked_user_is_a_credential_only_once_the_device_has_booted() {
     let booting = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, LOCKED), (BOOTED, "echo")]).await;
     assert_eq!(
