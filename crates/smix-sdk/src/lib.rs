@@ -77,6 +77,7 @@ pub use android_device::{
     ANDROID_ANIMATION_SCALES, AndroidDeviceControl, android_serial_is_emulator,
     animation_settings_verified, parse_resolved_activity,
 };
+pub use ios_permission::not_settable_on_a_simulator;
 
 pub mod capsule;
 pub use capsule::{

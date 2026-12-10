@@ -4,6 +4,8 @@
 //! else the flag would change nothing, and saying nothing about that
 //! would read as a cold boot that happened.
 
+use crate::CliError;
+use crate::not_for_this_kind::Typed;
 use smix_simctl::registry::DeviceKind;
 
 /// Why the flags given cannot be honoured, or `None` when they can.
@@ -13,14 +15,22 @@ pub(crate) fn boot_refusal(
     running: bool,
     cold: bool,
     no_window: bool,
-) -> Option<String> {
+) -> Option<CliError> {
     let cold = cold
         .then(|| cold_boot_refusal(device, kind, running))
         .flatten();
-    cold.or_else(|| {
+    let why = cold.or_else(|| {
         no_window
             .then(|| no_window_refusal(device, kind, running))
             .flatten()
+    })?;
+    Some(match kind {
+        // an emulator takes both flags: it is refused for running, which
+        // is its state and not its kind
+        DeviceKind::Emulator => CliError::Other(why),
+        DeviceKind::Simulator | DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => {
+            CliError::not_for_this_kind(Typed::BootFlag, why)
+        }
     })
 }
 

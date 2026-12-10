@@ -344,12 +344,14 @@ fn no_source_still_has_a_code_of_its_own_for_held_or_refused() {
         .map(|(path, _)| path.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     sharing.sort();
+    // `error.rs`, where an error is given its exit code, was `main.rs`
+    // until the match that does it moved beside the error type
     assert_eq!(
         sharing,
         [
+            "error.rs",
             "fence/mod.rs",
             "lease_cmd.rs",
-            "main.rs",
             "scope_lease.rs",
             "scope_lease/declare.rs"
         ]

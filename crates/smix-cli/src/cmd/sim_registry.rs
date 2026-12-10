@@ -4,6 +4,7 @@ use crate::CliError;
 use crate::SimAction;
 use crate::host;
 use crate::load_registry;
+use crate::not_for_this_kind::Typed;
 use crate::outcome::Device;
 use crate::register_emulator;
 use crate::registry_path;
@@ -88,11 +89,9 @@ async fn register(
     if runner_bundle_prefix.is_some()
         && let Some(why) = registry::runner_bundle_prefix_refusal(kind)
     {
-        eprintln!(
-            "error: {why} Register {alias} without --runner-bundle-prefix, or with \
-             --kind physical-ios if it is an iPhone."
-        );
-        return Ok(ExitCode::from(2));
+        let how = "without --runner-bundle-prefix, or with --kind physical-ios if it is an iPhone";
+        let why = format!("{why} Register {alias} {how}.");
+        return Err(CliError::not_for_this_kind(Typed::RegisterValue, why));
     }
     let udid = registry::canonical_identifier(kind, &udid);
     registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
@@ -112,9 +111,8 @@ async fn register(
         return Ok(std::process::ExitCode::SUCCESS);
     }
     if avd.is_some() {
-        return Err(CliError::Other(
-            "--avd names an Android emulator's AVD; pass --kind emulator".into(),
-        ));
+        let why = "--avd names an Android emulator's AVD; pass --kind emulator";
+        return Err(CliError::not_for_this_kind(Typed::RegisterValue, why));
     }
     // A physical device is taken as given.
     //

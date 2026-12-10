@@ -57,6 +57,7 @@ mod locale_cmd;
 mod lock_cmd;
 mod log_sources;
 mod navigation_cmd;
+mod not_for_this_kind;
 mod notification_cmd;
 mod orientation_cmd;
 mod outcome;
@@ -205,12 +206,7 @@ async fn run_main() -> ExitCode {
     }
     let (code, failure) = match run(cli).await {
         Ok(code) => (code, None),
-        Err(CliError::DeviceInUse(e)) => {
-            eprintln!("error: {e}");
-            (ExitCode::from(device_in_use::EXIT_CODE), None)
-        }
-        Err(CliError::Failed { said, failure }) => (runner_target::fail(&said), Some(failure)),
-        Err(e) => (runner_target::fail(&e.to_string()), None),
+        Err(e) => e.exit(),
     };
     outcome::finish(code, failure.as_deref());
     code

@@ -97,9 +97,12 @@ fn a_permission_android_does_not_have_is_refused_before_anything_is_sent() {
             "grant",
         ];
         let (code, said, asked) = ran_with("permission-absent", "", &args);
+        // a usage error: the permission typed cannot apply to this kind
+        // of device, and the command line is what has to change. It was 1
+        // while only `runner up --team` answered 2 for that kind of mistake
         assert_eq!(
             code,
-            Some(1),
+            Some(2),
             "`sim permission {name} grant` on an emulator did not fail: {said}"
         );
         assert!(

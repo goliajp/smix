@@ -6,6 +6,7 @@ use super::signed_as::{Refused, Typed, bundle_prefix_for};
 use crate::CliError;
 use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
+use crate::not_for_this_kind::Typed as Kind;
 use crate::platform::RunPlatform;
 use crate::resolve_android_serial;
 use crate::resolve_device;
@@ -110,13 +111,13 @@ pub(crate) async fn up(
     ) {
         Ok(prefix) => prefix,
         Err(Refused::Typed(why)) => {
-            eprintln!("error: {why}");
-            return Ok(ExitCode::from(2));
+            return Err(CliError::not_for_this_kind(Kind::RunnerUpSigning, why));
         }
         Err(Refused::Registered(why)) => return Err(CliError::Other(why)),
     };
     if platform == RunPlatform::Android {
-        reject_ios_only_up_flags(runner_project.is_some(), supervise).map_err(CliError::Other)?;
+        reject_ios_only_up_flags(runner_project.is_some(), supervise)
+            .map_err(|why| CliError::not_for_this_kind(Kind::RunnerUpIosFlag, why))?;
         let port = port_flag
             .or_else(|| lookup_registered(&device).and_then(|s| s.runner_port))
             .unwrap_or(smix_capsule::runner_android::DEFAULT_ANDROID_PORT);

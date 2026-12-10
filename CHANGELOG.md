@@ -6,6 +6,25 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **A value typed for a kind of device it cannot apply to is a usage
+  error, exit 2, from every command.** 26 exited 1 for these. In 27 each is
+  refused before anything is sent and before the device is looked for, so
+  a registered device that is not running gets the same answer: `sim permission` with a permission only the
+  other platform has, or one a simulator cannot be told; `sim boot --cold`
+  or `--unlock-pin` on a simulator; `sim launch --child-env` on anything
+  but a simulator; `sim terminate --reclaim` on an Android phone; `sim locale
+  --reboot` on an emulator; a setting the device's platform does not have,
+  or a value only the other platform takes, from `sim settings`, `sim
+  accessibility` and `sim locale`; `runner up --platform android` with
+  `--runner-project` or `--supervise`; `sim register --avd` with a
+  `--kind` other than `emulator`. With `--json` each prints one object:
+  `ok: false`, `verb`, `cause: "flow"`, `message`. A refusal decided from
+  what the device or a record says stays 1.
+- **`DeviceControlError` has a `NotForThisKind` variant** (the enum is
+  `#[non_exhaustive]`): what `IosDeviceControl::set_permission` returns
+  for `bluetooth`, `health`, `faceid` and `homekit` instead of asking
+  `simctl privacy`. `simctl_to_failure` gives it `cause: flow`.
+  `smix_sdk::not_settable_on_a_simulator` is the table.
 - **Every structured failure says whose it is.** `ExpectationFailure`
   has a `cause` field, serialized as `"cause"`: one of `smix`, `app`,
   `server`, `host`, `device`, `flow`, `unknown` (`smix_error::Cause`). It
@@ -412,11 +431,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `  not verified: <why>`; a script that used the exit code reads
     `verified`. `sim locale --reboot` does not reboot a simulator whose
     locale does not read as asked. `sim permission` on Android refuses a
-    permission only iOS has (exit 1), where 26 sent nothing and exited 0.
+    permission only iOS has (exit 2), where 26 sent nothing and exited 0.
     On a simulator it refuses `bluetooth`, `health`, `faceid` and
-    `homekit` by name (exit 1) and sends nothing: `simctl privacy` has no
-    service for them, and its `Operation not permitted` was all the
-    command had to say.
+    `homekit` by name (exit 2, where 26 exited 1) and sends nothing:
+    `simctl privacy` has no service for them, and its `Operation not
+    permitted` was all the command had to say. A flow's `setPermissions`
+    refuses the same four the same way: the step fails with `cause: flow`
+    and nothing is sent.
     `sim settings --json` and `sim accessibility --json` name `device` as
     `{"id", "kind"}`, and the forms that change a setting print the result
     with the settings under `before` and `after`.

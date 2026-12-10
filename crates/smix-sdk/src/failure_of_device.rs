@@ -55,6 +55,13 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             FailureCode::DriverError.usual_cause(),
             None,
         ),
+        // refused before sending, from what the flow asked and the kind
+        // of device alone: the flow is what has to change
+        DeviceControlError::NotForThisKind { .. } => (
+            FailureCode::DriverError,
+            Cause::Flow,
+            Some("nothing was sent to the device; change the step for this kind of device".into()),
+        ),
         DeviceControlError::Timeout { ms, .. } => (
             FailureCode::Timeout,
             Cause::Host,

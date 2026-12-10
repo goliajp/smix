@@ -262,33 +262,7 @@ impl DeviceControl for IosDeviceControl {
         permission: Permission,
         action: PermissionAction,
     ) -> Result<(), DeviceControlError> {
-        let Some(simctl_perm) = permission.to_simctl() else {
-            // Android-only permission on iOS → no-op by design (a
-            // cross-platform yaml's `Storage` should not crash an iOS
-            // run) — but SAY so: this used to skip in total silence.
-            eprintln!(
-                "setPermissions: {permission:?} has no iOS mapping — skipped ({action:?} not applied)"
-            );
-            return Ok(());
-        };
-        let done = match action {
-            PermissionAction::Grant => {
-                self.client
-                    .grant_permission(udid, simctl_perm, bundle_id)
-                    .await
-            }
-            PermissionAction::Revoke => {
-                self.client
-                    .revoke_permission(udid, simctl_perm, bundle_id)
-                    .await
-            }
-            PermissionAction::Reset => {
-                self.client
-                    .reset_permission(udid, simctl_perm, bundle_id)
-                    .await
-            }
-        };
-        done.map_err(|e| crate::ios_permission::refusal_in_plain_words(simctl_perm, e))
+        crate::ios_permission::set(&self.client, udid, bundle_id, permission, action).await
     }
 
     // === Recording (state owned internally) ===

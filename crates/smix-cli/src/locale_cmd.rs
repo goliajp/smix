@@ -4,6 +4,7 @@
 
 use smix_simctl::SimctlClient;
 
+use crate::not_for_this_kind::Typed;
 use crate::settings_cmd::key::{Key, Platform, Value};
 
 /// What the command line said.
@@ -31,15 +32,15 @@ fn words(tag: &str) -> Vec<String> {
 }
 
 pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::CliError> {
-    let err = crate::CliError::Other;
-    let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
-    if args.reboot && platform == Platform::Android {
-        return Err(err(
-            "--reboot is for simulators; an emulator's apps see a new locale as soon as it is set"
-                .into(),
+    // judged by the device's kind, which its record gives whether or not
+    // it is running
+    if args.reboot && crate::settings_cmd::platform_of(&args.device)? == Platform::Android {
+        return Err(crate::CliError::not_for_this_kind(
+            Typed::LocaleReboot,
+            "--reboot is for simulators; an emulator's apps see a new locale as soon as it is set",
         ));
     }
-    let asked = crate::settings_cmd::parse(&words(&args.lang), platform).map_err(err)?;
+    let (platform, id, asked) = crate::settings_cmd::asked(&args.device, &words(&args.lang))?;
     // the locale and the reboot change the whole device, so both hold its lease
     let kind = crate::device_kind_of(&args.device);
     crate::device_for::holding(kind, &id, set(simctl, &args, platform, &id, &asked)).await

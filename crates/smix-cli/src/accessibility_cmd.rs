@@ -101,8 +101,7 @@ impl AccessibilityArgs {
 
 pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), crate::CliError> {
     let err = crate::CliError::Other;
-    let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
-    let asked = crate::settings_cmd::parse(&args.settings_words(), platform).map_err(err)?;
+    let (platform, id, asked) = crate::settings_cmd::asked(&args.device, &args.settings_words())?;
     let crate::settings_cmd::Applied {
         before,
         after: read,

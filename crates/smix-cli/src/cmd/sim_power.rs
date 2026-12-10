@@ -89,6 +89,15 @@ pub(crate) async fn boot_sim(
     wait: std::time::Duration,
     unlock_pin: Option<String>,
 ) -> Result<ExitCode, CliError> {
+    // a flag no device of this kind takes is refused from the kind alone,
+    // before the boot's housekeeping and before the device is looked for
+    let kind = device_kind_of(&device);
+    let for_its_kind = (kind != smix_simctl::registry::DeviceKind::Emulator)
+        .then(|| boot_cold::boot_refusal(&device, kind, false, cold, window));
+    if let Some(refused) = for_its_kind.flatten() {
+        return Err(refused);
+    }
+    let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin)?;
     cleanup_cmd::reclaim_left_behind(false)
         .await
         .map_err(CliError::Other)?;
@@ -137,12 +146,10 @@ pub(crate) async fn boot_sim(
     };
     // an emulator starts by AVD name (written at registration);
     // the serial is what answers once it is up
-    let kind = device_kind_of(&device);
     let running = kind == smix_simctl::registry::DeviceKind::Emulator && adb_knows(&udid);
-    if let Some(why) = boot_cold::boot_refusal(&device, kind, running, cold, window) {
-        return Err(CliError::Other(why));
+    if let Some(refused) = boot_cold::boot_refusal(&device, kind, running, cold, window) {
+        return Err(refused);
     }
-    let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin).map_err(CliError::Other)?;
     if kind == smix_simctl::registry::DeviceKind::Emulator {
         let already = running;
         let claim = boot_claim(if already {

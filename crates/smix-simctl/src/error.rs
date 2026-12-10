@@ -113,6 +113,16 @@ pub enum DeviceControlError {
         /// What the device says instead, in its own words.
         detail: String,
     },
+    /// What was asked is something this kind of device cannot be told, and
+    /// it was refused before anything was sent.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{why}")]
+    NotForThisKind {
+        /// The refusal, naming what was asked and why this device has
+        /// nothing to take it.
+        why: String,
+    },
     /// `xcrun simctl <sub>` did not complete within the deadline.
     #[error("{subcommand} timed out after {ms}ms")]
     Timeout {

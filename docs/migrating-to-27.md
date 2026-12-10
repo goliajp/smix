@@ -363,18 +363,21 @@ in 27:
 | a flow's `setEnvironment` | a device setting reading back as another value (`readBack` in `timing.steps[]`) |
 
 The other direction, a case that was accepted and is now refused with exit
-1: `smix sim permission` on an Android device with a permission only iOS
+2: `smix sim permission` on an Android device with a permission only iOS
 has (`faceid`, `homekit`, `health`, `reminders`) says `<name> is an iOS
 permission; an Android device has nothing to set for it` and sends
 nothing.
 
-Unchanged in its exit code, changed in what it says: `smix sim permission`
-on a simulator with `bluetooth`, `health`, `faceid` or `homekit` exited 1
-in 26 as well, after `simctl privacy` refused the change (`Operation not
-permitted`). 27 does not ask `simctl`: it exits 1 with `<name> cannot be
+`smix sim permission` on a simulator with `bluetooth`, `health`, `faceid`
+or `homekit` exited 1 in 26, after `simctl privacy` refused the change
+(`Operation not permitted`). 27 does not ask `simctl`: it exits 2, a usage
+error (see [Exit codes](#exit-codes)), with `<name> cannot be
 set on a simulator: the simulator's privacy tool (`simctl privacy`) has no
 service for <name>, and smix has no other way to change it there. Nothing
 was sent`. A script that matched `simctl`'s words matches these instead.
+A flow's `setPermissions` naming one of the four failed in 26 with
+`simctl`'s words as well; in 27 the step fails with this sentence and
+`cause: flow`, and nothing is sent.
 
 `smix sim boot` differs by platform. On an iOS simulator, a boot whose
 last read of simctl's device list is not `Booted` still prints
@@ -586,6 +589,12 @@ script that branches on a code needs these changes:
 | the scope is held or waited for | `smix lease scope <name> --remove` | 3 | 7 |
 | a live session holds the device | `smix lease claim` | 3 | 7 |
 | the holder does not hold the scope | `smix lease renew` | 3 | 1 |
+| a value typed for a kind of device it cannot apply to, refused before anything is sent: a permission only the other platform has, or one a simulator cannot be told | `smix sim permission` | 1 (0 on Android, which sent nothing) | 2 |
+| the same, for `--cold` or `--unlock-pin` on a simulator (a phone is refused for `sim boot` itself, 1 in both) | `smix sim boot` | 1 | 2 |
+| the same, for `--child-env` on anything but a simulator, `--reclaim` on an Android phone, `--reboot` on an emulator | `smix sim launch`, `smix sim terminate`, `smix sim locale` | 1 | 2 |
+| the same, for a setting the device's platform does not have, or a value only the other platform takes | `smix sim settings`, `smix sim accessibility`, `smix sim locale` | 1 | 2 |
+| the same, for `--runner-project` or `--supervise` with `--platform android` | `smix runner up` | 1 | 2 |
+| the same, for `--avd` with a `--kind` other than `emulator` | `smix sim register` | 1 | 2 |
 | which device the command acts on could not be read while a scope exists | every command that acts on a device | 3 | 1 |
 | the flow is YAML that does not parse, or has an unknown key, verb or value | `smix run`, `smix run --check` | 2 | 4 |
 | a `runFlow` cycle | `smix run` | 2 or 5 | 4 |

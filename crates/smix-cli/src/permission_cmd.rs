@@ -1,5 +1,6 @@
 //! `smix sim permission` — grant, revoke or reset one runtime permission.
 
+mod refused;
 mod said;
 
 use crate::outcome::{Device, Outcome, changes, fields};
@@ -52,6 +53,9 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
     let permission = Permission::from_name(&args.permission).map_err(crate::CliError::Other)?;
     let app = args.app.as_str();
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
+    if args.action.is_some() {
+        refused::for_this_kind(ios, permission)?;
+    }
     let id = if ios {
         crate::resolve_device(&args.device)?
     } else {
@@ -159,17 +163,6 @@ async fn change(
     let failed = |e: smix_simctl::DeviceControlError| crate::CliError::Other(e.to_string());
     let device = if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
-        // the SDK skips such a permission so a cross-platform flow runs
-        // on; a command naming one device and one permission says no
-        if permission.to_simctl().is_none() {
-            return Err(crate::CliError::Other(format!(
-                "{} is an Android permission; a simulator has nothing to set for it",
-                permission.name()
-            )));
-        }
-        if let Some(why) = said::not_settable_on_a_simulator(permission) {
-            return Err(crate::CliError::Other(why));
-        }
         if permission.to_simctl() == Some(SimctlPermission::Notifications) {
             notifications(simctl, &udid, app, action).await?;
             return Ok(None);
@@ -181,13 +174,6 @@ async fn change(
         (udid, None)
     } else {
         let serial = crate::resolve_android_serial(&args.device)?;
-        // as on a simulator: the SDK skips it, a command naming it says no
-        if permission.to_android().is_none() {
-            return Err(crate::CliError::Other(format!(
-                "{} is an iOS permission; an Android device has nothing to set for it",
-                permission.name()
-            )));
-        }
         let set = smix_sdk::android_device::AndroidDeviceControl::new()
             .set_permission(&serial, app, permission, action)
             .await;

@@ -7,6 +7,7 @@
 
 mod android;
 mod app;
+mod asked;
 pub(crate) mod defaults;
 mod device_keys;
 mod hardware_keyboard;
@@ -20,6 +21,7 @@ use std::collections::BTreeMap;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::DeviceKind;
 
+pub(crate) use asked::asked;
 use key::{Key, Platform, Value};
 
 /// Whether the first word is a device where 26 took one: 27 names the
@@ -68,39 +70,6 @@ pub(crate) fn platform_of(device: &str) -> Result<Platform, crate::CliError> {
             )))
         }
     }
-}
-
-/// The device's platform and the id its tools take: a UDID, or an
-/// emulator's serial.
-pub(crate) fn resolve(device: &str) -> Result<(Platform, String), crate::CliError> {
-    let platform = platform_of(device)?;
-    let id = match platform {
-        Platform::Android => crate::resolve_android_serial(device)?,
-        Platform::Ios => crate::resolve_device(device)?,
-    };
-    Ok((platform, id))
-}
-
-/// `name=value` words as settings for `platform`, refused by name.
-pub(crate) fn parse(words: &[String], platform: Platform) -> Result<Vec<(Key, Value)>, String> {
-    words
-        .iter()
-        .map(|w| {
-            let (name, value) = w
-                .split_once('=')
-                .ok_or_else(|| format!("{w:?}: expected name=value"))?;
-            let key = Key::named(name).ok_or_else(|| {
-                format!(
-                    "no setting named {name:?}; there are {}",
-                    Key::ALL.map(Key::name).join(", ")
-                )
-            })?;
-            if let Some(why) = key.missing_on(platform) {
-                return Err(format!("{name} on {}: {why}", platform.name()));
-            }
-            Ok((key, key.parse(value, platform)?))
-        })
-        .collect()
 }
 
 /// Every setting as read, and what reading the hardware keyboard says
@@ -225,8 +194,7 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
     let device = args
         .device
         .ok_or_else(|| err("name a device with --device, or pass --default or --list".into()))?;
-    let (platform, id) = resolve(&device)?;
-    let asked = parse(&args.set, platform).map_err(err)?;
+    let (platform, id, asked) = asked(&device, &args.set)?;
     let Applied {
         before,
         after: read,

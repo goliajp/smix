@@ -1,6 +1,7 @@
 mod a_device_lease_is_held_and_given_back;
 mod a_focused_fill_says_what_to_do;
 mod a_minimized_keyboard_is_named;
+mod a_permission_simctl_has_no_service_for_is_not_sent;
 mod a_stop_that_did_not_happen;
 mod absence_needs_a_look;
 mod animation_scale_parse;

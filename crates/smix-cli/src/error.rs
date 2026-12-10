@@ -1,5 +1,6 @@
 //! The one error type every command returns.
 
+use crate::not_for_this_kind::{NotForThisKind, Typed};
 use smix_simctl::DeviceControlError;
 use smix_simctl::registry::RegistryError;
 
@@ -14,7 +15,40 @@ pub(crate) enum CliError {
         said: String,
         failure: Box<crate::outcome::Failure>,
     },
+    /// A typed value that cannot apply to this kind of device.
+    NotForThisKind(NotForThisKind),
     Other(String),
+}
+
+impl CliError {
+    /// A refusal of `typed` for the kind of device it was typed for.
+    pub(crate) fn not_for_this_kind(typed: Typed, why: impl Into<String>) -> Self {
+        CliError::NotForThisKind(NotForThisKind {
+            typed,
+            why: why.into(),
+        })
+    }
+
+    /// Say the error and give the code the command exits with, and the
+    /// failure to print when it carries one.
+    pub(crate) fn exit(self) -> (std::process::ExitCode, Option<Box<crate::outcome::Failure>>) {
+        match self {
+            CliError::DeviceInUse(e) => {
+                eprintln!("error: {e}");
+                (
+                    std::process::ExitCode::from(crate::device_in_use::EXIT_CODE),
+                    None,
+                )
+            }
+            CliError::NotForThisKind(refused) => (refused.exit(), None),
+            CliError::Failed { said, failure } => {
+                (crate::runner_target::fail(&said), Some(failure))
+            }
+            CliError::Simctl(_) | CliError::Registry(_) | CliError::Other(_) => {
+                (crate::runner_target::fail(&self.to_string()), None)
+            }
+        }
+    }
 }
 
 impl From<DeviceControlError> for CliError {
@@ -36,6 +70,7 @@ impl std::fmt::Display for CliError {
             CliError::Registry(e) => write!(f, "{e}"),
             CliError::DeviceInUse(s) | CliError::Other(s) => write!(f, "{s}"),
             CliError::Failed { said, .. } => write!(f, "{said}"),
+            CliError::NotForThisKind(refused) => write!(f, "{}", refused.why),
         }
     }
 }

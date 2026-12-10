@@ -32,36 +32,6 @@ pub(super) fn why_unread(ios: bool, permission: Permission) -> String {
     }
 }
 
-/// Why `permission` is not sent to a simulator at all, for the ones it
-/// is not: `simctl privacy` has no service by these names (it answers
-/// `Operation not permitted` whatever the action; read on iOS 27
-/// simulators, Xcode 27, 2026-12-10), and smix changes them by no other
-/// route. Notifications, which `simctl privacy` refuses as well, are
-/// changed through SpringBoard and are not in this list.
-pub(super) fn not_settable_on_a_simulator(permission: Permission) -> Option<String> {
-    use smix_simctl::SimctlPermission as P;
-    match permission.to_simctl()? {
-        P::Bluetooth | P::Health | P::Faceid | P::HomeKit => Some(format!(
-            "{name} cannot be set on a simulator: the simulator's privacy tool (`simctl \
-             privacy`) has no service for {name}, and smix has no other way to change it \
-             there. Nothing was sent",
-            name = permission.name()
-        )),
-        P::Camera
-        | P::Microphone
-        | P::Photos
-        | P::Contacts
-        | P::AddressBook
-        | P::Calendar
-        | P::Reminders
-        | P::Media
-        | P::Motion
-        | P::Location
-        | P::LocationAlways
-        | P::Notifications => None,
-    }
-}
-
 /// The state a change asks the device to read afterwards.
 fn wanted(action: PermissionAction) -> &'static str {
     match action {
@@ -138,6 +108,7 @@ fn verdict(
 mod tests {
     use super::*;
     use crate::outcome::Device;
+    use smix_sdk::not_settable_on_a_simulator;
     use smix_simctl::SimctlPermission;
     use smix_simctl::registry::DeviceKind;
     use smix_simctl::tcc::Grant;

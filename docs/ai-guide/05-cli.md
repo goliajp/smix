@@ -169,7 +169,7 @@ the result is `verified: false` with that reason and no `after`.
 `bluetooth`, `health`, `faceid` and `homekit` are not sent to a simulator
 at all: the simulator's privacy tool has no service for them and smix has
 no other way to change them there, so the command says so by name and
-exits 1.
+exits 2, as it does for a permission the device's platform does not have.
 
 Read in part. `why` is word for word:
 
@@ -296,12 +296,39 @@ A code means the same thing from every `smix` command:
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
 A refusal's code follows from what decided it. A value typed on the
-command line that cannot apply to this kind of device is a usage error (2):
-`--team` or `--runner-bundle-prefix` typed for a simulator or an Android
-device, or `capsule down --runner-port <N>` typed with a port other than
-the one the capsule is recorded on. A refusal decided from what the device
-or a record says is 1: a bundle prefix the device was registered with, a
-runner built with another team.
+command line that cannot apply to this kind of device is a usage error (2),
+refused before anything is sent, and with `--json` it prints one object
+with `ok: false`, `verb`, `cause: "flow"` and `message`:
+
+| Command | Typed | Refused for |
+|---|---|---|
+| `runner up` | `--team`, `--runner-bundle-prefix` | a simulator, an Android device |
+| `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
+| `sim register` | `--runner-bundle-prefix`; `--avd` | a `--kind` other than `physical-ios`; a `--kind` other than `emulator` |
+| `sim permission <name> grant\|revoke\|reset` | a permission only the other platform has; `bluetooth`, `health`, `faceid`, `homekit` | an Android device or a simulator; a simulator |
+| `sim boot` | `--cold`, `--unlock-pin` | a simulator |
+| `sim launch` | `--child-env` | anything but a simulator |
+| `sim terminate` | `--reclaim` | an Android phone |
+| `sim locale` | `--reboot` | an emulator |
+| `sim settings`, `sim accessibility`, `sim locale` | a setting the platform does not have (`time-zone` on a simulator, `reduce-transparency` on an emulator); a value only the other platform takes (`appearance=auto` on a simulator) | the device's platform |
+
+The kind of a registered device is read from its record, so these are
+refused the same way whether or not the device is running: `--reboot` for
+a registered emulator that is not running exits 2, where a locale alone
+would exit 1 saying the emulator is not running.
+
+A command that has no path to a kind of device at all says that first and
+exits 1, whatever else was typed: `sim boot`, `sim settings`, `sim
+accessibility` and `sim locale` for a phone, `sim terminate` and `sim
+permission` for a physical iPhone. Nothing typed but the device is at
+fault there, and its kind is its record's.
+
+`capsule down --runner-port <N>` typed with a port other than the one the
+capsule is recorded on is a usage error as well. A refusal decided from
+what the device or a record says is 1: a bundle prefix the device was
+registered with, a runner built with another team, `sim boot --cold` for an
+emulator that is already running. A value no device takes (a setting that
+does not exist, `text-size=huge`) is 1 too.
 
 `smix run` over several flows exits with the largest code any of them
 gave. A run ended by SIGINT exits 130 and by SIGTERM 143. One command keeps
@@ -938,13 +965,13 @@ Things worth knowing before you rely on them:
   that mark. On a simulator `location` and `location-always` are written
   and not read back, and the text says `not read back: <why>`.
 - **A permission a simulator cannot be told is refused** before anything
-  is sent, exit 1: `bluetooth`, `health`, `faceid` and `homekit`, for
+  is sent, as a usage error (exit 2): `bluetooth`, `health`, `faceid` and `homekit`, for
   which `simctl privacy` has no service — `faceid cannot be set on a
   simulator: the simulator's privacy tool (`simctl privacy`) has no
   service for faceid, and smix has no other way to change it there.
   Nothing was sent`.
 - **A permission the device's platform does not have is refused** before
-  anything is sent, exit 1: `faceid is an iOS permission; an Android device
+  anything is sent, as a usage error (exit 2): `faceid is an iOS permission; an Android device
   has nothing to set for it` on Android, and `<name> is an Android
   permission; a simulator has nothing to set for it` on a simulator.
 - **`wake` turns the screen on. It does not unlock.** A device with a passcode

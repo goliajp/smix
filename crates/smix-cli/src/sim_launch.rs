@@ -3,6 +3,7 @@
 use smix_simctl::registry::DeviceKind;
 use smix_simctl::{LaunchResult, SimctlClient};
 
+use crate::not_for_this_kind::Typed;
 use crate::outcome::Verified;
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
@@ -74,7 +75,6 @@ async fn start(
     child_env: &[(String, String)],
     launch_args: &[String],
 ) -> Result<Started, CliError> {
-    let udid = resolve_device(device)?;
     let kind = device_kind_of(device);
     let pairs: Vec<(&str, &str)> = child_env
         .iter()
@@ -85,20 +85,25 @@ async fn start(
     // child. `am start` has no equivalent -- an activity
     // inherits the system's environment and nothing
     // else -- so passing them would be dropping them
-    // silently, which §9 #1 ③ is about.
+    // silently, which §9 #1 ③ is about. Asked before the device is
+    // looked for: its kind is in its record whether or not it is running.
     if !pairs.is_empty() && kind != DeviceKind::Simulator {
-        return Err(CliError::Other(format!(
-            "--child-env sets the launched process's environment, and only \
-             a simulator's launchd can do that; {udid} is driven by \
-             {}.\nInstead: pass the values as launch arguments, which \
-             every backend carries.",
-            if kind == DeviceKind::PhysicalIos {
-                "devicectl"
-            } else {
-                "adb"
-            }
-        )));
+        let by = if kind == DeviceKind::PhysicalIos {
+            "devicectl"
+        } else {
+            "adb"
+        };
+        return Err(CliError::not_for_this_kind(
+            Typed::LaunchChildEnv,
+            format!(
+                "--child-env sets the launched process's environment, and only \
+                 a simulator's launchd can do that; {device} is driven by \
+                 {by}.\nInstead: pass the values as launch arguments, which \
+                 every backend carries."
+            ),
+        ));
     }
+    let udid = resolve_device(device)?;
     let pid = if kind == DeviceKind::Simulator {
         let LaunchResult { pid } = simctl
             .launch_with_args_and_env(&udid, bundle_id, launch_args, &pairs)

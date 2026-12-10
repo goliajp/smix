@@ -1,5 +1,6 @@
 //! `smix sim terminate` — stop an app, or end it the way the system does.
 
+use crate::not_for_this_kind::Typed;
 use crate::outcome::{Verified, changes};
 use crate::sim_read_back;
 use smix_sdk::device_control::DeviceControl;
@@ -42,10 +43,13 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         return Ok(());
     }
     if args.reclaim && kind != DeviceKind::Simulator {
-        return Err(failed(format!(
-            "--reclaim is for simulators and emulators, and {} is a phone",
-            args.device
-        )));
+        return Err(crate::CliError::not_for_this_kind(
+            Typed::TerminateReclaim,
+            format!(
+                "--reclaim is for simulators and emulators, and {} is a phone",
+                args.device
+            ),
+        ));
     }
     let udid = crate::resolve_device(&args.device)?;
     crate::device_control_for(kind, &udid)
