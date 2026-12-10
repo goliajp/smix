@@ -141,8 +141,33 @@ pub enum SuperviseError {
         cycles: usize,
         /// The window.
         window: std::time::Duration,
+        /// What asked for the cycle that was not made.
+        trigger: CycleTrigger,
     },
     /// A cycle failed.
     #[error("supervise: cycle failed: {0}")]
     Cycle(#[source] CycleError),
+}
+
+/// What makes `runner supervise` cycle its runner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CycleTrigger {
+    /// The supervisor's own `/health` probe of the runner's port on this
+    /// machine failed three times in a row.
+    Health,
+    /// xcodebuild's log of the runner said the test run was interrupted.
+    XcodebuildLog {
+        /// The log line.
+        line: String,
+    },
+}
+
+impl CycleTrigger {
+    /// How the supervisor names the trigger in its own messages.
+    pub(crate) fn words(&self) -> &'static str {
+        match self {
+            Self::Health => "health trigger",
+            Self::XcodebuildLog { .. } => "interrupt hit",
+        }
+    }
 }

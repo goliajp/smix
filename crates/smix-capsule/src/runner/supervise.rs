@@ -98,14 +98,15 @@ impl Supervisor {
     fn may_cycle(
         &mut self,
         now: std::time::Instant,
-        trigger: &str,
+        trigger: &CycleTrigger,
     ) -> Result<bool, SuperviseError> {
         if self
             .last_cycle
             .is_some_and(|last| now.duration_since(last) < COOLDOWN)
         {
             eprintln!(
-                "supervise: {trigger} within {COOLDOWN:?} of last cycle — skipping (cooldown)"
+                "supervise: {} within {COOLDOWN:?} of last cycle — skipping (cooldown)",
+                trigger.words()
             );
             return Ok(false);
         }
@@ -115,6 +116,7 @@ impl Supervisor {
             return Err(SuperviseError::Storm {
                 cycles: self.recent_cycles.len(),
                 window: STORM_WINDOW,
+                trigger: trigger.clone(),
             });
         }
         Ok(true)
@@ -197,7 +199,7 @@ pub fn supervise(
         std::thread::sleep(std::time::Duration::from_millis(500));
         if state.probe_due() && state.health_trigger(probe_health(port)) {
             let now = std::time::Instant::now();
-            if state.may_cycle(now, "health trigger")? {
+            if state.may_cycle(now, &CycleTrigger::Health)? {
                 print_cycled_event(&format!("health-unreachable x{HEALTH_FAILURE_LIMIT}"), &[]);
                 cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
                 state.cycled(now);
@@ -205,7 +207,10 @@ pub fn supervise(
         }
         for marker in state.markers(&log_path) {
             let now = std::time::Instant::now();
-            if state.may_cycle(now, "interrupt hit")? {
+            let hit = CycleTrigger::XcodebuildLog {
+                line: marker.clone(),
+            };
+            if state.may_cycle(now, &hit)? {
                 print_cycled_event(&marker, &collect_log_context(&log_path, &marker, 5));
                 cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
                 state.cycled(now);
@@ -321,19 +326,29 @@ mod c9_supervise {
     fn both_triggers_share_cooldown_and_five_cycles_inside_the_window_stop_the_supervisor() {
         let mut state = Supervisor::default();
         let start = Instant::now();
+        let hit = CycleTrigger::XcodebuildLog {
+            line: "** TEST INTERRUPTED **".into(),
+        };
+        let health = CycleTrigger::Health;
         for n in 0..5 {
             let now = start + COOLDOWN * n;
-            assert!(matches!(state.may_cycle(now, "interrupt hit"), Ok(true)));
+            assert!(matches!(state.may_cycle(now, &hit), Ok(true)));
             state.carry.extend(b"stale");
             state.position = 5;
             state.cycled(now);
             assert!(state.carry.is_empty());
             assert_eq!(state.position, 0);
-            assert!(matches!(state.may_cycle(now, "health trigger"), Ok(false)));
+            assert!(matches!(state.may_cycle(now, &health), Ok(false)));
         }
-        let storm = state
-            .may_cycle(start + COOLDOWN * 5, "health trigger")
-            .unwrap_err();
+        // the storm keeps the trigger that asked for the cycle it refused
+        for trigger in [&health, &hit] {
+            let storm = state.may_cycle(start + COOLDOWN * 5, trigger).unwrap_err();
+            let SuperviseError::Storm { trigger: kept, .. } = &storm else {
+                panic!("not a storm: {storm}");
+            };
+            assert_eq!(kept, trigger);
+        }
+        let storm = state.may_cycle(start + COOLDOWN * 5, &health).unwrap_err();
         assert!(matches!(storm, SuperviseError::Storm { cycles: 5, .. }));
         assert_eq!(
             storm.to_string(),
@@ -342,7 +357,7 @@ mod c9_supervise {
             )
         );
         assert!(matches!(
-            state.may_cycle(start + STORM_WINDOW, "interrupt hit"),
+            state.may_cycle(start + STORM_WINDOW, &hit),
             Ok(true)
         ));
     }

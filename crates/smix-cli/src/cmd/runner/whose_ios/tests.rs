@@ -3,6 +3,7 @@
 
 use super::*;
 use smix_capsule::left::Left;
+use smix_capsule::runner::CycleTrigger;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 
@@ -215,18 +216,28 @@ fn cycles() -> Vec<(CycleError, Cause)> {
     ]
 }
 
+fn storm(trigger: CycleTrigger) -> SuperviseError {
+    SuperviseError::Storm {
+        cycles: 5,
+        window: std::time::Duration::from_secs(1),
+        trigger,
+    }
+}
+
 fn supervisors() -> Vec<(SuperviseError, Cause)> {
     vec![
         (SuperviseError::NoLedgers("n".into()), Cause::Host),
         (SuperviseError::RunnerUnread("r".into()), Cause::Host),
         (SuperviseError::NotRecorded(1), Cause::Flow),
         (SuperviseError::NoLog("l".into()), Cause::Host),
+        // both triggers are read on this machine: the supervisor's own probe
+        // of the port, and xcodebuild's log
+        (storm(CycleTrigger::Health), Cause::Host),
         (
-            SuperviseError::Storm {
-                cycles: 5,
-                window: std::time::Duration::from_secs(1),
-            },
-            Cause::Device,
+            storm(CycleTrigger::XcodebuildLog {
+                line: "** TEST INTERRUPTED **".into(),
+            }),
+            Cause::Host,
         ),
         (
             SuperviseError::Cycle(CycleError::NotRecorded(1)),
@@ -269,7 +280,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 18 + 14 + 8 + 7);
+    assert_eq!(read_rows, 18 + 14 + 8 + 8);
 }
 
 mod bring_up;
