@@ -184,8 +184,8 @@ returned: a stopped app's process ends, a dismissed popup leaves the list,
 an app comes in front. A read-back of such a change reads again, with a
 0.1 s rest between two reads and none before the first, until it reads
 what was asked for or 3 s have passed. It then answers `verified: false`
-with what it last read, and `why` ends in `after looking for 3 s`; the
-command took those 3 s. A read that fails is not made again: `why` is the
+with what it last read, and `why` says `after looking for 3 s` (once for
+each setting, where a command sets several); the command took those 3 s. A read that fails is not made again: `why` is the
 read's error. The read-backs that look this way: `system-popup-action`
 (the popup list), `sim terminate` and `sim launch` on a simulator (the
 app's process), `sim launch` on Android without a runner and `sim
@@ -194,9 +194,7 @@ notification tap` on Android (the resumed app), `runner down` on Android
 locale` (a setting that reads another value than the one set), and `fill`
 (a field that reads other text than the text typed, or its placeholder
 after text was typed; a field that hides its text, or a match that is not
-an input field, is answered at the first read), `press-key` on an iPhone
-or iPad (the focused element, while it is the one that had the focus
-before the key: a key that moves no focus is answered after the 3 s),
+an input field, is answered at the first read),
 `sim accessibility` that changed a switch (what an app reads, while it
 differs from the setting) and `sim orientation` on an iPhone or iPad that
 does not fold (the orientation the runner reads).
@@ -216,7 +214,7 @@ one line, `  not verified: <why>`.
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
 | `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
-| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">) after looking for 3 s; what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`, as the device reports it; `after.hardwareKeyboardSet`: `true` when a keyboard was set on for this simulator through `smix sim settings` on this machine, the one thing a hardware key is sent by; `after.sentAs`: `hardware key` or `software keyboard` |
+| `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`, as the device reports it; `after.hardwareKeyboardSet`: `true` when a keyboard was set on for this simulator through `smix sim settings` on this machine, the one thing a hardware key is sent by; `after.sentAs`: `hardware key` or `software keyboard` |
 
 These never read back, and say why in `why`, word for word:
 
@@ -873,7 +871,8 @@ still `tapOn` a banner that is on screen.
   group, or on the lock screen with the screen off; the app may be in the
   background or not running. It returns once the notification is gone from
   the app's list, and fails naming the ones there are when none has that
-  title. Several alike are told apart by `--index` only when all of them are
+  title. It looks at the list once: a script that has just pushed a
+  notification waits until `sim notification list` shows it, then taps. Several alike are told apart by `--index` only when all of them are
   on screen. A screen locked with a PIN has to be unlocked first. What its
   result reads differs by platform: on Android, `adb dumpsys activity`
   afterwards, which has to name the app as resumed; on iOS, the app's

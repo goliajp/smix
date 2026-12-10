@@ -238,7 +238,7 @@ failed answers with an error, never with `ok: false`.
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |
 | `smix_swipe` | — | always: a swipe names no target to read back |
 | `smix_drag` | — | always: where a drop lands is the app's to decide |
-| `smix_press_key` | the focused element read after the key is another one than before it (an iPhone or iPad whose runner reports the keyboard state) | focus stayed on the same element for the 3 s it was read, which `why` names; or nothing was read around the key: a device button, or a runner that reports no keyboard state |
+| `smix_press_key` | the focused element read after the key is another one than before it (an iPhone or iPad whose runner reports the keyboard state) | focus stayed on the same element, which `why` names; or nothing was read around the key: a device button, or a runner that reports no keyboard state |
 
 `smix_swipe`, `smix_drag` and `smix_press_key` give the reason `smix
 swipe`, `smix drag` and `smix press-key` give on the command line.

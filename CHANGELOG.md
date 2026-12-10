@@ -1055,14 +1055,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
   down` on Android, `sim settings` and `fill` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
-  last read, and `why` ends in `after looking for 3 s`. The same holds of
+  last read, and `why` says `after looking for 3 s`. The same holds of
   the MCP tools `smix_stop_app` (which said it read the list once) and
-  `smix_fill`, of the focus read after a key by `press-key` and
-  `smix_press_key`, of what an app reads after `sim accessibility` changed
+  `smix_fill`, of what an app reads after `sim accessibility` changed
   a switch, and of the orientation the iOS runner reads after `sim
-  orientation`. A key that moves no focus is answered after those 3 s, and
-  its `why` now reads `the focused element is the same before and after the
-  key (…) after looking for 3 s; what else the key did is the app's state`.
+  orientation`. `sim accessibility` and `sim locale` set through the same
+  path as `sim settings` and read the same way. The focus read after a key
+  (`press-key`, `smix_press_key`) is still made once: a key press asks for
+  no state of the focus that a longer look could wait for.
   `smix_stop_app` says `<bundle> is still among the simulator's running
   apps after looking for 3 s`.
 - **Rust: `smix_driver::looked` (also `smix_sdk::looked`)** is the one

@@ -158,9 +158,8 @@ async fn a_physical_device_s_record_is_not_looked_up() {
         (pressed.sent_as, pressed.hardware_keyboard_set),
         (SentAs::SoftwareKeyboard, false)
     );
-    // the focus read stays where it was, so it is read again for the bound
     assert_eq!(
-        asked.methods()[..3],
+        asked.methods(),
         [
             "GET /keyboard-state",
             "POST /press-key",

@@ -127,16 +127,12 @@ fn the_software_keyboard_s_return_is_read_by_the_focus_around_it() {
             assert_eq!(
                 said["why"],
                 "the focused element is the same before and after the key (the textField \
-                 \"field\") after looking for 3 s; what else the key did is the app's state",
+                 \"field\"); what else the key did is the app's state",
                 "{said}"
             );
         }
-        // focus that stayed is read again for the bound: only the first
-        // read after the key is counted here
-        let asked = asked.methods();
-        assert!(asked.len() == 3 || !verified, "{asked:?}");
         assert_eq!(
-            asked[..3],
+            asked.methods(),
             [
                 "GET /keyboard-state",
                 "POST /press-key",

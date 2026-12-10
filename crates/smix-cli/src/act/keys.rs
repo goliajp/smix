@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(got["verified"], false);
         assert_eq!(
             got["why"],
-            "the focused element is the same before and after the key (the button \"hk_two\") after looking for 3 s; \
+            "the focused element is the same before and after the key (the button \"hk_two\"); \
              what else the key did is the app's state"
         );
         assert_eq!(got["after"]["sentAs"], "software keyboard");
@@ -202,7 +202,7 @@ mod tests {
         let got = said(&pressed_on_ios(None, &pressed(None)));
         assert_eq!(
             got["why"],
-            "the focused element is the same before and after the key (nothing is focused) after looking for 3 s; \
+            "the focused element is the same before and after the key (nothing is focused); \
              what else the key did is the app's state"
         );
         assert!(got["before"]["focused"].is_null());

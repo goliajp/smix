@@ -130,11 +130,8 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
         .press_key_saying(&key(KeyName::Return), "return")
         .await
         .expect("pressed");
-    // the focus this runner answers never moves, so the judged key is read
-    // again for the whole bound: how often is asserted where time is
-    let targets = asked.targets();
     assert_eq!(
-        targets[..3],
+        asked.targets(),
         [
             "GET /keyboard-state",
             "POST /press-key",
@@ -144,64 +141,6 @@ async fn a_key_nobody_judges_asks_for_no_focus_and_a_judged_one_reads_it_twice()
     );
     paths += 1;
     assert_eq!(paths, 4);
-}
-
-/// The reads of the keyboard state made after the key went out.
-fn looks_after_the_key(asked: &crate::plain_runner::Asked) -> usize {
-    let asked = asked.methods();
-    let read = asked.iter().filter(|a| *a == "GET /keyboard-state").count();
-    // one read is the one before the key
-    read - 1
-}
-
-#[tokio::test]
-async fn focus_that_moves_a_moment_after_the_key_is_read_again() {
-    let (driver, asked, _) = device(
-        &[
-            state("connected", "simulator", Some("hk_one")),
-            state("connected", "simulator", Some("hk_one")),
-            state("connected", "simulator", Some("hk_two")),
-        ],
-        Pressed::default(),
-    );
-    let pressed = driver
-        .press_key_saying(&key(KeyName::Tab), "tab")
-        .await
-        .expect("pressed");
-    assert_eq!(pressed.focus_moved(), Some(Ok(())));
-    assert_eq!(looks_after_the_key(&asked), 2, "{:?}", asked.methods());
-}
-
-#[tokio::test]
-async fn focus_that_never_moves_is_read_for_the_bound() {
-    let (driver, asked, _) = device(
-        &[state("connected", "simulator", Some("hk_one"))],
-        Pressed::default(),
-    );
-    let began = std::time::Instant::now();
-    let pressed = driver
-        .press_key_saying(&key(KeyName::Tab), "tab")
-        .await
-        .expect("pressed");
-    let took = began.elapsed();
-    let said = pressed
-        .focus_moved()
-        .expect("a state was read before")
-        .expect_err("the focus stayed");
-    let bound = smix_driver::looked::BOUND;
-    assert!(
-        said.contains(&format!("after looking for {} s", bound.as_secs())),
-        "{said}"
-    );
-    assert!(
-        took >= bound,
-        "it says {bound:?} and returned after {took:?}"
-    );
-    assert!(
-        looks_after_the_key(&asked) > 1,
-        "one look after the key: {:?}",
-        asked.methods()
-    );
 }
 
 #[tokio::test]
@@ -358,7 +297,7 @@ fn focus_moved_only_when_another_element_has_it() {
     assert_eq!(
         around(on("a", "one"), on("a", "one, selected")),
         Some(Err(
-            "the focused element is the same before and after the key (the button \"a\") after looking for 3 s; what \
+            "the focused element is the same before and after the key (the button \"a\"); what \
              else the key did is the app's state"
                 .to_string()
         ))
@@ -370,7 +309,7 @@ fn focus_moved_only_when_another_element_has_it() {
     assert_eq!(
         around(nothing(), nothing()),
         Some(Err(
-            "the focused element is the same before and after the key (nothing is focused) after looking for 3 s; \
+            "the focused element is the same before and after the key (nothing is focused); \
              what else the key did is the app's state"
                 .to_string()
         ))
