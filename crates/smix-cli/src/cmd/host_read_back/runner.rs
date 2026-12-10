@@ -1,7 +1,7 @@
 //! What the host reads after a runner was started, restarted or stopped.
 
 use super::{Object, device};
-use crate::outcome::{Device, Verified, changes, fields};
+use crate::outcome::{Device, Verified, changes, fields, looked};
 use smix_capsule::runner::HealthRead;
 use smix_capsule::runner_state::{Lookup, find};
 use smix_lease::store::LeaseDir;
@@ -178,9 +178,9 @@ pub(crate) fn stopped_on_android(
         (Verified::Yes(_), Err(e)) => Verified::No(format!(
             "whether the runner's process still runs on {serial} could not be read: {e}"
         )),
-        (Verified::Yes(_), Ok(true)) => Verified::No(format!(
-            "the runner's process is still running on {serial} after it was stopped"
-        )),
+        (Verified::Yes(_), Ok(true)) => Verified::No(looked::for_the_bound(format_args!(
+            "the runner's process is still running on {serial} after it was stopped,"
+        ))),
         (read @ Verified::Yes(_), Ok(false)) => read,
     };
     (Some(after), verified)
@@ -309,7 +309,9 @@ impl Runner {
 
     /// `runner down` stopped the Android runner on `serial`.
     pub(crate) async fn stopped_on_android(self, serial: &str) {
-        let running = smix_capsule::runner_android::runner_running(serial).await;
+        // the process ends a moment after the force-stop has returned
+        let look = || smix_capsule::runner_android::runner_running(serial);
+        let running = looked::until(look, |running| !*running).await;
         let (after, verified) = stopped_on_android(serial, self.host_side(), running);
         changes::RUNNER_DOWN
             .done(device(serial), verified)

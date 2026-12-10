@@ -1,6 +1,6 @@
 //! What the host reads after an act, and what that says about the act.
 
-use crate::outcome::{Fields, Verified};
+use crate::outcome::{Fields, Verified, looked};
 use smix_driver::ActVerdict;
 use smix_screen::{A11yNode, Role};
 use smix_selector_resolver::failure::ExpectationFailure;
@@ -203,20 +203,33 @@ pub(crate) fn popup_gone(
         }
         Ok(after) => after,
     };
-    let title = before
-        .iter()
-        .find(|(id, _)| id == pressed)
-        .map(|(_, title)| title);
-    let verified = match title {
+    let verified = match before.iter().find(|(id, _)| id == pressed) {
         None => Verified::No(format!(
             "{pressed} was not in the list read before the press, so its leaving cannot be told"
         )),
-        Some(title) if after.iter().any(|(_, t)| t == title) => Verified::No(format!(
-            "a popup titled {title:?} is still listed after {pressed} was pressed"
+        Some((_, title)) if titled(Some(title), &after) => Verified::No(looked::for_the_bound(
+            format_args!("a popup titled {title:?} is still listed after {pressed} was pressed,"),
         )),
         Some(_) => Verified::read_as_asked(&after),
     };
     (was, Some(ids(&after)), verified)
+}
+
+/// The title of the popup `pressed` names in the list read before the
+/// press; `None` where that list was not read or does not have it, and
+/// there is then nothing whose leaving could be looked for.
+pub(crate) fn title_of<'a, E>(
+    pressed: &str,
+    before: &'a Result<Vec<Listed>, E>,
+) -> Option<&'a str> {
+    let before = before.as_ref().ok()?;
+    let (_, title) = before.iter().find(|(id, _)| id == pressed)?;
+    Some(title)
+}
+
+/// Whether a popup with this title is in the list.
+pub(crate) fn titled(title: Option<&str>, list: &[Listed]) -> bool {
+    title.is_some_and(|title| list.iter().any(|(_, t)| t == title))
 }
 
 #[cfg(test)]

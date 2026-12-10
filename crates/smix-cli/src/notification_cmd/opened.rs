@@ -1,7 +1,7 @@
 //! What `smix sim notification tap` read after it touched a notification,
 //! and what that read is worth.
 
-use crate::outcome::{Verified, changes, fields};
+use crate::outcome::{Verified, changes, fields, looked};
 
 type Object = serde_json::Map<String, serde_json::Value>;
 
@@ -46,17 +46,17 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
             fields!({ "opened": title, "front": front, "readThrough": "adb dumpsys activity" }),
         ),
         Read::Front(Ok(Some(front))) => (
-            Verified::No(format!(
+            Verified::No(looked::for_the_bound(format_args!(
                 "the notification was touched and left the shade, and adb dumpsys activity \
-                 says {front} is resumed, not {app}"
-            )),
+                 says {front} is resumed, not {app},"
+            ))),
             fields!({ "opened": title, "front": front }),
         ),
         Read::Front(Ok(None)) => (
-            Verified::No(format!(
+            Verified::No(looked::for_the_bound(format_args!(
                 "the notification was touched and left the shade, and adb dumpsys activity \
-                 names no resumed activity, so {app} was not read as in front"
-            )),
+                 names no resumed activity, so {app} was not read as in front,"
+            ))),
             fields!({ "opened": title, "front": null }),
         ),
         Read::Front(Err(e)) => (

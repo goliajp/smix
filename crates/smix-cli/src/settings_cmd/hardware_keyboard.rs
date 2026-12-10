@@ -406,7 +406,9 @@ mod tests {
         );
         assert_eq!(
             missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false)), &read),
-            Some("hardware-keyboard was set to on and reads off".to_string())
+            Some(crate::outcome::looked::for_the_bound(
+                "hardware-keyboard was set to on and reads off,"
+            ))
         );
         assert_eq!(
             missed_words(Key::HardwareKeyboard, &on, Some(&on), &read),

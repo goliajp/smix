@@ -16,6 +16,7 @@ pub(crate) mod key;
 pub(crate) mod result;
 mod tag;
 
+use crate::outcome::looked;
 use std::collections::BTreeMap;
 
 use smix_simctl::SimctlClient;
@@ -124,7 +125,13 @@ pub(crate) async fn apply(
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,
     }
-    let (after, keyboard) = read(simctl, platform, id).await?;
+    // a setting the device takes a moment to show is read until it shows
+    let as_asked = |(after, _): &(BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead)| {
+        let reads_otherwise =
+            |(k, want): &(Key, Value)| after.get(k).is_some_and(|got| !want.agrees(got));
+        !asked.iter().any(reads_otherwise)
+    };
+    let (after, keyboard) = looked::until(|| read(simctl, platform, id), as_asked).await?;
     let missed = asked
         .iter()
         .filter_map(|(k, want)| missed_words(*k, want, after.get(k), &keyboard))
@@ -154,8 +161,14 @@ fn missed_words(
     };
     match (read, unread, note) {
         (Some(got), _, None) if want.agrees(got) => None,
-        (Some(_), _, Some(note)) => Some(format!("{asked}, and {note}")),
-        (Some(got), _, None) => Some(format!("{asked} and reads {}", got.words())),
+        (Some(got), _, Some(note)) if want.agrees(got) => Some(format!("{asked}, and {note}")),
+        (Some(_), _, Some(note)) => {
+            Some(looked::for_the_bound(format_args!("{asked}, and {note},")))
+        }
+        (Some(got), _, None) => Some(looked::for_the_bound(format_args!(
+            "{asked} and reads {},",
+            got.words()
+        ))),
         (None, Some(why), _) => Some(format!("{asked} and was not read back: {why}")),
         (None, None, _) => Some(format!("{asked} and reads nothing")),
     }

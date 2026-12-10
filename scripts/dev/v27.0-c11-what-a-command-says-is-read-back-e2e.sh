@@ -169,6 +169,17 @@ camera_granted() {
   case "$SAW" in *"granted=$1"*) return 0 ;; *) return 1 ;; esac
 }
 
+# notification_listed <title>: `sim notification list` has one with the title
+notification_listed() {
+  if ! "$SMIX" sim notification list --device "$SERIAL" --app "$AND_APPID" --json >"$WORK/and-listed.json" 2>"$WORK/and-listed.err"; then
+    SAW="sim notification list failed: $(head -c 300 "$WORK/and-listed.err")"
+    return 1
+  fi
+  SAW="$(head -c 400 "$WORK/and-listed.json")"
+  python3 -c 'import json, sys; sys.exit(0 if any(n.get("title") == sys.argv[2] for n in json.load(open(sys.argv[1]))["notifications"]) else 1)' \
+    "$WORK/and-listed.json" "$1"
+}
+
 android_leg() {
   local pre was i s listed took="" own
   log "android: $AND"
@@ -282,10 +293,18 @@ android_leg() {
     printf '{"message":{"notification":{"title":"Read back","body":"one"},"data":{"kind":"results"}}}' >"$WORK/fcm.json"
     ask AND-PUSH 90 sim push --device "$SERIAL" --app "$AND_APPID" --payload "$WORK/fcm.json"
     unverified AND-PUSH "sim push" "sim push"
-    ask AND-NOTIFICATION-TAP 120 sim notification tap --device "$SERIAL" --app "$AND_APPID" --title "Read back" --runner-port "$AND_PORT"
-    verified AND-NOTIFICATION-TAP "sim notification tap"
-    holds AND-NOTIFICATION-TAP-FIELDS AND-NOTIFICATION-TAP "after.opened is the title, after.front the app, read through adb dumpsys activity" \
-      'r["after"]["opened"] == "Read back" and r["after"]["front"] == a and r["after"]["readThrough"] == "adb dumpsys activity"' "$AND_APPID"
+    # the app posts the notification some time after the push was accepted,
+    # and `sim notification tap` reads the list once: it is asked only once
+    # the list has the notification
+    witness AND-PUSH-LISTED same-source "sim notification list has the notification the push posted" 30 notification_listed "Read back"
+    if notification_listed "Read back"; then
+      ask AND-NOTIFICATION-TAP 120 sim notification tap --device "$SERIAL" --app "$AND_APPID" --title "Read back" --runner-port "$AND_PORT"
+      verified AND-NOTIFICATION-TAP "sim notification tap"
+      holds AND-NOTIFICATION-TAP-FIELDS AND-NOTIFICATION-TAP "after.opened is the title, after.front the app, read through adb dumpsys activity" \
+        'r["after"]["opened"] == "Read back" and r["after"]["front"] == a and r["after"]["readThrough"] == "adb dumpsys activity"' "$AND_APPID"
+    else
+      flunk AND-NOTIFICATION-TAP "sim notification tap was not asked: the list never had the notification :: $SAW"
+    fi
     witness AND-NOTIFICATION-TAP-WITNESS independent "the app's own label shows the message it was opened with (this also witnesses the push)" 20 app_has push_opened "Read back"
   else
     left_out AND-PUSH "$SERIAL gives no root shell, and an FCM message is delivered as root; sim notification tap has no notification to open either"

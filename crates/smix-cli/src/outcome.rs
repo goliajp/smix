@@ -5,6 +5,7 @@ pub(crate) mod changes;
 pub(crate) mod failure;
 #[cfg(test)]
 pub(crate) mod held;
+pub(crate) mod looked;
 pub(crate) mod result;
 pub(crate) mod unparsed;
 pub(crate) mod verified;

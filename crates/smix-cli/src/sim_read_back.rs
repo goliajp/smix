@@ -2,7 +2,7 @@
 //! they have acted: the package list, the process list, the device list.
 //! Each answer is what was read, never that the action returned.
 
-use crate::outcome::{Device, Verified};
+use crate::outcome::{Device, Verified, looked};
 use smix_simctl::registry::DeviceKind;
 
 /// The device a command named, for its result.
@@ -76,32 +76,34 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
     })
 }
 
-/// Whether `app` has a process on the device, held against `want`.
+/// Whether `app` has a process on the device, held against `want`. A
+/// process ends a moment after the call that stopped it has returned, so
+/// the list is read until it says `want` or the bound has passed.
 pub(crate) async fn running(kind: DeviceKind, id: &str, app: &str, want: bool) -> Verified {
-    let (read, list) = match kind {
-        DeviceKind::Simulator => (
-            smix_simctl::SimctlClient::new()
-                .app_is_running(id, app)
-                .await
-                .map_err(|e| e.to_string()),
-            "the simulator's launchd",
-        ),
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => (
-            smix_adb::AdbClient::new()
-                .process_running(id, app)
-                .await
-                .map_err(|e| e.to_string()),
-            "pidof",
-        ),
-        DeviceKind::PhysicalIos => return Verified::No(NO_PHONE_READ.to_string()),
-    };
-    held(read, want, || {
-        if want {
-            format!("{app} has no process on {id} ({list})")
+    let differs = |list: &str| {
+        looked::for_the_bound(if want {
+            format!("{app} has no process on {id} ({list}),")
         } else {
-            format!("{app} is still running on {id} ({list})")
+            format!("{app} is still running on {id} ({list}),")
+        })
+    };
+    match kind {
+        DeviceKind::Simulator => {
+            let simctl = &smix_simctl::SimctlClient::new();
+            let look = || async move { simctl.app_is_running(id, app).await };
+            let read = looked::until(look, |is| *is == want).await;
+            held(read.map_err(|e| e.to_string()), want, || {
+                differs("the simulator's launchd")
+            })
         }
-    })
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
+            let adb = &smix_adb::AdbClient::new();
+            let look = || async move { adb.process_running(id, app).await };
+            let read = looked::until(look, |is| *is == want).await;
+            held(read.map_err(|e| e.to_string()), want, || differs("pidof"))
+        }
+        DeviceKind::PhysicalIos => Verified::No(NO_PHONE_READ.to_string()),
+    }
 }
 
 /// Whether simctl lists `udid`, held against `want`.

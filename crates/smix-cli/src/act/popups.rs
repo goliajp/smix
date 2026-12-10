@@ -1,4 +1,6 @@
 use super::*;
+use crate::act::read_back::{title_of, titled};
+use crate::outcome::looked;
 
 /// What `smix system-popups --json` prints beside `ok`: the list the runner
 /// gave, under `popups`.
@@ -58,7 +60,13 @@ pub async fn cmd_system_popup_action(
         ));
     }
     println!("pressed: {button_id} on {popup_id}");
-    let after = d.system_popups(None).await.map(listed);
+    // the popup leaves a moment after the press that dismissed it
+    let title = title_of(popup_id, &before);
+    let after = looked::until(
+        || async { d.system_popups(None).await.map(listed) },
+        |after| !titled(title, after),
+    )
+    .await;
     let (before, after, verified) = popup_gone(popup_id, before, after);
     let mut result = changes::SYSTEM_POPUP_ACTION.done(acted_on(), verified);
     if let Some(before) = before {

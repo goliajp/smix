@@ -4,7 +4,7 @@ use smix_simctl::registry::DeviceKind;
 use smix_simctl::{LaunchResult, SimctlClient};
 
 use crate::not_for_this_kind::Typed;
-use crate::outcome::Verified;
+use crate::outcome::{Verified, looked};
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
 /// A launch that was carried out.
@@ -144,7 +144,13 @@ async fn read_back(
     let port = crate::runner_target::recorded_runner_port(device)
         .map_err(|e| format!("whether a runner is up for the device could not be read: {e}"))?;
     let Some(port) = port else {
-        return resumed_says(smix_adb::AdbClient::new().resumed_activity(id).await, app);
+        // the activity manager names the app as resumed a moment after the start
+        let adb = &smix_adb::AdbClient::new();
+        let look = || async move { adb.resumed_activity(id).await };
+        let is_the_app = |resumed: &Option<(String, String)>| {
+            resumed.as_ref().is_some_and(|(package, _)| package == app)
+        };
+        return resumed_says(looked::until(look, is_the_app).await, app);
     };
     let (serial, name) = (id.to_string(), app.to_string());
     tokio::task::spawn_blocking(move || {
@@ -163,14 +169,14 @@ fn resumed_says(
 ) -> Result<&'static str, String> {
     match resumed {
         Ok(Some((package, _))) if package == app => Ok("adb dumpsys activity"),
-        Ok(Some((package, _))) => Err(format!(
+        Ok(Some((package, _))) => Err(looked::for_the_bound(format_args!(
             "adb dumpsys activity says {package} is resumed, not {app} (no runner is up \
-             for the device, so its window list was not read)"
-        )),
-        Ok(None) => Err(format!(
+             for the device, so its window list was not read),"
+        ))),
+        Ok(None) => Err(looked::for_the_bound(format_args!(
             "adb dumpsys activity names no resumed activity (no runner is up for the \
-             device, so its window list was not read); {app} was started"
-        )),
+             device, so its window list was not read); {app} was started,"
+        ))),
         Err(e) => Err(format!("the read back failed: {e}")),
     }
 }

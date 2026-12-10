@@ -3,6 +3,7 @@
 
 use super::opened::{Opened, Read};
 use super::{Notice, Row, middle, other, row_of, until, walk, words};
+use crate::outcome::looked;
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
 use smix_sdk::device_control::DeviceControl;
@@ -182,14 +183,17 @@ pub(super) async fn tap(
         if opened {
             // read once more, whichever of the two the wait went by: a
             // notification leaving the list says nothing of the app
-            let front = control.frontmost_app(serial).await;
+            // and the app comes in front a moment after the shade has gone
+            let look = || async {
+                control
+                    .frontmost_app(serial)
+                    .await
+                    .map(|f| f.map(|f| f.package))
+            };
+            let front = looked::until(look, |f| f.as_deref() == Some(bundle)).await;
             return Ok(Opened {
                 title: n.title.clone(),
-                read: Read::Front(
-                    front
-                        .map(|f| f.map(|f| f.package))
-                        .map_err(|e| e.to_string()),
-                ),
+                read: Read::Front(front.map_err(|e| e.to_string())),
             });
         }
     }

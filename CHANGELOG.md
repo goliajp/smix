@@ -1048,6 +1048,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A read-back of a change the device finishes a moment later reads
+  until it is so, for up to 3 s.** `system-popup-action` listed the popups
+  once after the press, read the popup it had pressed still in the list
+  and answered `verified: false` about a popup that then left. It, `sim
+  terminate`, `sim launch`, `sim notification tap` on Android, `runner
+  down` on Android and `sim settings` now read again until they read what
+  was asked for; after 3 s the answer is `verified: false` with what was
+  last read, and `why` ends in `after looking for 3 s`.
+
 - **`smix sim boot` does not start a second emulator of an AVD whose
   emulator is already on the machine.** An Android guest that restarts
   after a boot from a snapshot leaves adb for some seconds while its
