@@ -25,8 +25,7 @@ pub struct RunnerTarget {
 /// picks which book says what a port reaches (adb's forwards, or the
 /// process on the port).
 fn is_android(device: &str) -> Result<bool, crate::CliError> {
-    android_from(device, known_device_kind(device))
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+    android_from(device, known_device_kind(device)).map_err(crate::cmd::runner::whose::no_platform)
 }
 
 /// A device nothing classifies is not guessed from its name: a serial
@@ -49,7 +48,7 @@ pub(crate) fn runner_dial_port(
     name_the_device(device, device.map(is_android).transpose()?.unwrap_or(false))?;
     let (port, _) = crate::host::host()
         .port(&ask)
-        .map_err(|e| crate::CliError::Other(e.to_string()))?;
+        .map_err(crate::cmd::runner::whose::not_dialled)?;
     Ok(port)
 }
 
@@ -61,7 +60,7 @@ pub(crate) fn unnamed_port(
     crate::host::host()
         .port(&ask(flag, None, platform)?)
         .map(|(port, _)| port)
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+        .map_err(crate::cmd::runner::whose::not_dialled)
 }
 
 fn ask(
@@ -79,7 +78,7 @@ fn ask(
         }),
     }
     .with_process_env()
-    .map_err(|e| crate::CliError::Other(e.to_string()))
+    .map_err(|e| crate::CliError::said(smix_error::Cause::Flow, e.to_string()))
 }
 
 /// Dial both the port and the platform a CLI verb should drive, so
@@ -98,7 +97,7 @@ pub(crate) fn runner_dial_target(
 ) -> Result<(u16, smix_driver::Platform), crate::CliError> {
     let target = crate::host::host()
         .target(&ask(flag, device, platform)?)
-        .map_err(|e| crate::CliError::Other(e.to_string()))?;
+        .map_err(crate::cmd::runner::whose::not_dialled)?;
     let android = target.platform == smix_target::Platform::Android;
     name_the_device(device, android)?;
     let plat = if android {
@@ -141,7 +140,7 @@ pub(crate) fn known_device_kind(device: &str) -> Option<smix_simctl::registry::D
 pub(crate) fn recorded_runner_port(device: &str) -> Result<Option<u16>, crate::CliError> {
     crate::host::host()
         .recorded_runner_port(device)
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+        .map_err(crate::cmd::runner::whose::not_dialled)
 }
 
 /// Refuse what a runner on this simulator would spoil or be ended by.
@@ -298,7 +297,7 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
                 if sim.kind == smix_simctl::registry::DeviceKind::Emulator && sim.udid != d =>
             {
                 host.address(d)
-                    .map_err(|e| crate::CliError::Other(e.to_string()))?
+                    .map_err(crate::cmd::runner::whose::not_dialled)?
                     .id
             }
             Some(sim) => sim.udid.clone(),

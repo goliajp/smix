@@ -10,6 +10,7 @@ use crate::cmd::host_read_back::{Forward, Runner};
 use crate::platform::resolve_run_platform;
 use crate::{CliError, RunPlatform};
 use smix_capsule::holder_gate::DownError;
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 
 /// Which platform's runner to stop: the one said, else the device's,
@@ -179,13 +180,15 @@ pub(crate) async fn run(
     port: PortSaid,
 ) -> Result<(), CliError> {
     let kind = device.as_deref().map(crate::device_kind_of);
-    let platform = down_platform(platform, kind).map_err(CliError::Other)?;
+    // a kind that is known always has a platform: the refusal is for none
+    let platform =
+        down_platform(platform, kind).map_err(|said| CliError::said(Cause::Smix, said))?;
     if platform == RunPlatform::Android {
         let serial = device.ok_or_else(|| {
-            CliError::Other(
+            CliError::said(
+                Cause::Flow,
                 "runner down --platform android needs --device <adb-serial>: \
-                 an adb command without one acts on whichever device is attached"
-                    .to_string(),
+                 an adb command without one acts on whichever device is attached",
             )
         })?;
         let serial = crate::resolve_android_serial(&serial)?;
@@ -199,10 +202,11 @@ pub(crate) async fn run(
         Some(d) => (
             Some(crate::resolve_device(&d)?),
             ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
-                .map_err(CliError::Other)?,
+                .map_err(|named| CliError::said(Cause::Flow, named))?,
         ),
         None => {
-            let (port, from_the_variable) = unnamed_down_port(port).map_err(CliError::Other)?;
+            let (port, from_the_variable) =
+                unnamed_down_port(port).map_err(|unnamed| CliError::said(Cause::Flow, unnamed))?;
             if let Some(note) = from_the_variable {
                 eprintln!("{note}");
             }

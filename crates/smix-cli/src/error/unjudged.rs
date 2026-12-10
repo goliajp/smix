@@ -164,12 +164,14 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // reference are the caller's, a node that cannot be reached the host's
         ("run", 0),
         // 41 and 95 where the count became places that build one: a test's
-        // pattern left runner, two tests' left sim
-        ("runner", 41),
+        // pattern left runner, two tests' left sim; runner is 18 with the
+        // 23 places judged whose sentence is built in this crate or comes
+        // with a type
+        ("runner", 18),
         ("sim", 95),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 169);
+    assert_eq!(counted.bare.values().sum::<usize>(), 146);
 }
 
 #[test]
@@ -177,7 +179,11 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
     let counted = read();
     // a family is written here with the first place of its that is judged
     // unknown, and the reason for each number beside it
-    let expected: ByFamily = BTreeMap::new();
+    let expected: ByFamily = BTreeMap::from([
+        // cmd/runner/whose.rs: what usbmuxd's result number means for a
+        // request to list devices
+        ("runner", 1),
+    ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(
         counted.unnamed,

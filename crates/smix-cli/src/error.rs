@@ -97,13 +97,6 @@ impl CliError {
 
     /// A failure nothing at the place can judge: `lacking` names the
     /// evidence that would say whose it is.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no place is judged yet; the first one removes this"
-        )
-    )]
     pub(crate) fn unjudged(lacking: &'static str, said: impl Into<String>) -> Self {
         debug_assert!(!lacking.is_empty(), "what is lacking is named");
         CliError::Unjudged(said.into())
