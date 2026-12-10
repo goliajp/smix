@@ -12,6 +12,7 @@ use super::a_changed_state_is_read_back::table_reason;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::every_command_answers_in_json::{EMULATOR, host_tools};
+use super::nobody_listens::NobodyListens;
 use serde_json::{Value, json};
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
@@ -188,11 +189,8 @@ fn prune_lists_the_ledgers_again_after_deleting() {
     let m = machine("host-prune");
     let leases = LeaseDir::at(m.join("leases"));
     let ended = a_process_that_has_ended();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let nobody = super::nobody_listens::nobody_listens();
+    let port = nobody.port();
     smix_lease::store::add_resource(
         &leases,
         LEFT_BEHIND,
@@ -267,15 +265,10 @@ fn migrate_reads_the_moved_ledgers_from_the_machine_s_directory() {
 }
 
 /// A workspace to run a runner command in, and a port nothing listens on.
-pub(super) fn a_workspace(tag: &str) -> (super::scratch::Scratch, u16) {
+pub(super) fn a_workspace(tag: &str) -> (super::scratch::Scratch, NobodyListens) {
     let m = machine(tag);
     std::fs::create_dir(m.join(".smix")).expect("the temp dir is writable");
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral")
-        .local_addr()
-        .expect("addr")
-        .port();
-    (m, port)
+    (m, super::nobody_listens::nobody_listens())
 }
 
 /// The sources a runner is built from are extracted with a stamp, and the

@@ -303,12 +303,7 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
     let flow = m.join("flow.yaml");
     std::fs::write(&flow, "appId: com.example.app\n---\n- tapOn: \"x\"\n").unwrap();
     let flow = flow.to_str().expect("a temp path is UTF-8");
-    let nobody = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral port")
-        .local_addr()
-        .expect("local addr")
-        .port()
-        .to_string();
+    let nobody = super::nobody_listens::nobody_listens();
     let args = [
         "run",
         flow,
@@ -341,7 +336,7 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
     assert_eq!(said["flow"], flow, "{said}");
     assert_eq!(said["runOutcome"], "failure", "{said}");
     assert!(
-        said["error"].as_str().is_some_and(|e| e.contains(&nobody)),
+        said["error"].as_str().is_some_and(|e| e.contains(&*nobody)),
         "the report does not say which runner did not answer: {said}"
     );
     assert!(said.get("verb").is_none(), "{said}");

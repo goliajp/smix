@@ -129,7 +129,7 @@ fn down_by_port_stops_a_forward_recorded_with_no_runner_and_says_so() {
     let (m, port) = a_workspace("forward-by-port");
     let mut sleepers = Sleepers(Vec::new());
     let forwarder = sleepers.one_more();
-    a_forward_left_recorded(&m, port, &forwarder, nobody());
+    a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
     assert_eq!(recorded_forwards(&m), 1, "the forward is recorded first");
 
     let port_text = port.to_string();
@@ -168,7 +168,7 @@ fn down_by_device_stops_a_forward_recorded_with_no_runner() {
     registered(&m, "a-phone");
     let mut sleepers = Sleepers(Vec::new());
     let forwarder = sleepers.one_more();
-    a_forward_left_recorded(&m, port, &forwarder, nobody());
+    a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
     let mut c = smix(&m, &["runner", "down", "--device", "a-phone"]);
     c.env("HOME", &*m)
@@ -219,7 +219,7 @@ fn a_forward_on_a_device_somebody_else_drives_is_refused_by_name_until_taken_ove
     let mut sleepers = Sleepers(Vec::new());
     let forwarder = sleepers.one_more();
     let holder = sleepers.one_more();
-    a_forward_left_recorded(&m, port, &forwarder, holder.clone());
+    a_forward_left_recorded(&m, port.port(), &forwarder, holder.clone());
 
     let port_text = port.to_string();
     let down = |more: &[&str]| {
@@ -266,9 +266,9 @@ fn a_port_that_is_not_the_forward_s_is_refused_in_the_forward_s_name() {
     registered(&m, "a-phone");
     let mut sleepers = Sleepers(Vec::new());
     let forwarder = sleepers.one_more();
-    a_forward_left_recorded(&m, port, &forwarder, nobody());
+    a_forward_left_recorded(&m, port.port(), &forwarder, nobody());
 
-    let other = if port == 22087 { 22089 } else { 22087 }.to_string();
+    let other = if port.port() == 22087 { 22089 } else { 22087 }.to_string();
     let mut c = smix(
         &m,
         &[

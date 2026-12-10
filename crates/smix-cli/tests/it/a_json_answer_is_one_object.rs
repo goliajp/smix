@@ -84,15 +84,6 @@ fn objects(out: &std::process::Output, what: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-fn a_port_nobody_listens_on() -> String {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral port")
-        .local_addr()
-        .expect("local addr")
-        .port()
-        .to_string()
-}
-
 fn flow(dir: &std::path::Path, name: &str, text: &str) -> String {
     let path = dir.join(name);
     std::fs::write(&path, text).expect("the temp dir is writable");
@@ -130,7 +121,7 @@ fn a_batch_answers_for_every_flow_even_one_that_does_not_parse() {
     let a = flow(&m, "a.yaml", A_FLOW);
     let broken = flow(&m, "broken.yaml", "appId: [unclosed\n---\n- tapOn\n");
     let c = flow(&m, "c.yaml", A_FLOW);
-    let nobody = a_port_nobody_listens_on();
+    let nobody = super::nobody_listens::nobody_listens();
     let out = smix(
         &m,
         &[
@@ -327,7 +318,7 @@ fn migrate_puts_the_migrated_flow_in_its_object() {
 fn a_runner_command_keeps_its_progress_lines_off_stdout() {
     let m = machine("json-runner-down");
     std::fs::create_dir(m.join(".smix")).expect("the temp dir is writable");
-    let port = a_port_nobody_listens_on();
+    let port = super::nobody_listens::nobody_listens();
     let closed = format!("runner down: port {port} closed");
     let down = |json: &[&str]| {
         let mut args = vec![

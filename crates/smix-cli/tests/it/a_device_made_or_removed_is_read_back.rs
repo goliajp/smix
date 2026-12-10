@@ -244,13 +244,9 @@ fn a_host_with_avdmanager(tag: &str, on_create: &str, on_delete: &str) -> Host {
 /// `smix` on `host`, with the adb server's port set to one nothing
 /// listens on: an adb server this machine runs is never asked.
 fn with_no_adb_server(host: &Host, args: &[&str]) -> Output {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let port = super::nobody_listens::nobody_listens();
     host.command(args)
-        .env("ANDROID_ADB_SERVER_PORT", port.to_string())
+        .env("ANDROID_ADB_SERVER_PORT", &port)
         .output()
         .expect("smix runs")
 }

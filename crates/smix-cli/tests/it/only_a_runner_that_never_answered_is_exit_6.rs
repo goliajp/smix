@@ -4,7 +4,6 @@
 //! that started a runner on 6 started one beside a runner that was up.
 
 use super::a_device_change_is_read_back::{Host, listed};
-use super::a_failure_says_whose_it_is::free_port;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::EMULATOR;
@@ -60,7 +59,7 @@ fn flow(host: &Host) -> String {
 
 #[test]
 fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runner() {
-    let port = free_port();
+    let port = super::nobody_listens::nobody_listens();
     let host = Host::new("port-of-another");
     host.adb(&format!(
         "*forward\\ --list*) echo 'emulator-5556 tcp:{port} tcp:22087'; exit 0;;\n{}",
@@ -82,7 +81,7 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
         &flow,
     ];
     // no adb server: the forwards are read from the stand-in `adb`
-    let nobody = free_port();
+    let nobody = super::nobody_listens::nobody_listens();
     let out = host
         .command(&line)
         .env("ANDROID_ADB_SERVER_PORT", &nobody)

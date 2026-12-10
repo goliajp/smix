@@ -129,10 +129,7 @@ fn a_default_that_names_a_phone_stops_the_run() {
         .expect("the pointer an older smix left");
     let flow = a_flow(&place.tree());
     // a port nothing listens on, so a run that starts anyway reaches nobody
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-        l.local_addr().expect("addr").port()
-    };
+    let port = super::nobody_listens::nobody_listens();
     let out = place.smix(&[
         "run",
         "--runner-port",

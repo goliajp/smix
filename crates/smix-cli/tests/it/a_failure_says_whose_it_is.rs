@@ -25,12 +25,6 @@ const FLOW_INVALID: i32 = 4;
 /// No runner answered on the port the command resolved.
 const NO_RUNNER: i32 = 6;
 
-/// A port nothing listens on: taken from the system, then given back.
-pub(super) fn free_port() -> String {
-    let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    l.local_addr().unwrap().port().to_string()
-}
-
 /// The failure `out` printed, held to the shape every failure has.
 fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
     let said = object(out, what);
@@ -87,7 +81,7 @@ fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_o
     }
     let mut walked = 0;
     for args in lines {
-        let port = free_port();
+        let port = super::nobody_listens::nobody_listens();
         let mut line = args.to_vec();
         line.extend(["--runner-port", &port, "--json"]);
         let out = smix(&m, &line)
@@ -267,7 +261,7 @@ fn the_push_command_keeps_no_exit_code_of_its_own() {
 }
 
 fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
-    let port = free_port();
+    let port = super::nobody_listens::nobody_listens();
     smix(
         m,
         &[
@@ -458,7 +452,7 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
         // a way to a runner's port with no command line here
         assert_eq!(lines.len(), sites, "{file}: {lines:?}");
         for args in lines {
-            let port = free_port();
+            let port = super::nobody_listens::nobody_listens();
             let mut line = args.clone();
             line.extend(["--runner-port", &port, "--json"]);
             let on = if file == "orientation_cmd.rs" {

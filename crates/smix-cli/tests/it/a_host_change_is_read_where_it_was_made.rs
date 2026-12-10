@@ -58,8 +58,8 @@ fn runner_down(m: &Path, port: u16) -> Value {
 #[test]
 fn a_port_that_takes_a_connection_and_says_nothing_is_not_called_closed() {
     let (m, free) = a_workspace("host-port-after-down");
-    a_runner_left_recorded(&m, STOPPED, free);
-    let said = runner_down(&m, free);
+    a_runner_left_recorded(&m, STOPPED, free.port());
+    let said = runner_down(&m, free.port());
     verified(&said);
     assert_eq!(
         said["device"],
@@ -473,7 +473,7 @@ fn an_android_runner_is_down_when_its_process_has_left_the_device() {
             &leases,
             EMULATOR,
             Resource::AndroidRunner {
-                port,
+                port: port.port(),
                 serial: EMULATOR.into(),
                 proc: ended.clone(),
                 bundle: None,

@@ -26,15 +26,15 @@ fn a_cycle_of_a_recorded_phone_runner(
     let leases = LeaseDir::at(m.join("leases"));
     let add = |row| smix_lease::store::add_resource(&leases, PHONE, row).expect("record a row");
     add(Resource::Runner {
-        port,
+        port: port.port(),
         proc: a_process_that_has_ended(),
         bundle: Some("dev.fixture".into()),
         log: None,
     });
     if forward {
         add(Resource::PortForward {
-            local_port: port,
-            device_port: port,
+            local_port: port.port(),
+            device_port: port.port(),
             proc: a_process_that_has_ended(),
         });
     }

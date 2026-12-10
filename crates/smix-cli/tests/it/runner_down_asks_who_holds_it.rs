@@ -46,10 +46,8 @@ fn down_refuses_while_another_live_process_holds_the_device() {
     let machine = a_machine_to_run_in();
     let leases = LeaseDir::at(machine.path().join("leases"));
     // a port nothing listens on: the refusal is read from the ledger alone
-    let port = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-        l.local_addr().expect("addr").port()
-    };
+    let nobody = super::nobody_listens::nobody_listens();
+    let port = nobody.port();
     let runner = ProcIdentity {
         pid: 999_999,
         started_at: "Thu Sep 24 10:00:00 2026".into(),
@@ -94,11 +92,6 @@ fn down_refuses_while_another_live_process_holds_the_device() {
     );
 }
 
-fn free_port() -> u16 {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
-    l.local_addr().expect("addr").port()
-}
-
 /// A disposable machine directory that is also a workspace to run in:
 /// the runner verbs look for a `.smix/` above the working directory.
 fn a_machine_to_run_in() -> tempfile::TempDir {
@@ -122,7 +115,8 @@ fn said(out: &Output) -> String {
 fn a_bare_down_under_the_port_variable_says_so_and_still_asks_who_holds_it() {
     let machine = a_machine_to_run_in();
     let leases = LeaseDir::at(machine.path().join("leases"));
-    let port = free_port();
+    let nobody = super::nobody_listens::nobody_listens();
+    let port = nobody.port();
     smix_lease::store::add_resource(
         &leases,
         UDID,
@@ -190,7 +184,8 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
     )
     .expect("register on the disposable machine");
     // nothing listens here and nothing is recorded: there is no runner to end
-    let port = free_port();
+    let nobody = super::nobody_listens::nobody_listens();
+    let port = nobody.port();
     let out = Command::new(env!("CARGO_BIN_EXE_smix"))
         .args([
             "runner",

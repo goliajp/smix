@@ -181,7 +181,7 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
     let host = Host::new("capsule-down");
     host.xcrun(&simulator(&host));
     let (_, free) = a_workspace("capsule-down-port");
-    a_capsule(&host, free);
+    a_capsule(&host, free.port());
     let said_free = said(&host, &down);
     assert_eq!(said_free["verb"], "capsule down", "{said_free}");
     assert_eq!(said_free["device"], device, "{said_free}");
@@ -279,7 +279,7 @@ fn an_old_capsule_file_is_named_and_is_not_an_active_capsule() {
     let host = Host::new("capsule-down-file");
     host.xcrun(&simulator(&host));
     let (_, free) = a_workspace("capsule-down-file-port");
-    let record = an_old_record(&host, free);
+    let record = an_old_record(&host, free.port());
     let written = std::fs::read(&record).expect("the old record");
     let mut downs = 0;
     for _ in 0..2 {
@@ -416,8 +416,8 @@ fn a_typed_port_that_is_not_the_capsules_is_refused_before_anything_is_stopped()
     let (_, recorded) = a_workspace("capsule-down-typed-port-a");
     let (_, other) = a_workspace("capsule-down-typed-port-b");
     assert_ne!(recorded, other);
-    a_capsule(&host, recorded);
-    let out = down_given(&host, Some(other), None);
+    a_capsule(&host, recorded.port());
+    let out = down_given(&host, Some(other.port()), None);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
     assert_eq!(object(&out, "smix capsule down")["ok"], false);
     let refusal = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -429,9 +429,9 @@ fn a_typed_port_that_is_not_the_capsules_is_refused_before_anything_is_stopped()
         assert!(refusal.contains(&part), "{part:?} missing from: {refusal}");
     }
     // the environment's port does not turn a typed one into a note
-    let out = down_given(&host, Some(other), Some(recorded));
+    let out = down_given(&host, Some(other.port()), Some(recorded.port()));
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    let out = down_given(&host, Some(recorded), None);
+    let out = down_given(&host, Some(recorded.port()), None);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     let said = object(&out, "smix capsule down");
     verified(&said);
@@ -455,9 +455,9 @@ fn the_environments_port_that_is_not_the_capsules_is_said_and_not_used() {
     let (_, other) = a_workspace("capsule-down-env-port-b");
     assert_ne!(recorded, other);
     let mut downs = 0;
-    for (environment, field) in [(other, json!(other)), (recorded, json!(null))] {
-        a_capsule(&host, recorded);
-        let out = down_given(&host, None, Some(environment));
+    for (environment, field) in [(&other, json!(other)), (&recorded, json!(null))] {
+        a_capsule(&host, recorded.port());
+        let out = down_given(&host, None, Some(environment.port()));
         assert_eq!(out.status.code(), Some(0), "{}", text(&out));
         let said = object(&out, "smix capsule down");
         verified(&said);
@@ -476,7 +476,7 @@ fn the_environments_port_that_is_not_the_capsules_is_said_and_not_used() {
         let note = String::from_utf8_lossy(&out.stderr).into_owned();
         assert_eq!(
             note.contains(&format!("SMIX_RUNNER_PORT is {other}")),
-            environment == other,
+            *environment == other,
             "{note}"
         );
         downs += 1;

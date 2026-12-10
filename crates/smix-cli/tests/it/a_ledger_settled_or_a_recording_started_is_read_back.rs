@@ -28,11 +28,8 @@ fn device() -> Value {
 fn a_run_that_ended(host: &Host) -> (LeaseDir, PathBuf) {
     let leases = LeaseDir::at(host.machine.join("leases"));
     let ended = a_process_that_has_ended();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let nobody = super::nobody_listens::nobody_listens();
+    let port = nobody.port();
     smix_lease::store::add_resource(
         &leases,
         SIMULATOR,

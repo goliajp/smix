@@ -156,13 +156,10 @@ impl Away {
     /// `smix` with these arguments, its adb client finding no server to
     /// ask: every look at adb goes to the stand-in.
     fn run(&self, args: &[&str]) -> Output {
-        let nobody = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .expect("an ephemeral port")
-            .port();
+        let nobody = super::nobody_listens::nobody_listens();
         self.host
             .command(args)
-            .env("ANDROID_ADB_SERVER_PORT", nobody.to_string())
+            .env("ANDROID_ADB_SERVER_PORT", &nobody)
             .output()
             .expect("smix runs")
     }

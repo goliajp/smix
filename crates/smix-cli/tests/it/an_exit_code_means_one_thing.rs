@@ -166,12 +166,6 @@ fn renewing_a_scope_one_does_not_hold_is_a_failure_and_not_a_refusal() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// A port nothing listens on: taken from the system, then given back.
-fn free_port() -> String {
-    let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    l.local_addr().unwrap().port().to_string()
-}
-
 fn check(m: &Path, dir: &Path, flow: &str) -> Output {
     smix(m, &["run", "--check", flow])
         .current_dir(dir)
@@ -180,7 +174,7 @@ fn check(m: &Path, dir: &Path, flow: &str) -> Output {
 }
 
 fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
-    let port = free_port();
+    let port = super::nobody_listens::nobody_listens();
     smix(
         m,
         &["run", "--platform", "android", "--runner-port", &port, flow],

@@ -24,16 +24,12 @@ const TITLE: &str = "Order shipped";
 /// `smix` on `host`, exited 0, with its result; the adb server's port is
 /// one nothing listens on, so an adb server this machine runs is not asked.
 pub(super) fn said(host: &Host, args: &[&str]) -> Value {
-    let refused = std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind ephemeral")
-        .local_addr()
-        .expect("addr")
-        .port();
+    let refused = super::nobody_listens::nobody_listens();
     let mut line = args.to_vec();
     line.push("--json");
     let out = host
         .command(&line)
-        .env("ANDROID_ADB_SERVER_PORT", refused.to_string())
+        .env("ANDROID_ADB_SERVER_PORT", &refused)
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
