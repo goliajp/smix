@@ -57,19 +57,22 @@ fn not_written_back(out: &Output, what: &str, starts: &str) {
     assert!(message.starts_with(starts), "{what}: {said}");
 }
 
-#[cfg(unix)]
+// a directory where the temporary file goes, so the write fails for any
+// user: a mode bit does not stop root, and the gate's machine may run as it
 #[test]
 fn migrate_in_place_that_cannot_write_its_temporary_file_is_the_machine_s() {
-    use std::os::unix::fs::PermissionsExt;
     let host = Host::new("migrate-tmp");
     let dir = host.at("flows");
     std::fs::create_dir(&dir).expect("a flow dir");
     let flow = format!("{dir}/f.yaml");
     std::fs::write(&flow, A_FLOW).expect("write a flow");
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("chmod");
+    std::fs::create_dir(format!("{dir}/f.smix-migrate.tmp")).expect("a directory in the way");
     let out = host.run(&["migrate", "--in-place", &flow, "--json"]);
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
-    not_written_back(&out, "a read-only directory", "write tmp ");
+    not_written_back(
+        &out,
+        "a directory in the way of the temporary file",
+        "write tmp ",
+    );
 }
 
 /// The file itself refuses to be replaced while its directory takes the
