@@ -209,8 +209,10 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // sim_create.rs, sim_delete.rs: avdmanager, for an AVD it did not
         //   create or delete
         // register_emulator.rs: adb refusing `emu avd name`
-        // cmd/sim_power.rs: the emulator program not starting
-        ("sim", 11),
+        // 10, one fewer than 11: cmd/sim_power.rs judged the emulator
+        // program not starting unknown in an arm no error reached; starting
+        // it fails three ways, and each is judged
+        ("sim", 10),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(
