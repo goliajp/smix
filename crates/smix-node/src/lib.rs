@@ -116,6 +116,13 @@ async fn tap(driver: &BindingDriver, nx: f64, ny: f64) -> Result<String, Rejecti
     serde_json::to_string(&hit).map_err(Rejection::unencoded)
 }
 
+/// A runner on this machine. A call that fails rejects with an `Error`
+/// whose `message` is the failure's own words, beside which `code` is the
+/// failure code the CLI gives the same error (`DRIVER_ERROR`,
+/// `ELEMENT_NOT_FOUND`, …; `null` for a value refused before any
+/// request), `cause` says whose failure it is (`smix`, `app`, `server`,
+/// `host`, `device`, `flow` or `unknown`) and `hint` is what to do next, or
+/// `null`.
 #[napi]
 pub struct SmixNodeDriver {
     client: Arc<BindingDriver>,
@@ -299,6 +306,7 @@ impl SmixNodeDriver {
 }
 
 /// A handle to an open runner session for app lifecycle and scoped touches.
+/// A call that fails rejects as a [`SmixNodeDriver`] call does.
 #[napi]
 pub struct SmixNodeSession {
     session: Arc<BindingSession>,

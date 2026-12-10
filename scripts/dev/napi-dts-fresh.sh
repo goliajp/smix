@@ -83,7 +83,7 @@ if (( status == 0 )); then
 fi
 if (( status == 0 && TEST_OPERATIONS )); then
   mkdir "$TMP/__test__" || exit 1
-  cp "$NODE_DIR"/__test__/{resolve,act,load,port,sense,session}.test.mjs "$TMP/__test__/" || exit 1
+  cp "$NODE_DIR"/__test__/{resolve,act,load,port,sense,session,failure}.test.mjs "$TMP/__test__/" || exit 1
   node --test "$TMP"/__test__/*.test.mjs || exit 1
 fi
 exit "$status"

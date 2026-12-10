@@ -9,6 +9,15 @@
  */
 export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
 
+/**
+ * A runner on this machine. A call that fails rejects with an `Error`
+ * whose `message` is the failure's own words, beside which `code` is the
+ * failure code the CLI gives the same error (`DRIVER_ERROR`,
+ * `ELEMENT_NOT_FOUND`, …; `null` for a value refused before any
+ * request), `cause` says whose failure it is (`smix`, `app`, `server`,
+ * `host`, `device`, `flow` or `unknown`) and `hint` is what to do next, or
+ * `null`.
+ */
 export declare class SmixNodeDriver {
   /**
    * Build a driver aimed at a runner on `port`. Construction connects to
@@ -48,7 +57,11 @@ export declare class SmixNodeDriver {
    * fire-and-return, matching the UniFFI surface.
    */
   pressKey(key: string): Promise<void>
-  /** Swipe once in a camelCase direction (`up`/`down`/`left`/`right`). */
+  /**
+   * Swipe once across the middle of the screen. `direction` is the way
+   * the finger travels (`up`/`down`/`left`/`right`): `up` drags the
+   * content up and brings what is below into view.
+   */
   swipe(direction: string): Promise<void>
   /**
    * Snapshot the accessibility tree as JSON — the full scope (`None`), the
@@ -64,7 +77,10 @@ export declare class SmixNodeDriver {
   openSession(bundleId: string): Promise<SmixNodeSession>
 }
 
-/** A handle to an open runner session for app lifecycle and scoped touches. */
+/**
+ * A handle to an open runner session for app lifecycle and scoped touches.
+ * A call that fails rejects as a [`SmixNodeDriver`] call does.
+ */
 export declare class SmixNodeSession {
   /** Tap a normalized point using this session for the screen reads and touch. */
   tapAtCoord(nx: number, ny: number): Promise<string>
