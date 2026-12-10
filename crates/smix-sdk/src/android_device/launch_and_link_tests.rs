@@ -4,11 +4,10 @@ use super::*;
 #[tokio::test]
 async fn launch_uses_the_component_for_the_resolved_class() {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();
     let adb = dir.path().join("adb");
-    fs::write(
+    super::a_device_still_starting_tests::write_executable(
         &adb,
         r#"#!/bin/sh
 set -eu
@@ -18,9 +17,7 @@ case "$4" in
   *) exit 1 ;;
 esac
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let control = AndroidDeviceControl::with_client(AdbClient::with_binary(adb.to_string_lossy()));
     let package = "dev.smix.fixture.variant";
     for class in ["dev.smix.fixture.variant.Main", "dev.smix.fixture.Main"] {

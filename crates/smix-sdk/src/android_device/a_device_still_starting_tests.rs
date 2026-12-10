@@ -4,6 +4,21 @@
 
 use super::*;
 
+/// Write `script` to `path` as a program a test can run.
+///
+/// A child writes it: a file this process opens for writing is also held
+/// open, until its exec, by any child another test's thread forks in the
+/// meantime, and Linux refuses to exec a file that is open for writing.
+pub(super) fn write_executable(path: &std::path::Path, script: &str) {
+    let wrote = std::process::Command::new("/bin/sh")
+        .args(["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .arg(script)
+        .status()
+        .unwrap();
+    assert!(wrote.success(), "{wrote}");
+}
+
 /// The error `launch` ends in on a device whose shell answers each query
 /// with the given script lines; any other call exits 91.
 async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
@@ -18,16 +33,7 @@ async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
         script.push_str(&format!("'{query}')\n{lines} ;;\n"));
     }
     script.push_str("*) exit 91 ;;\nesac\n");
-    // a child writes it: a file this process opens for writing is also held
-    // open, until its exec, by any child another test's thread forks in the
-    // meantime, and Linux refuses to exec a file that is open for writing
-    let wrote = std::process::Command::new("/bin/sh")
-        .args(["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""])
-        .arg(&adb)
-        .arg(&script)
-        .status()
-        .unwrap();
-    assert!(wrote.success(), "{wrote}");
+    write_executable(&adb, &script);
     AndroidDeviceControl::with_client(AdbClient::with_binary(adb.to_string_lossy()))
         .launch("emulator-5554", "example.app")
         .await
