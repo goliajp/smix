@@ -83,7 +83,7 @@ WORK="$(mktemp -d)"
 : >"$WORK/verbs"
 SERIAL="" UDID="" DEV="" PORT="" POPUP="" BUTTON=""
 AND_UP=0 IOS_UP=0 AND_WE_BOOTED=0 IOS_WE_BOOTED=0 AND_INSTALLED=0 IOS_INSTALLED=0
-APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0
+APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_SET=0 FULL_ACCESS_SET=0
 # $1 what was not done, then the smix arguments; a teardown step that fails says so
 or_warn() {
   local what="$1" said
@@ -96,6 +96,8 @@ cleanup() {
     sim settings --device "$UDID" "hardware-keyboard=$HK_WAS"
   [ -z "$APPEARANCE_WAS" ] || or_warn "the appearance of $APPEARANCE_ON was not put back to $APPEARANCE_WAS" \
     sim settings --device "$APPEARANCE_ON" "appearance=$APPEARANCE_WAS"
+  [ "$STAY_AWAKE_SET" = 0 ] || or_warn "$SERIAL was left staying awake" sim stay-awake --device "$SERIAL" off
+  [ "$FULL_ACCESS_SET" = 0 ] || or_warn "Full Keyboard Access on $UDID was left on" sim keyboard --device "$UDID" --full-access off
   [ "$AND_TURNED" = 0 ] || or_warn "$SERIAL was not turned back to portrait" \
     sim orientation --device "$SERIAL" portrait --runner-port "$AND_PORT"
   [ "$IOS_TURNED" = 0 ] || or_warn "$UDID was not turned back to portrait" \
@@ -163,6 +165,18 @@ import struct, sys
 w, h = struct.unpack(">II", open(sys.argv[1], "rb").read(24)[16:24])
 print("%dx%d" % (w, h))' "$WORK/shot.png" 2>/dev/null)"
   shape_is "$1" "$SAW"
+}
+# reverse_listed <yes|no>: whether `adb reverse --list` has the device port REV_PORT
+reverse_listed() {
+  SAW="adb reverse --list says $(with_deadline 20 adb -s "$SERIAL" reverse --list 2>&1 | tr '\n' ';')"
+  case "$1:$SAW" in yes:*" tcp:$REV_PORT tcp:"*) return 0 ;; yes:*) return 1 ;; *" tcp:$REV_PORT tcp:"*) return 1 ;; *) return 0 ;; esac
+}
+# stays_on <on|off>: what the device's own setting reads
+stays_on() {
+  local v
+  v="$(and_sh settings get global stay_on_while_plugged_in)"
+  SAW="settings get global stay_on_while_plugged_in says $v"
+  case "$1:$v" in on:0 | on:null | on:) return 1 ;; on:*) return 0 ;; off:0) return 0 ;; *) return 1 ;; esac
 }
 camera_granted() {
   SAW="$(and_sh dumpsys package "$AND_APPID" | grep -m1 'android.permission.CAMERA: granted=')"
@@ -286,6 +300,28 @@ android_leg() {
   verified AND-PERMISSION-REVOKE "sim permission camera revoke"
   holds AND-PERMISSION-REVOKE-STATE AND-PERMISSION-REVOKE "after.state is denied" 'r["after"]["state"] == "denied"'
   witness AND-PERMISSION-REVOKE-WITNESS same-source "the package's line has the camera not granted" 15 camera_granted false
+
+  # two changes read back with one look, because the tool answers after it
+  # has made them: each is driven once so an answer that is not so shows
+  REV_PORT=$((AND_PORT + 1))
+  ask AND-REVERSE 60 sim reverse --device "$SERIAL" "$REV_PORT"
+  verified AND-REVERSE "sim reverse $REV_PORT"
+  witness AND-REVERSE-WITNESS same-source "adb reverse --list has device port $REV_PORT" 10 reverse_listed yes
+  ask AND-REVERSE-REMOVE 60 sim reverse --device "$SERIAL" "$REV_PORT" --remove
+  verified AND-REVERSE-REMOVE "sim reverse $REV_PORT --remove"
+  witness AND-REVERSE-REMOVE-WITNESS same-source "adb reverse --list no longer has device port $REV_PORT" 10 reverse_listed no
+  if stays_on off; then
+    ask AND-STAY-AWAKE 60 sim stay-awake --device "$SERIAL" on
+    STAY_AWAKE_SET=1
+    verified AND-STAY-AWAKE "sim stay-awake on"
+    witness AND-STAY-AWAKE-WITNESS same-source "the device's setting reads on" 10 stays_on on
+    ask AND-STAY-AWAKE-BACK 60 sim stay-awake --device "$SERIAL" off
+    verified AND-STAY-AWAKE-BACK "sim stay-awake off"
+    witness AND-STAY-AWAKE-BACK-WITNESS same-source "the device's setting reads off again" 10 stays_on off
+    if [ "$RC" = 0 ]; then STAY_AWAKE_SET=0; fi
+  else
+    left_out AND-STAY-AWAKE "$SERIAL already stays awake ($SAW), and this check only turns on what it can turn back off"
+  fi
 
   if [ "$(and_sh su 0 id -u)" = 0 ]; then
     ask AND-PERMISSION-GRANT 90 sim permission --device "$SERIAL" --app "$AND_APPID" notifications grant
