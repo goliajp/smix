@@ -24,10 +24,11 @@ fn ended(mut smix: Command, dir: &std::path::Path) -> Output {
         .expect("smix runs");
     let deadline = Instant::now() + Duration::from_secs(60);
     let status = loop {
+        let looked = Instant::now();
         if let Some(status) = child.try_wait().expect("smix can be waited for") {
             break status;
         }
-        if Instant::now() > deadline {
+        if looked > deadline {
             child.kill().expect("smix can be stopped");
             child.wait().expect("smix ends");
             panic!(
