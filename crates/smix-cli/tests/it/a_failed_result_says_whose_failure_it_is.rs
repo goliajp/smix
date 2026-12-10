@@ -103,6 +103,50 @@ fn a_result_that_is_not_ok_names_a_cause_and_each_item_that_failed_its_own() {
     assert_eq!(walked, 6);
 }
 
+/// A read whose answer is no (no room, a metric past its baseline) ends
+/// `ok: false` the same way, with its own fields kept.
+#[test]
+fn a_read_that_is_not_ok_names_a_cause_beside_its_own_fields() {
+    let mut walked = 0;
+
+    // this machine has no room for the device
+    let host = Host::with_adb("r17-budget", "");
+    host.xcrun("");
+    let out = host
+        .command(&["sim", "budget", "--need", "phone", "--json"])
+        .env("SMIX_DEVICE_BUDGET_GIB", "1")
+        .output()
+        .expect("smix runs");
+    let said = failed(&out, "sim budget");
+    assert_eq!(said["short"], serde_json::json!(["phone"]), "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+    walked += 1;
+
+    // a metric past its baseline: smix's code or the machine's load
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let file = |name: &str, body: &str| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, body).expect("write");
+        path.display().to_string()
+    };
+    let base = file("base.json", r#"{"metrics":{"m":100.0}}"#);
+    let current = file("current.json", r#"{"metrics":{"m":110.0}}"#);
+    let out = host.run(&[
+        "bench",
+        "--baseline-file",
+        &base,
+        "--current-file",
+        &current,
+        "--json",
+    ]);
+    let said = failed(&out, "bench");
+    assert!(said.get("verb").is_none(), "bench's own object: {said}");
+    assert_eq!(said["cause"], "unknown", "{said}");
+    walked += 1;
+
+    assert_eq!(walked, 2);
+}
+
 #[test]
 fn a_status_that_read_everything_lists_nothing_unreadable_and_names_no_cause() {
     let machine = Machine::new();
@@ -164,4 +208,13 @@ fn no_result_is_failed_without_a_cause() {
         .filter(|a| a.starts_with("false"))
         .count();
     assert_eq!(bare, 0, "reads printed with a literal `false`");
+    // a read printed with a condition for `ok` can end false with no cause
+    let conditional: usize = ["print_read(", "print_read_compact("]
+        .iter()
+        .flat_map(|call| read.iter().flat_map(move |text| arguments(text, call)))
+        .filter(|a| !a.starts_with("true") && !a.starts_with("ok: bool"))
+        .count();
+    // `wait-for`, `authoring suggest`, `authoring diff` and a `run` over
+    // several machines, whose object has no cause yet
+    assert_eq!(conditional, 4, "reads printed with a condition for `ok`");
 }
