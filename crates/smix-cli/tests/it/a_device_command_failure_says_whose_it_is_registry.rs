@@ -7,7 +7,7 @@ use std::process::{Command, Output};
 use smix_simctl::registry::{DeviceKind, RegistryError, identifier_fits};
 
 use super::a_device_change_is_read_back::Host;
-use super::a_device_command_failure_says_whose_it_is::{Driven, PHONE, Row, SIMULATOR, drive, set};
+use super::a_device_command_failure_says_whose_it_is::{Driven, PHONE, Row, SIMULATOR, drive};
 use super::a_scope_is_taken_in_turn::text;
 
 const PREFIX: &str = "com.example.team";
@@ -60,19 +60,19 @@ fn the_working_directory_is_gone() -> Driven {
 }
 
 fn the_working_directory_takes_no_workspace() -> Driven {
-    let host = Host::new("whose-cwd-read-only");
-    let here = host.dir.path().join("read-only");
+    let host = Host::new("whose-cwd-taken");
+    let here = host.dir.path().join("taken");
     std::fs::create_dir(&here).expect("mkdir");
-    set(&here, 0o555);
+    // a file where the workspace would be: no mode stops a root user
+    std::fs::write(here.join(".smix"), "").expect("write");
     let mut smix = register_phone(&host, &[]);
     smix.current_dir(&here);
     let out = ran(smix);
-    set(&here, 0o755);
     let here = here.canonicalize().expect("the directory is there");
     Driven {
         out,
         said: format!(
-            "create {}: Permission denied (os error 13)",
+            "create {}: File exists (os error 17)",
             here.join(".smix").display()
         ),
     }
@@ -167,16 +167,18 @@ fn an_alias_to_forget_that_nobody_registered() -> Driven {
 fn a_prefix_that_cannot_be_removed() -> Driven {
     let host = Host::new("whose-prefix-stays");
     registered_with_a_prefix(&host);
-    let kept = host.machine.join("runner-bundle-prefix");
-    set(&kept, 0o555);
+    let kept = host.machine.join("runner-bundle-prefix").join(PHONE);
+    // a directory where the file was: no mode stops a root user
+    std::fs::remove_file(&kept).expect("the prefix was kept");
+    std::fs::create_dir(&kept).expect("mkdir");
+    let refused = std::fs::remove_file(&kept).expect_err("a directory is no file to remove");
     let out = host.run(&["sim", "unregister", "phone", "--json"]);
-    set(&kept, 0o755);
     Driven {
         out,
         said: format!(
             "phone is gone from the registry, and not everything this machine kept for \
-             {PHONE}: {}: Permission denied (os error 13)",
-            kept.join(PHONE).display()
+             {PHONE}: {}: {refused}",
+            kept.display()
         ),
     }
 }

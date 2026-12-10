@@ -6,8 +6,6 @@
 //! was built. A row is one place a sentence is built, driven to with the
 //! real binary; the rows of each command group are in a file of their own.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::process::Output;
 
 use super::a_json_answer_is_one_object::object;
@@ -58,8 +56,4 @@ pub(super) fn drive(rows: &[Row]) -> usize {
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
     driven
-}
-
-pub(super) fn set(path: &Path, mode: u32) {
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("chmod");
 }

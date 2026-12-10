@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use super::a_device_change_is_read_back::Host;
-use super::a_device_command_failure_says_whose_it_is::{Driven, PHONE, Row, drive, set};
+use super::a_device_command_failure_says_whose_it_is::{Driven, PHONE, Row, drive};
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::every_command_answers_in_json::EMULATOR;
@@ -137,14 +137,16 @@ fn a_store_of_a_simulator_simctl_does_not_list() -> Driven {
 
 fn a_store_that_cannot_be_removed() -> Driven {
     let (host, data) = with_a_broken_store("whose-repair-kept");
-    let above = data.join("Library/Application Support");
-    set(&above, 0o555);
+    // a file where the directory beside the store would be: no mode stops
+    // a root user
+    let beside = data.join("Library/Application Support/com.apple.PosterKit");
+    std::fs::write(&beside, "").expect("write");
+    let refused = std::fs::remove_dir_all(&beside).expect_err("a file is no directory to remove");
     let out = host.run(&REPAIR);
-    set(&above, 0o755);
     Driven {
         out,
         said: format!(
-            "removing the store from {} failed: Permission denied (os error 13)",
+            "removing the store from {} failed: {refused}",
             data.display()
         ),
     }
