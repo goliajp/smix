@@ -374,7 +374,7 @@ pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActE
         Some(how) => println!("keyboard hidden — {how}"),
         None => println!("keyboard hidden"),
     }
-    let (after, verified) = keyboard_gone(d.tree(None).await);
+    let (after, verified) = keyboard_left(d.as_ref(), LEAVES_WITHIN).await;
     let result = changes::HIDE_KEYBOARD.done(acted_on(), verified);
     match after {
         Some(after) => result.after(&after),

@@ -150,40 +150,6 @@ fn takes_text(role: Role) -> bool {
     }
 }
 
-/// Whether a software keyboard shows.
-#[derive(serde::Serialize, Debug, PartialEq, Eq)]
-pub(crate) struct Keyboard {
-    keyboard: bool,
-}
-impl Fields for Keyboard {}
-
-fn has_keyboard(node: &A11yNode) -> bool {
-    smix_screen::is_keyboard(node) || node.children.iter().any(has_keyboard)
-}
-
-/// The tree read after the keyboard was told to go.
-pub(crate) fn keyboard_gone(
-    read: Result<A11yNode, ExpectationFailure>,
-) -> (Option<Keyboard>, Verified) {
-    match read {
-        Err(e) => (
-            None,
-            Verified::No(format!(
-                "the screen could not be read after the keyboard was told to go: {}",
-                e.message
-            )),
-        ),
-        Ok(tree) if has_keyboard(&tree) => (
-            Some(Keyboard { keyboard: true }),
-            Verified::No("a keyboard is still in the tree read afterwards".into()),
-        ),
-        Ok(tree) => (
-            Some(Keyboard { keyboard: false }),
-            Verified::read_as_asked(&tree),
-        ),
-    }
-}
-
 /// The system popups listed at one moment, by id.
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 pub(crate) struct Popups {
@@ -374,24 +340,6 @@ mod tests {
         let said = why(&verified);
         assert!(said.contains("could not be read"), "{said}");
         assert!(!said.contains("hunter2"), "{said}");
-    }
-
-    #[test]
-    fn a_keyboard_anywhere_in_the_tree_is_a_keyboard_still_up() {
-        let keyboard = node(serde_json::json!({ "rawType": "keyboard" }));
-        let window = node(serde_json::json!({
-            "children": [node(serde_json::json!({ "children": [keyboard] }))]
-        }));
-        let (after, verified) = keyboard_gone(Ok(window));
-        assert_eq!(after, Some(Keyboard { keyboard: true }));
-        assert!(why(&verified).contains("still"));
-        assert_eq!(
-            keyboard_gone(Ok(node(serde_json::json!({})))),
-            (
-                Some(Keyboard { keyboard: false }),
-                Verified::read_in_a_test()
-            )
-        );
     }
 
     #[test]

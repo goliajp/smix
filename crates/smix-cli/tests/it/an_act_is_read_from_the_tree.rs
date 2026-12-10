@@ -99,7 +99,7 @@ fn a_read_back_that_fails_is_not_taken_as_verified() {
     }]);
     let cases = [
         (unreadable, false, Some("could not be read")),
-        (tree(keyboard), false, Some("keyboard is still")),
+        (tree(keyboard), false, Some("keyboard was still")),
         (tree(serde_json::json!([])), true, None),
     ];
     let mut read = 0;
