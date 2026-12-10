@@ -83,15 +83,16 @@ async fn register(
         avd,
     } = args;
     let kind = kind.to_registry();
-    // refused before anything is written: only a physical
-    // iPhone's runner is signed
+    // refused before anything is written, as the command line's fault:
+    // only a physical iPhone's runner is signed
     if runner_bundle_prefix.is_some()
         && let Some(why) = registry::runner_bundle_prefix_refusal(kind)
     {
-        return Err(CliError::Other(format!(
-            "{why} Register {alias} without --runner-bundle-prefix, or with \
+        eprintln!(
+            "error: {why} Register {alias} without --runner-bundle-prefix, or with \
              --kind physical-ios if it is an iPhone."
-        )));
+        );
+        return Ok(ExitCode::from(2));
     }
     let udid = registry::canonical_identifier(kind, &udid);
     registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;

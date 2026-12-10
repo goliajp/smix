@@ -3,7 +3,7 @@
 //! built again, so a team or a prefix that differs from the ones it was
 //! built with cannot be applied, and one the caller gave is not dropped.
 
-use super::up::BundlePrefix;
+use super::signed_as::BundlePrefix;
 use crate::cmd::host_read_back as read_back;
 use smix_capsule::runner::DEFAULT_BUNDLE_PREFIX;
 use smix_capsule::runner::build_record::Signed;

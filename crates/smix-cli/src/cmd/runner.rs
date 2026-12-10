@@ -14,6 +14,7 @@ use std::process::ExitCode;
 
 mod built_as;
 mod install;
+mod signed_as;
 mod up;
 
 pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCode, CliError> {

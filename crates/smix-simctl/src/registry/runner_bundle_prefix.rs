@@ -28,25 +28,32 @@ pub fn runner_bundle_prefix(raw: &str) -> Result<String, String> {
 /// runner project's own default.
 pub const DEFAULT_RUNNER_BUNDLE_PREFIX: &str = "dev.smix";
 
-/// Why a device of `kind` cannot carry a runner bundle id prefix, when it
-/// cannot. Only a physical iPhone's runner is signed.
+/// Why the runner of a device of `kind` is not signed, when it is not.
+/// Only a physical iPhone's is, so a signing team or a bundle id prefix
+/// has nothing to apply to on any other device.
 #[must_use]
-pub fn runner_bundle_prefix_refusal(kind: DeviceKind) -> Option<String> {
+pub fn runner_is_not_signed(kind: DeviceKind) -> Option<String> {
     match kind {
         DeviceKind::PhysicalIos => None,
         DeviceKind::Simulator => Some(format!(
-            "--runner-bundle-prefix applies to a physical iPhone only: a simulator's \
-             runner is built unsigned, so its bundle ids stay \
+            "a simulator's runner is built unsigned, so its bundle ids stay \
              {DEFAULT_RUNNER_BUNDLE_PREFIX}.SmixRunner and \
              {DEFAULT_RUNNER_BUNDLE_PREFIX}.SmixRunnerUITests."
         )),
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => Some(
-            "--runner-bundle-prefix applies to a physical iPhone only: the Android \
-             runner is an APK with a fixed package name, and no Xcode project is built \
-             for it."
+            "the Android runner is an APK with a fixed package name, and no Xcode project \
+             is built for it."
                 .to_string(),
         ),
     }
+}
+
+/// Why a device of `kind` cannot carry a runner bundle id prefix, when it
+/// cannot.
+#[must_use]
+pub fn runner_bundle_prefix_refusal(kind: DeviceKind) -> Option<String> {
+    runner_is_not_signed(kind)
+        .map(|why| format!("--runner-bundle-prefix applies to a physical iPhone only: {why}"))
 }
 
 #[cfg(test)]

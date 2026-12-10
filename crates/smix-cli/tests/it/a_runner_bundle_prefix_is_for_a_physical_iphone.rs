@@ -78,7 +78,7 @@ fn registering_any_other_kind_with_a_prefix_is_refused_and_writes_nothing() {
             "com.example.team",
         ]);
         let said = text(&out);
-        assert_eq!(out.status.code(), Some(1), "{kind}: {said}");
+        assert_eq!(out.status.code(), Some(2), "{kind}: {said}");
         assert!(
             said.contains("--runner-bundle-prefix applies to a physical iPhone only"),
             "{kind}: {said}"
@@ -137,7 +137,7 @@ fn runner_up_refuses_a_prefix_for_a_device_that_is_not_a_physical_iphone() {
 
     let out = host.run(&[&["runner", "up", "--device", "droid"], &prefix[..]].concat());
     let said = text(&out);
-    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert_eq!(out.status.code(), Some(2), "{said}");
     assert!(
         said.contains("the Android runner is an APK with a fixed package name")
             && said.contains("droid is not registered as a physical iPhone"),
@@ -148,7 +148,7 @@ fn runner_up_refuses_a_prefix_for_a_device_that_is_not_a_physical_iphone() {
     let simulator = "00000000-0000-4000-8000-0000000000C1";
     let out = host.run(&[&["runner", "up", "--device", simulator], &prefix[..]].concat());
     let said = text(&out);
-    assert_eq!(out.status.code(), Some(1), "{said}");
+    assert_eq!(out.status.code(), Some(2), "{said}");
     assert!(
         said.contains("a simulator's runner is built unsigned")
             && said.contains("dev.smix.SmixRunner")
