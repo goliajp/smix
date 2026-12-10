@@ -75,15 +75,33 @@ fn a_reconcile_judges_the_ledger_again_after_its_closes() {
     );
 }
 
-/// The record of how the settled runner was built stands beside the
-/// ledger and describes a runner the ledger no longer names: settling
-/// drops the two together.
+/// The record of how a device's runner was built stands beside its
+/// ledger: settling the ledger drops the two together. What an ended run
+/// left here is a port forward, whose close does not touch that record,
+/// so only dropping the ledger whole takes it away.
 #[test]
 fn a_settled_ledger_takes_the_record_of_its_runner_s_build_with_it() {
     use smix_capsule::runner::build_record;
     let host = Host::new("reconcile-build-record");
     host.xcrun(&simulator(&host));
-    let (leases, file) = a_run_that_ended(&host);
+    let leases = LeaseDir::at(host.machine.join("leases"));
+    let ended = a_process_that_has_ended();
+    smix_lease::store::add_resource(
+        &leases,
+        SIMULATOR,
+        Resource::PortForward {
+            local_port: 22195,
+            device_port: 22195,
+            proc: ended.clone(),
+        },
+    )
+    .expect("record a port forward");
+    smix_lease::store::set_holder(&leases, SIMULATOR, ended).expect("name its holder");
+    let file = host
+        .machine
+        .join("leases")
+        .join(format!("{SIMULATOR}.json"));
+    assert!(file.is_file(), "no ledger at {}", file.display());
     let signed = build_record::Signed {
         team: "ZZTEAM0001".into(),
         bundle_prefix: None,
