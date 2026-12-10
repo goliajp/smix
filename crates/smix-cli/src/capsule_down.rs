@@ -24,6 +24,18 @@ pub(crate) enum Step {
     Shutdown(smix_simctl::DeviceControlError),
 }
 
+impl Step {
+    /// What `capsule down --json` calls this step in its `steps` list.
+    pub(crate) fn name(&self) -> &'static str {
+        match self {
+            Step::Runner(_) => "runner",
+            Step::Ledger(_) => "ledger",
+            Step::Capture(_) => "capture",
+            Step::Shutdown(_) => "shutdown",
+        }
+    }
+}
+
 impl std::fmt::Display for Step {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

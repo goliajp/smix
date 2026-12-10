@@ -58,6 +58,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `cause: "unknown"` (it said `"app"`); a session the runner said is gone
   stays `"app"`. `capsule down --json` that did not finish says the cause
   of its first failed step (it said `"unknown"` when any step's was), and
+  lists every failed step in a new `steps` array, in the order the steps
+  ran: one `{step, cause, message}` each, `step` one of `runner`,
+  `ledger`, `capture`, `shutdown`, `cause` that step's own and `message`
+  that step's own sentence, the part of the top-level `message` it
+  wrote; the top-level `message` is unchanged. And
   `capsule up` or `capsule down` stopped by a capture server's answer
   whose status line does not parse says `cause: "smix"` (it said
   `"host"`).

@@ -99,6 +99,37 @@ impl CliError {
         CliError::Unjudged(said.into())
     }
 
+    /// This failure with `steps` beside it: a failure built from several
+    /// failed steps is the first one's, and each keeps its own cause there.
+    ///
+    /// # Panics
+    ///
+    /// On an error that is not a failure a command names itself or leaves
+    /// unjudged: a mistake in the command.
+    pub(crate) fn with_steps(self, steps: &[FailedStep]) -> Self {
+        let own = steps::listed(steps);
+        match self {
+            CliError::Failed { said, failure } => CliError::Failed {
+                said,
+                failure: Box::new(failure.with(own)),
+            },
+            // still unknown: printed as the unjudged error is, with the steps
+            CliError::Unjudged(said) => CliError::Failed {
+                failure: Box::new(
+                    Failure::said(Cause::Unknown, FailureCode::DriverError, said.clone()).with(own),
+                ),
+                said,
+            },
+            other @ (CliError::Simctl(_)
+            | CliError::Registry(_)
+            | CliError::DeviceInUse(_)
+            | CliError::NotForThisKind(_)
+            | CliError::NoRunnerAnswered { .. }) => {
+                panic!("steps are listed only beside a failure the command names: {other}")
+            }
+        }
+    }
+
     /// Whose failure this error is: the one judgement, wherever it is asked.
     pub(crate) fn whose(&self) -> Cause {
         match self {
@@ -235,7 +266,9 @@ impl std::error::Error for CliError {}
 
 mod device;
 mod setting;
+mod steps;
 pub(crate) use device::adb_whose;
+pub(crate) use steps::FailedStep;
 
 #[cfg(test)]
 mod unjudged;

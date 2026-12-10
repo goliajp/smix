@@ -372,7 +372,10 @@ down`, `capsule down`, `cleanup --orphans`, `migrate`, `status`) has
 `cause` beside `ok` as well; `migrate --json` gains `failed` and, when a
 file fails, the result's own keys (`device`, `verb`, `before`, `after`,
 `verified`, `why`) where 26 printed `ok` and `warnings`, and `status
---json` gains `unreadable`. `run --check --json` over a flow that is not
+--json` gains `unreadable`. `capsule down --json` that did not finish
+says the first failed step's `cause` and gains `steps`, one `{step, cause,
+message}` for each step that failed, in order, each with its own cause and
+its own sentence. `run --check --json` over a flow that is not
 there or does not parse prints the failure object with `cause: "flow"`
 and the stderr line of the first flow that failed as `message`.
 

@@ -5,6 +5,7 @@ use crate::CliError;
 use crate::capsule::{CapsuleStateError, CapsuleUpError, CaptureError};
 use crate::capsule_down::{CapsuleDownError, Step};
 use crate::cmd::runner::whose_ios;
+use crate::error::FailedStep;
 use smix_capsule::bring_up::BringUpError;
 use smix_error::Cause;
 
@@ -98,20 +99,31 @@ pub(crate) fn not_down(e: CapsuleDownError) -> CliError {
         // another run holds the device, whose it is did not read, or a
         // process nothing recorded holds the port
         CapsuleDownError::Refused(_) => CliError::host(said),
-        // the steps run in order and the first that failed decides; each
-        // later one is said in the sentence with its own words
-        CapsuleDownError::Unfinished { first, .. } => match step_cause(first) {
-            Cause::Unknown => CliError::unjudged(
-                "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
-                said,
-            ),
-            cause @ (Cause::Flow
-            | Cause::App
-            | Cause::Device
-            | Cause::Host
-            | Cause::Smix
-            | Cause::Server) => CliError::said(cause, said),
-        },
+        // the steps run in order and the first that failed decides; every
+        // step keeps its own cause and its own words in the steps list
+        CapsuleDownError::Unfinished { first, later } => {
+            let judged = match step_cause(first) {
+                Cause::Unknown => CliError::unjudged(
+                    "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
+                    said,
+                ),
+                cause @ (Cause::Flow
+                | Cause::App
+                | Cause::Device
+                | Cause::Host
+                | Cause::Smix
+                | Cause::Server) => CliError::said(cause, said),
+            };
+            let steps: Vec<FailedStep> = std::iter::once(first)
+                .chain(later)
+                .map(|step| FailedStep {
+                    step: step.name(),
+                    cause: step_cause(step),
+                    message: step.to_string(),
+                })
+                .collect();
+            judged.with_steps(&steps)
+        }
     }
 }
 

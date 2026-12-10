@@ -5992,6 +5992,26 @@ Headless boot, capture and runner start together (`up`), and the
 reverse (`down`). The guard rejects a windowed session by default;
 `--soft` accepts the soft-capsule fallback.
 
+`capsule down` goes on past a step that did not finish (the runner's
+teardown, reading the device's ledger, stopping the capture, the shutdown)
+and keeps the capsule's record when any did. With `--json` it exits 1 with
+the failure object, whose `cause` is the first failed step's and whose
+`message` is `capsule down did not finish, its record is kept: ` and each
+failed step's sentence, joined by `; `. Beside them, `steps` lists every
+failed step in the order they ran, one object each: `step` (`runner`,
+`ledger`, `capture` or `shutdown`), `cause` (that step's own, so a later
+step's cause is not lost behind the first's) and `message` (that step's own
+sentence, as it stands in the top-level `message`).
+
+```json
+{"ok": false, "verb": "capsule down", "cause": "flow", "code": "DRIVER_ERROR",
+ "message": "capsule down did not finish, its record is kept: capture: only http:// supported, got ftp://made-up/api/capture/stop; shutdown: xcrun simctl shutdown <UDID> exited 3 (200ms): …",
+ "steps": [
+   {"step": "capture", "cause": "flow", "message": "capture: only http:// supported, got ftp://made-up/api/capture/stop"},
+   {"step": "shutdown", "cause": "unknown", "message": "shutdown: xcrun simctl shutdown <UDID> exited 3 (200ms): …"}
+ ], …}
+```
+
 iOS Simulators only, and it says so rather than trying: all three of its
 legs — the simulator-window guard, `simctl boot`, the `/live` capture — are
 simulator machinery with no counterpart on an emulator or a physical
