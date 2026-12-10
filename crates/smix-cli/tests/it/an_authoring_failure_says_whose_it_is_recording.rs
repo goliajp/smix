@@ -90,6 +90,23 @@ fn running() -> (Left, smix_lease::ProcIdentity) {
     (left, proc)
 }
 
+const HELD_SINCE: &str = "2026-08-06T10:00:00Z";
+
+/// A device another process of this machine holds and is running. The
+/// ledger's last write is not a time, so the refusal says no idle time.
+fn held(_: &Host, leases: &LeaseDir) -> Left {
+    let (left, holder) = running();
+    let lease = smix_lease::Lease {
+        device_id: SIMULATOR.into(),
+        holder,
+        acquired_at: HELD_SINCE.into(),
+        heartbeat_at: "not a timestamp".into(),
+        resources: Vec::new(),
+    };
+    store::write(leases, &lease).expect("a ledger");
+    left
+}
+
 /// A recorder that is running and does not end when interrupted.
 fn deaf_recorder(host: &Host, leases: &LeaseDir) -> Left {
     let (left, proc) = running();
@@ -99,7 +116,7 @@ fn deaf_recorder(host: &Host, leases: &LeaseDir) -> Left {
     left
 }
 
-const ROWS: [Row; 7] = [
+const ROWS: [Row; 8] = [
     Row {
         name: "status: a ledger that does not read",
         action: "status",
@@ -113,6 +130,27 @@ const ROWS: [Row; 7] = [
         arrange: unread_ledger,
         cause: "host",
         says: unread,
+    },
+    Row {
+        name: "start: a device another process of this machine holds",
+        action: "start",
+        arrange: held,
+        cause: "host",
+        says: |_, _, left| {
+            let pid = left.0.as_ref().expect("a holder runs").id();
+            let cmd = smix_lease::holder::identify_checked(pid)
+                .expect("the table answers")
+                .expect("the holder is running")
+                .cmd;
+            let in_use = smix_sdk::leased::AdmissionError::InUse {
+                device_id: SIMULATOR.into(),
+                holder_pid: pid,
+                holder_cmd: cmd,
+                acquired_at: HELD_SINCE.into(),
+                idle_secs: None,
+            };
+            in_use.to_string()
+        },
     },
     Row {
         name: "start: the recording the last session left does not stop",
@@ -211,5 +249,5 @@ fn a_record_command_that_fails_says_whose_failure_it_is() {
     }
     assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(driven, ROWS.len());
-    assert_eq!(driven, 7);
+    assert_eq!(driven, 8);
 }
