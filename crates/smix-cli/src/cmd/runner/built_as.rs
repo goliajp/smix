@@ -288,7 +288,7 @@ mod tests {
         let said = serving("phone", true, Some(&was), None, None).expect("nothing was given");
         assert_eq!(said.prefix.as_deref(), Some("com.example.a"));
         all_in(
-            &said.note.expect("no line says the runner was kept"),
+            said.note.expect("no line says the runner was kept"),
             &[
                 "the runner on phone was already there",
                 BUILT_BY,
@@ -377,7 +377,7 @@ mod tests {
         let said = serving("phone", true, None, None, None).expect("nothing was given");
         assert_eq!(said.prefix, None, "a prefix nothing recorded was named");
         all_in(
-            &said.note.expect("a line says why"),
+            said.note.expect("a line says why"),
             &["phone", "no record of how the runner"],
         );
     }
