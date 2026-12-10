@@ -146,7 +146,11 @@ fn no_result_is_failed_without_a_cause() {
         .iter()
         .flat_map(|text| arguments(text, ".failed("))
         .collect();
-    let with_cause = all.iter().filter(|a| a.starts_with("Cause::")).count();
+    // a constant, or a value named for what it is: never the sentence
+    let with_cause = all
+        .iter()
+        .filter(|a| a.starts_with("Cause::") || a.starts_with("first.cause,"))
+        .count();
     // the commands' six and the two the result's own tests make
     assert_eq!(all.len(), 8, "calls of `.failed(`");
     assert_eq!(

@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use crate::CliError;
+use smix_error::Cause;
 
 /// Thin wrapper around `smix_migrate::Migrator`. Three input modes
 /// (stdin / file→stdout / in-place batch); unified stderr WARN for
 /// unknown verbs; per-file exit-code aggregation.
 pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode, CliError> {
     use crate::outcome::failure::say;
-    use smix_error::Cause;
     use std::io::{Read, Write};
     let migrator = smix_migrate::Migrator::default();
 
@@ -37,24 +37,27 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                 warn(&said);
                 print!("{out}");
                 std::io::stdout().flush().ok();
-                answer(true, Some(&out), &said);
+                answer(&[], Some(&out), &said);
                 Ok(ExitCode::SUCCESS)
             }
             Err(e) => {
-                say(Cause::Flow, &format!("smix migrate: <stdin>: {e}"));
+                say(whose(&e), &format!("smix migrate: <stdin>: {e}"));
                 Ok(ExitCode::from(1))
             }
         }
     } else {
-        let mut worst: u8 = 0;
+        let mut failed: Vec<Failed> = Vec::new();
         let mut totals = Totals::default();
         let (mut migrated, mut said) = (String::new(), Vec::new());
         for path in &paths {
             let input = match std::fs::read_to_string(path) {
                 Ok(s) => s,
                 Err(e) => {
-                    eprintln!("smix migrate: read {}: {e}", path.display());
-                    worst = 1;
+                    failed.push(Failed::said(
+                        path,
+                        Cause::Host,
+                        format!("read {}: {e}", path.display()),
+                    ));
                     continue;
                 }
             };
@@ -70,13 +73,13 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                         // file.
                         let tmp = path.with_extension("smix-migrate.tmp");
                         if let Err(e) = std::fs::write(&tmp, &out) {
-                            eprintln!("smix migrate: write tmp {}: {e}", tmp.display());
-                            worst = 1;
+                            let why = format!("write tmp {}: {e}", tmp.display());
+                            failed.push(Failed::said(path, Cause::Host, why));
                             continue;
                         }
                         if let Err(e) = std::fs::rename(&tmp, path) {
-                            eprintln!("smix migrate: rename {}: {e}", tmp.display());
-                            worst = 1;
+                            let why = format!("rename {}: {e}", tmp.display());
+                            failed.push(Failed::said(path, Cause::Host, why));
                             continue;
                         }
                         eprintln!(
@@ -95,16 +98,16 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                     }
                 }
                 Err(e) => {
-                    eprintln!("smix migrate: {}: {e}", path.display());
-                    worst = 1;
+                    let why = format!("{}: {e}", path.display());
+                    failed.push(Failed::said(path, whose(&e), why));
                 }
             }
         }
         if in_place {
             totals.report(paths.len());
         }
-        answer(worst == 0, (!in_place).then_some(&migrated), &said);
-        Ok(ExitCode::from(worst))
+        answer(&failed, (!in_place).then_some(&migrated), &said);
+        Ok(ExitCode::from(u8::from(!failed.is_empty())))
     }
 }
 
@@ -113,23 +116,57 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
 fn fields(
     migrated: Option<&str>,
     warnings: &[String],
+    failed: &[Failed],
 ) -> serde_json::Map<String, serde_json::Value> {
-    let mut out = crate::outcome::fields!({ "warnings": warnings });
+    let mut out = crate::outcome::fields!({ "warnings": warnings, "failed": failed });
     if let Some(text) = migrated {
         out.insert("migrated".into(), text.into());
     }
     out
 }
 
-fn answer(ok: bool, migrated: Option<&str>, warnings: &[String]) {
-    let own = fields(migrated, warnings);
-    if ok {
-        crate::outcome::changes::MIGRATE
-            .done(None)
+/// The result: of the files that failed, the first one's cause and
+/// sentence are the result's own.
+fn answer(failed: &[Failed], migrated: Option<&str>, warnings: &[String]) {
+    let own = fields(migrated, warnings, failed);
+    let result = crate::outcome::changes::MIGRATE.done(None);
+    match failed.first() {
+        Some(first) => result
+            .failed(first.cause, first.message.clone())
+            .noted()
             .with(&own)
-            .print();
-    } else if crate::outcome::json() {
-        crate::outcome::print_read(false, &own);
+            .print(),
+        None => result.with(&own).print(),
+    }
+}
+
+/// One file that was not migrated, and whose failure that is.
+#[derive(serde::Serialize)]
+struct Failed {
+    file: PathBuf,
+    cause: Cause,
+    message: String,
+}
+
+impl Failed {
+    /// Say it on stderr as it happens, and keep it for the result.
+    fn said(file: &std::path::Path, cause: Cause, message: String) -> Self {
+        eprintln!("smix migrate: {message}");
+        Failed {
+            file: file.to_path_buf(),
+            cause,
+            message,
+        }
+    }
+}
+
+/// Whose failure a codemod's error is: input that is not a flow is the
+/// flow's, output smix could not write as YAML is smix's.
+fn whose(e: &smix_migrate::MigrateError) -> Cause {
+    use smix_migrate::MigrateError;
+    match e {
+        MigrateError::Parse(_) | MigrateError::Shape => Cause::Flow,
+        MigrateError::Serialize { .. } => Cause::Smix,
     }
 }
 
@@ -258,12 +295,12 @@ mod tests {
             .expect("codemod ran");
         let said = warnings(&report, &out, "f.yaml");
         assert_eq!(said.len(), 2, "{said:?}");
-        let to_stdout = serde_json::Value::Object(fields(Some(&out), &said));
+        let to_stdout = serde_json::Value::Object(fields(Some(&out), &said, &[]));
         assert_eq!(
             to_stdout,
-            serde_json::json!({ "migrated": out, "warnings": said })
+            serde_json::json!({ "migrated": out, "warnings": said, "failed": [] })
         );
-        let in_place = fields(None, &[]);
+        let in_place = fields(None, &[], &[]);
         assert!(in_place.get("migrated").is_none(), "{in_place:?}");
         assert_eq!(in_place["warnings"], serde_json::json!([]));
     }
