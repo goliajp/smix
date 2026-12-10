@@ -37,19 +37,16 @@ pub fn list(serial: &str) -> io::Result<Output> {
 }
 
 /// Remove the forward on the specified host port.
-pub fn remove(serial: &str, port: u16) -> Result<(), String> {
+pub fn remove(serial: &str, port: u16) -> Result<(), crate::NoAnswer> {
+    let shown = format!("adb -s {serial} forward --remove tcp:{port}");
     let out = command(serial)
         .args(["--remove", &format!("tcp:{port}")])
         .output()
-        .map_err(|e| format!("could not run `adb -s {serial} forward --remove tcp:{port}`: {e}"))?;
+        .map_err(|e| crate::NoAnswer::not_run(&shown, &e))?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "`adb -s {serial} forward --remove tcp:{port}` exited {}: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(crate::NoAnswer::exited(shown, &out))
 }
 
 /// Serials with a forward listening on this TCP port on the host.

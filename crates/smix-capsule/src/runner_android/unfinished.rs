@@ -56,6 +56,7 @@ fn take_back(
     }
     // a stop that adb accepted is read back from the device's process list
     match forwards::force_stop(serial)
+        .map_err(String::from)
         .and_then(|()| smix_adb::packages::running(serial, TEST_PACKAGE))
     {
         Ok(false) => {}
@@ -72,7 +73,7 @@ fn take_back(
     }
     if let Err(e) = smix_adb::forwarding::remove(serial, port) {
         forward_stays = true;
-        left.push(e);
+        left.push(e.to_string());
     }
     let pid = match recorded {
         Some(pid) => format!(", recorded as pid {pid}"),

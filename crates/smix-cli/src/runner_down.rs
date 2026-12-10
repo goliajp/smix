@@ -196,7 +196,7 @@ pub(crate) async fn run(
         let serial = crate::resolve_android_serial(&serial)?;
         let runner = Runner::before(Some(&serial), None);
         smix_capsule::runner_android::down_with(&serial, take_over)
-            .map_err(|e| CliError::Other(e.to_string()))?;
+            .map_err(crate::cmd::runner::whose::android_not_down)?;
         runner.stopped_on_android(&serial).await;
         return Ok(());
     }

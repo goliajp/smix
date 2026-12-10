@@ -164,14 +164,14 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // reference are the caller's, a node that cannot be reached the host's
         ("run", 0),
         // 41 and 95 where the count became places that build one: a test's
-        // pattern left runner, two tests' left sim; runner is 6 with the
-        // 35 places judged whose sentence is built in this crate or comes
+        // pattern left runner, two tests' left sim; runner is 4 with the
+        // 37 places judged whose sentence is built in this crate or comes
         // with a type
-        ("runner", 6),
+        ("runner", 4),
         ("sim", 95),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 134);
+    assert_eq!(counted.bare.values().sum::<usize>(), 132);
 }
 
 #[test]
@@ -180,9 +180,15 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
     // a family is written here with the first place of its that is judged
     // unknown, and the reason for each number beside it
     let expected: ByFamily = BTreeMap::from([
-        // cmd/runner/whose.rs: what usbmuxd's result number means for a
-        // request to list devices
-        ("runner", 1),
+        // all three in cmd/runner/whose.rs:
+        // usbmux: what usbmuxd's result number means for a request to
+        //   list devices
+        // adb_said_no: a typed reason from adb or the device for the
+        //   command it ended in failure (runner uninstall, runner down
+        //   on Android)
+        // not_uninstalled: a reason from the device's package manager
+        //   that tells a policy's refusal from a fault
+        ("runner", 3),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(

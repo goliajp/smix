@@ -1,5 +1,6 @@
 //! Android package, process and intent operations.
 
+use crate::NoAnswer;
 use std::path::Path;
 
 /// `s` as one word for the device's `sh`: single-quoted, with any single
@@ -123,21 +124,16 @@ pub fn instrumentation(
 }
 
 /// Stop the named package and report a failed adb invocation to the caller.
-pub fn force_stop(serial: &str, package: &str) -> Result<(), String> {
+pub fn force_stop(serial: &str, package: &str) -> Result<(), NoAnswer> {
+    let command = format!("adb -s {serial} shell am force-stop {package}");
     let out = crate::device_command(serial)
         .args(["shell", "am", "force-stop", package])
         .output()
-        .map_err(|e| {
-            format!("could not run `adb -s {serial} shell am force-stop {package}`: {e}")
-        })?;
+        .map_err(|e| NoAnswer::not_run(&command, &e))?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "`adb -s {serial} shell am force-stop {package}` exited {}: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(NoAnswer::exited(command, &out))
 }
 
 /// Whether `pidof` finds a live process of this exact name on the device.
@@ -159,7 +155,7 @@ pub fn running(serial: &str, package: &str) -> Result<bool, String> {
 ///
 /// `pm list packages <name>` prefix-matches, so the answer is checked
 /// against the exact line rather than "did anything come back".
-pub fn installed(serial: &str, package: &str) -> Result<bool, String> {
+pub fn installed(serial: &str, package: &str) -> Result<bool, NoAnswer> {
     installed_from(
         crate::device_command(serial)
             .args(["shell", "pm", "list", "packages", package])
@@ -172,14 +168,11 @@ pub fn installed(serial: &str, package: &str) -> Result<bool, String> {
 fn installed_from(
     out: std::io::Result<std::process::Output>,
     package: &str,
-) -> Result<bool, String> {
-    let out = out.map_err(|e| format!("could not run `pm list packages {package}`: {e}"))?;
+) -> Result<bool, NoAnswer> {
+    let command = format!("pm list packages {package}");
+    let out = out.map_err(|e| NoAnswer::not_run(&command, &e))?;
     if !out.status.success() {
-        return Err(format!(
-            "`pm list packages {package}` exited {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(NoAnswer::exited(command, &out));
     }
     Ok(lists_package(
         &String::from_utf8_lossy(&out.stdout),
@@ -194,25 +187,69 @@ fn lists_package(listing: &str, package: &str) -> bool {
 }
 
 /// Uninstall a package, checking both adb's status and its failure response.
-pub fn uninstall(serial: &str, package: &str) -> Result<(), String> {
+pub fn uninstall(serial: &str, package: &str) -> Result<(), NotRemoved> {
     let out = crate::device_command(serial)
         .args(["uninstall", package])
         .output()
-        .map_err(|e| format!("uninstall {package}: {e}"))?;
+        .map_err(|e| NotRemoved::NotRun {
+            package: package.to_string(),
+            kind: e.kind(),
+            error: e.to_string(),
+        })?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if out.status.success() && !stdout.contains("Failure") {
         return Ok(());
     }
-    Err(format!(
-        "adb uninstall {package} failed on {serial}: {}",
-        if stderr.trim().is_empty() {
-            stdout.trim()
-        } else {
-            stderr.trim()
-        }
-    ))
+    let said = if stderr.trim().is_empty() {
+        stdout.trim()
+    } else {
+        stderr.trim()
+    };
+    Err(NotRemoved::Refused {
+        package: package.to_string(),
+        serial: serial.to_string(),
+        said: said.to_string(),
+    })
 }
+
+/// Why a package is still on the device after `adb uninstall`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotRemoved {
+    /// adb could not be run on this machine.
+    NotRun {
+        /// The package that was to go.
+        package: String,
+        /// What kind of failure the system reported.
+        kind: std::io::ErrorKind,
+        /// The system's words for it.
+        error: String,
+    },
+    /// adb ran, and it or the device said no.
+    Refused {
+        /// The package that was to go.
+        package: String,
+        /// The device asked.
+        serial: String,
+        /// The words of adb or of the device's package manager.
+        said: String,
+    },
+}
+
+impl std::fmt::Display for NotRemoved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotRemoved::NotRun { package, error, .. } => write!(f, "uninstall {package}: {error}"),
+            NotRemoved::Refused {
+                package,
+                serial,
+                said,
+            } => write!(f, "adb uninstall {package} failed on {serial}: {said}"),
+        }
+    }
+}
+
+impl std::error::Error for NotRemoved {}
 
 #[cfg(test)]
 mod tests {
@@ -237,12 +274,16 @@ mod tests {
         let pkg = "dev.smix.runner.test";
         let unrun = installed_from(Err(std::io::Error::other("no adb")), pkg);
         assert!(
-            unrun.as_ref().is_err_and(|e| e.contains("no adb")),
+            unrun
+                .as_ref()
+                .is_err_and(|e| !e.ran() && e.to_string().contains("no adb")),
             "expected Err for an adb that did not start, got {unrun:?}"
         );
         let failed = installed_from(pm_list(1, ""), pkg);
         assert!(
-            failed.as_ref().is_err_and(|e| e.contains("device offline")),
+            failed
+                .as_ref()
+                .is_err_and(|e| e.ran() && e.to_string().contains("device offline")),
             "expected Err for a non-zero pm list, got {failed:?}"
         );
         let there = format!("package:{pkg}.extra\npackage:{pkg}\n");

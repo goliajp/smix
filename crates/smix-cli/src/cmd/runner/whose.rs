@@ -66,6 +66,60 @@ pub(crate) fn usbmux(e: smix_usbmux::UsbmuxError) -> CliError {
     }
 }
 
+/// What the pieces of an adb teardown say together: with none that adb
+/// itself ended in failure, every failure is this machine not running adb.
+fn adb_said_no<'a>(
+    parts: impl IntoIterator<Item = &'a smix_adb::NoAnswer>,
+    said: String,
+) -> CliError {
+    if parts.into_iter().any(smix_adb::NoAnswer::ran) {
+        CliError::unjudged(
+            "a typed reason from adb or the device for the command it ended in failure",
+            said,
+        )
+    } else {
+        CliError::host(said)
+    }
+}
+
+/// The runner's package is still on the Android device.
+pub(crate) fn not_uninstalled(e: smix_capsule::runner_android::UninstallError) -> CliError {
+    use smix_adb::packages::NotRemoved;
+    use smix_capsule::runner_android::UninstallError as E;
+    let said = e.to_string();
+    match &e {
+        // the adb of this machine does not start
+        E::Adb(_) | E::NotRemoved(NotRemoved::NotRun { .. }) => CliError::host(said),
+        E::NotStopped(part) | E::PackagesUnread(part) | E::ForwardsUnread { why: part, .. } => {
+            adb_said_no([part], said)
+        }
+        E::ForwardsLeft { left, .. } => adb_said_no(left.iter().map(|(_, part)| part), said),
+        E::NotRemoved(NotRemoved::Refused { .. }) => CliError::unjudged(
+            "a reason from the device's package manager that tells a policy's refusal from a fault",
+            said,
+        ),
+    }
+}
+
+/// The Android runner was not stopped.
+pub(crate) fn android_not_down(e: smix_capsule::runner_android::AndroidDownError) -> CliError {
+    use smix_capsule::runner_android::AndroidDownError as E;
+    let said = e.to_string();
+    match &e {
+        // adb does not start; no place for ledgers, another run holds the
+        // device, or whose it is did not read
+        E::Adb(_) | E::Refused(_) => CliError::host(said),
+        E::Unfinished {
+            not_stopped,
+            forwards,
+            ..
+        } => {
+            let left = forwards.failed.iter().map(|(_, part)| part);
+            adb_said_no(not_stopped.iter().chain(&forwards.unread).chain(left), said)
+        }
+    }
+}
+
 /// The runner's sources could not be put in place: `said` is the sentence.
 pub(crate) fn sources(e: &smix_runner_sources::ExtractError, said: String) -> CliError {
     use smix_runner_sources::ExtractError as E;

@@ -98,7 +98,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
                 ));
             }
             let serial = resolve_android_serial(&device)?;
-            smix_capsule::runner_android::uninstall(&serial).map_err(CliError::Other)?;
+            smix_capsule::runner_android::uninstall(&serial).map_err(whose::not_uninstalled)?;
             read_back::runner_uninstalled(&serial);
         }
         RunnerAction::Down {

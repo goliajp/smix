@@ -205,7 +205,13 @@ fn a_down_that_did_not_finish_keeps_the_runner_row() {
 
     let left_open = ForwardReceipt {
         closed: vec![],
-        failed: vec![(22093, "device offline".into())],
+        failed: vec![(
+            22093,
+            smix_adb::NoAnswer::not_run(
+                "adb forward --remove tcp:22093",
+                &std::io::Error::other("device offline"),
+            ),
+        )],
         unread: None,
     };
     let failed = down_verdict(serial, Ok(()), &left_open);

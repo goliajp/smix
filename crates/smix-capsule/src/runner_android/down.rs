@@ -1,4 +1,101 @@
 use super::*;
+use smix_adb::NoAnswer;
+use smix_adb::packages::NotRemoved;
+
+/// Why the runner's package is still on the device after `uninstall`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UninstallError {
+    /// The adb of this machine does not start; the sentence says why.
+    Adb(String),
+    /// The instrumentation was not stopped, so nothing was removed.
+    NotStopped(NoAnswer),
+    /// The forwards onto the runner could not be listed.
+    ForwardsUnread {
+        /// The device asked.
+        serial: String,
+        /// What became of `adb forward --list`.
+        why: NoAnswer,
+    },
+    /// Forwards onto the runner were left open.
+    ForwardsLeft {
+        /// The device asked.
+        serial: String,
+        /// Each host port still forwarded, with what became of its removal.
+        left: Vec<(u16, NoAnswer)>,
+    },
+    /// Whether the package is on the device could not be read.
+    PackagesUnread(NoAnswer),
+    /// The package was not removed.
+    NotRemoved(NotRemoved),
+}
+
+impl std::fmt::Display for UninstallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UninstallError::Adb(said) => f.write_str(said),
+            UninstallError::NotStopped(e) | UninstallError::PackagesUnread(e) => write!(f, "{e}"),
+            UninstallError::ForwardsUnread { serial, why } => {
+                write!(f, "the forwards on {serial} could not be listed: {why}")
+            }
+            UninstallError::ForwardsLeft { serial, left } => {
+                let left: Vec<String> = left
+                    .iter()
+                    .map(|(p, why)| format!("host port {p}: {why}"))
+                    .collect();
+                write!(
+                    f,
+                    "forwards onto the runner on {serial} were left open: {}",
+                    left.join("; ")
+                )
+            }
+            UninstallError::NotRemoved(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for UninstallError {}
+
+/// Why an Android runner was not stopped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AndroidDownError {
+    /// The adb of this machine does not start; the sentence says why.
+    Adb(String),
+    /// Stopped before acting: there is no place for ledgers, somebody
+    /// else's run is on the device, or whose it is could not be read.
+    Refused(String),
+    /// Something was attempted and did not finish.
+    Unfinished {
+        /// Every part that did not stop, as `runner down` says it.
+        said: String,
+        /// What became of `am force-stop`, when it did not stop the runner.
+        not_stopped: Option<NoAnswer>,
+        /// What became of each forward.
+        forwards: ForwardReceipt,
+    },
+}
+
+impl std::fmt::Display for AndroidDownError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AndroidDownError::Adb(said)
+            | AndroidDownError::Refused(said)
+            | AndroidDownError::Unfinished { said, .. } => f.write_str(said),
+        }
+    }
+}
+
+impl std::error::Error for AndroidDownError {}
+
+impl From<AndroidDownError> for DownError {
+    fn from(e: AndroidDownError) -> Self {
+        match e {
+            AndroidDownError::Refused(said) => DownError::Refused(said),
+            AndroidDownError::Adb(said) | AndroidDownError::Unfinished { said, .. } => {
+                DownError::Failed(said)
+            }
+        }
+    }
+}
 
 /// Remove the instrumentation package this runner installs.
 ///
@@ -9,25 +106,21 @@ use super::*;
 ///
 /// Stops the instrumentation first: uninstalling a package whose process
 /// is running is a harder ask, and the stop is idempotent.
-pub fn uninstall(serial: &str) -> Result<(), String> {
-    smix_adb::adb_usable()?;
-    forwards::force_stop(serial)?;
+pub fn uninstall(serial: &str) -> Result<(), UninstallError> {
+    smix_adb::adb_usable().map_err(UninstallError::Adb)?;
+    forwards::force_stop(serial).map_err(UninstallError::NotStopped)?;
     let receipt = forwards::remove_our_forwards(serial);
     if let Some(why) = receipt.unread {
-        return Err(format!(
-            "the forwards on {serial} could not be listed: {why}"
-        ));
+        return Err(UninstallError::ForwardsUnread {
+            serial: serial.to_string(),
+            why,
+        });
     }
     if !receipt.failed.is_empty() {
-        let left: Vec<String> = receipt
-            .failed
-            .iter()
-            .map(|(p, why)| format!("host port {p}: {why}"))
-            .collect();
-        return Err(format!(
-            "forwards onto the runner on {serial} were left open: {}",
-            left.join("; ")
-        ));
+        return Err(UninstallError::ForwardsLeft {
+            serial: serial.to_string(),
+            left: receipt.failed,
+        });
     }
     // Ask whether it is there before removing it.
     //
@@ -38,18 +131,20 @@ pub fn uninstall(serial: &str) -> Result<(), String> {
     // that string would swallow the real failure. Asking first keeps the
     // two apart: absent is reported as absent, and a refusal stays a
     // refusal.
-    if !smix_adb::packages::installed(serial, TEST_PACKAGE)? {
+    let there = smix_adb::packages::installed(serial, TEST_PACKAGE)
+        .map_err(UninstallError::PackagesUnread)?;
+    if !there {
         println!("runner uninstall: {TEST_PACKAGE} is not installed on {serial}");
         return Ok(());
     }
-    smix_adb::packages::uninstall(serial, TEST_PACKAGE)?;
+    smix_adb::packages::uninstall(serial, TEST_PACKAGE).map_err(UninstallError::NotRemoved)?;
     println!("runner uninstall: {TEST_PACKAGE} removed from {serial}");
     Ok(())
 }
 
 /// Whether the package [`uninstall`] removes is on the device.
 pub fn runner_installed(serial: &str) -> Result<bool, String> {
-    smix_adb::packages::installed(serial, TEST_PACKAGE)
+    smix_adb::packages::installed(serial, TEST_PACKAGE).map_err(String::from)
 }
 
 /// Whether the runner's process is on the device: what [`down`]
@@ -67,7 +162,7 @@ pub async fn runner_running(serial: &str) -> Result<bool, String> {
 
 /// Stop the instrumentation, drop the port forward, and clear the rows.
 pub fn down(serial: &str) -> Result<(), DownError> {
-    down_with(serial, false)
+    down_with(serial, false).map_err(DownError::from)
 }
 
 /// [`down`], and with `take_over` also end a runner a live process other
@@ -79,21 +174,38 @@ pub fn down(serial: &str) -> Result<(), DownError> {
 /// on 2026-08-29 `runner down --device emulator-5554` closed a consumer's
 /// port 28080 along with ours. The holder is read before anything is
 /// stopped, and a holder that cannot be read stops it too.
-pub fn down_with(serial: &str, take_over: bool) -> Result<(), DownError> {
-    smix_adb::adb_usable()?;
-    let leases = crate::runner::machine_leases().map_err(DownError::Refused)?;
-    crate::holder_gate::android_gate(&leases, serial, take_over, "down")?;
+pub fn down_with(serial: &str, take_over: bool) -> Result<(), AndroidDownError> {
+    smix_adb::adb_usable().map_err(AndroidDownError::Adb)?;
+    let leases = crate::runner::machine_leases().map_err(AndroidDownError::Refused)?;
+    crate::holder_gate::android_gate(&leases, serial, take_over, "down").map_err(|e| match e {
+        DownError::Refused(why) => AndroidDownError::Refused(why),
+        // the gate acts on nothing, so nothing of adb's is in this
+        DownError::Failed(said) => AndroidDownError::Unfinished {
+            said,
+            not_stopped: None,
+            forwards: ForwardReceipt::default(),
+        },
+    })?;
     // `am force-stop` on the instrumentation package is what actually
     // ends the server; killing the host-side adb client would leave the
     // on-device process running and the port still answering.
     let stopped = forwards::force_stop(serial);
     let receipt = forwards::remove_our_forwards(serial);
-    let verdict = down_verdict(serial, stopped, &receipt);
+    let verdict = down_verdict(serial, stopped.clone(), &receipt);
     if let Err(e) = settle_android_rows(&leases, serial, &verdict) {
         eprintln!("runner down: lease ledger not updated: {e}");
     }
-    println!("{}", verdict?);
-    Ok(())
+    match verdict {
+        Ok(closed) => {
+            println!("{closed}");
+            Ok(())
+        }
+        Err(e) => Err(AndroidDownError::Unfinished {
+            said: e.to_string(),
+            not_stopped: stopped.err(),
+            forwards: receipt,
+        }),
+    }
 }
 
 /// Is the runner answering on this port built from a different smix?

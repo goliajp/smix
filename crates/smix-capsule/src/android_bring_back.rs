@@ -215,7 +215,8 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
              --device {serial} <path-to.apk>"
         ))
     };
-    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
+    let installed =
+        smix_adb::packages::installed(serial, name).map_err(|e| Unsettled::App(e.to_string()))?;
     if !installed {
         return Err(not_installed());
     }
@@ -247,7 +248,7 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
         }
     };
     if relaunch {
-        smix_adb::packages::force_stop(serial, name).map_err(Unsettled::App)?;
+        smix_adb::packages::force_stop(serial, name).map_err(|e| Unsettled::App(e.to_string()))?;
         // Until the stopped instance's window has left the runner's list,
         // that window is what "in front" would be read from. Measured: a
         // relaunch answered while the old window was still listed, and the

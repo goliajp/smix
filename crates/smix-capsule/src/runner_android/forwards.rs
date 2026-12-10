@@ -9,6 +9,7 @@
 use std::io;
 use std::process::Output;
 
+use smix_adb::NoAnswer;
 use smix_lease::store::{LeaseDir, LeaseError};
 
 use super::{DEFAULT_ANDROID_PORT, TEST_PACKAGE};
@@ -16,15 +17,15 @@ use crate::holder_gate::DownError;
 
 /// The forwards onto the runner's device port, after an attempt to
 /// remove them.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ForwardReceipt {
     /// Host ports whose forward was removed.
     pub closed: Vec<u16>,
     /// Host ports whose removal failed, with what adb said.
-    pub failed: Vec<(u16, String)>,
+    pub failed: Vec<(u16, NoAnswer)>,
     /// Why the forward list itself could not be read; nothing was
     /// removed then.
-    pub unread: Option<String>,
+    pub unread: Option<NoAnswer>,
 }
 
 /// Host ports this serial forwards to the runner's device port, read
@@ -53,26 +54,21 @@ pub(crate) fn our_forward_ports(list: &str, serial: &str) -> Vec<u16> {
 pub fn forward_receipt(
     serial: &str,
     list: Result<Output, io::Error>,
-    removed: impl Fn(u16) -> Result<(), String>,
+    removed: impl Fn(u16) -> Result<(), NoAnswer>,
 ) -> ForwardReceipt {
+    let command = format!("adb -s {serial} forward --list");
     let out = match list {
         Ok(out) => out,
         Err(e) => {
             return ForwardReceipt {
-                unread: Some(format!(
-                    "could not run `adb -s {serial} forward --list`: {e}"
-                )),
+                unread: Some(NoAnswer::not_run(command, &e)),
                 ..ForwardReceipt::default()
             };
         }
     };
     if !out.status.success() {
         return ForwardReceipt {
-            unread: Some(format!(
-                "`adb -s {serial} forward --list` exited {}: {}",
-                out.status,
-                String::from_utf8_lossy(&out.stderr).trim()
-            )),
+            unread: Some(NoAnswer::exited(command, &out)),
             ..ForwardReceipt::default()
         };
     }
@@ -93,7 +89,7 @@ pub(crate) fn remove_our_forwards(serial: &str) -> ForwardReceipt {
 }
 
 /// `am force-stop` on the instrumentation package, read back.
-pub(crate) fn force_stop(serial: &str) -> Result<(), String> {
+pub(crate) fn force_stop(serial: &str) -> Result<(), NoAnswer> {
     smix_adb::packages::force_stop(serial, TEST_PACKAGE)
 }
 
@@ -101,7 +97,7 @@ pub(crate) fn force_stop(serial: &str) -> Result<(), String> {
 /// part that did not otherwise.
 pub fn down_verdict(
     serial: &str,
-    force_stop: Result<(), String>,
+    force_stop: Result<(), NoAnswer>,
     forwards: &ForwardReceipt,
 ) -> Result<String, DownError> {
     let mut wrong = Vec::new();
@@ -182,6 +178,13 @@ mod tests {
         }
     }
 
+    /// adb ending a command in failure, in its own words.
+    fn offline() -> NoAnswer {
+        let mut out = output(1, "");
+        out.stderr = b"device offline".to_vec();
+        NoAnswer::exited("adb forward --remove tcp:22094", &out)
+    }
+
     const LIST: &str = "emulator-5554 tcp:22093 tcp:28080\n\
                         emulator-5554 tcp:22094 tcp:28080\n\
                         emulator-5554 tcp:9999 tcp:5037\n";
@@ -204,7 +207,9 @@ mod tests {
             |_| Ok(()),
         );
         assert!(
-            r.unread.as_deref().is_some_and(|w| w.contains("no adb")),
+            r.unread
+                .as_ref()
+                .is_some_and(|w| !w.ran() && w.to_string().contains("no adb")),
             "expected the list to be unread with its reason, got {r:?}"
         );
         assert!(r.closed.is_empty(), "{r:?}");
@@ -226,18 +231,10 @@ mod tests {
     #[test]
     fn a_removal_that_failed_is_named_with_its_reason() {
         let r = forward_receipt("emulator-5554", Ok(output(0, LIST)), |p| {
-            if p == 22094 {
-                Err("device offline".into())
-            } else {
-                Ok(())
-            }
+            if p == 22094 { Err(offline()) } else { Ok(()) }
         });
         assert_eq!(r.closed, vec![22093], "{r:?}");
-        assert_eq!(
-            r.failed,
-            vec![(22094, "device offline".to_string())],
-            "{r:?}"
-        );
+        assert_eq!(r.failed, vec![(22094, offline())], "{r:?}");
         assert_eq!(r.unread, None, "{r:?}");
     }
 
@@ -250,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_force_stop_that_failed_fails_down() {
-        let v = down_verdict("emulator-5554", Err("exit 255".into()), &all_closed());
+        let v = down_verdict("emulator-5554", Err(offline()), &all_closed());
         let Err(DownError::Failed(text)) = v else {
             panic!("expected Failed, got {v:?}");
         };
@@ -262,7 +259,7 @@ mod tests {
     fn a_forward_left_open_fails_down() {
         let failed = ForwardReceipt {
             closed: vec![22093],
-            failed: vec![(22094, "device offline".into())],
+            failed: vec![(22094, offline())],
             unread: None,
         };
         let v = down_verdict("emulator-5554", Ok(()), &failed);
@@ -275,7 +272,10 @@ mod tests {
         );
 
         let unread = ForwardReceipt {
-            unread: Some("adb not found".into()),
+            unread: Some(NoAnswer::not_run(
+                "adb forward --list",
+                &io::Error::new(io::ErrorKind::NotFound, "adb not found"),
+            )),
             ..ForwardReceipt::default()
         };
         let v = down_verdict("emulator-5554", Ok(()), &unread);
