@@ -112,6 +112,7 @@ mod runner_down_asks_who_holds_it;
 mod runner_down_finds_a_port_forward;
 mod runner_down_says_closed_for_a_refused_port_only;
 mod runner_up_on_android_builds_and_brings_it_up;
+mod runner_up_or_a_capsule_up_on_a_simulator;
 mod runner_up_refuses_a_value_the_runner_was_not_built_with;
 mod scratch;
 mod sim_list_writes_nothing;
