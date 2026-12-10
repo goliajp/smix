@@ -20,12 +20,14 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // 15 s and the host reported a step that "may have acted".
     func spent() -> Bool { deadline.map { Date() >= $0 } ?? false }
     func stopped() -> HideKeyboardRoute.Outcome {
-      keyboard.onScreen() || keyboard.focusHeld()
-        ? .stillPresent(tried: (tried.isEmpty
-            ? "stopped before trying anything"
-            : "tried \(tried.joined(separator: ", ")); stopped there")
-            + ", because the host's time for this step ran out")
-        : .dismissed(by: tried.last ?? "nothing: it went on its own")
+      HideKeyboardRoute.afterLastRead(
+        onScreen: keyboard.onScreen(), focusHeld: keyboard.focusHeld(), tried: tried
+      ) {
+        (tried.isEmpty
+          ? "stopped before trying anything"
+          : "tried \(tried.joined(separator: ", ")); stopped there")
+          + ", because the host's time for this step ran out"
+      }
     }
     // Each strategy already knew how to check its own work — it
     // just slept a flat 0.5s first and then looked exactly once.
@@ -170,17 +172,22 @@ func smixHideKeyboard(app: XCUIApplication, deadline: Date?) -> HideKeyboardRout
     // No swipe on the keyboard itself: a drag that starts on the keys
     // is slide typing. Measured 2026-09-28, one put "gu" into an empty
     // field and left the keyboard up.
-    // Name what still holds the keyboard up, because "it did not
-    // close" and "this field is still first responder" send the
-    // caller to different places; and the return key when it is one
-    // not pressed here, which may be the only way this field lets go.
-    let keys = app.keyboards.buttons.allElementsBoundByIndex.map {
-      (identifier: $0.identifier, frame: $0.frame)
+    // One more read before saying it stayed: the last strategy looked
+    // for a second, and a dismissal can finish after that.
+    return HideKeyboardRoute.afterLastRead(
+      onScreen: keyboard.onScreen(), focusHeld: keyboard.focusHeld(), tried: tried
+    ) {
+      // Name what still holds the keyboard up, because "it did not
+      // close" and "this field is still first responder" send the
+      // caller to different places; and the return key when it is one
+      // not pressed here, which may be the only way this field lets go.
+      let keys = app.keyboards.buttons.allElementsBoundByIndex.map {
+        (identifier: $0.identifier, frame: $0.frame)
+      }
+      let returnKey = KeyboardReturnKey.untried(buttons: keys, tried: ["Return", "Done"])
+        .map { "; return key: \($0), the field's own submit, not pressed" } ?? ""
+      return "tried \(tried.joined(separator: ", ")); focus: \(keyboard.focusName())\(returnKey)"
     }
-    let returnKey = KeyboardReturnKey.untried(buttons: keys, tried: ["Return", "Done"])
-      .map { "; return key: \($0), the field's own submit, not pressed" } ?? ""
-    return .stillPresent(
-      tried: "tried \(tried.joined(separator: ", ")); focus: \(keyboard.focusName())\(returnKey)")
   }
   // A caught exception is not evidence the keyboard is up.
   return outcome ?? .couldNotTell(
@@ -218,12 +225,20 @@ private struct KeyboardObservation {
     // given at once, as before.
     if !app.keyboards.firstMatch.exists {
       guard focusHeld() else { return .alreadyGone }
-      var until = Date().addingTimeInterval(2.0)
-      if let deadline, deadline < until { until = deadline }
-      while !app.keyboards.firstMatch.exists && Date() < until {
-        Thread.sleep(forTimeInterval: 0.1)
+      var budget: TimeInterval = 2.0
+      if let deadline { budget = min(budget, deadline.timeIntervalSinceNow) }
+      let began = Date()
+      var looks: [FocusArrival.Look] = []
+      arriving: while true {
+        let at = Date().timeIntervalSince(began)
+        looks.append(FocusArrival.Look(
+          at: at, focus: true, keyboard: app.keyboards.firstMatch.exists))
+        switch FocusArrival.verdict(looks, awaiting: .keyboard, budget: budget) {
+        case .arrived: break arriving
+        case .never: return .alreadyGone
+        case .keepLooking: Thread.sleep(forTimeInterval: 0.1)
+        }
       }
-      guard app.keyboards.firstMatch.exists else { return .alreadyGone }
     }
     // Below the screen is either minimized or still on its way in, and
     // one look cannot tell which: watch it until it settles somewhere.

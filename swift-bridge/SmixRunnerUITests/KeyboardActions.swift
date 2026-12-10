@@ -139,28 +139,42 @@ func smixFill(
   // What counts as evidence is in `FillFocusPolicy`; what is
   // observed is here, because only this side can look.
   if selectorText == "_focused_" {
-    let evidence = smixGuarded("fill-focus-evidence") { () -> [Bool] in
-      let focusedPred = NSPredicate(format: "hasKeyboardFocus == true")
-      let anyFocused = app.descendants(matching: .any)
-        .matching(focusedPred).firstMatch.exists
-      return [anyFocused, app.keyboards.firstMatch.exists]
-    } ?? [false, false]
     let policyDispatch: FillFocusPolicy.Dispatch
     switch dispatch {
     case .keyEvents: policyDispatch = .keyEvents
     case .auto: policyDispatch = .auto
     case .a11y: policyDispatch = .a11y
     }
-    if FillFocusPolicy.decide(
-      dispatch: policyDispatch,
-      isFocusedSelector: true,
-      somethingFocused: evidence[0],
-      keyboardUp: evidence[1]
-    ) == .refuse {
-      // A guard that caught reads as no evidence, deliberately:
-      // "I could not look" and "there is nothing there" both mean
-      // this fill cannot be reported as having landed.
-      return .notFound
+    // A field tapped a moment ago may not hold focus yet: on a hosted
+    // simulator the first field after a cold launch had neither focus
+    // nor a keyboard at the one look this used to take. Evidence at the
+    // first look proceeds on that look; without it the looks repeat
+    // until one begun past the budget still finds nothing.
+    let began = Date()
+    var looks: [FocusArrival.Look] = []
+    looking: while true {
+      switch FillFocusPolicy.decide(
+        dispatch: policyDispatch, isFocusedSelector: true,
+        looks: looks, budget: FocusArrival.fillBudget)
+      {
+      case .proceed:
+        break looking
+      case .refuse(let saw):
+        return .nothingFocused(saw: saw)
+      case .keepLooking:
+        if !looks.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+        let at = Date().timeIntervalSince(began)
+        // A guard that caught reads as no evidence, deliberately:
+        // "I could not look" and "there is nothing there" both mean
+        // this fill cannot be reported as having landed.
+        let evidence = smixGuarded("fill-focus-evidence") { () -> [Bool] in
+          let focusedPred = NSPredicate(format: "hasKeyboardFocus == true")
+          let anyFocused = app.descendants(matching: .any)
+            .matching(focusedPred).firstMatch.exists
+          return [anyFocused, app.keyboards.firstMatch.exists]
+        } ?? [false, false]
+        looks.append(FocusArrival.Look(at: at, focus: evidence[0], keyboard: evidence[1]))
+      }
     }
   }
   if resolveFocus && !selectorText.isEmpty && selectorText != "_focused_" {

@@ -156,7 +156,9 @@ public enum HideKeyboardRoute {
     tried: [String],
     otherwise: () -> String
   ) -> Outcome {
-    .stillPresent(tried: otherwise())
+    onScreen || focusHeld()
+      ? .stillPresent(tried: otherwise())
+      : .dismissed(by: tried.last ?? "nothing: it went on its own")
   }
 
   public static func success(ok: Bool) -> HTTPResponse {

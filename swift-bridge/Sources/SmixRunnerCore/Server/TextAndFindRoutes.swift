@@ -34,7 +34,7 @@ extension SmixRunnerServer {
 
     if let fillHandler {
       // OK MEANS: outcome — the field was typed into and read back.
-      // LONGEST WAIT /fill: from the request — every key at typingFrequency, after one automation stall
+      // LONGEST WAIT /fill: from the request — every key at typingFrequency, after one automation stall and the wait for focus
       await server.appendRoute("POST /fill") { request in
         let body: Data
         do { body = try await request.bodyData } catch {
@@ -56,6 +56,9 @@ extension SmixRunnerServer {
           let outcome = await fillHandler(
             req.selector.text, req.text, request.query["include"], dispatch, req.clearFirst,
             req.typingFrequency)
+          if case let .nothingFocused(saw) = outcome {
+            return KeyboardRoute.notFound(selector: req.selector, saw: saw)
+          }
           return successFor(outcome) ?? KeyboardRoute.notFound(selector: req.selector)
         }
       }

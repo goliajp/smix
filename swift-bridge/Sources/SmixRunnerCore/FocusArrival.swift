@@ -49,13 +49,22 @@ public enum FocusArrival {
   public static func verdict(
     _ looks: [Look], awaiting: Awaited, budget: TimeInterval
   ) -> Verdict {
-    // the first look decides
-    guard let first = looks.first else { return .keepLooking }
+    guard let last = looks.last else { return .keepLooking }
     let seen: Bool
+    let unseen: String
     switch awaiting {
-    case .focusOrKeyboard: seen = first.focus || first.keyboard
-    case .keyboard: seen = first.keyboard
+    case .focusOrKeyboard:
+      seen = last.focus || last.keyboard
+      unseen = "nothing took keyboard focus and no keyboard came up"
+    case .keyboard:
+      seen = last.keyboard
+      unseen = "a field held keyboard focus and no keyboard came up"
     }
-    return seen ? .arrived(looks: 1) : .never(saw: "one look")
+    if seen { return .arrived(looks: looks.count) }
+    // only a look begun once the budget is over ends the wait: one begun
+    // inside it may have read the screen before the change
+    guard last.at >= budget else { return .keepLooking }
+    let count = looks.count == 1 ? "1 look" : "\(looks.count) looks"
+    return .never(saw: "\(unseen) in \(count) over \(String(format: "%.1f", last.at)) s")
   }
 }
