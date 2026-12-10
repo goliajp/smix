@@ -82,16 +82,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_budget_is_the_stall_and_every_key_at_the_pace() {
-        assert_eq!(paced_fill_budget("", FILL_PACE, false), FILL_STALL);
+    fn the_budget_is_the_stall_the_wait_for_focus_and_every_key_at_the_pace() {
+        // the runner looks for focus for up to 2 s before the first key
+        let before_keys = FILL_STALL + Duration::from_secs(2);
+        assert_eq!(paced_fill_budget("", FILL_PACE, false), before_keys);
         assert_eq!(
             paced_fill_budget(&"x".repeat(14), FILL_PACE, false),
-            FILL_STALL + Duration::from_millis(1400)
+            before_keys + Duration::from_millis(1400)
         );
         // a clear's deletes go in at the same pace
         assert_eq!(
             paced_fill_budget("ab", FILL_PACE, true),
-            FILL_STALL + Duration::from_millis((2 + CLEAR_KEYS) * 100)
+            before_keys + Duration::from_millis((2 + CLEAR_KEYS) * 100)
         );
     }
 

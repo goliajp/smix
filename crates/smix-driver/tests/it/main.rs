@@ -13,6 +13,7 @@ mod a_runner_that_went_away_says_so;
 mod a_scroll_has_its_own_route;
 mod a_tap_nothing_reports_on;
 mod a_tap_waits_for_its_target_to_stop;
+mod a_tapped_field_that_took_no_focus_says_so;
 mod a_television_refuses_a_swipe;
 mod an_android_tap_is_judged_by_where_it_landed;
 mod an_android_wait_ends_when_the_app_is_gone;
