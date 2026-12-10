@@ -9,11 +9,12 @@
 //! every command that needs a runner is sent to a port nothing listens on,
 //! and `sim push` to a stand-in `simctl` that refuses each way.
 
-use super::a_device_change_is_read_back::{APP, Host};
+use super::a_device_change_is_read_back::{APP, Host, listed};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_refused_prints_the_failure_shape::{FAILURE_KEYS, dispatched_by, line_for};
+use super::every_command_answers_in_json::EMULATOR;
 use std::path::Path;
 use std::process::Output;
 
@@ -306,4 +307,150 @@ fn a_flow_that_runs_itself_is_invalid_and_a_file_that_cannot_be_read_is_the_mach
     for d in [&m, &dir] {
         std::fs::remove_dir_all(d).unwrap();
     }
+}
+
+/// How a source file asks for the port its command's runner is on.
+const RESOLVES: [&str; 3] = [
+    "runner_dial_port(",
+    "runner_dial_target(",
+    "act::runner_port(",
+];
+
+/// The source files that resolve a runner port, by how often they do.
+fn files_that_resolve_a_runner_port() -> Vec<(String, usize)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    for (path, body) in super::source_tree::files(&root, "rs") {
+        let file = path.strip_prefix(&root).unwrap().display().to_string();
+        // where the three are declared, and tested
+        if file == "runner_target.rs" {
+            continue;
+        }
+        let prod = body.split("#[cfg(test)]").next().expect("a first part");
+        let sites = prod
+            .lines()
+            .filter(|l| RESOLVES.iter().any(|call| l.contains(call)))
+            .count();
+        if sites > 0 {
+            found.push((file, sites));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The arms of an emulator with one notification posted, its shade open.
+fn emulator_with_a_notification(host: &Host) -> String {
+    let posted = host.at("posted.txt");
+    std::fs::write(
+        &posted,
+        format!(
+            "  Notification List:\n    NotificationRecord(0x01: pkg={APP} user=UserHandle{{0}} id=7)\n      \
+             flags=AUTO_CANCEL\n      key=0|{APP}|7|null|10500\n      notification=\n            \
+             extras={{\n                android.title=String (Order)\n                \
+             android.text=String (It is on its way)\n            }}\n      \
+             mCreationTimeMs=1795471390164\n"
+        ),
+    )
+    .expect("the temp dir is writable");
+    format!(
+        "{}\n\
+         *dumpsys\\ notification*) cat '{posted}'; exit 0;;\n\
+         *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
+         echo '  isKeyguardShowing=false'; exit 0;;\n\
+         *dumpsys\\ power*) echo '  mWakefulness=Awake'; exit 0;;\n\
+         *wm\\ size*) echo 'Physical size: 1080x2400'; exit 0;;",
+        listed()
+    )
+}
+
+/// Every file that resolves a runner port, and whether its commands then
+/// ask that runner for something. The ones that do are run with no runner;
+/// a file this does not name fails the test until it is placed.
+#[test]
+fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
+    let host = Host::new("no-runner-others");
+    host.adb(&emulator_with_a_notification(&host));
+    let out = host.at("out.json");
+    let baseline = host.at("baseline.json");
+    std::fs::write(&baseline, r#"{"role":"application","children":[]}"#).unwrap();
+    let flow = host.at("ok.yaml");
+    std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
+
+    let (mut walked, mut walked_by_name, mut asks_nothing, mut not_held) = (0, 0, 0, 0);
+    for (file, sites) in files_that_resolve_a_runner_port() {
+        let lines: Vec<Vec<&str>> = match file.as_str() {
+            // walked by name, and held to the whole failure, above
+            "cmd/act.rs" | "cmd/screen.rs" => {
+                walked_by_name += 1;
+                continue;
+            }
+            // these start, stop or look for a runner and ask it for nothing
+            // the command is for: `doctor` reports a runner that is not up
+            // as a finding, `diagnostic dump` prints what this side holds
+            // and warns, `down`, `capsule` and `runner cycle` / `supervise`
+            // end or start one
+            "main.rs" | "cmd/diagnostic.rs" | "cmd/machine.rs" | "cmd/capsule.rs"
+            | "cmd/runner.rs" => {
+                asks_nothing += 1;
+                continue;
+            }
+            // `sim screenshot` asks a runner only for a registered phone
+            // devicectl cannot capture, and says so in a sentence of its
+            // own: not run here, and its code is not held
+            "cmd/sim_io.rs" => {
+                not_held += 1;
+                continue;
+            }
+            "cmd/authoring.rs" => vec![
+                vec!["authoring", "suggest", "Sign In"],
+                vec!["authoring", "capture-tree", &out],
+                vec!["authoring", "capture-taps", "--output", &out],
+                vec!["authoring", "diff-tree", &baseline],
+                vec!["authoring", "sample-tree", &out, "--duration-ms", "300"],
+            ],
+            "orientation_cmd.rs" => vec![vec![
+                "sim",
+                "orientation",
+                "landscape",
+                "--device",
+                EMULATOR,
+            ]],
+            "notification_cmd.rs" => vec![vec![
+                "sim",
+                "notification",
+                "tap",
+                "--device",
+                EMULATOR,
+                "--app",
+                APP,
+                "--title",
+                "Order",
+            ]],
+            "cmd/run/batch.rs" => vec![vec!["run", "--platform", "android", &flow]],
+            other => panic!(
+                "{other} resolves a runner port and this test does not say whether its \
+                 commands ask that runner for anything: give it a command line, so it is \
+                 held to the code too"
+            ),
+        };
+        // a way to a runner's port with no command line here
+        assert_eq!(lines.len(), sites, "{file}: {lines:?}");
+        for args in lines {
+            let port = free_port();
+            let mut line = args.clone();
+            line.extend(["--runner-port", &port]);
+            let o = host
+                .command(&line)
+                .env_remove("SMIX_RUNNER_PORT")
+                .output()
+                .expect("smix runs");
+            assert_eq!(o.status.code(), Some(NO_RUNNER), "{line:?}: {}", text(&o));
+            walked += 1;
+        }
+    }
+    assert_eq!(walked, 8);
+    assert_eq!(walked_by_name, 2);
+    assert_eq!(asks_nothing, 5);
+    assert_eq!(not_held, 1);
 }
