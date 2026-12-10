@@ -1418,7 +1418,20 @@ enum DriveError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Transport(
         /**
          * What the transport reported, verbatim.
-         */detail: String
+         */detail: String, 
+        /**
+         * The failure code the CLI gives the same error (`DRIVER_ERROR`,
+         * `ELEMENT_NOT_FOUND`, …); `None` for a value refused before any
+         * request.
+         */code: String?, 
+        /**
+         * Whose failure it is: `smix`, `app`, `server`, `host`, `device`,
+         * `flow` or `unknown`: the CLI's `cause`, under another name
+         * because Kotlin's `Throwable.cause` takes that one.
+         */whose: String, 
+        /**
+         * What to do next, when the error says.
+         */hint: String?
     )
     /**
      * The caller cancelled the call before the runner answered.
@@ -1454,7 +1467,10 @@ public struct FfiConverterTypeDriveError: FfiConverterRustBuffer {
 
         
         case 1: return .Transport(
-            detail: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf), 
+            code: try FfiConverterOptionString.read(from: &buf), 
+            whose: try FfiConverterString.read(from: &buf), 
+            hint: try FfiConverterOptionString.read(from: &buf)
             )
         case 2: return .Cancelled
 
@@ -1469,9 +1485,12 @@ public struct FfiConverterTypeDriveError: FfiConverterRustBuffer {
 
         
         
-        case let .Transport(detail):
+        case let .Transport(detail,code,whose,hint):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(detail, into: &buf)
+            FfiConverterOptionString.write(code, into: &buf)
+            FfiConverterString.write(whose, into: &buf)
+            FfiConverterOptionString.write(hint, into: &buf)
             
         
         case .Cancelled:
@@ -1577,6 +1596,30 @@ public func FfiConverterTypeFfiError_lift(_ buf: RustBuffer) throws -> FfiError 
 #endif
 public func FfiConverterTypeFfiError_lower(_ value: FfiError) -> RustBuffer {
     return FfiConverterTypeFfiError.lower(value)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
 }
 
 #if swift(>=5.8)

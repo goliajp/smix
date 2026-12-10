@@ -2695,10 +2695,29 @@ sealed class DriveException: kotlin.Exception() {
         /**
          * What the transport reported, verbatim.
          */
-        val `detail`: kotlin.String
+        val `detail`: kotlin.String, 
+        
+        /**
+         * The failure code the CLI gives the same error (`DRIVER_ERROR`,
+         * `ELEMENT_NOT_FOUND`, …); `None` for a value refused before any
+         * request.
+         */
+        val `code`: kotlin.String?, 
+        
+        /**
+         * Whose failure it is: `smix`, `app`, `server`, `host`, `device`,
+         * `flow` or `unknown`: the CLI's `cause`, under another name
+         * because Kotlin's `Throwable.cause` takes that one.
+         */
+        val `whose`: kotlin.String, 
+        
+        /**
+         * What to do next, when the error says.
+         */
+        val `hint`: kotlin.String?
         ) : DriveException() {
         override val message
-            get() = "detail=${ `detail` }"
+            get() = "detail=${ `detail` }, code=${ `code` }, whose=${ `whose` }, hint=${ `hint` }"
     }
     
     /**
@@ -2731,6 +2750,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
         return when(buf.getInt()) {
             1 -> DriveException.Transport(
                 FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
             2 -> DriveException.Cancelled()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2743,6 +2765,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
+                + FfiConverterOptionalString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`whose`)
+                + FfiConverterOptionalString.allocationSize(value.`hint`)
             )
             is DriveException.Cancelled -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -2756,6 +2781,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
             is DriveException.Transport -> {
                 buf.putInt(1)
                 FfiConverterString.write(value.`detail`, buf)
+                FfiConverterOptionalString.write(value.`code`, buf)
+                FfiConverterString.write(value.`whose`, buf)
+                FfiConverterOptionalString.write(value.`hint`, buf)
                 Unit
             }
             is DriveException.Cancelled -> {
@@ -2814,6 +2842,38 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
 }
 
 
