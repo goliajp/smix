@@ -460,7 +460,7 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
         for args in lines {
             let port = free_port();
             let mut line = args.clone();
-            line.extend(["--runner-port", &port]);
+            line.extend(["--runner-port", &port, "--json"]);
             let on = if file == "orientation_cmd.rs" {
                 &ios
             } else {
@@ -472,6 +472,12 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
                 .output()
                 .expect("smix runs");
             assert_eq!(o.status.code(), Some(NO_RUNNER), "{line:?}: {}", text(&o));
+            // the object says whose failure it is, the same from each of them
+            let stdout = String::from_utf8_lossy(&o.stdout);
+            let said: serde_json::Value = serde_json::from_str(stdout.trim())
+                .unwrap_or_else(|e| panic!("{line:?} printed no one object ({e}): {}", text(&o)));
+            assert_eq!(said["ok"], false, "{line:?}: {said}");
+            assert_eq!(said["cause"], "host", "{line:?}: {said}");
             walked += 1;
         }
     }

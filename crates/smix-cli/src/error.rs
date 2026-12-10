@@ -76,11 +76,15 @@ impl CliError {
                 (fail(&said), Some(Box::new(failure)))
             }
             CliError::Other(said) => {
-                let failure = Failure::said(
-                    Cause::Unknown,
-                    FailureCode::DriverError,
-                    format!("{said} ({NOT_JUDGED})"),
-                );
+                use crate::runner_target::unanswered;
+                // no runner answering is the one bare sentence whose party
+                // is known: the exit code is read from the same words
+                let (cause, message) = if unanswered::said_by(&said) {
+                    (unanswered::CAUSE, said.clone())
+                } else {
+                    (Cause::Unknown, format!("{said} ({NOT_JUDGED})"))
+                };
+                let failure = Failure::said(cause, FailureCode::DriverError, message);
                 (fail(&said), Some(Box::new(failure)))
             }
         }
