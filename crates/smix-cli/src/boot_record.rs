@@ -119,14 +119,22 @@ pub(crate) fn record_emulator_process(udid: &str, avd: &str, console: &std::path
 }
 
 /// The identity of the emulator `running` lists for this AVD and serial,
-/// read from the process table.
+/// read from the process table, when the command line read with it names
+/// the same emulator: a pid listed a moment ago may be a child still under
+/// its parent's command line, or a pid since taken by another process.
 fn identity_of(
     running: &[smix_adb::EmulatorProcess],
     avd: &str,
     udid: &str,
 ) -> Option<smix_lease::ProcIdentity> {
     let pid = started_for(running, avd, udid)?;
-    smix_lease::holder::identify_checked(pid).ok().flatten()
+    let read = smix_lease::holder::identify_checked(pid).ok().flatten()?;
+    let row = smix_lease::procinfo::ProcRow {
+        pid,
+        ppid: 0,
+        cmd: read.cmd.clone(),
+    };
+    started_for(&[smix_adb::emulator_process(&row)?], avd, udid).map(|_| read)
 }
 
 /// The emulator process whose command line names exactly this AVD and the
