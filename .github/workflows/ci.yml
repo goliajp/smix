@@ -192,10 +192,11 @@ jobs:
     # The release selftests, the discard ledger, the size gate, the
     # wiremock gate, the scheduled-run gate and the two perf selftests
     # added there take about 6 s together, the size gate's 4 s the
-    # longest, so the ceiling stays where it was.
+    # longest. The stdout tests build two test binaries of smix-cli, not
+    # yet measured here, so the ceiling went from 10 to 15 minutes.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -358,6 +359,12 @@ jobs:
         run: python3 scripts/dev/runner-commands-match-the-cli.py
       - name: the runner-commands gate can still go red
         run: python3 scripts/dev/runner-commands-match-the-cli.test.py
+      # Only Linux has /dev/full, a stdout every write to fails, and the
+      # rust-and-swift job that runs the workspace tests is macOS. Not
+      # measured on a hosted runner yet; it builds the two test binaries
+      # of smix-cli beside the build above.
+      - name: a stdout that cannot be written ends smix with exit 1
+        run: cargo test -p smix-cli --bins --test it a_stdout_that_cannot_be_written
       # The release path's own self-tests, run on every push rather than
       # only when somebody runs preflight or ships.
       - name: the three-readers gate can still go red
