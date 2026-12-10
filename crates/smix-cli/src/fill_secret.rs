@@ -24,6 +24,10 @@ pub(crate) fn parse_or_exit() -> Cli {
             std::process::exit(2);
         }
     };
+    if crate::outcome::version::asked_as_an_object(&argv) {
+        crate::outcome::version::print();
+        std::process::exit(0);
+    }
     let parsed = crate::outcome::with_json_everywhere(Cli::command())
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {

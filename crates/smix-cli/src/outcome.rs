@@ -7,6 +7,7 @@ pub(crate) mod failure;
 pub(crate) mod held;
 pub(crate) mod result;
 pub(crate) mod verified;
+pub(crate) mod version;
 
 pub(crate) use failure::Failure;
 pub(crate) use result::{Device, Outcome};
