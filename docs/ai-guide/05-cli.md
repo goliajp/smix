@@ -734,6 +734,8 @@ command prints one line that names the device, the other aliases and the
 prefix before and after. Two aliases of one iPhone cannot have two
 different prefixes; a build that needs another prefix once is given it
 with `smix runner up --runner-bundle-prefix`, which changes nothing kept.
+`--runner-bundle-prefix` with any other `--kind` is a usage error (exit 2)
+and registers nothing.
 
 The identifier is taken as given for a physical device — a UDID for iOS, an
 adb serial for Android — and is not checked against a catalogue, because
@@ -1313,7 +1315,11 @@ configure anything:
 
 - **The build is signed.** The team is discovered from this machine's
   signing identities; `--team` is only needed when several could sign,
-  which is a question smix refuses to answer for you.
+  which is a question smix refuses to answer for you. `--team` is for a
+  physical iPhone only: typed for a simulator or an Android device, whose
+  runners nothing signs, it is a usage error (exit 2) that names the flag,
+  the team typed and the kind of device, before anything is built, started
+  or stopped.
 - **The runner's bundle ids can be your team's own.** The runner is an
   app of its own, two of them: `dev.smix.SmixRunner` and
   `dev.smix.SmixRunnerUITests`. `--runner-bundle-prefix <PREFIX>` signs
@@ -1329,7 +1335,9 @@ configure anything:
   named on stderr). When a prefix is in effect, `runner up` prints the
   ids a runner built by this command is signed as. A simulator's runner
   is unsigned and an Android runner is an APK, so the flag, or a
-  registered prefix, is refused for either rather than dropped.
+  registered prefix, is refused for either rather than dropped: the flag
+  as a usage error (exit 2) in the sentence that refuses `--team` there,
+  naming both when both were typed, and a registered prefix with exit 1.
 - **A runner that is already there is not built again, and a value it
   was not built with is refused.** When this machine records a running
   runner for the device, `runner up` keeps it (with `--force`, cycles it

@@ -78,6 +78,22 @@ A runner port is a number from 1 to 65535 on every command, typed or read
 from `SMIX_RUNNER_PORT`. 0 is refused when the command line is read; some
 commands used to take it and fail later, at the connection.
 
+### `runner up --team` is for a physical iPhone only
+
+`smix runner up --device <DEVICE> --team <TEAM_ID>` on a simulator, an
+emulator or an Android phone took the team and dropped it: nothing signs
+those runners. In 27 it exits 2 before anything is built, started or
+stopped, and the sentence names the flag, the team typed and the kind of
+device:
+
+```text
+error: --team ABCDE12345 applies to a physical iPhone only: a simulator's runner is built unsigned, so its bundle ids stay dev.smix.SmixRunner and dev.smix.SmixRunnerUITests. dev is not registered as a physical iPhone: drop --team.
+```
+
+The fix: pass `--team` only for a physical device registered with `--kind
+physical-ios`. A script that drives simulators and phones with one
+`runner up` line needs the flag on the phone's line only.
+
 ### Durations say their unit, and the unit is milliseconds
 
 Each of these was renamed, and all but the last also changed unit, so the
@@ -549,6 +565,7 @@ script that branches on a code needs these changes:
 | a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
 | the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
 | whether a device left behind is running could not be read (simctl or adb could not list) | `smix cleanup --orphans` | 0 | 1 |
+| `--team` given for a simulator, an emulator or an Android phone | `smix runner up` | 0 (the team was dropped) | 2 |
 
 The whole set, with the codes that did not change:
 

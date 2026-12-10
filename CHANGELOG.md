@@ -15,6 +15,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `FailureInit { .., ..FailureInit::caused_by(cause) }`;
   `FailureCode::usual_cause()` gives the cause a code usually has. The
   seven words and each code's usual cause are tabled in the errors guide.
+- **`smix runner up --team <TEAM_ID>` is refused for a device whose runner
+  is not signed.** On a simulator, an emulator or an Android phone the team
+  was taken and dropped. The command now exits 2 before anything is built,
+  started or stopped, naming the flag, the team typed and the kind of
+  device, in the sentence `--runner-bundle-prefix` is refused with there
+  (one sentence names both when both were typed). Pass `--team` only for a
+  physical device registered with `--kind physical-ios`.
 - The Rust subprocess history, flow attempt history and app-data reset
   counters now live in `smix_store::telemetry`. Callers using these APIs
   directly should update their imports. Existing telemetry data remains readable.
@@ -741,7 +748,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   refused before anything is started, naming the value given and the
   value in effect (`runner down` first, then `runner up`, builds it as
   asked; with `--force` too). A runner whose build left no record, one an
-  smix before 27.0 started, refuses any such value the same way. The
+  smix before 27.0 started, refuses any such value the same way. The flag
+  typed for a simulator or an Android device is a usage error, exit 2, in
+  `runner up` and in `sim register`. The
   registered prefix is a file of its own in the machine
   directory, `runner-bundle-prefix/<UDID>`, and no part of the device's
   registry row, so an smix 26.x installed on the same machine reads and
