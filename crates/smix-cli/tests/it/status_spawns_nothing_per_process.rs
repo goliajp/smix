@@ -8,7 +8,6 @@
 //! and `xcrun simctl list devices -j` once for the ledger check and again
 //! for the listing.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -34,15 +33,13 @@ fn shims(dir: &Path, log: &Path, tools: &[&str]) -> PathBuf {
             continue;
         }
         let shim = bin.join(tool);
-        std::fs::write(
+        super::every_command_answers_in_json::executable(
             &shim,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"{tool} $*\" >> '{}'\nexec '{real}' \"$@\"\n",
                 log.display()
             ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
     }
     bin
 }
@@ -55,9 +52,9 @@ pub(super) fn quiet(dir: &Path, log: &Path, tools: &[&str]) -> PathBuf {
     std::fs::create_dir_all(&bin).unwrap();
     for tool in tools {
         let stand_in = bin.join(tool);
-        std::fs::write(
+        super::every_command_answers_in_json::executable(
             &stand_in,
-            format!(
+            &format!(
                 "#!/bin/sh
 echo \"{tool} $*\" >> '{}'
 case \"{tool} $*\" in
@@ -67,9 +64,7 @@ esac
 ",
                 log.display()
             ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&stand_in, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
     }
     bin
 }
@@ -81,9 +76,9 @@ pub(super) fn empty_sdk(dir: &Path, log: &Path) -> PathBuf {
     let tools = sdk.join("platform-tools");
     std::fs::create_dir_all(&tools).unwrap();
     let adb = tools.join("adb");
-    std::fs::write(
+    super::every_command_answers_in_json::executable(
         &adb,
-        format!(
+        &format!(
             "#!/bin/sh
 echo \"adb $*\" >> '{}'
 case \"$1\" in
@@ -94,9 +89,7 @@ esac
 ",
             log.display()
         ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     sdk
 }
 

@@ -2,7 +2,6 @@
 
 use smix_lease::store::{self, LeaseDir};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 #[test]
@@ -12,7 +11,7 @@ fn shutdown_checks_the_inventory_before_releasing_the_boot_row() {
     let tools = root.join("platform-tools");
     fs::create_dir(&tools).unwrap();
     let adb = tools.join("adb");
-    fs::write(
+    super::every_command_answers_in_json::executable(
         &adb,
         r#"#!/bin/sh
 case "$1" in
@@ -36,9 +35,7 @@ devices)
 *) exit 99 ;;
 esac
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    );
 
     let serial = "emulator-5998";
     for (case, clears_boot) in [

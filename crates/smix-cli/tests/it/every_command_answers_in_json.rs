@@ -37,11 +37,19 @@ fn every_leaf_command_takes_json_but_four() {
     assert_eq!(leaves.len() - without.len(), 94, "commands with --json");
 }
 
+/// Write `script` at `path` as an executable.
+///
+/// A child writes it. A file this process opens for writing is also held
+/// open, until its exec, by any child another test's thread forks in the
+/// meantime, and Linux refuses to exec a file that is open for writing.
 pub(super) fn executable(path: &Path, script: &str) {
-    std::fs::write(path, script).expect("the temp dir is writable");
-    let mut perm = std::fs::metadata(path).expect("just written").permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
-    std::fs::set_permissions(path, perm).expect("the temp dir is writable");
+    let wrote = std::process::Command::new("/bin/sh")
+        .args(["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .arg(script)
+        .status()
+        .expect("sh runs");
+    assert!(wrote.success(), "{}: {wrote}", path.display());
 }
 
 const SIMULATOR: &str = "0F0F0F0F-0000-4000-8000-00000000FA4E";

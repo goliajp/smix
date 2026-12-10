@@ -4,7 +4,6 @@
 #![cfg(unix)]
 
 use smix_adb::{AdbClient, AdbError, Launcher, Reading};
-use std::{fs, os::unix::fs::PermissionsExt};
 
 const RESOLVE: &str =
     "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER example.app";
@@ -27,8 +26,16 @@ async fn lookup(answers: &[(&str, &str)]) -> Result<Launcher, AdbError> {
         script.push_str(&format!("'{query}')\n{lines} ;;\n"));
     }
     script.push_str("*) exit 91 ;;\nesac\n");
-    fs::write(&adb, script).unwrap();
-    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    // a child writes it: a file this process opens for writing is also held
+    // open, until its exec, by any child another test's thread forks in the
+    // meantime, and Linux refuses to exec a file that is open for writing
+    let wrote = std::process::Command::new("/bin/sh")
+        .args(["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""])
+        .arg(&adb)
+        .arg(&script)
+        .status()
+        .unwrap();
+    assert!(wrote.success(), "{wrote}");
     AdbClient::with_binary(adb.to_str().unwrap())
         .lookup_launcher("handset", "example.app")
         .await

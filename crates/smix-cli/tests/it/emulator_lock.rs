@@ -1,5 +1,5 @@
 //! Lock succeeds only after Android reports the screen and keyguard state.
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use std::{fs, process::Command};
 
 #[test]
 fn lock_waits_for_both_readbacks_and_does_not_take_an_unknown_setting_as_locked() {
@@ -7,7 +7,7 @@ fn lock_waits_for_both_readbacks_and_does_not_take_an_unknown_setting_as_locked(
     let tools = dir.path().join("platform-tools");
     fs::create_dir(&tools).unwrap();
     let adb = tools.join("adb");
-    fs::write(
+    super::every_command_answers_in_json::executable(
         &adb,
         r#"#!/bin/sh
 case "$*" in
@@ -21,9 +21,7 @@ version | '-s emulator-5998 shell input keyevent KEYCODE_SLEEP') ;;
 *) exit 99 ;;
 esac
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     for setting in ["false", "unavailable"] {
         let work = dir.path().join(setting);
         fs::create_dir(&work).unwrap();

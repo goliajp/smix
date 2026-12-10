@@ -1,5 +1,5 @@
 //! Reclaim must distinguish an absent process from a failed device query.
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use std::{fs, process::Command};
 
 #[test]
 fn reclaim_reports_absence_only_for_a_silent_pidof_miss() {
@@ -7,7 +7,7 @@ fn reclaim_reports_absence_only_for_a_silent_pidof_miss() {
     let tools = dir.path().join("platform-tools");
     fs::create_dir(&tools).unwrap();
     let adb = tools.join("adb");
-    fs::write(
+    super::every_command_answers_in_json::executable(
         &adb,
         r#"#!/bin/sh
 [ "$1" != version ] || exit 0
@@ -19,9 +19,7 @@ refused) echo 'permission denied'; exit 1 ;;
 malformed) echo unknown ;;
 esac
 "#,
-    )
-    .unwrap();
-    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     for (mode, expected) in [
         ("absent", "not running: dev.smix.fixture"),
         ("offline", "device offline"),

@@ -11,7 +11,6 @@
 //! directory is a temporary one, and the adb on the path lists nothing.
 
 use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -29,12 +28,10 @@ impl Place {
         }
         // an adb that sees nothing, so no device on this host is asked
         let adb = dir.path().join("sdk/platform-tools/adb");
-        std::fs::write(
+        super::every_command_answers_in_json::executable(
             &adb,
             "#!/bin/sh\ncase \"$1\" in\n  version) exit 0 ;;\n  devices) echo 'List of devices attached'; exit 0 ;;\n  *) exit 1 ;;\nesac\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
         Place { dir }
     }
 

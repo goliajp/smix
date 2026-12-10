@@ -7,7 +7,6 @@
 //! scope of thirteen devices. Counted from the command's own
 //! `SMIX_TIMING` report.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -24,12 +23,10 @@ impl Machine {
         std::fs::write(dir.join("avd/fake_avd.ini"), "").unwrap();
         // an adb that sees nothing, so no device on this host is asked
         let adb = dir.join("sdk/platform-tools/adb");
-        std::fs::write(
+        super::every_command_answers_in_json::executable(
             &adb,
             "#!/bin/sh\ncase \"$1\" in\n  version) exit 0 ;;\n  devices) echo 'List of devices attached'; exit 0 ;;\n  *) exit 1 ;;\nesac\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
         Machine { dir }
     }
 
