@@ -438,6 +438,25 @@ iPhone lists the capability — smix asks it directly and no runner is
 needed. Under Xcode <= 26, or for a phone `devicectl` cannot reach, the
 picture comes from the runner (`XCUIScreen`), and this is what you see
 when it is not up. Bring it up first: `smix runner up --device <alias> --app <id>`.
+The whole line begins `SmixRunner never answered at http://127.0.0.1:<port>: `,
+the sentence every command says for a runner that never answered, and
+`smix sim screenshot` exits 6 for it with `cause: "host"`.
+
+### A runner that never answered, and one that answered and went away
+
+Exit 6 with `cause: "host"` means the command read nothing from the runner
+port, ever: nothing listens there, or something took the connection and
+closed it. Start a runner. A runner that answered once (its `/health`
+included) and then refused the connection or closed it before answering
+is exit 1 with `cause: "host"`: the message says the runner died
+mid-session, or that the request was sent and no answer came back, and an
+action it names may have happened on the device. The code comes from what
+was read from the port, not from the words of the message: a selector
+that holds the no-runner sentence does not turn a `TIMEOUT` into exit 6.
+
+`wait-for` whose look at the screen the runner answered with an error
+fails with that `DRIVER_ERROR` at once; it does not wait out its timeout
+and report `TIMEOUT`.
 
 ### "device … is in use by pid …"
 

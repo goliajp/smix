@@ -678,6 +678,7 @@ script that branches on a code needs these changes:
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
 | no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
+| the runner answered `/health` and refused the next connection | `smix run` | 6 | 1 |
 | the runner port reaches another device than the one named | `smix run` | 6 | 1 |
 | the runner answered and could not open a session (a runner too old for this CLI) | `smix run` | 6 | 1 |
 | the app is not installed | `smix sim push` | 4 | 1 |
@@ -746,6 +747,13 @@ instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <
 asked. That includes a runner that answered its `/health` check with a
 status that is not 2xx: the message is `runner /health returned status
 <status>: <body>` and `cause` is `host`.
+
+What counts as "no runner answered" is decided by what the command read
+from the port, never by the words of a message. Nothing listening is 6.
+A port that takes the connection and closes it without the command ever
+having read an answer from it is 6 as well. A runner that answered
+anything, its `/health` included, and then refused the connection or
+closed it before answering is 1 with `cause: host`: it was there.
 
 `sim accessibility`, `sim settings`, `sim notification list` and `sim
 launch` ask a runner only when this machine records one for the device, and

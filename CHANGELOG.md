@@ -32,6 +32,33 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_adapter_maestro::StoppedAt` and `FlowOutcome::stopped` (where a run
   that reached no step stopped).
 
+- **Exit 6 is read from the type of the error, and a runner that answered
+  once is not said never to have answered.** No sentence can ask for exit
+  6: a selector, an app's text or a runner's own answer that holds the
+  words `SmixRunner never answered at` does not change the code. A runner
+  that answered `/health` and then refused the connection or closed it
+  before answering is exit 1 with `cause: "host"` (`smix run` exited 6 for
+  the first of the two in 26); the message says the runner died
+  mid-session, or that the request was sent and no answer came back. A
+  port that takes the connection and closes it with nothing ever read
+  from it has no runner behind it: exit 6 from every command that does its
+  work through a runner, where the 26 commands other than `smix run`
+  exited 1. When the request was an action, the message ends `the request
+  was sent once and not sent again`. For the library crates:
+  `smix_selector_resolver::failure::ExpectationFailure` and `FailureInit`
+  each gain the public field `no_runner_answered: bool` (not serialized),
+  set where a failure is built from `RunnerTransportError::Unreachable`;
+  `smix_driver::no_runner_answered(&RunnerTransportError) -> bool` is new;
+  `HttpRunnerClient` returns `Unreachable` for a first request a port took
+  and closed without any answer ever read by that client (it returned
+  `SentWithoutAnswer` or `FetchFailed`), and `RunnerDied` for a refused
+  connection after any answer, `/health` included (it returned
+  `Unreachable` when only `/health` had answered);
+  `smix_capsule::runner::ScreenshotError::NoRunner` begins its sentence
+  with `SmixRunner never answered at http://127.0.0.1:<port>: `. No public
+  error type gained a variant. `smix_adapter_maestro::StoppedAt` stays
+  exhaustive: a variant added to it is a major change.
+
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
   answers: `doctor`, `diagnostic dump`, `down`, `capsule`, `runner cycle`,
