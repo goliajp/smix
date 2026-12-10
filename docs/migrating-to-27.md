@@ -294,6 +294,13 @@ fields. Three things a 26 script has to change:
   stopped before its first step printed nothing in 26 and prints `ok`,
   `flow`, `runOutcome` and `error`. `--parallel` ignored `--format`: with
   `--json` it now prints one object a flow, and with `--junit` it exits 2.
+  26 ignored `--junit` with `--nodes` and printed the JSON document; 27
+  prints one `<testsuites>` document with each node's name in `hostname`.
+  With `--fail-fast`, 26 printed nothing for the flows after the one that
+  stopped the run; 27 prints for each an object with `runOutcome:
+  "notRun"` and no `ok` (a `<skipped>` suite with `--junit`), so read
+  `runOutcome` before `ok`. In the `--nodes` document a node that failed
+  and answered for no flow gains `runOutcome` and `error`.
 - **Three field names became camelCase.** `is_available` in a `sim list`
   simulator row is `isAvailable`; `expanded_subflows` in the summary line
   `smix run` prints on stdout is `expandedSubflows`; the failing step's

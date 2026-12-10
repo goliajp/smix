@@ -420,6 +420,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Changed
 
+- **`smix run --fail-fast` answers for the flows it did not run.** With
+  `--json` each flow after the one that stopped the run prints `flow`,
+  `runOutcome: "notRun"` and `because` (the path of the flow that stopped
+  the run); it has no `ok` and no `cause`, because it did not fail. With
+  `--junit` it is a `<testsuite>` with `skipped="1"`, `failures="0"` and a
+  `<skipped>` case. In every format stderr says once how many flows were
+  not run and where the run stopped. 26 printed nothing for them. For the
+  library crates: `smix_adapter_maestro::junit_not_run` is new.
+- **`smix run --nodes --junit` prints one JUnit document.** Each node
+  prints its own and this machine merges them into one `<testsuites>`,
+  each `<testsuite>` naming its node in `hostname`; a node's device that
+  exited non-zero and printed no suite is a suite holding `<error>`. 26
+  ignored `--junit` here and printed the JSON document.
+- **In the `run --nodes` document, a node that failed and answered for no
+  flow says so.** Beside `cause` and `flows: []` it has `runOutcome:
+  "failure"` and `error`, the names a flow stopped before its first step
+  uses; the sentence ends `none of its flows reached a step`.
 - **A command sent with `--host` names its kind to the machine's lock.**
   Where the other machine has `bench-lock`, the lock is taken with `--key
   smix:<project>:<command>`: the project is the owner (`--owner` /

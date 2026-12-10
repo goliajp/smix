@@ -580,9 +580,20 @@ codes of its own.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.
+  With `--fail-fast`, each flow after the one that stopped the run prints
+  an object of three fields: `flow`, `runOutcome: "notRun"` and `because`,
+  the path of the flow that stopped the run, as it was given. It did not
+  fail, so it has no `ok` and no `cause`: the failed flow's object and the
+  exit code carry the failure. Read `runOutcome` before `ok`.
 - `--junit` with `--parallel` exits 2: each device's run would print a
   document of its own.
-- `--junit` prints one JUnit XML document once every flow has run.
+- `--junit` prints one JUnit XML document once every flow has run. A flow
+  `--fail-fast` did not run is a `<testsuite>` with `skipped="1"` and
+  `failures="0"`, whose `<testcase>` holds `<skipped>` naming the flow that
+  stopped the run.
+- With `--fail-fast`, in every format, stderr has one line for the flows
+  that were not run: `smix run: N flows not run, skipped and not failed:
+  --fail-fast stopped the run at <path>`.
 - Without either, stdout has the summary line
   `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
   success and nothing on failure.
@@ -699,6 +710,19 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   (`unknown` when that flow names none). With `--json` the document also
   has `ok`, and when `ok` is false a `cause`: that of the first node in
   roster order whose exit is `aggregateExit`.
+  A node that exited non-zero and answered for no flow (ssh did not reach
+  it, or its smix stopped before any flow) has `flows: []` and two more
+  fields, named as a flow stopped before its first step names them:
+  `runOutcome: "failure"` and `error`, a sentence that ends `none of its
+  flows reached a step`. No other node object has them.
+- **`--junit`**: each node prints its own JUnit
+  document and stdout has one `<testsuites>` document holding every node's
+  suites in roster order, each `<testsuite>` with `hostname="<node>"`. A
+  flow a node did not run under `--fail-fast` is `<skipped>` there as on
+  one machine. A node's device that exited non-zero and printed no suite
+  is a suite with `errors="1"` whose `<testcase classname="smix.node">`
+  holds `<error>` with the sentence above. The JSON document is not
+  printed then; `--json` and `--junit` together exit 2, as on one machine.
 - **Exit**: worst of nodes. `255` means an ssh transport failure on at
   least one node (never produced by smix itself, so it cannot be masked).
 - **`--debug-output <dir>`**: each node stages its artifacts under
@@ -709,11 +733,8 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   `--parallel`: device placement belongs to the roster. Note that an
   exported `SMIX_DEVICE` counts as `--device` being present and triggers
   the conflict — unset it when using `--nodes`.
-- **Not consulted** in this lane: `--junit` (the merged report is
-  always the JSON document; remote leaves always run `--json`; with
-  `--json` here the document gains `ok`)
-  and `--runner-port` (ports are per-node — set `runnerPort` in the
-  roster instead).
+- **Not consulted** in this lane: `--runner-port` (ports are per-node —
+  set `runnerPort` in the roster instead).
 
 ### Running smix on another Mac over ssh
 
