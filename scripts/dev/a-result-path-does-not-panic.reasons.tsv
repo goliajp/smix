@@ -190,6 +190,8 @@ crates/smix-simctl/src/bplist.rs	parse	index	let offset_size = usize::from(trail
 crates/smix-simctl/src/bplist.rs	parse	index	let ref_size = usize::from(trailer[7]);	trailer is the last 32 bytes
 crates/smix-simctl/src/bplist.rs	parse	index	let word = |at: usize| usize::try_from(be(&trailer[at..at + 8])).unwrap_or(usize::MAX);	called with 8, 16 and 24 only; at + 8 <= 32
 crates/smix-simctl/src/bplist.rs	parse	index	let offsets = bytes[table..end]	end is filtered to <= bytes.len() and is table plus a product, so table <= end
+crates/smix-simctl/src/bplist.rs	Reader::counted	index	let marker = self.slice(at + 1, 1)?[0];	slice returns Ok only with a slice of exactly len bytes (bytes.get(at..at + len)), here 1, so [0] is in bounds
+crates/smix-simctl/src/bplist.rs	Reader::object	index	let marker = self.slice(at, 1)?[0];	slice returns Ok only with a slice of exactly len bytes (bytes.get(at..at + len)), here 1, so [0] is in bounds
 crates/smix-simctl/src/bplist.rs	Reader::object	index	Value::Int(be(&b[b.len().saturating_sub(8)..]) as i64)	the start is len.saturating_sub(n), never past the end
 crates/smix-simctl/src/child_env.rs	stderr_head	index	stderr[..stderr.floor_char_boundary(256)].to_owned()	floor_char_boundary(256) is at most len and on a boundary
 crates/smix-simctl/src/client_apps.rs	SimctlClient::with_screenshot_pacer	expect	.expect("screenshot pacer mutex must not be poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics

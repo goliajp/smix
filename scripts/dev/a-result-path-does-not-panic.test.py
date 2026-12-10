@@ -117,6 +117,9 @@ expect("every kind is a place", run(EVERY_KIND, []), 1,
 expect("a fn whose signature holds `[u8; 4]` is still the item named",
        run("pub fn head(b: &[u8; 4]) -> [u8; 1] {\n    [b[0]]\n}\n", []), 1,
        ["subject.rs:2: head | index | [b[0]]"])
+expect("an index straight after `?` is a place",
+       run("pub fn first(b: &[u8]) -> Option<u8> {\n    Some(b.get(..1)?[0])\n}\n", []), 1,
+       ["subject.rs:2: first | index | Some(b.get(..1)?[0])", "1 places, 0 reasons"])
 expect("a clean tree", run(CLEAN, []), 0, ["a-result-path-does-not-panic: clean", "0 places, 0 reasons"])
 
 with tempfile.TemporaryDirectory() as t:
