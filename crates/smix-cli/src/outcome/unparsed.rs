@@ -66,11 +66,10 @@ pub(crate) fn refused(argv: &[String], message: &str) {
     if super::NO_JSON.contains(&verb.as_str()) {
         return;
     }
-    let failure = Failure::said(
-        Cause::Flow,
-        FailureCode::DriverError,
-        message.trim().to_string(),
-    );
+    // the words after `error: `, as every other failure's message is
+    let message = message.trim();
+    let message = message.strip_prefix("error: ").unwrap_or(message);
+    let failure = Failure::said(Cause::Flow, FailureCode::DriverError, message.to_string());
     super::ANSWERED.store(true, Ordering::Relaxed);
     super::put(
         &Printed {

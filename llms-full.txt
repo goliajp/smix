@@ -3801,8 +3801,9 @@ still `tapOn` a banner that is on screen.
   `code`: `app` / `APP_NOT_RUNNING` the app is not installed; `device` /
   `DRIVER_ERROR` it may not show notifications (an Android data message is
   delivered anyway, with a note); `flow` / `DRIVER_ERROR` the payload is not
-  one the platform takes; `host` the payload file could not be read;
-  `unknown` anything else simctl or adb said. Android
+  one the platform takes, or `--via` names a way smix cannot deliver by;
+  `host` the payload file could not be read; `unknown` anything else simctl
+  or adb said. Android
   delivers nothing to a force-stopped app, a real push included, and `push`
   says so; `smix sim terminate` force-stops. For a killed app that
   still gets pushes, send it to the background and run `smix sim terminate

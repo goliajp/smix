@@ -44,21 +44,21 @@ pub enum Via {
 }
 
 /// Why the way named by `--via` cannot be used.
-fn via_refused(via: Via) -> PushRefused {
+fn via_refused(via: Via) -> Refused {
     match via {
-        Via::Fcm => PushRefused::Device(format!("--via fcm: {}", android_fcm::NO_FCM_DELIVERY)),
+        Via::Fcm => Refused::Via(format!("--via fcm: {}", android_fcm::NO_FCM_DELIVERY)),
     }
 }
 
 /// The payload to deliver the default way. `via` is judged before anything
 /// is read: a refusal does not first wait on standard input.
-fn payload_for<E: From<PushRefused>>(
+fn payload_for(
     via: Option<Via>,
-    read: impl FnOnce() -> Result<String, E>,
-) -> Result<String, E> {
+    read: impl FnOnce() -> Result<String, Refused>,
+) -> Result<String, Refused> {
     match via {
         // never the default way in its place
-        Some(via) => Err(via_refused(via).into()),
+        Some(via) => Err(via_refused(via)),
         None => read(),
     }
 }
@@ -68,6 +68,8 @@ fn payload_for<E: From<PushRefused>>(
 enum Refused {
     /// The payload could not be read from where `--payload` said.
     Unread(String),
+    /// A way named by `--via` that smix cannot deliver by.
+    Via(String),
     Push(PushRefused),
 }
 
@@ -86,6 +88,8 @@ fn failure(why: &Refused) -> Failure {
             FailureCode::DriverError,
             format!("payload: {said}"),
         ),
+        // the caller's own word, refused before anything was asked
+        Refused::Via(said) => (Cause::Flow, FailureCode::DriverError, said.clone()),
         Refused::Push(push) => match push {
             PushRefused::Payload(_) => (
                 Cause::Flow,
@@ -252,13 +256,17 @@ mod tests {
 
     #[test]
     fn a_way_smix_cannot_deliver_is_refused_before_the_payload_is_read() {
-        let refused = payload_for::<PushRefused>(Some(Via::Fcm), || {
+        let refused = payload_for(Some(Via::Fcm), || {
             panic!("the payload was read before `--via` was judged")
         })
         .expect_err("smix cannot send through FCM");
-        let PushRefused::Device(said) = &refused else {
+        let Refused::Via(said) = &refused else {
             panic!("{refused:?}");
         };
+        // what was typed is at fault, and the sentence is as it was
+        let f = failure(&refused);
+        assert_eq!(f.cause(), Cause::Flow);
+        assert_eq!(f.message(), format!("push: {said}"));
         assert!(said.starts_with("--via fcm: "), "{said}");
         // what each platform does without it, not one platform's way for both
         assert!(
@@ -266,7 +274,7 @@ mod tests {
             "{said}"
         );
         assert_eq!(
-            payload_for::<PushRefused>(None, || Ok("{}".into())),
+            payload_for(None, || Ok("{}".into())),
             Ok("{}".to_string()),
             "left out, the payload is read"
         );
@@ -300,6 +308,7 @@ mod tests {
     fn each_refusal_says_whose_it_is_and_a_payload_s_says_it_is_the_payload() {
         let all = [
             Refused::Unread("x".into()),
+            Refused::Via("x".into()),
             Refused::Push(PushRefused::Payload("x".into())),
             Refused::Push(PushRefused::NotInstalled("x".into())),
             Refused::Push(PushRefused::NotAllowed("x".into())),
@@ -316,6 +325,7 @@ mod tests {
             said,
             [
                 (Cause::Host, "push: payload: x".to_string()),
+                (Cause::Flow, "push: x".to_string()),
                 (Cause::Flow, "push: payload: x".to_string()),
                 (Cause::App, "push: x".to_string()),
                 (Cause::Device, "push: x".to_string()),

@@ -47,15 +47,34 @@ impl CliError {
         Self::said(Cause::Host, said)
     }
 
+    /// Whose failure this error is: the one judgement, wherever it is asked.
+    pub(crate) fn whose(&self) -> Cause {
+        match self {
+            // somebody else on this machine holds it
+            CliError::DeviceInUse(_) => Cause::Host,
+            // the caller's own writing
+            CliError::NotForThisKind(_) => Cause::Flow,
+            CliError::Failed { failure, .. } => failure.cause(),
+            CliError::Simctl(e) => simctl_cause(e),
+            CliError::Registry(e) => registry_cause(e),
+            // no runner answering is the one bare sentence whose party is
+            // known: the exit code is read from the same words
+            CliError::Other(said) if crate::runner_target::unanswered::said_by(said) => {
+                crate::runner_target::unanswered::CAUSE
+            }
+            CliError::Other(_) => Cause::Unknown,
+        }
+    }
+
     /// Say the error and give the code the command exits with, and the
     /// failure to print.
     pub(crate) fn exit(self) -> (std::process::ExitCode, Option<Box<Failure>>) {
         let fail = crate::runner_target::fail;
+        let cause = self.whose();
         match self {
             CliError::DeviceInUse(e) => {
                 eprintln!("error: {e}");
-                // somebody else on this machine holds it
-                let failure = Failure::said(Cause::Host, FailureCode::DriverError, e);
+                let failure = Failure::said(cause, FailureCode::DriverError, e);
                 (
                     std::process::ExitCode::from(crate::device_in_use::EXIT_CODE),
                     Some(Box::new(failure)),
@@ -67,24 +86,15 @@ impl CliError {
             CliError::Failed { said, failure } => (fail(&said), Some(failure)),
             CliError::Simctl(e) => {
                 let said = e.to_string();
-                let failure = Failure::said(simctl_cause(&e), simctl_code(&e), said.clone());
+                let failure = Failure::said(cause, simctl_code(&e), said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
             CliError::Registry(e) => {
                 let said = e.to_string();
-                let failure =
-                    Failure::said(registry_cause(&e), FailureCode::DriverError, said.clone());
+                let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
             CliError::Other(said) => {
-                use crate::runner_target::unanswered;
-                // no runner answering is the one bare sentence whose party
-                // is known: the exit code is read from the same words
-                let cause = if unanswered::said_by(&said) {
-                    unanswered::CAUSE
-                } else {
-                    Cause::Unknown
-                };
                 // the message is the error's own words: a script matches on it
                 let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
@@ -206,9 +216,12 @@ mod tests {
                 CliError::Failed { .. } => Cause::App,
                 CliError::Other(_) => Cause::Unknown,
             };
+            let whose = e.whose();
             let (_, failure) = e.exit();
             let failure = failure.expect("every error prints a failure");
             assert_eq!(failure.cause(), cause);
+            // asked before it exits, the error gives the same answer
+            assert_eq!(whose, cause);
             if cause == Cause::Unknown {
                 assert_eq!(failure.message(), "a sentence");
             }

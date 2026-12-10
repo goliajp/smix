@@ -91,8 +91,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`host`) from a file that is no image and words that are no annotation
   (`flow`).
   A tool that exited non-zero is `unknown`, and so is an error the command
-  has only a sentence for; `message` then ends with what is missing, in
-  parentheses. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
+  has only a sentence for: smix did not establish whose failure it is.
+  `message` is the sentence on stderr with nothing added. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
   screenshot pacer). Exit codes and the text on stderr are unchanged.
   The refusals that end by an exit code of their own print the shape too:
   a held lease scope (`lease acquire`, `lease scope --remove`, a device

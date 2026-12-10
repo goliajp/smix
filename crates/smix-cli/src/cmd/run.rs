@@ -192,24 +192,9 @@ pub(crate) async fn run(
     )
     .await;
     if let Err(e) = &ran {
-        answer_unstarted(&asked, &e.to_string(), whose(e));
+        answer_unstarted(&asked, &e.to_string(), e.whose());
     }
     ran
-}
-
-/// Whose failure a refusal before any flow started is: what the failure
-/// says when it carries one, what was typed for a value no device of that
-/// kind takes, this machine for a device another session on it holds or a
-/// record or tool of its own that failed.
-fn whose(e: &CliError) -> smix_error::Cause {
-    use smix_error::Cause;
-    match e {
-        CliError::Failed { failure, .. } => failure.cause(),
-        CliError::NotForThisKind(_) => Cause::Flow,
-        CliError::DeviceInUse(_) | CliError::Simctl(_) | CliError::Registry(_) => Cause::Host,
-        // a sentence alone does not say whose it is
-        CliError::Other(_) => Cause::Unknown,
-    }
 }
 
 /// With `--json`, answer for flows that were refused before any of them

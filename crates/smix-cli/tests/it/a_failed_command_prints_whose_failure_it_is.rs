@@ -181,12 +181,29 @@ fn a_command_line_refused_before_anything_ran() {
     ];
     assert_eq!(cases.len(), 6);
     drive(&host, "usage", &cases);
+    // the message is what stderr says after `error: `, clap's refusals too
+    let mut read = 0;
+    for case in &cases {
+        let out = host.run(&[&case.line[..], &["--json"]].concat());
+        let said = object(&out, "usage");
+        let message = said["message"].as_str().expect("a message");
+        assert!(!message.starts_with("error:"), "{:?}: {message}", case.line);
+        let first = message.lines().next().expect("a first line");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(&format!("error: {first}")),
+            "{:?}: the message is not the sentence on stderr: {message:?} / {stderr}",
+            case.line
+        );
+        read += 1;
+    }
+    assert_eq!(read, 6);
 }
 
 /// A failure the command has only a sentence for: nothing at the place
 /// says whose it is, and the object says exactly that.
 #[test]
-fn a_failure_with_only_a_sentence_is_unknown_and_says_what_is_missing() {
+fn a_failure_with_only_a_sentence_is_unknown_in_its_own_words() {
     let host = a_host("whose-failure-sentence");
     host.xcrun(&simulator(&host));
     let line = [
