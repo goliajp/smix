@@ -70,6 +70,7 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
         not_answering(Unanswering::Unnamed {
             serial: "emulator-5556".into(),
             state: "device".into(),
+            pid: None,
         })
     );
 }
@@ -99,6 +100,7 @@ fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator
         not_answering(Unanswering::Unnamed {
             serial: "emulator-5556".into(),
             state: "offline".into(),
+            pid: None,
         })
     );
 }
@@ -117,6 +119,7 @@ fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line(
         not_answering(Unanswering::Unnamed {
             serial: "emulator-5556".into(),
             state: "device".into(),
+            pid: Some(4242),
         })
     );
 }

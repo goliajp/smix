@@ -79,7 +79,7 @@ pub(crate) fn emulator_alias_address(
 }
 
 mod refusal;
-pub(crate) use refusal::emulator_address_refusal;
+pub(crate) use refusal::{emulator_address_refusal, not_answering};
 
 /// Resolve a device ref to the identifier its platform addresses it by.
 ///

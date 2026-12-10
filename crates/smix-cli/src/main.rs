@@ -50,6 +50,7 @@ mod capsule_down;
 mod crown_cmd;
 mod describe_cmd;
 mod drag_cmd;
+mod emulator_away;
 mod fill_secret;
 mod hover_cmd;
 mod keyboard_cmd;

@@ -92,6 +92,9 @@ pub enum Unanswering {
         serial: String,
         /// The state adb gives it.
         state: String,
+        /// The emulator process started for this AVD whose command line
+        /// took that serial's port, when there is one.
+        pid: Option<u32>,
     },
     /// An emulator process started for the AVD is alive and adb lists no
     /// device for it.

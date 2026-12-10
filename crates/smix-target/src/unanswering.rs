@@ -43,7 +43,11 @@ fn unanswering(
     if let Some(row) = named.or(claimed) {
         let (serial, state) = (row.serial.clone(), row.state.clone());
         return Some(if row.state == READY {
-            Unanswering::Unnamed { serial, state }
+            Unanswering::Unnamed {
+                serial,
+                state,
+                pid: process.map(|p| p.pid),
+            }
         } else {
             Unanswering::Listed { serial, state }
         });
@@ -60,6 +64,7 @@ fn unanswering(
         .map(|row| Unanswering::Unnamed {
             serial: row.serial.clone(),
             state: row.state.clone(),
+            pid: None,
         })
 }
 

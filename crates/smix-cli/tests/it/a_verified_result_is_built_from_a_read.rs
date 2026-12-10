@@ -18,7 +18,10 @@ use std::path::Path;
 const BUILT_IN: &str = "outcome/verified.rs";
 
 /// Places outside it that build a verified result from what they read.
-const CALLS: usize = 61;
+/// The one in `emulator_away.rs` is the shutdown that ends an emulator by
+/// its process: it is handed adb's list, read after the process table said
+/// the process is gone.
+const CALLS: usize = 62;
 
 /// Places outside it that match on a verified result. Three of them are
 /// the arms of one match in `cmd/host_read_back/forward.rs`: the host-side

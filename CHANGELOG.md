@@ -899,6 +899,28 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`smix sim boot` does not start a second emulator of an AVD whose
+  emulator is already on the machine.** An Android guest that restarts
+  after a boot from a snapshot leaves adb for some seconds while its
+  emulator process stays. A `sim boot` of its alias in those seconds
+  started another emulator of the same AVD. It now writes `waiting up to
+  30s for the emulator of <AVD> to answer adb as device: …` with the pid
+  to stderr, and when the emulator returns goes on as for one already
+  running; when it does not, it exits 1 naming the AVD and the pid, and
+  starts nothing.
+- **`smix sim shutdown` ends an emulator smix started whose process is
+  left running while adb does not list it.** It exited 1 and the process
+  kept its share of the device budget. It now waits up to 30 seconds for
+  the emulator to return to adb (then shuts it down as usual), and after
+  that ends the process by its pid, SIGTERM then SIGKILL, when this
+  machine's ledger says smix started that process (same pid and start
+  time) and no other live process holds the device. The result carries
+  `after.endedBy: "process"`, `after.pid` and `after.snapshotSaved:
+  false`; `verified` is read from the process table and adb. Without that
+  record it exits 1 as before, names the pid and says why nothing was
+  ended. Only an emulator booted by 27 has the record: `sim boot` writes
+  the process into the device ledger, in a field 26 does not read.
+
 - **A boot that waits for room says what it waits for.** `smix sim boot
   --wait-ms` and `smix sim budget --device … --wait-ms` looked every ten
   seconds and wrote nothing until the time ran out, so a script that gave

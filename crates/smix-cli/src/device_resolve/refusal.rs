@@ -47,7 +47,7 @@ pub(crate) fn emulator_address_refusal(
     })
 }
 
-fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> String {
+pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> String {
     match seen {
         Unanswering::Listed { serial, state } => format!(
             "{device_ref} names the AVD `{avd}`, whose emulator is on this machine and is \
@@ -55,13 +55,19 @@ fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> String {
              starting, restarting or shutting down. Run the command again once \
              `adb devices` lists {serial} as `device`."
         ),
-        Unanswering::Unnamed { serial, state } => format!(
-            "{device_ref} names the AVD `{avd}`, and no emulator answers to that name. adb \
-             lists {serial} as `{state}`, and {serial} did not say which AVD it runs, so \
-             whether it is `{avd}` is not known. Run the command again once it says \
-             (`adb -s {serial} emu avd name`); if it names another AVD, yours is not \
-             running and `smix sim boot --device {device_ref}` starts it."
-        ),
+        Unanswering::Unnamed { serial, state, pid } => {
+            let process = pid.map_or_else(String::new, |pid| {
+                format!(" The emulator process started for `{avd}` (pid {pid}) took that port.")
+            });
+            format!(
+                "{device_ref} names the AVD `{avd}`, and no emulator answers to that name. \
+                 adb lists {serial} as `{state}`, and {serial} did not say which AVD it \
+                 runs, so whether it is `{avd}` is not known.{process} Run the command \
+                 again once it says (`adb -s {serial} emu avd name`); if it names another \
+                 AVD, yours is not running and `smix sim boot --device {device_ref}` \
+                 starts it."
+            )
+        }
         Unanswering::Unlisted { pid, serial } => {
             let started = serial.map_or_else(
                 || format!("pid {pid}"),
@@ -149,7 +155,9 @@ mod tests {
         let sentence = not_answering(Unanswering::Unnamed {
             serial: "emulator-5612".into(),
             state: "device".into(),
+            pid: None,
         });
+        assert!(!sentence.contains("pid"), "{sentence}");
         assert!(
             sentence.contains("adb lists emulator-5612 as `device`")
                 && sentence.contains("did not say which AVD it runs")
@@ -157,6 +165,20 @@ mod tests {
             "{sentence}"
         );
         assert!(!sentence.contains(START_IT), "{sentence}");
+    }
+
+    #[test]
+    fn an_unnamed_emulator_on_the_port_this_avd_s_process_took_is_said_with_its_pid() {
+        let sentence = not_answering(Unanswering::Unnamed {
+            serial: "emulator-5612".into(),
+            state: "device".into(),
+            pid: Some(4242),
+        });
+        assert!(
+            sentence
+                .contains("The emulator process started for `pixel_avd` (pid 4242) took that port"),
+            "{sentence}"
+        );
     }
 
     #[test]

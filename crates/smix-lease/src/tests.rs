@@ -179,6 +179,7 @@ fn a_boot_then_a_runner_is_adopted_with_the_emulator_row_in_it() {
         Resource::Emulator {
             avd: "sim-smix-android-01".into(),
             console_log: Some("/tmp/console.log".into()),
+            proc: None,
         },
         Resource::AndroidRunner {
             port: 22087,

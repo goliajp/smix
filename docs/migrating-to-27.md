@@ -446,6 +446,31 @@ Every other command in the three tables of
 [the CLI reference](ai-guide/05-cli.md#the-result-of-a-command-that-changes-something)
 had no `--json` in 26 and prints the result in 27.
 
+### An emulator whose process is up while adb does not list it
+
+An Android guest can restart a few seconds after a boot from a snapshot:
+the emulator process stays and adb stops listing its serial for a while.
+
+- `smix sim boot --device <alias>` in 26 started a second emulator of the
+  same AVD. In 27 it waits up to 30 seconds for the first one to return
+  (stderr says what it waits for), then goes on as for an emulator already
+  running, or exits 1 naming the AVD and the process id. A script that
+  retried `sim boot` on failure keeps working; one that relied on the
+  second emulator has to shut the first one down.
+- `smix sim shutdown --device <alias>` in 26 exited 1 and left the process.
+  In 27 it waits up to 30 seconds, and if adb still does not list the
+  emulator it ends the process by its pid, when the device ledger says
+  smix started that process and no other live process holds the device.
+  The exit code is then 0 and the result has `after.endedBy: "process"`
+  and `after.snapshotSaved: false`: the next boot of that AVD starts from
+  the snapshot it had before. An emulator booted by 26, or started outside
+  smix, has no such record and is refused as in 26 (exit 1), with the pid
+  and the reason. The record is a `proc` field in the emulator row of the
+  device ledger. 26.16 reads such a row as the emulator row it knows and
+  ignores the field; when it writes that ledger again the field is gone,
+  and a later `sim shutdown` by 27 refuses as for any emulator without the
+  record.
+
 ### Tab, escape and the arrows on an iPhone or iPad are hardware keys
 
 In 26 `pressKey: TAB` (and `smix press-key tab`, `smix_press_key`) on an

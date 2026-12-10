@@ -14,7 +14,7 @@ use super::every_command_answers_in_json::{EMULATOR, executable};
 /// The arms of an emulator that says it is booted, from kernel `id-a`,
 /// until smix has made a call of its own after the boot (a `dumpsys` or a
 /// settings read); from then on a boot reading is answered by `later`.
-fn boots_then(host_gone: &str, later: &str) -> String {
+pub(super) fn boots_then(host_gone: &str, later: &str) -> String {
     format!(
         "*boot_id*) if [ -e '{host_gone}' ]; then {later}; fi; echo 1; echo id-a; exit 0;;\n\
          *dumpsys*|*settings\\ list*) touch '{host_gone}'; exit 0;;\n\

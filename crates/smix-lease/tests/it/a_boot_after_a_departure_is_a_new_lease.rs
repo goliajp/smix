@@ -42,6 +42,7 @@ fn earlier_life(holder: ProcIdentity) -> Lease {
             Row::Known(Resource::Emulator {
                 avd: "sim-smix-android-02".into(),
                 console_log: Some("/tmp/console/first.log".into()),
+                proc: None,
             }),
         ],
     }

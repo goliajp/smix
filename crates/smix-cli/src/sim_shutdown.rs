@@ -124,7 +124,7 @@ fn listed_as_booted(
 /// The boot row records who may shut this device down. Once it is off,
 /// the answer is nobody — leaving the row behind would have a later
 /// teardown shut down a device this process never turned on.
-fn forget_the_boot(udid: &str) {
+pub(crate) fn forget_the_boot(udid: &str) {
     if let Ok(leases) = smix_capsule::runner::machine_leases()
         && let Err(e) = smix_lease::store::drop_resource_kind(
             &leases,

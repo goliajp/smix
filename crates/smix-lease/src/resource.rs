@@ -168,6 +168,12 @@ pub enum Resource {
         /// started it. `None` when smix found it already running.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         console_log: Option<String>,
+        /// The emulator process, when smix started it and read which
+        /// process that was. `None` on a row written before this field
+        /// existed, and for an emulator smix found running: only a
+        /// process smix started may be ended by its pid.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proc: Option<ProcIdentity>,
     },
     /// Settings a run changed with `setEnvironment`, each with its value
     /// before; see [`environment`].

@@ -34,6 +34,7 @@ fn emulator(avd: &str) -> Resource {
     Resource::Emulator {
         avd: avd.into(),
         console_log: Some(format!("/tmp/console/{avd}.log")),
+        proc: None,
     }
 }
 
