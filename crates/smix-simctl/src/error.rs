@@ -43,6 +43,25 @@ pub enum DeviceControlError {
         /// The locked device.
         udid: String,
     },
+    /// An Android device whose system has not finished starting: the
+    /// services that say how an app is started did not answer about it,
+    /// or the user is still being unlocked. Not a locked device and not an
+    /// app without a launcher, which is what the same answers used to be
+    /// read as.
+    #[error(
+        "{udid} has not finished starting, so how {bundle_id} is started could not be \
+         read: {readings}. The device is still booting, or its system is restarting. \
+         Run the command again once it has booted; `smix sim boot --device {udid}` \
+         waits for an emulator adb lists"
+    )]
+    DeviceStarting {
+        /// The app that was to start.
+        bundle_id: String,
+        /// The device that is starting.
+        udid: String,
+        /// Which query got which answer.
+        readings: String,
+    },
     /// The package has no activity a launcher starts.
     #[error(
         "{bundle_id} on {udid} has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER \

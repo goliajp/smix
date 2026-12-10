@@ -27,6 +27,10 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
                     .into(),
             ),
         ),
+        // the device has not finished starting: its own state, not the app's
+        DeviceControlError::DeviceStarting { .. } => {
+            (FailureCode::AppNotRunning, Cause::Device, None)
+        }
         DeviceControlError::NoLauncher { .. } => (
             FailureCode::AppNotRunning,
             FailureCode::AppNotRunning.usual_cause(),

@@ -9,10 +9,40 @@ use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity,
 pub enum Launcher {
     /// Activity name suitable for constructing an explicit component.
     Activity(String),
-    /// The current user has not been unlocked since boot.
+    /// The device has booted and its user is still locked: a credential is
+    /// set and has not been entered since the boot.
     UserLocked,
-    /// No launcher appears in the package's activity resolver table.
+    /// The package manager described the package, and no launcher appears
+    /// in its activity resolver table.
     Missing,
+    /// The package manager answered that it has no such package.
+    NotInstalled,
+    /// Nothing answered about the package, or the user is still being
+    /// unlocked: the system has not finished starting. Each query asked,
+    /// with what it answered.
+    NotStarted(Vec<Reading>),
+}
+
+/// One device query and what came back, for a sentence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    /// The shell command, as run on the device.
+    pub query: String,
+    /// What it answered: its first line, `nothing`, or its exit code and
+    /// first line of stderr.
+    pub answer: String,
+}
+
+impl Reading {
+    /// The readings as one clause: which query got which answer.
+    #[must_use]
+    pub fn said(readings: &[Reading]) -> String {
+        let said: Vec<String> = readings
+            .iter()
+            .map(|r| format!("`{}` answered {}", r.query, r.answer))
+            .collect();
+        said.join("; ")
+    }
 }
 
 enum Query {

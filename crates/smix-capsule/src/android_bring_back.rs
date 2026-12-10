@@ -209,12 +209,15 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// rather than stacking a new activity on it — the same thing a tap on
 /// the app's icon does.
 fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
-    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
-    if !installed {
-        return Err(Unsettled::App(format!(
+    let not_installed = || {
+        Unsettled::App(format!(
             "{name} is not installed on {serial}. Install it first: smix sim install \
              --device {serial} <path-to.apk>"
-        )));
+        ))
+    };
+    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
+    if !installed {
+        return Err(not_installed());
     }
     let activity = match smix_adb::lookup_launcher(serial, name)
         .map_err(|error| Unsettled::App(error.to_string()))?
@@ -229,6 +232,18 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             return Err(Unsettled::App(format!(
                 "{name} is installed on {serial} and has no launcher activity to start"
             )));
+        }
+        // uninstalled between the check above and the lookup
+        smix_adb::Launcher::NotInstalled => return Err(not_installed()),
+        smix_adb::Launcher::NotStarted(readings) => {
+            return Err(Unsettled::App(
+                smix_simctl::DeviceControlError::DeviceStarting {
+                    bundle_id: name.to_string(),
+                    udid: serial.to_string(),
+                    readings: smix_adb::Reading::said(&readings),
+                }
+                .to_string(),
+            ));
         }
     };
     if relaunch {
