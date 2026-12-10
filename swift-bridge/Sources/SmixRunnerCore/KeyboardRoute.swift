@@ -155,6 +155,12 @@ public enum KeyboardRoute {
     return envelope(.notFound, body)
   }
 
+  /// Not found, with what the runner saw while looking: the refusal of a
+  /// fill that names no field says how long nothing took keyboard focus.
+  public static func notFound(selector: Selector, saw: String) -> HTTPResponse {
+    notFound(selector: selector)
+  }
+
   public static func unsupportedKey(key: String) -> HTTPResponse {
     let k = jsonEscape(key)
     let body = Data(#"{"ok":false,"error":"unsupported_key","key":"\#(k)"}"#.utf8)

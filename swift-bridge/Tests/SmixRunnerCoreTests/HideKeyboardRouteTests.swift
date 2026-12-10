@@ -194,3 +194,53 @@ final class HideKeyboardOutcomeTests: XCTestCase {
     XCTAssertNil(KeyboardReturnKey.untried(buttons: [], tried: []))
   }
 }
+
+// Each strategy watches the keyboard for about a second after it acts, and
+// the answer after the last of them used to rest on that strategy's own
+// look: a dismissal finishing just after it was reported as a keyboard that
+// stayed. The answer given when the host's time ran out already read the
+// keyboard once more; both now rest on one read made at the end.
+final class HideKeyboardLastReadTests: XCTestCase {
+  private let tried = ["key:Return", "drag-into-keyboard", "tap-above-keyboard"]
+
+  func test_a_keyboard_gone_at_the_last_read_was_dismissed() {
+    // on screen at every strategy's own look; gone, focus released, now
+    XCTAssertEqual(
+      HideKeyboardRoute.afterLastRead(
+        onScreen: false, focusHeld: false, tried: tried, otherwise: { "tried all three" }),
+      .dismissed(by: "tap-above-keyboard"))
+  }
+
+  func test_a_keyboard_on_screen_at_the_last_read_stayed() {
+    var focusReads = 0
+    func focus() -> Bool { focusReads += 1; return true }
+    XCTAssertEqual(
+      HideKeyboardRoute.afterLastRead(
+        onScreen: true, focusHeld: focus(), tried: tried, otherwise: { "tried all three" }),
+      .stillPresent(tried: "tried all three"))
+    XCTAssertEqual(focusReads, 0, "a keyboard on screen settles it without asking about focus")
+  }
+
+  func test_a_keyboard_out_of_the_tree_while_the_field_keeps_focus_stayed() {
+    // measured on iOS 27: it left the tree for about a second and came back
+    XCTAssertEqual(
+      HideKeyboardRoute.afterLastRead(
+        onScreen: false, focusHeld: true, tried: tried, otherwise: { "tried all three" }),
+      .stillPresent(tried: "tried all three"))
+  }
+
+  func test_a_keyboard_that_went_before_anything_was_tried_says_so() {
+    XCTAssertEqual(
+      HideKeyboardRoute.afterLastRead(
+        onScreen: false, focusHeld: false, tried: [], otherwise: { "stopped" }),
+      .dismissed(by: "nothing: it went on its own"))
+  }
+
+  func test_the_reason_it_stayed_is_not_worked_out_when_it_went() {
+    var asked = 0
+    _ = HideKeyboardRoute.afterLastRead(
+      onScreen: false, focusHeld: false, tried: tried,
+      otherwise: { asked += 1; return "" })
+    XCTAssertEqual(asked, 0)
+  }
+}

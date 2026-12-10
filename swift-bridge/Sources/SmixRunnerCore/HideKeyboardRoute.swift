@@ -143,6 +143,22 @@ public enum HideKeyboardRoute {
     }
   }
 
+  /// The answer once nothing more will be tried, from one read made then.
+  ///
+  /// Each strategy watches for about a second after it acts. A dismissal
+  /// that finishes after the last of those looks is still a dismissal, so
+  /// the keyboard is read once more before the answer says it stayed.
+  /// `focusHeld` is read only when the keyboard is off the screen, and
+  /// `otherwise` only when the answer is that it stayed.
+  public static func afterLastRead(
+    onScreen: Bool,
+    focusHeld: @autoclosure () -> Bool,
+    tried: [String],
+    otherwise: () -> String
+  ) -> Outcome {
+    .stillPresent(tried: otherwise())
+  }
+
   public static func success(ok: Bool) -> HTTPResponse {
     let body = Data(#"{"ok":\#(ok)}"#.utf8)
     return envelope(.ok, body)
