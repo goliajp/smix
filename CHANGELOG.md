@@ -597,10 +597,30 @@ All notable changes to the `smix` workspace are documented here. The format foll
   left changed on one are left, and that is not a failure: stdout has one
   line for every such row, `left <id>'s settings as they are: …` with
   what each was before, and the `--json` result lists them in
-  `settingsLeft`, one `{ "device", "kind", "why" }` each with `kind`
-  `null` for a device of no known kind. The list is in every `cleanup
-  --orphans` result and is `[]` when no such row was left, so a run that
-  exits 0 and names no row left none.
+  `settingsLeft`, one `{ "device", "kind", "reason", "why" }` each with
+  `kind` `null` for a device of no known kind. The list has every
+  settings row the command read and kept: `reason` is `physical`,
+  `kind-unknown`, `holder-running` (its holder still runs), `not-running`
+  (the simulator or emulator is off), `dry-run`, or one of the three that
+  fail the command, `running-unread`, `holder-unread` and
+  `put-back-failed`. A row kept for a device that is off or still held is
+  now a `left <id>'s settings as they are: …` line as well. The list is
+  in every `cleanup --orphans` result, and a run that exits 1 now prints
+  a result too, `ok: false` with `why` and the same list.
+
+- **An Android `runner up` whose runner answers and sees no app window
+  takes the runner back.** The command failed and left the
+  instrumentation it had started running under a ledger row. It now
+  stops that instrumentation, reads from the device that its process is
+  gone, removes the forward of the host port and drops the row, as it
+  does for a runner that never answers. When something could not be
+  taken back the error says `Left on <serial>: the runner behind host
+  port <port>, recorded as pid <pid>`, the row is kept for `runner
+  down`, and the `--json` result of the failed command carries
+  `runnerLeft: { "device", "port", "pid" }` (`null` when nothing was
+  left). A failed Android `runner up --json` prints a result with `ok:
+  false` where it printed `{ "ok": false, "verb" }`; the exit code is 1
+  as before.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io

@@ -228,7 +228,7 @@ nothing, so there is nothing to read back`.
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
 | `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
-| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "why" }` for every settings row left on a device the cleanup does not ask (`kind` is `physical-ios` or `physical-android`, or `null` when nothing says what kind of device it is), `[]` when there is none |
+| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
 
 These never read back. `why` is word for word:
 
@@ -2042,17 +2042,34 @@ to stderr:
   "ok": true, "device": null, "verb": "cleanup", "before": null,
   "after": { "devices": 0, "settings": 0 }, "verified": true, "why": null,
   "settingsLeft": [
-    { "device": "<id>", "kind": "physical-ios", "why": "<id> is registered as a physical device, …" },
-    { "device": "<id>", "kind": null, "why": "nothing on this machine says what kind of device <id> is — …" }
+    { "device": "<id>", "kind": "physical-ios", "reason": "physical", "why": "<id> is registered as a physical device, …" },
+    { "device": "<id>", "kind": null, "reason": "kind-unknown", "why": "nothing on this machine says what kind of device <id> is — …" }
   ]
 }
 ```
 
-`kind` is `null` for a device of no known kind. The list is there on every
-`cleanup --orphans` that exits 0, `--dry-run` included, and is `[]` when no
-such row was left — so a run that says nothing about such rows left none.
-The rows stay in the ledger until the settings are put back by hand;
-`smix status` lists them.
+`settingsLeft` has every settings row the command read in a ledger and
+kept, not only those two. `reason` is one of:
+
+| `reason` | The row was kept because | Fails the command |
+|---|---|---|
+| `holder-running` | the process that holds the device still runs | no |
+| `not-running` | the simulator or emulator is off | no |
+| `physical` | it is a registered physical device | no |
+| `kind-unknown` | nothing says what kind of device it is | no |
+| `dry-run` | `--dry-run`: it would have been put back | no |
+| `running-unread` | the list the device would be in could not be read | yes |
+| `holder-unread` | whether its holder still runs could not be read | yes |
+| `put-back-failed` | putting the settings back was tried and failed | yes |
+
+A row kept for a reason that does not fail the command is also a `left
+<id>'s settings as they are: …` line; one that fails it is a `could not
+put back <id>'s settings: …` line on stderr. `kind` is `null` for a device
+of no known kind. The list is in every `cleanup --orphans` result,
+`--dry-run` included and exit 1 included (`ok` is then `false` and `why`
+says what failed), and is `[]` when no row was kept; it is `null` only
+when the ledgers could not be walked at all. The rows stay in the ledger
+until the settings are put back; `smix status` lists them.
 
 ### Perf regression (`smix bench`)
 

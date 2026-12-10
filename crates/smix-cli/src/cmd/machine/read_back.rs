@@ -124,9 +124,21 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<
     }
 }
 
-/// The rows left unasked, as the field a result lists them in.
+/// The settings rows kept, as the field a result lists them in.
 fn listing(left: &[LeftRow]) -> Object {
     fields!({ "settingsLeft": left })
+}
+
+/// `smix cleanup --orphans` exited 1: the result says why, and lists the
+/// settings rows kept; `rows` is `None` when the ledgers could not be
+/// walked, and the list is then `null`.
+pub(super) fn cleanup_failed(why: String, rows: Option<&[LeftRow]>) {
+    changes::CLEANUP
+        .done(None, Verified::No(why.clone()))
+        .failed(why)
+        .noted()
+        .with(&fields!({ "settingsLeft": rows }))
+        .print();
 }
 
 #[cfg(test)]

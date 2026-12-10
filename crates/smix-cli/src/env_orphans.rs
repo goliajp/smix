@@ -7,14 +7,50 @@ use crate::running_devices::Runs;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::{HolderProbe, Resource};
 
-/// A settings row left in the ledger of a device this command does not
-/// ask: a physical one, or one of no known kind.
+/// A settings row this command read in a device's ledger and kept.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct LeftRow {
     device: String,
     /// As `--json` spells a kind; `None` when nothing says which it is.
     kind: Option<&'static str>,
+    reason: Kept,
     why: String,
+}
+
+/// Why a settings row was kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Kept {
+    /// The process that holds the device still runs.
+    HolderRunning,
+    /// The device is off.
+    NotRunning,
+    /// A physical device: a cleanup reaches no phone.
+    Physical,
+    /// Nothing says what kind of device it is.
+    KindUnknown,
+    /// Whether the device runs could not be read.
+    RunningUnread,
+    /// Whether its holder still runs could not be read.
+    HolderUnread,
+    /// Putting the settings back was tried and did not work.
+    PutBackFailed,
+    /// A dry run: it would have been put back.
+    DryRun,
+}
+
+impl Kept {
+    /// Whether keeping the row for this reason fails the command.
+    pub(crate) fn is_a_failure(self) -> bool {
+        match self {
+            Kept::HolderRunning
+            | Kept::NotRunning
+            | Kept::Physical
+            | Kept::KindUnknown
+            | Kept::DryRun => false,
+            Kept::RunningUnread | Kept::HolderUnread | Kept::PutBackFailed => true,
+        }
+    }
 }
 
 /// What putting settings back came to.
@@ -22,7 +58,7 @@ pub(crate) struct LeftRow {
 pub(crate) struct Restored {
     /// How many could not be put back.
     pub(crate) failed: usize,
-    /// Every row left on a device that was not asked.
+    /// Every row read and kept, with why.
     pub(crate) left: Vec<LeftRow>,
 }
 
@@ -93,7 +129,7 @@ fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
 }
 
 /// Put back the settings left changed on running devices nobody holds.
-/// Says each one, and each row left on a device it does not ask.
+/// Says each one, and each row it kept with why.
 pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, String> {
     let leases = smix_capsule::runner::machine_leases()?;
     let running = crate::running_devices::Running::listed().await;
@@ -116,74 +152,101 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
         }) else {
             continue;
         };
-        let held = smix_lease::holder::probe_checked(&lease.holder);
-        // whether it runs is asked only of a device that would be put back
-        let verdict = restore_verdict(held, true);
-        if verdict == Restore::Leave {
+        let kind = running.kind(&id).map(crate::outcome::device_kind_word);
+        let Some((reason, why)) = put_back(&running, &lease, &id, changes.clone(), dry_run) else {
             continue;
-        }
-        match running.has(&id) {
-            Ok(Runs::Yes) => {}
-            Ok(Runs::No) => continue,
-            Ok(Runs::NotAsked(kind, why)) => {
-                // said and left: nothing was read, so nothing failed either
-                let said = format!(
-                    "left {id}'s settings as they are: {why}. {}",
-                    before(&changes)
-                );
-                // with --json stdout is the object, which lists the row
-                if crate::outcome::json() {
-                    eprintln!("{said}");
-                } else {
-                    println!("{said}");
-                }
-                left.push(LeftRow {
-                    device: id,
-                    kind: kind.map(crate::outcome::device_kind_word),
-                    why,
-                });
-                continue;
-            }
-            Err(why) => {
-                failed += 1;
-                eprintln!("could not put back {id}'s settings: {why}");
-                continue;
-            }
-        }
-        match verdict {
-            Restore::PutBack | Restore::Leave => {}
-            Restore::Unverifiable(why) => {
-                failed += 1;
-                let pid = lease.holder.pid;
-                eprintln!(
-                    "could not put back {id}'s settings: whether its holder pid {pid} still runs \
-                     could not be read ({why}); `ps -o pid,lstart,command -p {pid}` checks it"
-                );
-                continue;
-            }
-        }
-        let names: Vec<&str> = changes.iter().map(|c| c.setting.as_str()).collect();
-        let what = format!(
-            "{id}: {} left changed by a run that has ended",
-            names.join(", ")
-        );
-        if dry_run {
-            println!("would put back {what}");
-            continue;
-        }
-        let action = smix_lease::CleanupAction::RestoreEnvironment {
-            device_id: id.clone(),
-            changes,
         };
-        match smix_capsule::reconcile::execute(&[action]).first() {
-            Some(smix_capsule::reconcile::Outcome::Closed(line)) => eprintln!("put back {line}"),
-            other => {
-                failed += 1;
-                eprintln!("could not put back {what}: {other:?}");
+        if reason.is_a_failure() {
+            failed += 1;
+            eprintln!("could not put back {id}'s settings: {why}");
+        } else {
+            let said = format!(
+                "left {id}'s settings as they are: {why}. {}",
+                before(&changes)
+            );
+            // with --json stdout is the object, which lists the row
+            if crate::outcome::json() {
+                eprintln!("{said}");
+            } else {
+                println!("{said}");
             }
         }
+        left.push(LeftRow {
+            device: id,
+            kind,
+            reason,
+            why,
+        });
     }
     Ok(Restored { failed, left })
+}
+
+/// Put `id`'s settings back, or say why its row is kept.
+fn put_back(
+    running: &crate::running_devices::Running,
+    lease: &smix_lease::Lease,
+    id: &str,
+    changes: Vec<smix_lease::environment::EnvChange>,
+    dry_run: bool,
+) -> Option<(Kept, String)> {
+    let held = smix_lease::holder::probe_checked(&lease.holder);
+    let pid = lease.holder.pid;
+    // whether it runs is asked only of a device that would be put back
+    let verdict = restore_verdict(held, true);
+    if verdict == Restore::Leave {
+        return Some((
+            Kept::HolderRunning,
+            format!("its holder pid {pid} still runs, and the settings are that run's"),
+        ));
+    }
+    match running.has(id) {
+        Ok(Runs::Yes) => {}
+        Ok(Runs::No) => {
+            return Some((
+                Kept::NotRunning,
+                format!("{id} is not running, and a setting is put back on a running device"),
+            ));
+        }
+        // nothing was read, so nothing failed either
+        Ok(Runs::NotAsked(Some(_), why)) => return Some((Kept::Physical, why)),
+        Ok(Runs::NotAsked(None, why)) => return Some((Kept::KindUnknown, why)),
+        Err(why) => return Some((Kept::RunningUnread, why)),
+    }
+    match verdict {
+        Restore::PutBack | Restore::Leave => {}
+        Restore::Unverifiable(why) => {
+            return Some((
+                Kept::HolderUnread,
+                format!(
+                    "whether its holder pid {pid} still runs could not be read ({why}); \
+                     `ps -o pid,lstart,command -p {pid}` checks it"
+                ),
+            ));
+        }
+    }
+    let names: Vec<&str> = changes.iter().map(|c| c.setting.as_str()).collect();
+    let what = format!(
+        "{id}: {} left changed by a run that has ended",
+        names.join(", ")
+    );
+    if dry_run {
+        println!("would put back {what}");
+        return Some((
+            Kept::DryRun,
+            "a dry run puts nothing back; without --dry-run they would be".to_string(),
+        ));
+    }
+    let action = smix_lease::CleanupAction::RestoreEnvironment {
+        device_id: id.to_string(),
+        changes,
+    };
+    match smix_capsule::reconcile::execute(&[action]).first() {
+        Some(smix_capsule::reconcile::Outcome::Closed(line)) => {
+            eprintln!("put back {line}");
+            None
+        }
+        other => Some((Kept::PutBackFailed, format!("{what}: {other:?}"))),
+    }
 }
 
 #[cfg(test)]

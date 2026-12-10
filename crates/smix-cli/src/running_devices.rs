@@ -63,6 +63,11 @@ impl Running {
         }
     }
 
+    /// The kind `id` is known as, when anything says.
+    pub(crate) fn kind(&self, id: &str) -> Option<DeviceKind> {
+        kind_known(&self.registry, id)
+    }
+
     /// [`Self::has`] as a yes or no, for a caller that only counts.
     pub(crate) fn runs(&self, id: &str) -> Result<bool, String> {
         Ok(self.has(id)? == Runs::Yes)

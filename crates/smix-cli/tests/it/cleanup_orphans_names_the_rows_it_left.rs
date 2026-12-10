@@ -95,6 +95,7 @@ fn each_row_left_is_an_entry_of_the_result() {
 
         let phone = row_of(rows, PHONE);
         assert_eq!(phone["kind"], "physical-android", "{phone}");
+        assert_eq!(phone["reason"], "physical", "{phone}");
         let why = phone["why"].as_str().expect("a reason");
         assert!(why.contains("registered as a physical device"), "{why}");
 
@@ -103,6 +104,7 @@ fn each_row_left_is_an_entry_of_the_result() {
             no_kind.get("kind").is_some_and(Value::is_null),
             "a device of no known kind is not given `kind: null`: {no_kind}"
         );
+        assert_eq!(no_kind["reason"], "kind-unknown", "{no_kind}");
         let why = no_kind["why"].as_str().expect("a reason");
         assert!(why.contains("what kind of device"), "{why}");
     }
@@ -110,20 +112,54 @@ fn each_row_left_is_an_entry_of_the_result() {
     assert_eq!(place.changed(NO_KIND), 1);
 }
 
-/// A simulator that is off keeps its row too, and is asked of its list:
-/// it is not one of the rows left unasked, so the list is there and empty.
+/// A simulator that is off keeps its row too: it was read and kept, so it
+/// is listed with that as the reason, and said on stdout.
 #[test]
-fn a_cleanup_that_left_no_row_unasked_says_an_empty_list() {
-    let place = place("orphans-left-none", "Shutdown", 2 * LISTINGS);
+fn a_row_kept_for_a_simulator_that_is_off_is_listed() {
+    let place = place("orphans-left-off", "Shutdown", 4 * LISTINGS);
     place.a_setting_left_changed(SIMULATOR);
 
     let out = place.smix(&["cleanup", "--orphans", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let result = object(&out);
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(result.get("settingsLeft"), Some(&json!([])), "{result}");
+    let rows = settings_left(&result);
+    assert_eq!(rows.len(), 1, "{result}");
+    let row = row_of(rows, SIMULATOR);
+    assert_eq!(row["reason"], "not-running", "{row}");
+    assert_eq!(row["kind"], "simulator", "{row}");
 
     let out = place.smix(&["cleanup", "--orphans"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(left_lines(&out.stdout).len(), 0, "{out:?}");
+    assert_eq!(left_lines(&out.stdout).len(), 1, "{out:?}");
+    assert_eq!(place.changed(SIMULATOR), 1);
+}
+
+/// A machine with no settings row has the list, empty.
+#[test]
+fn a_cleanup_that_kept_no_row_says_an_empty_list() {
+    let place = place("orphans-left-none", "Shutdown", 2 * LISTINGS);
+    let out = place.smix(&["cleanup", "--orphans", "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let result = object(&out);
+    assert_eq!(result.get("settingsLeft"), Some(&json!([])), "{result}");
+}
+
+/// A cleanup that fails lists what it kept as well: a simulator whose
+/// list could not be read keeps its row, the command exits 1, and the
+/// result names the row and the reason.
+#[test]
+fn a_cleanup_that_fails_lists_the_rows_it_kept() {
+    let place = place("orphans-left-failed", "Booted", 0);
+    place.a_setting_left_changed(SIMULATOR);
+
+    let out = place.smix(&["cleanup", "--orphans", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let result = object(&out);
+    assert_eq!(result["ok"], false, "{result}");
+    let rows = settings_left(&result);
+    assert_eq!(rows.len(), 1, "{result}");
+    let row = row_of(rows, SIMULATOR);
+    assert_eq!(row["reason"], "running-unread", "{row}");
+    assert_eq!(place.changed(SIMULATOR), 1);
 }
