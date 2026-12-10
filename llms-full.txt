@@ -3225,17 +3225,29 @@ with what it last read, and `why` says `after looking for 3 s` (once for
 each setting, where a command sets several); the command took those 3 s.
 A read that fails is not made again: `why` is the read's error. The
 read-backs that look this way: `system-popup-action`
-(the popup list), `sim terminate` and `sim launch` on a simulator (the
-app's process), `sim launch` on Android without a runner and `sim
-notification tap` on Android (the resumed app), `runner down` on Android
-(the runner's process), `sim
+(the popup list), `sim terminate` (the app's process), `sim launch` on a
+simulator (the app's process), `sim launch` on Android without a runner
+and `sim notification tap` on Android (the resumed app), `runner down` on
+Android (the runner's process), `sim
 accessibility` that changed a switch (what an app reads, while it differs
 from the setting) and `sim orientation` on an iPhone or iPad that does not
 fold (the orientation the runner reads).
 
-A device that is still turning can read the orientation asked for and come
-to rest another way, so `sim orientation` does not answer at the first read
-that agrees. On an emulator and on an iPhone or iPad that does not fold it
+Three of them read a state the device can take back after it was read: an
+app that is listed as running and has crashed a moment later, an app that
+is resumed and hands over to another activity, a device still turning. `sim
+launch` on a simulator and on Android without a runner, `sim notification
+tap` on Android and `sim orientation` answer `verified: true` only when the
+state was read as asked at every look for 0.5 s on end; a look that reads
+otherwise starts the 0.5 s again. So each of these takes at least 0.5 s
+longer than its act when it is verified. A state that was read as asked
+and lost answers `verified: false`, and `why` names both readings: `<app>
+had a process on <device> (the simulator's launchd) and it did not stay so
+for 0.5 s on end (once in the 3 s it was looked for): it has none`; `adb
+dumpsys activity said <app> was resumed and it did not stay so for 0.5 s
+on end (once in the 3 s it was looked for): <other> is resumed`.
+
+For `sim orientation`: on an emulator and on an iPhone or iPad that does not fold it
 answers `verified: true` only when the
 orientation was read as asked at every look for 0.5 s on end; a look that
 reads otherwise starts the 0.5 s again. On an iPhone or iPad that does not
@@ -3262,7 +3274,11 @@ the M typed, and read the same at two looks in a row`, without the 3 s.
 The text a field held before the fill is not read, so a field that shows
 its earlier text at both reads and takes the text typed after them is
 answered the same way. A field that hides its text, or a match that is not
-an input field, is answered at the first read.
+an input field, is answered at the first read. The text typed is the
+answer at the second read in a row that reads it, 0.1 s after the first: a
+field that shows the text typed at one read and other text at the next (an
+input whose app writes its own value back) is read on under the same
+rules, and is not verified on that one read.
 
 `sim settings`, `sim accessibility` and `sim locale` read the same way a
 setting the device may keep at another value than the one set, a size it
@@ -3296,7 +3312,7 @@ took the change:
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `fill` | the selector, resolved again after typing, matches a node that holds the text typed, at two reads in a row 0.1 s apart. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
@@ -3330,10 +3346,10 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim delete` | a simulator: simctl no longer lists it. An AVD: its `.ini` file is gone from the AVD home, and `device` is `null` | — |
 | `sim install` | **Android**: `pm list packages -f`, read once before the install and once after, shows exactly one package in a new place (every install, a reinstall of the same file included, gives the package a new directory). No package moved, several moved, or a list that was not read is false with that reason. **iOS simulator**: the bundle id in the app's `Info.plist` has an app container on the simulator | `after.app`: the package or bundle id the device now lists |
 | `sim uninstall` | the simulator has no app container for the bundle id; `pm list packages` on Android no longer lists the package | — |
-| `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
+| `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app at every look for 0.5 s (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed at every look for 0.5 s. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
 | `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
-| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
+| `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed at every look for 0.5 s. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
 | `sim register` | the registry, read again from disk, has the alias for the device given | `after.alias`, `after.destructiveAllowed`; `after.runnerBundlePrefix` when the device has one |
 | `sim unregister` | the registry, read again from disk, no longer has the alias. The files kept by the id of a device whose last alias this was are removed and looked for again before the result is printed | — |
@@ -8030,7 +8046,7 @@ read in the CLI guide, under "The result of a command that changes something".
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
 | `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed; it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_fill` | the field's value, read from the tree afterwards, is the text typed at two reads in a row, 0.1 s apart (one read of it is not the answer: an input whose app writes its own value back shows it for a moment); it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
 | `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking for 3 s` |

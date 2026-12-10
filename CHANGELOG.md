@@ -1048,11 +1048,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`sim launch`, `sim notification tap` and `fill` do not answer
+  `verified: true` on one read of a state the device can take back.** `sim
+  launch` on a simulator (the app's process) and on Android without a
+  runner (the resumed app), and `sim notification tap` on Android (the
+  resumed app), answer `verified: true` only when the state was read as
+  asked at every look for 0.5 s on end, so each takes about 0.5 s longer
+  when it is verified. An app read as running or resumed and then not is
+  `verified: false`, exit 0, with a `why` that names both readings (`… and
+  it did not stay so for 0.5 s on end (once in the 3 s it was looked for):
+  …`). `fill` and the MCP tool `smix_fill` answer `verified: true` at the
+  second read in a row that reads the text typed, 0.1 s after the first:
+  an input whose app writes its own value back shows the text typed for
+  one read. For the library crates: `smix_sdk::looked::until_kept_or_settled`.
 - **`sim orientation` answers `verified: true` only for an orientation
-  that stayed.** A device still turning can read the orientation asked for
-  and come to rest another way: an emulator answered `verified: true` 2 s
+  that stayed.** A device can read the orientation asked for at one look
+  and be another way after it: an emulator answered `verified: true` 2 s
   into a turn to landscape and every screenshot of the next 15 s was
-  portrait. The read-back answered at the first read that agreed. On an
+  portrait (once in fifteen turns; what turned it back was not found). The read-back answered at the first read that agreed. On an
   emulator and on an iPhone or iPad that does not fold it now answers
   `verified: true` only when the orientation was read as asked at every
   look for 0.5 s on end, so a verified turn takes at least 0.5 s. An
