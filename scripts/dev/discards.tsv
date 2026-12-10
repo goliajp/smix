@@ -184,6 +184,8 @@ crates/smix-contract/src/render.rs	let _ = writeln!(out, "claimed by some and no
 crates/smix-contract/src/render.rs	let _ = writeln!(out, "lost since the baseline:");	fmt	writeln! into a String
 crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string())	optional	perf bench: the result is unwrapped by expect on the next line and only its time is measured
 crates/smix-core-conformance/src/bin/perf_baseline.rs	let _ = smix_ffi::resolve_selector(tree_json.to_string(), selector_json.to_string());	optional	perf warmup: the result is discarded on purpose; the measured loop below checks it with expect
+crates/smix-driver/src/ios_driver/focus_not_taken.rs	.ok()	optional	a not-found answer whose body is not JSON carries no `saw`; the failure then says the runner found no element holding focus and no keyboard
+crates/smix-driver/src/ios_driver/input.rs	let now = self.tree(include).await.ok();	optional	an unreadable tree after the refusal only leaves the elements on screen out of the failure being returned, which still names the field and what the runner saw
 crates/smix-driver/src/landing/miss_cause.rs	.ok()	optional	an unreadable screen after a miss is reported as unread inside the TAP_MISSED failure being returned
 crates/smix-driver/src/landing/miss_cause.rs	let now = self.tree(None).await.ok();	optional	an unreadable tree after a miss is reported as Since::Unread inside the TAP_MISSED failure being returned
 crates/smix-driver/src/phases.rs	let _ = LOG.try_with(|l| {	optional	outside a phase-log scope there is no log to record into; the smix_timing mark above still records the phase
