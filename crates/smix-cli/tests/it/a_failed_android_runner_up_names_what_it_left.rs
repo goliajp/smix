@@ -137,13 +137,7 @@ fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
         said.contains("its automation is not usable"),
         "the bring-up did not end at the runner that sees no app:\n{said}"
     );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let results: Vec<Value> = stdout
-        .lines()
-        .filter(|l| l.starts_with('{'))
-        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}\n{said}")))
-        .collect();
-    assert_eq!(results.len(), 1, "one result on stdout:\n{said}");
+    let result = super::a_json_answer_is_one_object::object(&out, "smix runner up --json");
     assert_eq!(
         started.len(),
         1,
@@ -162,7 +156,7 @@ fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
         })
         .collect();
     Ended {
-        result: results.into_iter().next().expect("counted"),
+        result,
         said,
         port,
         pid: started[0],
