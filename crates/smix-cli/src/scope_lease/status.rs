@@ -1,11 +1,11 @@
 //! `smix lease status --scope`: a scope's holder, queue and recent
 //! automatic releases, for a person or as JSON.
 
-use super::{alive, fail, now, scopes};
+use super::{alive, fail, now, scopes, unsettled};
 use smix_lease::scope::{Scope, shown};
 
 pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     let names = if name.is_empty() {
         dir.names().map_err(fail)?
     } else {
@@ -19,15 +19,18 @@ pub(super) fn status(name: &str, json: bool) -> Result<u8, crate::CliError> {
     }
     let mut shown_as_json = Vec::new();
     for n in names {
-        let look = |s: &mut Scope| s.settle(now(), &alive).map(|_| s.clone());
+        let look = |s: &mut Scope| {
+            s.settle(now(), &alive)
+                .map(|_| s.clone())
+                .map_err(unsettled)
+        };
         // the listing shows one left without devices, so it can be removed
         let scope = if name.is_empty() {
             dir.update(&n, look)
         } else {
             dir.update_declared(&n, look)
         }
-        .map_err(fail)?
-        .map_err(fail)?;
+        .map_err(fail)??;
         if json {
             shown_as_json.push(as_json(&n, &scope));
         } else {

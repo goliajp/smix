@@ -111,11 +111,14 @@ pub(super) async fn shutdown_registered(
     leases: &smix_lease::store::LeaseDir,
     problems: &mut Vec<String>,
     smix_dir: &Path,
-) -> Result<(), String> {
+) -> Result<(), crate::CliError> {
     println!("=== 5. shutdown registered sims (per-UDID) ===");
     if let Some(reg) = &reg {
         let simctl = SimctlClient::new();
-        let devices = simctl.list_devices().await.map_err(|e| e.to_string())?;
+        let devices = simctl
+            .list_devices()
+            .await
+            .map_err(|e| crate::CliError::tool_said(&e, e.to_string()))?;
         // emulators are not in simctl's list: the ownership rule is the same
         // for both, only "is it running" and the verb that stops it differ
         let adb = smix_adb::AdbClient::new();
@@ -146,14 +149,20 @@ pub(super) async fn shutdown_registered(
                 }
             }
             if is_emulator {
-                adb.stop_emulator(&sim.udid)
-                    .await
-                    .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
+                adb.stop_emulator(&sim.udid).await.map_err(|e| {
+                    let said = format!("shutdown {alias} ({}): {e}", sim.udid);
+                    match crate::error::adb_whose(&e) {
+                        Some(cause) => crate::CliError::said(cause, said),
+                        None => crate::CliError::unjudged(
+                            "a typed reason from adb for the emulator it did not stop",
+                            said,
+                        ),
+                    }
+                })?;
             } else {
-                simctl
-                    .shutdown(&sim.udid)
-                    .await
-                    .map_err(|e| format!("shutdown {alias} ({}): {e}", sim.udid))?;
+                simctl.shutdown(&sim.udid).await.map_err(|e| {
+                    crate::CliError::tool_said(&e, format!("shutdown {alias} ({}): {e}", sim.udid))
+                })?;
             }
             // Once it is off, nobody owes it a shutdown. Leaving the
             // boot row behind would have the next teardown shut down
@@ -184,7 +193,7 @@ pub(super) fn residue_report(
     reg: &Option<SimRegistry>,
     books: &Books,
     problems: &mut Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), crate::CliError> {
     println!("=== 6. residue report ===");
     let mut patterns = vec!["xcodebuild.*Smix|smix-server|smix/web.*vite".to_string()];
     if let Some(reg) = &reg {
@@ -195,7 +204,8 @@ pub(super) fn residue_report(
     let mut lines: Vec<String> = Vec::new();
     for p in &patterns {
         let out = smix_lease::query::query(std::process::Command::new("pgrep").args(["-fl", p]))
-            .map_err(|e| format!("pgrep: {e}"))?;
+            // pgrep could not be started on this machine
+            .map_err(|e| crate::CliError::host(format!("pgrep: {e}")))?;
         lines.extend(
             String::from_utf8_lossy(&out.stdout)
                 .lines()
@@ -233,12 +243,14 @@ pub(super) fn residue_report(
     if !residue.is_empty() {
         problems.push(format!("STILL RUNNING (inspect manually):\n{residue}"));
     }
+    // what is left is this machine's: a process still running, a ledger
+    // or a runner not settled, a device whose state could not be read
     if !problems.is_empty() {
-        return Err(format!(
+        return Err(crate::CliError::host(format!(
             "smix down left {} thing(s) alone or unfinished:\n  {}",
             problems.len(),
             problems.join("\n  ")
-        ));
+        )));
     }
     println!("clean — no smix residual processes.");
     Ok(())

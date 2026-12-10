@@ -55,7 +55,7 @@ pub fn check(
     let mut covered = false;
     let names = match dir.names() {
         Ok(names) => names,
-        Err(why) => return Check::Refused(text::unlisted(dir.path(), &why)),
+        Err(why) => return Check::Refused(text::unlisted(dir.path(), &why.to_string())),
     };
     for name in names {
         // Membership changes only when a scope is declared, so a read

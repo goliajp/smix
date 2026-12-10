@@ -22,10 +22,12 @@ use serde::{Deserialize, Serialize};
 
 mod check;
 mod dir;
+mod error;
 mod text;
 mod until;
 pub use check::{Check, check, refusal};
-pub use dir::ScopeDir;
+pub use dir::{ScopeDir, valid_name};
+pub use error::ScopeError;
 pub use text::shown;
 pub use until::until_label;
 
@@ -334,23 +336,6 @@ pub fn holder_alive(p: &ProcIdentity) -> Result<bool, String> {
 /// The environment variable a device command names its holder in.
 pub const HOLDER_ENV: &str = "SMIX_LEASE_HOLDER";
 
-/// A scope name is a file name here, so it is kept to what is safe in one.
-pub fn valid_name(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
-        && !name.starts_with('.');
-    if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "scope name {name:?}: use letters, digits, '-', '_' and '.', not starting with '.'"
-        ))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -578,7 +563,7 @@ mod tests {
     fn the_store_round_trips_under_its_lock() {
         let t = tempfile::tempdir().expect("tempdir");
         let dir = ScopeDir::at(t.path().join("scopes"));
-        assert_eq!(dir.names(), Ok(vec![]));
+        assert_eq!(dir.names().expect("listed"), Vec::<String>::new());
         dir.update("insight", |s| {
             s.devices = vec!["sim-insight".into()];
             s.acquire(&ask("a", 1, true), at(0)).unwrap()
@@ -586,7 +571,7 @@ mod tests {
         .expect("write");
         let held = dir.update("insight", |s| s.holder.clone()).expect("read");
         assert_eq!(held.unwrap().holder, "a");
-        assert_eq!(dir.names(), Ok(vec!["insight".to_string()]));
+        assert_eq!(dir.names().expect("listed"), vec!["insight".to_string()]);
     }
 
     #[test]
@@ -727,7 +712,7 @@ mod tests {
         }
         // nobody: a directory that does not exist has no scopes
         let absent = ScopeDir::at(t.path().join("none"));
-        assert_eq!(absent.names(), Ok(vec![]));
+        assert_eq!(absent.names().expect("listed"), Vec::<String>::new());
         assert_eq!(
             check(&absent, &one("dev-1"), &one, Some("a"), &all_alive),
             Check::Uncovered

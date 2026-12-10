@@ -16,7 +16,7 @@ use smix_lease::{Resource, store};
 use smix_sdk::device_control::DeviceControl;
 
 mod read_back;
-mod whose;
+pub(crate) mod whose;
 use whose::NotPlayable;
 
 /// What the ledger and the process table say of a device's recording.

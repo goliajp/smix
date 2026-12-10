@@ -42,6 +42,7 @@ const FAMILIES: [(&str, &[&str]); 7] = [
             "cmd/machine",
             "cmd/diagnostic",
             "cmd/bench",
+            "down",
             "departures",
             "cmd/mod.rs",
         ],
@@ -155,15 +156,19 @@ fn read() -> Counted {
 fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
     let counted = read();
     let expected = BTreeMap::from([
-        ("act", 1),
+        // the stop that did not finish is this machine's
+        ("act", 0),
         // 22: six places said a runner's failure as a bare sentence, four of
         // a tree that was not read and two of a recording; each is now built
         // from the failure's type, which is where exit 6 is read; none with
         // the 17 places of the authoring commands and the 5 of record judged
         ("authoring", 0),
         ("capsule", 5),
-        ("lease", 3),
-        ("machine", 2),
+        // a scope's failures are typed in smix-lease; a refused device and
+        // a migration's halves carry the cause they were built with
+        ("lease", 0),
+        // `down` and `bench` judge each failure where it is built
+        ("machine", 0),
         // every place of run is judged: a roster, a flow path and a device
         // reference are the caller's, a node that cannot be reached the host's
         ("run", 0),
@@ -172,12 +177,12 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // 37 places judged whose sentence is built in this crate or comes
         // with a type
         ("runner", 4),
-        // 1 with the 94 places of a device's commands judged; the one left
-        // is the alias of the accessibility command
-        ("sim", 1),
+        // 0 with the 94 places of a device's commands judged and the alias
+        // of the accessibility command, a read of smix's own
+        ("sim", 0),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 16);
+    assert_eq!(counted.bare.values().sum::<usize>(), 9);
 }
 
 #[test]
@@ -196,6 +201,9 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // not_uninstalled: a reason from the device's package manager
         //   that tells a policy's refusal from a fault
         ("runner", 3),
+        // down/sweep.rs: a typed reason from adb for the emulator it did
+        //   not stop (`smix down`)
+        ("machine", 1),
         // each is a tool that ended in failure and gave words only:
         // error/setting.rs: adb, for a command that exited non-zero
         // error/setting.rs: simctl or devicectl, for a command that exited

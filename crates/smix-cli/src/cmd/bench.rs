@@ -11,8 +11,13 @@ pub(crate) async fn bench(
     let default_baseline = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("bench")
         .join("baseline.json");
+    let named = baseline_file.is_some();
     let baseline_path = baseline_file.unwrap_or(default_baseline);
-    bench::run(update_baseline, current_file.as_deref(), &baseline_path)
-        .map_err(CliError::Other)?;
+    bench::run(
+        update_baseline,
+        current_file.as_deref(),
+        &baseline_path,
+        named,
+    )?;
     Ok(ExitCode::SUCCESS)
 }

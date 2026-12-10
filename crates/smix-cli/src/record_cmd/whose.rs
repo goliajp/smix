@@ -7,7 +7,7 @@ use smix_lease::store::LeaseError;
 use smix_sdk::leased::AdmissionError;
 use std::path::PathBuf;
 
-fn ledger_cause(e: &LeaseError) -> Cause {
+pub(crate) fn ledger_cause(e: &LeaseError) -> Cause {
     match e {
         // a ledger of this machine that cannot be read or written, or does
         // not parse, and a process table that does not answer

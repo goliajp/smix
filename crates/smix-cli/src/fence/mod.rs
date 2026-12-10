@@ -73,9 +73,21 @@ pub(crate) async fn refuse_if_outside(device: Option<&str>) -> Result<(), crate:
             .await
             .contains(&id.to_uppercase());
     if running {
-        smix_capsule::device_fence::check(id).map_err(crate::CliError::Other)?;
+        smix_capsule::device_fence::check(id).map_err(refused)?;
     }
     Ok(())
+}
+
+fn refused(why: smix_capsule::device_fence::Refused) -> crate::CliError {
+    use smix_capsule::device_fence::Refused as R;
+    let cause = match &why {
+        R::NoLedgerHome(_) => smix_error::Cause::Host,
+        R::LedgerUnread(e) => crate::record_cmd::whose::ledger_cause(e),
+        // the caller named a running device that nobody registered with
+        // smix, by booting or by claiming it
+        R::Unanswered { .. } => smix_error::Cause::Flow,
+    };
+    crate::CliError::said(cause, why.to_string())
 }
 
 /// `smix guard lifecycle`: read the command text on stdin, refuse a

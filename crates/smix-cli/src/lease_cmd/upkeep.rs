@@ -22,14 +22,23 @@ fn one_failure_of(
     ledgers: Result<(), crate::CliError>,
     registry: Result<(), crate::CliError>,
 ) -> Result<(), crate::CliError> {
-    let failed: Vec<String> = [("the ledgers", ledgers), ("the registry", registry)]
-        .into_iter()
-        .filter_map(|(half, result)| result.err().map(|e| format!("{half}: {e}")))
-        .collect();
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(crate::CliError::Other(failed.join("\n")))
+    let failed: Vec<(smix_error::Cause, String)> =
+        [("the ledgers", ledgers), ("the registry", registry)]
+            .into_iter()
+            .filter_map(|(half, result)| result.err().map(|e| (e.whose(), format!("{half}: {e}"))))
+            .collect();
+    // two halves that failed for different parties are said under the
+    // first one's, the half the sentence names first
+    match failed.first() {
+        None => Ok(()),
+        Some((cause, _)) => Err(crate::CliError::said(
+            *cause,
+            failed
+                .iter()
+                .map(|(_, said)| said.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )),
     }
 }
 

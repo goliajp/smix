@@ -239,8 +239,9 @@ fn runner_step(leases: &smix_lease::store::LeaseDir, port: u16, problems: &mut V
 /// Run the full sweep. Returns Err with the residue list if smix-shaped
 /// processes this sweep answers for survive; one on a device somebody
 /// else holds alive is named and not counted (`classify_residue`).
-pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
-    let leases = smix_capsule::runner::machine_leases()?;
+pub async fn run(root: &Path, runner_port: u16) -> Result<(), crate::CliError> {
+    // no home for this machine's ledgers
+    let leases = smix_capsule::runner::machine_leases().map_err(crate::CliError::host)?;
     // Every device this machine has registered, not this tree's copy of
     // the list. Which devices to *consider* and which this workspace may
     // turn off are separate questions, and the second one is answered
@@ -258,7 +259,9 @@ pub async fn run(root: &Path, runner_port: u16) -> Result<(), String> {
     // One read per device, shared by every step below: a boot row from
     // one read and a holder from another once let a device be shut down
     // under a live run.
-    let books = read_books(&leases, registered.collect::<Vec<_>>())?;
+    // the directory of this machine's ledgers did not list
+    let books =
+        read_books(&leases, registered.collect::<Vec<_>>()).map_err(crate::CliError::host)?;
     let verdicts: HashMap<&str, Teardown> = books
         .iter()
         .map(|(id, f)| (id.as_str(), teardown_verdict(f.as_ref())))

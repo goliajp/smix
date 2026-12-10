@@ -101,7 +101,6 @@ impl AccessibilityArgs {
 }
 
 pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), crate::CliError> {
-    let err = crate::CliError::Other;
     let (platform, id, asked) = crate::settings_cmd::asked(&args.device, &args.settings_words())?;
     let crate::settings_cmd::Applied {
         before,
@@ -144,7 +143,12 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         if !args.json {
             print(&device, platform, &read, app.as_ref(), unread, false);
         }
-        return Err(err(format!("{id}: {}", missed.join("; "))));
+        // nothing was asked, so nothing can have missed: smix's own reads
+        // disagree or its runner answered with an error
+        return Err(crate::CliError::said(
+            smix_error::Cause::Smix,
+            format!("{id}: {}", missed.join("; ")),
+        ));
     }
     // the text is the same listing; with --json the result stands in for it
     print(&device, platform, &read, app.as_ref(), unread, false);

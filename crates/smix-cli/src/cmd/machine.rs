@@ -43,9 +43,7 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
 
 pub(crate) async fn down(port: Option<u16>) -> Result<ExitCode, CliError> {
     let root = smix_workspace_root()?;
-    down::run(&root, act::runner_port(port)?)
-        .await
-        .map_err(CliError::Other)?;
+    down::run(&root, act::runner_port(port)?).await?;
     let (after, verified) = crate::cmd::host_read_back::swept(down::left_open());
     changes::DOWN
         .done(None, verified)
