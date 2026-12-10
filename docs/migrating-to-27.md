@@ -863,6 +863,18 @@ In `TargetError::PortUnreadable`, the former text field `why` becomes
 `Process` for the recorded PID, port and process-table failure. Displaying
 the error still gives the device, ledger path and recovery advice.
 
+## Rust errors of the iOS runner bring-up
+
+`smix_capsule::runner::up`, `up_on`, `up_on_with`, `cycle`, `cycle_with`,
+`supervise` and `resolve_runner_project` return error enums
+(`UpError`, `CycleError`, `SuperviseError`, `ProjectMissing`) where they
+returned `String`, and so does `BringUpAttempter::attempt`
+(`AttemptError`): an implementation of the trait changes its return type.
+`error.to_string()` gives the sentence the `String` held. A `match` on
+`AlreadyServing::Refuse { message }` adds `..` or reads the new `by`
+field. `BringUpError::Fenced` and `BringUpError::Runner` hold
+`device_fence::Fence` and `UpError` where they held a `String`.
+
 ## Rust access to simctl
 
 `App::simctl()` returns `Option<&SimctlClient>`. Use `if let Some(simctl) = app.simctl()`

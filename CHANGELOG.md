@@ -23,6 +23,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that exits non-zero having built no object prints the failure object
   with `cause: "unknown"`, where it printed `{ok: false, verb}`.
 
+- **For the library crates: the iOS runner bring-up fails with types, not
+  sentences.** In `smix_capsule::runner`, `up`, `up_on` and `up_on_with`
+  return `UpError`, `cycle` and `cycle_with` return `CycleError`,
+  `supervise` returns `SuperviseError`, `resolve_runner_project` returns
+  `ProjectMissing`, and `BringUpAttempter::attempt` returns `AttemptError`
+  (an implementation of the trait changes its signature).
+  `AlreadyServing::Refuse` has a new field `by: ServedBy` (`Another`,
+  `Unrecorded`, `ThisUnusable`). In `smix_capsule::bring_up`,
+  `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
+  `Unanswered`) and `BringUpError::Runner` holds `UpError`, where both
+  held a `String`; `device_fence::refused` is new. Each error's `Display`
+  is the sentence the `String` held.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned
@@ -171,6 +183,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   several items the result's `cause` is the first item's. `sim budget
   --json` with no room has `cause: "host"`, and `bench --json` past its
   baseline `cause: "unknown"`.
+- **`runner up` on iOS, `runner cycle`, `runner supervise` and `capsule up`
+  say whose failure it is from the step that stopped them**, where they
+  printed `cause: "unknown"` for all of them. A runner project named by
+  `--runner-project` that does not exist, no `--app`, a port no runner is
+  recorded on and a running simulator smix neither booted nor was told to
+  claim are `flow`; no runner project installed, runner sources that do
+  not match this CLI, a port another runner or an unrecorded process
+  answers on, a full machine, a ledger, log or process of this machine
+  that failed are `host`; a device that waits to be unlocked and a runner
+  that never became usable in its time are `device`; a session whose app
+  went away and an app that wrote a crash report at launch are `app`. An
+  `xcodebuild` that exited early with no crash report, a teardown that did
+  not finish inside `runner cycle`, a `simctl launch` that exited non-zero
+  and a capture server that answered a failure status stay `unknown`.
+  Messages, stderr and exit codes are unchanged.
 - **Every error a command ends with prints the failure shape with
   `--json`.** A command line refused before anything ran (clap's refusals,
   a 26 spelling, a selector named twice, an `--owner` that is not a name)
