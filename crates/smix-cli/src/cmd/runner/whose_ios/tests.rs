@@ -202,7 +202,7 @@ fn cycles() -> Vec<(CycleError, Cause)> {
         ),
         (
             CycleError::Down(DownError::Failed("f".into())),
-            Cause::Unknown,
+            Cause::Host,
         ),
         (CycleError::Up(UpError::NoApp), Cause::Flow),
         (
@@ -237,7 +237,7 @@ fn supervisors() -> Vec<(SuperviseError, Cause)> {
         ),
         (
             SuperviseError::Cycle(CycleError::Down(DownError::Failed("f".into()))),
-            Cause::Unknown,
+            Cause::Host,
         ),
     ]
 }
