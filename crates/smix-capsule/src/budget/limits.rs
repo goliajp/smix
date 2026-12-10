@@ -25,6 +25,12 @@ pub enum RoomError<'h> {
         /// What it is set to.
         value: String,
     },
+    /// `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY` is set to something other than 0 or 1.
+    #[error("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY={value:?}: expected 0 or 1")]
+    BadAvdHomeOnly {
+        /// What it is set to.
+        value: String,
+    },
     /// The simulators could not be listed on a Mac, which would count the
     /// machine as empty.
     #[error("the simulators could not be listed ({0}), so the room cannot be counted")]
@@ -57,6 +63,19 @@ pub fn limits(total_gib: Option<u64>) -> Result<Limits, RoomError<'static>> {
     })
 }
 
+/// Whether the budget counts only the emulators of AVDs in this AVD home
+/// (`SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1`): for AVD homes that share a
+/// machine and each keep a budget of their own.
+pub fn avd_home_only() -> Result<bool, RoomError<'static>> {
+    match std::env::var("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY").as_deref() {
+        Err(_) | Ok("0") => Ok(false),
+        Ok("1") => Ok(true),
+        Ok(value) => Err(RoomError::BadAvdHomeOnly {
+            value: value.to_string(),
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,6 +93,11 @@ mod tests {
         assert_eq!(
             heavy.to_string(),
             "SMIX_HEAVY_DEVICES_ALONE=\"2\": expected 0 or 1"
+        );
+        let home = RoomError::BadAvdHomeOnly { value: "2".into() };
+        assert_eq!(
+            home.to_string(),
+            "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=\"2\": expected 0 or 1"
         );
         assert_eq!(
             RoomError::MemoryUnread.to_string(),

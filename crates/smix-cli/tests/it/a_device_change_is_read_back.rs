@@ -91,6 +91,8 @@ impl Host {
             .env("ANDROID_AVD_HOME", self.dir.path().join("avd"))
             .env("HOME", &self.machine)
             .env("SMIX_DEVICE_BUDGET_GIB", "64")
+            // other tests' stand-in emulators run in the real process table beside this one
+            .env("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY", "1")
             .env_remove("ANDROID_SDK_ROOT")
             .env_remove("SMIX_SIMS_JSON")
             .env_remove("SMIX_DEVICE")

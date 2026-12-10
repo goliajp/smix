@@ -5,11 +5,22 @@ use super::{Class, RoomError, Running, avd_class};
 /// Every simulator and emulator running here, with its owner and since
 /// when, as the ledgers say; an error when the simulators could not be
 /// listed on a Mac, which would count the machine as empty.
+///
+/// With `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` an emulator counts only when
+/// this AVD home ([`super::avd_home`]) holds its AVD.
 pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, RoomError<'_>> {
+    let home = super::avd_home_only()?.then(super::avd_home);
     let devices = host.simulators().map(<[_]>::to_vec);
     Ok(running_beside(
         &listed(devices).map_err(RoomError::Unlisted)?,
+        |avd| home.as_ref().is_none_or(|home| holds(home.as_deref(), avd)),
     ))
+}
+
+/// Does this AVD home hold `avd`: its `<avd>.ini`, where the emulator
+/// itself looks an AVD up.
+fn holds(home: Option<&std::path::Path>, avd: &str) -> bool {
+    home.is_some_and(|d| d.join(format!("{avd}.ini")).is_file())
 }
 
 /// No simctl off a Mac, so no simulators there.
@@ -22,8 +33,12 @@ fn listed<E>(
     }
 }
 
-/// What runs: `devices`' booted simulators and every emulator process.
-fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
+/// What runs: `devices`' booted simulators and every emulator process
+/// whose AVD is `counted`.
+fn running_beside(
+    devices: &[smix_simctl::SimctlDevice],
+    counted: impl Fn(&str) -> bool,
+) -> Vec<Running> {
     let mut out = Vec::new();
     for d in devices
         .iter()
@@ -38,7 +53,7 @@ fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
         });
     }
     for emulator in smix_adb::emulator_processes() {
-        if let Some(id) = emulator.serial() {
+        if let Some(id) = emulator.serial().filter(|_| counted(&emulator.avd)) {
             out.push(Running {
                 class: avd_class(&emulator.avd),
                 id,
@@ -65,7 +80,16 @@ fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
 
 #[cfg(test)]
 mod tests {
-    use super::listed;
+    use super::{holds, listed};
+
+    #[test]
+    fn an_avd_home_holds_the_avds_it_has_an_ini_for() {
+        let home = tempfile::tempdir().expect("a temp dir is available in tests");
+        std::fs::write(home.path().join("mine.ini"), "").expect("the temp dir is writable");
+        assert!(holds(Some(home.path()), "mine"));
+        assert!(!holds(Some(home.path()), "theirs"));
+        assert!(!holds(None, "mine"), "no AVD home holds nothing");
+    }
 
     #[test]
     fn a_listing_that_failed_on_a_mac_is_not_an_empty_machine() {

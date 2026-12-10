@@ -1140,6 +1140,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1`: the device budget that `smix sim
+  boot` weighs a boot against counts only the emulators whose AVD this AVD
+  home holds (an `<avd>.ini` in `ANDROID_AVD_HOME`, else `~/.android/avd`),
+  for AVD homes that share a machine and each keep a budget of their own.
+  Unset or `0`, every emulator process on the machine counts, as before;
+  any other value is refused with exit 1 and the variable named. For the
+  library crates: `smix_capsule::budget::RoomError::BadAvdHomeOnly` and
+  `smix_capsule::budget::avd_home_only` are new.
+
 - `smix --version --json` prints one object and exits 0: `ok`, `version`,
   `commit` (`null` where the build does not know it), `wireSchema.supports`
   (the wire schemas this smix speaks to a runner) and `runnerSources.ios` /

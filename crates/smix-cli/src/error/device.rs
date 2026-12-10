@@ -20,7 +20,9 @@ impl CliError {
         let said = e.to_string();
         let cause = match e {
             // a setting the caller made that is no value of its kind
-            RoomError::BadBudget { .. } | RoomError::BadHeavyAlone { .. } => Cause::Flow,
+            RoomError::BadBudget { .. }
+            | RoomError::BadHeavyAlone { .. }
+            | RoomError::BadAvdHomeOnly { .. } => Cause::Flow,
             // the machine did not say how much memory it has
             RoomError::MemoryUnread => Cause::Host,
             RoomError::Unlisted(list) => return Self::tool_said(list, said),
@@ -186,6 +188,8 @@ mod tests {
         assert_eq!(CliError::room_uncounted(bad).whose(), Cause::Flow);
         let heavy = RoomError::BadHeavyAlone { value: "2".into() };
         assert_eq!(CliError::room_uncounted(heavy).whose(), Cause::Flow);
+        let home = RoomError::BadAvdHomeOnly { value: "2".into() };
+        assert_eq!(CliError::room_uncounted(home).whose(), Cause::Flow);
         let unread = CliError::room_uncounted(RoomError::MemoryUnread);
         assert_eq!(unread.whose(), Cause::Host);
         assert_eq!(unread.to_string(), RoomError::MemoryUnread.to_string());

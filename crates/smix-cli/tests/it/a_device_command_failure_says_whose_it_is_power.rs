@@ -113,6 +113,15 @@ fn a_heavy_alone_that_is_neither_0_nor_1() -> Driven {
     )
 }
 
+fn an_avd_home_only_that_is_neither_0_nor_1() -> Driven {
+    with_a_setting_that_is_none(
+        "whose-budget-avd-home",
+        &["sim", "budget", "--json"],
+        "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY",
+        "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=\"nope\": expected 0 or 1",
+    )
+}
+
 const BOOT_SIM: [&str; 5] = ["sim", "boot", "--device", "sim", "--json"];
 
 fn a_boot_weighed_against_a_budget_that_is_no_number() -> Driven {
@@ -129,7 +138,7 @@ fn a_boot_with_an_idle_limit_that_is_no_number() -> Driven {
     )
 }
 
-const POWER: [Row; 8] = [
+const POWER: [Row; 9] = [
     Row {
         origin: "boot_avd.rs:avd_to_start, a port with no AVD on record",
         cause: "flow",
@@ -161,6 +170,11 @@ const POWER: [Row; 8] = [
         drive: a_heavy_alone_that_is_neither_0_nor_1,
     },
     Row {
+        origin: "budget.rs:running, the AVD home setting",
+        cause: "flow",
+        drive: an_avd_home_only_that_is_neither_0_nor_1,
+    },
+    Row {
         origin: "budget.rs:check_boot, the budget's setting",
         cause: "flow",
         drive: a_boot_weighed_against_a_budget_that_is_no_number,
@@ -175,5 +189,5 @@ const POWER: [Row; 8] = [
 #[test]
 fn a_failed_boot_says_whose_failure_it_is() {
     assert_eq!(drive(&POWER), POWER.len());
-    assert_eq!(POWER.len(), 8);
+    assert_eq!(POWER.len(), 9);
 }

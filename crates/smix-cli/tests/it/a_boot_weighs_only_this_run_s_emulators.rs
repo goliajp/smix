@@ -8,7 +8,6 @@
 
 use super::a_device_change_is_read_back::Host;
 use super::a_scope_is_taken_in_turn::text;
-use super::every_command_answers_in_json::executable;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
@@ -70,13 +69,15 @@ fn a_boot_is_not_refused_for_another_run_s_emulators() {
     let prefix = format!("another-run-{}-avd", std::process::id());
     let _others = another_run_s_emulators(&host, &prefix);
     host.adb("devices*) echo 'List of devices attached'; exit 0;;");
-    let started = host.dir.path().join("emulator-started");
-    let emulator = host.dir.path().join("sdk").join("emulator");
+    // a directory where the emulator program goes: the start is tried and
+    // fails at once, where a program that ran would be waited for
+    let emulator = host
+        .dir
+        .path()
+        .join("sdk")
+        .join("emulator")
+        .join("emulator");
     std::fs::create_dir_all(&emulator).expect("the temp dir is writable");
-    executable(
-        &emulator.join("emulator"),
-        &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", started.display()),
-    );
     let avd = format!("weighed-{}-avd", std::process::id());
     let avds = host.dir.path().join("avd");
     std::fs::create_dir_all(&avds).expect("the temp dir is writable");
@@ -100,10 +101,10 @@ fn a_boot_is_not_refused_for_another_run_s_emulators() {
         .env("ANDROID_ADB_SERVER_PORT", &nobody)
         .output()
         .expect("smix runs");
+    let said = text(&out);
     assert!(
-        started.exists(),
+        said.contains("spawn adb failed") && !said.contains("not booting"),
         "the emulator was never started, so the boot was weighed against another run's \
-         emulators: {}",
-        text(&out)
+         emulators: {said}"
     );
 }
