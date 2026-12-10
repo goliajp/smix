@@ -35,7 +35,7 @@ pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
         // the bring-up's own failure decides; a rollback that failed is
         // said after it
         CapsuleUpError::Runner { error, capture, .. } => {
-            let inner = match (error, capture) {
+            let inner = match (*error, capture) {
                 (BringUpError::NotPrepared(why), Some(start)) => {
                     match capture_cause(&start.error) {
                         Cause::Unknown => CliError::unjudged(
@@ -193,7 +193,7 @@ mod tests {
     fn a_capsule_that_did_not_come_up_says_whose_failure_it_is() {
         use smix_capsule::bring_up::BringUpError as B;
         let runner = |error, capture, rollback| CapsuleUpError::Runner {
-            error,
+            error: Box::new(error),
             capture,
             udid: "U".into(),
             rollback,

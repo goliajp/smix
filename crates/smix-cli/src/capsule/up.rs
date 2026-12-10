@@ -66,7 +66,7 @@ pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
             post_json(&url, &body.to_string()).err()
         });
         return Err(CapsuleUpError::Runner {
-            error,
+            error: Box::new(error),
             capture,
             udid: opts.udid.to_string(),
             rollback,
@@ -136,7 +136,7 @@ pub(crate) enum CapsuleUpError {
     #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]
     Runner {
         /// Why the bring-up stopped.
-        error: smix_capsule::bring_up::BringUpError,
+        error: Box<smix_capsule::bring_up::BringUpError>,
         /// The capture start that stopped it, when it was that.
         capture: Option<CaptureStart>,
         /// The simulator.
