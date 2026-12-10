@@ -6,14 +6,7 @@ use std::process::{Command, Output};
 const DEVICE: &str = "emulator-5998";
 
 fn lease_status(timing: Option<&str>, tag: &str) -> Output {
-    let machine = std::env::temp_dir().join(format!(
-        "smix-timing-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let machine = super::scratch::scratch(&format!("timing-{tag}"));
     std::fs::create_dir_all(machine.join("leases")).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_smix"));
     cmd.args(["lease", "status", "--device", DEVICE, "--json"])

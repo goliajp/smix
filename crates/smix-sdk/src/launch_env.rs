@@ -56,7 +56,7 @@ impl App {
                 message: "launchApp: starting an app with environment variables is an iOS \
                           simulator's; this device sets those settings itself"
                     .into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         let simctl = smix_simctl::SimctlClient::new();

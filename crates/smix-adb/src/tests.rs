@@ -86,7 +86,7 @@ fn reads_the_open_reverses() {
     let listing = "host-34 tcp:6001 tcp:6001\nhost-34 tcp:8080 tcp:3000\n";
     assert_eq!(
         parse_reverse_list(listing),
-        vec![(6001, 6001), (8080, 3000)]
+        Ok(vec![(6001, 6001), (8080, 3000)])
     );
 }
 
@@ -94,8 +94,32 @@ fn reads_the_open_reverses() {
 /// open, and it must not read as "one, on port zero".
 #[test]
 fn a_device_with_nothing_open_reads_as_nothing() {
-    assert!(parse_reverse_list("").is_empty());
-    assert!(parse_reverse_list("\n").is_empty());
+    assert_eq!(parse_reverse_list(""), Ok(Vec::new()));
+    assert_eq!(parse_reverse_list("\n"), Ok(Vec::new()));
+}
+
+/// A line that is not a pair of tcp ports fails the read and is given
+/// back, instead of leaving the list one entry short.
+#[test]
+fn a_line_that_is_not_a_pair_fails_the_read() {
+    let mut refused = 0;
+    for line in [
+        "host-34 tcp:8081 localabstract:devtools",
+        "host-34 tcp:8081",
+        "tcp:8081 tcp:9000",
+        "host-34 tcp:8081 tcp:9000 extra",
+        "host-34 tcp:8081 tcp:99999",
+        "(reverse) tcp:8081 -> tcp:9000",
+    ] {
+        let listing = format!("host-34 tcp:6001 tcp:6001\n{line}\n");
+        assert_eq!(
+            parse_reverse_list(&listing),
+            Err(line.to_string()),
+            "{line}"
+        );
+        refused += 1;
+    }
+    assert_eq!(refused, 6);
 }
 
 /// Verbatim from `dumpsys power` on API 36, before and after a

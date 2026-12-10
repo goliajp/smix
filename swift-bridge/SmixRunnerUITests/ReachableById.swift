@@ -1,4 +1,5 @@
 import XCTest
+import SmixRunnerCore
 
 /// The element under `identifier` a touch reaches, buttons first.
 ///
@@ -8,7 +9,7 @@ import XCTest
 /// first match is the one the card covers. So every match is looked at, and
 /// the first a touch reaches is taken; failing that, the first.
 func smixReachableById(_ app: XCUIApplication, _ identifier: String) -> XCUIElement? {
-  let byId = NSPredicate(format: "identifier == %@", identifier)
+  let byId = smixPredicate(for: .id(identifier))
   let buttons = app.buttons.matching(byId)
   let query: XCUIElementQuery
   if buttons.firstMatch.exists || buttons.firstMatch.waitForExistence(timeout: 2) {

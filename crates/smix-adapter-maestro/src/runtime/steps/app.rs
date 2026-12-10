@@ -36,7 +36,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         hint: Some(
                             "launchApp first, or name the bundle: `killApp: com.acme.app`".into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
                 self.app.terminate(&bundle).await?;
@@ -72,7 +72,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                              `launchApp: com.acme.app`"
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 }
                 if !*stop_app {
@@ -163,14 +163,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: "sendPush: no app to send it to — give the flow an appId".into(),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
                 let mut json = payload.apns_value(&self.base_dir).map_err(|message| {
                     RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message,
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     }))
                 })?;
                 self.expand_push_strings(&mut json)?;
@@ -248,7 +248,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "set `bundleId:` on the step, or give the flow an `appId:` header"
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
                 self.app.clear_user_defaults(&bundle, keys).await?;
@@ -294,7 +294,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                         message: format!(
                                             "resetAppData.waitFor.logLinePattern invalid regex ({pattern:?}): {e}"
                                         ),
-                                        ..Default::default()
+                                        ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
                                     },
                                 ))
                             })?;
@@ -313,7 +313,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                     message: format!(
                                         "resetAppData: URL fired ({url}) but log-line pattern ({pattern:?}) did not appear on the metro log within {timeout_ms}ms"
                                     ),
-                                    ..Default::default()
+                                    ..smix_sdk::FailureInit::caused_by(
+                                        smix_sdk::FailureCode::Timeout.usual_cause(),
+                                    )
                                 },
                             )));
                         }
@@ -330,7 +332,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "launchApp first, or name the bundle:                              `clearState: { appId: com.acme.app }`"
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
                 let app_path = launch_fresh_app_path_from_env(&bundle);
@@ -375,7 +377,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 "Add a `- launchApp: <bundleId>` step before this `setPermissions`".to_string(),
                                 "Or move permission setup into `launchApp.permissions`".to_string(),
                             ],
-                            ..Default::default()
+                            ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                         }))
                     })?,
                 };

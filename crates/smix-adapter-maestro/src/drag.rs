@@ -136,7 +136,7 @@ fn not_found(sel: &Selector, end: &str, why: &str) -> ExpectationFailure {
              screen; a place with nothing nameable takes a point, e.g. `to: \"50%,8%\"`"
                 .into(),
         ),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     })
 }
 

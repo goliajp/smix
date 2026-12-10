@@ -158,14 +158,14 @@ pub fn decode_gray(png_bytes: &[u8]) -> Result<GrayView, ExpectationFailure> {
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("PNG decode (read_info) failed: {e}"),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         })
     })?;
     let size = reader.output_buffer_size().ok_or_else(|| {
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "PNG decode: the image is too large to hold in memory".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         })
     })?;
     let mut buf = vec![0u8; size];
@@ -173,7 +173,7 @@ pub fn decode_gray(png_bytes: &[u8]) -> Result<GrayView, ExpectationFailure> {
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("PNG decode (next_frame) failed: {e}"),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         })
     })?;
     let channels = match info.color_type {
@@ -185,7 +185,7 @@ pub fn decode_gray(png_bytes: &[u8]) -> Result<GrayView, ExpectationFailure> {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("unsupported PNG color type: {other:?}"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             }));
         }
     };
@@ -195,7 +195,7 @@ pub fn decode_gray(png_bytes: &[u8]) -> Result<GrayView, ExpectationFailure> {
         return Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("PNG has zero dimension: {w}×{h}"),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         }));
     }
     let size = info.buffer_size();

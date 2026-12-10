@@ -22,17 +22,23 @@ pub const FILL_PACE: u32 = 10;
 /// existence check measured at 17.9 s on CI, rounded up.
 const FILL_STALL: Duration = Duration::from_secs(20);
 
+/// How long the Apple runner looks for an element holding keyboard focus,
+/// or a keyboard, before a fill of the focused element types or refuses:
+/// `FocusArrival.fillBudget` in the runner.
+const FOCUS_WAIT: Duration = Duration::from_secs(2);
+
 /// Deletes a clear sends at most before the text: the field's own length
 /// and four more, which this side cannot know; a long field is assumed.
 const CLEAR_KEYS: u64 = 68;
 
 /// How long `/fill` may take to type `text` at `pace` keystrokes a
-/// second, clearing first when `clear_first`: the stall, then every key.
+/// second, clearing first when `clear_first`: the stall, the wait for
+/// focus, then every key.
 pub fn paced_fill_budget(text: &str, pace: u32, clear_first: bool) -> Duration {
     let keys = u64::try_from(text.chars().count()).unwrap_or(u64::MAX)
         + if clear_first { CLEAR_KEYS } else { 0 };
     let per_key_ms = 1000 / u64::from(pace.max(1));
-    FILL_STALL.saturating_add(Duration::from_millis(keys.saturating_mul(per_key_ms)))
+    (FILL_STALL + FOCUS_WAIT).saturating_add(Duration::from_millis(keys.saturating_mul(per_key_ms)))
 }
 
 #[derive(Serialize)]
@@ -82,16 +88,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_budget_is_the_stall_and_every_key_at_the_pace() {
-        assert_eq!(paced_fill_budget("", FILL_PACE, false), FILL_STALL);
+    fn the_budget_is_the_stall_the_wait_for_focus_and_every_key_at_the_pace() {
+        // the runner looks for focus for up to 2 s before the first key
+        let before_keys = FILL_STALL + Duration::from_secs(2);
+        assert_eq!(paced_fill_budget("", FILL_PACE, false), before_keys);
         assert_eq!(
             paced_fill_budget(&"x".repeat(14), FILL_PACE, false),
-            FILL_STALL + Duration::from_millis(1400)
+            before_keys + Duration::from_millis(1400)
         );
         // a clear's deletes go in at the same pace
         assert_eq!(
             paced_fill_budget("ab", FILL_PACE, true),
-            FILL_STALL + Duration::from_millis((2 + CLEAR_KEYS) * 100)
+            before_keys + Duration::from_millis((2 + CLEAR_KEYS) * 100)
         );
     }
 

@@ -9,6 +9,8 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-tall-cards", { UIHostingController(rootView: TallCardsView()) }),
     ("-uikit-rows", { UIKitRowsController() }),
     ("-keyboard-focus", { KeyboardFocusController() }),
+    ("-hardware-keys", { HardwareKeysController() }),
+    ("-lines", { LinesController() }),
     ("-uikit-signin", { UIKitSignInController(tapsAway: false) }),
     ("-uikit-signin-taps-away", { UIKitSignInController(tapsAway: true) }),
     ("-pinch", { PinchController() }),

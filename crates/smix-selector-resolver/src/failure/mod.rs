@@ -3,10 +3,10 @@ mod redact;
 mod render;
 mod suggest;
 use serde::{Deserialize, Serialize};
-use smix_error::{FailureCode, False};
+use smix_error::{Cause, FailureCode, False};
 use smix_screen::{ElementSummary, ScreenFacts, WindowInfo};
 use smix_selector::Selector;
-pub use suggest::build_suggestions;
+pub use suggest::{Asked, Written, build_suggestions, suggestions_for};
 
 /// Structured failure thrown by SDK matchers and driver calls. Shape
 /// is AI-feed-back-ready.
@@ -16,7 +16,7 @@ pub use suggest::build_suggestions;
 /// side already have the typed selector, and `to_prompt` invokes
 /// `describe_selector` for stable rendering.
 ///
-/// Serializes as `{ ok: false, code, message, selector, suggestions,
+/// Serializes as `{ ok: false, cause, code, message, selector, suggestions,
 /// visibleElements, hint, screenshot, deviceLog }`; the `ok = false`
 /// discriminant identifies the failure branch of a `Result` wire.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -25,6 +25,9 @@ pub struct ExpectationFailure {
     /// Always `false` for failures. Round-trip discriminator for
     /// `Result<T, ExpectationFailure>` wire.
     pub ok: False,
+    /// Whose failure it is. Stated where the failure is built, never
+    /// defaulted.
+    pub cause: Cause,
     /// Failure code discriminator.
     pub code: FailureCode,
     /// Human-readable summary (and AI-readable when fed into `to_prompt`).
@@ -79,8 +82,25 @@ pub struct ExpectationFailure {
 }
 
 /// Builder/Init form for ergonomic construction.
-#[derive(Default)]
+///
+/// Not `Default`: a failure that does not say whose it is cannot be
+/// built. A site that sets a few fields takes the rest from
+/// [`FailureInit::caused_by`].
+///
+/// ```
+/// use smix_error::Cause;
+/// use smix_selector_resolver::failure::FailureInit;
+/// let init = FailureInit::caused_by(Cause::Flow);
+/// assert_eq!(init.cause, Cause::Flow);
+/// ```
+///
+/// ```compile_fail
+/// use smix_selector_resolver::failure::FailureInit;
+/// let init = FailureInit::default();
+/// ```
 pub struct FailureInit {
+    /// See [`ExpectationFailure::cause`].
+    pub cause: Cause,
     /// Optional failure code (defaults to `DriverError` if `None`).
     pub code: Option<FailureCode>,
     /// Human-readable / AI-readable message.
@@ -106,6 +126,26 @@ pub struct FailureInit {
 }
 
 impl FailureInit {
+    /// An init that says whose failure it is and nothing else; the base
+    /// a site spreads under the fields it sets.
+    #[must_use]
+    pub fn caused_by(cause: Cause) -> Self {
+        FailureInit {
+            cause,
+            code: None,
+            message: String::new(),
+            selector: None,
+            suggestions: Vec::new(),
+            visible_elements: Vec::new(),
+            hint: None,
+            screenshot: None,
+            device_log: Vec::new(),
+            visible_total: None,
+            windows: Vec::new(),
+            unreadable_windows: None,
+        }
+    }
+
     /// The screen the failure happened on: its elements (already in the
     /// order a reader should meet them), how many there were, whose
     /// windows they sat in, and how many windows could not be read.
@@ -144,6 +184,7 @@ impl ExpectationFailure {
     pub fn new(init: FailureInit) -> Self {
         ExpectationFailure {
             ok: False(false),
+            cause: init.cause,
             code: init.code.unwrap_or(FailureCode::DriverError),
             message: init.message,
             selector: init.selector,

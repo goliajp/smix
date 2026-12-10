@@ -41,6 +41,21 @@ pub(crate) fn stop(pid: u32, grace: Duration) -> Result<(), String> {
     stop_with(pid, grace, &running, &mut crate::runner::signal)
 }
 
+/// [`stop`] for the runner a bring-up started and recorded. The caller
+/// keeps the ledger row of a runner that did not stop and returns the
+/// failure, so the failure names what stays: device, port and pid.
+pub(crate) fn stop_recorded(udid: &str, port: u16, pid: u32) -> Result<(), String> {
+    stop(pid, Duration::from_secs(30)).map_err(|why| left_running(udid, port, pid, &why))
+}
+
+/// The failed stop `why` of a recorded runner, with what it leaves.
+fn left_running(udid: &str, port: u16, pid: u32, why: &str) -> String {
+    format!(
+        "{why}\nLeft on {udid}: the runner behind port {port}, recorded as pid {pid}. The \
+         ledger row is kept; `smix runner down --device {udid}` finishes it."
+    )
+}
+
 /// [`stop`], with the process table and the signal handed in. A pid
 /// whose state cannot be read is never escalated to SIGKILL: what is at
 /// that pid is unknown.
@@ -125,6 +140,32 @@ mod tests {
         assert_eq!(running(pid), Ok(false));
         drop(child);
     }
+    /// A stop the system refuses, of a process that is running: the pid
+    /// of this test, which the signal handed in never reaches.
+    #[test]
+    fn a_recorded_runner_that_did_not_stop_is_named_by_device_port_and_pid() {
+        let pid = std::process::id();
+        let refused = stop_with(
+            pid,
+            Duration::from_millis(300),
+            &|_| Ok(true),
+            &mut |_, _| Err("kill: operation not permitted".to_string()),
+        )
+        .map_err(|why| left_running("0A0A0A0A-MADE-UP", 22195, pid, &why))
+        .expect_err("a refused signal to a running process is a failed stop");
+        assert!(refused.contains("operation not permitted"), "{refused}");
+        assert!(
+            refused.contains(&format!(
+                "Left on 0A0A0A0A-MADE-UP: the runner behind port 22195, recorded as pid {pid}"
+            )),
+            "{refused}"
+        );
+        assert!(
+            refused.contains("smix runner down --device 0A0A0A0A-MADE-UP"),
+            "{refused}"
+        );
+    }
+
     #[test]
     fn a_pid_whose_state_cannot_be_read_is_a_failed_stop_and_never_killed() {
         let mut sent: Vec<String> = Vec::new();

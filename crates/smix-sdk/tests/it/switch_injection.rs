@@ -194,19 +194,18 @@ fn app_with_device(device: RecordingDevice) -> App {
 
 /// Unique scratch path for a baseline PNG; the auto-record path creates
 /// the parent dir itself.
-fn scratch_baseline(tag: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    std::env::temp_dir()
-        .join(format!("smix-c15-{}-{}-{}", std::process::id(), tag, nanos))
-        .join("baseline.png")
+fn scratch_baseline(tag: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("smix-c15-{tag}-"))
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("baselines").join("baseline.png");
+    (dir, path)
 }
 
 #[tokio::test]
 async fn assert_screenshot_strict_field_forces_driver_error() {
-    let baseline = scratch_baseline("strict");
+    let (_dir, baseline) = scratch_baseline("strict");
     let (device, _calls) = RecordingDevice::new();
     let app = app_with_device(device).with_assert_screenshot_strict(Some(true));
     let err = app
@@ -227,7 +226,7 @@ async fn assert_screenshot_strict_field_forces_driver_error() {
 
 #[tokio::test]
 async fn assert_screenshot_field_false_auto_records() {
-    let baseline = scratch_baseline("record");
+    let (_dir, baseline) = scratch_baseline("record");
     let (device, _calls) = RecordingDevice::new();
     let app = app_with_device(device).with_assert_screenshot_strict(Some(false));
     let out = app
@@ -241,7 +240,6 @@ async fn assert_screenshot_field_false_auto_records() {
         .unwrap();
     assert!(matches!(out, AssertScreenshotOutcome::Recorded { .. }));
     assert!(baseline.exists(), "non-strict auto-records the baseline");
-    let _ = std::fs::remove_dir_all(baseline.parent().unwrap());
 }
 
 #[tokio::test]

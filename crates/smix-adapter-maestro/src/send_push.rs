@@ -8,6 +8,10 @@
 //! - sendPush: { payload: push/order.apns }   # an APNs payload, relative to the flow
 //! ```
 //!
+//! `via:` would name a delivery other than that one. The only name is
+//! `fcm`, which smix cannot make, so the step's row refuses the key by name
+//! before this parser is reached.
+//!
 //! iOS hands the payload to `simctl push`. Android has no local push
 //! service to hand it to, so smix sends the app an explicit broadcast and
 //! the app's debug build posts the notification itself (see the guide).
@@ -183,22 +187,22 @@ mod tests {
 
     #[test]
     fn a_file_must_be_an_apns_payload() {
-        let dir = std::env::temp_dir().join(format!("smix-send-push-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::Builder::new()
+            .prefix("smix-send-push-")
+            .tempdir()
+            .unwrap();
+        let dir = scratch.path();
         std::fs::write(dir.join("ok.apns"), r#"{"aps":{"alert":"hi"},"route":"x"}"#).unwrap();
         std::fs::write(dir.join("bad.apns"), r#"{"route":"x"}"#).unwrap();
-        let ok = PushPayload::File("ok.apns".into())
-            .apns_value(&dir)
-            .unwrap();
+        let ok = PushPayload::File("ok.apns".into()).apns_value(dir).unwrap();
         assert_eq!(ok["route"], "x");
         let bad = PushPayload::File("bad.apns".into())
-            .apns_value(&dir)
+            .apns_value(dir)
             .unwrap_err();
         assert!(bad.contains("needs an `aps` object"), "{bad}");
         let missing = PushPayload::File("none.apns".into())
-            .apns_value(&dir)
+            .apns_value(dir)
             .unwrap_err();
         assert!(missing.contains("cannot read"), "{missing}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

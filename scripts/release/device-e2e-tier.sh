@@ -208,6 +208,7 @@ main_rc=0
 # them, alone.
 # Which lane a script is in is read from the script (e2e-lanes.py).
 lanes_dir="$(mktemp -d)"
+trap 'rm -rf "${lanes_dir:?}"' EXIT
 python3 "$ROOT/scripts/dev/e2e-lanes.py" > "$lanes_dir/all" \
   || { echo "device-e2e-tier: FAILED — could not place the scripts in lanes"; exit 1; }
 for lane in ios android none serial; do

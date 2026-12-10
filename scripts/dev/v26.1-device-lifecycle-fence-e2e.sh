@@ -74,7 +74,7 @@ grep -q "not started by smix" "$WORK/list.txt" && grep -q "$UDID" <(sed -n '/not
   || { cat "$WORK/list.txt"; fail "sim list did not name $UDID as started outside smix"; }
 "$SMIX" sim list --json | python3 -c '
 import json, sys
-rows = [r for r in json.load(sys.stdin) if r.get("udid", "").upper() == sys.argv[1].upper()]
+rows = [r for r in json.load(sys.stdin)["devices"] if r.get("udid", "").upper() == sys.argv[1].upper()]
 sys.exit(0 if rows and rows[0].get("startedOutsideSmix") is True else 1)' "$UDID" \
   || fail "sim list --json does not say startedOutsideSmix for $UDID"
 "$SMIX" doctor > "$WORK/doctor.txt" 2>&1 || { cat "$WORK/doctor.txt"; fail "doctor failed"; }

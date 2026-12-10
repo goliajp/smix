@@ -70,6 +70,38 @@ impl ComboKey {
         }
     }
 
+    /// The key's USB HID keyboard usage: what a hardware keyboard sends
+    /// for it. `None` for a character that is no letter or digit, and for
+    /// a function key past f12.
+    #[must_use]
+    pub fn hid_usage(self) -> Option<u32> {
+        Some(match self {
+            ComboKey::Char(c @ 'a'..='z') => 0x04 + (c as u32 - 'a' as u32),
+            ComboKey::Char(c @ '1'..='9') => 0x1E + (c as u32 - '1' as u32),
+            ComboKey::Char('0') => 0x27,
+            ComboKey::Char(_) => return None,
+            ComboKey::Enter => 0x28,
+            ComboKey::Escape => 0x29,
+            ComboKey::Backspace => 0x2A,
+            ComboKey::Tab => 0x2B,
+            ComboKey::Space => 0x2C,
+            ComboKey::F(n @ 1..=12) => 0x39 + u32::from(n),
+            ComboKey::F(_) => return None,
+            ComboKey::Delete => 0x4C,
+            ComboKey::Right => 0x4F,
+            ComboKey::Left => 0x50,
+            ComboKey::Down => 0x51,
+            ComboKey::Up => 0x52,
+        })
+    }
+
+    /// The key `s` names in a combination, written in lower case: `s`,
+    /// `7`, `enter`, `f5`. `None` for anything else.
+    #[must_use]
+    pub fn from_name(s: &str) -> Option<ComboKey> {
+        Self::parse(s)
+    }
+
     fn parse(s: &str) -> Option<ComboKey> {
         let mut chars = s.chars();
         if let (Some(c), None) = (chars.next(), chars.next())
@@ -208,6 +240,57 @@ mod tests {
         assert_eq!(name("ctrl+delete"), "FORWARD_DEL");
         assert_eq!(name("alt+left"), "DPAD_LEFT");
         assert_eq!(name("alt+f4"), "F4");
+    }
+
+    #[test]
+    fn every_key_a_combination_names_has_its_own_keyboard_usage() {
+        let usage = |s: &str| ComboKey::from_name(s).and_then(ComboKey::hid_usage);
+        for (name, wanted) in [
+            ("a", 0x04),
+            ("z", 0x1D),
+            ("1", 0x1E),
+            ("9", 0x26),
+            ("0", 0x27),
+            ("enter", 0x28),
+            ("escape", 0x29),
+            ("backspace", 0x2A),
+            ("tab", 0x2B),
+            ("space", 0x2C),
+            ("f1", 0x3A),
+            ("f12", 0x45),
+            ("delete", 0x4C),
+            ("right", 0x4F),
+            ("left", 0x50),
+            ("down", 0x51),
+            ("up", 0x52),
+        ] {
+            assert_eq!(usage(name), Some(wanted), "{name}");
+        }
+        let named = [
+            "enter",
+            "tab",
+            "space",
+            "escape",
+            "backspace",
+            "delete",
+            "up",
+            "down",
+            "left",
+            "right",
+        ];
+        let names = ('a'..='z')
+            .chain('0'..='9')
+            .map(String::from)
+            .chain((1..=12).map(|n| format!("f{n}")))
+            .chain(named.map(String::from));
+        let mut seen = std::collections::BTreeSet::new();
+        for name in names {
+            let u = usage(&name).unwrap_or_else(|| panic!("{name} has no usage"));
+            assert!(seen.insert(u), "{name} shares usage {u:#x}");
+        }
+        assert_eq!(seen.len(), 58);
+        assert_eq!(ComboKey::Char('é').hid_usage(), None);
+        assert_eq!(ComboKey::F(13).hid_usage(), None);
     }
 
     #[test]

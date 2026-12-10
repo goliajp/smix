@@ -8,7 +8,8 @@ async fn copy_text_from_an_ocr_text_is_refused_by_name() {
     let app = SilentMockApp::default();
     let flow =
         parse_flow_yaml("appId: com.t\n---\n- copyTextFrom: { ocrText: \"Total\" }\n").unwrap();
-    let err = Adapter::new(&app, std::env::temp_dir())
+    let base = tempfile::tempdir().expect("a base directory");
+    let err = Adapter::new(&app, base.path().to_path_buf())
         .run(&flow)
         .await
         .expect_err("copyTextFrom does not read ocrText, so the step is refused");

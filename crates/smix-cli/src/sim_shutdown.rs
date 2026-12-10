@@ -2,6 +2,7 @@
 
 use crate::CliError;
 use crate::device_ownership::{ShutdownVerdict, ownership_of, shutdown_verdict};
+use crate::outcome::Verified;
 
 /// Shut `udid` down, if this machine's ledger says smix booted it.
 ///
@@ -12,12 +13,12 @@ pub(crate) async fn shutdown(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
     emulator: bool,
-) -> Result<(), CliError> {
+) -> Result<Verified, CliError> {
     let udid = udid.to_string();
-    if is_running(simctl, &udid, emulator).await == Some(false) {
+    if let off @ Ok(false) = is_running(simctl, &udid, emulator).await {
         forget_the_boot(&udid);
         println!("shutdown: {udid} was already shut down; nothing to do");
-        return Ok(());
+        return Ok(Verified::read_as_asked(&off));
     }
     // The boot row records who may shut a device down. It was once never
     // read: the shutdown went ahead and then cleared the row, and a device
@@ -48,7 +49,21 @@ pub(crate) async fn shutdown(
     forget_the_boot(&udid);
     end_the_keeper(&udid);
     println!("shutdown: {udid}");
-    Ok(())
+    Ok(read_off(
+        is_running(simctl, &udid, emulator).await,
+        &udid,
+        emulator,
+    ))
+}
+
+/// What a look at the device after the shutdown says about it.
+fn read_off(running: Result<bool, String>, udid: &str, emulator: bool) -> Verified {
+    let tool = if emulator { "adb" } else { "simctl" };
+    match running {
+        Ok(false) => Verified::read_as_asked(&running),
+        Ok(true) => Verified::No(format!("{tool} still lists {udid} as running")),
+        Err(read) => Verified::No(read),
+    }
 }
 
 /// End the watch `SMIX_DEVICE_HOLD` started for `id`, now that the device
@@ -77,25 +92,39 @@ fn after_shutdown(
     })
 }
 
-/// Is the device on? `None` when neither tool would say.
+/// Is the device on? When that could not be told, what was read instead.
 async fn is_running(
     simctl: &smix_simctl::SimctlClient,
     udid: &str,
     emulator: bool,
-) -> Option<bool> {
+) -> Result<bool, String> {
     if emulator {
-        smix_adb::AdbClient::new().serial_is_listed(udid).await.ok()
-    } else {
-        let devices = simctl.list_devices().await.ok()?;
-        let d = devices.iter().find(|d| d.udid.eq_ignore_ascii_case(udid))?;
-        Some(d.state == "Booted")
+        return smix_adb::AdbClient::new()
+            .serial_is_listed(udid)
+            .await
+            .map_err(|e| format!("adb's device list was not read: {e}"));
+    }
+    listed_as_booted(simctl.list_devices().await.as_deref(), udid)
+}
+
+/// Whether simctl's device list says `udid` is booted.
+fn listed_as_booted(
+    devices: Result<&[smix_simctl::SimctlDevice], &smix_simctl::DeviceControlError>,
+    udid: &str,
+) -> Result<bool, String> {
+    let devices = devices.map_err(|e| format!("simctl's device list was not read: {e}"))?;
+    match devices.iter().find(|d| d.udid.eq_ignore_ascii_case(udid)) {
+        Some(d) => Ok(d.state == "Booted"),
+        None => Err(format!(
+            "simctl no longer lists {udid}, so whether it is running was not read"
+        )),
     }
 }
 
 /// The boot row records who may shut this device down. Once it is off,
 /// the answer is nobody — leaving the row behind would have a later
 /// teardown shut down a device this process never turned on.
-fn forget_the_boot(udid: &str) {
+pub(crate) fn forget_the_boot(udid: &str) {
     if let Ok(leases) = smix_capsule::runner::machine_leases()
         && let Err(e) = smix_lease::store::drop_resource_kind(
             &leases,

@@ -16,6 +16,7 @@ categories = ["development-tools::testing", "command-line-utilities"]
 workspace = true
 
 [dependencies]
+smix-input.workspace = true
 smix-timing.workspace = true
 smix-lease.workspace = true
 smix-store.workspace = true

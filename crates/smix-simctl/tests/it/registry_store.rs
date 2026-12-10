@@ -13,10 +13,12 @@
 
 use smix_simctl::registry::{RegisteredSim, SimRegistry};
 
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("smix-registry-store-{name}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join(".smix")).expect("temp root");
+fn temp_root(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("smix-registry-store-{name}-"))
+        .tempdir()
+        .expect("temp root");
+    std::fs::create_dir_all(dir.path().join(".smix")).expect("temp root");
     dir
 }
 
@@ -34,11 +36,43 @@ fn sim(name: &str) -> RegisteredSim {
     }
 }
 
+#[test]
+fn a_row_that_carries_a_runner_bundle_prefix_loads_and_is_written_as_a_row_without_one() {
+    let bare = r#"{"deviceName":"iPhone","kind":"physicalIos","udid":"00008999-000A11C0FFEE007E","runtime":"","deviceType":""}"#;
+    let carrying = bare.replacen('{', r#"{"runnerBundlePrefix":"com.example.team","#, 1);
+    assert_ne!(carrying, bare);
+    let written = |raw: &str| {
+        let row: RegisteredSim = serde_json::from_str(raw).expect("the row loads");
+        serde_json::to_string(&row).expect("the row is written")
+    };
+    assert_eq!(
+        written(&carrying),
+        written(bare),
+        "the registry writes a key a smix before the prefix never wrote"
+    );
+
+    // and through the store: two rows in, two rows out, neither with the key
+    let root_guard = temp_root("no-prefix-key");
+    let path = root_guard.path().join(".smix/sims.json");
+    for (alias, raw) in [("phone", carrying.as_str()), ("plain", bare)] {
+        let row: RegisteredSim = serde_json::from_str(raw).expect("the row loads");
+        SimRegistry::register(&path, alias, row).expect("register");
+    }
+    let registry = SimRegistry::load(&path).expect("loads");
+    let rows: Vec<String> = registry
+        .all()
+        .map(|(_, row)| serde_json::to_string(row).expect("the row is written"))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0], rows[1]);
+}
+
 const LEGACY: &str = r#"{"version":1,"sims":{"legacy-alias":{"deviceName":"iPhone SE","udid":"LEGACY-UDID","runtime":"iOS 26.5","deviceType":"iPhone SE"}}}"#;
 
 #[test]
 fn a_legacy_file_still_resolves_through_the_real_call_chain() {
-    let root = temp_root("legacy");
+    let root_guard = temp_root("legacy");
+    let root = root_guard.path();
     let legacy = root.join(".smix/sims.json");
     std::fs::write(&legacy, LEGACY).expect("write legacy");
 
@@ -49,7 +83,8 @@ fn a_legacy_file_still_resolves_through_the_real_call_chain() {
 
 #[test]
 fn registering_does_not_write_the_legacy_file() {
-    let root = temp_root("no-write");
+    let root_guard = temp_root("no-write");
+    let root = root_guard.path();
     let legacy = root.join(".smix/sims.json");
     std::fs::write(&legacy, LEGACY).expect("write legacy");
     let before = std::fs::read_to_string(&legacy).expect("read");
@@ -75,7 +110,8 @@ fn registering_does_not_write_the_legacy_file() {
 #[test]
 fn two_concurrent_registers_both_survive() {
     // The read-modify-write this replaces loses one of these, silently.
-    let root = temp_root("concurrent");
+    let root_guard = temp_root("concurrent");
+    let root = root_guard.path();
     let legacy = root.join(".smix/sims.json");
 
     let a = {
@@ -98,7 +134,8 @@ fn two_concurrent_registers_both_survive() {
 fn a_smix_directory_works_as_well_as_a_sims_json_path() {
     // Callers pass either: the documented SMIX_SIMS_JSON points at a
     // file, while discovery yields a directory.
-    let root = temp_root("either");
+    let root_guard = temp_root("either");
+    let root = root_guard.path();
     SimRegistry::register(&root.join(".smix"), "dir-form", sim("dir-form")).expect("registers");
     let registry = SimRegistry::load(&root.join(".smix/sims.json")).expect("loads via file path");
     assert!(registry.resolve("dir-form").is_ok());
@@ -106,8 +143,9 @@ fn a_smix_directory_works_as_well_as_a_sims_json_path() {
 
 #[test]
 fn project_alias_round_trips_and_is_per_project() {
-    let root = temp_root("project-alias");
-    let p = root.as_path();
+    let root_guard = temp_root("project-alias");
+    let root = root_guard.path();
+    let p = root;
     SimRegistry::set_project_alias(p, "/Users/dev/app-one", "app-one").expect("set one");
     SimRegistry::set_project_alias(p, "/Users/dev/app-two", "app-two").expect("set two");
     assert_eq!(
@@ -135,7 +173,8 @@ fn project_alias_round_trips_and_is_per_project() {
 /// written for it, so a typo cannot turn into a device that has opted in.
 #[test]
 fn opting_in_a_device_nobody_registered_is_refused() {
-    let root = temp_root("opt-in-unknown");
+    let root_guard = temp_root("opt-in-unknown");
+    let root = root_guard.path();
     let path = root.join(".smix/sims.json");
     SimRegistry::register(&path, "known", sim("known")).expect("registers");
 

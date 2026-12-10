@@ -46,7 +46,7 @@ pub fn shrink_to_width(png: &[u8], max_width: u32) -> Result<Shrunk, Expectation
         return Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "maxWidth must be at least 1 pixel".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }));
     }
     let image = decode_rgb(png)?;

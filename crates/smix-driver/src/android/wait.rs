@@ -27,11 +27,9 @@ impl AndroidDriver {
                 // the system bars, so the first ten named nodes are all chrome
                 // and "Did you mean" would never see the app's own elements
                 let candidates = collect_visible_summaries(&tree, DEFAULT_VISIBLE_LIMIT);
-                let target = crate::base_text_or_id(selector);
-                let suggestions = smix_selector_resolver::failure::build_suggestions(
-                    target.as_deref(),
-                    &candidates,
-                );
+                let target = crate::miss_target::asked(selector);
+                let suggestions =
+                    smix_selector_resolver::failure::suggestions_for(target.as_ref(), &candidates);
                 return Err(ExpectationFailure::new(
                     FailureInit {
                         code: Some(FailureCode::ElementNotFound),
@@ -55,7 +53,7 @@ impl AndroidDriver {
                         },
                         selector: Some(selector.clone()),
                         suggestions,
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     }
                     .with_screen(screen_facts(&tree, 10)),
                 ));

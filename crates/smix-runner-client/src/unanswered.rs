@@ -12,6 +12,60 @@ use std::error::Error as _;
 /// Exported so a caller that knows the device can say how to start one.
 pub const NEVER_ANSWERED: &str = "SmixRunner never answered at";
 
+/// What a command says when this machine records a runner for the device
+/// on `port`, the runner did not answer, and the command finished without
+/// it: `what` is the part of its result that was not read. One sentence
+/// form for every such command.
+pub fn recorded_and_unanswered(port: u16, what: &str) -> String {
+    format!("the runner recorded on port {port} did not answer, so {what} was not read")
+}
+
+impl crate::HttpRunnerClient {
+    /// `GET /health` memoized: the first call probes, and after one
+    /// success the rest are no-ops.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::RunnerTransportError::Unreachable`], beginning with
+    /// [`NEVER_ANSWERED`], when nothing answered. A runner that answered
+    /// with another status answered: that is
+    /// [`crate::RunnerTransportError::NonSuccessStatus`] with the status
+    /// and the body, the body kept as every route's error body is.
+    pub async fn ensure_reachable(&self) -> Result<(), crate::RunnerTransportError> {
+        use std::sync::atomic::Ordering;
+        if self.reachable.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let answered = self.client.get(self.url("/health", None)).send().await;
+        let ok = matches!(&answered, Ok(res) if res.status().is_success());
+        if let Some(monitor) = &self.sim_health {
+            if ok {
+                monitor.record_health_ok();
+            } else {
+                monitor.record_health_fail();
+            }
+        }
+        match answered {
+            Ok(_) if ok => {
+                self.reachable.store(true, Ordering::Release);
+                Ok(())
+            }
+            Ok(res) => {
+                let status = res.status().as_u16();
+                let body = self.body_of("/health", res).await?;
+                Err(crate::classify_error_body("/health", status, &body))
+            }
+            Err(_) => Err(crate::RunnerTransportError::Unreachable {
+                endpoint: "/health".into(),
+                message: format!(
+                    "{} {} — start it with `smix runner up`",
+                    NEVER_ANSWERED, self.base
+                ),
+            }),
+        }
+    }
+}
+
 impl crate::RunnerTransportError {
     /// For a request that went out unanswered: `Some(true)` when the host
     /// stopped waiting, `Some(false)` when the connection closed first.

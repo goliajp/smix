@@ -8,12 +8,12 @@
 if [ "$SHIP_CHANNELS" = all ]; then
 note "publish crates.io DAG at $VERSION"
 CRATES=(
-  smix-timing smix-sim-health smix-runner-sources
+  smix-timing smix-lease smix-sim-health smix-runner-sources
   smix-screen smix-selector smix-input smix-error
   smix-verbs smix-metro-log smix-adb smix-contract
   smix-runner-wire smix-selector-resolver smix-ai-tier smix-fixture
   smix-annotate smix-migrate smix-authoring-ir
-  smix-store smix-lease smix-simctl smix-target smix-runner-client
+  smix-store smix-simctl smix-target smix-runner-client
   smix-usbmux
   smix-capsule
   smix-host-coord-resolver smix-driver

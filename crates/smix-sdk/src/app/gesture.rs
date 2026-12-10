@@ -1,6 +1,26 @@
 use crate::*;
 
 impl App {
+    /// Press a key or a combination, and say how it was sent and what had
+    /// focus before and after. `None` on Android, where a key leaves
+    /// nothing that is read. `typed` is the key as the caller named it, and
+    /// how a refusal names it.
+    pub async fn press_key_saying(
+        &self,
+        asked: &KeyAsked,
+        typed: &str,
+    ) -> Result<Option<KeyPressed>, ExpectationFailure> {
+        let driver = self.driving()?;
+        if let Some(ios) = driver.as_ios_driver() {
+            return ios.press_key_saying(asked, typed).await.map(Some);
+        }
+        match asked {
+            KeyAsked::Key(key) => driver.press_key(*key).await,
+            KeyAsked::Combo(combo) => driver.press_key_combo(combo).await,
+        }
+        .map(|()| None)
+    }
+
     /// Assert that the selector is NOT visible. Dual of
     /// [`Self::assert_visible`]. Maps to maestro yaml `assertNotVisible:`.
     ///
@@ -70,7 +90,7 @@ impl App {
                     describe_selector(selector)
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             }))
         } else {
             Ok(())

@@ -111,7 +111,7 @@ multiple `wait_for` poll iterations) push that case to ~11× as well.
 ## Reporting a failed selector
 
 ```rust
-use smix_error::FailureCode;
+use smix_error::{Cause, FailureCode};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit, build_suggestions};
 use smix_screen::{ElementSummary, Rect, Role};
 
@@ -134,7 +134,8 @@ let failure = ExpectationFailure::new(FailureInit {
     hint: Some(
         "matched 0 nodes in the current a11y tree; check selector or wait for the screen to settle".into(),
     ),
-    ..Default::default()
+    // whose failure it is: the flow asked for an element that is not there
+    ..FailureInit::caused_by(Cause::Flow)
 });
 
 println!("{}", failure.to_prompt());

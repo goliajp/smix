@@ -1,0 +1,113 @@
+use super::*;
+
+/// `smix runner cycle`.
+///
+/// Reads the current runner state, tears the runner down (SIGINT +
+/// wait), and brings it back up on the SAME device + port + bundle. The
+/// per-udid derived-data directory (`.smix/runner/derived-data-<udid>/`)
+/// is preserved by both [`down`] and [`up`], so the second `xcodebuild
+/// test-without-building` boots in ~3 s instead of the ~15 s cold path.
+///
+/// When the XCTest test-host observes `** TEST INTERRUPTED **`, the
+/// safest recovery is to cycle. This verb exposes cycle explicitly, and
+/// is also invoked internally by the runner supervisor.
+///
+/// Errors if no state.json exists — cycle only cycles known runners;
+/// use `smix runner up` for a cold start.
+pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), String> {
+    cycle_with(
+        &mut RealBringUp,
+        &machine_leases()?,
+        root,
+        port,
+        runner_project,
+    )
+}
+
+/// [`cycle`], with the bring-up attempts performed by `attempter`, so a
+/// hard cycle on a phone can be watched without one.
+pub fn cycle_with(
+    attempter: &mut dyn BringUpAttempter,
+    leases: &smix_lease::store::LeaseDir,
+    root: &Path,
+    port: u16,
+    runner_project: Option<&Path>,
+) -> Result<(), String> {
+    let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))?
+        .ok_or_else(|| {
+            format!(
+                "no runner recorded on port {port} — cycle only cycles a known runner; \
+             run `smix runner up --device <device> [--app <id>]` for a cold start"
+            )
+        })?;
+    cycle_recorded(attempter, leases, root, st, runner_project, None)
+}
+
+/// Cycle the runner a ledger row names — the one `up` already found, so
+/// the recovery acts on the record the decision was made about rather
+/// than reading a book a second time. `said` is the build the calling
+/// command would start, when it is one that builds.
+pub(crate) fn cycle_recorded(
+    attempter: &mut dyn BringUpAttempter,
+    leases: &smix_lease::store::LeaseDir,
+    root: &Path,
+    st: RunnerState,
+    runner_project: Option<&Path>,
+    said: Option<RunnerTarget<'_>>,
+) -> Result<(), String> {
+    let udid = st.udid.clone();
+    let bundle = st.bundle.clone();
+    let cycle_port = st.port;
+    // Carry the supervise flag across the cycle so the
+    // sidecar re-attaches to the new xcodebuild after `up` returns.
+    // Otherwise `runner cycle` from inside a supervisor-managed runner
+    // would silently drop supervision.
+    let had_supervisor = st.supervisor_pid.is_some();
+    println!("cycling runner: udid={udid} port={cycle_port} bundle={bundle:?}");
+
+    // Try the in-process soft-cycle first: if the XCUITest host is alive
+    // and answering /health, it can bounce its server + relaunch the app
+    // in seconds without the ~36 s SIGINT-teardown + xcodebuild respawn.
+    // Anything else (host dead, wedged, or an older runner that never
+    // learned /soft-cycle) falls back to the byte-identical hard cycle,
+    // preserving the N=1 / no-supervisor contract.
+    match smix_runner_client::soft_cycle_plan(try_soft_cycle(cycle_port)) {
+        smix_runner_client::CyclePlan::Soft { wall_ms } => {
+            println!(
+                "runner soft-cycled: recovered in {wall_ms}ms on port {cycle_port} \
+                 (host survived, no xcodebuild respawn)"
+            );
+            Ok(())
+        }
+        smix_runner_client::CyclePlan::HardFallback { reason } => {
+            println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
+            // read before the teardown, which drops the rows that say it
+            let (build, note) = rebuild_for(leases, &udid, said)?;
+            if let Some(note) = note {
+                println!("runner cycle: {note}");
+            }
+            // No: a cycle restarts the runner the ledger names. If
+            // something else holds the port, the restart is not what is
+            // wanted anyway — better to say so than to clear the way by
+            // ending somebody else's session. A live holder is not
+            // asked about: the cycle brings the same runner back on the
+            // same device and port for whoever is driving it — the
+            // supervisor does this in the middle of somebody's run.
+            down_with(cycle_port, false, true)?;
+            up_admitted(
+                attempter,
+                leases,
+                root,
+                &udid,
+                cycle_port,
+                bundle.as_deref(),
+                runner_project,
+                UpOptions {
+                    supervise: had_supervisor,
+                    ..Default::default()
+                },
+                build.target(),
+            )
+        }
+    }
+}

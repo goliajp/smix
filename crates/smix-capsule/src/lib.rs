@@ -14,14 +14,23 @@
 // point of the test. No non-test code here uses unsafe.
 #![deny(unsafe_code)]
 
+// every `println!` in this crate is this, not std's: defined above the
+// modules so textual scoping hands it to all of them. See `progress`.
+macro_rules! println {
+    ($($arg:tt)*) => { $crate::progress::say(format_args!($($arg)*)) };
+}
+
+pub mod android_app_window;
 mod android_bring_back;
 pub mod android_foreground;
 mod android_screen_state;
 pub mod bring_up;
 pub mod budget;
+mod device_build_log;
 pub mod device_fence;
 pub mod holder_gate;
 pub mod launch_crash;
+pub mod progress;
 pub mod reconcile;
 mod reconcile_android;
 pub mod runner;
@@ -38,4 +47,4 @@ pub mod simulator_boot;
 mod test_apk;
 mod xctest_log;
 
-pub use runner::{health_ok, xcodebuild_argv};
+pub use runner::{HealthRead, health_ok, read_health, xcodebuild_argv};

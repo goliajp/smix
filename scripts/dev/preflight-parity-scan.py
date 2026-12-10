@@ -147,6 +147,8 @@ LOCAL = {
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",
     "the this-tree gate can still go red": "a-script-drives-this-tree.test",
+    "a test leaves nothing in the temp directory": "a-test-leaves-nothing-in-the-temp-directory.py",
+    "the temp-directory gate can still go red": "a-test-leaves-nothing-in-the-temp-directory.test",
     "an e2e leaves the phones alone": "an-e2e-leaves-the-phones-alone.py",
     "the phones gate can still go red": "an-e2e-leaves-the-phones-alone.test",
     "an extra device waits for room": "an-extra-device-waits-for-room.py",
@@ -213,6 +215,7 @@ LOCAL = {
 # CI step -> why preflight does not run it. Each of these is a real
 # downgrade; naming it is the point.
 NOT_LOCAL = {
+    "what each repository answered (after a red only)": "runs only after a step of the android job is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
     "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",
     "build napi addon": "prerequisite of the vitest step below, not a check itself",

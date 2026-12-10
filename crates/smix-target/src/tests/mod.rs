@@ -7,6 +7,8 @@ use smix_simctl::{DeviceControlError, SimctlDevice};
 
 use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
+mod an_emulator_here_and_not_answering;
+
 const SIM: &str = "0A000000-0000-4000-8000-000000000001";
 const SIM_UNREGISTERED: &str = "0A000000-0000-4000-8000-000000000002";
 const PHONE: &str = "R0000000001";
@@ -19,6 +21,11 @@ struct Fake {
     simctl_silent: bool,
     adb: Vec<&'static str>,
     live: Vec<(&'static str, &'static str)>,
+    /// every emulator row of `adb devices`: serial, state, the AVD it named
+    listed: Vec<(&'static str, &'static str, Option<&'static str>)>,
+    /// emulator processes: pid, AVD, console port
+    processes: Vec<(u32, &'static str, Option<&'static str>)>,
+    asked_listed: AtomicU32,
     asked_sims: AtomicU32,
     asked_adb: AtomicU32,
     asked_live: AtomicU32,
@@ -40,7 +47,7 @@ impl Sources for &Fake {
             .iter()
             .map(|u| {
                 serde_json::from_value(serde_json::json!({
-                    "udid": u, "name": "sim", "state": "Booted", "is_available": true,
+                    "udid": u, "name": "sim", "state": "Booted", "isAvailable": true,
                 }))
                 .expect("a simctl row")
             })
@@ -55,6 +62,29 @@ impl Sources for &Fake {
         self.live
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
+            .collect()
+    }
+    fn listed_emulators(&self) -> Option<Vec<crate::ListedDevice>> {
+        self.asked_listed.fetch_add(1, Relaxed);
+        Some(
+            self.listed
+                .iter()
+                .map(|(serial, state, avd)| crate::ListedDevice {
+                    serial: serial.to_string(),
+                    state: state.to_string(),
+                    avd: avd.map(str::to_string),
+                })
+                .collect(),
+        )
+    }
+    fn emulator_processes(&self) -> Vec<crate::EmulatorProcess> {
+        self.processes
+            .iter()
+            .map(|(pid, avd, port)| crate::EmulatorProcess {
+                pid: *pid,
+                avd: avd.to_string(),
+                port: port.map(str::to_string),
+            })
             .collect()
     }
     fn probe(

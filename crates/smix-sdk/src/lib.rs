@@ -77,6 +77,7 @@ pub use android_device::{
     ANDROID_ANIMATION_SCALES, AndroidDeviceControl, android_serial_is_emulator,
     animation_settings_verified, parse_resolved_activity,
 };
+pub use ios_permission::not_settable_on_a_simulator;
 
 pub mod capsule;
 pub use capsule::{
@@ -115,14 +116,20 @@ fn now_ms() -> f64 {
 /// What a scroll-until-visible asks of its target; part of [`ScrollUntil`].
 pub use smix_driver::Reach;
 pub use smix_driver::ScreenAtTouch;
+pub use smix_driver::key_route::{KeyAsked, SentAs};
+/// Reading back a change the device finishes after the call that asked for
+/// it has returned: the read is made again until it is what was asked for,
+/// or for a stated bound.
+pub use smix_driver::looked;
 /// Which device a runner port actually reaches — the check that
 /// stands between `--device` and acting on somebody else's machine.
 pub use smix_driver::port_owner;
 pub use smix_driver::{
-    ActOutcome, ActVerdict, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope, OcrFrame,
-    RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode, tv_swipe,
+    ActOutcome, ActVerdict, AfterKey, AndroidDriver, HitElement, HttpRunnerClient, IncludeScope,
+    KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
+    tv_swipe,
 };
-pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
+pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{
     A11yNode, Bounds, ElementSummary, Movement, Rect, Role, ScreenDescription, bounds_moved,

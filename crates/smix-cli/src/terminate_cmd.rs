@@ -1,5 +1,8 @@
 //! `smix sim terminate` — stop an app, or end it the way the system does.
 
+use crate::not_for_this_kind::Typed;
+use crate::outcome::{Verified, changes};
+use crate::sim_read_back;
 use smix_sdk::device_control::DeviceControl;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
@@ -27,15 +30,26 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
     let app = args.app.as_str();
     if args.reclaim && kind == DeviceKind::Emulator {
         let serial = crate::resolve_android_serial(&args.device)?;
-        let word = reclaim(&serial, app).await.map_err(failed)?;
+        let (word, running) = reclaim(&serial, app).await.map_err(failed)?;
         println!("{word}: {app} on {serial}");
+        // either word is said when the process list, at the last look,
+        // did not have the app
+        changes::SIM_TERMINATE
+            .done(
+                sim_read_back::device(&args.device, &serial),
+                Verified::read_as_asked(&running),
+            )
+            .print();
         return Ok(());
     }
     if args.reclaim && kind != DeviceKind::Simulator {
-        return Err(failed(format!(
-            "--reclaim is for simulators and emulators, and {} is a phone",
-            args.device
-        )));
+        return Err(crate::CliError::not_for_this_kind(
+            Typed::TerminateReclaim,
+            format!(
+                "--reclaim is for simulators and emulators, and {} is a phone",
+                args.device
+            ),
+        ));
     }
     let udid = crate::resolve_device(&args.device)?;
     crate::device_control_for(kind, &udid)
@@ -43,17 +57,21 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         .await
         .map_err(|e| failed(e.to_string()))?;
     println!("terminated: {app} on {udid}");
+    let verified = sim_read_back::stopped(kind, &udid, app).await;
+    changes::SIM_TERMINATE
+        .done(sim_read_back::device(&args.device, &udid), verified)
+        .print();
     Ok(())
 }
 
-async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
+async fn reclaim(serial: &str, app: &str) -> Result<(&'static str, bool), String> {
     let adb = smix_adb::AdbClient::new();
-    if !adb
+    let running = adb
         .process_running(serial, app)
         .await
-        .map_err(|e| e.to_string())?
-    {
-        return Ok("not running");
+        .map_err(|e| e.to_string())?;
+    if !running {
+        return Ok(("not running", running));
     }
     let front = smix_sdk::android_device::AndroidDeviceControl::new()
         .frontmost_app(serial)
@@ -75,12 +93,12 @@ async fn reclaim(serial: &str, app: &str) -> Result<&'static str, String> {
             .await
             .map_err(|e| e.to_string())?;
         tokio::time::sleep(Duration::from_millis(300)).await;
-        if !adb
+        let running = adb
             .process_running(serial, app)
             .await
-            .map_err(|e| e.to_string())?
-        {
-            return Ok("reclaimed");
+            .map_err(|e| e.to_string())?;
+        if !running {
+            return Ok(("reclaimed", running));
         }
         if looked >= deadline {
             return Err(format!(

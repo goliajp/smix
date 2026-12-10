@@ -82,4 +82,29 @@ public enum FillFocusPolicy {
     if dispatch == .keyEvents { return .proceed }
     return (somethingFocused || keyboardUp) ? .proceed : .refuse
   }
+
+  public enum Settled: Equatable, Sendable {
+    case proceed
+    case keepLooking
+    /// As `Decision.refuse`, with what the looks saw.
+    case refuse(saw: String)
+  }
+
+  /// The same question over a run of looks: a field tapped a moment ago
+  /// may not hold focus yet, and one look cannot tell "not yet" from
+  /// "never". Evidence at the first look proceeds on that look.
+  public static func decide(
+    dispatch: Dispatch,
+    isFocusedSelector: Bool,
+    looks: [FocusArrival.Look],
+    budget: TimeInterval
+  ) -> Settled {
+    guard isFocusedSelector else { return .proceed }
+    if dispatch == .keyEvents { return .proceed }
+    switch FocusArrival.verdict(looks, awaiting: .focusOrKeyboard, budget: budget) {
+    case .arrived: return .proceed
+    case .keepLooking: return .keepLooking
+    case .never(let saw): return .refuse(saw: saw)
+    }
+  }
 }

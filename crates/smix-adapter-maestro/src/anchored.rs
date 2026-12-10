@@ -33,7 +33,7 @@ pub(crate) fn point(
             code: Some(smix_sdk::FailureCode::NotVisible),
             message,
             selector: Some(selector.clone()),
-            ..Default::default()
+            ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
         }))
     })
 }

@@ -27,7 +27,7 @@ impl IosDriver {
             TapSpaceVerdict::Refuse { message } => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::CoordinateSpaceMismatch),
                 message,
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::CoordinateSpaceMismatch.usual_cause())
             })),
         }
     }
@@ -47,6 +47,6 @@ pub(crate) fn spaces_refusal(space: &smix_runner_wire::CoordinateSpace) -> Expec
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::CoordinateSpaceMismatch),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::CoordinateSpaceMismatch.usual_cause())
     })
 }

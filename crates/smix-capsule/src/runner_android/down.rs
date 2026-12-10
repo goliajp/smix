@@ -47,6 +47,24 @@ pub fn uninstall(serial: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the package [`uninstall`] removes is on the device.
+pub fn runner_installed(serial: &str) -> Result<bool, String> {
+    smix_adb::packages::installed(serial, TEST_PACKAGE)
+}
+
+/// Whether the runner's process is on the device: what [`down`]
+/// force-stops, asked of the device and not of the host's forward.
+///
+/// # Errors
+///
+/// adb could not ask, or the device's answer was not a list of pids.
+pub async fn runner_running(serial: &str) -> Result<bool, String> {
+    smix_adb::AdbClient::new()
+        .process_running(serial, TEST_PACKAGE)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Stop the instrumentation, drop the port forward, and clear the rows.
 pub fn down(serial: &str) -> Result<(), DownError> {
     down_with(serial, false)

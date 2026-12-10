@@ -64,7 +64,7 @@ pub enum TargetError {
     /// so which port its runner is on is unknown.
     #[error(
         "which port the runner on {device} is on could not be read from its ledger \
-         ({ledger}): {source}. Check it with `smix lease list` or `cat {ledger}`, or pass \
+         ({ledger}): {source}. Check it with `smix status --device {device}` or `cat {ledger}`, or pass \
          --runner-port"
     )]
     PortUnreadable {
@@ -111,8 +111,8 @@ pub enum TargetError {
         /// What stopped simctl.
         why: String,
     },
-    /// An emulator alias whose AVD is not running, or whose identity was
-    /// never recorded.
+    /// An emulator alias whose AVD is not running, whose emulator is here
+    /// and not answering adb, or whose identity was never recorded.
     #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
     Emulator {
         /// The alias as given.

@@ -73,31 +73,69 @@ pub fn parse_reading(out: &str) -> BootReading {
     }
 }
 
+/// What a device read after its boot has to say for the boot to stand:
+/// booted, from the kernel `seen` when it was handed on.
+///
+/// # Errors
+///
+/// What was read instead, in words.
+pub fn same_boot(seen: &str, reading: &BootReading) -> Result<(), String> {
+    match reading {
+        BootReading::Answer {
+            booted: true,
+            boot_id,
+        } if boot_id == seen => Ok(()),
+        BootReading::Answer {
+            booted: true,
+            boot_id,
+        } => Err(format!(
+            "its kernel restarted: boot id {seen} when it was handed on, {boot_id} now"
+        )),
+        BootReading::Answer { booted: false, .. } => {
+            Err("it no longer says it has finished booting".to_string())
+        }
+        BootReading::NoAnswer => Err("it gave no boot id".to_string()),
+    }
+}
+
 impl AdbClient {
+    /// One reading of whether Android has booted and from which kernel.
+    ///
+    /// # Errors
+    ///
+    /// When the shell command did not complete: the device is offline,
+    /// absent, or the transport broke mid-command.
+    pub async fn boot_reading(&self, serial: &str) -> Result<BootReading, AdbError> {
+        let (out, _) = self
+            .run_capture(
+                Some(serial),
+                "shell",
+                &["getprop sys.boot_completed; cat /proc/sys/kernel/random/boot_id"],
+            )
+            .await?;
+        Ok(parse_reading(&out))
+    }
+
     /// Poll until Android has said it finished booting, from one kernel,
-    /// for `STEADY_FOR` without a break.
+    /// for `STEADY_FOR` without a break; the answer is that kernel's boot
+    /// id.
     ///
     /// Not the first `sys.boot_completed=1`: after a snapshot restore the
     /// kernel may restart seconds later, and a command sent in between
     /// fails in ways that read like the app's fault.
-    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<(), AdbError> {
+    pub async fn wait_for_boot(&self, serial: &str, within: Duration) -> Result<String, AdbError> {
         let deadline = wait::Deadline::after(within);
         let mut steady = Steadiness::default();
         loop {
             let look = deadline.look();
-            let reading = match self
-                .run_capture(
-                    Some(serial),
-                    "shell",
-                    &["getprop sys.boot_completed; cat /proc/sys/kernel/random/boot_id"],
-                )
+            let reading = self
+                .boot_reading(serial)
                 .await
+                .unwrap_or(BootReading::NoAnswer);
+            if steady.observe(Instant::now(), &reading)
+                && let BootReading::Answer { boot_id, .. } = &reading
             {
-                Ok((out, _)) => parse_reading(&out),
-                Err(_) => BootReading::NoAnswer,
-            };
-            if steady.observe(Instant::now(), &reading) {
-                return Ok(());
+                return Ok(boot_id.clone());
             }
             if deadline.passed_by(look) {
                 return Err(AdbError::Malformed {
@@ -196,5 +234,25 @@ mod tests {
         );
         assert_eq!(parse_reading("1\n"), BootReading::NoAnswer);
         assert_eq!(parse_reading(""), BootReading::NoAnswer);
+    }
+
+    #[test]
+    fn a_boot_stands_only_while_the_same_kernel_says_booted() {
+        assert_eq!(same_boot("a", &booted("a")), Ok(()));
+        let restarted = same_boot("a", &booted("b")).unwrap_err();
+        assert!(
+            restarted.contains("boot id a") && restarted.contains("b now"),
+            "{restarted}"
+        );
+        let unbooted = BootReading::Answer {
+            booted: false,
+            boot_id: "a".into(),
+        };
+        assert!(same_boot("a", &unbooted).unwrap_err().contains("no longer"));
+        assert!(
+            same_boot("a", &BootReading::NoAnswer)
+                .unwrap_err()
+                .contains("no boot id")
+        );
     }
 }

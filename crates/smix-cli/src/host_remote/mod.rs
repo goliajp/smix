@@ -10,6 +10,8 @@
 use std::process::{Command, ExitCode, Stdio};
 
 use crate::host_files;
+use crate::outcome::failure::say;
+use smix_error::Cause;
 
 /// Exit code for a transport failure, as ssh itself uses it.
 mod after;
@@ -21,26 +23,30 @@ const SSH_FAILED: u8 = 255;
 /// Set when this command was stopped by a signal and stopped the one over
 /// there: ssh then exits as if it had failed, and it did not.
 static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+mod compose;
 mod files;
 mod ssh;
 use files::{Staged, rewrite, stage, stage_id};
-use ssh::{PID_LINE, boot_steps, keep_while_up, parent_of, quote, remote_script, rsync, ssh};
+use ssh::{PID_LINE, parent_of, rsync, ssh};
 
 /// Run `cmd`, typed as `argv`, on `host`.
-pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
+pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
+    let cmd = &cli.cmd;
+    // read before anything is staged over there
+    let command = crate::outcome::running().expect("--host is read off a parsed command line");
     if let Some(why) = host_files::refused(cmd) {
-        eprintln!("error: --host: {why}");
+        say(Cause::Flow, &format!("error: --host: {why}"));
         return ExitCode::from(2);
     }
     let base = format!(".cache/smix-host/{}", stage_id());
     let staged = match stage(&host_files::of(cmd), &base) {
         Ok(s) => s,
         Err(why) => {
-            eprintln!("error: --host: {why}");
+            say(Cause::Flow, &format!("error: --host: {why}"));
             return ExitCode::from(2);
         }
     };
-    let code = send_and_run(host, cmd, argv, &base, &staged);
+    let code = send_and_run(host, cli, (command, argv), &base, &staged);
     bring_back(host, &staged);
     let rm = ssh(host).arg(format!("rm -rf \"$HOME/{base}\"")).status();
     if let Some(note) = cleanup_note(host, &base, rm) {
@@ -51,8 +57,8 @@ pub(crate) fn run(host: &str, cmd: &crate::Cmd, argv: &[String]) -> ExitCode {
 
 fn send_and_run(
     host: &str,
-    cmd: &crate::Cmd,
-    argv: &[String],
+    cli: &crate::Cli,
+    (command, argv): (&str, &[String]),
     base: &str,
     staged: &[Staged],
 ) -> ExitCode {
@@ -70,61 +76,26 @@ fn send_and_run(
                 .join(" ")
         );
         if !ssh(host).arg(mkdir).status().is_ok_and(|s| s.success()) {
-            eprintln!("error: --host: could not reach {host} over ssh to stage files");
+            say(
+                Cause::Host,
+                &format!("error: --host: could not reach {host} over ssh to stage files"),
+            );
             return ExitCode::from(SSH_FAILED);
         }
     }
     for (from, to) in staged.iter().filter_map(|s| s.send.as_ref()) {
         if let Err(why) = rsync(&from.to_string_lossy(), &format!("{host}:{to}")) {
-            eprintln!("error: --host: sending {} to {host}: {why}", from.display());
+            say(
+                Cause::Host,
+                &format!("error: --host: sending {} to {host}: {why}", from.display()),
+            );
             return ExitCode::from(SSH_FAILED);
         }
     }
     let args = rewrite(argv, staged);
-    let boot = match cmd {
-        crate::Cmd::Sim {
-            action: crate::SimAction::Boot {
-                device, wait_ms, ..
-            },
-        } => Some((device.as_str(), *wait_ms)),
-        // `runner up` boots a simulator that is not running
-        crate::Cmd::Runner {
-            action: crate::RunnerAction::Up { device, .. },
-        } => Some((device.as_str(), 0)),
-        _ => None,
-    };
-    // a command that drives no device, or that only waits (for a scope,
-    // for room to boot), holds no lock while it waits: a holder waiting
-    // inside `bench-lock heavy` keeps a queued benchmark, and every job
-    // behind that, waiting with it
-    let drives = !matches!(
-        crate::command_devices::of(cmd),
-        crate::command_devices::Touches::Nothing
-    );
-    let (args, prelude, until) = match boot {
-        Some((device, wait)) => {
-            let (prelude, until) = boot_steps(device, wait);
-            (
-                crate::boot_lock::without_wait(args.iter().cloned()),
-                prelude,
-                until,
-            )
-        }
-        None => (
-            args,
-            String::new(),
-            quote(&format!("+10m smix {} ({base})", verb(cmd))),
-        ),
-    };
-    let script = remote_script(
-        &args,
-        &forwarded_env(&args),
-        &until,
-        &prelude,
-        drives,
-        boot.map(|(device, wait_ms)| keep_while_up(device, wait_ms.div_ceil(1000)))
-            .as_deref(),
-    );
+    let env = forwarded_env(&args);
+    let key = compose::Caller::key_here();
+    let script = compose::for_line(cli, command, (args, key), &env, base);
     match relay(host, ssh(host).arg(script), staged) {
         Ok(_) if STOPPED.load(std::sync::atomic::Ordering::SeqCst) => {
             eprintln!("smix: stopped; the command on {host} was stopped too");
@@ -139,7 +110,10 @@ fn send_and_run(
             None => ExitCode::from(1),
         },
         Err(e) => {
-            eprintln!("error: --host: could not start ssh: {e}");
+            say(
+                Cause::Host,
+                &format!("error: --host: could not start ssh: {e}"),
+            );
             ExitCode::from(SSH_FAILED)
         }
     }
@@ -309,24 +283,6 @@ fn keeps(key: &str) -> bool {
         && !["DIR", "PATH", "JSON", "FILE", "BIN", "PROJECT", "WORKSPACE"]
             .iter()
             .any(|w| key.contains(w))
-}
-
-fn verb(cmd: &crate::Cmd) -> String {
-    let mut v: Vec<String> = std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with('-'))
-        .take(2)
-        .collect();
-    if v.is_empty() {
-        v.push(
-            format!("{cmd:?}")
-                .split([' ', '{', '('])
-                .next()
-                .unwrap_or("")
-                .to_lowercase(),
-        );
-    }
-    v.join(" ")
 }
 
 #[cfg(test)]

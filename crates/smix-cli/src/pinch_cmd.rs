@@ -108,10 +108,7 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
     let centre = match &selector {
         Selector::Point { nx, ny } => (*nx, *ny),
         _ => {
-            let tree = d
-                .tree(None)
-                .await
-                .map_err(|e| ActError::Transport(e.to_prompt()))?;
+            let tree = d.tree(None).await.map_err(ActError::prompt)?;
             smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, &selector, (0.5, 0.5))
                 .map_err(|e| bad(format!("no centre to pinch about: {e:?}")))?
         }
@@ -121,9 +118,7 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
         .with_pan(pan)
         .with_run_up(run_up);
     pinch.check().map_err(bad)?;
-    d.pinch(&pinch)
-        .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+    d.pinch(&pinch).await.map_err(ActError::prompt)?;
     let drag = pan.map_or(String::new(), |p| {
         format!(", then dragged ({:.2}, {:.2})", p.dx, p.dy)
     });
@@ -132,6 +127,9 @@ pub async fn cmd_pinch(args: PinchArgs, port: u16, platform: Platform) -> Result
          not verified: check the app's zoom with the next step",
         centre.0, centre.1, from_span, to_span, args.duration_ms
     );
+    crate::outcome::changes::PINCH
+        .done(crate::runner_target::acted_on())
+        .print();
     Ok(())
 }
 

@@ -245,7 +245,7 @@ impl Driver for IosDriver {
                       Android-only; XCUITest enters text by typing it. Use inputText without \
                       `method: setText` on iOS."
                 .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -305,7 +305,7 @@ impl Driver for IosDriver {
                  XCUITest on iOS has no pointer to hover with.",
                 mouse.kind()
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -320,7 +320,7 @@ impl Driver for IosDriver {
                 "IosDriver::set_window_size: resizing an app's window to {size} is Android-only \
                  (a desktop window); XCUITest on iOS has no call that sizes an app's window."
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -331,19 +331,13 @@ impl Driver for IosDriver {
                 "IosDriver::window_bounds: a screenshot of an app's own window is Android-only \
                       (a desktop window); an iOS app fills the screen and has no window of its own."
                     .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
     async fn press_key_combo(&self, combo: &KeyCombo) -> Result<(), ExpectationFailure> {
-        Err(ExpectationFailure::new(FailureInit {
-            code: Some(FailureCode::DriverError),
-            message: format!(
-                "IosDriver::press_key_combo: pressing {combo} is Android-only for now; \
-                 smix's iOS runner sends single named keys, not keys with modifiers held."
-            ),
-            ..Default::default()
-        }))
+        self.press_routed(&crate::key_route::KeyAsked::Combo(*combo))
+            .await
     }
 
     async fn hide_keyboard(&self) -> Result<(), ExpectationFailure> {
@@ -379,7 +373,7 @@ impl Driver for IosDriver {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("rotateCrown: {saw}"),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Flow)
                 })
             }
             e => crate::transport_to_failure(e),

@@ -42,7 +42,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         code: Some(FailureCode::ElementNotFound),
                         message: format!("{what}: {}", smix_selector::describe_selector(selector)),
                         selector: Some(selector.clone()),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     }
                     .with_screen(smix_sdk::screen_facts(&tree, 10)),
                 )));

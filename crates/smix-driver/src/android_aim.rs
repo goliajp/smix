@@ -172,9 +172,42 @@ pub(super) async fn resolve_aimed(
                     code: Some(FailureCode::DriverError),
                     message: format!("AndroidDriver: resolve error: {e:?}"),
                     selector: Some(selector.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(unplaced_cause(&e))
                 }));
             }
         }
+    }
+}
+
+/// Whose failure a matched element that could not be placed is. A selector
+/// that matches nothing, or an element with no area or off the screen, is
+/// the flow's, as an element that is not found is; a tree whose root has
+/// no size leaves no evidence of where anything is.
+pub(crate) fn unplaced_cause(e: &HostResolveError) -> smix_error::Cause {
+    match e {
+        HostResolveError::NotFound
+        | HostResolveError::EmptyMatchedFrame
+        | HostResolveError::CentroidOutOfFrame { .. } => smix_error::Cause::Flow,
+        HostResolveError::UnknownAppFrame => smix_error::Cause::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod unplaced_tests {
+    use super::*;
+    use smix_error::Cause;
+
+    #[test]
+    fn an_element_off_the_screen_is_the_flows_and_a_sizeless_tree_is_unknown() {
+        let off = HostResolveError::CentroidOutOfFrame { nx: 1.4, ny: 0.5 };
+        assert_eq!(unplaced_cause(&off), Cause::Flow);
+        assert_eq!(
+            unplaced_cause(&HostResolveError::EmptyMatchedFrame),
+            Cause::Flow
+        );
+        assert_eq!(
+            unplaced_cause(&HostResolveError::UnknownAppFrame),
+            Cause::Unknown
+        );
     }
 }

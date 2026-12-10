@@ -6,27 +6,16 @@
 
 use smix_contract::{ContractError, reconcile_tree};
 use std::fs;
-use std::path::PathBuf;
 
-/// A throwaway tree, in a directory nothing else will pick.
-///
-/// The first version named the directory after a hash of the file
-/// list, and two cases with the same shape collided: cargo runs tests
-/// in parallel, so one was writing into the directory another had just
-/// deleted. Three tests failed inside the helper and none of them was
-/// about the helper. A counter is enough — the name only has to be
-/// unique, not meaningful.
-fn tree(files: &[(&str, &str)]) -> PathBuf {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "smix-contract-tree-{}-{}",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = fs::remove_dir_all(&dir);
+/// A throwaway tree in a directory of its own, removed when the returned
+/// value is dropped.
+fn tree(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new()
+        .prefix("smix-contract-tree-")
+        .tempdir()
+        .unwrap();
     for (rel, body) in files {
-        let path = dir.join(rel);
+        let path = dir.path().join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, body).unwrap();
     }
@@ -59,7 +48,7 @@ fn three_notations_reach_one_answer() {
             "// covers: CTR-0002\n@Test fun b() {}\n",
         ),
     ]);
-    let r = reconcile_tree(&root, &["ios", "android"]).expect("reconciles");
+    let r = reconcile_tree(root.path(), &["ios", "android"]).expect("reconciles");
 
     let both: Vec<&str> = r.fully_claimed.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(both, vec!["CTR-0001"], "ios from source, android by hand");
@@ -82,7 +71,7 @@ fn the_platform_comes_from_the_path() {
         ("platforms/ios/T.swift", "// covers: CTR-0001\n"),
         ("platforms/android/T.kt", "// covers: CTR-0001\n"),
     ]);
-    let r = reconcile_tree(&root, &["ios", "android"]).expect("reconciles");
+    let r = reconcile_tree(root.path(), &["ios", "android"]).expect("reconciles");
     assert_eq!(
         r.fully_claimed
             .iter()
@@ -101,7 +90,7 @@ fn a_source_claim_whose_platform_cannot_be_read_is_refused() {
         ("app.contracts.yaml", CONTRACTS),
         ("somewhere/T.swift", "// covers: CTR-0001\n"),
     ]);
-    let err = reconcile_tree(&root, &["ios", "android"]).expect_err("refused");
+    let err = reconcile_tree(root.path(), &["ios", "android"]).expect_err("refused");
     let said = err.to_string();
     assert!(said.contains("somewhere/T.swift"), "said: {said}");
     assert!(
@@ -115,7 +104,7 @@ fn a_tree_with_no_contracts_is_refused() {
     // Same rule as the reconciler's: three empty sets over nothing is
     // the shape of perfect coverage.
     let root = tree(&[("ios/T.swift", "// covers: CTR-0001\n")]);
-    let err = reconcile_tree(&root, &["ios", "android"]).expect_err("refused");
+    let err = reconcile_tree(root.path(), &["ios", "android"]).expect_err("refused");
     assert!(matches!(err, ContractError::NothingToReconcile { .. }));
 }
 
@@ -134,7 +123,7 @@ fn the_same_id_in_two_contract_files_is_refused_by_both_names() {
         ),
         ("ios/T.swift", "// covers: CTR-0001\n"),
     ]);
-    let err = reconcile_tree(&root, &["ios", "android"]).expect_err("refused");
+    let err = reconcile_tree(root.path(), &["ios", "android"]).expect_err("refused");
     let said = err.to_string();
     assert!(said.contains("a.contracts.yaml"), "said: {said}");
     assert!(said.contains("b.contracts.yaml"), "said: {said}");
@@ -151,7 +140,7 @@ fn build_output_is_not_scanned() {
         ("target/debug/ios/T.swift", "// covers: CTR-0002\n"),
         (".git/objects/ios/x.swift", "// covers: CTR-0002\n"),
     ]);
-    let r = reconcile_tree(&root, &["ios", "android"]).expect("reconciles");
+    let r = reconcile_tree(root.path(), &["ios", "android"]).expect("reconciles");
     assert_eq!(
         r.unclaimed
             .iter()
@@ -167,7 +156,7 @@ fn build_output_is_not_scanned() {
 use smix_contract::{Baseline, baseline_of, regressions};
 
 fn reconciled(files: &[(&str, &str)]) -> smix_contract::Reconciliation {
-    reconcile_tree(&tree(files), &["ios", "android"]).expect("reconciles")
+    reconcile_tree(tree(files).path(), &["ios", "android"]).expect("reconciles")
 }
 
 fn baseline_of_expected(r: &smix_contract::Reconciliation) -> Baseline {

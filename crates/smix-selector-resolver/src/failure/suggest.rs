@@ -3,6 +3,27 @@
 use smix_error::similarity;
 use smix_screen::ElementSummary;
 
+/// How what was asked for is matched, as far as a hint depends on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// A literal the text matcher compares: `text:`, a role's name.
+    Text,
+    /// A `label:`, compared with an element's label as written.
+    Label,
+    /// A regular expression's source, an id, text looked for by OCR:
+    /// compared for nearness only.
+    Otherwise,
+}
+
+/// What a selector that matched nothing asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The words: a text, a label, an id, a regular expression's source.
+    pub said: String,
+    /// How they are matched.
+    pub written: Written,
+}
+
 const SUGGESTION_THRESHOLD: f64 = 0.5;
 const SUGGESTION_TOP_N: usize = 3;
 
@@ -13,11 +34,25 @@ const SUGGESTION_TOP_N: usize = 3;
 /// `target = None` → empty vec.
 #[must_use]
 pub fn build_suggestions(target: Option<&str>, visible: &[ElementSummary]) -> Vec<String> {
-    let Some(target) = target else {
+    let asked = target.map(|said| Asked {
+        said: said.to_string(),
+        written: Written::Otherwise,
+    });
+    suggestions_for(asked.as_ref(), visible)
+}
+
+/// [`build_suggestions`] for a selector whose way of matching is known:
+/// a literal that has a backslash and an `n` where an element has a line
+/// break is told so first.
+#[must_use]
+pub fn suggestions_for(asked: Option<&Asked>, visible: &[ElementSummary]) -> Vec<String> {
+    let Some(asked) = asked else {
         return Vec::new();
     };
+    let target = asked.said.as_str();
     let lower_target = target.to_lowercase();
-    let mut out = led_by(target, visible);
+    let mut out = written_as_two_characters(asked, visible);
+    out.extend(led_by(target, visible));
     let mut candidates: Vec<(f64, &'static str, String, usize)> = Vec::new();
     for (i, el) in visible.iter().enumerate() {
         let mut best: Option<(f64, &'static str, String)> = None;
@@ -108,6 +143,47 @@ fn led_by(target: &str, visible: &[ElementSummary]) -> Vec<String> {
     out
 }
 
+/// An element that would be matched once each backslash-and-`n` in what
+/// was asked for is taken as a line break. Printed as a near miss, its
+/// text shows the break as `\n` too and looks the same as what was asked
+/// for. Only a literal is told so: in a regular expression `\n` is a
+/// break already. Each kind is held the way its selector is matched: a
+/// text against the name, the text and the id by the text matcher's own
+/// comparison, a label against the name as written.
+fn written_as_two_characters(asked: &Asked, visible: &[ElementSummary]) -> Vec<String> {
+    if !asked.said.contains("\\n") {
+        return Vec::new();
+    }
+    let broken = asked.said.replace("\\r\\n", "\r\n").replace("\\n", "\n");
+    let on_screen = match asked.written {
+        Written::Otherwise => None,
+        Written::Label => visible
+            .iter()
+            .filter_map(|e| e.name.as_deref())
+            .find(|said| *said == broken),
+        Written::Text => {
+            let Ok(pattern) = smix_selector::Pattern::text(broken).compile() else {
+                return Vec::new();
+            };
+            visible
+                .iter()
+                .flat_map(|e| [e.name.as_deref(), e.text.as_deref(), e.id.as_deref()])
+                .flatten()
+                .find(|said| smix_selector::text_is(said, &pattern))
+        }
+    };
+    on_screen
+        .map(|said| {
+            format!(
+                "{said:?} is on screen with a line break where what you asked for has a \
+                 backslash and an `n`. Write the break itself: in a flow, `\\n` between \
+                 double quotes or a `|-` block; on the command line, `$'…\\n…'`"
+            )
+        })
+        .into_iter()
+        .collect()
+}
+
 /// `s` with the characters a regular expression gives meaning to escaped.
 fn regex_quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -123,6 +199,17 @@ fn regex_quote(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn asked(said: &str, written: Written) -> Asked {
+        Asked {
+            said: said.into(),
+            written,
+        }
+    }
+
+    fn text(said: &str) -> Asked {
+        asked(said, Written::Text)
+    }
 
     fn named(name: &str) -> ElementSummary {
         ElementSummary {
@@ -161,6 +248,84 @@ mod tests {
                 .all(|l| !l.contains("starts with what you asked for")),
             "{s:?}"
         );
+    }
+
+    #[test]
+    fn a_line_break_asked_for_as_two_characters_is_named() {
+        let visible = [named("Clockwise: In (+1)\nTrigger point: Feet")];
+        let asked = "Clockwise: In (+1)\\nTrigger point: Feet";
+        assert_eq!(asked.matches('\n').count(), 0);
+        let s = suggestions_for(Some(&text(asked)), &visible);
+        assert!(
+            s.first().is_some_and(|l| l.contains("a line break where")),
+            "{s:?}"
+        );
+        assert_eq!(s.len(), 1, "named once, not again as a near name: {s:?}");
+    }
+
+    #[test]
+    fn a_line_break_asked_for_as_itself_is_not_called_two_characters() {
+        let visible = [named("Clockwise: In (+1)\nTrigger point: Feet")];
+        for asked in [
+            "Clockwise: In (+1)\nTrigger point: Meters",
+            "Clockwise: In (+1)\\nTrigger point: Meters",
+        ] {
+            let s = suggestions_for(Some(&text(asked)), &visible);
+            assert_eq!(s.len(), 1, "{s:?}");
+            assert!(s[0].starts_with("Did you mean"), "{s:?}");
+        }
+    }
+
+    /// The break is offered where writing it would make the selector
+    /// match, by the comparison that selector is matched with.
+    #[test]
+    fn the_line_break_is_named_where_writing_it_would_match() {
+        let in_text = ElementSummary {
+            text: Some("Total\r\n12".into()),
+            ..named("a row")
+        };
+        let cases = [
+            // the carriage return and line feed a Windows-made string has
+            (text("Total\\r\\n12"), in_text.clone(), true),
+            // typeset quotes are the same as typed ones to the text matcher
+            (text("Don't\\nallow"), named("Don\u{2019}t\nallow"), true),
+            (text("TOTAL\\n12"), named("Total\n12"), true),
+            // a label is compared as written
+            (
+                asked("Total\\n12", Written::Label),
+                named("Total\n12"),
+                true,
+            ),
+            (
+                asked("TOTAL\\n12", Written::Label),
+                named("Total\n12"),
+                false,
+            ),
+            (
+                asked("Don't\\nallow", Written::Label),
+                named("Don\u{2019}t\nallow"),
+                false,
+            ),
+            // in a regular expression `\n` is a line break already
+            (
+                asked("Total\\n12", Written::Otherwise),
+                named("Total\n12"),
+                false,
+            ),
+        ];
+        let mut walked = 0;
+        for (asked, on_screen, named_as_break) in cases {
+            let s = suggestions_for(Some(&asked), &[on_screen]);
+            assert_eq!(
+                s.iter()
+                    .filter(|l| l.contains("a line break where"))
+                    .count(),
+                usize::from(named_as_break),
+                "{asked:?}: {s:?}"
+            );
+            walked += 1;
+        }
+        assert_eq!(walked, 7);
     }
 
     #[test]

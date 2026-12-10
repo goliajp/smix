@@ -70,7 +70,7 @@ pub trait AppLike: Send + Sync {
         &self,
         combo: &smix_input::KeyCombo,
     ) -> Result<(), ExpectationFailure> {
-        Err(refused(format!(
+        Err(cannot(format!(
             "pressKey {combo}: this app sends no key combinations"
         )))
     }
@@ -127,7 +127,7 @@ pub trait AppLike: Send + Sync {
         apns_json_path: &str,
     ) -> Result<(), ExpectationFailure> {
         let _ = (bundle_id, apns_json_path);
-        Err(refused("sendPush is not available on this backend"))
+        Err(cannot("sendPush is not available on this backend"))
     }
     /// Enumerate any system-level (SpringBoard / share-sheet)
     /// alert currently on screen. Mirrors [`App::system_popups`]. Used by
@@ -163,14 +163,14 @@ pub trait AppLike: Send + Sync {
     /// Press, hold, move, rest, lift. Mirrors [`App::drag`]. An app that
     /// cannot hold a touch refuses by name.
     async fn drag(&self, _drag: &smix_input::Drag) -> Result<(), ExpectationFailure> {
-        Err(refused(
+        Err(cannot(
             "drag: this app cannot hold a touch down while it moves",
         ))
     }
     /// A mouse pointer over a point or off the app. Mirrors [`App::mouse`].
     /// An app with no pointer refuses by name.
     async fn mouse(&self, mouse: &smix_input::Mouse) -> Result<(), ExpectationFailure> {
-        Err(refused(format!(
+        Err(cannot(format!(
             "mouse {}: this app has no mouse pointer",
             mouse.kind()
         )))
@@ -182,7 +182,7 @@ pub trait AppLike: Send + Sync {
         _app_id: Option<&str>,
         size: smix_input::WindowSize,
     ) -> Result<(), ExpectationFailure> {
-        Err(refused(format!(
+        Err(cannot(format!(
             "setWindowSize {size}: this app has no window to resize"
         )))
     }
@@ -192,7 +192,7 @@ pub trait AppLike: Send + Sync {
         &self,
         _app_id: Option<&str>,
     ) -> Result<smix_input::WindowBounds, ExpectationFailure> {
-        Err(refused(
+        Err(cannot(
             "takeScreenshot window: this app has no window of its own",
         ))
     }
@@ -217,7 +217,7 @@ pub trait AppLike: Send + Sync {
     /// The `App` impl overrides with the full three-step
     /// orchestration.
     async fn clear_app_data(&self) -> Result<(), ExpectationFailure> {
-        Err(refused(
+        Err(cannot(
             "AppLike::clear_app_data not implemented on this backend",
         ))
     }
@@ -238,7 +238,7 @@ pub trait AppLike: Send + Sync {
     /// returns an `ExpectationFailure` so mocks that don't need this
     /// call keep compiling without changes.
     async fn tree(&self) -> Result<smix_sdk::A11yNode, ExpectationFailure> {
-        Err(refused("AppLike::tree not implemented on this backend"))
+        Err(cannot("AppLike::tree not implemented on this backend"))
     }
     /// Write a literal to device pasteboard.
     /// Mirrors [`App::set_clipboard`].
@@ -269,7 +269,7 @@ pub trait AppLike: Send + Sync {
         _nx: f64,
         _ny: f64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(refused(
+        Err(cannot(
             "double_tap_at_coord: this App has no coordinate double-tap. \
                       The verb resolved a place and there is nothing here to act on \
                       it with.",
@@ -283,7 +283,7 @@ pub trait AppLike: Send + Sync {
         _ny: f64,
         _duration_ms: u64,
     ) -> Result<ScreenAtTouch, ExpectationFailure> {
-        Err(refused(
+        Err(cannot(
             "long_press_at_coord: this App has no coordinate long press. \
                       The verb resolved a place and there is nothing here to act on \
                       it with.",
@@ -345,7 +345,7 @@ pub trait AppLike: Send + Sync {
     /// Since smix 20.1.0.
     async fn set_posture(&self, posture: smix_sdk::Posture) -> Result<(), ExpectationFailure> {
         let posture = posture.name();
-        Err(refused(format!(
+        Err(cannot(format!(
             "setPosture {posture}: this app driver cannot fold a device"
         )))
     }
@@ -356,7 +356,7 @@ pub trait AppLike: Send + Sync {
         rotations: f64,
         _velocity: Option<f64>,
     ) -> Result<(), ExpectationFailure> {
-        Err(refused(format!(
+        Err(cannot(format!(
             "rotateCrown {rotations}: this app driver cannot turn a crown"
         )))
     }

@@ -113,8 +113,19 @@ pub(crate) struct Cli {
 pub(crate) enum Cmd {
     /// Every device running on this machine and every one smix keeps a
     /// ledger for: owner, booted by smix or not, holder, runner, memory.
+    ///
+    /// A row whose device is off, whose holder has exited and whose ledger's
+    /// `heartbeatAt` is more than 5 days old is counted, not listed; `--all`
+    /// lists it.
     Status {
-        /// The same rows as JSON.
+        /// One device, by UDID, serial or registry alias: who answers for
+        /// it (`owner`), who holds it, its runner and the runner's sessions.
+        #[arg(long, conflicts_with = "all")]
+        device: Option<String>,
+        /// Also the rows the default view only counts.
+        #[arg(long)]
+        all: bool,
+        /// One object: `devices`, `runners`, `hidden` and `ok`.
         #[arg(long)]
         json: bool,
     },
@@ -166,14 +177,6 @@ pub(crate) enum Cmd {
     Diagnostic {
         #[command(subcommand)]
         action: DiagnosticAction,
-    },
-    /// Report which runner this session would dial and what it has open.
-    ///
-    /// Read-only. The CLI counterpart of the `smix_session_state` MCP
-    /// tool — the one query answerable before anything is bound.
-    Session {
-        #[command(subcommand)]
-        action: SessionAction,
     },
     /// Manage simulators. `<DEVICE>` = explicit UDID, or an alias /
     /// deviceName in the workspace's `.smix` registry (env SMIX_SIMS_JSON
@@ -625,7 +628,6 @@ mod tests {
             "sim uninstall --device 02 --app com.example.app",
             "sim clear-data --device 02 --app com.example.app",
             "sim openurl --device 02 https://example.com",
-            "sim appearance --device 02 dark",
             "sim navigation --device emulator-5554",
             "sim keyboard --device 02 tab shift+tab space",
             "sim navigation --device emulator-5554 three-button",
@@ -688,7 +690,7 @@ mod tests {
     #[test]
     fn the_command_tree_is_one_clap_can_build() {
         use clap::CommandFactory;
-        Cli::command().debug_assert();
+        crate::outcome::with_json_everywhere(Cli::command()).debug_assert();
     }
 
     /// `--animations` exists on `smix run` and is off by default.

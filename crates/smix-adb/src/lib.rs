@@ -25,6 +25,7 @@ mod boot_wait;
 pub mod broadcast;
 mod crash;
 pub mod device_state;
+mod emulator_process;
 pub mod environment;
 pub mod forwarding;
 mod launch;
@@ -57,13 +58,18 @@ pub use binary::{
     AdbSource, adb_path, adb_usable, device_command, did_not_start, resolve_adb, sdk_candidates,
     sdk_root, std_command,
 };
+pub use boot_wait::{BootReading, same_boot};
 pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
+pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes};
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
-pub use launcher::{launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
-pub use launcher_lookup::{Launcher, lookup_launcher};
-pub use live::ready_serials;
+pub use launcher::{
+    UserState, launcher_from_dumpsys, parse_resolved_activity, started_users_line, user_is_locked,
+    user_state,
+};
+pub use launcher_lookup::{Launcher, Reading, lookup_launcher};
+pub use live::{ListedDevice, ready_serials};
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
 };

@@ -1,7 +1,9 @@
 //! An emulator's: SystemUI's shade, read through the runner's tree of
 //! every window.
 
+use super::opened::{Opened, Read};
 use super::{Notice, Row, middle, other, row_of, until, walk, words};
+use crate::outcome::looked;
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
 use smix_sdk::device_control::DeviceControl;
@@ -123,14 +125,14 @@ impl Screen {
     }
 }
 
-/// Open one, and return its title.
+/// Open one, and return it with the app read in front afterwards.
 pub(super) async fn tap(
     screen: &Screen,
     serial: &str,
     bundle: &str,
     all: &[Notice],
     i: usize,
-) -> Result<String, crate::CliError> {
+) -> Result<Opened, crate::CliError> {
     let n = &all[i];
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
     control.wake(serial).await?;
@@ -179,7 +181,21 @@ pub(super) async fn tap(
         })
         .await?;
         if opened {
-            return Ok(n.title.clone());
+            // read again, whichever of the two the wait went by: a
+            // notification leaving the list says nothing of the app, the
+            // app comes in front a moment after the shade has gone, and
+            // an activity it opens can hand over to another app's
+            let look = || async {
+                control
+                    .frontmost_app(serial)
+                    .await
+                    .map(|f| f.map(|f| f.package))
+            };
+            let front = looked::until_it_stays(look, |f| f.as_deref() == Some(bundle)).await;
+            return Ok(Opened {
+                title: n.title.clone(),
+                read: Read::Front(front.map_err(|e| e.to_string())),
+            });
         }
     }
     let locked = smix_adb::AdbClient::new()

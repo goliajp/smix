@@ -87,7 +87,7 @@ impl Driver for AndroidDriver {
                 code: Some(FailureCode::DriverError),
                 message: "AndroidDriver::find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)"
                     .into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Unknown)
             })),
             Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
         }
@@ -115,7 +115,7 @@ impl Driver for AndroidDriver {
                      the element from the accessibility tree instead — Android's \
                      is usually richer than iOS's — or drive this check on iOS"
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         self.told(
@@ -235,7 +235,7 @@ impl Driver for AndroidDriver {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         Ok(())
@@ -412,17 +412,7 @@ impl Driver for AndroidDriver {
     }
 
     async fn back(&self) -> Result<(), ExpectationFailure> {
-        // Kotlin /back injects KEYCODE_BACK and reads whether the screen
-        // moved. Its refusal keeps its branch, as it does on iOS.
-        let Err(e) = self.runner.back().await else {
-            return Ok(());
-        };
-        let named = |e| {
-            let mut f = crate::transport_to_failure(e);
-            f.message = format!("AndroidDriver::back: {}", f.message);
-            f
-        };
-        Err(self.failed_as(e, named).await)
+        self.back_saying().await.map(|_| ())
     }
 
     async fn set_orientation(&self, orientation: Orientation) -> Result<(), ExpectationFailure> {

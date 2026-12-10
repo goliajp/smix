@@ -1,7 +1,6 @@
 //! Running flows one after another on one device, with retries and crash attribution per attempt.
 
 use crate::CliError;
-use crate::cmd::run::RunOutputFormat;
 use crate::fence;
 use crate::hold_run_lease;
 use crate::log_sources;
@@ -33,7 +32,7 @@ pub(crate) async fn run_sequential(
     env: Vec<(String, String)>,
     debug_output: Option<PathBuf>,
     verbose: bool,
-    format: RunOutputFormat,
+    out_fmt: smix_adapter_maestro::OutputFormat,
     activate: bool,
     fail_fast: bool,
     retry: u32,
@@ -97,7 +96,6 @@ pub(crate) async fn run_sequential(
         smix_driver::Platform::Ios => smix_adapter_maestro::FlowPlatform::Ios,
         smix_driver::Platform::Android => smix_adapter_maestro::FlowPlatform::Android,
     };
-    let out_fmt = format.to_adapter();
     // The run path consumes all four switches. Warn once for any
     // sourced from a deprecated env var, then inject Some(value)
     // into every flow's FlowArgs below.
@@ -193,9 +191,14 @@ pub(crate) async fn run_batch(
     // keyed by flow basename.
     let multi_flow = flows.len() > 1;
     let mut worst_exit: u8 = 0;
-    // With `--format junit`, each flow's last attempt, printed as
-    // one document once every flow has run.
+    // With `--junit`, each flow's last attempt, printed as one document
+    // once every flow has run.
     let mut junit_suites: Vec<String> = Vec::new();
+    // with `--json` the adapter prints an object a flow, each on its line
+    let answers = out_fmt == smix_adapter_maestro::OutputFormat::Json;
+    if answers {
+        crate::outcome::stream();
+    }
     for (idx, flow_path) in flows.iter().enumerate() {
         // Per-flow debug-output subdir when running multiple
         // flows. Single-flow batches keep the raw dir for
@@ -211,7 +214,7 @@ pub(crate) async fn run_batch(
         }
         // Per-flow retry loop + attempt attribution.
         // Retry only fires on non-zero exit. Each attempt records
-        // status + errorClass (best-effort from exit code) + wallMs
+        // status + errorClass (from the exit code and where it stopped) + wallMs
         // + any new `.ips` for the target bundle appearing between
         // attempt start and end. `flow-attempts.json` persistence
         // + `smix diagnostic dump` overlay surface the attribution
@@ -269,19 +272,16 @@ pub(crate) async fn run_batch(
                 launch_fresh_force_reinstall: Some(sw_launch_reinstall.value),
             })
             .await;
+            if outcome.reported_json {
+                crate::outcome::answered();
+            }
             let code = outcome.code;
             final_suite = outcome.junit;
             let wall_ms = started.elapsed().as_millis() as u64;
             let ips_after = ips_snapshot(attribution_bundle.as_deref());
             let new_ips: Option<String> =
                 ips_after.iter().find(|p| !ips_before.contains(*p)).cloned();
-            // The adapter's real exit-code table (entry.rs
-            // run_flow): 1 file IO, 3 expectation/SDK,
-            // 4 flow invalid, 6 unreachable. The old
-            // mapping here invented 1=expectation and 2=timeout,
-            // so parse errors were attributed as timeouts and
-            // real expectation failures as bare EXIT_3.
-            let (status, error_class) = attempt_status(code);
+            let (status, error_class) = super::attempt::status(code, outcome.stopped);
             let mut a = smix_runner_wire::FlowAttempt::default();
             a.attempt_index = attempt_index;
             a.status = status;
@@ -327,18 +327,6 @@ pub(crate) fn per_flow_debug_output(
             d.clone()
         }
     })
-}
-
-pub(crate) fn attempt_status(code: u8) -> (String, Option<String>) {
-    match code {
-        0 => ("ok".to_string(), None),
-        1 => ("error".to_string(), Some("FLOW_IO_ERROR".to_string())),
-        3 => ("error".to_string(), Some("EXPECTATION_FAILURE".to_string())),
-        4 => ("error".to_string(), Some("PARSE_ERROR".to_string())),
-        6 => ("error".to_string(), Some("RUNNER_UNREACHABLE".to_string())),
-        130 | 143 => ("interrupted".to_string(), Some("SIGNAL".to_string())),
-        n => ("error".to_string(), Some(format!("EXIT_{n}"))),
-    }
 }
 
 // Persist per-flow attempts so `smix diagnostic dump`

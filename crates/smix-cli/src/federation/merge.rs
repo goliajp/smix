@@ -1,4 +1,5 @@
 use super::*;
+use smix_error::Cause;
 
 /// One slot's raw outcome from the fan-out: which node it ran on
 /// (roster index), the ssh exit, and the captured stdout — the input
@@ -26,7 +27,34 @@ pub struct NodeResult {
 pub struct MergedNode {
     pub node: String,
     pub exit: u8,
+    /// Whose failure the node's exit is; `null` when it exited 0.
+    pub cause: Option<Cause>,
     pub flows: Vec<serde_json::Value>,
+}
+
+/// Whose failure a node's exit is: nobody's at 0, this machine's when
+/// ssh did not reach the node, otherwise what its first failed flow says.
+/// A flow that failed without naming a cause leaves it unknown.
+fn node_cause(result: &NodeResult) -> Option<Cause> {
+    if result.exit == 0 {
+        return None;
+    }
+    if is_transport_failure(result.exit) {
+        return Some(Cause::Host);
+    }
+    let said = result
+        .reports
+        .iter()
+        .map(|report| &report.raw)
+        .find(|leaf| leaf["ok"] == false)
+        .and_then(|leaf| {
+            let named = match &leaf["cause"] {
+                serde_json::Value::Null => &leaf["failure"]["cause"],
+                cause => cause,
+            };
+            Cause::ALL.iter().find(|c| named == c.as_str())
+        });
+    Some(said.copied().unwrap_or(Cause::Unknown))
 }
 
 /// The merged CI report for a federation batch: every node's leaves
@@ -38,6 +66,20 @@ pub struct MergedNode {
 pub struct MergedReport {
     pub nodes: Vec<MergedNode>,
     pub aggregate_exit: u8,
+}
+
+impl crate::outcome::Fields for MergedReport {}
+
+impl MergedReport {
+    /// Whose failure the batch's exit is: the cause of the first node, in
+    /// roster order, that exited with the aggregate; `None` when it is 0.
+    #[must_use]
+    pub fn cause(&self) -> Option<Cause> {
+        self.nodes
+            .iter()
+            .find(|node| node.exit == self.aggregate_exit)
+            .and_then(|node| node.cause)
+    }
 }
 
 /// Fold the fan-out's slot results back into per-node results, in
@@ -86,6 +128,7 @@ pub fn merge_reports(results: &[NodeResult]) -> MergedReport {
             .map(|r| MergedNode {
                 node: r.name.clone(),
                 exit: r.exit,
+                cause: node_cause(r),
                 flows: r.reports.iter().map(|f| f.raw.clone()).collect(),
             })
             .collect(),

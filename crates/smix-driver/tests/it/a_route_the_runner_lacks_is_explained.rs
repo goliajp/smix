@@ -235,7 +235,8 @@ async fn an_ios_driver_on_an_android_runner_s_port_is_told_which_runner_answered
         modifiers: smix_selector::Modifiers::default(),
     };
     let mut said = Vec::new();
-    said.push(driver.press_key(KeyName::Return).await.unwrap_err());
+    // a device button: a keyboard key asks /keyboard-state first
+    said.push(driver.press_key(KeyName::Home).await.unwrap_err());
     said.push(driver.clear(&selector, None).await.unwrap_err());
     said.push(driver.fill(&selector, "a", None, false).await.unwrap_err());
     for failure in &said {
@@ -303,7 +304,7 @@ async fn a_runner_of_another_version_is_given_both_versions_on_both_platforms() 
 async fn a_health_read_that_fails_is_said_in_the_failure() {
     let (port, asked) = runner(&[], apple_no_such_route());
     let failure = ios(port)
-        .press_key(KeyName::Return)
+        .press_key(KeyName::Home)
         .await
         .expect_err("the runner has no such route");
     let hint = failure.hint.as_deref().expect("a hint");

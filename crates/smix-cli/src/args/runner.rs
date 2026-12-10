@@ -56,6 +56,16 @@ pub(crate) enum RunnerAction {
         /// a question smix refuses to answer for you.
         #[arg(long)]
         team: Option<String>,
+        /// What the runner's bundle ids start with on a physical iPhone:
+        /// `com.example.team` signs it as `com.example.team.SmixRunner`
+        /// and `com.example.team.SmixRunnerUITests`, ids of the signing
+        /// team's own, so it installs beside a runner another team
+        /// signed. Priority: this flag, then the device's registered one
+        /// (`smix sim register --runner-bundle-prefix`), then the
+        /// project's `dev.smix`. Refused for a simulator or an Android
+        /// device, whose runners are not signed.
+        #[arg(long = "runner-bundle-prefix", value_parser = smix_simctl::registry::runner_bundle_prefix)]
+        runner_bundle_prefix: Option<String>,
         /// Keep the app where it is: foreground it instead of
         /// relaunching it.
         ///
@@ -214,38 +224,6 @@ pub(crate) enum RunnerAction {
         /// several simulators at once, each on its own port.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
-    },
-    /// List every session the runner currently tracks.
-    /// Reads `POST /session/list`. Useful for post-cycle diagnostics.
-    ListSessions {
-        /// The runner to ask, by its port.
-        #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
-        runner_port: Option<u16>,
-    },
-    /// Every smix runner on this machine: its port, its device, and
-    /// whether the ledgers know about it.
-    ///
-    /// Not `list-sessions` (one runner's app sessions): the machine's
-    /// runners, ledgers and listening sockets side by side.
-    ///
-    /// Reads only by default. It never signals a process, and without
-    /// `--prune` it never writes a ledger, and always exits 0: a command
-    /// meant to be run before touching anything has to be safe to run.
-    List {
-        /// Delete the rows whose recorded process is gone.
-        ///
-        /// One explicit write, said out loud, like `--include-unrecorded`.
-        ///
-        /// Only `process-gone` rows, which are the ones this command can
-        /// prove ended: the recorded pid, and the start time that tells
-        /// a recycled number from the real process. A row that is merely
-        /// not listening is left alone — that is `lease reconcile`'s
-        /// question, and it has closes to perform that this does not.
-        ///
-        /// The ledger decides what `down` may shut down, so dead rows left in
-        /// it (a consumer had four) make that rest on a list nobody keeps.
-        #[arg(long, default_value_t = false)]
-        prune: bool,
     },
     /// Extract the CLI's embedded Swift runner sources into the tree for
     /// them, `~/.local/share/smix/runner-sources/ios/<version>-<digest>/`

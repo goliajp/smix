@@ -18,6 +18,8 @@ struct Req<'a> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Answer {
+    #[serde(default)]
+    ok: Option<bool>,
     width_dp: u32,
     height_dp: u32,
 }
@@ -61,6 +63,17 @@ impl HttpRunnerClient {
         app: Option<&str>,
         size: WindowSize,
     ) -> Result<WindowSize, RunnerTransportError> {
+        self.window_size_judged(app, size).await.map(|(got, _)| got)
+    }
+
+    /// [`Self::window_size`], and the runner's own comparison (`ok`): it
+    /// compares in pixels, so two sizes that round to the same dp can
+    /// still differ. `None` from a runner that does not say.
+    pub async fn window_size_judged(
+        &self,
+        app: Option<&str>,
+        size: WindowSize,
+    ) -> Result<(WindowSize, Option<bool>), RunnerTransportError> {
         let a: Answer = self
             .json_post_within(
                 "/window-size",
@@ -77,10 +90,11 @@ impl HttpRunnerClient {
                 )?,
             )
             .await?;
-        Ok(WindowSize {
+        let got = WindowSize {
             width_dp: a.width_dp,
             height_dp: a.height_dp,
-        })
+        };
+        Ok((got, a.ok))
     }
 }
 

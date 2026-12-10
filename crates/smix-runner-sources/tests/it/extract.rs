@@ -9,9 +9,10 @@ use smix_runner_sources::{
 #[test]
 fn extract_writes_expected_landmark_files() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let report = extract_to(dir.path(), false).expect("extract");
+    let dst = dir.path().join("runner");
+    let report = extract_to(&dst, false).expect("extract");
 
-    assert_eq!(report.destination, dir.path());
+    assert_eq!(report.destination, dst);
     assert!(
         report.file_count > 100,
         "expected many files, got {}",
@@ -32,7 +33,7 @@ fn extract_writes_expected_landmark_files() {
         "Sources/SmixRunnerCore/SmixRunnerServer.swift",
     ];
     for path in landmarks {
-        let full = dir.path().join(path);
+        let full = dst.join(path);
         assert!(full.exists(), "missing landmark file: {}", full.display());
     }
 }
@@ -40,9 +41,10 @@ fn extract_writes_expected_landmark_files() {
 #[test]
 fn extract_writes_version_file_matching_crate_version() {
     let dir = tempfile::tempdir().expect("tempdir");
-    extract_to(dir.path(), false).expect("extract");
+    let dst = dir.path().join("runner");
+    extract_to(&dst, false).expect("extract");
 
-    let version_path = dir.path().join(VERSION_FILE);
+    let version_path = dst.join(VERSION_FILE);
     let content = fs::read_to_string(&version_path).expect("read version file");
     // Version *and* a digest of the bytes. The version alone could not
     // tell a rebuilt tarball from the tree already on disk, because
@@ -68,8 +70,9 @@ fn read_installed_version_returns_none_for_missing_file() {
 #[test]
 fn read_installed_version_returns_written_version() {
     let dir = tempfile::tempdir().expect("tempdir");
-    extract_to(dir.path(), false).expect("extract");
-    let observed = read_installed_version(dir.path()).expect("read");
+    let dst = dir.path().join("runner");
+    extract_to(&dst, false).expect("extract");
+    let observed = read_installed_version(&dst).expect("read");
     assert_eq!(
         observed.as_deref(),
         Some(smix_runner_sources::version_stamp().as_str())
@@ -79,14 +82,16 @@ fn read_installed_version_returns_written_version() {
 #[test]
 fn extract_refuses_non_empty_destination_without_force() {
     let dir = tempfile::tempdir().expect("tempdir");
-    fs::write(dir.path().join("stray.txt"), b"pre-existing").expect("seed");
-    let err = extract_to(dir.path(), false).expect_err("should refuse");
+    let dst = dir.path().join("runner");
+    fs::create_dir(&dst).expect("mkdir");
+    fs::write(dst.join("stray.txt"), b"pre-existing").expect("seed");
+    let err = extract_to(&dst, false).expect_err("should refuse");
     match err {
-        ExtractError::DestinationNotEmpty(p) => assert_eq!(p, dir.path().to_path_buf()),
+        ExtractError::DestinationNotEmpty(p) => assert_eq!(p, dst),
         other => panic!("wrong error: {other:?}"),
     }
     // Original file left untouched — the failure must be a no-op.
-    let content = fs::read_to_string(dir.path().join("stray.txt")).expect("read");
+    let content = fs::read_to_string(dst.join("stray.txt")).expect("read");
     assert_eq!(content, "pre-existing");
 }
 
@@ -173,8 +178,9 @@ fn extract_excludes_xcframework_binary() {
     // The xcframework is 13MB; if the exclude regressed, the tarball
     // bloats and consumers pay download cost.
     let dir = tempfile::tempdir().expect("tempdir");
-    extract_to(dir.path(), false).expect("extract");
-    let excluded = dir.path().join("SmixCoreFFI.xcframework");
+    let dst = dir.path().join("runner");
+    extract_to(&dst, false).expect("extract");
+    let excluded = dst.join("SmixCoreFFI.xcframework");
     assert!(
         !excluded.exists(),
         "xcframework must NOT be in the tarball (it's a 13MB binary; \
@@ -265,4 +271,25 @@ fn a_touched_old_backup_is_still_old() {
         parent.path().join("runner.bak-3000").exists(),
         "the newest by name must survive"
     );
+}
+
+/// A destination that is there and empty is installed into without
+/// `force`, and nothing is set aside.
+#[test]
+fn extract_into_an_empty_directory_needs_no_force_and_backs_nothing_up() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dst = dir.path().join("runner");
+    fs::create_dir(&dst).expect("an empty destination");
+    let report = extract_to(&dst, false).expect("an empty directory is not in the way");
+    assert!(report.backup.is_none(), "{:?}", report.backup);
+    assert_eq!(
+        read_installed_version(&dst).expect("read the stamp"),
+        Some(smix_runner_sources::version_stamp())
+    );
+    let backups: Vec<String> = fs::read_dir(dir.path())
+        .expect("read the parent")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".bak-"))
+        .collect();
+    assert!(backups.is_empty(), "a backup of nothing: {backups:?}");
 }

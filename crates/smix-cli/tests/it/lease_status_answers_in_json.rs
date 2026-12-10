@@ -17,15 +17,8 @@ fn smix() -> &'static str {
 
 // Tagged per test: the two run on parallel threads of one process, and a
 // directory named by pid and time alone was shared between them.
-fn machine(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "smix-lease-json-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+fn machine(tag: &str) -> super::scratch::Scratch {
+    let dir = super::scratch::scratch(&format!("lease-json-{tag}"));
     std::fs::create_dir_all(dir.join("leases")).unwrap();
     dir
 }

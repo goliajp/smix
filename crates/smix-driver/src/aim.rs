@@ -98,7 +98,7 @@ fn covered(tree: &A11yNode, selector: &Selector, covers: &[Cover<'_>]) -> Expect
                  keyboard)"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }
         .with_screen(screen_facts(tree, 10)),
     )
@@ -137,7 +137,7 @@ pub(crate) fn element_not_found(tree: &A11yNode, selector: &Selector) -> Expecta
             selector: Some(selector.clone()),
             suggestions,
             hint: Some(not_found_hint(tree, selector)),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(screen),
     )
@@ -171,8 +171,8 @@ fn not_found_hint(tree: &A11yNode, selector: &Selector) -> String {
 /// the first few a failure lists: a row further down was never offered.
 pub(crate) fn suggestions_for(tree: &A11yNode, selector: &Selector) -> Vec<String> {
     let pool = smix_screen::collect_visible_summaries(tree, usize::MAX);
-    smix_selector_resolver::failure::build_suggestions(
-        crate::base_text_or_id(selector).as_deref(),
+    smix_selector_resolver::failure::suggestions_for(
+        crate::miss_target::asked(selector).as_ref(),
         &pool,
     )
 }

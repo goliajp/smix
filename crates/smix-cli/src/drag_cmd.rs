@@ -7,8 +7,10 @@ use smix_driver::Platform;
 use smix_input::Drag;
 use smix_selector::{Selector, describe_selector};
 
-use crate::act::{ActError, driver_for, parse_selector};
+use crate::act::{ActError, driver_for, hit_check, parse_selector};
+use crate::outcome::{Verified, changes};
 use crate::platform::RunPlatform;
+use crate::runner_target::{acted_on, runner_client};
 
 /// What `smix long-press` was given.
 #[derive(clap::Args, Debug)]
@@ -68,7 +70,7 @@ fn target(s: &str) -> Result<Selector, ActError> {
 }
 
 fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> ActError {
-    ActError::Transport(e.to_prompt())
+    ActError::prompt(e)
 }
 
 pub async fn cmd_long_press(
@@ -78,7 +80,8 @@ pub async fn cmd_long_press(
 ) -> Result<(), ActError> {
     let sel = target(&args.target)?;
     let d = driver_for(platform, port);
-    match sel {
+    let duration = Duration::from_millis(args.duration_ms);
+    let verified = match sel {
         // A place, not an element: located, then pressed there.
         Selector::Point { .. } | Selector::OcrText { .. } => {
             let (nx, ny) = smix_driver::locate(d.as_ref(), &sel)
@@ -91,18 +94,29 @@ pub async fn cmd_long_press(
             if let Some(c) = at.caveat() {
                 println!("  {c}");
             }
+            Verified::No("the press went to a place, not to a resolved element".into())
         }
         _ => {
-            d.long_press(&sel, Duration::from_millis(args.duration_ms), None)
-                .await
-                .map_err(failed)?;
+            // the trait's long press keeps the timing and drops the verdict
+            let pressed = match platform {
+                Platform::Ios => {
+                    let d = smix_driver::IosDriver::new(runner_client(port));
+                    d.long_press_judged(&sel, duration, None).await
+                }
+                Platform::Android => {
+                    let d = smix_driver::AndroidDriver::new(runner_client(port));
+                    d.long_press_judged(&sel, duration, None).await
+                }
+            };
+            hit_check(&pressed.map_err(failed)?.1)
         }
-    }
+    };
     println!(
         "long-pressed {} for {} ms",
         describe_selector(&sel),
         args.duration_ms
     );
+    changes::LONG_PRESS.done(acted_on(), verified).print();
     Ok(())
 }
 
@@ -132,6 +146,7 @@ pub async fn cmd_drag(args: DragArgs, port: u16, platform: Platform) -> Result<(
         drag.duration_ms,
         drag.release_ms
     );
+    changes::DRAG.done(acted_on()).print();
     Ok(())
 }
 
@@ -142,10 +157,15 @@ pub async fn tap_point(d: &dyn smix_driver::Driver, nx: f64, ny: f64) -> Result<
     let at = d
         .tap_at_norm_coord(nx, ny)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        .map_err(ActError::prompt)?;
     let note = at.caveat().map_or_else(String::new, |c| format!("\n  {c}"));
     println!(
         "tapped: point=({nx:.3}, {ny:.3}) — not verified: this path sends a touch without resolving a target{note}"
     );
+    let unresolved = "this path sends a touch without resolving a target";
+    changes::TAP
+        .done(acted_on(), Verified::No(unresolved.into()))
+        .noted()
+        .print();
     Ok(())
 }

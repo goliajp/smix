@@ -32,7 +32,7 @@ impl IosDriver {
                     "regex Pattern compile error — check selector syntax (unbalanced bracket / invalid escape / etc.)"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         };
         let mut last_transport_err: Option<ExpectationFailure> = None;
@@ -104,7 +104,7 @@ impl IosDriver {
                                 selector: Some(selector.clone()),
                                 suggestions,
                                 hint,
-                                ..Default::default()
+                                ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
                             }
                             .with_screen(screen),
                         ));

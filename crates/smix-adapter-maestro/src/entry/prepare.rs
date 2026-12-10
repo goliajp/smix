@@ -14,7 +14,7 @@ pub(super) fn no_app_to_open(flow: &Path, front: FrontEnd) -> String {
 pub(super) fn read_flow(
     args: &FlowArgs,
     front: FrontEnd,
-) -> Result<(crate::Flow, Option<AppsConfig>, String), u8> {
+) -> Result<(crate::Flow, Option<AppsConfig>, String), Stopped> {
     // 1. parse yaml — BEFORE any wire traffic, because the flow's own
     // `appId:` is the default app to open the session for. The session
     // used to open first, on the CLI-supplied bundle alone, which made
@@ -31,8 +31,8 @@ pub(super) fn read_flow(
     let mut flow = match parse_flow_file(&args.flow) {
         Ok(f) => f,
         Err(e) => {
-            eprintln!("error: parse {}: {e}", args.flow.display());
-            return Err(parse_error_exit(&e));
+            let said = format!("error: parse {}: {e}", args.flow.display());
+            return Err(Stopped::parse(&e, said));
         }
     };
 
@@ -76,13 +76,16 @@ pub(super) fn read_flow(
         let cfg = match AppsConfig::from_path(config_path) {
             Ok(c) => c,
             Err(e) => {
-                eprintln!("error: apps-config {}: {e}", config_path.display());
-                return Err(2);
+                let said = format!("error: apps-config {}: {e}", config_path.display());
+                return Err(Stopped::new(Cause::Flow, 2, said));
             }
         };
         if let Err(e) = crate::resolve_app_into_flow(&mut flow, &cfg, args.platform.to_driver()) {
-            eprintln!("error: resolve app: {e}");
-            return Err(2);
+            return Err(Stopped::new(
+                Cause::Flow,
+                2,
+                format!("error: resolve app: {e}"),
+            ));
         }
         apps = Some(cfg);
     }
@@ -91,8 +94,11 @@ pub(super) fn read_flow(
     // flow's own appId (which apps-config resolution above may have
     // filled from the logical `app:` key).
     let Some(bundle_id) = app_under_test(args.bundle_id.as_deref(), &mut flow) else {
-        eprintln!("{}", no_app_to_open(&args.flow, front));
-        return Err(2);
+        return Err(Stopped::new(
+            Cause::Flow,
+            2,
+            no_app_to_open(&args.flow, front),
+        ));
     };
     Ok((flow, apps, bundle_id))
 }
@@ -107,10 +113,40 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
     Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
+/// The exit code of a run stopped before it had a runner to drive through:
+/// 6 only when no runner answered on the port, 1 for a port that reaches
+/// another device and for a runner that answered and opened no session.
+fn exit_with_no_session(said: &str) -> u8 {
+    if said.contains(smix_driver::NEVER_ANSWERED) {
+        6
+    } else {
+        1
+    }
+}
+
+/// What the runner on `port` says its version is, beside this CLI's.
+async fn runner_version_said(port: u16) -> String {
+    let ours = env!("CARGO_PKG_VERSION");
+    match smix_driver::HttpRunnerClient::new(port)
+        .health_detail()
+        .await
+    {
+        Ok(health) if !health.runner_version.is_empty() => format!(
+            " the runner on that port says it is {} and this CLI is {ours}.",
+            health.runner_version
+        ),
+        Ok(_) => format!(
+            " the runner on that port answers /health without a version, as runners \
+             older than the field do; this CLI is {ours}."
+        ),
+        Err(e) => format!(" the runner's version could not be read ({e}); this CLI is {ours}."),
+    }
+}
+
 pub(super) async fn connect_runner(
     args: &FlowArgs,
     bundle_id: String,
-) -> Result<(App, Option<(DeviceKind, bool)>, String), u8> {
+) -> Result<(App, Option<(DeviceKind, bool)>, String), Stopped> {
     // 2. connect runner — iOS swift smix-runner OR Android Kotlin runner.
     //
     // A phone's sense and act go through the runner exactly like a
@@ -159,11 +195,11 @@ pub(super) async fn connect_runner(
     let app = match app {
         Ok(a) => a,
         Err(e) => {
-            eprintln!(
+            let said = format!(
                 "error: connect_to_runner({}, platform={:?}) failed: {e}",
                 args.runner_port, args.platform
             );
-            return Err(6);
+            return Err(Stopped::new(e.cause, exit_with_no_session(&said), said));
         }
     };
     let configure = |app: smix_sdk::App| -> smix_sdk::App {
@@ -234,18 +270,27 @@ pub(super) async fn open_session(
     args: &FlowArgs,
     app: App,
     bundle_id: &str,
-) -> Result<AppHolder, u8> {
+) -> Result<AppHolder, Stopped> {
     let holder = match args.platform {
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
-                eprintln!(
-                    "error: /session/open failed ({e}). smix v2 drives iOS through a \
+                let never_answered = exit_with_no_session(&e.to_string()) == 6;
+                let version = if never_answered {
+                    String::new()
+                } else {
+                    runner_version_said(args.runner_port).await
+                };
+                let said = format!(
+                    "error: /session/open failed ({e}).{version} smix drives iOS through a \
                      runner session; a runner too old to open one cannot be driven. \
                      Fix: `smix runner install --force` to re-extract the runner this \
                      CLI ships with, then retry."
                 );
-                return Err(6);
+                // a runner that answered and opens no session is one this machine
+                // installed: neither the device nor the app was asked anything
+                let cause = if never_answered { e.cause } else { Cause::Host };
+                return Err(Stopped::new(cause, exit_with_no_session(&said), said));
             }
         },
         FlowPlatform::Android => AppHolder::Loose(app),
@@ -264,11 +309,11 @@ pub(super) async fn prepare_device(
     holder: &AppHolder,
     registered: &Option<(DeviceKind, bool)>,
     bundle_id: &str,
-) -> Result<bool, (u8, bool)> {
+) -> Result<bool, (Stopped, bool)> {
     // 3. Quieten the device's animations, unless asked not to, before the
     // app comes up. What was quietened is put back at the end, on every
     // path out of here from this point on.
-    let Ok(holds_animations) = crate::animations::quieten(
+    let holds_animations = crate::animations::quieten(
         holder.app(),
         args.platform,
         args.udid.as_deref(),
@@ -283,9 +328,9 @@ pub(super) async fn prepare_device(
         ),
     )
     .await
-    else {
-        return Err((3, false));
-    };
+    // the device tool's own words: they do not say whether the device or
+    // the machine's tool is at fault
+    .map_err(|said| (Stopped::new(Cause::Unknown, 3, said), false))?;
 
     // 4. foreground unless --no-launch (iOS only; Android brings app
     // to foreground via launchApp step).
@@ -293,8 +338,8 @@ pub(super) async fn prepare_device(
         && args.platform == FlowPlatform::Ios
         && let Err(e) = holder.app().foreground(&bundle_id).await
     {
-        eprintln!("error: foreground({}) failed: {e}", bundle_id);
-        return Err((3, holds_animations));
+        let said = format!("error: foreground({}) failed: {e}", bundle_id);
+        return Err((Stopped::new(e.cause, 3, said), holds_animations));
     }
     Ok(holds_animations)
 }

@@ -36,6 +36,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             debug_records: Vec::new(),
             timing: vec![Vec::new()],
             step_index: 0,
+            failed_after_the_steps: false,
             last_locale: "en".to_string(),
             metro_tail: None,
             step_ms_cursors: vec![0],
@@ -63,6 +64,13 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         &self.debug_records
     }
 
+    /// The step a run stopped in, as the `STEP n` lines count them: the
+    /// last one begun. `None` before the first, and for a run that failed
+    /// after its last step had passed.
+    pub fn stopped_in_step(&self) -> Option<usize> {
+        (self.step_index > 0 && !self.failed_after_the_steps).then_some(self.step_index)
+    }
+
     /// The time each of the flow's steps took, with the steps each ran
     /// under it. Kept for every run, and after a failed one up to the
     /// step that failed.
@@ -87,14 +95,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         };
         let wall_ms = started.elapsed().as_millis() as u64;
         let steps = self.timing.pop().expect("pushed above");
-        let timing = crate::StepTiming {
-            index,
-            summary: crate::entry::summarize_step(step),
-            verdict: crate::timing::verdict_of(&result),
-            wall_ms,
-            phases,
-            steps,
-        };
+        let summary = crate::entry::summarize_step(step);
+        let timing = crate::StepTiming::of(index, summary, &result, wall_ms, phases, steps);
         self.timing
             .last_mut()
             .expect("the flow's own level is never popped")
@@ -249,7 +251,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: format!("unterminated ${{...}} in template: {src}"),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 }
                 let inner = std::str::from_utf8(&bytes[i + 2..j]).unwrap_or("");
@@ -262,7 +264,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         code: Some(FailureCode::DriverError),
                         message: format!("expression error in template `${{{inner}}}`: {e}"),
                         suggestions: vec![format!("{e}")],
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     }))
                 })?;
                 out.push_str(&value.to_template_string());
@@ -433,7 +435,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         "inputText secret: the environment variable {name} is not set (or is \
                          empty); pass it with --env {name}=… or export it"
                     ),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 }))
             })
     }
@@ -457,7 +459,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 code: Some(FailureCode::DriverError),
                 message: format!("expression error in `{src}`: {e}"),
                 suggestions: vec![format!("{e}")],
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })
     }

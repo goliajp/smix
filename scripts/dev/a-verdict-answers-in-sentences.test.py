@@ -18,6 +18,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-verdict-answers-in-sentences-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SWEEP = os.path.join(HERE, "a-verdict-answers-in-sentences.py")
 
@@ -69,7 +72,7 @@ def helper():
 
 
 def tree(name, body):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     rel = os.path.join(d, "scripts", "release")
     os.makedirs(rel)
     shutil.copy(os.path.join(os.path.dirname(HERE), "release", "verdict_io.py"), rel)
@@ -116,7 +119,7 @@ def main():
     ok &= expect("a library beside them is not a subject", "e-verdict.py",
                  LIBRARY, True, "CANNOT RUN")
 
-    empty = tempfile.mkdtemp()
+    empty = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(empty, "scripts", "release"))
     rc, out = run(empty)
     if rc == 0 or "CANNOT RUN" not in out:

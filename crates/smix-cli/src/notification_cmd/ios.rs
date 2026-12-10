@@ -2,6 +2,7 @@
 //! aimed at SpringBoard. Aimed at the app under test, one that is in the
 //! background or gone keeps the runner waiting half a minute.
 
+use super::opened::{Opened, Read};
 use super::{Notice, Row, is_row, middle, other, row_of, until, walk, which, words};
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
@@ -125,7 +126,7 @@ impl Screen {
     }
 }
 
-/// Open one, and return its title.
+/// Open one, and return it with what was read afterwards.
 pub(super) async fn tap(
     simctl: &SimctlClient,
     screen: &Screen,
@@ -134,7 +135,7 @@ pub(super) async fn tap(
     all: Vec<Notice>,
     title: Option<&str>,
     index: Option<usize>,
-) -> Result<String, crate::CliError> {
+) -> Result<Opened, crate::CliError> {
     let i = match which(&all, title, index, bundle) {
         Ok(i) => i,
         Err(why) => return banner_only(screen, title, why).await,
@@ -157,7 +158,10 @@ pub(super) async fn tap(
         if let Some(row) = row_of(&all, i, &now.rows) {
             screen.open(row).await?;
             if opened(Duration::from_secs(4)).await? {
-                return Ok(all[i].title.clone());
+                return Ok(Opened {
+                    title: all[i].title.clone(),
+                    read: Read::LeftTheDeliveredList,
+                });
             }
             // a folded group unfolds at a touch
             if !row.banner {
@@ -204,7 +208,7 @@ async fn banner_only(
     screen: &Screen,
     title: Option<&str>,
     why: String,
-) -> Result<String, crate::CliError> {
+) -> Result<Opened, crate::CliError> {
     let Some(title) = title else {
         return Err(crate::CliError::Other(why));
     };
@@ -218,7 +222,10 @@ async fn banner_only(
     })
     .await?;
     if gone {
-        return Ok(title.to_string());
+        return Ok(Opened {
+            title: title.to_string(),
+            read: Read::BannerLeft,
+        });
     }
     Err(crate::CliError::Other(format!(
         "the banner {title:?} was touched and is still there"

@@ -7,6 +7,7 @@ impl IosDriver {
             runner,
             settle: settle::Settle::default(),
             give_up_when_still: None,
+            keys: crate::ios_driver::keys::KeyPath::new(),
         }
     }
 
@@ -95,7 +96,7 @@ impl IosDriver {
             Err(HostResolveError::UnknownAppFrame) => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Unknown)
             })),
             Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
         }

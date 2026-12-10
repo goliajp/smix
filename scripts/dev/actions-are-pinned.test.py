@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-actions-are-pinned-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "actions-are-pinned.py")
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -20,7 +23,7 @@ REAL = open(os.path.join(ROOT, WF), encoding="utf-8").read()
 
 
 def tree_with(workflow_text: str) -> str:
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(d, ".github", "workflows"))
     with open(os.path.join(d, WF), "w", encoding="utf-8") as fh:
         fh.write(workflow_text)

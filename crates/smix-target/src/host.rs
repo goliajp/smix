@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use smix_adb::{EmulatorProcess, ListedDevice};
 use smix_lease::store::LeaseDir;
 use smix_simctl::registry::{self, DeviceKind, EmulatorAddress, MergedRegistry, SimRegistry};
 use smix_simctl::{DeviceControlError, SimctlDevice};
@@ -24,6 +25,13 @@ pub trait Sources: Sync {
     /// Running emulators as `(serial, AVD)`. Asking costs one console
     /// round trip per emulator, so it is asked only for an emulator alias.
     fn live_emulators(&self) -> Vec<(String, String)>;
+    /// Every emulator adb lists, in whatever state it gives, or `None`
+    /// when adb could not be asked. Asked only for an emulator alias whose
+    /// AVD is not among the running ones.
+    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>>;
+    /// Every emulator process on this machine, asked when
+    /// [`Self::listed_emulators`] is.
+    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess>;
     /// Is the recorded process still the one at its pid?
     ///
     /// # Errors
@@ -55,6 +63,14 @@ impl Sources for SystemSources {
     fn live_emulators(&self) -> Vec<(String, String)> {
         smix_adb::AdbClient::new().live_emulators()
     }
+
+    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>> {
+        smix_adb::AdbClient::new().listed_emulators()
+    }
+
+    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess> {
+        smix_adb::emulator_processes()
+    }
 }
 
 /// One command's view of the host.
@@ -65,6 +81,7 @@ pub struct Host<S: Sources = SystemSources> {
     simulators: OnceLock<Result<Vec<SimctlDevice>, DeviceControlError>>,
     adb: OnceLock<Option<Vec<String>>>,
     live: OnceLock<Vec<(String, String)>>,
+    here: OnceLock<(Option<Vec<ListedDevice>>, Vec<EmulatorProcess>)>,
 }
 
 impl Host<SystemSources> {
@@ -94,6 +111,7 @@ impl<S: Sources> Host<S> {
             simulators: OnceLock::new(),
             adb: OnceLock::new(),
             live: OnceLock::new(),
+            here: OnceLock::new(),
         }
     }
 
@@ -170,9 +188,13 @@ impl<S: Sources> Host<S> {
             .is_some_and(|s| s.iter().any(|x| x == serial))
     }
 
-    /// Where the emulator `sim` is running, read against one look at adb.
-    pub fn emulator_address(&self, sim: &registry::RegisteredSim) -> EmulatorAddress {
-        registry::emulator_address(sim.avd_name(), &sim.udid, self.live_emulators())
+    /// Every emulator adb lists, in any state (`None` when adb could not
+    /// be asked), and every emulator process.
+    pub(crate) fn emulators_here(&self) -> (Option<&[ListedDevice]>, &[EmulatorProcess]) {
+        let (listed, processes) = self
+            .here
+            .get_or_init(|| (self.src.listed_emulators(), self.src.emulator_processes()));
+        (listed.as_deref(), processes)
     }
 
     /// What kind of device a name is, when anything says: the registry,

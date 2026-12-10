@@ -67,6 +67,17 @@ impl AndroidDriver {
         duration: Duration,
         include: Option<IncludeScope>,
     ) -> Result<crate::PressTiming, ExpectationFailure> {
+        let pressed = self.long_press_judged(selector, duration, include).await;
+        pressed.map(|(timing, _)| timing)
+    }
+
+    /// A long press, with what the hit check said of it.
+    pub async fn long_press_judged(
+        &self,
+        selector: &Selector,
+        duration: Duration,
+        include: Option<IncludeScope>,
+    ) -> Result<(crate::PressTiming, crate::ActVerdict), ExpectationFailure> {
         // Host-resolve + /long-press-at-norm-coord with the duration: the
         // runner puts the finger down, waits, and lifts it.
         let aim = resolve_aimed(self, selector, include).await?;
@@ -84,6 +95,35 @@ impl AndroidDriver {
         .await;
         let landed = self.told("long_press", sent).await?;
         let landing = self.landed(selector, aim, &landed).await;
-        landing.map(|_| crate::PressTiming::unplaceable())
+        landing.map(|landed| (crate::PressTiming::unplaceable(), landed.verdict))
+    }
+
+    /// Back, and which of the runner's readings decided the screen had
+    /// moved; `None` from a runner that does not say.
+    pub async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        // Kotlin /back injects KEYCODE_BACK and reads whether the screen
+        // moved. Its refusal keeps its branch, as it does on iOS.
+        match self.runner.back_settled().await {
+            Ok(settled_by) => Ok(settled_by),
+            Err(e) => {
+                let named = |e| {
+                    let mut f = crate::transport_to_failure(e);
+                    f.message = format!("AndroidDriver::back: {}", f.message);
+                    f
+                };
+                Err(self.failed_as(e, named).await)
+            }
+        }
+    }
+
+    /// [`Driver::set_window_size`], and whether the runner, which compares
+    /// in pixels, found the window at the size it set.
+    pub async fn set_window_size_judged(
+        &self,
+        app: Option<&str>,
+        size: WindowSize,
+    ) -> Result<(WindowSize, Option<bool>), ExpectationFailure> {
+        let set = self.runner.window_size_judged(app, size).await;
+        self.told(&format!("set_window_size {size}"), set).await
     }
 }

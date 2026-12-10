@@ -51,7 +51,10 @@ impl AdbClient {
         let (stdout, _) = self
             .run_capture(Some(serial), "reverse", &["--list"])
             .await?;
-        Ok(parse_reverse_list(&stdout))
+        parse_reverse_list(&stdout).map_err(|line| AdbError::Malformed {
+            subcommand: "reverse --list".into(),
+            detail: format!("the line {line:?} is not `<transport> tcp:<device> tcp:<host>`"),
+        })
     }
 
     /// `adb -s <serial> forward tcp:<host> tcp:<device>` — set up port

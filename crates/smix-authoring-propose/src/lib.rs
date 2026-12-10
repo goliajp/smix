@@ -324,7 +324,7 @@ fn driver_error(message: String, hint: Option<String>) -> ExpectationFailure {
         code: Some(FailureCode::DriverError),
         message,
         hint,
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Host)
     })
 }
 

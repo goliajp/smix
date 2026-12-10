@@ -20,6 +20,7 @@ would make the gate refuse code that is fine.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -90,28 +91,40 @@ pub fn not_clap(x: Foo) -> Bar {
 
 # The fixture's own numbers, written into a copy of the gate: the complete
 # tree has 48 described fields in main.rs, 2 in args/run.rs and 1 in
-# lease_action.rs, 1 blank-until-C12 field and 1 hidden one.
+# lease_action.rs, 1 blank-until-C12 field and 1 hidden one. Each constant
+# is found by its name, whatever the real tree's count is today: a copy of
+# that count here went stale the first time a field left the surface.
 CONFIG = [
-    ("EXPECTED_FIELDS = (373, 4)", "EXPECTED_FIELDS = (51, 1)"),
-    ("EXPECTED_HIDDEN = 14", "EXPECTED_HIDDEN = 1"),
-    ("EXEMPT_COUNT = 4", "EXEMPT_COUNT = 1"),
+    (r"(?m)^EXPECTED_FIELDS = \(\d+, \d+\)$", "EXPECTED_FIELDS = (51, 1)"),
+    (r"(?m)^EXPECTED_HIDDEN = \d+$", "EXPECTED_HIDDEN = 1"),
+    (r"(?m)^EXEMPT_COUNT = \d+$", "EXEMPT_COUNT = 1"),
 ]
 
 
+def stop(why):
+    print("every-flag-says-what-it-does.test: FAILED")
+    print(f"  - {why}")
+    sys.exit(1)
+
+
 def configured_gate(dest):
-    # A constant the gate no longer has is left alone: the cases then run
-    # against the gate's own numbers and fail on them, loudly.
     text = open(GATE, encoding="utf-8").read()
-    for before, after in CONFIG:
-        text = text.replace(before, after, 1)
+    for pattern, after in CONFIG:
+        text, replaced = re.subn(pattern, after, text)
+        if replaced != 1:
+            stop(
+                f"the gate assigns `{after.split(' = ')[0]}` {replaced} time(s); the "
+                "fixture's count is written over exactly one assignment"
+            )
     a = text.find("BLANK_UNTIL_C12 = {")
-    if a >= 0:
-        b = text.index("}\n", a) + 2
-        text = text[:a] + (
-            "BLANK_UNTIL_C12 = {\n"
-            '    "lease_action.rs::LeaseAction::Renew::scope": "fixture",\n'
-            "}\n"
-        ) + text[b:]
+    if a < 0:
+        stop("the gate has no `BLANK_UNTIL_C12` table to put the fixture's one exemption in")
+    b = text.index("}\n", a) + 2
+    text = text[:a] + (
+        "BLANK_UNTIL_C12 = {\n"
+        '    "lease_action.rs::LeaseAction::Renew::scope": "fixture",\n'
+        "}\n"
+    ) + text[b:]
     with open(dest, "w", encoding="utf-8") as fh:
         fh.write(text)
 

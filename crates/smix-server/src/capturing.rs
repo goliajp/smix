@@ -35,12 +35,12 @@ pub fn members(store: &Store) -> Result<Vec<String>, smix_store::StoreError> {
 mod tests {
     use super::*;
 
-    fn temp_store(name: &str) -> (Store, std::path::PathBuf) {
-        let dir =
-            std::env::temp_dir().join(format!("smix-capturing-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp root");
-        let store = Store::open(&dir).expect("opens");
+    fn temp_store(name: &str) -> (Store, tempfile::TempDir) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("smix-capturing-{name}-"))
+            .tempdir()
+            .expect("temp root");
+        let store = Store::open(dir.path()).expect("opens");
         (store, dir)
     }
 
@@ -76,14 +76,15 @@ mod tests {
 
     #[test]
     fn membership_survives_a_restart() {
-        let dir = std::env::temp_dir().join("smix-capturing-restart");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp root");
+        let dir = tempfile::Builder::new()
+            .prefix("smix-capturing-restart-")
+            .tempdir()
+            .expect("temp root");
         {
-            let store = Store::open(&dir).expect("opens");
+            let store = Store::open(dir.path()).expect("opens");
             add(&store, "UDID-A").expect("add");
         }
-        let store = Store::open(&dir).expect("reopens");
+        let store = Store::open(dir.path()).expect("reopens");
         assert_eq!(
             members(&store).expect("members"),
             vec!["UDID-A".to_string()]

@@ -49,7 +49,8 @@ async fn every_swipe_form_is_refused_and_told_the_press_key_step() {
     ] {
         let flow =
             parse_flow_yaml(&format!("appId: com.t\n---\n{step}\n")).expect("the step parses");
-        let err = Adapter::new(&app, std::env::temp_dir())
+        let base = tempfile::tempdir().expect("a base directory");
+        let err = Adapter::new(&app, base.path().to_path_buf())
             .run(&flow)
             .await
             .expect_err("a television takes no swipe");
@@ -79,7 +80,10 @@ fn television() -> serde_json::Value {
 async fn a_bare_scroll_reaches_a_television_on_the_scroll_route() {
     let (server, app) = app_on(television()).await;
     let flow = parse_flow_yaml("appId: com.t\n---\n- scroll\n").expect("the step parses");
-    let ran = Adapter::new(&app, std::env::temp_dir()).run(&flow).await;
+    let base = tempfile::tempdir().expect("a base directory");
+    let ran = Adapter::new(&app, base.path().to_path_buf())
+        .run(&flow)
+        .await;
     assert!(ran.is_ok(), "a television takes a bare scroll: {ran:?}");
     assert_eq!(server.methods(), [format!("POST {SCROLL_ROUTE}")]);
     let asked = server.lock().expect("log").clone();
@@ -93,7 +97,8 @@ async fn a_device_with_a_touch_screen_swipes() {
     let (_server, app) = app_on(serde_json::json!({"ok": true})).await;
     let flow = parse_flow_yaml("appId: com.t\n---\n- swipe: { direction: UP }\n- scroll\n")
         .expect("the steps parse");
-    Adapter::new(&app, std::env::temp_dir())
+    let base = tempfile::tempdir().expect("a base directory");
+    Adapter::new(&app, base.path().to_path_buf())
         .run(&flow)
         .await
         .expect("both swipes are sent");

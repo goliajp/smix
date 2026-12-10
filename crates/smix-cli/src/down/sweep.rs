@@ -38,6 +38,37 @@ pub(super) fn sweep_recorders(reg: &Option<SimRegistry>, verdicts: &HashMap<&str
     }
 }
 
+/// What a sweep left behind it, by device.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Left {
+    /// Ledgers a second sweep would still settle.
+    pub(crate) open: Vec<String>,
+    /// Ledgers left alone on purpose: another live process holds the
+    /// device, and whatever it has open there is still open.
+    pub(crate) held: Vec<String>,
+}
+
+/// Step 1's question, asked after the sweep.
+pub(crate) fn left_open() -> Result<Left, String> {
+    let leases = smix_capsule::runner::machine_leases()?;
+    Ok(left(&read_books(&leases, Vec::new())?))
+}
+
+fn left(books: &Books) -> Left {
+    let mut left = Left::default();
+    for (id, facts) in books {
+        match facts {
+            Err(_) => left.open.push(id.clone()),
+            Ok(facts) => match &facts.existing {
+                None => {}
+                Some(held) if held_by_another(held).is_some() => left.held.push(id.clone()),
+                Some(_) => left.open.push(id.clone()),
+            },
+        }
+    }
+    left
+}
+
 /// The action for one registered device before any platform shutdown or ledger write.
 #[derive(Debug, PartialEq, Eq)]
 enum Shutdown {
@@ -236,6 +267,63 @@ mod c9_shutdown {
         }
         assert!(
             matches!(decide(Err("offline"), Teardown::Proceed), Shutdown::CannotInspect(s) if s.contains("offline"))
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One ledger held by a live process that is not this one, one whose
+    /// holder has ended, one this process holds, and a device with none.
+    #[test]
+    fn a_ledger_another_live_process_holds_is_left_and_named_apart() {
+        use smix_lease::store::{LeaseDir, add_resource, set_holder};
+        let dir = tempfile::tempdir().expect("tempdir");
+        let leases = LeaseDir::at(dir.path().join("leases"));
+        let booted = || smix_lease::Resource::Booted { by_us: true };
+        for id in ["DEVICE-HELD", "DEVICE-ENDED", "DEVICE-MINE"] {
+            add_resource(&leases, id, booted()).expect("write a ledger");
+        }
+        let mut stranger = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .expect("spawn sleep");
+        // between fork and exec the child's command line is still this test's
+        let started = std::time::Instant::now();
+        let alive = loop {
+            let id = smix_lease::holder::identify_checked(stranger.id())
+                .expect("the table answers")
+                .expect("identify the stranger");
+            if id.cmd.contains("sleep") || started.elapsed().as_secs() > 5 {
+                break id;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        set_holder(&leases, "DEVICE-HELD", alive).expect("name the holder");
+        let mut gone = std::process::Command::new("true")
+            .spawn()
+            .expect("spawn true");
+        let ended = smix_lease::ProcIdentity {
+            pid: gone.id(),
+            started_at: "Thu Jan  1 00:00:00 1970".into(),
+            cmd: "smix run left.yaml".into(),
+        };
+        gone.wait().expect("reap");
+        set_holder(&leases, "DEVICE-ENDED", ended).expect("name the holder");
+
+        let books = read_books(&leases, vec!["DEVICE-NONE".to_string()]).expect("read the books");
+        let read = left(&books);
+        stranger.kill().expect("end the stranger this test started");
+        stranger.wait().expect("reap");
+        assert_eq!(books.len(), 4, "ledgers and devices read");
+        assert_eq!(
+            read,
+            Left {
+                open: vec!["DEVICE-ENDED".into(), "DEVICE-MINE".into()],
+                held: vec!["DEVICE-HELD".into()],
+            }
         );
     }
 }

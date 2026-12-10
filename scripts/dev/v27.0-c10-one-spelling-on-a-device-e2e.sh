@@ -198,8 +198,8 @@ screen_walk() {
   must "$p-describe" 120 describe --json --platform "$p" --device "$dev" --runner-port "$port"
   n="$(described_as "$WORK/$p-describe.out" scroll_result "tapped 0" 2>&1)" || fail "$p: describe --platform $p: $n"
   must "$p-popups" 60 system-popups --json --platform "$p" --device "$dev" --runner-port "$port"
-  python3 -c 'import json, sys; sys.exit(not isinstance(json.load(open(sys.argv[1])), list))' "$WORK/$p-popups.out" \
-    || fail "$p: system-popups --json did not print a JSON list: $(head -c 300 "$WORK/$p-popups.out")"
+  python3 -c 'import json, sys; sys.exit(not isinstance(json.load(open(sys.argv[1]))["popups"], list))' "$WORK/$p-popups.out" \
+    || fail "$p: system-popups --json did not print its popups as a list: $(head -c 300 "$WORK/$p-popups.out")"
   log "$p: describe listed $n element(s) with scroll_result saying \"tapped 0\"; system-popups answered a list"
 
   # A flow's bare `scroll` looks down, so the content goes up. It is read
@@ -311,7 +311,7 @@ android_leg() {
   unregistered() { (cd "$iso/cwd" && export SMIX_MACHINE_DIR="$iso/machine" && with_deadline 120 "$SMIX" "$@" </dev/null); }
   unregistered sim list --registered --json >"$WORK/and-rows.out" 2>"$WORK/and-rows.err" \
     || fail "android: sim list --registered in a new machine directory exited $?: $(cat "$WORK/and-rows.err")"
-  n="$(python3 -c 'import json, sys; print(sum(1 for r in json.load(open(sys.argv[1])) if r["udid"] == sys.argv[2]))' "$WORK/and-rows.out" "$SERIAL")" \
+  n="$(python3 -c 'import json, sys; print(sum(1 for r in json.load(open(sys.argv[1]))["devices"] if r["udid"] == sys.argv[2]))' "$WORK/and-rows.out" "$SERIAL")" \
     || fail "android: sim list --registered --json did not print rows: $(head -c 300 "$WORK/and-rows.out")"
   [ "$n" = 0 ] || fail "android: $SERIAL is registered in a machine directory made a moment ago ($n row(s))"
   unregistered find id:scroll_result --device "$SERIAL" --platform android --runner-port "$AND_PORT" >"$WORK/and-u-find.out" 2>"$WORK/and-u-find.err" \

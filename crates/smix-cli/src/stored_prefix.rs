@@ -1,0 +1,183 @@
+//! The runner bundle id prefix this machine keeps for a physical iPhone,
+//! and what goes with a device when its last alias is unregistered.
+//!
+//! Kept by the device's id under the machine directory, never in the
+//! registry row and never in a checkout.
+
+use smix_lease::owners::runner_bundle_prefix as kept;
+use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
+use std::path::PathBuf;
+
+fn machine() -> Option<PathBuf> {
+    smix_lease::store::machine_root()
+}
+
+/// Whether a device of `kind` has a prefix, and a record of how its
+/// runner was signed: nothing here looks at the id of one that has not.
+fn carries(kind: DeviceKind) -> bool {
+    runner_bundle_prefix_refusal(kind).is_none()
+}
+
+/// The prefix kept for device `id`. A machine with no directory for
+/// records keeps none, and so does a device that is no physical iPhone.
+///
+/// # Errors
+///
+/// The file is there and does not read as a prefix.
+pub(crate) fn stored(kind: DeviceKind, id: &str) -> Result<Option<String>, String> {
+    match machine() {
+        Some(machine) if carries(kind) => kept::recorded(&machine, id),
+        Some(_) | None => Ok(None),
+    }
+}
+
+/// What one registration does to the prefix kept for its device, settled
+/// before the registry row is written.
+pub(crate) struct Registration {
+    id: String,
+    /// Where it is kept and what is kept there after; `None` leaves it.
+    write: Option<(PathBuf, Option<String>)>,
+    note: Option<String>,
+}
+
+/// What registering `alias` for device `id` with `flag` does to the
+/// prefix kept for the device, given the `rows` the registry holds now.
+///
+/// The prefix is the device's, and a registration says the whole of its
+/// alias's settings: the flag sets it, the same alias again without the
+/// flag removes it, and another alias for a device that already has one
+/// leaves it alone.
+///
+/// # Errors
+///
+/// The prefix could not be kept: no directory for records, an id that
+/// cannot name a file, or a value that is no prefix.
+pub(crate) fn registration<'a>(
+    kind: DeviceKind,
+    alias: &str,
+    id: &str,
+    flag: Option<&str>,
+    rows: impl Iterator<Item = (&'a str, &'a RegisteredSim)>,
+) -> Result<Registration, String> {
+    let leave = |note| Registration {
+        id: id.to_string(),
+        write: None,
+        note,
+    };
+    if !carries(kind) {
+        return Ok(leave(None));
+    }
+    let machine = match (machine(), flag) {
+        (Some(machine), _) => machine,
+        (None, None) => return Ok(leave(None)),
+        (None, Some(_)) => {
+            return Err(
+                "--runner-bundle-prefix: this machine has no directory for smix's records \
+                 (none of SMIX_MACHINE_DIR, XDG_DATA_HOME and HOME is set), and the prefix is \
+                 kept there, so nothing was registered"
+                    .to_string(),
+            );
+        }
+    };
+    kept::path(&machine, id).map_err(|e| {
+        format!(
+            "{e}: a physical iPhone's runner bundle id prefix is kept in a file named by \
+             the device's id, so nothing was registered"
+        )
+    })?;
+    if let Some(prefix) = flag
+        && !kept::well_formed(prefix)
+    {
+        return Err(format!(
+            "{prefix:?} is not a bundle id prefix, so nothing was registered"
+        ));
+    }
+    let mut again = false;
+    let mut others = Vec::new();
+    for (name, row) in rows {
+        if carries(row.kind) && row.udid.eq_ignore_ascii_case(id) {
+            if name == alias {
+                again = true;
+            } else {
+                others.push(name);
+            }
+        }
+    }
+    if flag.is_none() && !again && !others.is_empty() {
+        return Ok(leave(None));
+    }
+    let was = kept::recorded(&machine, id);
+    let unchanged = was.as_ref().ok().map(Option::as_deref) == Some(flag);
+    let note = (!others.is_empty() && !unchanged).then(|| {
+        let was = match &was {
+            Ok(Some(prefix)) => prefix.as_str(),
+            Ok(None) => "none",
+            Err(_) => "unreadable",
+        };
+        format!(
+            "{id} is also registered as {}: the runner bundle id prefix kept for it was \
+             {was} and is now {}",
+            others.join(", "),
+            flag.unwrap_or("none")
+        )
+    });
+    Ok(Registration {
+        write: Some((machine, flag.map(str::to_string))),
+        ..leave(note)
+    })
+}
+
+impl Registration {
+    /// Do it, once the row is written. The line it returns is for whoever
+    /// reads the output: another alias of the device now has another prefix.
+    ///
+    /// # Errors
+    ///
+    /// The file could not be written or removed.
+    pub(crate) fn apply(self) -> Result<Option<String>, String> {
+        match &self.write {
+            Some((machine, Some(prefix))) => kept::record(machine, &self.id, prefix)?,
+            Some((machine, None)) => kept::forget(machine, &self.id)?,
+            None => {}
+        }
+        Ok(self.note)
+    }
+}
+
+/// Remove what this machine keeps by the id of a device no alias names any
+/// more: its prefix, and the record of how its runner was signed. Each is
+/// looked for again after it is removed. Only a physical iPhone has either.
+///
+/// # Errors
+///
+/// Every file that could not be removed, by name.
+pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
+    if !carries(kind) {
+        return Ok(());
+    }
+    let (Some(machine), Ok(leases)) = (machine(), smix_capsule::runner::machine_leases()) else {
+        return Ok(());
+    };
+    let build_record = || {
+        use smix_capsule::runner::build_record;
+        build_record::remove(&leases, id).map_err(|e| e.to_string())?;
+        let at = build_record::path(&leases, id).map_err(|e| e.to_string())?;
+        match at.try_exists() {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(format!(
+                "{} is still there after it was removed",
+                at.display()
+            )),
+            Err(e) => Err(format!("{}: {e}", at.display())),
+        }
+    };
+    let failed: Vec<String> = [kept::forget(&machine, id), build_record()]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("; "))
+    }
+}

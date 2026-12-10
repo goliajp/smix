@@ -259,8 +259,11 @@ mod tests {
     async fn file_tail_reads_appended_lines() {
         // Setup: temp file, subscribe, append lines, verify they appear
         // in the tail's ring buffer.
-        let dir = std::env::temp_dir();
-        let path = dir.join(format!("smix-metro-log-test-{}.log", std::process::id()));
+        let dir = tempfile::Builder::new()
+            .prefix("smix-metro-log-test-")
+            .tempdir()
+            .unwrap();
+        let path = dir.path().join("metro.log");
         // Pre-create empty file.
         tokio::fs::write(&path, b"").await.unwrap();
         let tail = MetroLogTail::new();
@@ -284,7 +287,6 @@ mod tests {
             }
         }
         handle.join().await;
-        let _ = tokio::fs::remove_file(&path).await;
         assert_eq!(got, 3, "expected 3 log entries, got {got}");
     }
 }

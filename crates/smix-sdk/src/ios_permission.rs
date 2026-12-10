@@ -1,6 +1,66 @@
 //! What a refused `simctl privacy` call means, said so it can be acted on.
 
-use smix_simctl::{DeviceControlError, SimctlPermission};
+use crate::{Permission, PermissionAction};
+use smix_simctl::{DeviceControlError, SimctlClient, SimctlPermission};
+
+/// Why `permission` is not sent to a simulator at all, for the ones it
+/// is not: `simctl privacy` has no service by these names (it answers
+/// `Operation not permitted` whatever the action; read on iOS 27
+/// simulators, Xcode 27, 2026-12-10), and smix changes them by no other
+/// route. Notifications, which `simctl privacy` refuses as well, are
+/// changed through SpringBoard and are not in this list.
+#[must_use]
+pub fn not_settable_on_a_simulator(permission: Permission) -> Option<String> {
+    use SimctlPermission as P;
+    match permission.to_simctl()? {
+        P::Bluetooth | P::Health | P::Faceid | P::HomeKit => Some(format!(
+            "{name} cannot be set on a simulator: the simulator's privacy tool (`simctl \
+             privacy`) has no service for {name}, and smix has no other way to change it \
+             there. Nothing was sent",
+            name = permission.name()
+        )),
+        P::Camera
+        | P::Microphone
+        | P::Photos
+        | P::Contacts
+        | P::AddressBook
+        | P::Calendar
+        | P::Reminders
+        | P::Media
+        | P::Motion
+        | P::Location
+        | P::LocationAlways
+        | P::Notifications => None,
+    }
+}
+
+/// Tell the simulator `udid` to `action` `permission` for `bundle_id`.
+pub(crate) async fn set(
+    client: &SimctlClient,
+    udid: &str,
+    bundle_id: &str,
+    permission: Permission,
+    action: PermissionAction,
+) -> Result<(), DeviceControlError> {
+    let Some(simctl_perm) = permission.to_simctl() else {
+        // Android-only permission on iOS → no-op by design (a
+        // cross-platform yaml's `Storage` should not crash an iOS
+        // run) — but SAY so: this used to skip in total silence.
+        eprintln!(
+            "setPermissions: {permission:?} has no iOS mapping — skipped ({action:?} not applied)"
+        );
+        return Ok(());
+    };
+    if let Some(why) = not_settable_on_a_simulator(permission) {
+        return Err(DeviceControlError::NotForThisKind { why });
+    }
+    let done = match action {
+        PermissionAction::Grant => client.grant_permission(udid, simctl_perm, bundle_id).await,
+        PermissionAction::Revoke => client.revoke_permission(udid, simctl_perm, bundle_id).await,
+        PermissionAction::Reset => client.reset_permission(udid, simctl_perm, bundle_id).await,
+    };
+    done.map_err(|e| refusal_in_plain_words(simctl_perm, e))
+}
 
 /// Notifications are not a TCC service: iOS keeps their authorization in
 /// SpringBoard's bulletin board, which `simctl privacy` cannot write on

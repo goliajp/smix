@@ -181,6 +181,23 @@ fn a_key_refused_by_name_is_refused_with_its_own_sentence() {
     assert!(cells > VERB_KEYS.len(), "walked {cells} cells");
 }
 
+/// The flow's refusal and the command line's `--via fcm` give one reason.
+#[test]
+fn a_push_through_a_delivery_smix_cannot_make_is_refused_with_the_command_lines_reason() {
+    for step in [
+        "sendPush: { title: x, via: fcm }",
+        "sendPush: { payload: a.apns, via: fcm }",
+    ] {
+        let said = refusal(step);
+        assert!(said.contains("`via`"), "{step}: {said}");
+        assert!(
+            said.contains(smix_sdk::android_fcm::NO_FCM_DELIVERY),
+            "{step}: {said}"
+        );
+    }
+    assert_eq!(parse_step("sendPush: { title: x }"), Ok(()));
+}
+
 #[test]
 fn a_verb_that_takes_nothing_refuses_a_value() {
     let mut walked = Vec::new();

@@ -124,6 +124,8 @@ selftest() {
   local self tmp bin fail=0 out rc
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
   tmp="$(mktemp -d)"; bin="$tmp/bin"; mkdir -p "$bin"
+  # expanded here: the name is local and gone by the time the trap runs
+  trap "rm -rf '$tmp'" EXIT
   ln -s "$(command -v python3)" "$bin/python3"
   local u=00000000-0000-4000-8000-000000000001 other=00000000-0000-4000-8000-000000000002
 

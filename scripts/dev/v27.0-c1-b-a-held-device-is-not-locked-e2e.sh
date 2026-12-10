@@ -24,6 +24,7 @@ unset SMIX_E2E_PHYSICAL_ANDROID SMIX_E2E_PHYSICAL_IOS
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/read-back.sh"
 source "$ROOT/scripts/lib/deadline.sh"
 # shellcheck source=../lib/e2e-devices.sh
 source "$ROOT/scripts/lib/e2e-devices.sh"
@@ -42,8 +43,9 @@ cleanup() {
   # a ledger this run rewrote is put back before anything reads it again
   if [ -n "$SAVED" ] && [ -f "$SAVED" ]; then cp "$SAVED" "$LEDGER"; fi
   if [ "$WE_BOOTED" = 1 ] && [ -n "$BOLD_BEFORE" ]; then
-    if ! said="$("$SMIX" sim settings --device "$UDID" "bold-text=$BOLD_BEFORE" 2>&1)"; then
-      printf 'warning: bold-text on %s was not put back to %s:\n%s\n' "$UDID" "$BOLD_BEFORE" "$said" >&2
+    if ! read_back "$WORK/restore.json" sim settings --device "$UDID" "bold-text=$BOLD_BEFORE"; then
+      printf 'warning: bold-text on %s was not put back to %s, or was not read back:\n%s\n' \
+        "$UDID" "$BOLD_BEFORE" "$(cat "$WORK/restore.json" "$WORK/restore.json.err")" >&2
     fi
   fi
   if [ "$WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then

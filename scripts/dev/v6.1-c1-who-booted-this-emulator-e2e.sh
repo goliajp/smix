@@ -87,18 +87,18 @@ SERIAL="$("$SMIX" sim resolve --device "$ALIAS" 2>/dev/null | tr -d '[:space:]')
 [ -n "$SERIAL" ] || fail "smix booted $ALIAS and cannot say which serial it is on"
 running || fail "smix reported a boot and adb does not list $SERIAL — a report of
 something that did not happen is the defect this version is about"
-"$SMIX" lease owner "$SERIAL" 2>/dev/null > "$WORK/owner.log" || true
-grep -qi "booted by smix" "$WORK/owner.log" \
+"$SMIX" status --device "$SERIAL" --json 2>/dev/null > "$WORK/owner.log" || true
+grep -Eq '"owner": ?"smix"' "$WORK/owner.log" \
   || fail "the ledger cannot say who booted $SERIAL: $(cat "$WORK/owner.log")"
-log "ledger: $(head -1 "$WORK/owner.log")"
+log "ledger: owner smix"
 
 step "2. smix stops what it started, and the row goes with it"
 "$SMIX" sim shutdown --device "$ALIAS" > "$WORK/down.log" 2>&1 \
   || { cat "$WORK/down.log" >&2; fail "smix refused to stop a device it booted"; }
 sleep 5
 running && fail "smix reported a shutdown and $SERIAL is still listed"
-"$SMIX" lease owner "$SERIAL" 2>/dev/null > "$WORK/owner2.log" || true
-grep -qi "booted by smix" "$WORK/owner2.log" \
+"$SMIX" status --device "$SERIAL" --json 2>/dev/null > "$WORK/owner2.log" || true
+grep -Eq '"owner": ?"smix"' "$WORK/owner2.log" \
   && fail "the boot row outlived the device — a later teardown would read it and
 stop whatever is on that port next: $(cat "$WORK/owner2.log")"
 log "row cleared"

@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-hygiene-scan-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "hygiene-scan.py")
 
@@ -21,7 +24,7 @@ OWN_VERSION = '[package]\nname = "{n}"\nversion = "1.0.0"\n\n[lints]\nworkspace 
 
 
 def tree(manifests):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     subprocess.run(["git", "init", "-q", d], check=True)
     os.makedirs(os.path.join(d, "scripts", "dev"))
     shutil.copy(GATE, os.path.join(d, "scripts", "dev", "hygiene-scan.py"))

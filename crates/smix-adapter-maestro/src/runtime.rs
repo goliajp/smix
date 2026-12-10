@@ -149,7 +149,7 @@ mod sdk_app;
 mod steps;
 pub use app_like::*;
 pub(crate) use classes::*;
-use refused::refused;
+use refused::cannot;
 pub use report::*;
 
 // Adapter — dispatch state
@@ -206,6 +206,8 @@ pub struct Adapter<'a, A: AppLike + ?Sized> {
     /// shares the same counter (inner-block steps still get unique
     /// file names).
     step_index: usize,
+    /// The run failed once its steps had all passed, putting settings back.
+    failed_after_the_steps: bool,
     /// Last `-AppleLanguages` value seen in a `launchApp.arguments`
     /// step (e.g. "en" / "ja" / "es"). Used by [`Selector::LocalizedText`]
     /// desugar to pick the right per-locale text. Defaults to "en" when no

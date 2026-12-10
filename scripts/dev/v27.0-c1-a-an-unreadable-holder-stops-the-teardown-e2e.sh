@@ -124,7 +124,7 @@ rc=$?
 [ "$rc" = "$DEADLINE_STATUS" ] && cannot_judge "smix down did not return in 300 s"
 [ "$rc" != 0 ] || fail "smix down exited 0 with $IOS_UDID's ledger unreadable:
 $out"
-must_say "smix down" "$out" "$IOS_UDID" "smix lease list"
+must_say "smix down" "$out" "$IOS_UDID" "smix status --device"
 [ "$(simulator_state "$IOS_UDID")" = Booted ] \
   || fail "smix down shut $IOS_UDID down while its ledger could not be read:
 $out"
@@ -184,7 +184,7 @@ for flag in "" --take-over; do
   rc=$?
   [ "$rc" != 0 ] || fail "runner down ${flag} exited 0 with $SERIAL's ledger unreadable:
 $out"
-  must_say "runner down ${flag}" "$out" "$SERIAL" "smix lease list" "$LEDGER"
+  must_say "runner down ${flag}" "$out" "$SERIAL" "smix status --device" "$LEDGER"
   health_answers "$AND_PORT" \
     || fail "runner down ${flag} refused and the runner on $AND_PORT stopped answering anyway"
   log "refused ${flag:-without --take-over} (exit $rc), runner still answers"

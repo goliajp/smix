@@ -47,6 +47,13 @@ pub fn teardown_verdict(facts: Result<&Facts, &LeaseError>) -> Teardown {
     Teardown::Proceed
 }
 
+/// The pid of the live process, other than this one, that holds the
+/// device: the one case in which a teardown leaves a ledger alone.
+pub fn held_by_another(held: &smix_lease::Held) -> Option<u32> {
+    let alive = held.holder.pid_exists && held.holder.identity_matches;
+    (alive && held.lease.holder.pid != std::process::id()).then_some(held.lease.holder.pid)
+}
+
 /// What `smix down` says about a device whose ledger or holder it could
 /// not read.
 pub fn unreadable_refusal(leases: &LeaseDir, id: &str, e: &LeaseError) -> String {
@@ -102,18 +109,13 @@ pub fn read_books(
 pub fn held_by_others(
     books: &BTreeMap<String, Result<Facts, LeaseError>>,
 ) -> Result<HashMap<String, u32>, String> {
-    let mine = std::process::id();
     let mut held = HashMap::new();
     let mut unreadable = Vec::new();
     for (id, facts) in books {
         match facts {
             Ok(f) => {
-                if let Some(h) = &f.existing
-                    && h.holder.pid_exists
-                    && h.holder.identity_matches
-                    && h.lease.holder.pid != mine
-                {
-                    held.insert(id.clone(), h.lease.holder.pid);
+                if let Some(pid) = f.existing.as_ref().and_then(held_by_another) {
+                    held.insert(id.clone(), pid);
                 }
             }
             Err(e) => unreadable.push(format!("{id}: {e}")),

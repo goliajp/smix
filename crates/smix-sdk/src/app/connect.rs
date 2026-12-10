@@ -76,7 +76,7 @@ impl App {
                 message: "no session id on the client; run `smix run` (which \
                           auto-opens a session) or call `App::open_session` first"
                     .into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         Ok(self.driver.as_ref())
@@ -200,7 +200,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "open_session: driver has no HTTP runner client".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let req = smix_runner_client::SessionOpenRequest {
@@ -211,7 +211,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("open_session wire: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
         self.driver.set_session_id(Some(resp.session_id));
@@ -257,7 +257,7 @@ impl App {
                      `smix runner up`."
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })),
         }
     }
@@ -273,9 +273,9 @@ impl App {
         client.ensure_reachable().await.map_err(|e| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
-                message: format!("runner unreachable: {e}"),
+                message: probe_said("runner", &e),
                 hint: Some(format!("check SmixRunner started on port {port}")),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
         Ok(App {
@@ -337,11 +337,11 @@ impl App {
         client.ensure_reachable().await.map_err(|e| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
-                message: format!("Android runner unreachable: {e}"),
+                message: probe_said("Android runner", &e),
                 hint: Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
         Ok(App {
@@ -467,9 +467,21 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "App not bound to a UDID; use .with_udid(...) first".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })
+    }
+}
+
+/// What a failed `/health` probe is said as: only a runner that never
+/// answered is unreachable, and one that answered with an error is said in
+/// the error's own words.
+fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
+    let said = e.to_string();
+    if said.contains(smix_driver::NEVER_ANSWERED) {
+        format!("{runner} unreachable: {said}")
+    } else {
+        said
     }
 }
 

@@ -26,6 +26,8 @@ smix-input.workspace = true
 smix-error.workspace = true
 smix-runner-client.workspace = true
 smix-runner-wire.workspace = true
+smix-lease.workspace = true
+smix-simctl.workspace = true
 tokio = { workspace = true, features = ["time", "macros", "rt"] }
 serde_json.workspace = true
 async-trait.workspace = true

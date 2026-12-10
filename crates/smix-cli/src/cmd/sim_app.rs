@@ -6,12 +6,14 @@ use crate::app_data_cmd;
 use crate::device_for::device_control_for;
 use crate::device_kind_of;
 use crate::notification_cmd;
+use crate::outcome::{Verified, changes, fields};
 use crate::permission_cmd;
 use crate::push_cmd;
 use crate::resolve_android_serial;
 use crate::resolve_device;
 use crate::sim_crashes;
 use crate::sim_launch;
+use crate::sim_read_back;
 use crate::terminate_cmd;
 use crate::with_device_lease;
 use smix_simctl::SimctlClient;
@@ -23,7 +25,18 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             app: bundle_id,
             child_env,
             launch_args,
-        } => sim_launch::run(&simctl, &device, &bundle_id, &child_env, &launch_args).await?,
+        } => {
+            let launched =
+                sim_launch::launch(&simctl, &device, &bundle_id, &child_env, &launch_args).await?;
+            let acted_on = sim_read_back::device(&device, &launched.id);
+            match launched.read {
+                Ok(through) => changes::SIM_LAUNCH
+                    .done(acted_on, Verified::read_as_asked(&through))
+                    .after(&fields!({ "running": bundle_id, "readThrough": through })),
+                Err(why) => changes::SIM_LAUNCH.done(acted_on, Verified::No(why)),
+            }
+            .print();
+        }
         SimAction::Terminate(args) => terminate_cmd::run(args).await?,
         SimAction::Install { device, app_path } => {
             let udid = resolve_device(&device)?;
@@ -41,11 +54,20 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             // when it really happened: a line every install
             // carries is a line readers learn to skip.
             let before = control.frontmost_app(&udid).await.ok().flatten();
+            let placed = sim_read_back::before_install(kind, &udid).await;
             control
                 .install(&udid, &app_path.display().to_string())
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
             println!("installed: {} on {udid}", app_path.display());
+            let acted_on = sim_read_back::device(&device, &udid);
+            match sim_read_back::after_install(kind, &udid, &app_path, placed).await {
+                Ok(app) => changes::SIM_INSTALL
+                    .done(acted_on, Verified::read_as_asked(&app))
+                    .after(&fields!({ "app": app })),
+                Err(why) => changes::SIM_INSTALL.done(acted_on, Verified::No(why)),
+            }
+            .print();
             if let Some(was) = before {
                 let after = control.frontmost_app(&udid).await.ok().flatten();
                 if after.as_ref().map(|f| &f.package) != Some(&was.package) {
@@ -74,15 +96,18 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
             match (front, json) {
-                (Some(f), true) => println!(
-                    "{}",
-                    serde_json::json!({ "package": f.package, "activity": f.activity })
+                (Some(f), true) => crate::outcome::print_read_compact(
+                    true,
+                    &crate::outcome::fields!({ "package": f.package, "activity": f.activity }),
                 ),
                 (Some(f), false) => println!("frontmost: {} {}", f.package, f.activity),
                 // Nothing resumed is an answer — a lock screen,
                 // or a device still coming up — so it is said
                 // plainly rather than left to an empty line.
-                (None, true) => println!("null"),
+                (None, true) => crate::outcome::print_read_compact(
+                    true,
+                    &crate::outcome::fields!({ "package": null, "activity": null }),
+                ),
                 (None, false) => {
                     println!("frontmost: nothing is resumed on {serial}");
                 }
@@ -102,11 +127,19 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         }
         SimAction::Openurl { device, url } => {
             let udid = resolve_device(&device)?;
-            device_control_for(device_kind_of(&device), &udid)
+            let kind = device_kind_of(&device);
+            let control = device_control_for(kind, &udid);
+            control
                 .open_url(&udid, &url)
                 .await
                 .map_err(|e| CliError::Other(e.to_string()))?;
             println!("opened: {url} on {udid}");
+            let opened = changes::SIM_OPENURL.done(sim_read_back::device(&device, &udid));
+            match sim_read_back::front_after(kind, control.as_ref(), &udid).await {
+                Some(front) => opened.after(&fields!({ "front": front })),
+                None => opened,
+            }
+            .print();
         }
         SimAction::KeychainReset { device } => {
             let udid = resolve_device(&device)?;
@@ -117,6 +150,12 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             })
             .await?;
             println!("keychain reset: {udid}");
+            crate::outcome::changes::SIM_KEYCHAIN_RESET
+                .done(Some(crate::outcome::Device {
+                    id: udid,
+                    kind: device_kind_of(&device),
+                }))
+                .print();
         }
         _ => unreachable!("cmd::sim routes only this family's verbs here"),
     }

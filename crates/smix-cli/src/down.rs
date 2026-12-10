@@ -6,7 +6,8 @@
 //! would hit sims other projects are using.
 
 use crate::teardown_gate::{
-    Teardown, held_by_others, read_books, sweep_targets, teardown_verdict, unreadable_refusal,
+    Teardown, held_by_another, held_by_others, read_books, sweep_targets, teardown_verdict,
+    unreadable_refusal,
 };
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::SimRegistry;
@@ -15,12 +16,14 @@ use std::path::Path;
 
 mod sweep;
 use sweep::*;
+pub(crate) use sweep::{Left, left_open};
 
 type Books = BTreeMap<String, Result<smix_lease::Facts, smix_lease::store::LeaseError>>;
 
 fn pkill(sig: &str, pattern: &str, label: &str) -> bool {
     let hit = std::process::Command::new("pkill")
         .args([sig, "-f", pattern])
+        .stdout(std::process::Stdio::null())
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
@@ -152,12 +155,9 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems:
         // on 2026-08-11 it held pid 50057, an `smix-mcp` still serving
         // somebody. "Which directory it is in" was never the question;
         // "is its holder still there" is, and it is answerable.
-        let mine = std::process::id();
-        let holder_alive = held.holder.pid_exists && held.holder.identity_matches;
-        if holder_alive && held.lease.holder.pid != mine {
+        if let Some(pid) = held_by_another(held) {
             println!(
-                "  {id}: held by pid {} ({}) — still alive, left alone",
-                held.lease.holder.pid,
+                "  {id}: held by pid {pid} ({}) — still alive, left alone",
                 smix_lease::store::redacted(&held.lease.holder.cmd)
             );
             continue;
@@ -189,7 +189,7 @@ fn settle_ledgers(leases: &smix_lease::store::LeaseDir, books: &Books, problems:
         // meant the same situation was judged two different ways
         // depending on which verb you reached for.
         if all_clean {
-            if let Err(e) = smix_lease::store::remove(leases, id) {
+            if let Err(e) = smix_capsule::runner::forget_device(leases, id) {
                 eprintln!("  {id}: ledger not updated: {e}");
             }
         } else {

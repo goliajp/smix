@@ -2,25 +2,6 @@ use crate::log_sources;
 use crate::parse_kv_pair;
 use crate::platform::RunPlatform;
 use std::path::PathBuf;
-/// Output-format enum mirroring [`smix_adapter_maestro::OutputFormat`].
-#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RunOutputFormat {
-    Human,
-    Json,
-    /// JUnit XML output for CI test-report pipelines.
-    Junit,
-}
-
-impl RunOutputFormat {
-    pub(crate) fn to_adapter(self) -> smix_adapter_maestro::OutputFormat {
-        match self {
-            Self::Human => smix_adapter_maestro::OutputFormat::Human,
-            Self::Json => smix_adapter_maestro::OutputFormat::Json,
-            Self::Junit => smix_adapter_maestro::OutputFormat::Junit,
-        }
-    }
-}
-
 #[derive(clap::Args, Debug)]
 pub(crate) struct RunArgs {
     /// Path(s) to flow yaml file(s). One or more files can be
@@ -117,11 +98,14 @@ pub(crate) struct RunArgs {
     /// crates).
     #[arg(long, default_value_t = false)]
     pub(crate) verbose: bool,
-    /// Output format. `human` (default): unchanged. `json`: emits a
-    /// single top-level JSON object on stdout at exit summarizing
-    /// the run + any terminal ExpectationFailure.
-    #[arg(long, value_enum, default_value_t = RunOutputFormat::Human)]
-    pub(crate) format: RunOutputFormat,
+    /// Print one JSON object on stdout as each flow ends: `ok`, the
+    /// run's outcome, its time and any failure.
+    #[arg(long, conflicts_with = "junit")]
+    pub(crate) json: bool,
+    /// Print one JUnit XML document on stdout once every flow has run,
+    /// for a CI test report.
+    #[arg(long)]
+    pub(crate) junit: bool,
     /// Send `App-Activate: true` header on every runner request so
     /// the iOS runner calls `.activate()` on the resolved target
     /// before each operation. Auto-recovers from cases where a

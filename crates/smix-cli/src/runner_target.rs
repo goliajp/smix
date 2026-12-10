@@ -309,18 +309,16 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
     Ok(())
 }
 
-/// Print a command's failure, with how to start its runner when no runner
-/// ever answered, and exit 1.
-pub(crate) fn fail(error: &str) -> std::process::ExitCode {
-    eprintln!("error: {error}{}", how_to_start_the_runner(error));
-    std::process::ExitCode::from(1)
-}
+mod acted_on;
+pub(crate) mod unanswered;
+pub(crate) use acted_on::acted_on;
 
-/// The full `smix runner up` for the device this command named, when what
-/// failed was that no runner ever answered; nothing otherwise.
-fn how_to_start_the_runner(error: &str) -> String {
-    match NAMED_DEVICE.get() {
-        Some((device, probe)) if error.contains(smix_runner_client::NEVER_ANSWERED) => format!(
+/// Print a command's failure and give its exit code: 6, with how to start
+/// the runner, when no runner answered on the port it dialled; 1 otherwise.
+pub(crate) fn fail(error: &str) -> std::process::ExitCode {
+    let unanswered = unanswered::said_by(error);
+    let start = match NAMED_DEVICE.get() {
+        Some((device, probe)) if unanswered => format!(
             "\n  start it with: {}",
             runner_up_command(
                 device,
@@ -328,12 +326,15 @@ fn how_to_start_the_runner(error: &str) -> String {
             )
         ),
         _ => String::new(),
-    }
+    };
+    eprintln!("error: {error}{start}");
+    std::process::ExitCode::from(if unanswered { 6 } else { 1 })
 }
 
 /// A runner client on `port` that checks, before its first request, that
 /// the port reaches the device the command named.
 pub(crate) fn runner_client(port: u16) -> smix_runner_client::HttpRunnerClient {
+    acted_on::dialled(port);
     let client = smix_runner_client::HttpRunnerClient::new(port);
     match NAMED_DEVICE.get() {
         Some((device, probe)) => {

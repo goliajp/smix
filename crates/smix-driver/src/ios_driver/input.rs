@@ -52,12 +52,29 @@ impl IosDriver {
                 .await
         } else {
             self.tap(selector, include).await?;
+            // The runner waits for some element to hold focus, not for
+            // this one: with a keyboard already up for another field it
+            // proceeds at its first look, and typing sent while focus is
+            // still moving here would go into the field it is leaving.
             sleep(Duration::from_millis(300)).await;
             let focused = Selector::Focused {
                 focused: True(true),
             };
-            self.paced_fill_runner(&focused, text, include, clear_first)
+            let Err(e) = self
+                .paced_fill_sent(&focused, text, include, clear_first)
                 .await
+            else {
+                return Ok(());
+            };
+            let Some(saw) = super::focus_not_taken::runner_saw(&e) else {
+                return Err(self.failed(e).await);
+            };
+            let now = self.tree(include).await.ok();
+            Err(super::focus_not_taken::failure(
+                selector,
+                &saw,
+                now.as_ref(),
+            ))
         }
     }
 
@@ -79,25 +96,36 @@ impl IosDriver {
         include: Option<IncludeScope>,
         clear_first: bool,
     ) -> Result<(), ExpectationFailure> {
+        let sent = self
+            .paced_fill_sent(selector, text, include, clear_first)
+            .await;
+        self.told(sent).await
+    }
+
+    /// [`Self::paced_fill_runner`], with the runner's own answer.
+    async fn paced_fill_sent(
+        &self,
+        selector: &Selector,
+        text: &str,
+        include: Option<IncludeScope>,
+        clear_first: bool,
+    ) -> Result<(), smix_runner_client::RunnerTransportError> {
         // Nothing to type, but "fill it with nothing" is a request to
         // empty the field, and dropping it would leave the old value in
         // place.
         if text.is_empty() && !clear_first {
             return Ok(());
         }
-        self.told(
-            self.runner
-                .fill_paced(
-                    selector,
-                    text,
-                    include,
-                    clear_first,
-                    smix_runner_client::FILL_PACE,
-                )
-                .await,
-        )
-        .await
-        .map(|_| ())
+        self.runner
+            .fill_paced(
+                selector,
+                text,
+                include,
+                clear_first,
+                smix_runner_client::FILL_PACE,
+            )
+            .await
+            .map(|_| ())
     }
 
     /// Clear the focused / matched input.
@@ -129,10 +157,10 @@ impl IosDriver {
         Ok(())
     }
 
-    /// `POST /press-key` passthru.
+    /// Press a named key, sent where the device's keyboard state says.
     pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
-        self.told(self.runner.press_key(key).await).await?;
-        Ok(())
+        self.press_routed(&crate::key_route::KeyAsked::Key(key))
+            .await
     }
 
     /// `POST /swipe-once` passthru.
@@ -162,8 +190,13 @@ impl IosDriver {
 
     /// `POST /back` passthru.
     pub async fn back(&self) -> Result<(), ExpectationFailure> {
-        self.told(self.runner.back().await).await?;
-        Ok(())
+        self.back_saying().await.map(|_| ())
+    }
+
+    /// Back, and which of the runner's readings decided the screen had
+    /// moved. `noIdentity` is the runner having waited without looking.
+    pub async fn back_saying(&self) -> Result<Option<String>, ExpectationFailure> {
+        self.told(self.runner.back_settled().await).await
     }
 
     /// `POST /tap-by-id {id}` passthru — `XCUIElement.tap()` via the
@@ -183,7 +216,7 @@ impl IosDriver {
                     "runner XCUIQuery returned no match; check id spelling or wait for screen to settle"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         Ok(())
@@ -199,7 +232,7 @@ impl IosDriver {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("webview_eval: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(crate::transport_cause(&e))
             })
         })
     }

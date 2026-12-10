@@ -84,6 +84,12 @@ pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, St
     ))
 }
 
+/// One line of the log as `--json` prints it, without its line ending.
+fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
+    let text = String::from_utf8_lossy(raw);
+    crate::outcome::fields!({ "line": text.trim_end_matches(['\n', '\r']) })
+}
+
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
     let fail = |s: String| CliError::Other(s);
     let serial = crate::resolve_android_serial(&args.device)?;
@@ -117,14 +123,35 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
     };
     let mut cmd: tokio::process::Command = log.command(&serial).map_err(fail)?.into();
     cmd.kill_on_drop(true);
+    if crate::outcome::json() {
+        cmd.stdout(std::process::Stdio::piped());
+    }
     let mut child = cmd
         .spawn()
         .map_err(|e| fail(format!("could not run adb: {e}")))?;
+    // with --json each line adb prints becomes an object on a line of its own
+    let relayed = child.stdout.take().map(|out| {
+        tokio::spawn(async move {
+            use tokio::io::AsyncBufReadExt;
+            let mut out = tokio::io::BufReader::new(out);
+            let mut raw = Vec::new();
+            while out.read_until(b'\n', &mut raw).await.is_ok_and(|n| n > 0) {
+                crate::outcome::print_line(&line_fields(&raw));
+                raw.clear();
+            }
+        })
+    });
+    let relayed = async move {
+        if let Some(relayed) = relayed {
+            relayed.await.expect("the relay does not panic");
+        }
+    };
     let status = match args.timeout_ms.filter(|_| args.follow) {
         Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), child.wait()).await {
             Ok(status) => status,
             Err(_) => {
                 child.kill().await.map_err(|e| fail(e.to_string()))?;
+                relayed.await;
                 eprintln!("log: stopped following after {ms} ms");
                 return Ok(());
             }
@@ -132,6 +159,7 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         None => child.wait().await,
     }
     .map_err(|e| fail(e.to_string()))?;
+    relayed.await;
     if status.success() {
         Ok(())
     } else {
@@ -177,6 +205,18 @@ mod tests {
             assert!(since_epoch(bad, now()).is_err(), "{bad:?} was accepted");
         }
         assert!(since_epoch("15:00", now()).is_err(), "later than now");
+    }
+
+    #[test]
+    fn a_log_line_is_one_object_without_its_line_ending() {
+        assert_eq!(
+            serde_json::Value::Object(line_fields(
+                b"12-09 10:00:00.000  1234  1234 I Tag: said \"hi\"\r\n"
+            )),
+            serde_json::json!({ "line": "12-09 10:00:00.000  1234  1234 I Tag: said \"hi\"" })
+        );
+        // a byte that is not UTF-8 does not end the stream
+        assert_eq!(line_fields(b"a\xffb\n")["line"], "a\u{fffd}b");
     }
 
     #[test]

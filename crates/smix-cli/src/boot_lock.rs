@@ -48,14 +48,30 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, String> 
     };
     let me = std::env::current_exe().map_err(|e| format!("which smix is this: {e}"))?;
     let args: Vec<String> = without_wait(std::env::args().skip(1));
-    let status = Command::new(&lock[0])
+    let mut under_lock = Command::new(&lock[0]);
+    under_lock
         .args(&lock[1..])
         .arg(format!("smix boots {device} for {}", who()))
         .arg(&me)
         .args(&args)
-        .env(LOCKED, "1")
-        .status()
-        .map_err(|e| format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]))?;
+        .env(LOCKED, "1");
+    let failed = |e| format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]);
+    let status = if crate::outcome::json() {
+        // the boot under the lock prints the object; this process hands it
+        // on and prints one of its own only when that boot printed nothing
+        let ran = under_lock
+            .stdin(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(failed)?;
+        if !ran.stdout.is_empty() {
+            crate::put_stdout(format_args!("{}", String::from_utf8_lossy(&ran.stdout)));
+            crate::outcome::answered();
+        }
+        ran.status
+    } else {
+        under_lock.status().map_err(failed)?
+    };
     if status.success() {
         // this process read the machine's devices before the boot, which
         // another process made: what it read has the device not running

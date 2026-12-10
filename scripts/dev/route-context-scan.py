@@ -67,6 +67,8 @@ DRIVES_THE_APP = {
     # the caller asked about — the exact confusion it was added to
     # measure.
     "GET /coordinate-space",
+    # the focused element it reports is the target app's
+    "GET /keyboard-state",
 }
 
 # Routes that do not. Listed rather than assumed: "not in the first

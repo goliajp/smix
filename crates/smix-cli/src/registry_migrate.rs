@@ -20,8 +20,9 @@ pub(crate) fn checkout_smix(from: &Path) -> PathBuf {
     }
 }
 
-/// Fold per-checkout device registries into this machine's.
-pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
+/// Fold per-checkout device registries into this machine's; the aliases
+/// it recorded.
+pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, CliError> {
     let into = registry_path()?;
     let sources: Vec<PathBuf> = if from.is_empty() {
         let cwd = std::env::current_dir()
@@ -38,7 +39,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
                 .unwrap_or_else(|_| PathBuf::from("."))
                 .display()
         );
-        return Ok(());
+        return Ok(Vec::new());
     }
     // Migrating a book into itself would read every row and write it
     // back, which is harmless but reports every device as "already
@@ -98,7 +99,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<(), CliError> {
              every tree you use has been migrated"
         );
     }
-    Ok(())
+    Ok(report.added)
 }
 
 #[cfg(test)]

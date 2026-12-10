@@ -99,3 +99,40 @@ def release_inputs(root):
             entries[rel] = ("".join(text for _, _, text in lines), locations)
             stages.update(path for path, _ in locations if path != rel)
     return entries, stages
+
+
+SH_FUNCTION = re.compile(r"^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\)\s*\{?")
+
+
+def functions(lines: list[tuple[int, str]]) -> dict[str, str]:
+    """Each shell function's body as text, by name."""
+    out: dict[str, str] = {}
+    name, body = None, []
+    for _, line in lines:
+        m = SH_FUNCTION.match(line)
+        if name is None and m:
+            name, body = m.group(1), [line]
+            if re.search(r"\}\s*$", line) and "{" in line:
+                out[name], name = line, None
+            continue
+        if name is not None:
+            body.append(line)
+            if re.match(r"\s*\}\s*$", line):
+                out[name], name = "\n".join(body), None
+    return out
+
+
+def exit_cleanup(lines: list[tuple[int, str]]) -> str:
+    """The text an EXIT trap runs: the trap lines and the functions they call."""
+    known = functions(lines)
+    text = "\n".join(line for _, line in lines if re.search(r"\btrap\b.*\b(EXIT|0)\b", line))
+    taken: set[str] = set()
+    grew = True
+    while grew:
+        grew = False
+        for fn, body in known.items():
+            if fn not in taken and re.search(rf"(?<![\w-]){re.escape(fn)}(?![\w-])", text):
+                taken.add(fn)
+                text += "\n" + body
+                grew = True
+    return text

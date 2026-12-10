@@ -6,6 +6,9 @@ import os
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-step_arms-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 READER = os.path.join(HERE, "_step_arms.py")
 SRC = "crates/smix-adapter-maestro/src"
@@ -49,7 +52,7 @@ def load():
 
 
 def tree(files):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
         p = os.path.join(d, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)

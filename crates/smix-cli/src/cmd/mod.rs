@@ -6,6 +6,7 @@ pub(crate) mod authoring;
 pub(crate) mod bench;
 pub(crate) mod capsule;
 pub(crate) mod diagnostic;
+pub(crate) mod host_read_back;
 pub(crate) mod lease;
 pub(crate) mod machine;
 pub(crate) mod run;
@@ -38,7 +39,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         a @ (SimAction::List { .. }
         | SimAction::Unregister { .. }
         | SimAction::Resolve { .. }
-        | SimAction::Register { .. }
+        | SimAction::Register(..)
         | SimAction::AllowDestructive { .. }) => sim_registry::sim(simctl, a).await,
         a @ (SimAction::Boot { .. }
         | SimAction::Shutdown { .. }
@@ -52,7 +53,6 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         | SimAction::StayAwake { .. }
         | SimAction::Lock(..)
         | SimAction::Orientation(..)
-        | SimAction::Appearance(..)
         | SimAction::Accessibility(..)
         | SimAction::Settings(..)
         | SimAction::Navigation(..)
@@ -88,9 +88,6 @@ pub(crate) async fn runner(action: RunnerAction) -> Result<ExitCode, CliError> {
         | RunnerAction::Cycle { .. }
         | RunnerAction::Supervise { .. }
         | RunnerAction::Install { .. }) => runner::runner(root, a).await,
-        a @ (RunnerAction::List { .. } | RunnerAction::ListSessions { .. }) => {
-            machine::runner(a).await
-        }
     }
 }
 
@@ -101,9 +98,9 @@ pub(crate) fn smix_workspace_root() -> Result<PathBuf, CliError> {
         return Ok(PathBuf::from(p));
     }
     let cwd = std::env::current_dir()
-        .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
+        .map_err(|e| CliError::host(format!("cannot determine cwd: {e}")))?;
     smix_capsule::runner::workspace_root(&cwd).ok_or_else(|| {
-        CliError::Other(format!(
+        CliError::host(format!(
             "no .smix/ workspace found upward from {} — cd into the smix \
              workspace or set SMIX_WORKSPACE",
             cwd.display()

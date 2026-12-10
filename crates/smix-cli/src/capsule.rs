@@ -220,7 +220,7 @@ pub fn capsule_supports(
         ),
         DeviceKind::PhysicalIos => (
             "a physical iPhone or iPad",
-            format!("smix runner up --device {device} --physical"),
+            format!("smix runner up --device {device} --app <BUNDLE-ID>"),
         ),
     };
     Err(format!(
@@ -239,12 +239,11 @@ mod tests;
 mod store_tests {
     use super::*;
 
-    fn temp_root(name: &str) -> std::path::PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("smix-capsule-store-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp root");
-        dir
+    fn temp_root(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("smix-capsule-store-{name}-"))
+            .tempdir()
+            .expect("temp root")
     }
 
     fn sample(udid: &str, port: u16) -> CapsuleState {
@@ -261,19 +260,21 @@ mod store_tests {
 
     #[test]
     fn state_round_trips_through_the_store() {
-        let root = temp_root("roundtrip");
-        write_state(&root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
-        let back = read_state(&root, "UDID-1").expect("read").expect("present");
+        let root_guard = temp_root("roundtrip");
+        let root = root_guard.path();
+        write_state(root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
+        let back = read_state(root, "UDID-1").expect("read").expect("present");
         assert_eq!(back.udid, "UDID-1");
         assert_eq!(back.runner_port, 22087);
     }
 
     #[test]
     fn the_legacy_state_file_is_not_written() {
-        let root = temp_root("no-file");
-        write_state(&root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
+        let root_guard = temp_root("no-file");
+        let root = root_guard.path();
+        write_state(root, "UDID-1", &sample("UDID-1", 22087)).expect("write");
         assert!(
-            !state_path(&root, "UDID-1").exists(),
+            !state_path(root, "UDID-1").exists(),
             "the legacy per-udid state.json is still being written"
         );
     }
@@ -282,18 +283,19 @@ mod store_tests {
     fn two_devices_keep_their_own_capsule() {
         // Capsule state has always been per-udid. That must survive the
         // move: two sims under one workspace are the normal case.
-        let root = temp_root("two-devices");
-        write_state(&root, "A", &sample("A", 22087)).expect("write a");
-        write_state(&root, "B", &sample("B", 22088)).expect("write b");
+        let root_guard = temp_root("two-devices");
+        let root = root_guard.path();
+        write_state(root, "A", &sample("A", 22087)).expect("write a");
+        write_state(root, "B", &sample("B", 22088)).expect("write b");
         assert_eq!(
-            read_state(&root, "A")
+            read_state(root, "A")
                 .expect("read")
                 .expect("present")
                 .runner_port,
             22087
         );
         assert_eq!(
-            read_state(&root, "B")
+            read_state(root, "B")
                 .expect("read")
                 .expect("present")
                 .runner_port,
@@ -303,18 +305,21 @@ mod store_tests {
 
     #[test]
     fn clearing_one_device_leaves_the_other() {
-        let root = temp_root("clear");
-        write_state(&root, "A", &sample("A", 22087)).expect("write a");
-        write_state(&root, "B", &sample("B", 22088)).expect("write b");
-        clear_state(&root, "A").expect("clear");
-        assert!(read_state(&root, "A").expect("read").is_none());
-        assert!(read_state(&root, "B").expect("read").is_some());
+        let root_guard = temp_root("clear");
+        let root = root_guard.path();
+        write_state(root, "A", &sample("A", 22087)).expect("write a");
+        write_state(root, "B", &sample("B", 22088)).expect("write b");
+        clear_state(root, "A").expect("clear");
+        assert!(read_state(root, "A").expect("read").is_none());
+        assert!(read_state(root, "B").expect("read").is_some());
     }
 
     #[test]
-    fn a_pre_store_capsule_is_still_found() {
-        let root = temp_root("legacy");
-        let path = state_path(&root, "LEGACY");
+    fn a_pre_store_file_is_an_old_record_and_not_a_capsule() {
+        let root_guard = temp_root("legacy");
+        let root = root_guard.path();
+        assert_eq!(old_record(root, "LEGACY").expect("read"), None);
+        let path = state_path(root, "LEGACY");
         std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
         std::fs::write(
             &path,
@@ -322,19 +327,36 @@ mod store_tests {
         )
         .expect("write legacy");
 
-        let back = read_state(&root, "LEGACY").expect("read").expect("present");
-        assert_eq!(back.udid, "LEGACY");
+        assert!(
+            read_state(root, "LEGACY").expect("read").is_none(),
+            "the old file was read as a capsule that is up"
+        );
+        assert_eq!(
+            old_record(root, "LEGACY").expect("read"),
+            Some(OldRecord {
+                path: path.clone(),
+                runner_port: 22087
+            })
+        );
         assert!(path.exists(), "the legacy file must be left where it is");
+
+        std::fs::write(&path, "{not a capsule").expect("write legacy");
+        let err = old_record(root, "LEGACY").expect_err("a damaged file is not an absent one");
+        assert!(
+            matches!(&err, CapsuleStateError::DecodeLegacy { path: named, .. } if *named == path),
+            "{err}"
+        );
     }
 
     #[test]
     fn a_corrupt_record_is_named_not_treated_as_absent() {
-        let root = temp_root("corrupt");
+        let root_guard = temp_root("corrupt");
+        let root = root_guard.path();
         {
             let store = smix_store::Store::open(&root.join(".smix")).expect("open");
             store.capsules().put("BAD", b"{not a capsule").expect("put");
         }
-        let err = read_state(&root, "BAD").expect_err("corrupt must not read as absent");
+        let err = read_state(root, "BAD").expect_err("corrupt must not read as absent");
         assert!(matches!(&err, CapsuleStateError::Record {
             operation: "read", device, ..
         } if device == "BAD"));

@@ -40,6 +40,9 @@ extension SmixRunnerServer {
   public enum KeyboardOutcome: Sendable {
     case success(focusMs: UInt32, daemonSendMs: UInt32)
     case notFound
+    /// A fill that names no field, and nothing to type into: what the
+    /// looks saw, for the not-found answer to carry.
+    case nothingFocused(saw: String)
   }
 
   // `scope` mirrors TapHandler: nil ⇒ the default focus-tap element

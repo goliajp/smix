@@ -8,7 +8,8 @@ import UIKit
 /// keyboard carries a Passwords bar above its keys.
 ///
 /// `uks_result` is the app's own count of submissions, and from which
-/// way each came.
+/// way each came. `uks_keyboard` is the app's own word on whether the
+/// keyboard shows.
 ///
 /// Nothing on the screen takes the keyboard down unless `tapsAway`, which
 /// lets a touch on an empty spot end editing, as many forms do.
@@ -50,7 +51,8 @@ final class UIKitSignInController: UIViewController, UITextFieldDelegate {
     field.delegate = self
     field.accessibilityIdentifier = "uks_email"
 
-    let body = UIStackView(arrangedSubviews: [result, field])
+    // below the field, so nothing above it moves
+    let body = UIStackView(arrangedSubviews: [result, field, KeyboardWitness(identifier: "uks_keyboard")])
     body.axis = .vertical
     body.spacing = 16
     body.translatesAutoresizingMaskIntoConstraints = false

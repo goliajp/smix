@@ -40,7 +40,7 @@ mod tests {
             code: Some(FailureCode::DriverError),
             message: "fill sent hunter2".into(),
             hint: Some("the field holds \"unter2\"".into()),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         });
         e.suggestions = vec!["type hunter2 again".into()];
         e.device_log = vec!["log: hunter2".into()];

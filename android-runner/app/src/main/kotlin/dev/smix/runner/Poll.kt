@@ -34,4 +34,52 @@ object Poll {
             pause(pauseMs)
         }
     }
+
+    /** What [untilItStays] read last, and whether it stayed. */
+    data class Held<T>(
+        val last: T,
+        /** Every look over the span read the state asked for. */
+        val stayed: Boolean,
+        /** How often the state asked for was read and the next look read another. */
+        val left: Int,
+    )
+
+    /**
+     * Look until [asked] has held of every look for [staysMs] on end, or
+     * until a look begun once [budgetMs] had passed says no.
+     *
+     * One look that reads the state asked for is a reading of that
+     * instant: a display that turns and is turned back by the app in
+     * front reads as turned once on its way. The answer is yes only when
+     * looks [staysMs] apart and every look between them read it; a look
+     * that reads otherwise starts the count again. A run of yes that
+     * began inside the budget is followed to its end.
+     */
+    fun <T> untilItStays(
+        budgetMs: Long,
+        pauseMs: Long,
+        staysMs: Long,
+        look: (leftMs: Long) -> T,
+        asked: (T) -> Boolean,
+        nowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+        pause: (Long) -> Unit = { Thread.sleep(it) },
+    ): Held<T> {
+        val deadline = nowMs() + budgetMs
+        var since: Long? = null
+        var left = 0
+        while (true) {
+            val began = nowMs()
+            val seen = look(maxOf(deadline - began, 0L))
+            if (asked(seen)) {
+                val from = since ?: began
+                since = from
+                if (began - from >= staysMs) return Held(seen, true, left)
+            } else {
+                if (since != null) left += 1
+                since = null
+                if (began >= deadline) return Held(seen, false, left)
+            }
+            pause(pauseMs)
+        }
+    }
 }

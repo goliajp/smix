@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// What a run comes to once its settings were put back (`unrestored`
+/// lists the ones that could not be), and whether it failed after its
+/// steps had all passed: that failure belongs to no step, and its cause
+/// is the first unrestored setting's.
+fn ended(
+    unrestored: &[environment::Refusal],
+    ran: Result<RunReport, RunError>,
+) -> (Result<RunReport, RunError>, bool) {
+    let said = || {
+        let lines: Vec<&str> = unrestored.iter().map(|(_, l)| l.as_str()).collect();
+        lines.join("; ")
+    };
+    match (unrestored, ran) {
+        ([], ran) => (ran, false),
+        ([(cause, _), ..], Ok(_)) => (Err(refused::refused(*cause, said()).into()), true),
+        ([_, ..], Err(e)) => {
+            eprintln!("warning: {}", said());
+            (Err(e), false)
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "run_loop_tests.rs"]
+mod ended_tests;
+
 impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
     /// Walk the flow and dispatch each step. Returns the aggregate
     /// report. Per-variant graceful behaviors are documented at the
@@ -17,14 +43,9 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         }
         let ran = self.run_steps(&flow.steps).await;
         // put back what `setEnvironment` changed, however the run ended
-        match (self.restore_environment().await.as_slice(), ran) {
-            ([], ran) => ran,
-            (failed, Ok(_)) => Err(refused::refused(failed.join("; ")).into()),
-            (failed, Err(e)) => {
-                eprintln!("warning: {}", failed.join("; "));
-                Err(e)
-            }
-        }
+        let (ended, after_the_steps) = ended(&self.restore_environment().await, ran);
+        self.failed_after_the_steps = after_the_steps;
+        ended
     }
 
     pub(crate) async fn run_steps(&mut self, steps: &[Step]) -> Result<RunReport, RunError> {
@@ -78,14 +99,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             // WHY a conditional runFlow or optional tapOn was skipped.
             // One stderr line keeps it greppable. Non-Skipped outcomes
             // stay quiet.
-            match &outcome {
-                RunStepReport::Skipped { reason } => {
-                    eprintln!("STEP {idx}: {step_summary} → SKIPPED: {reason} ({wall_ms} ms)")
-                }
-                RunStepReport::Ok | RunStepReport::ExpandedSubflow { .. } => {
-                    eprintln!("STEP {idx}: {step_summary} → ok ({wall_ms} ms)")
-                }
-            }
+            let said = outcome.said();
+            eprintln!("STEP {idx}: {step_summary} → {said} ({wall_ms} ms)");
             report.steps.push(outcome);
         }
         Ok(report)
@@ -133,18 +148,8 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
         let mut failure_message_rec: Option<String> = None;
         let verdict = match &outcome {
             StepOutcome::Ok(rep) => {
-                let (verdict_str, outcome_val) = match rep {
-                    RunStepReport::Ok => ("ok", serde_json::json!("ok")),
-                    RunStepReport::Skipped { reason } => {
-                        ("skipped", serde_json::json!({ "skipped": reason }))
-                    }
-                    RunStepReport::ExpandedSubflow { path, .. } => (
-                        "expanded-subflow",
-                        serde_json::json!({ "expandedSubflow": path.display().to_string() }),
-                    ),
-                };
-                record["outcome"] = outcome_val;
-                verdict_str.to_string()
+                rep.write_into(&mut record);
+                rep.verdict().to_string()
             }
             StepOutcome::Failed(err) => {
                 let kind = failure_kind(err);

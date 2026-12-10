@@ -76,23 +76,19 @@ fn tiny_png(value: u8) -> Vec<u8> {
     out
 }
 
-fn tmp_path(name: &str) -> PathBuf {
-    let mut p = std::env::temp_dir();
-    let unique = format!(
-        "smix-c6-{name}-{}-{}.png",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    );
-    p.push(unique);
-    p
+/// a path for a baseline, in a directory removed with the value beside it
+fn tmp_path(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("smix-c6-{name}-"))
+        .tempdir()
+        .unwrap();
+    let path = dir.path().join("baseline.png");
+    (dir, path)
 }
 
 #[test]
 fn auto_records_when_baseline_missing() {
-    let path = tmp_path("auto-record");
+    let (_dir, path) = tmp_path("auto-record");
     assert!(!path.exists());
     let png = tiny_png(0);
     let out = smix_sdk::assert_screenshot_inner(&png, &hash_check(&path), false).unwrap();
@@ -103,12 +99,11 @@ fn auto_records_when_baseline_missing() {
         }
         other => panic!("expected Recorded, got {other:?}"),
     }
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
 fn matches_identical_baseline_with_zero_hamming() {
-    let path = tmp_path("identical");
+    let (_dir, path) = tmp_path("identical");
     let png = tiny_png(128);
     // seed baseline = current PNG
     std::fs::write(&path, &png).unwrap();
@@ -117,12 +112,11 @@ fn matches_identical_baseline_with_zero_hamming() {
         AssertScreenshotOutcome::Matched { hamming } => assert_eq!(hamming, 0),
         other => panic!("expected Matched 0, got {other:?}"),
     }
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
 fn strict_mode_fails_when_baseline_missing() {
-    let path = tmp_path("strict-missing");
+    let (_dir, path) = tmp_path("strict-missing");
     assert!(!path.exists());
     let png = tiny_png(0);
     let err = smix_sdk::assert_screenshot_inner(&png, &hash_check(&path), true).unwrap_err();
@@ -137,7 +131,7 @@ fn strict_mode_fails_when_baseline_missing() {
 
 #[test]
 fn pixels_pass_at_the_share_that_matched() {
-    let path = tmp_path("pixels-pass");
+    let (_dir, path) = tmp_path("pixels-pass");
     std::fs::write(&path, black_with_white(0)).unwrap();
     let out =
         smix_sdk::assert_screenshot_inner(&black_with_white(3), &pixel_check(&path, 95.0), false)
@@ -148,12 +142,11 @@ fn pixels_pass_at_the_share_that_matched() {
         }
         other => panic!("expected MatchedPixels 97, got {other:?}"),
     }
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
 fn pixels_fail_below_the_share_and_say_how_much_matched() {
-    let path = tmp_path("pixels-fail");
+    let (_dir, path) = tmp_path("pixels-fail");
     std::fs::write(&path, black_with_white(0)).unwrap();
     let err =
         smix_sdk::assert_screenshot_inner(&black_with_white(3), &pixel_check(&path, 98.0), false)
@@ -161,26 +154,24 @@ fn pixels_fail_below_the_share_and_say_how_much_matched() {
     assert_eq!(err.code, FailureCode::AssertionFailed);
     assert!(err.message.contains("97"), "msg: {}", err.message);
     assert!(err.message.contains("98"), "msg: {}", err.message);
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
 fn pixels_fail_when_the_sizes_differ() {
-    let path = tmp_path("pixels-size");
+    let (_dir, path) = tmp_path("pixels-size");
     std::fs::write(&path, black_with_white(0)).unwrap();
     let taller = rgb_png(10, 20, |_, _| [0; 3]);
     let err =
         smix_sdk::assert_screenshot_inner(&taller, &pixel_check(&path, 0.0), false).unwrap_err();
     assert_eq!(err.code, FailureCode::AssertionFailed);
     assert!(err.message.contains("10×20"), "msg: {}", err.message);
-    let _ = std::fs::remove_file(&path);
 }
 
 /// A 20×20 capture of a 10×10-unit tree (scale 2, like a 2× iOS
 /// screen): an element at (5, 5, 5×5) is pixels (10, 10, 10×10).
 #[test]
 fn a_crop_records_only_the_element_at_the_derived_scale() {
-    let path = tmp_path("crop-record");
+    let (_dir, path) = tmp_path("crop-record");
     let capture = rgb_png(20, 20, |x, y| {
         if x >= 10 && y >= 10 {
             [255, 0, 0]
@@ -216,12 +207,11 @@ fn a_crop_records_only_the_element_at_the_derived_scale() {
         same,
         AssertScreenshotOutcome::MatchedPixels { .. }
     ));
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
 fn a_crop_onto_an_element_outside_the_screen_is_not_visible() {
-    let path = tmp_path("crop-outside");
+    let (_dir, path) = tmp_path("crop-outside");
     let capture = rgb_png(20, 20, |_, _| [0; 3]);
     let check = ScreenshotCheck {
         crop: Some(CropTo {

@@ -134,9 +134,40 @@ pub(crate) async fn run(simctl: &smix_simctl::SimctlClient, device: &str) -> Res
         Target::Avd(name) => delete_avd(name).map_err(fail)?,
     }
     forget_created(&machine, t.id()).map_err(fail)?;
+    // a deleted simulator has no keyboard set on
+    smix_lease::owners::keyboard::forget_set(&machine, t.id()).map_err(fail)?;
     forget_registered(&t)?;
     println!("deleted: {device}");
+    let (acted_on, verified) = match &t {
+        Target::Ios(udid) => (
+            Some(crate::outcome::Device {
+                id: udid.clone(),
+                kind: smix_simctl::registry::DeviceKind::Simulator,
+            }),
+            crate::sim_read_back::simulator_exists(simctl, udid, false).await,
+        ),
+        // an AVD that is off is not a device anything can address
+        Target::Avd(name) => (None, avd_is_gone(name)),
+    };
+    crate::outcome::changes::SIM_DELETE
+        .done(acted_on, verified)
+        .print();
     Ok(())
+}
+
+/// Whether the AVD's own file is gone from where avdmanager keeps it.
+fn avd_is_gone(name: &str) -> crate::outcome::Verified {
+    use crate::outcome::Verified;
+    let Some(home) = crate::register_emulator::avd_home() else {
+        return Verified::No("neither ANDROID_AVD_HOME nor HOME is set".to_string());
+    };
+    let ini = home.join(format!("{name}.ini"));
+    let there = ini.exists();
+    if there {
+        Verified::No(format!("{} is still there", ini.display()))
+    } else {
+        Verified::read_as_asked(&there)
+    }
 }
 
 fn delete_avd(name: &str) -> Result<(), String> {

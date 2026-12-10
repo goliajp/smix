@@ -5,81 +5,26 @@
 //! pressed Tab is what moves Full Keyboard Access from one control to the
 //! next.
 
-use std::str::FromStr;
 use std::time::Duration;
 
-/// Keys pressed together, by USB HID usage: modifiers first.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Chord {
-    usages: Vec<u32>,
-    spelled: String,
+mod chord;
+pub use chord::Chord;
+
+/// Connect or disconnect the hardware keyboard of the booted simulator
+/// `udid`: the device's own state in CoreSimulator, not a preference of
+/// Simulator.app.
+///
+/// Sets and returns; whether an app on the device sees a keyboard is read
+/// on the device.
+#[cfg(target_os = "macos")]
+pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+    crate::keyboard_sys::set_hardware_keyboard(udid, on)
 }
 
-impl Chord {
-    /// As it was written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.spelled
-    }
-}
-
-const MODIFIERS: &[(&str, u32)] = &[
-    ("ctrl", 0xE0),
-    ("shift", 0xE1),
-    ("alt", 0xE2),
-    ("cmd", 0xE3),
-];
-
-const KEYS: &[(&str, u32)] = &[
-    ("return", 0x28),
-    ("escape", 0x29),
-    ("delete", 0x2A),
-    ("tab", 0x2B),
-    ("space", 0x2C),
-    ("right", 0x4F),
-    ("left", 0x50),
-    ("down", 0x51),
-    ("up", 0x52),
-];
-
-fn key_usage(name: &str) -> Option<u32> {
-    if let Some((_, u)) = KEYS.iter().find(|(k, _)| *k == name) {
-        return Some(*u);
-    }
-    let mut chars = name.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c @ 'a'..='z'), None) => Some(0x04 + (c as u32 - 'a' as u32)),
-        _ => None,
-    }
-}
-
-impl FromStr for Chord {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, String> {
-        let spelled = s.to_ascii_lowercase();
-        let mut parts: Vec<&str> = spelled.split('+').collect();
-        let key = parts.pop().unwrap_or_default();
-        let mut usages = Vec::new();
-        for m in &parts {
-            let (_, u) = MODIFIERS
-                .iter()
-                .find(|(n, _)| n == m)
-                .ok_or_else(|| unknown(s))?;
-            usages.push(*u);
-        }
-        usages.push(key_usage(key).ok_or_else(|| unknown(s))?);
-        Ok(Self { usages, spelled })
-    }
-}
-
-fn unknown(s: &str) -> String {
-    let names = |t: &[(&str, u32)]| t.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ");
-    format!(
-        "unknown key {s:?}: use {}, or a letter a–z, with {} before it and `+` between, as in shift+tab",
-        names(KEYS),
-        names(MODIFIERS)
-    )
+/// Connect or disconnect the hardware keyboard of the booted simulator `udid`.
+#[cfg(not(target_os = "macos"))]
+pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), String> {
+    Err("a simulator's hardware keyboard needs macOS".into())
 }
 
 /// How long a key stays down, and how long between chords: a focus move is
@@ -98,16 +43,44 @@ pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
     // so the last key is given its gap before the client goes
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
     for chord in chords {
-        for u in &chord.usages {
-            keyboard.send(*u, true)?;
-        }
-        tokio::time::sleep(DOWN).await;
-        for u in chord.usages.iter().rev() {
-            keyboard.send(*u, false)?;
-        }
+        press_chord(&keyboard, chord, DOWN).await?;
         tokio::time::sleep(BETWEEN).await;
     }
     Ok(())
+}
+
+/// What sends one key going down or coming up, by USB HID usage.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) trait KeySender {
+    fn send(&self, usage: u32, down: bool) -> Result<(), String>;
+}
+
+/// One chord on `keys`: its keys down in order, held, and up in reverse.
+///
+/// A send that fails leaves no key held: every key that went down is let
+/// go, and the first error is the one returned.
+#[cfg(any(target_os = "macos", test))]
+async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Result<(), String> {
+    let mut down = Vec::with_capacity(chord.usages.len());
+    let mut failed = None;
+    for u in &chord.usages {
+        match keys.send(*u, true) {
+            Ok(()) => down.push(*u),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    if failed.is_none() {
+        tokio::time::sleep(held).await;
+    }
+    for u in down.iter().rev() {
+        if let Err(e) = keys.send(*u, false) {
+            failed.get_or_insert(e);
+        }
+    }
+    failed.map_or(Ok(()), Err)
 }
 
 /// Press `chords` one after another on the booted simulator `udid`.
@@ -137,6 +110,32 @@ fn notify_state(said: &str) -> Option<u64> {
     said.split_whitespace().last()?.parse().ok()
 }
 
+/// What locking a simulator came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Locked {
+    /// It read as locked before anything was pressed.
+    Already,
+    /// The button was pressed and it then read as locked.
+    Read,
+    /// The button was pressed and the lock was not read: why.
+    NotRead(String),
+}
+
+/// One look at the lock state after the button: the answer when there is
+/// one, `None` to look again. `last` says the time to look has run out.
+fn after_the_button(udid: &str, read: Result<bool, String>, last: bool) -> Option<Locked> {
+    match read {
+        Ok(true) => Some(Locked::Read),
+        Ok(false) if last => Some(Locked::NotRead(format!(
+            "{udid} reads as not locked 5 s after its lock button"
+        ))),
+        Ok(false) => None,
+        Err(e) => Some(Locked::NotRead(format!(
+            "the lock button was pressed and the lock state could not be read: {e}"
+        ))),
+    }
+}
+
 const LOCK_STATE: &str = "com.apple.springboard.lockstate";
 const ACCESSIBILITY: &str = "com.apple.Accessibility";
 const FULL_ACCESS: &str = "FullKeyboardAccessEnabled";
@@ -155,25 +154,27 @@ impl crate::SimctlClient {
         }
     }
 
-    /// Lock the simulator's screen. Returns whether it was unlocked: the
-    /// button pressed on a locked one would only light it up.
-    pub async fn lock(&self, udid: &str) -> Result<bool, crate::DeviceControlError> {
+    /// Lock the simulator's screen. One already locked is left alone: the
+    /// button pressed on it would only light it up.
+    ///
+    /// # Errors
+    ///
+    /// The lock state could not be read before the button, or the button
+    /// could not be pressed. Once it has been, what follows is a
+    /// [`Locked`], not an error.
+    pub async fn lock(&self, udid: &str) -> Result<Locked, crate::DeviceControlError> {
         let failed = |e: String| crate::DeviceControlError::non_zero_exit("lock", 1, e);
         if self.is_locked(udid).await? {
-            return Ok(false);
+            return Ok(Locked::Already);
         }
         press_lock(udid).await.map_err(failed)?;
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
             // a look that began before the deadline still counts
             let looked = std::time::Instant::now();
-            if self.is_locked(udid).await? {
-                return Ok(true);
-            }
-            if looked >= deadline {
-                return Err(failed(format!(
-                    "{udid} is not locked 5 s after its lock button"
-                )));
+            let read = self.is_locked(udid).await.map_err(|e| e.to_string());
+            if let Some(locked) = after_the_button(udid, read, looked >= deadline) {
+                return Ok(locked);
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -217,6 +218,83 @@ impl crate::SimctlClient {
 mod tests {
     use super::*;
 
+    /// Key sends written down; the send numbered `fails` is refused.
+    struct Sent {
+        log: std::sync::Mutex<Vec<(u32, bool)>>,
+        fails: Option<usize>,
+    }
+
+    impl KeySender for Sent {
+        fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+            let mut log = self.log.lock().expect("log");
+            let nth = log.len();
+            log.push((usage, down));
+            if self.fails == Some(nth) {
+                return Err(format!("send {nth} failed"));
+            }
+            Ok(())
+        }
+    }
+
+    async fn sends(spelled: &str, fails: Option<usize>) -> (Result<(), String>, Vec<(u32, bool)>) {
+        let keys = Sent {
+            log: std::sync::Mutex::default(),
+            fails,
+        };
+        let chord: Chord = spelled.parse().expect("a chord");
+        let done = press_chord(&keys, &chord, Duration::ZERO).await;
+        (done, keys.log.into_inner().expect("log"))
+    }
+
+    const CMD: u32 = 0xE3;
+    const SHIFT: u32 = 0xE1;
+    const A: u32 = 0x04;
+
+    #[tokio::test]
+    async fn a_chord_goes_down_in_order_and_up_in_reverse() {
+        let (done, log) = sends("cmd+shift+a", None).await;
+        assert_eq!(done, Ok(()));
+        assert_eq!(
+            log,
+            [
+                (CMD, true),
+                (SHIFT, true),
+                (A, true),
+                (A, false),
+                (SHIFT, false),
+                (CMD, false)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_key_that_does_not_go_down_leaves_no_modifier_held() {
+        // the main key's send fails: it never went down, both modifiers come up
+        let (done, log) = sends("cmd+shift+a", Some(2)).await;
+        assert_eq!(done, Err("send 2 failed".to_string()));
+        assert_eq!(
+            log,
+            [
+                (CMD, true),
+                (SHIFT, true),
+                (A, true),
+                (SHIFT, false),
+                (CMD, false)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_key_that_does_not_come_up_does_not_keep_the_others_down() {
+        let (done, log) = sends("cmd+shift+a", Some(3)).await;
+        assert_eq!(done, Err("send 3 failed".to_string()));
+        assert_eq!(
+            log[3..],
+            [(A, false), (SHIFT, false), (CMD, false)],
+            "every key that went down is let go"
+        );
+    }
+
     #[test]
     fn a_notify_state_is_the_number_at_the_end() {
         assert_eq!(notify_state("com.apple.springboard.lockstate 1\n"), Some(1));
@@ -226,24 +304,25 @@ mod tests {
     }
 
     #[test]
-    fn a_chord_holds_its_modifiers_before_its_key() {
+    fn a_pressed_button_is_locked_only_once_the_state_reads_so() {
+        let look = |read: Result<bool, &str>, last| {
+            after_the_button("U", read.map_err(str::to_owned), last)
+        };
+        assert_eq!(look(Ok(true), false), Some(Locked::Read));
+        assert_eq!(look(Ok(true), true), Some(Locked::Read));
+        assert_eq!(look(Ok(false), false), None);
         assert_eq!(
-            "Shift+Tab".parse::<Chord>().unwrap().usages,
-            vec![0xE1, 0x2B]
+            look(Ok(false), true),
+            Some(Locked::NotRead(
+                "U reads as not locked 5 s after its lock button".into()
+            ))
         );
         assert_eq!(
-            "cmd+shift+a".parse::<Chord>().unwrap().usages,
-            vec![0xE3, 0xE1, 0x04]
+            look(Err("notifyutil exited 1"), false),
+            Some(Locked::NotRead(
+                "the lock button was pressed and the lock state could not be read: notifyutil exited 1"
+                    .into()
+            ))
         );
-        assert_eq!("down".parse::<Chord>().unwrap().usages, vec![0x51]);
-        assert_eq!("z".parse::<Chord>().unwrap().usages, vec![0x1D]);
-    }
-
-    #[test]
-    fn what_is_not_a_key_is_refused_with_the_list() {
-        for bad in ["", "tabs", "tab+shift", "shift", "shift+", "é", "hyper+a"] {
-            let e = bad.parse::<Chord>().unwrap_err();
-            assert!(e.contains("tab") && e.contains("shift+tab"), "{bad:?}: {e}");
-        }
     }
 }

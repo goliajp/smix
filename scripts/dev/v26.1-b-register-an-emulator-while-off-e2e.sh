@@ -74,7 +74,8 @@ WE_BOOTED=yes
 args="$(ps -axo args | grep -E -- "-avd $AVD( |$)" | grep -v grep | head -1)"
 case " $args " in *" -port $PORT "*) ;; *) fail "$AVD did not start on port $PORT: $args" ;; esac
 listed "$WANT" || fail "adb does not list $WANT after the boot"
-"$SMIX" lease owner "$WANT" > "$WORK/owner.txt" 2>&1 || { cat "$WORK/owner.txt"; fail "the ledger does not say smix booted $WANT"; }
+"$SMIX" status --device "$WANT" --json > "$WORK/owner.txt" 2>&1 || { cat "$WORK/owner.txt"; fail "smix status could not be asked about $WANT"; }
+grep -Eq '"owner": ?"smix"' "$WORK/owner.txt" || { cat "$WORK/owner.txt"; fail "the ledger does not say smix booted $WANT"; }
 "$SMIX" sim list 2>&1 | sed -n '/not started by smix/,$p' | grep -q "$WANT" && fail "sim list names $WANT as started outside smix"
 
 step "5. smix sim shutdown stops it"

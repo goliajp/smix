@@ -30,8 +30,9 @@ esac
 # a bench host and a consumer's test machine at once).
 log "installing @goliapkg/smix-cli@$VERSION on $HOST"
 INSTALL="zsh -lc 'npm install -g @goliapkg/smix-cli@$VERSION'"
+KEY="$(printf '%q' "${BENCH_LOCK_KEY:-smix:smix:install-on-host}")"
 ssh -o BatchMode=yes "$HOST" \
-  "if [ -x /usr/local/bin/bench-lock ]; then /usr/local/bin/bench-lock heavy $INSTALL; else $INSTALL; fi" >&2 \
+  "if [ -x /usr/local/bin/bench-lock ]; then /usr/local/bin/bench-lock heavy --key $KEY $INSTALL; else $INSTALL; fi" >&2 \
   || fail "npm install on $HOST failed"
 
 got="$(ssh -o BatchMode=yes "$HOST" "zsh -lc 'smix --version; smix-mcp --version'")" \

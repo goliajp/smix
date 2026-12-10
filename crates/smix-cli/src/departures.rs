@@ -83,7 +83,6 @@ pub(crate) fn noticed_before(cmd: &crate::Cmd) -> bool {
         | Cmd::Doctor { .. }
         | Cmd::Bench { .. }
         | Cmd::Diagnostic { .. }
-        | Cmd::Session { .. }
         | Cmd::Down { .. }
         | Cmd::Guard { .. }
         | Cmd::Record { .. }
@@ -202,11 +201,9 @@ fn one_line(v: &Vanished) -> String {
 
 /// `smix lease history`.
 pub fn print_history(leases: &LeaseDir, json: bool) -> Result<(), crate::CliError> {
-    let kept = vanish::history(leases).map_err(|e| crate::CliError::Other(e.to_string()))?;
+    let kept = vanish::history(leases).map_err(|e| crate::CliError::host(e.to_string()))?;
     if json {
-        let text = serde_json::to_string_pretty(&kept)
-            .map_err(|e| crate::CliError::Other(e.to_string()))?;
-        println!("{text}");
+        crate::outcome::print_read(true, &crate::outcome::fields!({ "departures": kept }));
         return Ok(());
     }
     if kept.is_empty() {

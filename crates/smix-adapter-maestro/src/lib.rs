@@ -29,6 +29,7 @@ mod output;
 mod parser;
 mod pinch;
 mod popup_tap;
+mod preview;
 mod runtime;
 pub mod selector_support;
 pub mod send_push;
@@ -42,8 +43,8 @@ mod window_size;
 pub use emitter::{EmitError, emit_flow_yaml};
 
 pub use entry::{
-    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, parse_error_exit,
-    registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome,
+    FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, StoppedAt, parse_error_exit,
+    registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome, unstarted_report,
 };
 pub use junit::junit_document;
 
@@ -66,7 +67,7 @@ pub use parser::{
 };
 pub use runtime::{Adapter, AppLike, RunError, RunReport, RunStepReport, StepDebugRecord};
 pub use stays::{Condition, Shown, ShownBound, Span};
-pub use timing::{RunTiming, StepTiming};
+pub use timing::{RunTiming, SettingReadBack, StepTiming};
 
 mod annotation;
 pub use annotation::*;
@@ -95,7 +96,7 @@ pub use smix_sdk::ScreenMask as MaskRegion;
 
 mod scroll_until_serde;
 
-/// Reading back what `--format junit` writes.
+/// Reading back what `smix run --junit` writes.
 ///
 /// Beside the writer on purpose. Three host adapters read this — an XCTest
 /// helper, a JUnit rule, and whatever comes next — and a shape that drifts

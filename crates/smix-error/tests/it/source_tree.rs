@@ -67,9 +67,109 @@ pub fn code_only(text: &str) -> String {
         .join("\n")
 }
 
+/// What each `call` in `code` is handed, in order: the text from the
+/// parenthesis that ends `call` to the one that closes it, over as many
+/// lines as it takes; `None` for a call that `code` does not close.
+pub fn arguments_of<'a>(code: &'a str, call: &str) -> Vec<Option<&'a str>> {
+    assert!(
+        call.ends_with('('),
+        "`{call}` ends where its arguments begin"
+    );
+    code.match_indices(call)
+        .map(|(at, _)| {
+            let rest = &code[at + call.len()..];
+            let mut depth = 1usize;
+            for (i, c) in rest.char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    return Some(rest[..i].trim());
+                }
+            }
+            None
+        })
+        .collect()
+}
+
+/// Whether `argument` is written out where it is passed, so that nothing
+/// read can be in it: `true`, `false`, `()`, a string, a number, or a
+/// path that ends in a capitalised name (`Kind::Variant`, `unit::CONSTANT`),
+/// each with or without `&` before it.
+pub fn is_written_out(argument: &str) -> bool {
+    let value = argument.trim().trim_start_matches('&').trim();
+    let path = value.contains("::")
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':')
+        && value
+            .rsplit("::")
+            .next()
+            .is_some_and(|last| last.starts_with(|c: char| c.is_ascii_uppercase()));
+    matches!(value, "true" | "false" | "()" | "")
+        || value.starts_with('"')
+        || value.starts_with(|c: char| c.is_ascii_digit())
+        || path
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_written_out_where_it_is_passed_is_told_from_a_binding() {
+        let code = "f(&false); f(&Wake::Awake); f(\n    &(port, up),\n); f(g(&read)); f(";
+        assert_eq!(
+            arguments_of(code, "f("),
+            [
+                Some("&false"),
+                Some("&Wake::Awake"),
+                Some("&(port, up),"),
+                Some("g(&read)"),
+                None
+            ]
+        );
+        let written_out = [
+            "&true",
+            "&false",
+            "false",
+            "&()",
+            "()",
+            "\"read\"",
+            "&\"read\"",
+            "7",
+            "&0",
+            "&Wakefulness::Awake",
+            "Turn::Read",
+            "&unread::SWIPE",
+            "",
+        ];
+        for argument in written_out {
+            assert!(
+                is_written_out(argument),
+                "`{argument}` passed for a binding"
+            );
+        }
+        let bound = [
+            "&read",
+            "reading",
+            "&left.open",
+            "&(port, up)",
+            "&hold.holder",
+            "until",
+            "&Wake::read()",
+            "&stacks",
+        ];
+        for argument in bound {
+            assert!(
+                !is_written_out(argument),
+                "`{argument}` taken for a literal"
+            );
+        }
+        assert_eq!((written_out.len(), bound.len()), (13, 8));
+    }
 
     fn fixture(tree: &str) -> Vec<(PathBuf, String)> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))

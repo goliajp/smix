@@ -5,6 +5,8 @@
 //! the flag, or `SMIX_UNLOCK_PIN` as the default — and is never written
 //! to the ledger or anywhere else.
 
+use crate::CliError;
+use crate::not_for_this_kind::Typed;
 use smix_simctl::registry::DeviceKind;
 
 const ENV: &str = "SMIX_UNLOCK_PIN";
@@ -16,19 +18,22 @@ pub(crate) fn credential(
     device: &str,
     kind: DeviceKind,
     flag: Option<String>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, CliError> {
     if flag.is_some() && kind != DeviceKind::Emulator {
-        return Err(format!(
-            "{device} is not an Android emulator, so there is no lock screen for \
-             --unlock-pin to unlock. Boot it without the flag."
+        return Err(CliError::not_for_this_kind(
+            Typed::BootUnlockPin,
+            format!(
+                "{device} is not an Android emulator, so there is no lock screen for \
+                 --unlock-pin to unlock. Boot it without the flag."
+            ),
         ));
     }
     let given = flag.or_else(|| std::env::var(ENV).ok().filter(|v| !v.is_empty()));
     match given {
-        Some(c) if !smix_adb::typeable_credential(&c) => Err(format!(
+        Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::Other(format!(
             "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
              digits; what was given is not, and is not shown here"
-        )),
+        ))),
         given => Ok(given),
     }
 }
@@ -58,7 +63,7 @@ pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Re
             );
             Ok(())
         }
-        Err(e) => Err(format!("booted, but {e}")),
+        Err(e) => Err(e.to_string()),
     }
 }
 
@@ -69,17 +74,23 @@ mod tests {
     #[test]
     fn the_flag_is_refused_where_there_is_no_lock_screen_and_bad_input_is_not_echoed() {
         let refused = credential("sim-a", DeviceKind::Simulator, Some("1357".into()));
-        assert!(refused.unwrap_err().contains("not an Android emulator"));
+        let CliError::NotForThisKind(refused) = refused.unwrap_err() else {
+            panic!("a flag for another kind of device is the command line's fault");
+        };
+        assert_eq!(refused.typed, Typed::BootUnlockPin);
+        assert!(refused.why.contains("not an Android emulator"));
         assert_eq!(
-            credential("emulator-5554", DeviceKind::Emulator, Some("1357".into())),
-            Ok(Some("1357".into()))
+            credential("emulator-5554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
+            Some("1357".into())
         );
         let bad = credential(
             "emulator-5554",
             DeviceKind::Emulator,
             Some("13 57;x".into()),
         );
-        let why = bad.unwrap_err();
+        let CliError::Other(why) = bad.unwrap_err() else {
+            panic!("a credential that cannot be typed is not about the kind of device");
+        };
         assert!(why.contains("1–16 ASCII letters"), "{why}");
         assert!(!why.contains("13 57"), "{why}");
     }

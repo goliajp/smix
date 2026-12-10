@@ -118,7 +118,7 @@ moving anything.
 `assertVideoPlaying` / `assertVideoFrozen` are smix's own. Each takes
 screenshots one after another and compares only the element's box: playing
 passes at the first frame that differs from the one before, and how long
-that took is the step's `firstChange` phase in `--format json`'s timing (a
+that took is the step's `firstChange` phase in `--json`'s timing (a
 video's time to first frame, when the step starts as the video is asked
 for); frozen passes when no frame did. A simulator's frames of a still
 screen are identical, so any change is the picture moving; one changed
@@ -229,7 +229,7 @@ one that stops.
 - tapOn:
     id: "home-increment-btn"
 - tapOn:
-    text: "Item.*"                       # regex pattern (anchored)
+    text: { regex: "^Item" }             # a regex is asked for by name; a bare string is a literal
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"
@@ -335,7 +335,7 @@ one that stops.
 A secret is named, not written: `secret:` takes the name of an environment
 variable (`--env NAME=…` first, then the process environment), and the
 value never enters the flow. Wherever smix writes anything — a failure, its
-hint, the visible elements, `--format json`, the files under
+hint, the visible elements, `--json`, the files under
 `--debug-output`, a saved tree — every secret the run typed is shown as
 `***`, and so is any quoted piece of one (a field that held part of it, a
 keyboard's suggestion strip). `method: setText` and a target work as with
@@ -654,8 +654,8 @@ app and on its server.
 - pressKey: HOME                         # iOS home button
 - pressKey: VOLUME_UP                    # Android; iOS fails the step by name
 - pressKey: Back                         # the same as `- back`
-- pressKey: ctrl+s                       # a key with modifiers held (Android)
-- pressKey: ctrl+shift+z
+- pressKey: ctrl+s                       # a key with modifiers held (Android; an iPhone / iPad simulator with a hardware keyboard connected)
+- pressKey: shift+tab
 - back                                   # navigation back
 - back:
     optional: true                       # skipped, not failed, if the screen never moved
@@ -673,6 +673,13 @@ the flow, `smix press-key` and the MCP tool alike: maestro's spellings
 `volumeUp`), and shorthands (`esc`, `up`). Case, spaces, `_` and `-` do
 not matter. maestro's TV remote keys are refused by name — smix drives
 no TV — and `Power` points to `LOCK`.
+
+On an iPhone or iPad, TAB, ESCAPE, the arrows and every combination are
+hardware keys: they need the simulator's hardware keyboard connected
+(`smix sim settings --device <udid> hardware-keyboard=on`, run before the
+flow) and fail the step, naming that setting, without it. ENTER, SPACE and
+DELETE are pressed either way. See
+[04 — Actions](04-actions.md#press-hardware-key).
 
 A key written with `+` is a combination: modifiers first (`ctrl`, `shift`,
 `alt`, `meta`; `control`, `option`, `cmd` and `search` are read as those),
@@ -712,9 +719,25 @@ modifiers' meta state; iOS refuses a combination by name.
     network: offline                     # online / offline / slow — Android emulators only
 ```
 
-`setEnvironment` changes only the settings it names. Each is read first,
-set, and read back; a value that does not read back fails the step. When
-the run ends — passed, failed or timed out — every setting it changed is
+`setEnvironment` changes only the settings it names. Each device setting
+is read first, set, and read back. The step's entry in the run's JSON
+(`timing.steps[]` of `smix run --json` and of `run-summary.json`, and the
+step's own file under `--debug-output`) has `readBack`, one object for each
+setting named:
+
+```json
+"readBack": [
+  { "setting": "appearance", "verified": true, "why": null },
+  { "setting": "locale", "verified": false,
+    "why": "a launch argument cannot be read back: locale is handed to the app this launch starts (-AppleLanguages and -AppleLocale) and written nowhere on the simulator, so there is nothing to read" }
+]
+```
+
+`verified` is true when the setting read back as the value asked for. A
+setting that reads back as something else, or that cannot be read after it
+was set, does not fail the step: `verified` is false, `why` says what was
+read, and stderr has a `setEnvironment: not verified: …` line. A setting
+that cannot be set at all fails the step. When the run ends — passed, failed or timed out — every setting it changed is
 put back to what it read before, newest first, and a setting that cannot
 be put back fails the run. The values from before are also kept in the
 device's ledger as they are changed, so a run that was killed leaves them
@@ -731,6 +754,25 @@ there. On an Android emulator the app's language is set for that app, and
 appearance, text size (as a font scale), time zone and network are the
 whole device's: `slow` is the emulator console's `edge` speed and delay,
 `offline` is airplane mode. Network conditions are not set on a phone.
+
+`setEnvironment` is not `smix sim settings` written in a flow. The command
+changes the whole device and leaves it changed; the step changes what the
+flow needs and puts it back, and for two settings on iOS it does not touch
+the device at all:
+
+| | flow `setEnvironment` | `smix sim settings` |
+|---|---|---|
+| language, iOS | `locale: ja-JP` is a launch argument for the app this flow launches; the simulator is unchanged, and `readBack` says `verified: false` | `language=ja region=JP` writes the simulator's own language, for every app on it |
+| time zone, iOS | `timeZone: Asia/Tokyo` is `TZ` in the launched app's environment; `verified: false` | refused by name: a simulator keeps the Mac's time zone |
+| language, Android | `locale` is that one app's language | `language=` is the device's |
+| appearance, text size | the device's, put back when the run ends | the device's, left as set |
+
+A language or time zone named after `launchApp` on iOS is refused, and the
+refusal names the command for the whole simulator where there is one
+(`smix sim settings --device <udid> language=ja region=JP`), spelled as
+that command reads the tag: `JA-jp` is `language=ja region=JP`. A tag it
+would refuse as a language is not offered as a command; the refusal says
+`` `smix sim settings` takes no language "…" `` and what it expects.
 
 A simulated location outlives the flow that set it, and on a phone it
 outlives the cable — `clearLocation` is how smix puts it back. On an
@@ -764,6 +806,9 @@ the device in front of you is a no-op there, not an error.
 - `sendPush` delivers a notification to the flow's app. `title` is
   required with the inline form; `payload:` takes a whole APNs payload
   instead and does not take `title`, `body` or `data` beside it.
+- `via: fcm` asks for delivery through Firebase Cloud Messaging, which smix
+  cannot make: the flow is refused when it is read, and the notification is
+  not delivered the usual way in its place. Leave `via:` out.
 - **iOS** hands the payload to `simctl push`, simulators only. The app
   must have asked for notification permission and been allowed; a
   simulator does not let smix grant it, so answer the prompt in the flow
@@ -1065,13 +1110,20 @@ Wherever a step takes a selector (tapOn, assertVisible, etc.), the selector may 
   `tapOn: "Submit"`
 - **Object** → typed selector with modifiers
   `tapOn: { id: "tab-home" }`
-  `tapOn: { text: "Sub.*", nth: 1 }`
+  `tapOn: { text: { regex: "^Sub" }, nth: 1 }`
   `tapOn: { ocrText: "Done" }` (Vision/ML Kit)
   `tapOn: { text: "Edit", below: { text: "Settings" } }` (spatial)
   `tapOn: { point: "50%,50%" }` (coords)
   `tapOn: { fallback: [ {id: "foo"}, {text: "Foo"} ] }` (first hit wins)
 
 Full selector taxonomy is in [03-selectors.md](03-selectors.md).
+
+A text or label over several lines is written with its line breaks: `\n`
+between double quotes (`text: "First line\nSecond line"`), or a `|-`
+block. Single quotes, no quotes and a `>` block do not carry a line
+break, and a plain `|` block adds one at the end. A regex crosses lines
+with `(?s)` or `[\s\S]`. See "Text over several lines" in
+[03-selectors.md](03-selectors.md).
 
 ## Conditional + optional patterns
 
@@ -1350,6 +1402,7 @@ selector key.
 | `travel` | `speed` | the speed is written `speedMps`, in metres a second |
 | `expect` | `timeout` | on `expect` the wait is written `timeoutMs` — `expect: { visible: <selector>, timeoutMs: <ms> }` |
 | `resetAppData` | `via` | a url scheme is the only way smix resets an app's data, so there is nothing to choose. Drop the key and keep `url` |
+| `sendPush` | `via` | the one delivery it names is `fcm`, and smix has no way to send through Firebase Cloud Messaging; left out, a simulator is sent the payload through `simctl push` and an emulator's app is handed it as a broadcast |
 | `condition` | `optional` | maestro accepts `when.optional` but never applies it (`YamlFluentCommand.toCondition` drops it); put `optional: true` on the `runFlow` / `repeat` itself |
 
 ## Exit codes (from `smix run`)

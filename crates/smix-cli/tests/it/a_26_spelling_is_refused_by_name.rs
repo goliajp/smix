@@ -135,7 +135,7 @@ fn not_refused(row: &Row) -> Option<String> {
 
 #[test]
 fn every_26_spelling_is_refused_with_its_own_sentence() {
-    assert_eq!(ROWS.len(), 114, "rows in the table of 26 spellings");
+    assert_eq!(ROWS.len(), 121, "rows in the table of 26 spellings");
     let wrong: Vec<String> = ROWS.iter().filter_map(not_refused).collect();
     assert!(
         wrong.is_empty(),
@@ -148,7 +148,7 @@ fn every_26_spelling_is_refused_with_its_own_sentence() {
 
 #[test]
 fn a_command_that_is_gone_is_refused_without_any_of_its_old_flags() {
-    assert_eq!(GONE_COMMANDS.len(), 4, "commands that are gone");
+    assert_eq!(GONE_COMMANDS.len(), 10, "commands that are gone");
     let wrong: Vec<String> = GONE_COMMANDS.iter().filter_map(not_refused).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

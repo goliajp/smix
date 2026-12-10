@@ -24,28 +24,25 @@ import XCTest
 /// input-password. `_focused_` is read without re-tapping, so this is a
 /// genuine first-responder read rather than an echo of our own tap.
 enum FocusedIdentifier {
-  /// Return the identifier of the first descendant of `snap` whose
-  /// `_hasKeyboardFocus` ivar is true, or nil if none is focused —
-  /// typically because the keyboard is not up, focus is on a
-  /// non-typable element, or the app has just cold-launched.
-  static func find(in snap: XCUIElementSnapshot) -> String? {
-    var hit: String? = nil
-    func walk(_ node: AnyObject) {
-      if hit != nil { return }
-      if (node.value(forKey: "hasKeyboardFocus") as? Bool) == true {
-        let id = (node.value(forKey: "identifier") as? String) ?? ""
-        if !id.isEmpty { hit = id }
-        return
-      }
-      if let kids = node.value(forKey: "children") as? [AnyObject] {
-        for k in kids {
-          walk(k)
-          if hit != nil { return }
-        }
-      }
-    }
-    walk(snap as AnyObject)
-    return hit
+  /// The identifiers `/tree` marks as focused: the first responder's and,
+  /// on an iPhone or iPad, that of the element the focus system has focus
+  /// on — the one a hardware keyboard's Tab and arrows move, which is not
+  /// the first responder and reads false for `hasKeyboardFocus`.
+  static func find(in snap: XCUIElementSnapshot) -> [String] {
+    let hits = nodes(in: snap)
+    return [hits.firstResponder, hits.focusSystem]
+      .compactMap { $0.map(FocusWalk.identifier(of:)) }
+      .filter { !$0.isEmpty }
+  }
+
+  /// The first responder and the focus system's item of `snap`, from one
+  /// walk of it. `hasFocus` is the focus system's on an iPhone or iPad only.
+  static func nodes(in snap: XCUIElementSnapshot) -> FocusWalk.Hits {
+    #if os(iOS)
+    return FocusWalk.find(in: snap as AnyObject, focusSystem: true)
+    #else
+    return FocusWalk.find(in: snap as AnyObject, focusSystem: false)
+    #endif
   }
 }
 
@@ -69,15 +66,15 @@ enum FocusedIdentifier {
 /// This compensates for `XCUIApplication.snapshot()` returning a root with
 /// an empty identifier even though the caller knows the bundle id.
 ///
-/// `focusHint` is the live first responder's identifier, computed once by
+/// `focusHint` is the identifiers of the focused elements, computed once by
 /// snapshotHandler via `FocusedIdentifier.find`. It is threaded down the
-/// subtree, and the matching POCO node gets `hasFocus=true`. `nil` ⇒ no
+/// subtree, and each matching POCO node gets `hasFocus=true`. Empty ⇒ no
 /// node is focused (false across the whole tree; typically the keyboard is
 /// not up).
 func convertSnapshot(
   _ s: XCUIElementSnapshot,
   rootIdentifierOverride: String? = nil,
-  focusHint: String? = nil
+  focusHint: [String] = []
 ) -> TreeRoute.A11ySnapshotData {
   return convertSnapshotDict(
     s.dictionaryRepresentation,
@@ -93,7 +90,7 @@ func convertSnapshot(
 func convertSnapshotDict(
   _ dict: [XCUIElement.AttributeName: Any],
   rootIdentifierOverride: String? = nil,
-  focusHint: String? = nil
+  focusHint: [String] = []
 ) -> TreeRoute.A11ySnapshotData {
   func valueFor(_ name: String) -> Any? {
     dict[XCUIElement.AttributeName(rawValue: name)]

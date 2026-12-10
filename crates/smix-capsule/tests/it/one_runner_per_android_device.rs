@@ -163,7 +163,7 @@ fn a_ledger_that_cannot_be_read_stops_the_verb_even_with_take_over() {
         };
         for needle in [
             "emulator-5554",
-            "smix lease list",
+            "smix status --device",
             &format!("cat {}", ledger.display()),
             "--take-over",
         ] {

@@ -107,6 +107,8 @@ SHUTS_DOWN_SCRIPTS = {
     "v16.0-c9-text-past-ascii-e2e.sh",
     "v26.8-c1-a-long-press-is-held-e2e.sh",
     "v26.10-c1-hardware-keys-reach-controls-e2e.sh",
+    "hardware-keys-follow-the-setting-e2e.sh",
+    "a-label-with-a-newline-is-matched-e2e.sh",
     "v26.12-c1-a-notification-is-opened-e2e.sh",
     "v26.15-c3-a-a-tap-reads-the-tree-once-e2e.sh",
     "v26.16-c3-b-every-kind-of-control-takes-a-tap-e2e.sh",
@@ -185,6 +187,7 @@ SHUTS_DOWN_SCRIPTS = {
     "v26.0-c1-h-a-row-on-a-sheet-ipad-e2e.sh",
     "v26.1-b-register-an-emulator-while-off-e2e.sh",
     "v26.1-device-lifecycle-fence-e2e.sh",
+    "v27.0-c11-what-a-command-says-is-read-back-e2e.sh",
 }
 
 # Scripts that name a shutdown without performing one, and why.

@@ -131,10 +131,12 @@ on it once it is booted.
 ## Before you take a device somebody else may be using
 
 A machine can have several simulators up, and the ones that are not
-yours look exactly like the ones that are. `smix runner list` says which
-runners exist here, on which ports, and whether the ledgers know about
-them; `smix lease owner <device>` answers whether smix booted that one
-(exit 0) or nobody here did (exit 3).
+yours look exactly like the ones that are. `smix status` says which
+devices and runners exist here, on which ports, and whether the ledgers
+know about them; `smix status --device <device> --json` answers in `owner`
+whether smix booted that one (`"smix"`), somebody claimed it (`"claim"`),
+another session's scope covers it (`"scope"`) or nobody here answers for
+it (`null`).
 
 Ask before you start a runner on a device you did not boot. A runner
 started on somebody's simulator takes over the app they had open — this

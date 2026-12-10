@@ -1,3 +1,4 @@
 mod a_cold_boot_skips_the_snapshot;
+mod a_device_still_starting_is_not_an_app_without_a_launcher;
 mod one_adb;
 mod v6_adb_devices_parse;

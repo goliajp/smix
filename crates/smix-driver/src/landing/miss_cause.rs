@@ -235,7 +235,9 @@ mod tests {
         let other = ExpectationFailure::new(smix_selector_resolver::failure::FailureInit {
             code: Some(FailureCode::DriverError),
             hint: Some("as it was".into()),
-            ..Default::default()
+            ..smix_selector_resolver::failure::FailureInit::caused_by(
+                FailureCode::DriverError.usual_cause(),
+            )
         });
         let e = explained(other, Some(&button(0.0, 0.0)), &landed, |_| Since::Gone);
         assert_eq!(e.hint.as_deref(), Some("as it was"));

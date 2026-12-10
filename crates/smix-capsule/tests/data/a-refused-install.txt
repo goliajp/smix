@@ -1,0 +1,6 @@
+Testing started
+	Executed 0 tests, with 0 failures
+	Executed 0 tests, with 0 failures
+	Executed 0 tests, with 0 failures
+error: Failed to install the app on the device. Upgrade's application-identifier entitlement string (ZZTEAM0002.dev.smix.SmixRunnerUITests.xctrunner) does not match installed application's application-identifier string (ZZTEAM0001.dev.smix.SmixRunnerUITests.xctrunner); rejecting upgrade.
+** TEST FAILED **

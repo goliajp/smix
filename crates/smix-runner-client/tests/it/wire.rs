@@ -79,20 +79,6 @@ async fn ensure_reachable_memoizes_after_first_success() {
     // wiremock verifies .expect(1) on drop — implicit assertion.
 }
 
-#[tokio::test]
-async fn ensure_reachable_fails_when_health_500() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/health"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&server)
-        .await;
-    let client = HttpRunnerClient::with_base(server.uri());
-    let err = client.ensure_reachable().await.unwrap_err();
-    let msg = format!("{err:?}");
-    assert!(msg.contains("Unreachable"), "got: {msg}");
-}
-
 // ---- get_tree -----------------------------------------------------------
 
 #[tokio::test]

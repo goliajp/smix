@@ -56,6 +56,7 @@ st_got="$(IDLE_FLOOR_DURING_IOS=12 IDLE_FLOOR_DURING_ANDROID=7 st_floors)"
 
 IDLE_FLOOR=90 IDLE_FLOOR_DURING_IOS=70 IDLE_FLOOR_DURING_ANDROID=40
 st_dir="$(mktemp -d)"
+trap 'rm -rf "${st_dir:?}"' EXIT
 # st_idle <label> <want rc> <want text> <sed script changing an idle round>; an iOS round unless st_plat says android
 st_idle() {
   local said rc=0

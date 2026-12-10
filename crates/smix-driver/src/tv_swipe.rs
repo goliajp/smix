@@ -49,7 +49,7 @@ pub(crate) fn swipe_failure(e: RunnerTransportError, from: Point, to: Point) -> 
         code: Some(FailureCode::DriverError),
         message: TV_SWIPE_REFUSED.to_string(),
         hint: Some(instead(SwipeEntry::Rust, from, to)),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     })
 }
 

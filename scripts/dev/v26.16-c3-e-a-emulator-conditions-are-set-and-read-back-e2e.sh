@@ -21,6 +21,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/scripts/lib/e2e-binary.sh"
+source "$ROOT/scripts/lib/read-back.sh"
 source "$ROOT/scripts/lib/deadline.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 APK="$ROOT/test-fixtures/android-app/app/build/outputs/apk/debug/app-debug.apk"
@@ -57,7 +58,9 @@ with_deadline 180 "$SMIX" sim install --device "$E2E_ANDROID" "$APK" >/dev/null 
 words_of() {
   python3 - "$1" "$KEYS" <<'PY'
 import json, sys
-s = json.load(open(sys.argv[1]))["settings"]
+said = json.load(open(sys.argv[1]))
+# a change answers with what it read afterwards under `after`
+s = said["after"]["settings"] if "after" in said else said["settings"]
 def word(v):
     return ("on" if v else "off") if isinstance(v, bool) else (str(int(v)) if isinstance(v, float) and v.is_integer() else str(v))
 print(" ".join(f"{k}={word(s[k])}" for k in sys.argv[2].split()))
@@ -101,11 +104,13 @@ left_for_home() {
   done
   "$ADB" -s "$SERIAL" logcat -d -b events | grep -E "wm_(stop|destroy)_activity" | grep "$PKG" || true
 }
-"$SMIX" sim settings --device "$SERIAL" dont-keep-activities=on >/dev/null || fail "3: dont-keep-activities=on failed"
+read_back "$WORK/dka-on.json" sim settings --device "$SERIAL" dont-keep-activities=on \
+  || fail "3: dont-keep-activities=on failed or was not read back: $(cat "$WORK/dka-on.json" "$WORK/dka-on.json.err")"
 ON="$(left_for_home)"
 echo "$ON" | grep -q "wm_stop_activity" || cannot_judge "3: the fixture was never stopped: $ON"
 echo "$ON" | grep -q "wm_destroy_activity.*always-finish" || fail "3: with dont-keep-activities on, the activity was not destroyed: $ON"
-"$SMIX" sim settings --device "$SERIAL" dont-keep-activities=off >/dev/null || fail "3: dont-keep-activities=off failed"
+read_back "$WORK/dka-off.json" sim settings --device "$SERIAL" dont-keep-activities=off \
+  || fail "3: dont-keep-activities=off failed or was not read back: $(cat "$WORK/dka-off.json" "$WORK/dka-off.json.err")"
 OFF="$(left_for_home)"
 echo "$OFF" | grep -q "wm_stop_activity" || cannot_judge "3: the fixture was never stopped: $OFF"
 if echo "$OFF" | grep -q "wm_destroy_activity"; then fail "3: with it off, the activity was destroyed anyway: $OFF"; fi
@@ -129,10 +134,12 @@ alive_after() {
   done
   echo "$pid"
 }
-"$SMIX" sim settings --device "$SERIAL" background-process-limit=0 >/dev/null || fail "4: background-process-limit=0 failed"
+read_back "$WORK/bpl-0.json" sim settings --device "$SERIAL" background-process-limit=0 \
+  || fail "4: background-process-limit=0 failed or was not read back: $(cat "$WORK/bpl-0.json" "$WORK/bpl-0.json.err")"
 pushed_back
 [ -z "$(alive_after 10)" ] || fail "4: with background-process-limit=0 the fixture's process still runs in the background"
-"$SMIX" sim settings --device "$SERIAL" background-process-limit=default >/dev/null || fail "4: background-process-limit=default failed"
+read_back "$WORK/bpl-default.json" sim settings --device "$SERIAL" background-process-limit=default \
+  || fail "4: background-process-limit=default failed or was not read back: $(cat "$WORK/bpl-default.json" "$WORK/bpl-default.json.err")"
 pushed_back
 [ -n "$(alive_after 5)" ] || fail "4: with the default limit the fixture's process was ended too, so 0 was not what ended it"
 log "4: limit 0 ends the backgrounded process; the default keeps it"

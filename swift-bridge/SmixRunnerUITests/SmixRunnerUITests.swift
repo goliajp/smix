@@ -151,31 +151,11 @@ func smixGuarded<T>(_ label: String, _ body: () -> T) -> T? {
   return result
 }
 
-
 // Long-running XCTestCase that hosts the in-simulator HTTP server.
 // Pattern: Maestro re-building-the-ios-driver.
 // The test method `test_runForever` intentionally never returns — `runForever()`
 // blocks on FlyingFox `server.run()` until xcodebuild cancels the runner.
 final class SmixRunnerUITests: XCTestCase {
-  /// The predicate for a selector form.
-  ///
-  /// `text` keeps the historical `label OR identifier` shape byte for
-  /// byte: it is what callers have been getting, and narrowing it here
-  /// would break flows that (knowingly or not) rely on a text selector
-  /// landing on an identifier. The new forms are exact, which is the
-  /// point — an id selector that matched a label would be the same
-  /// confusion in the other direction.
-  static func predicate(for selector: RouteSelector) -> NSPredicate {
-    switch selector {
-    case .text(let v):
-      return NSPredicate(format: "label == %@ OR identifier == %@", v, v)
-    case .id(let v):
-      return NSPredicate(format: "identifier == %@", v)
-    case .label(let v):
-      return NSPredicate(format: "label == %@", v)
-    }
-  }
-
   // `continueAfterFailure = true` (which is what maestro sets) was tried
   // and measured as a regression (2/5). XCTest's internal swallow has side
   // effects that destabilize it in combination with the `record(_:)`
@@ -427,7 +407,8 @@ final class SmixRunnerUITests: XCTestCase {
       unavailableReasonInferer: actions.unavailableReasonInferer,
       appRunningWaiter: actions.appRunningWaiter,
       softCycleHandler: actions.softCycleHandler,
-      coordinateSpaceHandler: actions.coordinateSpaceHandler
+      coordinateSpaceHandler: actions.coordinateSpaceHandler,
+      keyboardStateHandler: actions.keyboardStateHandler
     )
   }
 }

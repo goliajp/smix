@@ -12,6 +12,9 @@ import shutil
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-every-cell-is-declared-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "every-cell-is-declared.py")
 SRC = "crates/smix-adapter-maestro/src"
@@ -46,7 +49,7 @@ def load(m, without_arm=None, tap_helper="run_tap"):
                                                *[helper(h) for h in helpers]),
         f"{SRC}/runtime/steps/tap.rs": impl(helper(tap_helper)),
     }
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
         p = os.path.join(d, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -70,7 +73,7 @@ def main():
     if not os.path.isfile(GATE):
         print("RED: every-cell-is-declared.py does not exist")
         return 1
-    real = gate_in(tempfile.mkdtemp())
+    real = gate_in(tempfile.mkdtemp(dir=SCRATCH.name))
     ok = True
 
     def check(name, d, test):
@@ -99,14 +102,14 @@ def main():
     base = ("impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {\n"
             + method("run_step", "".join(arm(v) for v in sorted({x for xs in real.SLOT_ARMS.values() for x in xs})))
             + "".join(helper(h) for h in sorted({h for hs in real.SLOT_HELPERS.values() for h in hs})) + "}\n")
-    flat = tempfile.mkdtemp()
+    flat = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(flat, SRC))
     with open(os.path.join(flat, SRC, "runtime.rs"), "w", encoding="utf-8") as f:
         f.write(base)
     split = load(real)
     check("the split tree reads the same arm text as run_step holding them all", split,
           lambda a, s, p: a != gate_in(flat).read_runtime(flat)[0] and "the two shapes read differently")
-    lead = tempfile.mkdtemp()
+    lead = tempfile.mkdtemp(dir=SCRATCH.name)
     rel = os.path.join("crates", "smix-driver", "src", "scroll_until.rs")
     os.makedirs(os.path.join(lead, os.path.dirname(rel)))
     with open(os.path.join(lead, rel), "w", encoding="utf-8") as f:
@@ -116,7 +119,7 @@ def main():
     print(f"  {'FAIL' if bad else 'ok  '} production code after a leading test module is read" + (f": {bad}" if bad else ""))
     ok &= not bad
 
-    moved = tempfile.mkdtemp()
+    moved = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(moved, SRC, "selector_support"))
     with open(os.path.join(moved, SRC, "selector_support.rs"), "w", encoding="utf-8") as f:
         f.write("mod x;\npub use x::*;\n")

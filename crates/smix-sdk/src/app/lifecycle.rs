@@ -48,7 +48,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "clear_app_data: driver has no HTTP runner client".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let session_id = runner
@@ -60,7 +60,7 @@ impl App {
                               run `smix run` (which auto-opens a session) or \
                               call `App::open_session` first"
                         .into(),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Flow)
                 })
             })?
             .to_string();
@@ -72,7 +72,7 @@ impl App {
                     message: "clear_app_data: no target bundle id on the client; \
                               pass --app to `smix run`"
                         .into(),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Flow)
                 })
             })?
             .to_string();
@@ -108,7 +108,7 @@ impl App {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("clear_app_data terminate: {e}"),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_driver::transport_cause(&e))
                 })
             })?;
         // The response's `ok` went unread — a failed cooperative
@@ -121,7 +121,12 @@ impl App {
                           terminate did not happen (ok:false); refusing to wipe \
                           the sandbox under a live app"
                     .into(),
-                ..Default::default()
+                hint: Some(
+                    "the runner answered ok:false and gave no reason, so whose failure \
+                     this is could not be read"
+                        .into(),
+                ),
+                ..FailureInit::caused_by(smix_error::Cause::Unknown)
             }));
         }
         // Step 2 — host-side sandbox wipe. Safe now — the target app
@@ -138,7 +143,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("clear_app_data launch: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
         if !launched.ok {
@@ -147,7 +152,12 @@ impl App {
                 message: "clear_app_data: the runner reported the relaunch did \
                           not happen (ok:false) — the app is not running"
                     .into(),
-                ..Default::default()
+                hint: Some(
+                    "the runner answered ok:false and gave no reason, so whose failure \
+                     this is could not be read"
+                        .into(),
+                ),
+                ..FailureInit::caused_by(smix_error::Cause::Unknown)
             }));
         }
         Ok(start.elapsed().as_millis() as u64)

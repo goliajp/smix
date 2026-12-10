@@ -1,81 +1,6 @@
 import XCTest
 import SmixRunnerCore
 
-// Element-resolution source selector (`?include=all-windows`).
-//
-// When a native modal overlay sits in front of the bound app, iOS
-// accessibility MASKS the content beneath it out of the single-app element
-// tree that `app.descendants(matching: .any).matching(predicate)` walks,
-// so /find and /tap return 404. That masked content is still reachable at
-// XCUITest's lower flat-enumeration layer
-// (`descendants(.any).allElementsBoundByAccessibilityElement` plus
-// per-window descendants) — which is exactly the element set
-// `buildAllWindowsSnapshot` collects. This resolver enumerates that
-// see-through set and returns the first element satisfying
-// `label == text OR identifier == text`, giving /find and /tap the same
-// reach through an overlay that `/tree?include=all-windows` already has.
-//
-// nil scope (no `?include=`) ⇒ the caller keeps its default
-// `app.descendants(.any)` query. The SDK runner-client posts /find & /tap
-// WITHOUT a query, so every existing flow resolves through that path.
-//
-// Why a flat probe and not `.matching(predicate)` over the see-through
-// set: an XCUIElementQuery's `.matching` re-runs against the live single
-// app-element tree (the very tree the modal masks). The see-through
-// reach only exists at the per-element `allElementsBoundByAccessibility
-// Element` / per-window-`descendants` enumeration layer, so we must
-// enumerate THERE and test each element's `label` / `identifier`
-// in-process. Each `.label` / `.identifier` read is wrapped by the
-// caller's `smixGuarded` span (the main-thread ObjC trampoline) so a
-// vanished element during enumeration maps to the existing not-found wire
-// shape, never a runner kill.
-/// `selector` rather than a bare string: the flat enumeration has to
-/// apply the same form-to-match rule as the NSPredicate path, or the
-/// all-windows scope would answer a different question than the default
-/// one for the same request.
-func firstSeeThroughMatch(
-  app: XCUIApplication, selector: RouteSelector
-) -> XCUIElement? {
-  func matches(_ el: XCUIElement) -> Bool {
-    // `.exists` is required before `.label`/`.identifier`; a stale handle
-    // from a prior enumeration frame can otherwise throw. Mirrors the
-    // `guard el.exists` in buildAllWindowsSnapshot.
-    guard el.exists else { return false }
-    switch selector {
-    case .text(let v): return el.label == v || el.identifier == v
-    case .id(let v): return el.identifier == v
-    case .label(let v): return el.label == v
-    }
-  }
-  // 1. Flat fallback first: the layer that reaches content masked out of
-  //    BOTH the app snapshot AND the per-window snapshots (content behind
-  //    any opaque native modal overlay). Same enumeration as
-  //    buildAllWindowsSnapshot's `flat`.
-  let flat = app.descendants(matching: .any)
-    .allElementsBoundByAccessibilityElement
-  for el in flat where matches(el) { return el }
-  // 2. Per-window descendants: a modal often lives in its own window;
-  //    sibling windows still expose the underlying content tree. Same
-  //    windows enumeration as buildAllWindowsSnapshot.
-  for window in app.windows.allElementsBoundByIndex where window.exists {
-    let wdesc = window.descendants(matching: .any)
-      .allElementsBoundByAccessibilityElement
-    for el in wdesc where matches(el) { return el }
-  }
-  // 3. SpringBoard: an `xcrun simctl openurl` confirm alert ("Open in…?")
-  //    lives in com.apple.springboard, NOT the runner-bound app — neither
-  //    `app.descendants` nor `app.windows` reach it. The see-through path
-  //    here lets `/tap?include=all-windows` resolve and hit a SpringBoard
-  //    alert button — acting on a system popup is a core flat capability,
-  //    not driver-specific. Same `label == text OR identifier == text` matcher; same
-  //    `smixGuarded` span at the caller guards mid-enumeration vanish.
-  let springboard = smixSystemUI()
-  let sbDesc = springboard.descendants(matching: .any)
-    .allElementsBoundByAccessibilityElement
-  for el in sbDesc where matches(el) { return el }
-  return nil
-}
-
 extension SmixRunnerUITests {
   static func tapElement(
     on app: XCUIApplication, request req: TapRoute.TapRequest, scope: String?, cachedAppFrame: CGRect
@@ -97,7 +22,7 @@ extension SmixRunnerUITests {
     // frame_read_ms) emitted only for .resolve mode to attribute the
     // measured P50 gap from the theoretical floor.
     let t0 = Date()
-    let predicate = Self.predicate(for: req.selector)
+    let predicate = smixPredicate(for: req.selector)
     // nil scope: default resolution (`query.firstMatch`, resolved
     // OUTSIDE the guard; the SDK posts /tap with no `?include=`).
     // "all-windows": defer resolution INTO the guard via
@@ -358,10 +283,7 @@ extension SmixRunnerUITests {
       return SmixRunnerServer.FindOutcome(found: hit)
     }
     let hit = smixGuarded("find") { () -> Bool in
-      let predicate = NSPredicate(
-        format: "label == %@ OR identifier == %@",
-        selectorText, selectorText
-      )
+      let predicate = smixPredicate(for: .text(selectorText))
       let el = app.descendants(matching: .any)
         .matching(predicate)
         .firstMatch

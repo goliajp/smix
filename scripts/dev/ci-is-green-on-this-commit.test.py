@@ -15,6 +15,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-ci-is-green-on-this-commit-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "ci-is-green-on-this-commit.py")
 
@@ -29,7 +32,7 @@ def make_repo(dirty=False):
     verdict about the fixture rather than about their subject.
     """
     import shutil
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     root = os.path.join(d, "repo")
     os.makedirs(os.path.join(root, "scripts", "dev"))
     shutil.copy(GATE, os.path.join(root, "scripts", "dev", os.path.basename(GATE)))
@@ -52,7 +55,7 @@ def stub_gh(runs_json, jobs_tsv, fail=False, cancelled_run=None):
     `cancelled_run` names a run id whose jobs all answer `cancelled`, so a
     gate that reads that run instead of setting it aside goes red.
     """
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     path = os.path.join(d, "gh")
     if fail:
         body = 'echo "not authenticated" >&2; exit 1'

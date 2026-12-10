@@ -104,6 +104,21 @@ enum LandscapeStage {
 final class RotatingProbe: ObservableObject {
   @Published var presses = 0
   @Published var lastTouch = "none"
+  // Which way the device says it is turned, as the app reads it: the
+  // frame is wide in both landscapes, and only this tells them apart.
+  @Published var device = deviceFacing()
+}
+
+func deviceFacing() -> String {
+  switch UIDevice.current.orientation {
+  case .portrait: return "portrait"
+  case .portraitUpsideDown: return "portraitUpsideDown"
+  case .landscapeLeft: return "landscapeLeft"
+  case .landscapeRight: return "landscapeRight"
+  case .faceUp: return "faceUp"
+  case .faceDown: return "faceDown"
+  default: return "unknown"
+  }
 }
 
 struct RotatingView: View {
@@ -116,6 +131,7 @@ struct RotatingView: View {
       VStack(spacing: 12) {
         Text("presses \(probe.presses)").accessibilityIdentifier("rotating-presses")
         Text(probe.lastTouch).accessibilityIdentifier("rotating-last-touch")
+        Text("device \(probe.device)").accessibilityIdentifier("rotating-device")
         Button("exit", action: onExit).accessibilityIdentifier("rotating-exit")
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -132,6 +148,9 @@ struct RotatingView: View {
       SpatialTapGesture(coordinateSpace: .global).onEnded { tap in
         probe.lastTouch = "\(Int(tap.location.x)),\(Int(tap.location.y))"
       })
+    .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+      probe.device = deviceFacing()
+    }
   }
 }
 
@@ -147,6 +166,8 @@ enum RotatingStage {
     guard let root = LandscapeStage.presenter else { return }
     probe.presses = 0
     probe.lastTouch = "none"
+    UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+    probe.device = deviceFacing()
     let host = RotatingHost(
       rootView: RotatingView(probe: probe, onExit: { root.dismiss(animated: false) }))
     host.modalPresentationStyle = .fullScreen

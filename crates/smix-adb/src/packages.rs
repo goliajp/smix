@@ -140,6 +140,21 @@ pub fn force_stop(serial: &str, package: &str) -> Result<(), String> {
     ))
 }
 
+/// Whether `pidof` finds a live process of this exact name on the device.
+pub fn running(serial: &str, package: &str) -> Result<bool, String> {
+    let out = crate::device_command(serial)
+        .args(["shell", "pidof", package])
+        .output()
+        .map_err(|e| format!("could not run `adb -s {serial} shell pidof {package}`: {e}"))?;
+    crate::screen_state::pidof_result(&out).ok_or_else(|| {
+        format!(
+            "`adb -s {serial} shell pidof {package}` exited {} without saying: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )
+    })
+}
+
 /// Is this package present on the device?
 ///
 /// `pm list packages <name>` prefix-matches, so the answer is checked

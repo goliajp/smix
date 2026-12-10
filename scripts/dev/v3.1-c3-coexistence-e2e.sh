@@ -49,7 +49,7 @@ cargo build -p smix-cli --manifest-path "$ROOT/Cargo.toml" >/dev/null 2>&1 \
 
 M="$(mktemp -d)"
 W="$(mktemp -d)"
-trap 'rm -rf "$M" "$W"' EXIT
+trap 'rm -rf "$M" "$W" ${EMPTY_M:+"$EMPTY_M"} ${EMPTY_W:+"$EMPTY_W"} ${E_M:+"$E_M"} ${E_W:+"$E_W"}' EXIT
 mkdir -p "$M/leases" "$W/.smix/leases"
 
 DEV="FFFFFFFF-1111-2222-3333-444444444444"
@@ -88,7 +88,7 @@ echo "  machine: $M/leases/$DEV.json (runner pid 999100)"
 echo "  tree:    $W/.smix/leases/$DEV.json (runner pid 999200)"
 
 step "2. the tree's book is not merged into the answer"
-OUT="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease list 2>/dev/null || true)"
+OUT="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>/dev/null || true)"
 if has "$OUT" "$DEV"; then
     ok "the device is listed"
 else
@@ -96,7 +96,7 @@ else
 fi
 
 step "3. the disagreement is said out loud, with both pids"
-ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease list 2>&1 >/dev/null || true)"
+ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>&1 >/dev/null || true)"
 if has "$ERR" "999100" && has "$ERR" "999200" && has "$ERR" "$W"; then
     ok "both pids and the tree's path are named"
 else
@@ -119,7 +119,7 @@ fi
 
 step "5. books that agree are not a complaint"
 ledger "$W/.smix/leases" 999100
-ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease list 2>&1 >/dev/null || true)"
+ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>&1 >/dev/null || true)"
 if has "$ERR" "$DEV"; then
     bad "identical books still reported as differing: $ERR"
 else
@@ -129,7 +129,7 @@ fi
 step "6. a device only the tree has is the completeness answer"
 DEV2="FFFFFFFF-1111-2222-3333-555555555555"
 DEV_SAVE="$DEV"; DEV="$DEV2"; ledger "$W/.smix/leases" 999300; DEV="$DEV_SAVE"
-ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease list 2>&1 >/dev/null || true)"
+ERR="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" status --all 2>&1 >/dev/null || true)"
 COUNT_BEFORE="$(find "$M/leases" -name '*.json' | wc -l | tr -d ' ')"
 DRY="$(cd "$W" && SMIX_MACHINE_DIR="$M" "$SMIX" lease migrate --dry-run --from "$W" 2>/dev/null || true)"
 COUNT_AFTER="$(find "$M/leases" -name '*.json' | wc -l | tr -d ' ')"
@@ -150,7 +150,7 @@ fi
 
 step "8. LOAD-BEARING — with nothing to compare against, nothing is said"
 EMPTY_M="$(mktemp -d)"; EMPTY_W="$(mktemp -d)"
-ERR="$(cd "$EMPTY_W" && SMIX_MACHINE_DIR="$EMPTY_M" "$SMIX" lease list 2>&1 >/dev/null || true)"
+ERR="$(cd "$EMPTY_W" && SMIX_MACHINE_DIR="$EMPTY_M" "$SMIX" status --all 2>&1 >/dev/null || true)"
 rm -rf "$EMPTY_M" "$EMPTY_W"
 if has "$ERR" "recorded differently" || has "$ERR" "and none here"; then
     bad "divergence lines printed with no second book to compare against: $ERR"
@@ -160,15 +160,15 @@ fi
 
 step "9. an empty machine and a tree that still holds one"
 # The state a fresh checkout of a mid-migration machine is in, and the
-# one where being told matters most. `lease list` returned early on an
-# empty machine directory — printing "no device ledgers" while a tree
+# one where being told matters most. The listing once returned early on an
+# empty machine directory — saying it had no ledgers while a tree
 # held the only record of a device — until this step existed.
 E_M="$(mktemp -d)"; E_W="$(mktemp -d)"
 mkdir -p "$E_M/leases" "$E_W/.smix/leases"
 M_SAVE="$M"; W_SAVE="$W"; M="$E_M"; W="$E_W"
 ledger "$E_W/.smix/leases" 999400
 M="$M_SAVE"; W="$W_SAVE"
-ERR="$(cd "$E_W" && SMIX_MACHINE_DIR="$E_M" "$SMIX" lease list 2>&1 >/dev/null || true)"
+ERR="$(cd "$E_W" && SMIX_MACHINE_DIR="$E_M" "$SMIX" status --all 2>&1 >/dev/null || true)"
 rm -rf "$E_M" "$E_W"
 if has "$ERR" "$DEV" && has "$ERR" "none here"; then
     ok "an empty machine still names what a tree is holding"

@@ -1,15 +1,16 @@
 //! The run family: run flow files.
 
+mod attempt;
 mod batch;
 mod fanout;
 
 use crate::CliError;
 use crate::RunArgs;
-use crate::args::RunOutputFormat;
 use crate::parallel;
 use crate::settle_flags::settle_from_flags;
 use batch::run_sequential;
 use fanout::{run_nodes, run_parallel};
+use smix_adapter_maestro::OutputFormat;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -29,7 +30,8 @@ pub(crate) async fn run(
         env,
         debug_output,
         verbose,
-        format,
+        json,
+        junit,
         activate,
         fail_fast,
         retry,
@@ -49,6 +51,11 @@ pub(crate) async fn run(
     }: RunArgs,
 ) -> Result<ExitCode, CliError> {
     let settle = settle_from_flags(settle_max_ms, settle_frames);
+    let format = match (json, junit) {
+        (true, _) => OutputFormat::Json,
+        (false, true) => OutputFormat::Junit,
+        (false, false) => OutputFormat::Human,
+    };
     // v2 break #3: resolve the four behavior switches once, here
     // at the CLI edge. Priority: `.smix/config.yaml switches.*` >
     // `SMIX_*` env > default(false). This resolver is the ONLY
@@ -85,7 +92,7 @@ pub(crate) async fn run(
     // Federation lane: shard the flows across the nodes in a
     // roster yaml. Devices come from the roster (`--nodes`
     // conflicts with `--device`/`--also-device`/`--parallel`),
-    // the leaves run remotely under `--format json`, and the
+    // the leaves run remotely under `--json`, and the
     // merged report is one JSON document on stdout — exit is
     // the worst of nodes. Sync/rebuild never happen here: the
     // readiness gate only judges (repair is the sync script's
@@ -122,6 +129,14 @@ pub(crate) async fn run(
         .chain(also_device.iter().cloned())
         .collect();
     let sim_count = parallel::effective_sim_count(parallel, all_devices.len());
+    if sim_count > 1 && junit {
+        eprintln!(
+            "error: smix run --parallel --junit: each device's run would print an XML \
+             document of its own; use --json, which prints one object a flow, or run \
+             without --parallel"
+        );
+        return Ok(ExitCode::from(2));
+    }
     if sim_count > 1 {
         return run_parallel(
             flows,
@@ -142,7 +157,8 @@ pub(crate) async fn run(
         .await;
     }
 
-    run_sequential(
+    let asked = if json { flows.clone() } else { Vec::new() };
+    let ran = run_sequential(
         flows,
         device,
         bundle_id,
@@ -175,7 +191,35 @@ pub(crate) async fn run(
         sw_launch_reinstall,
         warn_if_env,
     )
-    .await
+    .await;
+    if let Err(e) = &ran {
+        answer_unstarted(&asked, &e.to_string(), e.whose());
+    }
+    ran
+}
+
+/// With `--json`, answer for flows that were refused before any of them
+/// started (no such device, the device held by someone else): the reader
+/// gets one object for each flow it asked for, as it does when they run.
+fn answer_unstarted(flows: &[PathBuf], why: &str, cause: smix_error::Cause) {
+    for flow in flows {
+        let said = smix_adapter_maestro::unstarted_report(flow, why, cause);
+        crate::outcome::print_line(&said);
+    }
+    if !flows.is_empty() {
+        crate::outcome::answered();
+    }
+}
+
+/// [`answer_unstarted`] for a command refused before it was dispatched.
+pub(crate) fn refused_before_dispatch(cmd: &crate::Cmd, why: &str) {
+    if let crate::Cmd::Run(args) = cmd
+        && args.json
+        && !args.check
+    {
+        // a scope this machine records refused it, or could not be read
+        answer_unstarted(&args.flows, why, smix_error::Cause::Host);
+    }
 }
 
 async fn run_check(

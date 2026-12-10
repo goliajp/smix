@@ -3,8 +3,8 @@
 
 use smix_adb::AdbClient;
 use smix_sdk::{AndroidDeviceControl, DeviceControl};
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, Weak};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 const KEYS: [&str; 3] = smix_adb::settings::ANIMATION_SCALES;
@@ -35,23 +35,28 @@ settings() {
 eval "$4"
 "#;
 
-// set up once, before any test spawns: the record directory comes from the
-// environment, and a script a forked sibling still holds open for writing
-// cannot be executed
-fn machine() -> &'static Path {
-    static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
-    DIR.get_or_init(|| {
-        let dir = tempfile::tempdir().unwrap();
-        unsafe { std::env::set_var("SMIX_MACHINE_DIR", dir.path()) };
-        let adb = dir.path().join("adb");
-        fs::write(&adb, ADB).unwrap();
-        fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
-        dir
-    })
-    .path()
+// set up while no test holds it, so before any of them spawns or reads the
+// environment: the record directory comes from the environment, and a script
+// a forked sibling still holds open for writing cannot be executed. the tests
+// own it between them, since a static is never dropped: the last one to end
+// removes it
+fn machine() -> Arc<tempfile::TempDir> {
+    static DIR: Mutex<Weak<tempfile::TempDir>> = Mutex::new(Weak::new());
+    let mut shared = DIR.lock().unwrap();
+    if let Some(dir) = shared.upgrade() {
+        return dir;
+    }
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    unsafe { std::env::set_var("SMIX_MACHINE_DIR", dir.path()) };
+    let adb = dir.path().join("adb");
+    fs::write(&adb, ADB).unwrap();
+    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    *shared = Arc::downgrade(&dir);
+    dir
 }
 
 struct Device {
+    machine: Arc<tempfile::TempDir>,
     dir: PathBuf,
     control: AndroidDeviceControl,
     serial: &'static str,
@@ -60,14 +65,16 @@ struct Device {
 impl Device {
     /// window 1.0, transition absent, animator 0.5
     fn new(serial: &'static str) -> Self {
-        let adb = machine().join("adb");
-        let dir = machine().join(serial);
+        let machine = machine();
+        let adb = machine.path().join("adb");
+        let dir = machine.path().join(serial);
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join(KEYS[0]), "1.0\n").unwrap();
         fs::write(dir.join(KEYS[2]), "0.5\n").unwrap();
         let control =
             AndroidDeviceControl::with_client(AdbClient::with_binary(adb.to_string_lossy()));
         Self {
+            machine,
             dir,
             control,
             serial,
@@ -93,7 +100,8 @@ impl Device {
     }
 
     fn record(&self) -> PathBuf {
-        machine()
+        self.machine
+            .path()
             .join("held-settings")
             .join(format!("{}.json", self.serial))
     }

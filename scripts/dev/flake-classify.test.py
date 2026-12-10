@@ -31,6 +31,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-flake-classify-test-")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CLASSIFY = os.path.join(ROOT, "scripts", "dev", "flake-classify.py")
 
@@ -49,7 +52,7 @@ def attempt(index: int, ok: bool) -> dict:
 
 def classify(records: object, flow: str) -> str:
     """Run the classifier against a temporary attempt file."""
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir=SCRATCH.name) as fh:
         if records is not None:
             json.dump(records, fh)
         path = fh.name

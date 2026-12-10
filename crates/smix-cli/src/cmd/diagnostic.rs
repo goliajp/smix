@@ -21,10 +21,15 @@ pub(crate) async fn cmd_diagnostic(action: DiagnosticAction) -> Result<(), CliEr
 
 async fn store(root: PathBuf) -> Result<(), CliError> {
     let store = smix_store::Store::open(&root)
-        .map_err(|e| CliError::Other(format!("open store at {}: {e}", root.display())))?;
+        .map_err(|e| CliError::host(format!("open store at {}: {e}", root.display())))?;
     let dumped = store
         .dump_json()
-        .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
+        .map_err(|e| CliError::host(format!("dump store: {e}")))?;
+    if crate::outcome::json() {
+        let stores: serde_json::Value = serde_json::from_str(&dumped)
+            .map_err(|e| CliError::host(format!("dump store: {e}")))?;
+        crate::outcome::print_read(true, &crate::outcome::fields!({ "stores": stores }));
+    }
     println!("{dumped}");
     Ok(())
 }
@@ -104,7 +109,7 @@ async fn dump(
     let client_side = smix_store::telemetry::recent_subprocesses();
 
     if json {
-        let payload = serde_json::json!({
+        let payload = crate::outcome::fields!({
             "runner": resp,
             "clientSubprocesses": client_side.iter().map(|r| serde_json::json!({
                 "argv": r.argv,
@@ -115,10 +120,7 @@ async fn dump(
                     .map(|d| d.as_millis() as u64).unwrap_or(0),
             })).collect::<Vec<_>>(),
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&payload).unwrap_or_default()
-        );
+        crate::outcome::print_read(true, &payload);
         return Ok(());
     }
 

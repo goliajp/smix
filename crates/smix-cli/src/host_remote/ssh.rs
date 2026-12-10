@@ -6,13 +6,14 @@ use std::process::Command;
 use super::version::version_check;
 
 /// The shell line run over there: the settings, the version check, and the
-/// command, under `bench-lock heavy` where the machine has it. The command
+/// command, under `bench-lock heavy` where the machine has it, filed there
+/// under `key`. The command
 /// runs in the background with this ssh's input, so its process id can be
 /// said first ([`PID_LINE`]) for [`end_remote`](super::after::end_remote) to stop it by.
 pub(super) fn remote_script(
     args: &[String],
     env: &[(String, String)],
-    until: &str,
+    (key, until): (&str, &str),
     prelude: &str,
     locked: bool,
     before: Option<&str>,
@@ -28,9 +29,10 @@ pub(super) fn remote_script(
          export SMIX_WORKSPACE=\"$HOME/{WORKSPACE}\"; mkdir -p \"$SMIX_WORKSPACE/.smix\"; \
          {check}{prelude}exec 3<&0; \
          if [ {locked} = 1 ] && [ -x /usr/local/bin/bench-lock ]; then \
-         /usr/local/bin/bench-lock heavy --until {until} \"$S\" {cmd} <&3 & \
+         /usr/local/bin/bench-lock heavy --key {key} --until {until} \"$S\" {cmd} <&3 & \
          else \"$S\" {cmd} <&3 & fi; \
          c=$!; echo \"{PID_LINE}$c\" >&2; {before}wait \"$c\"",
+        key = quote(key),
         until = until,
         prelude = prelude,
         cmd = line.join(" "),
@@ -51,7 +53,7 @@ pub(super) fn remote_script(
 /// listed as running, whoever shut it down. Detached from this ssh session
 /// on purpose; on a machine without `bench-lock` it is not started, and a
 /// device that already has one gets no second.
-pub(super) fn keep_while_up(device: &str, wait_secs: u64) -> String {
+pub(super) fn keep_while_up(device: &str, wait_secs: u64, key: &str) -> String {
     let up = "${SMIX_HOST_SMIX:-smix} sim list 2>/dev/null | awk -v id=\"$1\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'";
     let watch = format!(
         "dev=\"$0\"; boot=\"$1\"; mark=\"smix keeps $dev up\"; left={limit}; \
@@ -64,7 +66,8 @@ pub(super) fn keep_while_up(device: &str, wait_secs: u64) -> String {
          done; \
          [ -n \"$id\" ] && up \"$id\" || exit 0; \
          /usr/local/bin/bench-lock status 2>/dev/null | grep -qF \"$mark\" && exit 0; \
-         exec /usr/local/bin/bench-lock hold --until \"$mark ($id)\" sh -c {loop} keeper \"$id\"",
+         exec /usr/local/bin/bench-lock hold --key {key} --until \"$mark ($id)\" sh -c {loop} keeper \"$id\"",
+        key = quote(key),
         limit = wait_secs + 900,
         loop = quote(&format!("while {up}; do sleep 30; done")),
     );

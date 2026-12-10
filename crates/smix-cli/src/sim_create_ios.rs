@@ -54,6 +54,17 @@ pub(crate) async fn run(
              smix sim delete will refuse it; remove it with xcrun simctl delete {udid}"
         ))
     })?;
+    let verified = crate::sim_read_back::simulator_exists(simctl, &udid, true).await;
+    // before the text, whose last line is the UDID a script reads
+    crate::outcome::changes::SIM_CREATE
+        .done(
+            Some(crate::outcome::Device {
+                id: udid.clone(),
+                kind: smix_simctl::registry::DeviceKind::Simulator,
+            }),
+            verified,
+        )
+        .print();
     println!("created: simulator {name} ({udid}, {device_type}, {runtime})\n{udid}");
     Ok(())
 }
@@ -63,11 +74,11 @@ mod tests {
     use super::*;
 
     const LISTED: &str = r#"[
-        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-6", "name": "iOS 18.6", "version": "18.6", "is_available": true},
-        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-0", "name": "iOS 27.0", "version": "27.0", "is_available": false},
-        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "name": "iOS 26.5", "version": "26.5", "is_available": true},
-        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-10", "name": "iOS 26.10", "version": "26.10", "is_available": true},
-        {"identifier": "com.apple.CoreSimulator.SimRuntime.watchOS-27-0", "name": "watchOS 27.0", "version": "27.0", "is_available": true}
+        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-18-6", "name": "iOS 18.6", "version": "18.6", "isAvailable": true},
+        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-0", "name": "iOS 27.0", "version": "27.0", "isAvailable": false},
+        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-5", "name": "iOS 26.5", "version": "26.5", "isAvailable": true},
+        {"identifier": "com.apple.CoreSimulator.SimRuntime.iOS-26-10", "name": "iOS 26.10", "version": "26.10", "isAvailable": true},
+        {"identifier": "com.apple.CoreSimulator.SimRuntime.watchOS-27-0", "name": "watchOS 27.0", "version": "27.0", "isAvailable": true}
     ]"#;
 
     #[test]

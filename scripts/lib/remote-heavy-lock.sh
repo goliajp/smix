@@ -21,14 +21,16 @@
 #   75  a benchmark kept it longer than max-wait (bench-lock's own code)
 #   *   anything else: ssh or bench-lock failed; REMOTE_LOCK_SAID has why
 remote_heavy_lock() {
-  local host="$1" wait="$2" owner=$$ rc
+  local host="$1" wait="$2" owner=$$ rc key
+  # one key per calling script: the lock's scheduler learns durations by it
+  key="$(printf '%q' "${BENCH_LOCK_KEY:-smix:smix:$(basename "$0" .sh)}")"
   REMOTE_LOCK_DIR="$(mktemp -d)"
   (
     while kill -0 "$owner" 2>/dev/null && [ ! -e "$REMOTE_LOCK_DIR/release" ]; do
       sleep 1
     done
   ) | ssh -o ConnectTimeout=5 -o BatchMode=yes "$host" \
-    "/usr/local/bin/bench-lock heavy --max-wait $wait sh -c 'echo held; exec cat >/dev/null'" \
+    "/usr/local/bin/bench-lock heavy --key $key --max-wait $wait sh -c 'echo held; exec cat >/dev/null'" \
     >"$REMOTE_LOCK_DIR/said" 2>&1 &
   REMOTE_LOCK_PID=$!
   while kill -0 "$REMOTE_LOCK_PID" 2>/dev/null; do

@@ -293,6 +293,9 @@ python3 scripts/dev/a-status-is-read-from-the-command.test.py
 # A script drives the smix this tree builds, never the PATH's.
 python3 scripts/dev/a-script-drives-this-tree.py
 python3 scripts/dev/a-script-drives-this-tree.test.py
+# What a test or a script makes in the temporary directory leaves with it.
+python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.py
+python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.test.py
 # A script touches a phone only when a person named it (2026-09-25).
 python3 scripts/dev/an-e2e-leaves-the-phones-alone.py
 python3 scripts/dev/an-e2e-leaves-the-phones-alone.test.py

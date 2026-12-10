@@ -49,6 +49,6 @@ fills the same fields — so a `NOT_VISIBLE` means what it means on either.
 
 ## From a terminal
 
-`smix run <flow> --debug-output <dir> --format json` writes the same
+`smix run <flow> --debug-output <dir> --json` writes the same
 material to disk, which is what `smix authoring propose` reads when asked
 to suggest an amended flow.

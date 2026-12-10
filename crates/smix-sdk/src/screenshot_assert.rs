@@ -33,7 +33,7 @@ pub fn assert_screenshot_inner(
                         "Run once without SMIX_ASSERT_SCREENSHOT_NO_AUTORECORD to auto-record"
                             .into(),
                     ],
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Host)
                 }));
             }
             // auto-record: ensure parent dir exists + write current PNG.
@@ -47,7 +47,7 @@ pub fn assert_screenshot_inner(
                             "assert_screenshot: failed to create baseline parent dir {}: {e}",
                             parent.display()
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_error::Cause::Host)
                     })
                 })?;
             }
@@ -58,7 +58,7 @@ pub fn assert_screenshot_inner(
                         "assert_screenshot: failed to write baseline {}: {e}",
                         baseline_path.display()
                     ),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Host)
                 })
             })?;
             return Ok(AssertScreenshotOutcome::Recorded {
@@ -72,7 +72,7 @@ pub fn assert_screenshot_inner(
                     "assert_screenshot: failed to read baseline {}: {e}",
                     baseline_path.display()
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             }));
         }
     };
@@ -111,7 +111,7 @@ pub fn assert_screenshot_inner(
                 "Re-record baseline (delete the file) if the UI intentionally changed".into(),
                 "Or pin/wait for animations to settle before assertScreenshot".into(),
             ],
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
         }))
     }
 }

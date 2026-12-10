@@ -18,18 +18,15 @@ pub struct DescribeArgs {
     pub target: crate::runner_target::RunnerTarget,
 }
 
+impl crate::outcome::Fields for smix_screen::ScreenDescription {}
+
 pub async fn cmd_describe(json: bool, compact: bool, port: u16) -> Result<(), ActError> {
     let d = SimctlDriver::new(runner_client(port));
-    let desc = d
-        .describe()
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if compact {
+    let desc = d.describe().await.map_err(ActError::line)?;
+    if json {
+        crate::outcome::print_read(true, &desc);
+    } else if compact {
         print!("{}", desc.compact());
-    } else if json {
-        let s = serde_json::to_string_pretty(&desc)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
     } else {
         println!("{desc:#?}");
     }

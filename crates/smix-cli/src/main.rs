@@ -38,18 +38,19 @@ use sim_device::sim_action_device;
 mod accessibility_cmd;
 mod annotation_spec;
 mod app_data_cmd;
-mod appearance_cmd;
 mod authoring;
 mod bench;
 mod boot_avd;
 mod boot_cold;
 mod boot_record;
+mod boot_said;
 mod boot_unlock;
 mod capsule;
 mod capsule_down;
 mod crown_cmd;
 mod describe_cmd;
 mod drag_cmd;
+mod emulator_away;
 mod fill_secret;
 mod hover_cmd;
 mod keyboard_cmd;
@@ -57,8 +58,10 @@ mod locale_cmd;
 mod lock_cmd;
 mod log_sources;
 mod navigation_cmd;
+mod not_for_this_kind;
 mod notification_cmd;
 mod orientation_cmd;
+mod outcome;
 mod permission_cmd;
 mod pinch_cmd;
 mod platform;
@@ -69,6 +72,7 @@ mod scope_text;
 mod settle_flags;
 mod sim_crashes;
 mod status_cmd;
+mod stored_prefix;
 mod swipe_cmd;
 mod terminate_cmd;
 mod tree_cmd;
@@ -101,15 +105,18 @@ mod readiness;
 mod record_cmd;
 mod register_emulator;
 mod registry_migrate;
+mod registry_said;
+mod reverse_cmd;
 mod run_device;
 mod runner_down;
-mod runner_list;
+mod running_devices;
 mod sim_create;
 mod sim_create_ios;
 mod sim_delete;
 mod sim_launch;
 mod sim_list;
 mod sim_log;
+mod sim_read_back;
 mod sim_repair;
 mod sim_shutdown;
 mod sim_split;
@@ -124,12 +131,11 @@ mod error;
 mod sim_guard;
 
 pub(crate) use args::{
-    AuthoringAction, CapsuleAction, Cli, Cmd, DeviceKindArg, DiagnosticAction, FillArgs, FindArgs,
-    PressKeyArgs, RecordAction, RunArgs, RunnerAction, ScrollArgs, SessionAction, SimAction,
-    TapArgs, TreeArgs, WaitForArgs, parse_kv_pair, parse_on_off,
+    AuthoringAction, CapsuleAction, Cli, Cmd, DiagnosticAction, FillArgs, FindArgs, PressKeyArgs,
+    RecordAction, RunArgs, RunnerAction, ScrollArgs, SimAction, TapArgs, TreeArgs, WaitForArgs,
+    parse_kv_pair, parse_on_off,
 };
 use cmd::diagnostic::cmd_diagnostic;
-use cmd::machine::cmd_session;
 use cmd::yaml::cmd_annotate;
 use device_lease::hold_run_lease;
 pub(crate) use device_lease::with_device_lease;
@@ -160,6 +166,15 @@ static STDOUT_READER_LEFT: std::sync::atomic::AtomicBool =
 ///
 /// Any other write error is std's panic, unchanged.
 fn write_stdout(args: std::fmt::Arguments<'_>) {
+    // with `--json` stdout carries the command's object and nothing else
+    if outcome::json() {
+        return;
+    }
+    put_stdout(args);
+}
+
+/// Write to stdout whatever the output mode; see [`write_stdout`].
+fn put_stdout(args: std::fmt::Arguments<'_>) {
     use std::io::Write;
     use std::sync::atomic::Ordering;
     if STDOUT_READER_LEFT.load(Ordering::Relaxed) {
@@ -180,21 +195,23 @@ fn main() -> ExitCode {
 
 async fn run_main() -> ExitCode {
     let cli: Cli = fill_secret::parse_or_exit();
-    if let Some(host) = cli.host.as_deref() {
-        return host_remote::run(host, &cli.cmd, &std::env::args().collect::<Vec<_>>());
-    }
+    // before `--host`: an owner that is not one is refused here rather than
+    // after the other machine's lock was taken, and one given as a flag is
+    // in the environment sent over, where the lock's note reads it
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");
+        outcome::unparsed::refused(&std::env::args().collect::<Vec<_>>(), &e);
         return ExitCode::from(2);
     }
-    match run(cli).await {
-        Ok(code) => code,
-        Err(CliError::DeviceInUse(e)) => {
-            eprintln!("error: {e}");
-            ExitCode::from(device_in_use::EXIT_CODE)
-        }
-        Err(e) => runner_target::fail(&e.to_string()),
+    if let Some(host) = cli.host.as_deref() {
+        return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
+    let (code, failure) = match run(cli).await {
+        Ok(code) => (code, None),
+        Err(e) => e.exit(),
+    };
+    outcome::finish(code, failure.as_deref());
+    code
 }
 
 /// The command as typed, verb and first argument: `smix sim boot`,
@@ -239,7 +256,9 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
 
     let simctl = SimctlClient::new();
     match cli.cmd {
-        Cmd::Status { json } => return Ok(status_cmd::run(json).await),
+        Cmd::Status { device, all, json } => {
+            return status_cmd::run(status_cmd::Ask { device, all, json }).await;
+        }
         Cmd::Cleanup { dry_run, orphans } => return cmd::machine::cleanup(dry_run, orphans).await,
         Cmd::Doctor {
             json,
@@ -251,7 +270,6 @@ async fn run(cli: Cli) -> Result<ExitCode, CliError> {
             baseline_file,
         } => return cmd::bench::bench(update_baseline, current_file, baseline_file).await,
         Cmd::Diagnostic { action } => cmd_diagnostic(action).await?,
-        Cmd::Session { action } => cmd_session(action).await?,
         Cmd::Sim { action } => return cmd::sim(simctl, action).await,
         Cmd::Runner { action } => return cmd::runner(action).await,
         Cmd::Down { runner_port: port } => return cmd::machine::down(port).await,

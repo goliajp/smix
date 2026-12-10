@@ -39,7 +39,7 @@ pub fn slot_passthrough(node: &NodeSpec, passthrough: &[String]) -> Vec<String> 
 /// The remote command is `parallel::child_argv` verbatim — the smix-side
 /// argv is composed in one place, federation only wraps the SSH skin —
 /// with the data tokens (flows, device ref) shell-quoted, prefixed by a
-/// `cd` into the node's repo, and `--format json` appended
+/// `cd` into the node's repo, and `--json` appended
 /// unconditionally: the merge loop reads the remote stdout as JSON
 /// lines, and the single-machine passthrough never carries `--format`.
 /// The device ref is forwarded verbatim, and its platform as
@@ -63,7 +63,7 @@ pub fn remote_argv(
         &with_platform,
     );
     let remote = format!(
-        "cd {} && target/release/smix {} --format json",
+        "cd {} && target/release/smix {} --json",
         shell_quote(&node.repo),
         smix_argv.join(" ")
     );
@@ -80,7 +80,7 @@ pub fn remote_argv(
 /// never forge freshness — only a real rebuild lays the stamp.
 pub const FED_BUILD_STAMP: &str = "target/.smix-fed-stamp";
 
-/// One flow's report line from a remote `--format json` stdout. `raw`
+/// One flow's report line from a remote `--json` stdout. `raw`
 /// keeps the whole line as parsed — the C4 merge layer consumes it;
 /// C3 does not reshape it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,8 +98,8 @@ pub enum ReportError {
     MissingField { field: &'static str, line: String },
 }
 
-/// Parse a remote `--format json` stdout into per-flow reports. The
-/// remote stdout is a trust boundary: under `--format json` it must
+/// Parse a remote `--json` stdout into per-flow reports. The
+/// remote stdout is a trust boundary: under `--json` it must
 /// carry only JSON lines (noise is stderr's — verified on the wire),
 /// so any non-JSON line is a protocol violation surfaced as an error,
 /// never skipped. Blank lines between reports are not violations.

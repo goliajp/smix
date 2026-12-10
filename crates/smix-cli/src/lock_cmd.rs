@@ -1,7 +1,10 @@
 //! The screen: `smix sim lock` turns it off, which locks it when the device
 //! has a lock screen; `wake` and `stay-awake` turn it on and keep it on.
 
+use crate::outcome::{Device, Fields, Verified, changes};
+use smix_adb::{AdbClient, AdbError, Wakefulness};
 use smix_simctl::SimctlClient;
+use smix_simctl::keyboard::Locked;
 use smix_simctl::registry::DeviceKind;
 use std::time::{Duration, Instant};
 
@@ -13,6 +16,27 @@ pub struct LockArgs {
     pub device: String,
 }
 
+/// The screen as Android reads it after a command changed it.
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+struct Screen {
+    screen: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locked: Option<bool>,
+}
+impl Fields for Screen {}
+
+/// Whether the screen is held on while charging, as read.
+#[derive(serde::Serialize, Debug, PartialEq, Eq)]
+struct StayAwake {
+    #[serde(rename = "stayAwake")]
+    stay_awake: bool,
+}
+impl Fields for StayAwake {}
+
+fn failed(e: AdbError) -> crate::CliError {
+    crate::CliError::Other(e.to_string())
+}
+
 /// Turning the screen off ends what anyone is doing on the device, so it
 /// goes through the device's lease, as `wake` and `stay-awake` do.
 pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::CliError> {
@@ -22,79 +46,428 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
         let locked =
             crate::device_for::holding(kind, &udid, async { Ok(simctl.lock(&udid).await?) })
                 .await?;
-        let word = if locked { "locked" } else { "already locked" };
-        println!("lock: {udid} {word}");
+        match &locked {
+            Locked::Already => println!("lock: {udid} already locked"),
+            Locked::Read => println!("lock: {udid} locked"),
+            Locked::NotRead(_) => println!("lock: {udid} was sent the lock button"),
+        }
+        simulator_locked(Device { id: udid, kind }, locked).print();
         return Ok(());
     }
     let serial = crate::resolve_android_serial(&args.device)?;
-    crate::device_for::holding(kind, &serial, sleep(&serial)).await
+    let read = crate::device_for::holding(kind, &serial, sleep(&serial)).await?;
+    screen_off(Device { id: serial, kind }, read).print();
+    Ok(())
 }
 
-async fn sleep(serial: &str) -> Result<(), crate::CliError> {
-    use smix_adb::Wakefulness;
-    let adb = smix_adb::AdbClient::new();
-    let failed = |e: smix_adb::AdbError| crate::CliError::Other(e.to_string());
-    adb.sleep_screen(serial).await.map_err(failed)?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        // A read begun before the deadline still counts.
-        let looked = Instant::now();
-        let reason = match adb.wakefulness(serial).await.map_err(failed)? {
-            Some(Wakefulness::Asleep | Wakefulness::Dozing) => {
-                if adb.lock_screen_disabled(serial).await.map_err(failed)? {
-                    println!("lock: {serial} screen off (it has no lock screen)");
-                    return Ok(());
-                }
-                match adb.keyguard_showing(serial).await.map_err(failed)? {
-                    Some(true) => {
-                        println!("lock: {serial} locked");
-                        return Ok(());
-                    }
-                    Some(false) => "the keyguard is still hidden",
-                    None => "Android did not report whether the keyguard is showing",
+/// What an Android screen told to sleep came to: off, and whether locked,
+/// or why neither was read.
+fn screen_off(device: Device, read: Result<bool, String>) -> crate::outcome::result::Outcome {
+    match read {
+        Ok(locked) => changes::SIM_LOCK
+            .done(Some(device), Verified::read_as_asked(&locked))
+            .after(&Screen {
+                screen: "off",
+                locked: Some(locked),
+            }),
+        Err(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
+    }
+}
+
+/// What a simulator's lock came to: both locked answers are a read of
+/// SpringBoard's lock state, before the button or within 5 s of it.
+fn simulator_locked(device: Device, locked: Locked) -> crate::outcome::result::Outcome {
+    match locked {
+        Locked::Already | Locked::Read => changes::SIM_LOCK
+            .done(Some(device), Verified::read_as_asked(&locked))
+            .after(&crate::outcome::fields!({ "locked": true })),
+        Locked::NotRead(why) => changes::SIM_LOCK.done(Some(device), Verified::No(why)),
+    }
+}
+
+/// One look at a screen that was told to sleep: off, and whether locked,
+/// or what still stands in the way.
+async fn asleep(adb: &AdbClient, serial: &str) -> Result<Result<bool, &'static str>, AdbError> {
+    Ok(match adb.wakefulness(serial).await? {
+        Some(Wakefulness::Asleep | Wakefulness::Dozing) => {
+            if adb.lock_screen_disabled(serial).await? {
+                Ok(false)
+            } else {
+                match adb.keyguard_showing(serial).await? {
+                    Some(true) => Ok(true),
+                    Some(false) => Err("the keyguard is still hidden"),
+                    None => Err("Android did not report whether the keyguard is showing"),
                 }
             }
-            Some(Wakefulness::Awake) => "the screen is still on",
-            None => "Android did not report a recognized wakefulness state",
+        }
+        Some(Wakefulness::Awake) => Err("the screen is still on"),
+        None => Err("Android did not report a recognized wakefulness state"),
+    })
+}
+
+async fn sleep(serial: &str) -> Result<Result<bool, String>, crate::CliError> {
+    let adb = AdbClient::new();
+    adb.sleep_screen(serial).await.map_err(failed)?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let why = loop {
+        // A read begun before the deadline still counts.
+        let looked = Instant::now();
+        let reason = match asleep(&adb, serial).await {
+            Ok(Ok(locked)) => {
+                if locked {
+                    println!("lock: {serial} locked");
+                } else {
+                    println!("lock: {serial} screen off (it has no lock screen)");
+                }
+                return Ok(Ok(locked));
+            }
+            Ok(Err(reason)) => reason,
+            Err(e) => {
+                break format!("the screen could not be read after being put to sleep: {e}");
+            }
         };
         if looked >= deadline {
-            return Err(crate::CliError::Other(format!(
-                "{serial}: {reason} 5 s after being put to sleep"
-            )));
+            break format!("{reason} 5 s after being put to sleep");
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    println!("lock: {serial} was told to sleep");
+    Ok(Err(why))
+}
+
+/// How long a screen has to come on after the wake key.
+const WAKES_WITHIN: Duration = Duration::from_secs(2);
+
+/// Send the wake key, then read the power manager until it says awake:
+/// the key's exit status says the event was injected, not that the screen
+/// is on, and the transition takes a frame or two.
+async fn woken(serial: &str) -> Result<Verified, crate::CliError> {
+    let adb = AdbClient::new();
+    adb.wake(serial).await.map_err(failed)?;
+    let deadline = Instant::now() + WAKES_WITHIN;
+    loop {
+        let looked = Instant::now();
+        let read = adb.wakefulness(serial).await.map_err(|e| e.to_string());
+        let settled = matches!(read, Ok(Some(Wakefulness::Awake)) | Err(_));
+        if settled || looked >= deadline {
+            return Ok(wake_read(read));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// What the last read of the power manager after the wake key is worth.
+fn wake_read(last: Result<Option<Wakefulness>, String>) -> Verified {
+    match last {
+        Ok(Some(read @ Wakefulness::Awake)) => Verified::read_as_asked(&read),
+        Ok(last @ (Some(Wakefulness::Asleep | Wakefulness::Dozing) | None)) => {
+            Verified::No(format!(
+                "the screen did not come on within {WAKES_WITHIN:?}: dumpsys power last said {}",
+                match last {
+                    Some(w) => format!("mWakefulness={w:?}"),
+                    // not the same as asleep: the dump could not be read
+                    None => "nothing it could read".to_string(),
+                }
+            ))
+        }
+        Err(e) => Verified::No(format!(
+            "the screen could not be read after the wake key: {e}"
+        )),
+    }
+}
+
+/// The result of the wake key: the screen as on only when it read so.
+fn woke(device: Device, verified: Verified) -> crate::outcome::result::Outcome {
+    let on = matches!(verified, Verified::Yes(_));
+    let result = changes::SIM_WAKE.done(Some(device), verified);
+    if on {
+        result.after(&Screen {
+            screen: "on",
+            locked: None,
+        })
+    } else {
+        result
     }
 }
 
 pub async fn wake(device: &str) -> Result<(), crate::CliError> {
     let serial = crate::resolve_android_serial(device)?;
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
-    crate::with_device_lease(&control, &serial, |leased| async move {
-        leased.wake().await?;
-        Ok(((), leased))
+    let s = serial.clone();
+    let verified = crate::with_device_lease(&control, &serial, |leased| async move {
+        Ok((woken(&s).await?, leased))
     })
     .await?;
-    println!(
-        "wake: {serial} screen is on \
-         (a passcode lock is untouched — this lights the screen, it does not unlock)"
-    );
-
+    let on = matches!(verified, Verified::Yes(_));
+    if on {
+        println!(
+            "wake: {serial} screen is on \
+             (a passcode lock is untouched — this lights the screen, it does not unlock)"
+        );
+    } else {
+        println!("wake: {serial} was sent the wake key");
+    }
+    let device = Device {
+        id: serial,
+        kind: crate::device_kind_of(device),
+    };
+    woke(device, verified).print();
     Ok(())
+}
+
+fn on_off(state: bool) -> &'static str {
+    if state { "on" } else { "off" }
+}
+
+/// What `settings get global stay_on_while_plugged_in` answered after the
+/// setting was written, held against what was asked for.
+fn stay_awake_read(asked: bool, read: Result<String, String>) -> (Option<StayAwake>, Verified) {
+    let raw = match read {
+        Ok(raw) => raw,
+        Err(e) => {
+            return (
+                None,
+                Verified::No(format!(
+                    "stay_on_while_plugged_in could not be read after being set {}: {e}",
+                    on_off(asked)
+                )),
+            );
+        }
+    };
+    let read = smix_adb::parse_stay_awake(&raw);
+    let after = read.map(|stay_awake| StayAwake { stay_awake });
+    if read == Some(asked) {
+        return (after, Verified::read_as_asked(&read));
+    }
+    let said = match raw.trim() {
+        "" => "nothing",
+        said => said,
+    };
+    (
+        after,
+        Verified::No(format!(
+            "asked for stay-awake {} and stay_on_while_plugged_in reads {said}",
+            on_off(asked)
+        )),
+    )
+}
+
+async fn kept_awake(
+    serial: &str,
+    state: bool,
+) -> Result<(Option<StayAwake>, Verified), crate::CliError> {
+    let adb = AdbClient::new();
+    adb.set_stay_awake(serial, state).await.map_err(failed)?;
+    let read = adb
+        .shell(
+            serial,
+            &["settings", "get", "global", "stay_on_while_plugged_in"],
+        )
+        .await
+        .map_err(|e| e.to_string());
+    Ok(stay_awake_read(state, read))
 }
 
 pub async fn stay_awake(device: &str, state: bool) -> Result<(), crate::CliError> {
     let serial = crate::resolve_android_serial(device)?;
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
-    crate::with_device_lease(&control, &serial, |leased| async move {
-        leased.set_stay_awake(state).await?;
-        Ok(((), leased))
+    let s = serial.clone();
+    let (after, verified) = crate::with_device_lease(&control, &serial, |leased| async move {
+        Ok((kept_awake(&s, state).await?, leased))
     })
     .await?;
-    let worded = if state { "on" } else { "off" };
-    println!(
-        "stay-awake: {serial} {worded} \
-         (a device setting — it outlives this run until set back)"
-    );
-
+    let worded = on_off(state);
+    if matches!(verified, Verified::Yes(_)) {
+        println!(
+            "stay-awake: {serial} {worded} \
+             (a device setting — it outlives this run until set back)"
+        );
+    } else {
+        println!("stay-awake: {serial} was asked for {worded}");
+    }
+    let device = Device {
+        id: serial,
+        kind: crate::device_kind_of(device),
+    };
+    kept(device, after, verified).print();
     Ok(())
+}
+
+/// The result of writing stay-awake, with the setting when it was read.
+fn kept(
+    device: Device,
+    after: Option<StayAwake>,
+    verified: Verified,
+) -> crate::outcome::result::Outcome {
+    let result = changes::SIM_STAY_AWAKE.done(Some(device), verified);
+    match after {
+        Some(after) => result.after(&after),
+        None => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::held::{devices, held};
+
+    /// Every device kind with every answer a lock can come to: a
+    /// simulator's three, and an Android screen off and locked, off with
+    /// no lock screen, or not read.
+    #[test]
+    fn every_lock_ends_in_a_result_whatever_was_read() {
+        let simulator = || {
+            [
+                Locked::Already,
+                Locked::Read,
+                Locked::NotRead("reads as not locked 5 s after its lock button".into()),
+            ]
+        };
+        let android = || {
+            [
+                Ok(true),
+                Ok(false),
+                Err("the screen is still on".to_string()),
+            ]
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for locked in simulator() {
+                let yes = match &locked {
+                    Locked::Already | Locked::Read => true,
+                    Locked::NotRead(_) => false,
+                };
+                let at = format!("{device:?} {locked:?}");
+                let device = device.clone();
+                held("sim lock", yes, &at, || simulator_locked(device, locked));
+                built += 1;
+                as_asked += usize::from(yes);
+            }
+            for read in android() {
+                let yes = read.is_ok();
+                let at = format!("{device:?} {read:?}");
+                let device = device.clone();
+                held("sim lock", yes, &at, || screen_off(device, read));
+                built += 1;
+                as_asked += usize::from(yes);
+            }
+        }
+        assert_eq!(built, 4 * (3 + 3));
+        assert_eq!(as_asked, 4 * (2 + 2));
+    }
+
+    /// The wake key followed by each state the power manager names, by a
+    /// dump it could not read, and by a read that failed.
+    #[test]
+    fn every_wake_ends_in_a_result_whatever_the_power_manager_said() {
+        let reads = || {
+            [
+                Ok(Some(Wakefulness::Awake)),
+                Ok(Some(Wakefulness::Asleep)),
+                Ok(Some(Wakefulness::Dozing)),
+                Ok(None),
+                Err("device offline".to_string()),
+            ]
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for read in reads() {
+                let yes = match &read {
+                    Ok(Some(Wakefulness::Awake)) => true,
+                    Ok(Some(Wakefulness::Asleep | Wakefulness::Dozing) | None) | Err(_) => false,
+                };
+                let at = format!("{device:?} {read:?}");
+                let device = device.clone();
+                held("sim wake", yes, &at, || woke(device, wake_read(read)));
+                built += 1;
+                as_asked += usize::from(yes);
+            }
+        }
+        assert_eq!(built, 4 * 5);
+        assert_eq!(as_asked, 4);
+    }
+
+    /// On or off, with the setting read as a mask, as zero, as `null`, as
+    /// nothing, as words, or not read at all.
+    #[test]
+    fn every_stay_awake_ends_in_a_result_whatever_the_setting_read() {
+        let reads = || {
+            ["7", "0", "null", "", "not a number"]
+                .map(|raw| Ok(format!("{raw}\n")))
+                .into_iter()
+                .chain([Err("device offline".to_string())])
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for asked in [true, false] {
+                for read in reads() {
+                    let yes = read == Ok(if asked { "7\n" } else { "0\n" }.to_string());
+                    let at = format!("{device:?} asked={asked} {read:?}");
+                    let device = device.clone();
+                    held("sim stay-awake", yes, &at, || {
+                        let (after, verified) = stay_awake_read(asked, read);
+                        kept(device, after, verified)
+                    });
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(built, 4 * 2 * 6);
+        assert_eq!(as_asked, 4 * 2);
+    }
+
+    #[test]
+    fn a_simulator_is_locked_only_when_its_lock_state_read_so() {
+        let said = |locked| {
+            let device = Device {
+                id: "U".into(),
+                kind: DeviceKind::Simulator,
+            };
+            serde_json::to_value(simulator_locked(device, locked)).expect("a result serializes")
+        };
+        for read in [Locked::Already, Locked::Read] {
+            let got = said(read);
+            assert_eq!(got["verified"], true, "{got}");
+            assert_eq!(got["after"], serde_json::json!({ "locked": true }));
+        }
+        let got = said(Locked::NotRead(
+            "U reads as not locked 5 s after its lock button".into(),
+        ));
+        assert_eq!(got["ok"], true, "{got}");
+        assert_eq!(got["verified"], false, "{got}");
+        assert_eq!(
+            got["why"],
+            "U reads as not locked 5 s after its lock button"
+        );
+        assert!(got["after"].is_null(), "{got}");
+    }
+
+    #[test]
+    fn the_setting_read_after_the_write_decides() {
+        let (after, verified) = stay_awake_read(true, Ok("7\n".into()));
+        assert_eq!(after, Some(StayAwake { stay_awake: true }));
+        assert_eq!(verified, Verified::read_in_a_test());
+        let (after, verified) = stay_awake_read(true, Ok("0\n".into()));
+        assert_eq!(after, Some(StayAwake { stay_awake: false }));
+        assert_eq!(
+            verified,
+            Verified::No("asked for stay-awake on and stay_on_while_plugged_in reads 0".into())
+        );
+        let (after, verified) = stay_awake_read(false, Ok("null\n".into()));
+        assert_eq!(after, None);
+        assert_eq!(
+            verified,
+            Verified::No("asked for stay-awake off and stay_on_while_plugged_in reads null".into())
+        );
+        let (after, verified) = stay_awake_read(false, Err("device offline".into()));
+        assert_eq!(after, None);
+        assert_eq!(
+            verified,
+            Verified::No(
+                "stay_on_while_plugged_in could not be read after being set off: device offline"
+                    .into()
+            )
+        );
+    }
 }

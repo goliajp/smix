@@ -51,6 +51,9 @@ import sys
 from _shell_lines import release_text
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-gate-without-its-subject-")
+
 ROOT = os.path.abspath(
     sys.argv[1]
     if len(sys.argv) > 1
@@ -270,9 +273,9 @@ def main() -> int:
         print("gate-subject: CANNOT RUN — no gate invocations found in CI or the ship")
         return 1
 
-    tree = tempfile.mkdtemp(prefix="smix-gate-subject-")
-    aside = tempfile.mkdtemp(prefix="smix-gate-aside-")
-    audit_dir = tempfile.mkdtemp(prefix="smix-gate-audit-")
+    tree = tempfile.mkdtemp(prefix="smix-gate-subject-", dir=SCRATCH.name)
+    aside = tempfile.mkdtemp(prefix="smix-gate-aside-", dir=SCRATCH.name)
+    audit_dir = tempfile.mkdtemp(prefix="smix-gate-audit-", dir=SCRATCH.name)
     open(os.path.join(audit_dir, "sitecustomize.py"), "w", encoding="utf-8").write(AUDIT)
 
     no_subject, held, findings, unjudgeable, not_observable = [], [], [], [], []

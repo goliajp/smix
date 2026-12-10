@@ -114,6 +114,12 @@ pub(crate) async fn run_nodes(
         debug_output.as_deref(),
     )
     .map_err(|e| CliError::Other(e.to_string()))?;
+    if crate::outcome::json() {
+        match merged.cause() {
+            None => crate::outcome::print_read(true, &merged),
+            Some(cause) => crate::outcome::print_failed_read(cause, &merged),
+        }
+    }
     let doc = serde_json::to_string(&merged)
         .map_err(|e| CliError::Other(format!("serialize merged report: {e}")))?;
     println!("{doc}");
@@ -209,8 +215,15 @@ pub(crate) async fn run_parallel(
         passthrough.push("--env".into());
         passthrough.push(format!("{k}={v}"));
     }
+    // each child answers for its flows, one object a line, and this
+    // process hands the lines on: it adds no object of its own
+    let json = crate::outcome::json();
+    if json {
+        passthrough.push("--json".into());
+        crate::outcome::answered();
+    }
     let exe = std::env::current_exe()
         .map_err(|e| CliError::Other(format!("cannot find smix binary: {e}")))?;
-    let code = parallel::run_parallel(&exe, &shards, &passthrough);
+    let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
     Ok(std::process::ExitCode::from(code))
 }

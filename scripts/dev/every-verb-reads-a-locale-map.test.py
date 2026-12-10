@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-every-verb-reads-a-locale-map-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "every-verb-reads-a-locale-map.py")
 SRC = "crates/smix-adapter-maestro/src"
@@ -62,7 +65,7 @@ def tree(visible=VISIBLE_OK, exempt=EXEMPT_ARMS):
         ),
         f"{SRC}/runtime/steps/tap.rs": PROBE,
     }
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
         p = os.path.join(d, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)

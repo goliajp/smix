@@ -2,13 +2,13 @@
 
 use super::*;
 
-// Report types
-
 /// Outcome of a single [`Step`] dispatch.
 #[derive(Debug)]
 pub enum RunStepReport {
     /// Step executed normally.
     Ok,
+    /// Step set settings; each says whether it read back as asked.
+    Set(Vec<crate::SettingReadBack>),
     /// Step was deliberately skipped (graceful warn path).
     Skipped {
         /// Human-readable explanation surfaced to logs / warnings.
@@ -22,6 +22,49 @@ pub enum RunStepReport {
         /// Inner report (boxed to keep enum variant size bounded).
         inner: Box<RunReport>,
     },
+}
+
+impl RunStepReport {
+    /// The verdict word of a step that did not fail.
+    pub(crate) fn verdict(&self) -> &'static str {
+        match self {
+            Self::Ok | Self::Set(_) => "ok",
+            Self::Skipped { .. } => "skipped",
+            Self::ExpandedSubflow { .. } => "expanded-subflow",
+        }
+    }
+
+    /// What the `STEP n:` line says once the step has ended.
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Self::Ok | Self::Set(_) | Self::ExpandedSubflow { .. } => "ok".into(),
+            Self::Skipped { reason } => format!("SKIPPED: {reason}"),
+        }
+    }
+
+    /// What the step set and whether each read back; empty for a step
+    /// that set nothing.
+    pub(crate) fn read_back(&self) -> &[crate::SettingReadBack] {
+        match self {
+            Self::Set(read) => read,
+            Self::Ok | Self::Skipped { .. } | Self::ExpandedSubflow { .. } => &[],
+        }
+    }
+
+    /// Write this result into a step's debug record.
+    pub(crate) fn write_into(&self, record: &mut serde_json::Value) {
+        use serde_json::json;
+        record["outcome"] = match self {
+            Self::Ok | Self::Set(_) => json!("ok"),
+            Self::Skipped { reason } => json!({ "skipped": reason }),
+            Self::ExpandedSubflow { path, .. } => {
+                json!({ "expandedSubflow": path.display().to_string() })
+            }
+        };
+        if let Self::Set(read) = self {
+            record["readBack"] = crate::timing::read_back_json(read);
+        }
+    }
 }
 
 /// Per-step trace record populated when `--debug-output` is
@@ -153,7 +196,7 @@ pub(crate) fn refuse_what_this_verb_cannot_read(step: &Step) -> Result<(), RunEr
                     form.as_written(),
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
             })));
         }
     }
@@ -301,7 +344,7 @@ mod step_attribution_tests {
         RunError::Sdk(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::NotVisible),
             message: message.into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }))
     }
 
@@ -355,7 +398,7 @@ mod step_attribution_tests {
         Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
             code: Some(code),
             message: "back".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(code.usual_cause())
         })))
     }
 
@@ -379,6 +422,24 @@ mod step_attribution_tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_step_that_set_something_writes_what_read_back_into_its_record() {
+        let read = crate::SettingReadBack {
+            setting: "textSize".into(),
+            verified: false,
+            why: Some("textSize was set to \"1.15\" and reads back \"1.0\"".into()),
+        };
+        let mut record = serde_json::json!({});
+        RunStepReport::Set(vec![read.clone()]).write_into(&mut record);
+        assert_eq!(record["outcome"], "ok");
+        assert_eq!(record["readBack"], serde_json::json!([read.to_json()]));
+        assert_eq!(record["readBack"][0]["verified"], false);
+
+        let mut other = serde_json::json!({});
+        RunStepReport::Ok.write_into(&mut other);
+        assert!(other.get("readBack").is_none(), "{other}");
     }
 
     #[test]

@@ -120,7 +120,7 @@ fn perf_gate_to_prompt_full_under_150us() {
         hint: Some("Try `app.wait_for(selector)` first".into()),
         screenshot: None,
         device_log: vec!["[2026-05-26 10:00:00] some log line".into()],
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     let ns = measure_ns(
         || {

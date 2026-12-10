@@ -6,10 +6,7 @@
 //! that sits in front of every command ends up in front of most of them.
 
 use crate::platform::RunPlatform;
-use crate::{
-    AuthoringAction, CapsuleAction, Cmd, DiagnosticAction, RecordAction, RunnerAction,
-    SessionAction,
-};
+use crate::{AuthoringAction, CapsuleAction, Cmd, DiagnosticAction, RecordAction, RunnerAction};
 
 /// What a command acts on.
 #[derive(Debug, PartialEq, Eq)]
@@ -57,9 +54,6 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
             DiagnosticAction::Store { .. } => Touches::Nothing,
             DiagnosticAction::Dump { runner_port, .. } => runner(None, *runner_port),
         },
-        Cmd::Session { action } => match action {
-            SessionAction::State { port, device, .. } => runner(device.as_ref(), *port),
-        },
         // naming a device is not driving it: the scope's holder cannot be
         // disturbed by somebody learning which serial an alias runs as
         Cmd::Sim {
@@ -88,9 +82,8 @@ pub(crate) fn of(cmd: &Cmd) -> Touches<'_> {
                 runner_port,
                 ..
             } => runner(device.as_ref(), *runner_port),
-            RunnerAction::Supervise { runner_port, .. }
-            | RunnerAction::ListSessions { runner_port } => runner(None, *runner_port),
-            RunnerAction::List { .. } | RunnerAction::Install { .. } => Touches::Nothing,
+            RunnerAction::Supervise { runner_port, .. } => runner(None, *runner_port),
+            RunnerAction::Install { .. } => Touches::Nothing,
         },
         Cmd::Down { runner_port } => runner(None, *runner_port),
         Cmd::Record { action } => match action {
@@ -381,7 +374,7 @@ mod tests {
         "lease reconcile",
         "lease claim",
         "lease release",
-        "lease owner",
+        "status",
         "lease prune",
     ];
 
@@ -432,7 +425,7 @@ mod tests {
             RECORDS_ONLY.len(),
             "commands that only read records"
         );
-        assert_eq!(leaves.len(), 79, "leaf commands that take a device");
+        assert_eq!(leaves.len(), 77, "leaf commands that take a device");
     }
 
     #[test]

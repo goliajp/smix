@@ -1,5 +1,10 @@
 //! `smix sim permission` — grant, revoke or reset one runtime permission.
 
+mod refused;
+mod said;
+
+use crate::outcome::{Device, Outcome, changes, fields};
+use said::{said, why_unread};
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::{DeviceControl, Permission};
 use smix_simctl::notifications::Authorization;
@@ -19,8 +24,8 @@ pub struct PermissionArgs {
     pub permission: String,
     /// What to do with it: `grant` (or `allow`), `revoke` (or `deny`), or
     /// `reset`, which is as if it had never been asked. None: say what it
-    /// is. Either way the device is read afterwards, and a change that does
-    /// not read as asked fails.
+    /// is. Either way the device is read afterwards, and the result says
+    /// whether a change reads as asked.
     #[arg(value_parser = parse_action)]
     pub action: Option<PermissionAction>,
 }
@@ -48,6 +53,9 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
     let permission = Permission::from_name(&args.permission).map_err(crate::CliError::Other)?;
     let app = args.app.as_str();
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
+    if args.action.is_some() {
+        refused::for_this_kind(ios, permission)?;
+    }
     let id = if ios {
         crate::resolve_device(&args.device)?
     } else {
@@ -58,30 +66,39 @@ pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crat
         println!(
             "permission: {id} {app} {} {}",
             permission.name(),
-            state.unwrap_or_else(|| "— (iOS keeps it where smix does not read)".into())
+            state.unwrap_or_else(|| format!("— ({})", why_unread(ios, permission)))
         );
         return Ok(());
     };
-    change(simctl, &args, permission, action).await?;
-    let want = match action {
-        PermissionAction::Grant => "granted",
-        PermissionAction::Revoke => "denied",
-        PermissionAction::Reset => "not asked",
+    let not_applied = change(simctl, &args, permission, action).await?;
+    let read = read_back(simctl, ios, &id, app, permission)
+        .await
+        .map_err(|e| e.to_string());
+    let device = Device {
+        id,
+        kind: crate::device_kind_of(&args.device),
     };
-    match read_back(simctl, ios, &id, app, permission).await? {
-        Some(got) if got == want => println!("  reads back: {got}"),
-        Some(got) => {
-            return Err(crate::CliError::Other(format!(
-                "{id}: {app} {} was set to {want} and reads {got}",
-                permission.name()
-            )));
-        }
-        None => println!(
-            "  not read back: iOS keeps {} where smix does not read",
-            permission.name()
-        ),
-    }
+    changed(ios, permission, action, app, device, not_applied, read).print();
     Ok(())
+}
+
+/// The result of `action` on `permission`, from what the device gave when
+/// read afterwards.
+fn changed(
+    ios: bool,
+    permission: Permission,
+    action: PermissionAction,
+    app: &str,
+    device: Device,
+    not_applied: Option<String>,
+    read: Result<Option<String>, String>,
+) -> Outcome {
+    match said(ios, permission, action, app, not_applied, read) {
+        (Some(state), verified) => changes::SIM_PERMISSION
+            .done(Some(device), verified)
+            .after(&fields!({ "state": state })),
+        (None, verified) => changes::SIM_PERMISSION.done(Some(device), verified).noted(),
+    }
 }
 
 /// What the device says of `app` and `permission`: `granted`, `denied`,
@@ -134,46 +151,48 @@ fn android_state(line: Option<&str>) -> &'static str {
     }
 }
 
+/// Make the change. `Some` is a change that was sent and that the
+/// platform's own read afterwards found not made: what it read.
 async fn change(
     simctl: &SimctlClient,
     args: &PermissionArgs,
     permission: Permission,
     action: PermissionAction,
-) -> Result<(), crate::CliError> {
+) -> Result<Option<String>, crate::CliError> {
     let app = args.app.as_str();
     let failed = |e: smix_simctl::DeviceControlError| crate::CliError::Other(e.to_string());
     let device = if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
-        // the SDK skips such a permission so a cross-platform flow runs
-        // on; a command naming one device and one permission says no
-        if permission.to_simctl().is_none() {
-            return Err(crate::CliError::Other(format!(
-                "{} is an Android permission; a simulator has nothing to set for it",
-                permission.name()
-            )));
-        }
         if permission.to_simctl() == Some(SimctlPermission::Notifications) {
-            return notifications(simctl, &udid, app, action).await;
+            notifications(simctl, &udid, app, action).await?;
+            return Ok(None);
         }
         smix_sdk::ios_device::IosDeviceControl::new()
             .set_permission(&udid, app, permission, action)
             .await
             .map_err(failed)?;
-        udid
+        (udid, None)
     } else {
         let serial = crate::resolve_android_serial(&args.device)?;
-        smix_sdk::android_device::AndroidDeviceControl::new()
+        let set = smix_sdk::android_device::AndroidDeviceControl::new()
             .set_permission(&serial, app, permission, action)
-            .await
-            .map_err(failed)?;
-        serial
+            .await;
+        match set {
+            Ok(()) => (serial, None),
+            // `pm` took the command and the package's line reads otherwise
+            Err(smix_simctl::DeviceControlError::NotApplied { detail, .. }) => {
+                (serial, Some(detail))
+            }
+            Err(e) => return Err(failed(e)),
+        }
     };
+    let (device, not_applied) = device;
     println!(
         "permission: {device} {app} {} {}",
         permission.name(),
         word(action)
     );
-    Ok(())
+    Ok(not_applied)
 }
 
 /// A simulator's notification authorization is SpringBoard's record, not

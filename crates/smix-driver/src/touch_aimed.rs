@@ -117,7 +117,7 @@ fn moving(selector: &Selector, saw: &str) -> ExpectationFailure {
         ),
         selector: Some(selector.clone()),
         hint: Some("wait for what moves it to finish first".to_string()),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::App)
     })
 }
 
@@ -141,7 +141,7 @@ fn gone(selector: &Selector, target: Option<&HitElement>, saw: &str) -> Expectat
              wait, or wait for the screen it belongs to"
                 .to_string(),
         ),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::App)
     })
 }
 
@@ -164,7 +164,7 @@ fn under(selector: &Selector, target: Option<&HitElement>, saw: &str) -> Expecta
              tapping it"
                 .to_string(),
         ),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
     })
 }
 
@@ -200,7 +200,7 @@ mod tests {
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("transport: {e}"),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         })
     }
 

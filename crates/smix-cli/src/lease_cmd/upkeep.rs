@@ -8,9 +8,13 @@ pub(super) fn migrate_both(
     from: &[PathBuf],
     dry_run: bool,
 ) -> Result<(), crate::CliError> {
-    let ledgers = migrate(leases, from, dry_run);
-    let registry = crate::registry_migrate::migrate(from, dry_run);
-    one_failure_of(ledgers, registry)
+    let (mut moved, mut recorded) = (Vec::new(), Vec::new());
+    let ledgers = migrate(leases, from, dry_run).map(|ids| moved = ids);
+    let registry =
+        crate::registry_migrate::migrate(from, dry_run).map(|aliases| recorded = aliases);
+    one_failure_of(ledgers, registry)?;
+    read_back::migrated(leases, dry_run, &moved, &recorded);
+    Ok(())
 }
 
 /// The failure of whichever halves failed, each under its own name.
@@ -29,8 +33,13 @@ fn one_failure_of(
     }
 }
 
-/// Fold per-checkout ledgers into this machine's.
-fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), crate::CliError> {
+/// Fold per-checkout ledgers into this machine's; the devices whose
+/// ledger moved.
+fn migrate(
+    leases: &LeaseDir,
+    from: &[PathBuf],
+    dry_run: bool,
+) -> Result<Vec<String>, crate::CliError> {
     let sources: Vec<PathBuf> = if from.is_empty() {
         std::env::current_dir()
             .ok()
@@ -44,9 +53,9 @@ fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), cra
     };
     if sources.is_empty() {
         println!("nothing to migrate — no checkout ledgers found. Name them with --from <dir>.");
-        return Ok(());
+        return Ok(Vec::new());
     }
-    let mut moved = 0usize;
+    let mut moved = Vec::new();
     let mut refused = 0usize;
     for src in &sources {
         let src_dir = CheckoutLedgers::at(src.clone());
@@ -72,7 +81,7 @@ fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), cra
                         store::write(leases, &incoming).map_err(to_cli_error)?;
                     }
                     println!("  + {id} from {}", src.display());
-                    moved += 1;
+                    moved.push(id);
                 }
                 Ok(Some(existing)) if existing.holder.pid == incoming.holder.pid => {
                     println!("  = {id} already here");
@@ -96,13 +105,14 @@ fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), cra
             }
         }
     }
+    let count = moved.len();
     if dry_run {
-        println!("{moved} ledger(s) would move into {leases}; nothing was written");
+        println!("{count} ledger(s) would move into {leases}; nothing was written");
     } else {
-        println!("{moved} ledger(s) now in {leases}");
+        println!("{count} ledger(s) now in {leases}");
     }
     if refused > 0 {
-        return Err(crate::CliError::Other(format!(
+        return Err(crate::CliError::host(format!(
             "{refused} device(s) had a ledger in two places and were left alone"
         )));
     }
@@ -112,7 +122,7 @@ fn migrate(leases: &LeaseDir, from: &[PathBuf], dry_run: bool) -> Result<(), cra
         // just copied cannot be run twice.
         println!("the source ledgers are untouched");
     }
-    Ok(())
+    Ok(moved)
 }
 
 /// The checkout's own ledger directory, if it has one.
@@ -133,13 +143,15 @@ pub(super) async fn prune(
     leases: &LeaseDir,
     dry_run: bool,
     only: Option<&str>,
-) -> Result<(), crate::CliError> {
+) -> Result<read_back::Pruned, crate::CliError> {
+    let mut pruned = read_back::Pruned::default();
     let ids: Vec<String> = match only {
         Some(device) => {
             let id = crate::resolve_device(device)?;
+            pruned.only = Some(id.clone());
             if !leases.device_ids().map_err(to_cli_error)?.contains(&id) {
                 println!("{id}: no ledger — nothing to prune");
-                return Ok(());
+                return Ok(pruned);
             }
             vec![id]
         }
@@ -147,7 +159,7 @@ pub(super) async fn prune(
     };
     if ids.is_empty() {
         println!("no device ledgers under {leases}");
-        return Ok(());
+        return Ok(pruned);
     }
     // The same question `lease history` is kept by, asked the same way:
     // one judgement of whether a device is here. The old one asked
@@ -156,12 +168,14 @@ pub(super) async fn prune(
     // although adb could say.
     let live = crate::departures::ask_what_is_here(&ids).await;
     let mut gone = 0usize;
+    let mut rows_gone = 0usize;
     for id in ids {
         let facts = store::collect_facts(leases, &id).map_err(to_cli_error)?;
         let Some(held) = &facts.existing else {
             println!("  {id}: empty ledger — removing");
             if !dry_run {
-                store::remove(leases, &id).map_err(to_cli_error)?;
+                smix_capsule::runner::forget_device(leases, &id).map_err(to_cli_error)?;
+                pruned.ledgers.push(id);
             }
             gone += 1;
             continue;
@@ -169,9 +183,20 @@ pub(super) async fn prune(
         // One place decides, and it is pure. Judging and doing I/O in
         // the same breath is what made the old rule untestable and let
         // `--help` describe a check the code never performed.
+        let judged = runner_rows(held, smix_lease::holder::probe_checked);
+        for row in &judged {
+            println!("  {id}: {}", row.said(held.lease.holder.pid));
+        }
+        let ended = ended_of(&judged);
         let on = is_on(&smix_lease::vanish::presence(&held.lease, &live));
         if let smix_lease::PruneVerdict::Keep(why) = smix_lease::prune_verdict(held, on) {
             println!("  {id}: {why} — kept");
+            rows_gone += if dry_run || ended.is_empty() {
+                ended.len()
+            } else {
+                pruned.rows_from.push(id.clone());
+                drop_ended(leases, &id, &ended)?
+            };
             continue;
         }
         println!(
@@ -179,14 +204,18 @@ pub(super) async fn prune(
             held.lease.holder.pid
         );
         if !dry_run {
-            store::remove(leases, &id).map_err(to_cli_error)?;
+            smix_capsule::runner::forget_device(leases, &id).map_err(to_cli_error)?;
+            pruned.ledgers.push(id);
         }
         gone += 1;
+        rows_gone += ended.len();
     }
     if dry_run {
         println!("{gone} ledger(s) would be removed");
+        println!("{rows_gone} runner row(s) would be removed");
     } else {
         println!("{gone} ledger(s) removed");
+        println!("{rows_gone} runner row(s) removed");
     }
-    Ok(())
+    Ok(pruned)
 }

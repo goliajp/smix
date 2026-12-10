@@ -23,11 +23,71 @@ pub struct StepTiming {
     pub phases: Vec<Phase>,
     /// The steps this one ran: a `runFlow`'s, a `repeat`'s.
     pub steps: Vec<StepTiming>,
+    /// What the step set and whether each read back; empty for a step
+    /// that sets nothing.
+    pub read_back: Vec<SettingReadBack>,
+}
+
+/// One setting a step set, and whether it read back as asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingReadBack {
+    /// The setting, as the flow names it.
+    pub setting: String,
+    /// It was read after it was set, and read as asked.
+    pub verified: bool,
+    /// Why not, with the value read when one was; `None` when verified.
+    pub why: Option<String>,
+}
+
+impl SettingReadBack {
+    /// The wire spelling.
+    pub fn to_json(&self) -> Value {
+        json!({ "setting": self.setting, "verified": self.verified, "why": self.why })
+    }
+}
+
+/// `readBack` for a step's entry: one object for each setting it set.
+pub(crate) fn read_back_json(read: &[SettingReadBack]) -> Value {
+    read.iter().map(SettingReadBack::to_json).collect()
 }
 
 impl StepTiming {
-    /// The wire spelling, the same in `--format json` and `run-summary.json`.
+    /// A step that ended with `result`: its verdict and what it read back
+    /// are taken from there.
+    pub(crate) fn of(
+        index: Option<usize>,
+        summary: String,
+        result: &Result<crate::RunStepReport, crate::RunError>,
+        wall_ms: u64,
+        phases: Vec<Phase>,
+        steps: Vec<StepTiming>,
+    ) -> Self {
+        let (verdict, read_back) = match result {
+            Ok(report) => (report.verdict(), report.read_back().to_vec()),
+            Err(_) => ("failed", Vec::new()),
+        };
+        Self {
+            index,
+            summary,
+            verdict,
+            wall_ms,
+            phases,
+            steps,
+            read_back,
+        }
+    }
+
+    /// The wire spelling, the same in `--json` and `run-summary.json`.
+    /// `readBack` is there only for a step that set something.
     pub fn to_json(&self) -> Value {
+        let mut entry = self.entry_json();
+        if !self.read_back.is_empty() {
+            entry["readBack"] = read_back_json(&self.read_back);
+        }
+        entry
+    }
+
+    fn entry_json(&self) -> Value {
         json!({
             "index": self.index,
             "summary": self.summary,
@@ -73,16 +133,6 @@ impl RunTiming {
     }
 }
 
-/// The verdict word a step's result is reported by.
-pub(crate) fn verdict_of(r: &Result<crate::RunStepReport, crate::RunError>) -> &'static str {
-    match r {
-        Ok(crate::RunStepReport::Ok) => "ok",
-        Ok(crate::RunStepReport::Skipped { .. }) => "skipped",
-        Ok(crate::RunStepReport::ExpandedSubflow { .. }) => "expanded-subflow",
-        Err(_) => "failed",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +145,7 @@ mod tests {
             wall_ms: ms,
             phases: Vec::new(),
             steps,
+            read_back: Vec::new(),
         }
     }
 

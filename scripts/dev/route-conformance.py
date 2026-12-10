@@ -103,6 +103,10 @@ EXCLUDED_PREFIXES = [
     # an Android device's own filesystem: the directory app_process is
     # given, where the system's binaries live
     ("/system/", "filesystem"),
+    # another partition of the same filesystem, where a package can be found
+    # after an install moved it
+    ("/product/", "filesystem"),
+    ("/made-up", "a source tree that exists only in a test's fixtures"),
     ("/data/local/tmp/", "Android device temporary files"),
     ("/dev/", "filesystem"),
     ("/tmp/", "filesystem"),

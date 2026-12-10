@@ -90,11 +90,12 @@ pub fn list(store: &Store) -> Result<Vec<SimEntry>, StoreError> {
 mod tests {
     use super::*;
 
-    fn temp_store(name: &str) -> (Store, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("smix-sessions-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp root");
-        let store = Store::open(&dir).expect("opens");
+    fn temp_store(name: &str) -> (Store, tempfile::TempDir) {
+        let dir = tempfile::Builder::new()
+            .prefix(&format!("smix-sessions-{name}-"))
+            .tempdir()
+            .expect("temp root");
+        let store = Store::open(dir.path()).expect("opens");
         (store, dir)
     }
 

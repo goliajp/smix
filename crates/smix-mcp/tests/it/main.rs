@@ -1,10 +1,16 @@
+mod a_change_says_whether_it_was_read_back;
+mod a_read_is_made_again_until_the_bound;
+mod a_shared_reason_is_written_once;
 mod a_stray_print_stays_off_the_channel;
 mod a_television_refuses_a_swipe;
+mod a_verified_answer_is_built_from_a_read;
 mod documented_tools_exist;
 mod point_selector;
 mod schema;
 mod selector_dispatch;
 mod selector_params;
+#[path = "../../../smix-error/tests/it/source_tree.rs"]
+mod source_tree;
 mod swipe_direction;
 mod use_asks_the_session;
 mod version_names_its_commit;

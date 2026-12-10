@@ -9,9 +9,9 @@
 # theirs, and six smoke scripts defaulting to emulator-5554 stopped it
 # on teardown. Nobody did anything wrong. Nothing asked whose it was.
 #
-# Eligible = adb lists it as `device` AND `smix lease owner <serial>`
-# exits 0, meaning a ledger says smix booted it OR somebody said out loud
-# that this machine answers for it. An emulator started by hand, from
+# Eligible = adb lists it as `device` AND `smix status --device <serial>`
+# names an owner of this machine's, meaning a ledger says smix booted it
+# OR somebody said out loud that this machine answers for it. An emulator started by hand, from
 # Android Studio, or from a tool that writes no ledger has neither and is
 # left alone. The cost of refusing is a message telling you what to run;
 # the cost of claiming is somebody's session.
@@ -36,13 +36,33 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # Which smix answers the ownership question. `SMIX_BIN` is authoritative
 # when set; otherwise this tree's debug build, resolved where every other
 # script resolves it. Not the PATH: that holds the last release
-# installed, which may lack `lease owner` ("nothing is eligible" rather
+# installed, which may lack `status --device` ("nothing is eligible" rather
 # than "this binary cannot answer") and is not the binary under test.
 # shellcheck source=../lib/e2e-binary.sh
 . "$ROOT/scripts/lib/e2e-binary.sh"
-if ! "$SMIX" lease owner --help >/dev/null 2>&1; then
-    SMIX=""
-fi
+case "$("$SMIX" status --help 2>/dev/null)" in
+    *--device*) ;;
+    *) SMIX="" ;;
+esac
+
+# Who answers for a device, in `smix status`'s word: `smix` (a ledger says
+# smix booted it), `claim`, `scope` (a scope somebody else holds covers
+# it), `none`, or `unasked` when the question could not be put.
+owner_of() {
+    local said
+    if ! said="$("$SMIX" status --device "$1" --json 2>/dev/null)"; then
+        echo unasked
+        return
+    fi
+    printf '%s' "$said" | python3 -c '
+import json, sys
+try:
+    rows = json.load(sys.stdin)["devices"]
+    print((rows[0].get("owner") if len(rows) == 1 else None) or "none")
+except (ValueError, KeyError, TypeError, AttributeError):
+    print("unasked")
+'
+}
 
 if [ -z "$SMIX" ]; then
     echo "pick-dev-emulator: no smix here can answer who booted a device — \
@@ -64,31 +84,31 @@ if [ -z "$RUNNING" ]; then
     exit 2
 fi
 
-# Of those, the ones a ledger says smix booted. `lease owner` exits 0
-# when a ledger records the boot, non-zero otherwise. Only 0 is eligible:
-# "no ledger" is precisely the state a hand-started emulator is in, and
-# "cannot answer" is not a licence. An emulator in a scope somebody else
-# holds exits 4: smix booted it for another session, which is not this
-# script's to drive.
+# Of those, the ones a ledger says smix booted or somebody claimed. Only
+# those two answers are eligible: "no ledger" is precisely the state a
+# hand-started emulator is in, and "cannot answer" is not a licence. An
+# emulator in a scope somebody else holds answers `scope`: smix booted it
+# for another session, which is not this script's to drive.
 ELIGIBLE=""
 UNCLAIMED=""
 SCOPED=""
 while read -r serial; do
     [ -n "$serial" ] || continue
-    set +e
-    "$SMIX" lease owner "$serial" >/dev/null 2>&1
-    rc=$?
-    set -e
-    if [ "$rc" = 0 ]; then
-        ELIGIBLE="$ELIGIBLE$serial
+    owner="$(owner_of "$serial")"
+    case "$owner" in
+        smix|claim)
+            ELIGIBLE="$ELIGIBLE$serial
 "
-    elif [ "$rc" = 4 ]; then
-        SCOPED="$SCOPED  $serial
+            ;;
+        scope)
+            SCOPED="$SCOPED  $serial
 "
-    else
-        UNCLAIMED="$UNCLAIMED  $serial (lease owner exit $rc)
+            ;;
+        *)
+            UNCLAIMED="$UNCLAIMED  $serial (owner: $owner)
 "
-    fi
+            ;;
+    esac
 done <<EOF2
 $RUNNING
 EOF2
@@ -101,7 +121,7 @@ case "$COUNT" in
     0)
         if [ -n "$SCOPED" ]; then
             echo "pick-dev-emulator: these are another session's, in a scope it \
-holds (\`smix lease owner <serial>\` says which):" >&2
+holds (\`smix status --device <serial>\` says which):" >&2
             printf '%s' "$SCOPED" >&2
         fi
         [ -n "$UNCLAIMED" ] || {

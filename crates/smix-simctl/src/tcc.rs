@@ -36,23 +36,49 @@ impl Grant {
     }
 }
 
-/// The TCC service a permission is kept under; `None` for one iOS keeps
-/// elsewhere (location in locationd, notifications in SpringBoard).
+/// Where a permission's decision is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The privacy database, under this TCC service.
+    Tcc(&'static str),
+    /// locationd's own store.
+    Locationd,
+    /// SpringBoard's notification settings.
+    SpringBoard,
+    /// Nowhere this crate has a name for: no TCC service is mapped to it.
+    Unmapped,
+}
+
+/// Where iOS keeps `p`.
+#[must_use]
+pub fn kept(p: SimctlPermission) -> Kept {
+    match p {
+        SimctlPermission::Camera => Kept::Tcc("kTCCServiceCamera"),
+        SimctlPermission::Microphone => Kept::Tcc("kTCCServiceMicrophone"),
+        SimctlPermission::Photos => Kept::Tcc("kTCCServicePhotos"),
+        SimctlPermission::Contacts | SimctlPermission::AddressBook => {
+            Kept::Tcc("kTCCServiceAddressBook")
+        }
+        SimctlPermission::Calendar => Kept::Tcc("kTCCServiceCalendar"),
+        SimctlPermission::Reminders => Kept::Tcc("kTCCServiceReminders"),
+        SimctlPermission::Media => Kept::Tcc("kTCCServiceMediaLibrary"),
+        SimctlPermission::Motion => Kept::Tcc("kTCCServiceMotion"),
+        SimctlPermission::Bluetooth => Kept::Tcc("kTCCServiceBluetoothAlways"),
+        SimctlPermission::HomeKit => Kept::Tcc("kTCCServiceWillow"),
+        SimctlPermission::Location | SimctlPermission::LocationAlways => Kept::Locationd,
+        SimctlPermission::Notifications => Kept::SpringBoard,
+        SimctlPermission::Health | SimctlPermission::Faceid => Kept::Unmapped,
+    }
+}
+
+/// The TCC service a permission is kept under; `None` for one the privacy
+/// database is not read for.
 #[must_use]
 pub fn service(p: SimctlPermission) -> Option<&'static str> {
-    Some(match p {
-        SimctlPermission::Camera => "kTCCServiceCamera",
-        SimctlPermission::Microphone => "kTCCServiceMicrophone",
-        SimctlPermission::Photos => "kTCCServicePhotos",
-        SimctlPermission::Contacts | SimctlPermission::AddressBook => "kTCCServiceAddressBook",
-        SimctlPermission::Calendar => "kTCCServiceCalendar",
-        SimctlPermission::Reminders => "kTCCServiceReminders",
-        SimctlPermission::Media => "kTCCServiceMediaLibrary",
-        SimctlPermission::Motion => "kTCCServiceMotion",
-        SimctlPermission::Bluetooth => "kTCCServiceBluetoothAlways",
-        SimctlPermission::HomeKit => "kTCCServiceWillow",
-        _ => return None,
-    })
+    match kept(p) {
+        Kept::Tcc(service) => Some(service),
+        Kept::Locationd | Kept::SpringBoard | Kept::Unmapped => None,
+    }
 }
 
 fn grant_of(auth_value: &str) -> Grant {
@@ -65,7 +91,7 @@ fn grant_of(auth_value: &str) -> Grant {
 }
 
 /// What `udid`'s privacy database says of `bundle` and `p`; `Ok(None)` when
-/// iOS keeps `p` somewhere else.
+/// the database is not read for `p`, which [`kept`] gives the reason for.
 ///
 /// # Errors
 ///
@@ -123,6 +149,16 @@ mod tests {
         assert_eq!(service(SimctlPermission::Location), None);
         assert_eq!(service(SimctlPermission::Notifications), None);
         assert_eq!(service(SimctlPermission::Camera), Some("kTCCServiceCamera"));
+    }
+
+    #[test]
+    fn a_permission_with_no_service_mapped_is_not_said_to_be_kept_elsewhere() {
+        assert_eq!(kept(SimctlPermission::Faceid), Kept::Unmapped);
+        assert_eq!(kept(SimctlPermission::Health), Kept::Unmapped);
+        assert_eq!(kept(SimctlPermission::Location), Kept::Locationd);
+        assert_eq!(kept(SimctlPermission::LocationAlways), Kept::Locationd);
+        assert_eq!(kept(SimctlPermission::Notifications), Kept::SpringBoard);
+        assert_eq!(service(SimctlPermission::Faceid), None);
     }
 
     #[test]

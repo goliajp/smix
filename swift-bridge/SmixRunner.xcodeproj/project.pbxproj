@@ -18,7 +18,8 @@
 		324470487EA2ED93829D4AAB /* SessionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF861B78C498FC9E2B8BFFE2 /* SessionDiagnostics.swift */; };
 		32E371D74A4C235CBBF55B47 /* HideKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */; };
 		38551559BE341B9D475B8D15 /* KeyboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */; };
-		387527245AEC6B69BBA0C480 /* TapDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DC15107E9B8D4AEF477A02 /* TapDelivery.swift */; };
+		4E19B0C7D3A2F56681B7C9D0 /* KeyboardState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */; };
+		387527245AEC6B69BBA0C480 /* TapDelivery.swift in Sources */ ={isa = PBXBuildFile; fileRef = D0DC15107E9B8D4AEF477A02 /* TapDelivery.swift */; };
 		39AC667CBBFB90AAF02D95F9 /* HideKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60ADEFEBB5644D83B0956CD1 /* HideKeyboard.swift */; };
 		3A58F806100DF5C3D6B10D52 /* BackNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8675C496EFE745EB41D0163D /* BackNavigation.swift */; };
 		3A64CFAC473C7585E7F6DFF4 /* SmixRunnerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E91F97A8EE7187D90CC587D0 /* SmixRunnerApp.swift */; };
@@ -39,9 +40,11 @@
 		5C28A1EFB4FFACB2067D1EFB /* SmixExceptionTrampoline.m in Sources */ = {isa = PBXBuildFile; fileRef = BCD3DBB82831D19910E77B87 /* SmixExceptionTrampoline.m */; };
 		5E015D3A3868CE7120BF534D /* Crown.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CA88300F9885A0FEBAF397F /* Crown.swift */; };
 		622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C71A1E8597BE7D8463688E9 /* ReachableById.swift */; };
+		91F4A6C23D7B48E5A0C3B6E1 /* SelectorPredicate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1C70A94B3D4F6E8A21C0D7 /* SelectorPredicate.swift */; };
 		63DE62A4FC51F9004F45A9B3 /* EventRecorderNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22E7EC3108D91268F9F3FC04 /* EventRecorderNotifications.swift */; };
 		649C3D96A068139768BC8572 /* KeyboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */; };
-		6B9E6B9509770A8DCA8E74A7 /* RunnerGestureActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BA46CD3B45E7AC38CB0614D /* RunnerGestureActions.swift */; };
+		9B3D5F7A1C2E4680A2C4E6F8 /* KeyboardState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */; };
+		6B9E6B9509770A8DCA8E74A7 /* RunnerGestureActions.swift in Sources */ ={isa = PBXBuildFile; fileRef = 6BA46CD3B45E7AC38CB0614D /* RunnerGestureActions.swift */; };
 		6FD0DE64FFB94BD90A52ACB5 /* PlatformShims.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */; };
 		6FDCA06236F8D50E730C87AA /* Banners.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D2BB4CF0E98637789C98F1 /* Banners.swift */; };
 		72602D47B239EEDD209316E8 /* RunnerAppLifecycleActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441E5A5C2A92F24E8F96F1F4 /* RunnerAppLifecycleActions.swift */; };
@@ -63,6 +66,7 @@
 		AAF36372D48A36A10E012894 /* SmixRunnerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7F1BC6C2D760366FE5F543 /* SmixRunnerUITests.swift */; };
 		B0AD205E17B715F57B7D4A6B /* AppsInFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AEABF27D53DA49BE5EB192B /* AppsInFront.swift */; };
 		B72F94C34A67467BAFAD1E31 /* ReachableById.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C71A1E8597BE7D8463688E9 /* ReachableById.swift */; };
+		C8D25B7E4A9F41D3B6E07A54 /* SelectorPredicate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1C70A94B3D4F6E8A21C0D7 /* SelectorPredicate.swift */; };
 		C9DCFE824B4EF063B0E66806 /* SessionPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5595FC3FDA6FF5DC5513472 /* SessionPersistence.swift */; };
 		CF1355C5A13A19E08C2E4D73 /* Headset.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFC78B183001B5FA692E54B3 /* Headset.swift */; };
 		D0B65170676A011C0A27F1C4 /* EventRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95B18B39899D4D11DED0F5E0 /* EventRecorder.swift */; };
@@ -119,6 +123,7 @@
 		72197983C53848D29C050471 /* EventSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventSynthesizer.swift; sourceTree = "<group>"; };
 		77E941BAAFA086830E4BCA33 /* SmixA11ySwizzle.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = SmixA11ySwizzle.m; sourceTree = "<group>"; };
 		7C71A1E8597BE7D8463688E9 /* ReachableById.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReachableById.swift; sourceTree = "<group>"; };
+		5E1C70A94B3D4F6E8A21C0D7 /* SelectorPredicate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectorPredicate.swift; sourceTree = "<group>"; };
 		7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformShims.swift; sourceTree = "<group>"; };
 		7F26B532CF67150468A83990 /* SmixRunnerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SmixRunnerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8675C496EFE745EB41D0163D /* BackNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackNavigation.swift; sourceTree = "<group>"; };
@@ -128,6 +133,7 @@
 		96C69C75F795D8AE23B9BE25 /* Gestures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gestures.swift; sourceTree = "<group>"; };
 		A8073835BE52181B5208E49B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardActions.swift; sourceTree = "<group>"; };
+		A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardState.swift; sourceTree = "<group>"; };
 		B2E6FF276C9CA6CF9E5217FD /* RunnerActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerActions.swift; sourceTree = "<group>"; };
 		B75B6B5792291DC048C4BECC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BACF6A61B541968AED65F65E /* EventRecorderPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventRecorderPayload.swift; sourceTree = "<group>"; };
@@ -206,9 +212,11 @@
 				C06792F2836DA1E905CD5EE2 /* Info-watchOS.plist */,
 				B75B6B5792291DC048C4BECC /* Info.plist */,
 				B2AF4761E4CFBE55DE9626FF /* KeyboardActions.swift */,
+				A7C0E55D2F31B8846D09C1E2 /* KeyboardState.swift */,
 				52CFE046089254062E61AFBD /* PinchDelivery.swift */,
 				7DAFC18F37943D45AED8EA76 /* PlatformShims.swift */,
 				7C71A1E8597BE7D8463688E9 /* ReachableById.swift */,
+				5E1C70A94B3D4F6E8A21C0D7 /* SelectorPredicate.swift */,
 				B2E6FF276C9CA6CF9E5217FD /* RunnerActions.swift */,
 				076F67B93FAAA47E9C6F70AE /* RunnerAppBindings.swift */,
 				441E5A5C2A92F24E8F96F1F4 /* RunnerAppLifecycleActions.swift */,
@@ -389,9 +397,11 @@
 				CF1355C5A13A19E08C2E4D73 /* Headset.swift in Sources */,
 				32E371D74A4C235CBBF55B47 /* HideKeyboard.swift in Sources */,
 				38551559BE341B9D475B8D15 /* KeyboardActions.swift in Sources */,
+				4E19B0C7D3A2F56681B7C9D0 /* KeyboardState.swift in Sources */,
 				FD4D3865747243C28B1B1E8A /* PinchDelivery.swift in Sources */,
 				9B526DC876A13222EF1F513D /* PlatformShims.swift in Sources */,
 				B72F94C34A67467BAFAD1E31 /* ReachableById.swift in Sources */,
+				C8D25B7E4A9F41D3B6E07A54 /* SelectorPredicate.swift in Sources */,
 				840BC7587B77B794B2CC02E7 /* RunnerActions.swift in Sources */,
 				54F37D3CFCFB4B062D96442B /* RunnerAppBindings.swift in Sources */,
 				72602D47B239EEDD209316E8 /* RunnerAppLifecycleActions.swift in Sources */,
@@ -429,9 +439,11 @@
 				55BE0426E74C56855DCE98DF /* Headset.swift in Sources */,
 				39AC667CBBFB90AAF02D95F9 /* HideKeyboard.swift in Sources */,
 				649C3D96A068139768BC8572 /* KeyboardActions.swift in Sources */,
+				9B3D5F7A1C2E4680A2C4E6F8 /* KeyboardState.swift in Sources */,
 				FF405F70A4C7CDAB55403568 /* PinchDelivery.swift in Sources */,
 				6FD0DE64FFB94BD90A52ACB5 /* PlatformShims.swift in Sources */,
 				622B403248C974F9BBED4F07 /* ReachableById.swift in Sources */,
+				91F4A6C23D7B48E5A0C3B6E1 /* SelectorPredicate.swift in Sources */,
 				5C21037CC133E53FDC95EECC /* RunnerActions.swift in Sources */,
 				803F1B4C0754FA1B3A40B23B /* RunnerAppBindings.swift in Sources */,
 				7923C84D7E694F1EFB0AFAAB /* RunnerAppLifecycleActions.swift in Sources */,
@@ -488,7 +500,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_FILE = "SmixRunner/Info-watchOS.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunner.watch;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner.watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -544,6 +556,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SMIX_RUNNER_BUNDLE_PREFIX = dev.smix;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -609,6 +622,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SMIX_RUNNER_BUNDLE_PREFIX = dev.smix;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -628,7 +642,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunner;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -648,7 +662,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunnerUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -670,7 +684,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunnerUITests.watch;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests.watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "SmixRunnerUITests/SmixRunnerUITests-Bridging-Header.h";
@@ -689,7 +703,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunnerUITests.watch;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests.watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "SmixRunnerUITests/SmixRunnerUITests-Bridging-Header.h";
@@ -708,7 +722,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunnerUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunnerUITests";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -730,7 +744,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunner;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator appletvos appletvsimulator xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -745,7 +759,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_FILE = "SmixRunner/Info-watchOS.plist";
-				PRODUCT_BUNDLE_IDENTIFIER = dev.smix.SmixRunner.watch;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SMIX_RUNNER_BUNDLE_PREFIX).SmixRunner.watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;

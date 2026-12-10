@@ -118,7 +118,7 @@ mod tests {
             paths.len(),
             wrong.join("\n")
         );
-        assert_eq!(paths.len(), 38, "commands with --runner-port");
+        assert_eq!(paths.len(), 37, "commands with --runner-port");
     }
 
     /// `true`, `yes` and `1` were accepted by some switches in 26. Each is

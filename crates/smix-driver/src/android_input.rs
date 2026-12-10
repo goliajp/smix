@@ -151,7 +151,11 @@ fn focused_input_failure(e: &RunnerTransportError) -> ExpectationFailure {
             FailureCode::DriverError
         }),
         message: format!("AndroidDriver::fill: {e}"),
-        ..Default::default()
+        ..FailureInit::caused_by(if nothing_focused {
+            FailureCode::ElementNotFound.usual_cause()
+        } else {
+            crate::transport_cause(e)
+        })
     })
 }
 
@@ -169,7 +173,11 @@ pub(crate) fn foreground_failure(e: &RunnerTransportError) -> ExpectationFailure
             FailureCode::DriverError
         }),
         message: format!("AndroidDriver::foreground: {e}"),
-        ..Default::default()
+        ..FailureInit::caused_by(if no_launcher {
+            FailureCode::AppNotRunning.usual_cause()
+        } else {
+            crate::transport_cause(e)
+        })
     })
 }
 

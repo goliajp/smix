@@ -35,18 +35,28 @@ pub async fn cmd_tree(
         TreeReader::Probe => client.semantics_tree_only().await,
         TreeReader::A11y => client.accessibility_tree_only(None).await,
     }
-    .map_err(|e| ActError::Transport(format!("{e}")))?;
+    .map_err(ActError::transport)?;
     if !keyboard {
         collapse_keyboards(&mut perceived.root);
     }
     perceived.root = smix_screen::masked(&perceived.root);
     if json {
-        let mut out = serde_json::to_value(&perceived)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        out["unitsPerPoint"] = units_per_point(&client, ios).await?.into();
-        let s = serde_json::to_string_pretty(&out)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Read<'a> {
+            #[serde(flatten)]
+            tree: &'a smix_runner_client::PerceivedTree,
+            units_per_point: serde_json::Value,
+        }
+        impl crate::outcome::Fields for Read<'_> {}
+        let units_per_point = units_per_point(&client, ios).await?.into();
+        crate::outcome::print_read(
+            true,
+            &Read {
+                tree: &perceived,
+                units_per_point,
+            },
+        );
     } else {
         // The accessibility reader's blind spot is a Compose dialog, and
         // the way out is an Android dependency: on iOS the note is noise.
@@ -79,10 +89,13 @@ async fn units_per_point(
         {
             Ok(1.0)
         }
-        Err(e) => Err(ActError::Transport(format!(
-            "/display: {e} — the tree's bounds are in pixels and this runner does not say \
-             its density; `smix runner up --force` installs a runner that does"
-        ))),
+        Err(e) => Err(ActError::said(
+            smix_driver::transport_cause(&e),
+            format!(
+                "/display: {e} — the tree's bounds are in pixels and this runner does not \
+                 say its density; `smix runner up --force` installs a runner that does"
+            ),
+        )),
     }
 }
 
@@ -105,11 +118,9 @@ pub(crate) fn collapse_keyboards(node: &mut smix_screen::A11yNode) -> usize {
 /// tree as raw JSON (bypasses print_tree_outline).
 pub async fn fetch_tree_json(port: u16) -> Result<serde_json::Value, ActError> {
     let d = SimctlDriver::new(crate::runner_target::runner_client(port));
-    let tree = d
-        .tree(None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    serde_json::to_value(&tree).map_err(|e| ActError::Transport(format!("serialize tree: {e}")))
+    let tree = d.tree(None).await.map_err(ActError::line)?;
+    serde_json::to_value(&tree)
+        .map_err(|e| ActError::said(smix_error::Cause::Smix, format!("serialize tree: {e}")))
 }
 
 pub(crate) fn outline_line(node: &smix_screen::A11yNode, depth: usize) -> String {

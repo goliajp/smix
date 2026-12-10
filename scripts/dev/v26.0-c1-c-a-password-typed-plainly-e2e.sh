@@ -6,7 +6,7 @@
 # keyboard offered it back in its suggestion strip, and the tree saved with
 # the next failure carried it. On the fixture's Compose password field:
 #   type a password with plain inputText, then fail an assertion, with
-#   --format json and --debug-output; the value appears nowhere, and the
+#   --json and --debug-output; the value appears nowhere, and the
 #   keyboard's suggestion that held it is written as ***
 set -euo pipefail
 
@@ -67,7 +67,7 @@ FLOW
 rc=0
 # raw run: the failure is the subject; what it wrote is judged below
 SMIX_RUNNER_PORT="$PORT" "$SMIX" run "$WORK/flow.yaml" --device "$SERIAL" --platform android \
-  --runner-port "$PORT" --format json --debug-output "$WORK/dbg" >"$WORK/out.txt" 2>&1 || rc=$?
+  --runner-port "$PORT" --json --debug-output "$WORK/dbg" >"$WORK/out.txt" 2>&1 || rc=$?
 [ "$rc" = 3 ] || fail "the assertion was to fail (exit 3), got $rc: $(tail -3 "$WORK/out.txt")"
 [ -s "$WORK/dbg/step-5-assertvisible.fail.tree.json" ] || fail "no tree saved with the failure"
 

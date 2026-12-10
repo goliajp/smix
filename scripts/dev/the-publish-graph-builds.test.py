@@ -18,12 +18,15 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-the-publish-graph-builds-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "the-publish-graph-builds.py")
 
 
 def ship_with(body):
-    fd, path = tempfile.mkstemp(suffix=".sh")
+    fd, path = tempfile.mkstemp(suffix=".sh", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         fh.write("#!/usr/bin/env bash\n" + body + "\n")
     return path

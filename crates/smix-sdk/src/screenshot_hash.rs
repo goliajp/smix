@@ -58,7 +58,7 @@ pub(crate) fn compute_dhash_masked(
                       nothing is left to compare — a comparison of nothing would pass \
                       whatever was on the screen"
                     .into(),
-                ..Default::default()
+                ..smix_selector_resolver::failure::FailureInit::caused_by(smix_error::Cause::Flow)
             },
         ));
     }

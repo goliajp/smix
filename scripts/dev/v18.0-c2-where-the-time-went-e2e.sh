@@ -7,14 +7,14 @@
 #
 # Judged on each platform against the fixture's zoom screen, from what the
 # run writes rather than from what it says about itself:
-#   1. `--format json` carries `timing`: setup + steps + teardown is not
+#   1. `--json` carries `timing`: setup + steps + teardown is not
 #      more than the total; every step has a time; a tap has find, settle
 #      and touch in that order, adding up to no more than the step; the
 #      repeat holds its two taps, unnumbered; on iOS launchApp has launch
 #      and appear
 #   2. `run-summary.json` under `--debug-output` has the same steps
 #   3. stderr ends every step with its time and the run with a `time:` line
-#   4. `--format junit` over two flows is one XML document a parser reads,
+#   4. `--junit` over two flows is one XML document a parser reads,
 #      two suites, each flow with a time above zero
 #
 # SMIX_C2_PLATFORMS=ios or =android runs one leg.
@@ -86,8 +86,8 @@ open_zoom() {
 judge() {
   write_flows
   open_zoom
-  log "$PLATFORM: 1-3. one flow, --format json and --debug-output"
-  "$SMIX_RUN" --device "$DEVICE" --runner-port "$PORT" --format json --debug-output "$WORK/debug" \
+  log "$PLATFORM: 1-3. one flow, --json and --debug-output"
+  "$SMIX_RUN" --device "$DEVICE" --runner-port "$PORT" --json --debug-output "$WORK/debug" \
     "$WORK/a.yaml" >"$WORK/out.json" 2>"$WORK/err.log" \
     || { tail -15 "$WORK/err.log" >&2; fail "$PLATFORM: the flow did not pass"; }
   python3 - "$WORK/out.json" "$WORK/debug/run-summary.json" "$PLATFORM" <<'PY' || fail "$PLATFORM: the timing does not hold (above)"
@@ -97,7 +97,7 @@ summary = json.load(open(sys.argv[2]))
 platform = sys.argv[3]
 def no(msg):
     print(f"[v18.0-c2]   {msg}", file=sys.stderr); sys.exit(1)
-t = out.get("timing") or no("--format json has no timing")
+t = out.get("timing") or no("--json has no timing")
 steps = t["steps"]
 want = 4 if platform == "ios" else 3
 if len(steps) != want: no(f"{len(steps)} top-level steps, the flow has {want}")
@@ -119,8 +119,8 @@ if platform == "ios":
     launch = [p["name"] for p in steps[0]["phases"]]
     if launch != ["launch", "appear"]: no(f"launchApp's phases are {launch}")
 st = summary.get("timing") or no("run-summary.json has no timing")
-if [s["summary"] for s in st["steps"]] != [s["summary"] for s in steps]: no("run-summary.json lists other steps than --format json")
-if len(out.get("steps") or []) != want: no("--format json with --debug-output lists no step records")
+if [s["summary"] for s in st["steps"]] != [s["summary"] for s in steps]: no("run-summary.json lists other steps than --json")
+if len(out.get("steps") or []) != want: no("--json with --debug-output lists no step records")
 print(f"[v18.0-c2]   total {t['totalMs']} ms = setup {t['setupMs']} + steps {t['stepsMs']} + teardown {t['teardownMs']} + between; tap {names[-3:]} {[p['ms'] for p in tap['phases'][-3:]]} of {tap['wallMs']} ms", file=sys.stderr)
 PY
   local ended
@@ -129,9 +129,9 @@ PY
   grep -qE '^time: [0-9]+ ms — setup [0-9]+ ms, steps [0-9]+ ms, teardown [0-9]+ ms$' "$WORK/err.log" \
     || fail "$PLATFORM: no time line on stderr"
 
-  log "$PLATFORM: 4. two flows, --format junit"
+  log "$PLATFORM: 4. two flows, --junit"
   open_zoom
-  "$SMIX_RUN" --device "$DEVICE" --runner-port "$PORT" --format junit \
+  "$SMIX_RUN" --device "$DEVICE" --runner-port "$PORT" --junit \
     "$WORK/a.yaml" "$WORK/b.yaml" >"$WORK/junit.xml" 2>"$WORK/junit.log" \
     || { tail -15 "$WORK/junit.log" >&2; fail "$PLATFORM: the two flows did not pass"; }
   python3 - "$WORK/junit.xml" <<'PY' || fail "$PLATFORM: the junit document does not hold (above)"

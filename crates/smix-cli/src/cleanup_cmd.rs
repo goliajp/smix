@@ -10,6 +10,9 @@
 //! Simulator runtimes and images belong to the machine and are never
 //! touched.
 
+use crate::outcome::Failure;
+use crate::outcome::failure::say;
+use smix_error::{Cause, FailureCode};
 use std::process::ExitCode;
 
 use smix_lease::procinfo::ProcUnreadable;
@@ -107,32 +110,20 @@ fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, String> {
     }
 }
 
-pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> ExitCode {
-    if orphans {
-        let settings = crate::env_orphans::restore_left_changed(dry_run).await;
-        return match reclaim_left_behind(dry_run)
-            .await
-            .and_then(|n| Ok(n + settings?))
-        {
-            Ok(0) => ExitCode::SUCCESS,
-            Ok(_) => ExitCode::from(1),
-            Err(e) => {
-                eprintln!("error: {e}");
-                ExitCode::from(1)
-            }
-        };
-    }
+pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let Some(owner) = owner else {
-        eprintln!(
+        say(
+            Cause::Flow,
             "error: cleanup takes down one owner's resources (--owner <task> or SMIX_OWNER), \
-             or the devices left behind (--orphans)"
+             or the devices left behind (--orphans)",
         );
         return ExitCode::from(2);
     };
     let leases = match smix_capsule::runner::machine_leases() {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("error: {e}");
+            // the ledger of this machine could not be read
+            say(Cause::Host, &format!("error: {e}"));
             return ExitCode::from(1);
         }
     };
@@ -140,7 +131,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> Ex
     let ids = match crate::ledger_walk::device_ids(&leases) {
         Ok(ids) => ids,
         Err(e) => {
-            eprintln!("error: {e}");
+            // the ledger of this machine could not be read
+            say(Cause::Host, &format!("error: {e}"));
             return ExitCode::from(1);
         }
     };
@@ -206,6 +198,15 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool, orphans: bool) -> Ex
     let verb = if dry_run { "would close" } else { "closed" };
     println!("{owner}: {verb} {taken}, left {kept}, failed {failed}");
     if failed > 0 {
+        Failure::said(
+            Cause::Unknown,
+            FailureCode::DriverError,
+            format!(
+                "{owner}: {failed} resource(s) could not be closed; each is said on stderr \
+                 (what stopped each close is not read into this object)"
+            ),
+        )
+        .print();
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
@@ -271,7 +272,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
         return Ok(0);
     };
     let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::status_cmd::running_ids().await;
+    let running = crate::running_devices::Running::listed().await;
     let now = smix_lease::store::now_rfc3339();
     let mut failed = 0;
     for id in crate::ledger_walk::device_ids(&leases)? {
@@ -286,7 +287,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
             }
         };
         let held = smix_lease::holder::probe_checked(&lease.holder);
-        let idle = match left_behind(&lease, running.contains(&id), held, &now, limit) {
+        let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
             Ok(Some(idle)) => idle,
             Ok(None) => continue,
             Err(why) => {
@@ -316,7 +317,7 @@ pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> 
         let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
         if bad.is_empty() {
             eprintln!("reclaimed {what}");
-            if let Err(e) = smix_lease::store::remove(&leases, &id) {
+            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
                 eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
             }
         } else {

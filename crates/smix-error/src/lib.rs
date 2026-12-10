@@ -4,15 +4,19 @@
 
 //! Shared failure codes, wire discriminators and text diagnostics.
 
+mod cause;
 mod codes;
 mod discriminator;
 mod distance;
 mod redact;
+pub use cause::Cause;
 pub use codes::FailureCode;
 pub use discriminator::False;
 pub use distance::{edit_distance, similarity};
 pub use redact::{MASK, mask as mask_secret, mask_field};
 
+#[cfg(test)]
+mod cause_tests;
 #[cfg(test)]
 mod vocabulary;
 #[cfg(test)]

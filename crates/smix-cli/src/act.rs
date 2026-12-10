@@ -29,7 +29,21 @@ use std::time::Duration;
 use crate::runner_target::runner_client;
 
 mod commands;
+mod error;
 pub use commands::*;
+pub use error::ActError;
+mod keyboard_left;
+use keyboard_left::{LEAVES_WITHIN, keyboard_left, keyboard_now};
+mod keys;
+pub use keys::*;
+mod popups;
+pub use popups::*;
+mod read_back;
+pub(crate) use read_back::hit_check;
+use read_back::{back_seen, field_after_typing, popup_gone, scrolled_to, typed_read_back};
+
+use crate::outcome::{Verified, changes, looked};
+use crate::runner_target::acted_on;
 mod wait;
 pub use wait::*;
 
@@ -47,7 +61,8 @@ pub const DEFAULT_RUNNER_PORT: u16 = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT;
 /// something that is not a port. Not `-> u16`: the default belongs at the
 /// bottom of the flag → env → registry → default ladder.
 pub fn runner_port_from_env_opt() -> Result<Option<u16>, crate::CliError> {
-    smix_target::env_port_here().map_err(|e| crate::CliError::Other(e.to_string()))
+    smix_target::env_port_here()
+        .map_err(|e| crate::CliError::said(smix_error::Cause::Flow, e.to_string()))
 }
 
 /// The port a verb with no device dials: flag, `SMIX_RUNNER_PORT`, 22087.
@@ -161,7 +176,7 @@ async fn ocr_frame(
 ) -> Result<Option<smix_driver::OcrFrame>, ActError> {
     d.find_text_by_ocr(needle, locales, smix_driver::OCR_RECOGNITION_LEVEL)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))
+        .map_err(ActError::prompt)
 }
 
 /// The needle, when the selector is the vision path.
@@ -170,16 +185,6 @@ fn ocr_needle(sel: &Selector) -> Option<&str> {
         Selector::OcrText { ocr_text, .. } => Some(ocr_text),
         _ => None,
     }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ActError {
-    #[error("invalid selector `{0}`: {1}")]
-    BadSelector(String, String),
-    #[error("runner transport: {0}")]
-    Transport(String),
-    #[error("wait_for timeout after {timeout_ms}ms: {selector}")]
-    Timeout { selector: String, timeout_ms: u64 },
 }
 
 /// Dial the driver a CLI verb should drive through, by platform. The act

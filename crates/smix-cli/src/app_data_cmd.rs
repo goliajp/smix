@@ -1,6 +1,8 @@
 //! An app's data: `smix sim uninstall` takes the app and its data off,
 //! `smix sim clear-data` empties the data and leaves the app installed.
 
+use crate::outcome::{Device, Outcome, Verified, changes};
+use crate::sim_read_back;
 use smix_simctl::registry::DeviceKind;
 
 /// Empty an app's data and leave it installed: its files, its
@@ -28,7 +30,24 @@ pub async fn uninstall(device: &str, app: &str) -> Result<(), crate::CliError> {
     })
     .await?;
     println!("uninstalled: {app} on {udid}");
+    let kind = crate::device_kind_of(device);
+    let verified = sim_read_back::installed(kind, &udid, app, false).await;
+    changes::SIM_UNINSTALL
+        .done(sim_read_back::device(device, &udid), verified)
+        .print();
     Ok(())
+}
+
+/// The result of emptying an app's data: `left` is what remains of a
+/// simulator app's sandbox, `None` where nothing reads it.
+fn cleared(acted_on: Option<Device>, left: Option<Result<Vec<String>, String>>) -> Outcome {
+    let verified = match left {
+        None => return changes::SIM_CLEAR_DATA.unread(acted_on),
+        Some(Ok(left)) if left.is_empty() => Verified::read_as_asked(&left),
+        Some(Ok(left)) => Verified::No(format!("still on disk: {}", left.join(", "))),
+        Some(Err(e)) => Verified::No(format!("the read back failed: {e}")),
+    };
+    changes::SIM_CLEAR_DATA.read(acted_on, verified)
 }
 
 pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
@@ -51,5 +70,49 @@ pub async fn clear(args: ClearDataArgs) -> Result<(), crate::CliError> {
     })
     .await?;
     println!("cleared: {app} on {udid}");
+    let acted_on = sim_read_back::device(&args.device, &udid);
+    let left = match kind {
+        DeviceKind::Simulator => Some(
+            smix_simctl::SimctlClient::new()
+                .app_sandbox_remains(&udid, app)
+                .await
+                .map_err(|e| e.to_string()),
+        ),
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid | DeviceKind::PhysicalIos => None,
+    };
+    cleared(acted_on, left).print();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::held::{devices, held};
+
+    /// Every kind of device with a sandbox read as empty, as holding
+    /// something, not read, and with nothing to read it.
+    #[test]
+    fn every_clear_ends_in_a_result_whatever_was_left() {
+        let lefts = || {
+            [
+                None,
+                Some(Ok(Vec::new())),
+                Some(Ok(vec!["Documents/a.db".to_string(), String::new()])),
+                Some(Err("the container has no path".to_string())),
+            ]
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices().into_iter().map(Some).chain([None]) {
+            for left in lefts() {
+                let yes = matches!(&left, Some(Ok(left)) if left.is_empty());
+                let at = format!("{device:?} {left:?}");
+                let device = device.clone();
+                held("sim clear-data", yes, &at, || cleared(device, left));
+                built += 1;
+                as_asked += usize::from(yes);
+            }
+        }
+        assert_eq!(built, 5 * 4);
+        assert_eq!(as_asked, 5);
+    }
 }

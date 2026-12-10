@@ -1,4 +1,6 @@
 //! Driver operations shared by the Node and UniFFI language bindings.
+use crate::ios_driver::keys::{HostKeys, KeyFailure, KeyPath, not_pressed};
+use crate::key_route::KeyAsked;
 use crate::{ScreenAtTouch, point_tap, settle::Settle, transport_to_failure};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
@@ -8,10 +10,12 @@ use smix_runner_wire::{
     SessionRelaunchAppRequest, SessionRenewActivationRequest, SystemPopup, TapAtCoordResult,
 };
 use smix_selector_resolver::failure::ExpectationFailure;
+use std::sync::Arc;
 
 /// A runner connection for the operations exposed by the language SDKs.
 pub struct BindingDriver {
     runner: HttpRunnerClient,
+    keys: KeyPath,
 }
 
 impl BindingDriver {
@@ -19,7 +23,24 @@ impl BindingDriver {
     pub fn new(port: u16) -> Self {
         Self {
             runner: HttpRunnerClient::new(port),
+            keys: KeyPath::new(),
         }
+    }
+
+    /// Press a simulator's hardware keys through `keys` instead of
+    /// SimulatorKit: for a caller that has no simulator to press them on.
+    #[must_use]
+    pub fn with_host_keys(mut self, keys: Arc<dyn HostKeys>) -> Self {
+        self.keys.host = keys;
+        self
+    }
+
+    /// Read which simulators had a hardware keyboard set on through smix
+    /// from `record` instead of this machine's directory.
+    #[must_use]
+    pub fn with_keyboard_record(mut self, record: Arc<dyn crate::KeyboardRecord>) -> Self {
+        self.keys.record = record;
+        self
     }
 
     /// Open a session without activating its app. Give the returned handle its own
@@ -37,7 +58,10 @@ impl BindingDriver {
             .await?;
         runner.set_session_id(&reply.session_id);
         Ok(BindingSession {
-            driver: Self { runner },
+            driver: Self {
+                runner,
+                keys: KeyPath::with(Arc::clone(&self.keys.host), Arc::clone(&self.keys.record)),
+            },
             id: reply.session_id,
         })
     }
@@ -88,9 +112,19 @@ impl BindingDriver {
         self.runner.input_text(text).await
     }
 
-    /// Press a key without retaining the keyboard diagnostic snapshot.
-    pub async fn press_key(&self, key: KeyName) -> Result<(), RunnerTransportError> {
-        self.runner.press_key(key).await.map(|_| ())
+    /// Press a key, sent where the device's keyboard state says, as the
+    /// driver sends it; the focused element is not read.
+    pub async fn press_key(&self, key: KeyName) -> Result<(), ExpectationFailure> {
+        let asked = KeyAsked::Key(key);
+        match self
+            .keys
+            .press(&self.runner, &asked, &asked.to_string(), false)
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(KeyFailure::Runner(e)) => Err(transport_to_failure(e)),
+            Err(KeyFailure::NotPressed(cause, message)) => Err(not_pressed(cause, message)),
+        }
     }
 
     /// Scroll once in the requested content direction.

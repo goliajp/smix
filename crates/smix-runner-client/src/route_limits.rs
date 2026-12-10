@@ -212,6 +212,7 @@ pub const ROUTES: &[Route] = &[
     r("/press-key", ms(0), ms(500), false),
     // Android: a 0.5 s idle wait after the key.
     r("/press-key-combo", NONE, ms(500), false),
+    r("/keyboard-state", ms(0), NONE, true),
     // iOS: five navigation settles of 2 s, two synthesis waits of 5 s and
     // one fixed 0.5 s settle. Android: up to 1.5 s for a still screen
     // before the key, then the 2 s back settle.
@@ -229,8 +230,10 @@ pub const ROUTES: &[Route] = &[
     // come to the front.
     r("/foreground", ms(XCUI_APP_CALL_MS), ms(3_500), false).looks(1),
     // iOS: a 0.2 s settle. Android: 0.8 s idle wait, 3 s for the
-    // rotation to arrive and, when it does not, 2 s to read why.
-    r("/set-orientation", ms(200), ms(5_800), true).looks(1),
+    // rotation to arrive, 0.5 s for it to stay and, when it does not,
+    // 2 s to read why. Two looks: a look begun past the 3 s may be the
+    // first to read the rotation, and one more reads whether it stayed.
+    r("/set-orientation", ms(200), ms(6_300), true).looks(2),
     // iOS only, Android has no crown: XCTest's 5.3 s for any turn, and the turn itself.
     r("/rotate-crown", REQ, NONE, true),
     // Android: the in-app WebView bridge's connect (5 s) and read (6 s).

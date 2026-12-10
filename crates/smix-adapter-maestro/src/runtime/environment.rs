@@ -3,19 +3,22 @@
 //! A device-level setting is read first, written to the device's ledger
 //! with that value, then set and read back. The ledger is what a killed run
 //! leaves to `smix cleanup`; a run that ends puts the values back itself.
-//! An iOS simulator keeps no language or time zone of its own: those are
-//! the app's, given to it by the launches after this step.
+//! On an iOS simulator a language and a time zone are not written to the
+//! device: they are handed to the app by the launches after this step.
 
 use std::collections::BTreeMap;
 
 use smix_lease::environment::{self as ledger_environment, EnvChange};
-use smix_target::environment::{self, commands};
+use smix_target::environment::{self, commands, tag};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
-use crate::AppLike;
+use crate::{AppLike, SettingReadBack};
+use smix_sdk::Cause;
+
+/// Makes the `adb` command an Android setting is read and set through.
+type AdbMaker = std::sync::Arc<dyn Fn() -> Result<std::process::Command, String> + Send + Sync>;
 
 /// What this run changed, and what its iOS launches are to carry.
-#[derive(Debug, Default)]
 pub(super) struct EnvState {
     /// The device driven, when the caller said.
     device: Option<String>,
@@ -25,20 +28,91 @@ pub(super) struct EnvState {
     launch: BTreeMap<String, String>,
     /// Whether this run has launched the app yet.
     launched: bool,
+    /// This machine's adb, unless the caller gave another.
+    adb: AdbMaker,
 }
+
+impl Default for EnvState {
+    fn default() -> Self {
+        Self {
+            device: None,
+            changed: Vec::new(),
+            launch: BTreeMap::new(),
+            launched: false,
+            adb: std::sync::Arc::new(smix_adb::std_command),
+        }
+    }
+}
+
+/// Why a setting was not set, and whose failure that is.
+pub(super) type Refusal = (Cause, String);
 
 /// Run a blocking settings command off the async runtime.
 async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
+    f: impl FnOnce() -> Result<T, Refusal> + Send + 'static,
+) -> Result<T, Refusal> {
     tokio::task::spawn_blocking(f)
         .await
-        .map_err(|e| format!("settings command panicked: {e}"))?
+        .map_err(|e| (Cause::Smix, format!("settings command panicked: {e}")))?
 }
 
 fn ledger() -> Result<smix_lease::store::LeaseDir, String> {
     smix_lease::store::LeaseDir::machine()
         .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
+}
+
+/// What `setting` holds now. A setting the device does not keep is the
+/// flow's, a command that did not run this machine's, an answer that is
+/// no value of the setting the device's.
+fn current(
+    device: &str,
+    setting: &str,
+    app: Option<&str>,
+    adb: environment::Adb<'_>,
+) -> Result<String, Refusal> {
+    let answers = commands::read(device, setting, app)
+        .map_err(|e| (Cause::Flow, e))?
+        .iter()
+        .map(|c| environment::run(device, c, adb))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| (Cause::Host, e))?;
+    commands::parse(device, setting, &answers).map_err(|e| (Cause::Device, e))
+}
+
+/// Why a setting an iOS launch carries has no read-back.
+fn launch_argument(setting: &str) -> String {
+    let how = match setting {
+        "locale" => "-AppleLanguages and -AppleLocale",
+        _ => "TZ in its environment",
+    };
+    format!(
+        "a launch argument cannot be read back: {setting} is handed to the app this launch \
+         starts ({how}) and written nowhere on the simulator, so there is nothing to read"
+    )
+}
+
+/// What the command line offers for a setting an iOS launch carries: the
+/// command that sets it for the whole simulator, spelled as that command
+/// reads the tag, or that there is none.
+fn whole_simulator(device: &str, setting: &str, value: &str) -> String {
+    if setting != "locale" {
+        return "`smix sim settings` sets no time zone on a simulator either: it keeps the \
+                Mac's"
+            .into();
+    }
+    let Some(language) = tag::language(value) else {
+        return format!(
+            "`smix sim settings` takes no language {value:?}: it expects {}",
+            tag::EXPECTS
+        );
+    };
+    let region = tag::region(value)
+        .map(|r| format!(" region={r}"))
+        .unwrap_or_default();
+    format!(
+        "From the command line, `smix sim settings --device {device} language={language}{region}` \
+         sets it for the whole simulator"
+    )
 }
 
 impl<A: AppLike + ?Sized> Adapter<'_, A> {
@@ -49,16 +123,34 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         self
     }
 
+    /// Read and set Android settings through the command `adb` makes, in
+    /// place of this machine's adb.
+    #[must_use]
+    pub fn with_settings_adb(
+        mut self,
+        adb: impl Fn() -> Result<std::process::Command, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.environment.adb = std::sync::Arc::new(adb);
+        self
+    }
+
     pub(super) async fn set_environment(
         &mut self,
         settings: &[(String, String)],
     ) -> Result<RunStepReport, RunError> {
         let Some(device) = self.environment.device.clone() else {
-            return Err(
-                refused("setEnvironment: this run was not told which device it drives").into(),
-            );
+            return Err(refused(
+                Cause::Flow,
+                "setEnvironment: this run was not told which device it drives",
+            )
+            .into());
         };
-        let fail = |e: String| -> RunError { refused(format!("setEnvironment: {e}")).into() };
+        let fail = |(cause, e): Refusal| -> RunError {
+            refused(cause, format!("setEnvironment: {e}")).into()
+        };
+        let flow = |e: String| (Cause::Flow, e);
+        let host = |e: String| (Cause::Host, e);
+        let mut read_back = Vec::with_capacity(settings.len());
         for (setting, value) in settings {
             let wanted = commands::device_value(&device, setting, value).or_else(|e| {
                 if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
@@ -67,44 +159,60 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     Err(e)
                 }
             });
-            let wanted = wanted.map_err(fail)?;
+            let wanted = wanted.map_err(flow).map_err(fail)?;
             if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
                 if self.environment.launched {
-                    return Err(fail(format!(
-                        "an iOS simulator has no {setting} of its own; it is given to the app \
-                         when it launches, and this run has launched it already — put \
-                         setEnvironment before launchApp"
-                    )));
+                    return Err(fail(flow(format!(
+                        "on an iOS simulator this step hands {setting} to the app when it \
+                         launches, and this run has launched it already — put \
+                         setEnvironment before launchApp. {}",
+                        whole_simulator(&device, setting, &wanted)
+                    ))));
                 }
                 self.environment.launch.insert(setting.clone(), wanted);
+                read_back.push(SettingReadBack {
+                    setting: setting.clone(),
+                    verified: false,
+                    why: Some(launch_argument(setting)),
+                });
                 continue;
             }
             let app = (setting == "locale")
                 .then(|| self.last_bundle.clone())
                 .flatten();
             let (d, s, a) = (device.clone(), setting.clone(), app.clone());
-            let before = blocking(move || {
-                environment::current(&d, &s, a.as_deref(), &smix_adb::std_command)
-            })
-            .await
-            .map_err(fail)?;
+            let adb = self.environment.adb.clone();
+            let before = blocking(move || current(&d, &s, a.as_deref(), &*adb))
+                .await
+                .map_err(fail)?;
             let change = EnvChange {
                 setting: setting.clone(),
                 before,
                 app: app.clone(),
             };
-            ledger_environment::record(&ledger().map_err(fail)?, &device, change.clone())
-                .map_err(|e| fail(e.to_string()))?;
+            let dir = ledger().map_err(host).map_err(fail)?;
+            ledger_environment::record(&dir, &device, change.clone())
+                .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
             let (d, s) = (device.clone(), setting.clone());
-            blocking(move || {
-                environment::put(&d, &s, &wanted, app.as_deref(), &smix_adb::std_command)
+            let adb = self.environment.adb.clone();
+            // the setting and its value were accepted above: what fails here is a command
+            let read = blocking(move || {
+                environment::set_and_read(&d, &s, &wanted, app.as_deref(), &*adb).map_err(host)
             })
             .await
             .map_err(fail)?;
+            if let Some(why) = &read.why {
+                eprintln!("setEnvironment: not verified: {why}");
+            }
+            read_back.push(SettingReadBack {
+                setting: setting.clone(),
+                verified: read.verified,
+                why: read.why,
+            });
         }
-        Ok(RunStepReport::Ok)
+        Ok(RunStepReport::Set(read_back))
     }
 
     /// The variables an iOS launch carries: `TZ` for a time zone.
@@ -132,8 +240,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     }
 
     /// Put back what this run changed, newest first, and drop it from the
-    /// ledger; one line for each setting that could not be put back.
-    pub(super) async fn restore_environment(&mut self) -> Vec<String> {
+    /// ledger; one line for each setting that could not be put back. The
+    /// commands that put a value back run on this machine, and so does the
+    /// ledger: a line of theirs is the host's.
+    pub(super) async fn restore_environment(&mut self) -> Vec<Refusal> {
         let (Some(device), false) = (
             self.environment.device.clone(),
             self.environment.changed.is_empty(),
@@ -142,17 +252,24 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         };
         let changes = std::mem::take(&mut self.environment.changed);
         let d = device.clone();
-        let failed = tokio::task::spawn_blocking(move || {
-            environment::restore(&d, &changes, &smix_adb::std_command)
-        })
-        .await
-        .unwrap_or_else(|e| vec![format!("putting the settings back panicked: {e}")]);
+        let adb = self.environment.adb.clone();
+        let failed: Vec<Refusal> =
+            tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
+                .await
+                .map(|lines| lines.into_iter().map(|l| (Cause::Host, l)).collect())
+                .unwrap_or_else(|e| {
+                    vec![(
+                        Cause::Smix,
+                        format!("putting the settings back panicked: {e}"),
+                    )]
+                });
         if failed.is_empty()
             && let Err(e) = ledger()
                 .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
         {
-            return vec![format!(
-                "settings put back, but the ledger still lists them: {e}"
+            return vec![(
+                Cause::Host,
+                format!("settings put back, but the ledger still lists them: {e}"),
             )];
         }
         failed

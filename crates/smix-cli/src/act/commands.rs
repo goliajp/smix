@@ -31,11 +31,15 @@ pub async fn cmd_tap_then_screenshot(
     let d = driver_for(platform, port);
     let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        .map_err(ActError::prompt)?;
     // Only now: a tap that failed returned above, so nothing on disk can
     // be mistaken for a picture of something that happened.
-    std::fs::write(out, &captured.png)
-        .map_err(|e| ActError::Transport(format!("write {}: {e}", out.display())))?;
+    std::fs::write(out, &captured.png).map_err(|e| {
+        ActError::said(
+            smix_error::Cause::Host,
+            format!("write {}: {e}", out.display()),
+        )
+    })?;
     println!(
         "tapped: {selector_str} — frame via {} {} ms later, {} bytes to {}",
         captured.via,
@@ -43,9 +47,9 @@ pub async fn cmd_tap_then_screenshot(
         captured.png.len(),
         out.display()
     );
-    if let smix_driver::ActVerdict::Unconfirmable(why) = &outcome.verdict {
-        println!("  not verified: {why}");
-    }
+    changes::TAP
+        .done(acted_on(), hit_check(&outcome.verdict))
+        .print();
     Ok(())
 }
 
@@ -63,27 +67,30 @@ pub async fn cmd_tap(
             Some(f) => {
                 d.tap_at_norm_coord(f.mid_x(), f.mid_y())
                     .await
-                    .map_err(|e| ActError::Transport(e.to_prompt()))?;
+                    .map_err(ActError::prompt)?;
                 println!(
                     "tapped: ocrText={needle} at ({:.3}, {:.3}) — not verified: an OCR hit is a text frame, not a resolved element",
                     f.mid_x(),
                     f.mid_y()
                 );
+                let unresolved = "an OCR hit is a text frame, not a resolved element";
+                changes::TAP
+                    .done(acted_on(), Verified::No(unresolved.into()))
+                    .noted()
+                    .print();
                 Ok(())
             }
             None => Err(ActError::Timeout {
                 selector: format!("ocrText:{needle}"),
                 timeout_ms: 0,
+                read: serde_json::Map::new(),
             }),
         };
     }
     if let Selector::Point { nx, ny } = selector {
         return crate::drag_cmd::tap_point(d.as_ref(), nx, ny).await;
     }
-    let outcome = d
-        .tap(&selector, None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let outcome = d.tap(&selector, None).await.map_err(ActError::line)?;
     // Say what the touch landed on, not just that one was sent.
     //
     // A consumer hit "the step is green and the app did nothing" three
@@ -113,10 +120,34 @@ pub async fn cmd_tap(
         // out in the app's space and delivered stamped with the device's.
         println!("  aimed inside: {}", inside.join(" < "));
     }
-    if let smix_driver::ActVerdict::Unconfirmable(why) = &outcome.verdict {
-        println!("  not verified: {why}");
-    }
+    changes::TAP
+        .done(acted_on(), hit_check(&outcome.verdict))
+        .print();
     Ok(())
+}
+
+/// What `smix find --json` prints beside `ok`. Not finding the element is
+/// an answer, so `ok` does not follow `exists`. `reachable` is whether a
+/// tap would get to it, null when the reader that found it cannot say.
+pub(crate) fn find_fields(
+    selector: &str,
+    exists: bool,
+    reachable: Option<bool>,
+) -> serde_json::Map<String, serde_json::Value> {
+    crate::outcome::fields!({ "exists": exists, "selector": selector, "reachable": reachable })
+}
+
+fn said_whether_it_exists(selector: &str, exists: bool, reachable: Option<bool>) {
+    if crate::outcome::json() {
+        crate::outcome::print_read(true, &find_fields(selector, exists, reachable));
+    }
+    println!("exists={exists}");
+    if reachable == Some(false) {
+        println!(
+            "reachable=false  it is on screen and something is on top of it; \
+             a tap here would be refused"
+        );
+    }
 }
 
 /// `smix find <selector>` — boolean existence probe. Same routing path as
@@ -140,7 +171,7 @@ pub async fn cmd_find(
     let d = driver_for(platform, port);
     if let Some(needle) = ocr_needle(&selector) {
         let exists = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
-        println!("exists={exists}");
+        said_whether_it_exists(&selector_str, exists, None);
         return Ok(());
     }
     // Existence and reach are two facts, and `find` answers the first.
@@ -149,19 +180,9 @@ pub async fn cmd_find(
     // because it IS there — changing that would be a different lie. What
     // it adds is the second fact, so a reader is not left to discover it
     // from a tap that gets refused a moment later.
-    let node = d
-        .find_one(&selector, None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    println!("exists={}", node.is_some());
-    if let Some(n) = node
-        && n.hittable == Some(false)
-    {
-        println!(
-            "reachable=false  it is on screen and something is on top of it; \
-             a tap here would be refused"
-        );
-    }
+    let node = d.find_one(&selector, None).await.map_err(ActError::line)?;
+    let reachable = node.as_ref().and_then(|n| n.hittable);
+    said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())
 }
 
@@ -213,7 +234,7 @@ pub async fn cmd_fill(
             }
         })
         // a runner's refusal quotes what it typed and what the field held
-        .map_err(|e| ActError::Transport(format!("{}", e.without_secret(&text))))?;
+        .map_err(|e| ActError::line(e.without_secret(&text)))?;
     // The value never comes back out. smix's output is a transcript that
     // persists and is read by an AI, so a password typed through here
     // would live in the record forever — and it did: a staging account's
@@ -234,19 +255,14 @@ pub async fn cmd_fill(
         "filled {selector_str} ({} chars{how})",
         text.chars().count()
     );
-    Ok(())
-}
-
-/// `smix press-key <key-name>` — press a key named as a flow's
-/// `pressKey` names it ([`KeyName::from_name`]).
-pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Result<(), ActError> {
-    let key = KeyName::from_name(&key_str)
-        .map_err(|e| ActError::BadSelector(format!("key:{key_str}"), e.to_string()))?;
-    let d = driver_for(platform, port);
-    d.press_key(key)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    println!("pressed key:{key_str}");
+    let read = field_after_typing(|| d.find_one(&selector, None), &text).await;
+    let (held, verified) = typed_read_back(&selector_str, read, &text);
+    let result = changes::FILL.done(acted_on(), verified);
+    match held {
+        Some(held) => result.after(&held),
+        None => result,
+    }
+    .print();
     Ok(())
 }
 
@@ -283,8 +299,10 @@ pub async fn cmd_scroll(
         &smix_driver::ScrollUntil::default(),
     )
     .await
-    .map_err(|e| ActError::Transport(format!("{e}")))?;
+    .map_err(ActError::line)?;
     println!("scrolled {direction_str} to {selector_str}");
+    let verified = scrolled_to(ocr_needle(&selector).is_some());
+    changes::SCROLL.done(acted_on(), verified).print();
     Ok(())
 }
 
@@ -316,6 +334,7 @@ pub async fn cmd_swipe_between(
         "swiped ({:.3}, {:.3}) → ({:.3}, {:.3})",
         from_pt.0, from_pt.1, to_pt.0, to_pt.1
     );
+    changes::SWIPE.done(acted_on()).print();
     Ok(())
 }
 
@@ -339,67 +358,31 @@ pub async fn cmd_swipe(
         .await
         .map_err(|e| crate::swipe_cmd::refused(e, from, to))?;
     println!("swiped {direction_str}");
-    Ok(())
-}
-
-/// `smix system-popups [--json]` — print the runner's current SpringBoard
-/// system-popup list (camera permission alerts, "Open in `<App>`?", etc.).
-/// `--json` emits the wire JSON; default emits a pretty-printed Debug
-/// summary keyed by popup id + buttons.
-pub async fn cmd_system_popups(json: bool, port: u16) -> Result<(), ActError> {
-    let d = SimctlDriver::new(runner_client(port));
-    let popups = d
-        .system_popups(None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if json {
-        let s = serde_json::to_string_pretty(&popups)
-            .map_err(|e| ActError::Transport(format!("serde: {e}")))?;
-        println!("{s}");
-    } else {
-        if popups.is_empty() {
-            println!("(no system popups in scope)");
-        } else {
-            println!("{popups:#?}");
-        }
-    }
-    Ok(())
-}
-
-/// `smix system-popup-action` — press a named button on a SpringBoard
-/// popup. Both ids come from `smix system-popups` output. Exit is an
-/// error when the runner reports no such popup/button (404), so shell
-/// callers can branch on it.
-pub async fn cmd_system_popup_action(
-    popup_id: &str,
-    button_id: &str,
-    port: u16,
-) -> Result<(), ActError> {
-    let d = SimctlDriver::new(runner_client(port));
-    let pressed = d
-        .system_popup_action(popup_id, button_id)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
-    if !pressed {
-        return Err(ActError::Transport(format!(
-            "no popup {popup_id:?} with button {button_id:?} — list current \
-             popups via `smix system-popups`"
-        )));
-    }
-    println!("pressed: {button_id} on {popup_id}");
+    changes::SWIPE.done(acted_on()).print();
     Ok(())
 }
 
 /// `smix hide-keyboard` — dismiss the soft keyboard if visible.
 pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActError> {
     let d = driver_for(platform, port);
-    let how = d
-        .hide_keyboard_saying()
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let how = match d.hide_keyboard_saying().await {
+        Ok(how) => how,
+        // refused: what the tree holds now is what the refusal is about
+        Err(e) => {
+            let read = keyboard_now(d.as_ref()).await;
+            return Err(ActError::line(e).read_after(read.as_ref()));
+        }
+    };
     match how {
         Some(how) => println!("keyboard hidden — {how}"),
         None => println!("keyboard hidden"),
     }
+    let (after, verified) = keyboard_left(d.as_ref(), LEAVES_WITHIN).await;
+    let result = changes::HIDE_KEYBOARD.done(acted_on(), verified);
+    match after {
+        Some(after) => result.after(&after),
+        None => result,
+    }
+    .print();
     Ok(())
 }

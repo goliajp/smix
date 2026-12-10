@@ -52,32 +52,38 @@ pub(crate) fn read_state(
     root: &Path,
     udid: &str,
 ) -> Result<Option<CapsuleState>, CapsuleStateError> {
-    let store = open_store(root)?;
-    if let Some(state) = store
+    open_store(root)?
         .capsules()
         .get_json::<CapsuleState>(udid)
-        .map_err(|source| CapsuleStateError::record("read", udid, source))?
-    {
-        return Ok(Some(state));
-    }
-    // A capsule brought up before the store still has its file.
-    let legacy = state_path(root, udid);
-    let json = match std::fs::read_to_string(&legacy) {
+        .map_err(|source| CapsuleStateError::record("read", udid, source))
+}
+
+/// The file an smix before the store kept a device's capsule in, when it
+/// is still in the workspace.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct OldRecord {
+    pub(crate) path: PathBuf,
+    /// The runner port it names: where a runner may still be.
+    pub(crate) runner_port: u16,
+}
+
+/// Read the device's old capsule file. It is evidence and nothing more:
+/// it is not a capsule that is up, nothing is taken down on its word, and
+/// this version neither writes nor deletes it.
+pub(crate) fn old_record(root: &Path, udid: &str) -> Result<Option<OldRecord>, CapsuleStateError> {
+    let path = state_path(root, udid);
+    let json = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(CapsuleStateError::ReadLegacy {
-                path: legacy,
-                source,
-            });
-        }
+        Err(source) => return Err(CapsuleStateError::ReadLegacy { path, source }),
     };
-    serde_json::from_str(&json)
-        .map(Some)
-        .map_err(|source| CapsuleStateError::DecodeLegacy {
-            path: legacy,
-            source,
-        })
+    match serde_json::from_str::<CapsuleState>(&json) {
+        Ok(state) => Ok(Some(OldRecord {
+            path,
+            runner_port: state.runner_port,
+        })),
+        Err(source) => Err(CapsuleStateError::DecodeLegacy { path, source }),
+    }
 }
 
 /// Write one device's capsule record.

@@ -8,7 +8,7 @@
 # reads only "non-zero" is unaffected; one that wants to say "skipped,
 # no device" can tell it from a broken setup.
 #
-# Fakes only: a stub `adb devices` and a stub `smix lease owner`.
+# Fakes only: a stub `adb devices` and a stub `smix status --device`.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -35,18 +35,22 @@ make_adb() {
     chmod +x "$WORK/bin/adb"
 }
 
-# `smix lease owner <serial>` exits with a per-serial code
+# `smix status --device <serial> --json` names a per-serial owner: `smix`,
+# `claim`, `scope` or `null`; `unasked` makes the command fail
 make_smix() {
     {
         echo '#!/usr/bin/env bash'
-        echo 'if [ "$1 $2" = "lease owner" ] && [ "$3" = "--help" ]; then exit 0; fi'
-        echo 'if [ "$1 $2" = "lease owner" ]; then case "$3" in'
+        echo 'if [ "$1 $2" = "status --help" ]; then echo "--device <DEVICE>"; exit 0; fi'
+        echo 'if [ "$1 $2 $4" != "status --device --json" ]; then exit 1; fi'
+        echo 'case "$3" in'
         for pair in "$@"; do
-            echo "  ${pair%%:*}) exit ${pair##*:} ;;"
+            echo "  ${pair%%:*}) owner='${pair##*:}' ;;"
         done
-        echo '  *) exit 3 ;;'
-        echo 'esac; fi'
-        echo 'exit 1'
+        echo '  *) owner=null ;;'
+        echo 'esac'
+        echo '[ "$owner" != unasked ] || exit 1'
+        echo '[ "$owner" = null ] || owner="\"$owner\""'
+        echo 'printf "{\"ok\": true, \"devices\": [{\"id\": \"%s\", \"owner\": %s}], \"runners\": [], \"hidden\": 0}\n" "$3" "$owner"'
     } > "$WORK/smix"
     chmod +x "$WORK/smix"
 }
@@ -67,14 +71,14 @@ make_adb
 make_smix
 expect "nothing running" "2 " "$(run_picker "$WORK/bin")"
 
-echo "=== only another session's (lease owner 4) → 2 ==="
+echo "=== only another session's (owner scope) → 2 ==="
 make_adb emulator-5554
-make_smix emulator-5554:4
+make_smix emulator-5554:scope
 expect "only another scope's" "2 " "$(run_picker "$WORK/bin")"
 
-echo "=== only one smix did not boot (lease owner 3) → 2 ==="
+echo "=== only one smix did not boot (owner null) → 2 ==="
 make_adb emulator-5554
-make_smix emulator-5554:3
+make_smix emulator-5554:null
 expect "only unclaimed" "2 " "$(run_picker "$WORK/bin")"
 
 echo "=== no adb → 1 ==="
@@ -87,12 +91,12 @@ fi
 
 echo "=== two of this machine's own → 1 ==="
 make_adb emulator-5554 emulator-5556
-make_smix emulator-5554:0 emulator-5556:0
+make_smix emulator-5554:smix emulator-5556:claim
 expect "two eligible" "1 " "$(run_picker "$WORK/bin")"
 
 echo "=== exactly one → 0 and its serial ==="
 make_adb emulator-5554 emulator-5556
-make_smix emulator-5554:0 emulator-5556:3
+make_smix emulator-5554:smix emulator-5556:null
 expect "one eligible" "0 emulator-5554" "$(run_picker "$WORK/bin")"
 
 echo

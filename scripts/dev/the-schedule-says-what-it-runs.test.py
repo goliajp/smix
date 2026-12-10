@@ -6,6 +6,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-the-schedule-says-what-it-runs-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "the-schedule-says-what-it-runs.py")
 
@@ -20,7 +23,7 @@ def workflow(comment, prebuild_if=None):
     if prebuild_if:
         pre += f"    if: {prebuild_if}\n"
     pre += "    runs-on: ubuntu-latest\n    steps:\n      - run: cargo build --release\n"
-    path = os.path.join(tempfile.mkdtemp(), "ci.yml")
+    path = os.path.join(tempfile.mkdtemp(dir=SCRATCH.name), "ci.yml")
     with open(path, "w") as f:
         f.write(head + gates + pre)
     return path

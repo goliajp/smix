@@ -1,0 +1,235 @@
+//! What to say when an emulator alias cannot be turned into a device.
+
+use crate::CliError;
+use smix_simctl::registry::{EmulatorAddress, RegisteredSim, Unanswering};
+
+/// One wording, read by both the driving path and `sim boot`: they refuse
+/// for the same reasons, and two copies of a sentence drift.
+///
+/// Only an AVD with no emulator on this machine is told to start one. An
+/// emulator that is here and not answering adb is said as that: starting
+/// a second one for the same AVD is not what it needs.
+pub(crate) fn emulator_address_refusal(
+    device_ref: &str,
+    sim: &RegisteredSim,
+    addr: EmulatorAddress,
+) -> CliError {
+    CliError::Other(match addr {
+        EmulatorAddress::NotRunning {
+            avd,
+            slot_now: Some(other),
+        } => format!(
+            "{device_ref} names the AVD `{avd}`, which is not running. {} is running \
+             `{other}` — a different device that happens to hold the port this alias \
+             was registered on. Start yours with `smix sim boot --device {device_ref}`.",
+            sim.udid
+        ),
+        EmulatorAddress::NotRunning {
+            avd,
+            slot_now: None,
+        } => format!(
+            "{device_ref} names the AVD `{avd}`, which is not running. \
+             Start it with `smix sim boot --device {device_ref}`."
+        ),
+        EmulatorAddress::NotAnswering { avd, seen } => not_answering(device_ref, &avd, seen),
+        EmulatorAddress::NoIdentityRecorded { serial } => format!(
+            "{device_ref} records the port {serial} and nothing else, and a port is \
+             whichever emulator booted into it first — it may be somebody else's \
+             today. Register it once while yours is running and the AVD name is \
+             kept: `smix sim register {device_ref} --device {serial} --kind emulator`."
+        ),
+        // Both of these are answers, not refusals; the callers take them
+        // before ever asking for a sentence.
+        EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => format!(
+            "{device_ref} resolves to {serial}; this is not a refusal and nothing \
+             should have asked for one"
+        ),
+    })
+}
+
+pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> String {
+    match seen {
+        Unanswering::Listed { serial, state } => format!(
+            "{device_ref} names the AVD `{avd}`, whose emulator is on this machine and is \
+             not answering adb: adb lists {serial} as `{state}`, not `device`. It is still \
+             starting, restarting or shutting down. Run the command again once \
+             `adb devices` lists {serial} as `device`."
+        ),
+        Unanswering::Unnamed { serial, state, pid } => {
+            let process = pid.map_or_else(String::new, |pid| {
+                format!(" The emulator process started for `{avd}` (pid {pid}) took that port.")
+            });
+            format!(
+                "{device_ref} names the AVD `{avd}`, and no emulator answers to that name. \
+                 adb lists {serial} as `{state}`, and {serial} did not say which AVD it \
+                 runs, so whether it is `{avd}` is not known.{process} Run the command \
+                 again once it says (`adb -s {serial} emu avd name`); if it names another \
+                 AVD, yours is not running and `smix sim boot --device {device_ref}` \
+                 starts it."
+            )
+        }
+        Unanswering::Unlisted { pid, serial } => {
+            let started = serial.map_or_else(
+                || format!("pid {pid}"),
+                |serial| format!("pid {pid}, started as {serial}"),
+            );
+            format!(
+                "{device_ref} names the AVD `{avd}`, whose emulator process is running \
+                 ({started}) and adb lists no device for it. It is still starting, or its \
+                 system is restarting and has left adb. Run the command again once \
+                 `adb devices` lists it as `device`."
+            )
+        }
+    }
+}
+
+/// Whose failure it is that a device could not be addressed; `None` where
+/// the error does not say.
+pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
+    use smix_error::Cause;
+    use smix_target::TargetError as E;
+    match e {
+        // the caller named a device nobody registered, or a port that is none
+        E::Unknown { .. } | E::NotAddressable(_) | E::MissingPort { .. } | E::BadEnvPort(_) => {
+            Some(Cause::Flow)
+        }
+        // a ledger of this machine, or its simctl, did not answer
+        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } => Some(Cause::Host),
+        // these two are judged where they are turned into an error of their own
+        E::Registry(_) | E::Emulator { .. } => None,
+        // which party a port's owner or a missing platform blames is not read here
+        E::PortOwner { .. } | E::NoPlatform(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_not_addressed_is_the_caller_s_naming_or_the_machine_s_silence() {
+        use smix_error::Cause;
+        use smix_target::TargetError;
+        let no_port = TargetError::MissingPort {
+            endpoint: "host".into(),
+        };
+        assert_eq!(whose(&no_port), Some(Cause::Flow));
+        let silent = TargetError::SimctlUnanswered {
+            device: "made-up".into(),
+            why: "timed out".into(),
+        };
+        assert_eq!(whose(&silent), Some(Cause::Host));
+    }
+
+    fn said(addr: EmulatorAddress) -> String {
+        let sim: RegisteredSim = serde_json::from_value(serde_json::json!({
+            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-5610",
+            "runtime": "", "deviceType": "", "avdName": "pixel_avd",
+        }))
+        .expect("a registry row");
+        match emulator_address_refusal("pixel", &sim, addr) {
+            CliError::Other(sentence) => sentence,
+            other => panic!("a refusal is a sentence, got {other:?}"),
+        }
+    }
+
+    fn not_answering(seen: Unanswering) -> String {
+        said(EmulatorAddress::NotAnswering {
+            avd: "pixel_avd".into(),
+            seen,
+        })
+    }
+
+    const START_IT: &str = "Start it with `smix sim boot --device pixel`";
+
+    #[test]
+    fn only_an_avd_with_no_emulator_here_is_told_to_start_one() {
+        let absent = said(EmulatorAddress::NotRunning {
+            avd: "pixel_avd".into(),
+            slot_now: None,
+        });
+        assert!(
+            absent.contains("which is not running") && absent.contains(START_IT),
+            "{absent}"
+        );
+        let here = [
+            not_answering(Unanswering::Listed {
+                serial: "emulator-5610".into(),
+                state: "offline".into(),
+            }),
+            not_answering(Unanswering::Unlisted {
+                pid: 4242,
+                serial: Some("emulator-5610".into()),
+            }),
+        ];
+        for sentence in &here {
+            assert!(
+                !sentence.contains("not running") && !sentence.contains("smix sim boot"),
+                "{sentence}"
+            );
+        }
+        assert_eq!(here.len(), 2);
+    }
+
+    #[test]
+    fn an_emulator_adb_lists_in_another_state_is_said_with_that_state() {
+        let sentence = not_answering(Unanswering::Listed {
+            serial: "emulator-5610".into(),
+            state: "offline".into(),
+        });
+        assert!(
+            sentence.contains("adb lists emulator-5610 as `offline`, not `device`")
+                && sentence.contains("`pixel_avd`"),
+            "{sentence}"
+        );
+    }
+
+    #[test]
+    fn an_emulator_that_did_not_say_its_avd_is_not_said_to_be_this_one_or_another() {
+        let sentence = not_answering(Unanswering::Unnamed {
+            serial: "emulator-5612".into(),
+            state: "device".into(),
+            pid: None,
+        });
+        assert!(!sentence.contains("pid"), "{sentence}");
+        assert!(
+            sentence.contains("adb lists emulator-5612 as `device`")
+                && sentence.contains("did not say which AVD it runs")
+                && sentence.contains("whether it is `pixel_avd` is not known"),
+            "{sentence}"
+        );
+        assert!(!sentence.contains(START_IT), "{sentence}");
+    }
+
+    #[test]
+    fn an_unnamed_emulator_on_the_port_this_avd_s_process_took_is_said_with_its_pid() {
+        let sentence = not_answering(Unanswering::Unnamed {
+            serial: "emulator-5612".into(),
+            state: "device".into(),
+            pid: Some(4242),
+        });
+        assert!(
+            sentence
+                .contains("The emulator process started for `pixel_avd` (pid 4242) took that port"),
+            "{sentence}"
+        );
+    }
+
+    #[test]
+    fn a_live_emulator_process_adb_does_not_list_is_said_with_its_pid() {
+        let with_port = not_answering(Unanswering::Unlisted {
+            pid: 4242,
+            serial: Some("emulator-5610".into()),
+        });
+        assert!(
+            with_port.contains("(pid 4242, started as emulator-5610)")
+                && with_port.contains("adb lists no device for it"),
+            "{with_port}"
+        );
+        let without = not_answering(Unanswering::Unlisted {
+            pid: 4242,
+            serial: None,
+        });
+        assert!(without.contains("(pid 4242)"), "{without}");
+    }
+}

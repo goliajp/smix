@@ -40,6 +40,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-a-verdict-answers-in-sentences-")
+
 ROOT = os.path.abspath(
     sys.argv[1]
     if len(sys.argv) > 1
@@ -113,7 +116,7 @@ def main() -> int:
         shapes = arg_shapes(script)
         for label, body in DEGENERATE.items():
             with tempfile.NamedTemporaryFile(
-                "w", suffix=".json", delete=False
+                "w", suffix=".json", delete=False, dir=SCRATCH.name
             ) as f:
                 f.write(body)
                 path = f.name
@@ -132,7 +135,7 @@ def main() -> int:
                     # and the sweep then reported its own
                     # FileNotFoundError as the verdict crashing.
                     with tempfile.NamedTemporaryFile(
-                        "w", suffix=".json", delete=False
+                        "w", suffix=".json", delete=False, dir=SCRATCH.name
                     ) as g:
                         g.write(body)
                         spares.append(g.name)

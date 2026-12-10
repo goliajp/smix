@@ -113,7 +113,10 @@ impl SmixNodeDriver {
     pub async fn press_key(&self, key: String) -> napi::Result<()> {
         let key = KeyName::from_name(&key).map_err(|e| napi::Error::from_reason(e.to_string()))?;
         let client = Arc::clone(&self.client);
-        client.press_key(key).await.map_err(transport_err)?;
+        client
+            .press_key(key)
+            .await
+            .map_err(|e| napi::Error::from_reason(e.to_string()))?;
         Ok(())
     }
 

@@ -1,10 +1,10 @@
 //! Which developer team signs the runner for a physical device.
 //!
 //! Building for a phone needs a team id. Xcode's own automatic signing
-//! will pick the identity and the profile once it has one — the research
-//! for this confirmed it: a single `DEVELOPMENT_TEAM=` plus
-//! `-allowProvisioningUpdates` was enough to produce a signed device
-//! build with nothing else configured.
+//! will pick the identity and the profile once it has one and is told the
+//! targets are signed that way: `DEVELOPMENT_TEAM=`, `CODE_SIGN_STYLE=Automatic`
+//! and `-allowProvisioningUpdates` produce a signed device build with
+//! nothing else configured.
 //!
 //! So the only question smix has to answer is *which team*, and IR-2
 //! decides how: by finding it, not by asking somebody to edit an
@@ -87,6 +87,22 @@ pub fn resolve_team(explicit: Option<&str>, facts: &SigningFacts) -> Result<Stri
                 teams: facts.teams.clone(),
             }),
         },
+    }
+}
+
+/// [`resolve_team`], gathering the facts only when no team was said
+/// outright: a team that was said is not looked up in the keychain.
+///
+/// # Errors
+///
+/// No team was said and this machine's identities do not name one.
+pub fn team_for(
+    explicit: Option<&str>,
+    facts: impl FnOnce() -> SigningFacts,
+) -> Result<String, SigningError> {
+    match explicit.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(said) => Ok(said.to_string()),
+        None => resolve_team(None, &facts()),
     }
 }
 
@@ -241,6 +257,23 @@ mod tests {
             teams: teams.iter().map(|s| (*s).to_string()).collect(),
             teams_with_device: with_device.iter().map(|s| (*s).to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn a_team_said_outright_is_not_looked_up_on_this_machine() {
+        let looked = std::cell::Cell::new(0);
+        let gather = || {
+            looked.set(looked.get() + 1);
+            facts(&["ZZTEAM0001"], &[])
+        };
+        assert_eq!(
+            team_for(Some(" ZZTEAM0002 "), gather).as_deref(),
+            Ok("ZZTEAM0002")
+        );
+        assert_eq!(looked.get(), 0, "a team that was said was looked up anyway");
+        assert_eq!(team_for(None, gather).as_deref(), Ok("ZZTEAM0001"));
+        assert_eq!(team_for(Some("  "), gather).as_deref(), Ok("ZZTEAM0001"));
+        assert_eq!(looked.get(), 2);
     }
 
     #[test]

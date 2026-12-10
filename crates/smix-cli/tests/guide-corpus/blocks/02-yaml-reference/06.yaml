@@ -2,7 +2,7 @@
 - tapOn:
     id: "home-increment-btn"
 - tapOn:
-    text: "Item.*"                       # regex pattern (anchored)
+    text: { regex: "^Item" }             # a regex is asked for by name; a bare string is a literal
     nth: 2                               # 0-indexed within matches
 - tapOn:
     text: "Continue"

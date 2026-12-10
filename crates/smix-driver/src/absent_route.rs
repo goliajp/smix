@@ -64,7 +64,7 @@ pub(crate) enum Said {
 
 fn causes_not_known(ours: &str) -> String {
     format!(
-        "It may be a runner of another version than this smix {ours}: `smix runner list` \
+        "It may be a runner of another version than this smix {ours}: `smix status` \
          shows what is up, and {BRING_UP} brings up the one this smix ships. Or it may be \
          the other platform's runner on this port: name the device with `--device <device>`, \
          or pass `--platform ios` or `--platform android`."
@@ -225,7 +225,7 @@ mod tests {
     const OBSERVED: &str = "the runner answered that it has no `/scroll-screen` route: the answer \
         its server gives for a path, or a method on a path, that it does not serve.";
     const NOT_KNOWN: &str = "It may be a runner of another version than this smix 27.0.0: \
-        `smix runner list` shows what is up, and `smix runner down --device <device>`, then \
+        `smix status` shows what is up, and `smix runner down --device <device>`, then \
         `smix runner up --device <device>` brings up the one this smix ships. Or it may be the \
         other platform's runner on this port: name the device with `--device <device>`, or pass \
         `--platform ios` or `--platform android`.";

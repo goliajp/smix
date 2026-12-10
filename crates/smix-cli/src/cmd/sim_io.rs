@@ -116,6 +116,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             runner_port: port_flag,
         } => {
             use smix_simctl::registry::DeviceKind;
+            if out.as_os_str() == "-" && crate::outcome::json() {
+                crate::outcome::failure::say(
+                    smix_error::Cause::Flow,
+                    "error: smix sim screenshot - --json: `-` writes the PNG to stdout and \
+                     --json prints its object there; name a file, or leave --json out",
+                );
+                return Ok(ExitCode::from(2));
+            }
             let udid = resolve_device(&device)?;
             // Sense is a flat capability: which tool takes the
             // picture is smix's problem, not the caller's. What is
@@ -153,8 +161,8 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                             .await
                             .map_err(|e| CliError::Other(e.to_string()))?,
                         PhoneScreenshotRoute::Runner => {
-                            smix_capsule::runner::screenshot(act::runner_port(port_flag)?)
-                                .map_err(|e| CliError::Other(e.to_string()))?
+                            let port = act::runner_port(port_flag)?;
+                            crate::runner_target::unanswered::phone_screen(port)?
                         }
                     }
                 }
@@ -167,6 +175,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             } else {
                 std::fs::write(&out, &png)
                     .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
+                if crate::outcome::json() {
+                    crate::outcome::print_read(
+                        true,
+                        &crate::outcome::fields!({
+                            "result": { "path": out, "bytes": png.len() },
+                        }),
+                    );
+                }
                 println!(
                     "screenshot: {udid} → {} ({} bytes)",
                     out.display(),
@@ -183,7 +199,18 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             use smix_sdk::device_control::DeviceControl;
             let serial = resolve_android_serial(&device)?;
             let control = smix_sdk::android_device::AndroidDeviceControl::new();
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+            let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
+            let acted_on = crate::outcome::Device {
+                id: serial.clone(),
+                kind: crate::device_kind_of(&device),
+            };
+            let asked = if remove {
+                crate::reverse_cmd::Asked::Close
+            } else {
+                crate::reverse_cmd::Asked::Open {
+                    host_port: to.unwrap_or(port),
+                }
+            };
             if remove {
                 control
                     .reverse_port_remove(&serial, port)
@@ -212,6 +239,9 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                      or until the device goes away)"
                 );
             }
+            crate::reverse_cmd::read_back(acted_on, port, asked)
+                .await
+                .print();
         }
         SimAction::Log(args) => sim_log::run(args).await?,
         SimAction::Exec { device, verb, args } => {

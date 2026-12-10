@@ -48,9 +48,18 @@ fn refused_argument(e: &clap::Error) -> Option<&str> {
 
 /// Whether clap stopped at a word that 26 read as a positional and 27 has
 /// no place for: a word it did not expect, a value another positional
-/// could not take, or `now` missing while a bare word is on the line.
+/// could not take, `now` missing while a bare word is on the line, or a
+/// bare word after a command that is gone.
 fn stray_positional(e: &clap::Error, rest: &[&str], now: &str) -> bool {
+    // a word after an option is taken for that option's value
+    let bare = || {
+        rest.iter().enumerate().any(|(i, w)| {
+            !w.starts_with('-')
+                && (i == 0 || !rest[i - 1].starts_with("--") || rest[i - 1].contains('='))
+        })
+    };
     match e.kind() {
+        ErrorKind::InvalidSubcommand => bare(),
         ErrorKind::UnknownArgument | ErrorKind::InvalidValue | ErrorKind::ValueValidation => {
             refused_argument(e).is_some_and(|a| !a.starts_with('-'))
         }
@@ -61,12 +70,7 @@ fn stray_positional(e: &clap::Error, rest: &[&str], now: &str) -> bool {
                     .any(|m| has(&[m.split(' ').next().unwrap_or(m)], now)),
                 _ => false,
             };
-            // a word after an option is taken for that option's value
-            let bare = rest.iter().enumerate().any(|(i, w)| {
-                !w.starts_with('-')
-                    && (i == 0 || !rest[i - 1].starts_with("--") || rest[i - 1].contains('='))
-            });
-            names_it && bare
+            names_it && bare()
         }
         _ => false,
     }
@@ -186,7 +190,7 @@ mod tests {
                 ));
             }
         }
-        assert_eq!(ROWS.len() + GONE_COMMANDS.len(), 118);
+        assert_eq!(ROWS.len() + GONE_COMMANDS.len(), 131);
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 

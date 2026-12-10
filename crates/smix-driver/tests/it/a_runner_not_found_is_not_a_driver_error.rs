@@ -91,7 +91,7 @@ fn a_route_the_runner_does_not_have_is_said_whole_and_no_cause_asserted() {
                     "the runner answered that it has no `/scroll-screen` route: the answer its \
                      server gives for a path, or a method on a path, that it does not serve. \
                      What the runner is was not read here. It may be a runner of another \
-                     version than this smix {ours}: `smix runner list` shows what is up, and \
+                     version than this smix {ours}: `smix status` shows what is up, and \
                      `smix runner down --device <device>`, then `smix runner up --device \
                      <device>` brings up the one this smix ships. Or it may be the other \
                      platform's runner on this port: name the device with `--device <device>`, \

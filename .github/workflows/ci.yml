@@ -161,6 +161,14 @@ jobs:
       - name: unit tests + androidTest compile (no device — instrumentation runs at ship)
         working-directory: android-runner
         run: ./gradlew testDebugUnitTest assembleDebugAndroidTest --console=plain
+      # Runs only after a red above and changes nothing about it: the step
+      # says a plugin "was not found" without saying which repository
+      # answered what, and the same commit resolved from one hosted runner
+      # and not from another. This prints each request and its answer.
+      - name: what each repository answered (after a red only)
+        if: failure()
+        working-directory: android-runner
+        run: ./gradlew help --info --console=plain | grep -E 'Resource missing|Could not|Failed to|Downloading https|HTTP (GET|HEAD)|was not found|BUILD ' || true
 
       # The dry run publishes to the local Maven repo, which never creates a
       # staging repository — so it cannot see a build service that two
@@ -541,6 +549,13 @@ jobs:
         run: python3 scripts/dev/a-script-drives-this-tree.py
       - name: the this-tree gate can still go red
         run: python3 scripts/dev/a-script-drives-this-tree.test.py
+      # What a test or a script makes in the temporary directory is removed
+      # when it ends or fails. 4833 directories were left on a runner whose
+      # /tmp is a memory disk, and another project's run met a full disk.
+      - name: a test leaves nothing in the temp directory
+        run: python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.py
+      - name: the temp-directory gate can still go red
+        run: python3 scripts/dev/a-test-leaves-nothing-in-the-temp-directory.test.py
       # A script touches a phone only when a person named it, and writes
       # the device registry only into a machine directory of its own.
       # 2026-09-25: a release dry-run reached the owner's two phones.

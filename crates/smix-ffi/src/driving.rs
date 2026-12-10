@@ -244,7 +244,16 @@ impl SmixSession {
         let key = KeyName::from_name(&key).map_err(|e| DriveError::Transport {
             detail: e.to_string(),
         })?;
-        until_cancelled(cancel, self.session.driver().press_key(key)).await
+        until_cancelled(cancel, async {
+            self.session
+                .driver()
+                .press_key(key)
+                .await
+                .map_err(|e| DriveError::Transport {
+                    detail: e.to_string(),
+                })
+        })
+        .await
     }
 
     /// Swipe once across the middle of the screen. `direction` is the way

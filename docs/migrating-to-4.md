@@ -46,7 +46,7 @@ To check where you stand:
 
 ```bash
 smix sim list --registered      # every recorded device, and whose book it is in
-smix runner list                # every runner on this machine, and who knows about it
+smix status                     # every runner on this machine, and who knows about it (`smix runner list` until 27)
 ```
 
 ---

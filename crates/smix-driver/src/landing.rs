@@ -137,7 +137,7 @@ pub fn landing_outcome(
                 reader.name(),
             ),
             selector: Some(selector.clone()),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Unknown)
         }));
     }
     if chain.is_empty() && !landed.complete {
@@ -156,7 +156,7 @@ pub fn landing_outcome(
                  smix"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Unknown)
         }));
     }
     let coverage = if landed.complete {
@@ -201,7 +201,7 @@ pub fn landing_outcome(
                      downgrade this to a warning while migrating a suite."
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::TapMissed.usual_cause())
             }));
         }
         eprintln!("smix: warning: tap did not land where it aimed: {why}");

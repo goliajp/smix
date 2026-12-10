@@ -1,5 +1,9 @@
 mod a_body_cut_short_is_asked_for_again;
 mod a_failure_is_given_the_screen;
+mod a_hardware_key_needs_a_keyboard_set_through_smix;
+mod a_key_goes_where_the_keyboard_state_says;
+mod a_key_is_judged_by_the_focus_read_around_it;
+mod a_label_over_several_lines_is_asked_about_as_written;
 mod a_landing_is_judged_by_the_reader_that_aimed;
 mod a_point_waits_for_the_screen;
 mod a_route_the_runner_lacks_is_asked_once;
@@ -9,6 +13,7 @@ mod a_runner_that_went_away_says_so;
 mod a_scroll_has_its_own_route;
 mod a_tap_nothing_reports_on;
 mod a_tap_waits_for_its_target_to_stop;
+mod a_tapped_field_that_took_no_focus_says_so;
 mod a_television_refuses_a_swipe;
 mod an_android_tap_is_judged_by_where_it_landed;
 mod an_android_wait_ends_when_the_app_is_gone;
@@ -18,6 +23,7 @@ mod driver_method_count;
 mod every_runner_call_is_read_for_an_absent_route;
 mod ios_gestures_land;
 mod latin_script;
+#[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod press_frame_placement;
 mod refuses_when_spaces_disagree;

@@ -98,7 +98,7 @@ log "fill of ${#TEXT} characters: $sent POST /fill, the field holds \"$held\""
 [ "$sent" = 1 ] || fail "$sent requests for one fill"
 
 # ---- 2. settle as configured ----
-settle_ms() { # the settle phase of the last tapOn, from --format json
+settle_ms() { # the settle phase of the last tapOn, from --json
   python3 - "$WORK/out" <<'PY'
 import json, sys
 out = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
@@ -109,9 +109,9 @@ PY
 }
 open_flow "$WORK/tap.yaml"
 printf -- '- tapOn: { id: uks_continue }\n' >>"$WORK/tap.yaml"
-run "$WORK/tap.yaml" --format json || { tail -10 "$WORK/err" >&2; fail "the tap flow failed"; }
+run "$WORK/tap.yaml" --json || { tail -10 "$WORK/err" >&2; fail "the tap flow failed"; }
 default_settle="$(settle_ms)"
-run "$WORK/tap.yaml" --format json --settle-frames 1 || { tail -10 "$WORK/err" >&2; fail "the tap flow failed with --settle-frames 1"; }
+run "$WORK/tap.yaml" --json --settle-frames 1 || { tail -10 "$WORK/err" >&2; fail "the tap flow failed with --settle-frames 1"; }
 one_settle="$(settle_ms)"
 log "tap settle: default ${default_settle} ms, --settle-frames 1 ${one_settle} ms"
 [ "$default_settle" -ge 90 ] || cannot_judge "the default settle took ${default_settle} ms, under one reading's 100 ms wait"

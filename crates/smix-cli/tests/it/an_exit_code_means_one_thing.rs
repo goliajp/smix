@@ -73,7 +73,7 @@ fn code(o: &Output) -> i32 {
         .unwrap_or_else(|| panic!("no exit code: {}", text(o)))
 }
 
-fn held_scope(tag: &str) -> PathBuf {
+fn held_scope(tag: &str) -> super::scratch::Scratch {
     let m = machine(tag);
     for args in [
         &["lease", "scope", "s", "--device", DEVICE][..],
@@ -166,12 +166,6 @@ fn renewing_a_scope_one_does_not_hold_is_a_failure_and_not_a_refusal() {
     std::fs::remove_dir_all(&m).unwrap();
 }
 
-/// A port nothing listens on: taken from the system, then given back.
-fn free_port() -> String {
-    let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    l.local_addr().unwrap().port().to_string()
-}
-
 fn check(m: &Path, dir: &Path, flow: &str) -> Output {
     smix(m, &["run", "--check", flow])
         .current_dir(dir)
@@ -180,7 +174,7 @@ fn check(m: &Path, dir: &Path, flow: &str) -> Output {
 }
 
 fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
-    let port = free_port();
+    let port = super::nobody_listens::nobody_listens();
     smix(
         m,
         &["run", "--platform", "android", "--runner-port", &port, flow],
@@ -344,12 +338,14 @@ fn no_source_still_has_a_code_of_its_own_for_held_or_refused() {
         .map(|(path, _)| path.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     sharing.sort();
+    // `error.rs`, where an error is given its exit code, was `main.rs`
+    // until the match that does it moved beside the error type
     assert_eq!(
         sharing,
         [
+            "error.rs",
             "fence/mod.rs",
             "lease_cmd.rs",
-            "main.rs",
             "scope_lease.rs",
             "scope_lease/declare.rs"
         ]

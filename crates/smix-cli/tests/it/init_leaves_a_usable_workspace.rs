@@ -26,17 +26,8 @@ fn smix() -> &'static str {
     env!("CARGO_BIN_EXE_smix")
 }
 
-fn tmp(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "smix-register-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn tmp(tag: &str) -> super::scratch::Scratch {
+    super::scratch::scratch(&format!("register-{tag}"))
 }
 
 fn register(cwd: &Path, machine: &Path, args: &[&str]) -> Output {

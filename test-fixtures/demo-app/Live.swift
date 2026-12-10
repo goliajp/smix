@@ -19,6 +19,7 @@ final class LiveController: UIViewController, UITextFieldDelegate {
   private let present = UIButton(type: .system)
   private let field = UITextField()
   private let secret = UITextField()
+  private let keyboard = KeyboardWitness(identifier: "live-keyboard")
   private let stubborn = UIButton(type: .system)
   private let stubbornCount = UILabel()
   private var stubbornTouches = 0
@@ -65,7 +66,9 @@ final class LiveController: UIViewController, UITextFieldDelegate {
     secret.isSecureTextEntry = true
     secret.backgroundColor = .white
     secret.accessibilityIdentifier = "live-password"
-    let stack = UIStackView(arrangedSubviews: [counts, menu, present, stubborn, stubbornCount, field, secret])
+    keyboard.textColor = .white
+    // last, so nothing above it moves
+    let stack = UIStackView(arrangedSubviews: [counts, menu, present, stubborn, stubbornCount, field, secret, keyboard])
     stack.axis = .vertical
     stack.spacing = 16
     stack.translatesAutoresizingMaskIntoConstraints = false

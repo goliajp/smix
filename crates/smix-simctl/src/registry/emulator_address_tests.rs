@@ -117,9 +117,9 @@ fn avd_names_are_matched_byte_for_byte() {
 }
 
 #[test]
-fn there_are_four_answers_and_each_carries_a_different_sentence() {
+fn there_are_five_answers_and_each_carries_a_different_sentence() {
     // A count, not a walk: folding one answer into another is how a
     // refusal turns into a different refusal's wording and stops
     // being about what happened.
-    assert_eq!(EmulatorAddress::VARIANTS, 4);
+    assert_eq!(EmulatorAddress::VARIANTS, 5);
 }

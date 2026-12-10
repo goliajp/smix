@@ -35,10 +35,11 @@ use tokio::time::sleep;
 
 mod orientation;
 pub mod tv_swipe;
-pub use orientation::Orientation;
+pub use orientation::{Orientation, Turn};
 
 pub use smix_runner_client::{
-    HttpRunnerClient, IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode,
+    HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, RunnerTransportError, SystemPopup,
+    TapMode,
 };
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.
@@ -58,6 +59,7 @@ pub struct IosDriver {
     runner: HttpRunnerClient,
     settle: settle::Settle,
     give_up_when_still: Option<Duration>,
+    keys: ios_driver::keys::KeyPath,
 }
 
 /// Scripts the Android recogniser can read.
@@ -122,6 +124,8 @@ pub mod binding;
 mod ios_space;
 mod landing;
 mod locate;
+pub mod looked;
+mod miss_target;
 pub mod phases;
 mod point_settle;
 mod point_tap;
@@ -151,8 +155,15 @@ mod transport_failure;
 pub use act_outcome::*;
 pub use press_timing::*;
 pub use transport_failure::*;
+pub mod key_route;
+pub use ios_driver::keyboard_record::KeyboardRecord;
+pub use ios_driver::keys::{AfterKey, HostKeys, KeyPressed};
 mod ios_driver {
+    mod focus_not_taken;
     mod input;
+    pub(crate) mod keyboard_record;
+    pub(crate) mod keys;
+    mod long_press;
     mod read;
     mod touch;
     mod wait;

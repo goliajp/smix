@@ -84,7 +84,7 @@ pub(crate) fn guard_lifecycle() -> Result<u8, crate::CliError> {
     let mut text = String::new();
     std::io::stdin()
         .read_to_string(&mut text)
-        .map_err(|e| crate::CliError::Other(format!("read the command on stdin: {e}")))?;
+        .map_err(|e| crate::CliError::host(format!("read the command on stdin: {e}")))?;
     match rules::judge(&text) {
         rules::Verdict::Allow => Ok(0),
         rules::Verdict::Excepted(rows) => {

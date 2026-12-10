@@ -60,25 +60,74 @@ pub(super) fn emit_json_success(
     debug_records: &[crate::StepDebugRecord],
     timing: &crate::RunTiming,
 ) {
+    println!(
+        "{}",
+        serde_json::to_string(&json_success_payload(flow, report, debug_records, timing))
+            .unwrap_or_default()
+    );
+}
+
+pub(super) fn json_success_payload(
+    flow: &Path,
+    report: &crate::RunReport,
+    debug_records: &[crate::StepDebugRecord],
+    timing: &crate::RunTiming,
+) -> serde_json::Value {
     let mut payload = build_summary_json(flow, Ok(report), debug_records);
+    let (mut total, mut skipped, mut expanded) = (0, 0, 0);
+    aggregate(report, &mut total, &mut skipped, &mut expanded);
+    payload["ok"] = true.into();
+    payload["skipped"] = skipped.into();
+    payload["expandedSubflows"] = expanded.into();
     payload["timing"] = timing.to_json();
-    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
+    payload
 }
 
 pub(super) fn emit_json_failure(
     flow: &Path,
     err: &crate::RunError,
+    failed_step: Option<usize>,
     debug_records: &[crate::StepDebugRecord],
     timing: &crate::RunTiming,
 ) {
-    let mut payload = json_failure_payload(flow, err, debug_records);
-    payload["timing"] = timing.to_json();
+    let payload = json_failure_line(flow, err, failed_step, debug_records, timing);
     println!("{}", serde_json::to_string(&payload).unwrap_or_default());
 }
 
+/// The line a run that failed prints: what failed, and beside `ok` whose
+/// failure it is.
+pub(super) fn json_failure_line(
+    flow: &Path,
+    err: &crate::RunError,
+    failed_step: Option<usize>,
+    debug_records: &[crate::StepDebugRecord],
+    timing: &crate::RunTiming,
+) -> serde_json::Value {
+    let mut payload = json_failure_payload(flow, err, failed_step, debug_records);
+    payload["ok"] = false.into();
+    payload["cause"] = cause_of(err).as_str().into();
+    payload["timing"] = timing.to_json();
+    payload
+}
+
+/// Whose failure a run that stopped in a step is: the step's own failure
+/// says; a flow written wrong is the flow's, a file that could not be
+/// read the machine's.
+pub(super) fn cause_of(err: &crate::RunError) -> Cause {
+    match err {
+        crate::RunError::Sdk(f) => f.cause,
+        crate::RunError::Parse(e) if e.flow_is_invalid() => Cause::Flow,
+        crate::RunError::Parse(_) | crate::RunError::Io(_) => Cause::Host,
+        crate::RunError::UnknownDirection(_) | crate::RunError::RunFlowCycle(_) => Cause::Flow,
+    }
+}
+
+/// `failed_step` is the step the run stopped in, counted as the `STEP n`
+/// lines count; `None` when it stopped before the first.
 pub(super) fn json_failure_payload(
     flow: &Path,
     err: &crate::RunError,
+    failed_step: Option<usize>,
     debug_records: &[crate::StepDebugRecord],
 ) -> serde_json::Value {
     use serde_json::json;
@@ -90,8 +139,10 @@ pub(super) fn json_failure_payload(
             "runOutcome": "failure",
             "failure": {
                 "code": format!("{:?}", f.code),
+                "cause": f.cause.as_str(),
                 "judgesTheScreen": f.code.judges_the_screen(),
                 "message": f.message,
+                "stepIndex": failed_step,
                 "selector": f.selector.as_ref().map(|s| format!("{s:?}")),
                 "suggestions": f.suggestions,
                 "visibleCount": f.visible_elements.len(),
@@ -100,6 +151,86 @@ pub(super) fn json_failure_payload(
     } else {
         build_summary_json(flow, Err(err), debug_records)
     }
+}
+
+/// A run that stopped before its first step: the exit code, and the
+/// sentence for stderr.
+pub(super) struct Stopped {
+    pub(super) code: u8,
+    pub(super) said: String,
+    /// Whose failure it is.
+    pub(super) cause: Cause,
+}
+
+impl Stopped {
+    pub(super) fn new(cause: Cause, code: u8, said: String) -> Self {
+        Self { code, said, cause }
+    }
+
+    /// A flow that did not parse: the flow's when it is written wrong, the
+    /// machine's when it, or a file it names, could not be read.
+    pub(super) fn parse(e: &crate::ParseError, said: String) -> Self {
+        let cause = if e.flow_is_invalid() {
+            Cause::Flow
+        } else {
+            Cause::Host
+        };
+        Self::new(cause, parse_error_exit(e), said)
+    }
+}
+
+/// What a run that reached no step prints with the JSON format: the flow
+/// it was, and why it did not start, under the names a run that failed in
+/// a step uses, and whose failure it is. A batch then answers once for
+/// every flow it was given.
+pub fn unstarted_report(
+    flow: &Path,
+    said: &str,
+    cause: Cause,
+) -> serde_json::Map<String, serde_json::Value> {
+    let said = said.strip_prefix("error: ").unwrap_or(said);
+    [
+        ("ok", false.into()),
+        ("flow", flow.display().to_string().into()),
+        ("runOutcome", "failure".into()),
+        ("cause", cause.as_str().into()),
+        ("error", said.into()),
+    ]
+    .into_iter()
+    .map(|(name, value): (&str, serde_json::Value)| (name.to_string(), value))
+    .collect()
+}
+
+/// What a run was doing when it stopped before its first step. One exit
+/// code is given at more than one of them, so a record of the run that
+/// names why it stopped reads this beside the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoppedAt {
+    /// Reading the flow file, the files it names and the apps config.
+    ReadingTheFlow,
+    /// Reaching the runner on the port and seeing whose device it drives.
+    ReachingTheRunner,
+    /// Opening the runner session the steps go through.
+    OpeningTheSession,
+    /// Quietening animations and bringing the app to the foreground.
+    PreparingTheDevice,
+}
+
+/// Say why the run stopped, and return its exit code.
+pub(super) fn stopped_before_a_step(
+    args: &FlowArgs,
+    s: &Stopped,
+    at: StoppedAt,
+    outcome: &mut FlowOutcome,
+) -> u8 {
+    eprintln!("{}", s.said);
+    if args.format == OutputFormat::Json {
+        let report = serde_json::Value::Object(unstarted_report(&args.flow, &s.said, s.cause));
+        println!("{report}");
+        outcome.reported_json = true;
+    }
+    outcome.stopped = Some(at);
+    s.code
 }
 
 /// What `smix run` exits with for a flow file that is wrong, in any way.
@@ -149,7 +280,7 @@ pub(super) fn print_summary(report: &RunReport) {
         "steps": total,
         "warnings": warnings,
         "skipped": skipped,
-        "expanded_subflows": expanded,
+        "expandedSubflows": expanded,
     });
     println!("{payload}");
     eprintln!(
@@ -169,7 +300,7 @@ mod tests {
     fn a_run_error_exits_by_what_went_wrong() {
         let sdk = ExpectationFailure::new(FailureInit {
             message: "m".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         });
         let cases = [
             (

@@ -53,9 +53,15 @@ pub(crate) enum CapsuleAction {
         /// Which device to tear the capsule down on, by UDID or registry alias.
         #[arg(long)]
         device: String,
-        /// The runner to stop, by its port.
+        /// The port the capsule's runner is recorded on. A capsule's
+        /// record names its runner, so this only confirms it: another
+        /// port typed here is refused.
         #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]
         runner_port: Option<u16>,
+        /// Set after parsing: the port is `SMIX_RUNNER_PORT`'s, not one
+        /// typed on the command line.
+        #[arg(skip)]
+        runner_port_from_env: bool,
     },
 }
 

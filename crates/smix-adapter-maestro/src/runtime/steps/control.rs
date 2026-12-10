@@ -61,7 +61,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     suggestions: vec![
                         "Add `times: N` to bound it, or make the body change what the condition checks".to_string(),
                     ],
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                 })));
             }
         }
@@ -354,7 +354,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     suggestions: vec![
                         "Use assertTrue + minimal expression engine for boolean checks".to_string(),
                     ],
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                 })))
             }
             Step::Fixture(crate::FixtureArgs { id, timeout_ms }) => {

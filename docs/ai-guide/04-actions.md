@@ -314,6 +314,14 @@ To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
 
 - iOS: XCUI `typeText` after explicit field tap (focus + type).
+- iOS, typing into the focus: the runner types once some element holds
+  keyboard focus or a keyboard is up. Focus can follow a tap late (the
+  first field after a cold launch), so when it sees neither it looks
+  again every 0.1 s for up to 2 s before the step fails as nothing to
+  type into; focus already there costs one look. A field named by `id`,
+  `label` or `role` that was tapped and never took focus fails as
+  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
+  with how long the runner looked and the elements on screen.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -419,7 +427,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 **It answers about the keyboard, not about itself.** No keyboard present
 is success (there is nothing to hide). A keyboard still up after every
-strategy ran is `keyboard_did_not_close`, and a runner that raised while
+strategy ran — read once more after the last of them, so a dismissal
+that finishes late still counts — is `keyboard_did_not_close`, and a runner that raised while
 looking is `keyboard_state_unknown` — see
 [07 — Error codes](07-errors.md). Until 9.0.0 all four cases answered
 `ok: true`.
@@ -524,7 +533,20 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - Android: the key's down and up through UiAutomation with the modifiers'
   meta state, which is what `KeyEvent.isCtrlPressed()` and an app's
   shortcut handling read.
-- iOS: refused by name.
+- iPhone / iPad simulator: a hardware key pressed from the Mac, when the
+  simulator's hardware keyboard was set on through smix (`smix sim settings
+  --device <udid> hardware-keyboard=on`) and the device reports it
+  connected; `shift+tab`, `cmd+a` and the rest. Otherwise the step fails
+  and names that setting. On a physical
+  iPhone or iPad a combination is refused: not measured there.
+- In a combination `delete` is forward delete and `backspace` is the key
+  that deletes backwards (`ctrl+backspace`), on every platform, while
+  `pressKey: DELETE` alone deletes backwards. `smix sim keyboard` has its
+  own older words: there `ctrl+delete` is Ctrl-Backspace.
+- `smix press-key` and `smix_press_key` name a refused combination as it
+  was typed (`cmd+a`); a flow's refused step names it in the one
+  spelling smix keeps (`meta+a`).
+- Apple TV, Apple Watch, Apple Vision Pro: refused by name.
 
 ## Window size
 
@@ -666,7 +688,27 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
   releases reported the three as skipped on every platform, Android
   included, and a flow passed with a step that did nothing.
 - There is no `POWER` key; `Power` reads as `LOCK`.
-- iOS: maps to XCUIRemote / device interaction methods.
+- **On an iPhone or iPad a keyboard key goes where the device's keyboard
+  state says.** Whether a hardware keyboard is connected is a setting of
+  the simulator (`smix sim settings --device <udid> hardware-keyboard=on`
+  or `off`), never a side effect of a key. "Connected" below means set on
+  with that command on this machine and reported connected by the device;
+  a keyboard the device reports that was not set through smix counts as
+  not connected, and one set on that the device no longer reports fails
+  every keyboard key with a sentence saying so:
+  - connected: ENTER, DELETE, TAB, SPACE, ESCAPE and the four arrows are
+    hardware keys pressed from the Mac. Tab and Shift-Tab move focus
+    between groups of controls, the arrows inside a group, and Return and
+    Escape reach the app's key commands; in a field being edited Tab
+    leaves the field and types nothing.
+  - not connected: ENTER, SPACE and DELETE are the software keyboard's
+    keys, as before. TAB, ESCAPE and the arrows fail the step, and the
+    failure names the setting: the software keyboard has no such key.
+  - a physical iPhone or iPad is treated as not connected; hardware keys
+    are not measured there.
+  - HOME is a device button and does not depend on the keyboard.
+  `smix press-key` prints how the key was sent and which element had
+  focus before and after it (see [05 — CLI](05-cli.md)).
 - Android: maps to KeyEvent constants via runner `/press-key`.
 
 ## App lifecycle
@@ -694,7 +736,7 @@ with `from`, `to` and `holdMs` / `durationMs` / `releaseMs`.
 - setOrientation: PORTRAIT
 ```
 
-- iOS: the runner sets `XCUIDevice.shared.orientation`.
+- iOS: the runner sets `XCUIDevice.shared.orientation`. On an iPhone or iPad that does not fold the step reads nothing afterwards, so a step that passed says the turn was sent; `smix sim orientation` reads the orientation and says `verified`.
 - iOS foldable simulator (iPhone Duo): it ignores `XCUIDevice.orientation`, folded or not, so smix turns it the way Device Hub's orientation picker does and waits until the device reads the new orientation back. The orientation is measured against the lit screen. Folded, `PORTRAIT_UPSIDE_DOWN` cannot be reached; unfolded, `LANDSCAPE_LEFT` cannot. Either one is refused by name rather than ignored.
 - visionOS (Vision Pro simulator): refused — a headset has no device orientation.
 - Android: the runner freezes the display's rotation and reads it back; a step that does not arrive fails with `rotation_did_not_take`. Rotation is counted from the display's natural axis, so `PORTRAIT` on a tablet whose screen is landscape at rest turns it to portrait.
@@ -791,6 +833,7 @@ The runner builds for tvOS too. A television takes no touch: every act goes thro
 - iOS `notifications`: iOS 27 simulators refuse it (`simctl privacy` says "Operation not permitted" for grant, revoke and reset, because notification authorization is not a TCC record), and the step fails saying so. Let the app ask and answer the prompt with `tapOn: "Allow"` or `tapOn: "Don't Allow"` (see [Tap a button on a system popup](#tap-a-button-on-a-system-popup)). A reinstall forgets the answer. Between runs, with no runner up, `smix sim permission --device <DEVICE> --app <BUNDLE> notifications allow` sets it without a prompt.
 - Android: `adb shell pm grant <pkg> android.permission.<NAME>` or revoke.
 - Available keys: camera / microphone / location / contacts / photos / calendar / notifications / motion / faceid / siri / health.
+- iOS `bluetooth`, `health`, `faceid` and `homekit` cannot be set on a simulator: `simctl privacy` has no service for them. A flow's `setPermissions`, or a `launchApp`'s `permissions`, naming one is refused by name before anything is sent, as `smix sim permission` refuses it: the step fails (`smix run` exits 3) with `cause: flow` and `<name> cannot be set on a simulator: the simulator's privacy tool (`simctl privacy`) has no service for <name>, and smix has no other way to change it there. Nothing was sent`.
 
 ## Deep links / openLink
 

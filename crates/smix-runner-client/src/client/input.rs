@@ -182,6 +182,14 @@ impl HttpRunnerClient {
 
     /// `POST /back` — back gesture.
     pub async fn back(&self) -> Result<(), RunnerTransportError> {
+        self.back_settled().await.map(|_| ())
+    }
+
+    /// [`Self::back`], and which of the runner's readings decided that the
+    /// screen had moved (`settledBy`); `None` from a runner that does not
+    /// say. An `ok` answer is not by itself a screen seen to change: the
+    /// iOS runner answers `noIdentity` after waiting without looking.
+    pub async fn back_settled(&self) -> Result<Option<String>, RunnerTransportError> {
         /// `ok`, plus which branch of the runner's settle decided.
         ///
         /// The branch is why this exists. `back` reporting success while
@@ -224,11 +232,11 @@ impl HttpRunnerClient {
         // read, and a flow's `optional:` may skip the first only.
         OkEnvelope {
             ok: body.ok,
-            error: body.settled_by,
+            error: body.settled_by.clone(),
             saw: body.saw,
         }
         .require_ok("/back")?;
-        Ok(())
+        Ok(body.settled_by)
     }
 
     // ---- recorder ----

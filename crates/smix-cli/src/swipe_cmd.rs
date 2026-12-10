@@ -37,29 +37,33 @@ pub struct SwipeArgs {
     pub platform: Option<RunPlatform>,
 }
 
-pub async fn cmd_swipe(args: SwipeArgs, port: u16, platform: Platform) -> Result<(), String> {
+pub async fn cmd_swipe(
+    args: SwipeArgs,
+    port: u16,
+    platform: Platform,
+) -> Result<(), act::ActError> {
+    // the command line asks for something a swipe is not
+    let asked_wrong = |message: &str| act::ActError::Said {
+        cause: smix_error::Cause::Flow,
+        message: message.to_string(),
+    };
     // Two ways in, and saying which was meant is the caller's job: a swipe
     // given both a direction and a pair of points has two answers, and
     // picking one silently is how a flow ends up doing something nobody
     // asked for.
     match (args.direction, args.from_point, args.to_point) {
-        (Some(d), None, None) => act::cmd_swipe(d, port, platform)
-            .await
-            .map_err(|e| e.to_string()),
-        (None, Some(from), Some(to)) => act::cmd_swipe_between(&from, &to, port, platform)
-            .await
-            .map_err(|e| e.to_string()),
-        (None, None, None) => Err(
-            "swipe needs either `--direction` (`up` / `down` / `left` / \
-                                   `right`) or both `--from` and `--to`"
-                .to_string(),
-        ),
-        (None, Some(_), None) | (None, None, Some(_)) => {
-            Err("a coordinate swipe needs both ends: give `--from` and `--to`".to_string())
-        }
-        (Some(_), _, _) => {
-            Err("swipe takes `--direction` or a `--from`/`--to` pair, not both".to_string())
-        }
+        (Some(d), None, None) => act::cmd_swipe(d, port, platform).await,
+        (None, Some(from), Some(to)) => act::cmd_swipe_between(&from, &to, port, platform).await,
+        (None, None, None) => Err(asked_wrong(
+            "swipe needs either `--direction` (`up` / `down` / `left` / `right`) or both \
+             `--from` and `--to`",
+        )),
+        (None, Some(_), None) | (None, None, Some(_)) => Err(asked_wrong(
+            "a coordinate swipe needs both ends: give `--from` and `--to`",
+        )),
+        (Some(_), _, _) => Err(asked_wrong(
+            "swipe takes `--direction` or a `--from`/`--to` pair, not both",
+        )),
     }
 }
 
@@ -71,5 +75,5 @@ pub(crate) fn refused(
     to: (f64, f64),
 ) -> act::ActError {
     use smix_driver::tv_swipe::{SwipeEntry, swipe_failure_for};
-    act::ActError::Transport(swipe_failure_for(e, SwipeEntry::CommandLine, from, to).to_string())
+    act::ActError::line(swipe_failure_for(e, SwipeEntry::CommandLine, from, to))
 }

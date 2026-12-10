@@ -28,7 +28,7 @@ where
     F: FnOnce(smix_sdk::leased::Leased<'a>) -> Fut,
     Fut: std::future::Future<Output = Result<(T, smix_sdk::leased::Leased<'a>), CliError>>,
 {
-    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let leased = smix_sdk::leased::Leased::acquire(
         control,
         &leases,
@@ -41,7 +41,7 @@ where
     let (out, leased) = body(leased).await?;
     leased
         .release()
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(|e| CliError::host(e.to_string()))?;
     Ok(out)
 }
 

@@ -98,7 +98,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         reading.said
                     ),
                     selector: Some(shown.selector.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
                 };
                 if let Ok(tree) = self.app.tree().await {
                     init = init.with_screen(smix_sdk::screen_facts(&tree, 10));
@@ -239,7 +239,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if s.looks_before == 1 { "" } else { "s" },
                     ),
                     selector: Some(condition.selector().clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                 };
                 if let Condition::Shown(sh) = &condition {
                     init.message.push_str(&format!(
@@ -264,7 +264,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     span_took.as_millis()
                 ),
                 selector: Some(condition.selector().clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
             Verdict::Clear {
                 looks,

@@ -49,7 +49,7 @@ pub(crate) async fn run_on<A: AppLike + ?Sized>(
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("hoverOn {}: {e:?}", smix_sdk::describe_selector(selector)),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
         })?;
     app.mouse(&Mouse::Hover { at }).await

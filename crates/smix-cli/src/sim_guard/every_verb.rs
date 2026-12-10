@@ -2,11 +2,10 @@
 mod tests {
     use super::super::*;
     use crate::Cli;
-    use crate::DeviceKindArg;
     use crate::SimAction;
     use crate::accessibility_cmd;
     use crate::app_data_cmd;
-    use crate::appearance_cmd;
+    use crate::args::DeviceKindArg;
     use crate::budget_cmd;
     use crate::keyboard_cmd;
     use crate::locale_cmd;
@@ -41,15 +40,16 @@ mod tests {
             ),
             (
                 "register",
-                SimAction::Register {
+                SimAction::Register(crate::args::RegisterArgs {
                     alias: d(),
                     device: d(),
                     locale: None,
                     runner_port: None,
+                    runner_bundle_prefix: None,
                     kind: DeviceKindArg::Simulator,
                     name: None,
                     avd: None,
-                },
+                }),
             ),
             (
                 "resolve",
@@ -135,13 +135,6 @@ mod tests {
                     device: d(),
                     url: d(),
                 },
-            ),
-            (
-                "appearance",
-                SimAction::Appearance(appearance_cmd::AppearanceArgs {
-                    device: d(),
-                    mode: smix_simctl::Appearance::Light,
-                }),
             ),
             (
                 "accessibility",
@@ -242,6 +235,7 @@ mod tests {
                     device: d(),
                     app: d(),
                     payload: d(),
+                    via: None,
                 }),
             ),
             ("lock", SimAction::Lock(lock_cmd::LockArgs { device: d() })),

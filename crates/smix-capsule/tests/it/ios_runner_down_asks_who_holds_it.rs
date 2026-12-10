@@ -145,7 +145,7 @@ fn a_ledger_that_cannot_be_read_stops_down_even_with_take_over() {
         for needle in [
             &format!("port {PORT}"),
             UDID,
-            "smix lease list",
+            "smix status --device",
             &format!("cat {}", ledger.display()),
             "--take-over",
         ] {
@@ -173,7 +173,7 @@ fn a_ledger_directory_that_cannot_be_listed_stops_down() {
     let Err(DownError::Refused(text)) = gate else {
         panic!("expected a refusal, got {gate:?}");
     };
-    assert!(text.contains("smix lease list"), "{text}");
+    assert!(text.contains("smix status --device"), "{text}");
 }
 
 fn forward_on(dir: &LeaseDir, proc: ProcIdentity) {

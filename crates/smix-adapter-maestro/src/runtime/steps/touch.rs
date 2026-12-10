@@ -110,7 +110,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                      drop `dispatch: xcui` to use default routing"
                                         .into(),
                                 ),
-                                ..Default::default()
+                                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                             })));
                         };
                         // Waited for as the default tap waits: a sheet still
@@ -302,7 +302,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 "`over:` swipes between two points inside the named                                  element's box, so it needs that box. If the element                                  has no accessibility identity to name,                                  `swipe: { from, to }` takes shares of the screen                                  instead — that is the form `over:` exists to let                                  you stop using."
                                     .into(),
                             ),
-                            ..Default::default()
+                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                         })));
                     }
                 };

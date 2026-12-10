@@ -15,6 +15,9 @@ from pathlib import Path
 
 from _shell_lines import release_lines, release_text
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-cheap-gates-come-first-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "cheap-gates-come-first.py")
 SHIP = os.path.join(os.path.dirname(os.path.dirname(HERE)), "scripts", "release", "ship.sh")
@@ -53,7 +56,7 @@ ALWAYS = _gate().always_logged(release_text(SHIP))
 
 
 def profile(rows, publishing=True, always=True):
-    fd, path = tempfile.mkstemp(suffix=".tsv")
+    fd, path = tempfile.mkstemp(suffix=".tsv", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         head = [(0, n) for n in ALWAYS] if always else []
         for secs, name in head + list(rows) + (PUBLISHING_TAIL if publishing else []):
@@ -75,7 +78,7 @@ def run(path, ship=None, costs=None):
     has a case of its own.
     """
     if costs is None:
-        fd, costs = tempfile.mkstemp(suffix=".costs.tsv")
+        fd, costs = tempfile.mkstemp(suffix=".costs.tsv", dir=SCRATCH.name)
         with os.fdopen(fd, "w") as fh:
             fh.write("999999\tsomething this profile does not contain\n")
     argv = [sys.executable, GATE, path, ship or SHIP, costs]
@@ -97,7 +100,7 @@ def ship_without_device_steps():
                   "target/release", "xcodebuild", "swift test", "--device",
                   "--serial", "_DEVICE", "_SERIAL", "_SIM"):
         src = src.replace(token, "REDACTED")
-    fd, path = tempfile.mkstemp(suffix=".sh")
+    fd, path = tempfile.mkstemp(suffix=".sh", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         fh.write(src)
     return path
@@ -112,7 +115,7 @@ def ship_without_publishing():
     """
     real = os.path.join(os.path.dirname(HERE), "release", "ship.sh")
     src = release_text(real).replace("cargo publish -p", "REDACTED")
-    fd, path = tempfile.mkstemp(suffix=".sh")
+    fd, path = tempfile.mkstemp(suffix=".sh", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         fh.write(src)
     return path
@@ -196,7 +199,7 @@ def main():
     # smallest reading of each step is what counts.
     import tempfile as _tf
 
-    fd, hist = _tf.mkstemp(suffix=".costs.tsv")
+    fd, hist = _tf.mkstemp(suffix=".costs.tsv", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         for secs, name in cheap + dear:
             fh.write(f"{secs}\t{name}\n")
@@ -211,7 +214,7 @@ def main():
 
     # And the opposite: a step that is expensive in every reading still
     # puts what follows it in the wrong place.
-    fd, hist2 = _tf.mkstemp(suffix=".costs.tsv")
+    fd, hist2 = _tf.mkstemp(suffix=".costs.tsv", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         for secs, name in dear + cheap:
             fh.write(f"{secs}\t{name}\n")
@@ -225,7 +228,7 @@ def main():
 
     # A machine that has never run a ship has one reading of each step
     # and no way to tell load from cost. It says so instead of failing.
-    fd, empty = _tf.mkstemp(suffix=".costs.tsv")
+    fd, empty = _tf.mkstemp(suffix=".costs.tsv", dir=SCRATCH.name)
     os.close(fd)
     os.unlink(empty)
     ok &= case(
@@ -303,7 +306,7 @@ def main():
         print("=== cheap-gates-come-first.test: FAIL ===")
         return 1
     missing_one = [r for r in cheap + dear]
-    fd, path = tempfile.mkstemp(suffix=".tsv")
+    fd, path = tempfile.mkstemp(suffix=".tsv", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         for n in ALWAYS[1:]:
             fh.write(f"0\t{n}\n")
@@ -318,7 +321,7 @@ def main():
 
     # And on a machine with no cost history: a missing step is not load, so
     # it is not downgraded to "cannot run" with the ordering problems.
-    fd, nohist = tempfile.mkstemp(suffix=".costs.tsv")
+    fd, nohist = tempfile.mkstemp(suffix=".costs.tsv", dir=SCRATCH.name)
     os.close(fd)
     os.unlink(nohist)
     code, out = run(path, costs=nohist)
@@ -335,7 +338,7 @@ def main():
               "a step inside a function the ship calls is not being required")
         print("=== cheap-gates-come-first.test: FAIL ===")
         return 1
-    fd, path = tempfile.mkstemp(suffix=".tsv")
+    fd, path = tempfile.mkstemp(suffix=".tsv", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         for n in ALWAYS:
             if n != chain_step:
@@ -352,7 +355,7 @@ def main():
     # A reader that stopped matching asks for nothing and would agree with
     # any profile.
     real = release_text(SHIP).replace('log "', 'say "')
-    fd, blind = tempfile.mkstemp(suffix=".sh")
+    fd, blind = tempfile.mkstemp(suffix=".sh", dir=SCRATCH.name)
     with os.fdopen(fd, "w") as fh:
         fh.write(real)
     ok &= case(

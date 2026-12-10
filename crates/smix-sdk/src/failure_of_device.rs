@@ -1,6 +1,6 @@
 //! A device-control failure in the shape a flow author reads.
 
-use smix_error::FailureCode;
+use smix_error::{Cause, FailureCode};
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_simctl::DeviceControlError;
 
@@ -8,9 +8,10 @@ use smix_simctl::DeviceControlError;
 /// Public because it IS the contract between the simctl layer's typed
 /// errors and what a flow author sees.
 pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
-    let (code, hint) = match &e {
+    let (code, cause, hint) = match &e {
         DeviceControlError::AppNotInstalled { .. } => (
             FailureCode::AppNotRunning,
+            FailureCode::AppNotRunning.usual_cause(),
             Some(
                 "install the app first: `smix sim install --device <device> \
                  /path/to/YourApp.app` — or fix the flow's `appId:`"
@@ -19,21 +20,51 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
         ),
         DeviceControlError::DeviceLocked { .. } => (
             FailureCode::AppNotRunning,
+            Cause::Device,
             Some(
                 "boot it with `smix sim boot --device <device> --unlock-pin <pin>` (or \
                  SMIX_UNLOCK_PIN), or enter its PIN, and run again"
                     .into(),
             ),
         ),
-        DeviceControlError::NoLauncher { .. } => (FailureCode::AppNotRunning, None),
+        // the device has not finished starting: its own state, not the app's
+        DeviceControlError::DeviceStarting { .. } => {
+            (FailureCode::AppNotRunning, Cause::Device, None)
+        }
+        DeviceControlError::NoLauncher { .. } => (
+            FailureCode::AppNotRunning,
+            FailureCode::AppNotRunning.usual_cause(),
+            None,
+        ),
         DeviceControlError::Spawn(_) => (
             FailureCode::DriverError,
+            Cause::Host,
             Some("xcrun not found — install Xcode command-line tools".into()),
         ),
-        DeviceControlError::NonZeroExit { .. } => (FailureCode::DriverError, None),
-        DeviceControlError::Malformed { .. } => (FailureCode::DriverError, None),
+        DeviceControlError::NonZeroExit { .. } => (
+            FailureCode::DriverError,
+            Cause::Unknown,
+            Some(
+                "the tool's exit status and output above are all that is known; \
+                 they were not read for whose failure this is"
+                    .into(),
+            ),
+        ),
+        DeviceControlError::Malformed { .. } => (
+            FailureCode::DriverError,
+            FailureCode::DriverError.usual_cause(),
+            None,
+        ),
+        // refused before sending, from what the flow asked and the kind
+        // of device alone: the flow is what has to change
+        DeviceControlError::NotForThisKind { .. } => (
+            FailureCode::DriverError,
+            Cause::Flow,
+            Some("nothing was sent to the device; change the step for this kind of device".into()),
+        ),
         DeviceControlError::Timeout { ms, .. } => (
             FailureCode::Timeout,
+            Cause::Host,
             Some(format!("subprocess timeout after {ms}ms")),
         ),
         DeviceControlError::CaptureBackpressure { retry_after } => (
@@ -43,6 +74,7 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
             // stays in the hint for the person reading; nothing should
             // have to parse it back out.
             FailureCode::CaptureBackpressure,
+            FailureCode::CaptureBackpressure.usual_cause(),
             Some(format!(
                 "screenshot pacer circuit open — SimRenderServer under load; retry after {}ms",
                 retry_after.as_millis()
@@ -51,12 +83,16 @@ pub fn simctl_to_failure(e: DeviceControlError) -> ExpectationFailure {
         // DeviceControlError is #[non_exhaustive]; a new variant
         // arriving from a future patch falls through here as a generic
         // driver error until we augment this map.
-        _ => (FailureCode::DriverError, None),
+        _ => (
+            FailureCode::DriverError,
+            FailureCode::DriverError.usual_cause(),
+            None,
+        ),
     };
     ExpectationFailure::new(FailureInit {
         code: Some(code),
         message: format!("{e}"),
         hint,
-        ..Default::default()
+        ..FailureInit::caused_by(cause)
     })
 }

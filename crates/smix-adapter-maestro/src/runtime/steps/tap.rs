@@ -105,7 +105,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                  resolve to exactly one node; check anchor selector"
                                     .into(),
                             ),
-                            ..Default::default()
+                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                         })))
                     }
                 }
@@ -154,7 +154,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                  spelling / recognition language / surface contrast"
                                     .into(),
                             ),
-                            ..Default::default()
+                            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                         })))
                     }
                 }
@@ -327,7 +327,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                  if your post-transition mount is slower than 3 s.",
                 trace.join("; ")
             )),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         })))
     }
 }

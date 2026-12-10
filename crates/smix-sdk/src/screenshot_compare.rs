@@ -16,7 +16,7 @@
 //! the denominator as well as the numerator, so a mask cannot make a
 //! comparison easier or harder than the unmasked part deserves.
 
-use smix_error::FailureCode;
+use smix_error::{Cause, FailureCode};
 use smix_screen::Rect;
 use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 
@@ -70,12 +70,18 @@ pub enum PixelMatch {
     },
 }
 
-fn failure(code: FailureCode, message: String) -> ExpectationFailure {
+fn failure(code: FailureCode, cause: Cause, message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(code),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(cause)
     })
+}
+
+/// smix's own work on an image came out wrong: a capture it took does not
+/// decode, a region it worked out is outside the image, an encode failed.
+fn ours(message: String) -> ExpectationFailure {
+    failure(FailureCode::DriverError, Cause::Smix, message)
 }
 
 /// Decode a PNG to 8-bit RGB. Palette, 16-bit and grayscale images are
@@ -85,6 +91,13 @@ fn failure(code: FailureCode, message: String) -> ExpectationFailure {
 ///
 /// `DriverError` for a malformed PNG or a zero dimension.
 pub fn decode_rgb(png_bytes: &[u8]) -> Result<RgbImage, ExpectationFailure> {
+    decode_rgb_of(png_bytes, Cause::Smix)
+}
+
+/// [`decode_rgb`], for bytes whose failure to decode is `whose`: a capture
+/// is smix's, a baseline file is this machine's.
+fn decode_rgb_of(png_bytes: &[u8], whose: Cause) -> Result<RgbImage, ExpectationFailure> {
+    let failure = |code, message| failure(code, whose, message);
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png_bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(|e| {
@@ -174,6 +187,7 @@ pub fn pixel_match_percent(
     if compared == 0 {
         return Err(failure(
             FailureCode::AssertionFailed,
+            Cause::Flow,
             format!(
                 "assertScreenshot: the masks cover all {}×{} pixels, so nothing is \
                  left to compare — a comparison of nothing would pass whatever was \
@@ -262,13 +276,10 @@ pub fn crop_png(png_bytes: &[u8], region: PixelRect) -> Result<Vec<u8>, Expectat
         region.h as usize,
     );
     if w == 0 || h == 0 || x + w > img.w || y + h > img.h {
-        return Err(failure(
-            FailureCode::DriverError,
-            format!(
-                "crop {region:?} reaches outside the {}×{} image",
-                img.w, img.h
-            ),
-        ));
+        return Err(ours(format!(
+            "crop {region:?} reaches outside the {}×{} image",
+            img.w, img.h
+        )));
     }
     let mut data = Vec::with_capacity(w * h * 3);
     for row in y..y + h {
@@ -335,8 +346,13 @@ pub struct ScreenshotCheck<'a> {
 /// `DriverError` for a malformed PNG.
 pub fn crop_to(png_bytes: &[u8], crop: &CropTo) -> Result<Vec<u8>, ExpectationFailure> {
     let (w, h) = png_size(png_bytes)?;
-    let region = crop_rect_in_pixels(&crop.element, &crop.root, w, h)
-        .map_err(|why| failure(FailureCode::NotVisible, format!("cropOn: {why}")))?;
+    let region = crop_rect_in_pixels(&crop.element, &crop.root, w, h).map_err(|why| {
+        failure(
+            FailureCode::NotVisible,
+            Cause::App,
+            format!("cropOn: {why}"),
+        )
+    })?;
     crop_png(png_bytes, region)
 }
 
@@ -352,8 +368,14 @@ pub fn crop_to_window(
     window: &smix_input::WindowBounds,
 ) -> Result<Vec<u8>, ExpectationFailure> {
     let (w, h) = png_size(png_bytes)?;
-    let region = crop_rect_in_pixels(&window_rect(window), &display_rect(window), w, h)
-        .map_err(|why| failure(FailureCode::NotVisible, format!("window screenshot: {why}")))?;
+    let region =
+        crop_rect_in_pixels(&window_rect(window), &display_rect(window), w, h).map_err(|why| {
+            failure(
+                FailureCode::NotVisible,
+                Cause::App,
+                format!("window screenshot: {why}"),
+            )
+        })?;
     crop_png(png_bytes, region)
 }
 
@@ -378,12 +400,7 @@ fn display_rect(b: &smix_input::WindowBounds) -> Rect {
 fn png_size(png_bytes: &[u8]) -> Result<(u32, u32), ExpectationFailure> {
     let reader = png::Decoder::new(std::io::Cursor::new(png_bytes))
         .read_info()
-        .map_err(|e| {
-            failure(
-                FailureCode::DriverError,
-                format!("PNG decode (read_info) failed: {e}"),
-            )
-        })?;
+        .map_err(|e| ours(format!("PNG decode (read_info) failed: {e}")))?;
     let info = reader.info();
     Ok((info.width, info.height))
 }
@@ -401,18 +418,28 @@ pub(crate) fn judge_pixels(
     min_match_percent: f64,
     masks: &[ScreenMask],
 ) -> Result<f64, ExpectationFailure> {
-    let (actual, expected) = (decode_rgb(current)?, decode_rgb(baseline)?);
+    let actual = decode_rgb(current)?;
+    let expected = decode_rgb_of(baseline, Cause::Host).map_err(|mut e| {
+        e.message = format!(
+            "assertScreenshot: the baseline does not decode: {}",
+            e.message
+        );
+        e
+    })?;
     match pixel_match_percent(&expected, &actual, masks)? {
         PixelMatch::SizeMismatch { expected, actual } => Err(failure(
             FailureCode::AssertionFailed,
+            Cause::Unknown,
             format!(
                 "assertScreenshot: the screenshot is {}×{} and the baseline {}×{}; images \
-                 of different sizes do not compare",
+                 of different sizes do not compare. Two sizes do not say whether the baseline \
+                 was recorded on another device or the app's layout changed",
                 actual.0, actual.1, expected.0, expected.1
             ),
         )),
         PixelMatch::Compared { percent, compared } if percent < min_match_percent => Err(failure(
             FailureCode::AssertionFailed,
+            Cause::App,
             format!(
                 "assertScreenshot: {percent:.2}% of {compared} compared pixels match the \
                      baseline; thresholdPercentage asks for {min_match_percent}%"
@@ -429,13 +456,13 @@ pub(crate) fn encode_rgb(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, Expecta
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder
         .write_header()
-        .map_err(|e| failure(FailureCode::DriverError, format!("PNG encode: {e}")))?;
+        .map_err(|e| ours(format!("PNG encode: {e}")))?;
     writer
         .write_image_data(data)
-        .map_err(|e| failure(FailureCode::DriverError, format!("PNG encode: {e}")))?;
+        .map_err(|e| ours(format!("PNG encode: {e}")))?;
     writer
         .finish()
-        .map_err(|e| failure(FailureCode::DriverError, format!("PNG encode: {e}")))?;
+        .map_err(|e| ours(format!("PNG encode: {e}")))?;
     Ok(out)
 }
 
@@ -546,6 +573,38 @@ mod tests {
             "{}",
             err.message
         );
+        assert_eq!(err.cause, Cause::Flow, "the flow wrote the masks");
+    }
+
+    #[test]
+    fn a_baseline_that_does_not_decode_is_the_hosts_and_a_capture_is_ours() {
+        let png = encode_rgb(2, 2, &[0; 12]).unwrap();
+        let junk = b"not a png at all, not at all";
+        let baseline = judge_pixels(&png, junk, 95.0, &[]).expect_err("the baseline is junk");
+        assert!(
+            baseline.message.contains("the baseline does not decode"),
+            "{}",
+            baseline.message
+        );
+        assert_eq!(baseline.cause, Cause::Host);
+        let capture = judge_pixels(junk, &png, 95.0, &[]).expect_err("the capture is junk");
+        assert_eq!(capture.cause, Cause::Smix, "{}", capture.message);
+    }
+
+    #[test]
+    fn two_sizes_do_not_say_whose_failure_it_is_and_too_few_pixels_are_the_apps() {
+        let small = encode_rgb(2, 2, &[0; 12]).unwrap();
+        let large = encode_rgb(2, 3, &[0; 18]).unwrap();
+        let sizes = judge_pixels(&small, &large, 95.0, &[]).expect_err("2×2 against 2×3");
+        assert!(
+            sizes.message.contains("do not say whether"),
+            "{}",
+            sizes.message
+        );
+        assert_eq!(sizes.cause, Cause::Unknown);
+        let white = encode_rgb(2, 2, &[255; 12]).unwrap();
+        let differs = judge_pixels(&white, &small, 95.0, &[]).expect_err("no pixel matches");
+        assert_eq!(differs.cause, Cause::App, "{}", differs.message);
     }
 
     fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {

@@ -83,6 +83,27 @@ class OrientationTest {
     }
 
     @Test
+    fun aTurnTheDisplayDidNotKeepIsAnsweredAsNotTaken() {
+        // a display that reads landscape at one look and portrait from the
+        // next on, behind an app that fixes portrait
+        var looks = 0
+        var now = 0L
+        val held = Poll.untilItStays(
+            3000, 50, 500, { _ -> looks += 1; if (looks == 3) 1 else 0 }, { it == 1 }, { now }, { now += it },
+        )
+        assertFalse(held.stayed)
+        val saw = Orientation.didNotTakeSaw(held.last, 1, "com.example.app", 1, held.left)
+        assertTrue(saw, saw.startsWith("the display read rotation 1 and did not stay there: it reads 0 (asked for 1)"))
+        assertTrue(saw, saw.contains("com.example.app asks for a fixed orientation (portrait)"))
+        val body = JSONObject(RunnerWire.setOrientationBody(held.stayed, "landscapeLeft", held.last, saw))
+        assertEquals("rotation_did_not_take", body.getString("error"))
+        assertEquals(saw, body.getString("saw"))
+        // a display that never read as asked keeps the earlier sentence
+        val never = Orientation.didNotTakeSaw(0, 1, "com.example.app", -1)
+        assertTrue(never, never.startsWith("the display stayed at rotation 0 (asked for 1)"))
+    }
+
+    @Test
     fun aRefusedTurnNamesItselfForTheHost() {
         val not = JSONObject(RunnerWire.setOrientationBody(false, "landscapeLeft", 0, "the display stayed"))
         assertEquals("rotation_did_not_take", not.getString("error"))

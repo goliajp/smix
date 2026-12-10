@@ -79,8 +79,6 @@ public actor SmixRunnerServer {
 
   @TaskLocal public static var currentAppRunningWaiter: AppRunningWaiter? = nil
 
-
-
   public init() {}
 
   // Single point of HTTPServer construction. The runner port must be
@@ -314,7 +312,6 @@ public actor SmixRunnerServer {
     }
   }
 
-
   public func runForever(
     port: UInt16,
     tapHandler: @escaping TapHandler,
@@ -364,7 +361,8 @@ public actor SmixRunnerServer {
     softCycleHandler: SoftCycleHandler? = nil,
     /// `nil` opts out: the route is not registered and the
     /// mismatch it exists to measure stays unmeasurable.
-    coordinateSpaceHandler: CoordinateSpaceHandler? = nil
+    coordinateSpaceHandler: CoordinateSpaceHandler? = nil,
+    keyboardStateHandler: KeyboardStateHandler? = nil
   ) async throws {
     let server = Self.makeServer(port: port)
     let shutdownSignal = ShutdownSignal()
@@ -389,7 +387,8 @@ public actor SmixRunnerServer {
       fillHandler: fillHandler,
       clearHandler: clearHandler,
       pressKeyHandler: pressKeyHandler,
-      findHandler: findHandler
+      findHandler: findHandler,
+      keyboardStateHandler: keyboardStateHandler
     )
     await registerSystemPopupsRoutes(
       server: server,

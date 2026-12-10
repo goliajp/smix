@@ -28,6 +28,7 @@ pub use forwards::{ForwardReceipt, down_verdict, forward_receipt, settle_android
 mod apk;
 mod down;
 mod instrumentation;
+mod unfinished;
 mod up;
 pub(crate) use apk::*;
 pub use down::*;
@@ -60,12 +61,12 @@ const WINDOW_TYPE_APPLICATION: u64 = 1;
 /// has been answering "cannot tell" since the day it was written:
 /// verified against emulator-5554, where the full 166-byte response
 /// arrived immediately and the socket stayed open until the deadline.
-pub(crate) fn get_body(port: u16, path: &str) -> Result<String, ()> {
+pub(crate) fn get_body(port: u16, path: &str) -> Result<String, NoBody> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;
     let mut s = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(2))
-        .map_err(|_| ())?;
+        .map_err(|_| NoBody::NoAnswer)?;
     // Longer than the runner's own SOCKET_READ_TIMEOUT, which is five
     // seconds: NanoHTTPD holds a connection open waiting for a second
     // request on it and only lets go when that elapses, so a request
@@ -79,11 +80,11 @@ pub(crate) fn get_body(port: u16, path: &str) -> Result<String, ()> {
     // judge. Ten seconds is past the runner's window, not a guess at how
     // slow a device might be.
     s.set_read_timeout(Some(Duration::from_secs(10)))
-        .map_err(|_| ())?;
+        .map_err(|_| NoBody::NoAnswer)?;
     s.write_all(
         format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").as_bytes(),
     )
-    .map_err(|_| ())?;
+    .map_err(|_| NoBody::NoAnswer)?;
 
     let mut raw: Vec<u8> = Vec::new();
     let mut scratch = [0u8; 4096];
@@ -96,22 +97,53 @@ pub(crate) fn get_body(port: u16, path: &str) -> Result<String, ()> {
             Err(_) => break,
         };
         raw.extend_from_slice(&scratch[..n]);
-        let Some(head_end) = find_header_end(&raw) else {
-            continue;
-        };
-        let Some(len) = content_length(&raw[..head_end]) else {
-            // No length to wait for: the close is the only ending there
-            // is, so keep reading until it comes.
-            continue;
-        };
-        if raw.len() >= head_end + len {
+        if arrived(&raw)? {
             break;
         }
     }
     if raw.is_empty() {
-        return Err(());
+        return Err(NoBody::NoAnswer);
     }
-    String::from_utf8(raw).map_err(|_| ())
+    String::from_utf8(raw).map_err(|_| NoBody::NoAnswer)
+}
+
+/// Why a runner's answer was not read.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NoBody {
+    /// Nothing connected, nothing came back, or it was not text.
+    NoAnswer,
+    /// The head declares a body that, after it, is longer than any
+    /// answer can be.
+    ImpossibleLength { head: usize, declared: usize },
+}
+
+impl std::fmt::Display for NoBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoAnswer => f.write_str("the runner did not answer"),
+            Self::ImpossibleLength { head, declared } => write!(
+                f,
+                "the runner answered an impossible Content-Length: {declared} bytes after a \
+                 head of {head} is more than an answer can hold"
+            ),
+        }
+    }
+}
+
+/// Whether everything the head declares has been read; `false` while the
+/// head is incomplete or declares no length, where the close is the only
+/// ending there is.
+fn arrived(raw: &[u8]) -> Result<bool, NoBody> {
+    let Some(head) = find_header_end(raw) else {
+        return Ok(false);
+    };
+    let Some(declared) = content_length(&raw[..head]) else {
+        return Ok(false);
+    };
+    let whole = head
+        .checked_add(declared)
+        .ok_or(NoBody::ImpossibleLength { head, declared })?;
+    Ok(raw.len() >= whole)
 }
 
 /// Index just past the blank line that ends the headers.

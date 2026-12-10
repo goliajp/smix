@@ -8,7 +8,7 @@ pub(crate) async fn lease(action: lease_cmd::LeaseAction) -> Result<ExitCode, Cl
     let code = match scope_lease::run(action).await? {
         Ok(code) => code,
         Err(action) => {
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+            let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
             lease_cmd::run(&leases, action).await?
         }
     };

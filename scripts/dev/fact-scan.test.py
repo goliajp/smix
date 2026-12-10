@@ -15,6 +15,9 @@ import tempfile
 import traceback
 from unittest.mock import patch
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-fact-scan-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "fact-scan.py")
 
@@ -36,7 +39,7 @@ CLAIM = "- polled for up to `SMIX_TAP_OCR_POLL_MS` (default 3000 ms) before fail
 
 
 def load(files):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     for rel, body in files.items():
         p = os.path.join(d, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)

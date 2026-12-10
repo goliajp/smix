@@ -16,7 +16,7 @@ impl From<AdmissionError> for CliError {
             AdmissionError::InUse { .. } => CliError::DeviceInUse(e.to_string()),
             AdmissionError::HeldByRemains { .. }
             | AdmissionError::NotSettled { .. }
-            | AdmissionError::Ledger(_) => CliError::Other(e.to_string()),
+            | AdmissionError::Ledger(_) => CliError::host(e.to_string()),
         }
     }
 }

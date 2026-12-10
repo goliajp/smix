@@ -2,7 +2,7 @@
 use smix_adb::{AdbClient, AdbError, settings::ANIMATION_SCALES as KEYS};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, Weak};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 type Scales = BTreeMap<String, Option<String>>;
@@ -27,24 +27,30 @@ settings() {
 eval "$4"
 "#;
 
-// written once, before any test spawns: a script a forked sibling still
-// holds open for writing cannot be executed
-fn adb() -> &'static Path {
-    static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
-    let dir = DIR.get_or_init(|| {
-        let dir = tempfile::tempdir().unwrap();
-        let adb = dir.path().join("adb");
-        fs::write(&adb, ADB).unwrap();
-        fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
-        dir
-    });
-    dir.path()
+// written while no test holds it, so before any of them spawns: a script a
+// forked sibling still holds open for writing cannot be executed. the tests
+// own it between them, since a static is never dropped: the last one to end
+// removes it
+fn adb() -> Arc<tempfile::TempDir> {
+    static DIR: Mutex<Weak<tempfile::TempDir>> = Mutex::new(Weak::new());
+    let mut shared = DIR.lock().unwrap();
+    if let Some(dir) = shared.upgrade() {
+        return dir;
+    }
+    let dir = Arc::new(tempfile::tempdir().unwrap());
+    let adb = dir.path().join("adb");
+    fs::write(&adb, ADB).unwrap();
+    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    *shared = Arc::downgrade(&dir);
+    dir
 }
 
-/// a device whose state is a directory, addressed by using its path as the serial
-fn device() -> (tempfile::TempDir, AdbClient) {
-    let client = AdbClient::with_binary(adb().join("adb").to_string_lossy());
-    (tempfile::tempdir().unwrap(), client)
+/// a device whose state is a directory, addressed by using its path as the
+/// serial; the last value keeps the script for as long as the client runs it
+fn device() -> (tempfile::TempDir, AdbClient, Arc<tempfile::TempDir>) {
+    let adb = adb();
+    let client = AdbClient::with_binary(adb.path().join("adb").to_string_lossy());
+    (tempfile::tempdir().unwrap(), client, adb)
 }
 
 fn serial(dir: &tempfile::TempDir) -> &str {
@@ -66,7 +72,7 @@ fn calls(dir: &Path) -> Vec<String> {
 
 #[tokio::test]
 async fn scales_preserve_values_and_propagate_each_settings_exit() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     let mut wanted = scales([Some("1.0"), None, Some("")]);
     let seen = client
         .write_animation_scales(serial(&dir), &wanted)
@@ -91,7 +97,7 @@ async fn scales_preserve_values_and_propagate_each_settings_exit() {
 
 #[tokio::test]
 async fn a_write_and_its_read_back_share_one_shell() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     let wanted = scales([Some("0"), None, Some("0.5")]);
     let seen = client
         .write_animation_scales(serial(&dir), &wanted)
@@ -112,7 +118,7 @@ async fn a_write_and_its_read_back_share_one_shell() {
 
 #[tokio::test]
 async fn a_partial_write_reads_back_all_three() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     fs::write(dir.path().join(KEYS[0]), "1.0\n").unwrap();
     let only: Scales = [(KEYS[2].to_owned(), Some("2".to_owned()))].into();
     let seen = client
@@ -125,7 +131,7 @@ async fn a_partial_write_reads_back_all_three() {
 
 #[tokio::test]
 async fn an_empty_write_only_reads() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     let seen = client
         .write_animation_scales(serial(&dir), &Scales::new())
         .await
@@ -138,7 +144,7 @@ async fn an_empty_write_only_reads() {
 
 #[tokio::test]
 async fn a_short_read_back_is_malformed() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     fs::write(dir.path().join("short"), "").unwrap();
     let err = client
         .write_animation_scales(serial(&dir), &scales([Some("0"), Some("0"), Some("0")]))
@@ -153,7 +159,7 @@ async fn a_short_read_back_is_malformed() {
 
 #[tokio::test]
 async fn what_the_writes_print_is_not_read_as_a_scale() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     fs::write(dir.path().join("noisy"), "").unwrap();
     for wanted in [
         scales([Some("0"), Some("0"), Some("0")]),
@@ -170,7 +176,7 @@ async fn what_the_writes_print_is_not_read_as_a_scale() {
 
 #[tokio::test]
 async fn a_refused_write_is_the_adb_error_and_reads_nothing_back() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     fs::write(dir.path().join("refuse-put"), "").unwrap();
     let err = client
         .write_animation_scales(serial(&dir), &scales([Some("0"), Some("0"), Some("0")]))
@@ -185,7 +191,7 @@ async fn a_refused_write_is_the_adb_error_and_reads_nothing_back() {
 
 #[tokio::test]
 async fn an_unknown_scale_is_refused_before_any_shell() {
-    let (dir, client) = device();
+    let (dir, client, _adb) = device();
     let unknown: Scales = [("font_scale".to_owned(), Some("2".to_owned()))].into();
     let err = client
         .write_animation_scales(serial(&dir), &unknown)

@@ -42,7 +42,7 @@ use rmcp::{tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use smix_mcp::{SelectorParams, chain_of, ocr_locales_of, ocr_text_of, point_of};
-use smix_sdk::{App, KeyName};
+use smix_sdk::{App, KeyAsked};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
@@ -113,10 +113,10 @@ struct BundleParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct PressKeyParams {
-    /// Key name, read as a flow's `pressKey` reads it: `return`,
-    /// `delete`, `back`, `home`, `volume up`, maestro's `Enter`, the
-    /// arrows and the rest. Case, spaces, `_` and `-` do not matter; an
-    /// unknown name is refused with the whole list.
+    /// Key name, read as a flow's `pressKey` reads it: `return`, `delete`,
+    /// `back`, `home`, `volume up`, `tab`, maestro's `Enter`, the arrows
+    /// and the rest; or with `+` a combination, `shift+tab`. Case, spaces,
+    /// `_` and `-` do not matter; an unknown name is refused with the list.
     key: String,
 }
 
@@ -220,7 +220,7 @@ impl SmixMcpService {
             works with nothing bound — it answers 'what am I driving?' that \
             smix_use sets up. Does not open or close sessions."
     )]
-    /// CLI: smix session state
+    /// CLI: smix status
     async fn smix_session_state(&self) -> Result<CallToolResult, McpError> {
         let json = smix_mcp::session_state_report(self.session.current().as_ref());
         Ok(CallToolResult::success(vec![ContentBlock::text(json)]))

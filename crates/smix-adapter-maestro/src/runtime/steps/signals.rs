@@ -25,14 +25,14 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 hint: Some(
                     "set `.smix/config.yaml` `fixturesRegistry` to the JSON registry path".into(),
                 ),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let decl = registry.require(id).map_err(|e| {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: format!("{e}"),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let tail = self.metro_tail.as_ref().ok_or_else(|| {
@@ -41,7 +41,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 message: format!(
                     "fixture `{id}` requires metro tail to await its signal — configure `.smix/config.yaml` `metroLog` or pass `--metro-log-url`"
                 ),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
 
@@ -70,7 +70,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::Timeout),
                 message: format!("fixture `{id}` signal regex compile: {e}"),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let timeout_ms = timeout_override.unwrap_or(decl.timeout_ms);
@@ -91,7 +91,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     "chip {} tapped but expected signal /{}/ not observed within {timeout_ms}ms",
                     decl.test_id, decl.signal.regex
                 )),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::Timeout.usual_cause())
             }))
         })?;
         Ok(RunStepReport::Ok)
@@ -110,7 +110,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: "expect.signal used but no metro log tail attached — add `metroLog` block to .smix/config.yaml or pass `--metro-log-url`".into(),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             })
         ))?;
         let matcher =
@@ -119,7 +119,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                     code: Some(smix_sdk::FailureCode::Timeout),
                     message: format!("expect.signal: regex compile: {e}"),
-                    ..Default::default()
+                    ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
                 }))
             })?;
         let ml_window = self.signal_window_to_ml(window);
@@ -139,7 +139,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     hint: Some(format!(
                         "no metro log line matched /{regex}/ within {timeout_ms}ms (window={window:?}); check the app is emitting the expected signal"
                     )),
-                    ..Default::default()
+                    ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::Timeout.usual_cause())
                 },
             ))),
         }
@@ -156,7 +156,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: "expect.signals used but no metro log tail attached".into(),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let matchers: Result<Vec<_>, _> = signals
@@ -172,7 +172,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::Timeout),
                 message: format!("expect.signals: regex compile: {e}"),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let ml_order = match order {
@@ -194,7 +194,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 smix_sdk::FailureInit {
                     code: Some(smix_sdk::FailureCode::Timeout),
                     message: format!("expect.signals failed: {e}"),
-                    ..Default::default()
+                    ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::Timeout.usual_cause())
                 },
             ))),
         }
@@ -208,7 +208,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             RunError::Sdk(smix_sdk::ExpectationFailure::new(smix_sdk::FailureInit {
                 code: Some(smix_sdk::FailureCode::DriverError),
                 message: "expect.logClean used but no metro log tail attached".into(),
-                ..Default::default()
+                ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })?;
         let violations = tail.assert_clean();
@@ -226,7 +226,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         violations.len(),
                         if violations.len() == 1 { "y" } else { "ies" }
                     ),
-                    ..Default::default()
+                    ..smix_sdk::FailureInit::caused_by(smix_sdk::Cause::App)
                 },
             )))
         }

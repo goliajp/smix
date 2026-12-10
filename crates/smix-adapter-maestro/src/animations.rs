@@ -24,7 +24,7 @@ pub(crate) async fn quieten(
     udid: Option<&str>,
     keep_device_settings: bool,
     registered_phone: bool,
-) -> Result<bool, ()> {
+) -> Result<bool, String> {
     let Some(id) = udid else {
         return Ok(false);
     };
@@ -39,11 +39,10 @@ pub(crate) async fn quieten(
         return Ok(false);
     }
     if let Err(e) = app.set_animations_quiet(true).await {
-        eprintln!(
+        return Err(format!(
             "error: could not quieten animations on {id}: {e}\n\
              hint: pass --animations to run with the device's own settings"
-        );
-        return Err(());
+        ));
     }
     Ok(true)
 }

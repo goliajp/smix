@@ -26,6 +26,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-android-a4-verdict-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 VERDICT = os.path.join(
     os.path.dirname(HERE), "release", "android-a4-verdict.py"
@@ -34,7 +37,7 @@ APP = "dev.smix.fixture"
 
 
 def run(windows):
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, dir=SCRATCH.name) as f:
         json.dump({"windows": windows}, f)
         path = f.name
     try:

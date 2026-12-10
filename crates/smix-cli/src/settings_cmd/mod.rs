@@ -7,10 +7,14 @@
 
 mod android;
 mod app;
+mod asked;
 pub(crate) mod defaults;
 mod device_keys;
+mod hardware_keyboard;
 mod ios;
 pub(crate) mod key;
+mod read_back;
+pub(crate) mod result;
 mod tag;
 
 use std::collections::BTreeMap;
@@ -18,6 +22,7 @@ use std::collections::BTreeMap;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry::DeviceKind;
 
+pub(crate) use asked::asked;
 use key::{Key, Platform, Value};
 
 /// Whether the first word is a device where 26 took one: 27 names the
@@ -68,48 +73,36 @@ pub(crate) fn platform_of(device: &str) -> Result<Platform, crate::CliError> {
     }
 }
 
-/// The device's platform and the id its tools take: a UDID, or an
-/// emulator's serial.
-pub(crate) fn resolve(device: &str) -> Result<(Platform, String), crate::CliError> {
-    let platform = platform_of(device)?;
-    let id = match platform {
-        Platform::Android => crate::resolve_android_serial(device)?,
-        Platform::Ios => crate::resolve_device(device)?,
-    };
-    Ok((platform, id))
-}
-
-/// `name=value` words as settings for `platform`, refused by name.
-pub(crate) fn parse(words: &[String], platform: Platform) -> Result<Vec<(Key, Value)>, String> {
-    words
-        .iter()
-        .map(|w| {
-            let (name, value) = w
-                .split_once('=')
-                .ok_or_else(|| format!("{w:?}: expected name=value"))?;
-            let key = Key::named(name).ok_or_else(|| {
-                format!(
-                    "no setting named {name:?}; there are {}",
-                    Key::ALL.map(Key::name).join(", ")
-                )
-            })?;
-            if let Some(why) = key.missing_on(platform) {
-                return Err(format!("{name} on {}: {why}", platform.name()));
-            }
-            Ok((key, key.parse(value, platform)?))
-        })
-        .collect()
-}
-
+/// Every setting as read, and what reading the hardware keyboard says
+/// beside its value: why it is not among them when it is not (unknown,
+/// which is not off), and what the device reports otherwise.
 pub(crate) async fn read(
     simctl: &SimctlClient,
     platform: Platform,
     id: &str,
-) -> Result<BTreeMap<Key, Value>, String> {
+) -> Result<(BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead), String> {
     match platform {
-        Platform::Ios => ios::read(simctl, id).await,
-        Platform::Android => android::read(id).await,
+        Platform::Ios => {
+            let mut read = ios::read(simctl, id).await?;
+            let (on, keyboard) = hardware_keyboard::read(id).await;
+            if let Some(on) = on {
+                read.insert(Key::HardwareKeyboard, Value::Bool(on));
+            }
+            Ok((read, keyboard))
+        }
+        Platform::Android => Ok((android::read(id).await?, Default::default())),
     }
+}
+
+/// Every setting as read before and after a change, and each one asked
+/// for that does not read as asked. With nothing asked the two reads are
+/// the same one.
+pub(crate) struct Applied {
+    pub(crate) before: BTreeMap<Key, Value>,
+    pub(crate) after: BTreeMap<Key, Value>,
+    pub(crate) missed: Vec<String>,
+    /// What reading the hardware keyboard said beside its value in `after`.
+    pub(crate) keyboard: hardware_keyboard::KeyboardRead,
 }
 
 /// Make `asked` so on the device and read every setting back.
@@ -118,29 +111,27 @@ pub(crate) async fn apply(
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-) -> Result<(BTreeMap<Key, Value>, Vec<String>), String> {
-    let now = read(simctl, platform, id).await?;
+) -> Result<Applied, String> {
+    let (now, keyboard) = read(simctl, platform, id).await?;
     if asked.is_empty() {
-        return Ok((now, Vec::new()));
+        return Ok(Applied {
+            before: now.clone(),
+            after: now,
+            missed: Vec::new(),
+            keyboard,
+        });
     }
     match platform {
         Platform::Ios => ios::set(simctl, id, asked, &now).await?,
         Platform::Android => android::set(id, asked, &now).await?,
     }
-    let after = read(simctl, platform, id).await?;
-    let missed = asked
-        .iter()
-        .filter(|(k, want)| !after.get(k).is_some_and(|got| want.agrees(got)))
-        .map(|(k, want)| {
-            format!(
-                "{} was set to {} and reads {}",
-                k.name(),
-                want.words(),
-                after.get(k).map_or_else(|| "nothing".into(), Value::words)
-            )
-        })
-        .collect();
-    Ok((after, missed))
+    let (after, keyboard, missed) = read_back::read_back(simctl, platform, id, asked, &now).await?;
+    Ok(Applied {
+        before: now,
+        after,
+        missed,
+        keyboard,
+    })
 }
 
 /// [`apply`], holding the device's lease when anything is changed: a
@@ -152,7 +143,7 @@ pub(crate) async fn applied(
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-) -> Result<(BTreeMap<Key, Value>, Vec<String>), crate::CliError> {
+) -> Result<Applied, crate::CliError> {
     let work = async {
         apply(simctl, platform, id, asked)
             .await
@@ -176,9 +167,13 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
     let device = args
         .device
         .ok_or_else(|| err("name a device with --device, or pass --default or --list".into()))?;
-    let (platform, id) = resolve(&device)?;
-    let asked = parse(&args.set, platform).map_err(err)?;
-    let (read, mut missed) = applied(simctl, &device, platform, &id, &asked).await?;
+    let (platform, id, asked) = asked(&device, &args.set)?;
+    let Applied {
+        before,
+        after: read,
+        mut missed,
+        keyboard,
+    } = applied(simctl, &device, platform, &id, &asked).await?;
     let app = match &args.app {
         Some(app) => Some(
             app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
@@ -192,53 +187,61 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
     {
         app::relaunch(simctl, platform, &device, &id, app).await?;
     }
-    print(&id, platform, &read, app.as_ref(), args.json);
-    if missed.is_empty() {
-        Ok(())
-    } else {
-        Err(err(format!("{id}: {}", missed.join("; "))))
+    let acted_on = crate::outcome::Device {
+        id: id.clone(),
+        kind: crate::device_kind_of(&device),
+    };
+    if asked.is_empty() {
+        print(
+            &acted_on,
+            platform,
+            &read,
+            &keyboard,
+            app.as_ref(),
+            args.json,
+        );
+        return if missed.is_empty() {
+            Ok(())
+        } else {
+            Err(err(format!("{id}: {}", missed.join("; "))))
+        };
     }
+    // the text is the same listing; with --json the result stands in for it
+    print(&acted_on, platform, &read, &keyboard, app.as_ref(), false);
+    result::changed(acted_on, &before, &read, app.as_ref(), &missed).print();
+    Ok(())
 }
 
 fn print(
-    id: &str,
+    device: &crate::outcome::Device,
     platform: Platform,
     read: &BTreeMap<Key, Value>,
+    keyboard: &hardware_keyboard::KeyboardRead,
     app: Option<&serde_json::Value>,
     json: bool,
 ) {
+    let id = device.id.as_str();
     if json {
-        let settings: serde_json::Map<String, serde_json::Value> = read
-            .iter()
-            .map(|(k, v)| (k.name().to_owned(), v.json()))
-            .collect();
-        let missing: serde_json::Map<String, serde_json::Value> = Key::ALL
-            .iter()
-            .filter_map(|k| {
-                k.missing_on(platform)
-                    .map(|why| (k.name().to_owned(), why.into()))
-            })
-            .collect();
-        println!(
-            "{}",
-            serde_json::json!({
-                "device": id,
-                "platform": platform.name(),
-                "settings": settings,
-                "notOnThisPlatform": missing,
-                "app": app,
-            })
+        crate::outcome::print_read_compact(
+            true,
+            &result::read(device, platform, read, keyboard, app),
         );
         return;
     }
     println!("settings: {id} ({})", platform.name());
     for k in Key::ALL {
-        let shown = match (read.get(&k), k.missing_on(platform)) {
-            (Some(v), _) => v.words(),
-            (None, Some(_)) => format!("— (not on {})", platform.name()),
-            (None, None) => "— (could not be read)".into(),
+        let shown = match (read.get(&k), k.missing_on(platform), &keyboard.unread) {
+            (Some(v), _, _) => v.words(),
+            (None, Some(_), _) => format!("— (not on {})", platform.name()),
+            (None, None, Some(why)) if k == Key::HardwareKeyboard => {
+                format!("— (unknown: {why})")
+            }
+            (None, None, _) => "— (could not be read)".into(),
         };
         println!("  {:<28} {shown}", k.name());
+    }
+    if let Some(note) = &keyboard.note {
+        println!("  note: {}: {note}", Key::HardwareKeyboard.name());
     }
     if let Some(app) = app {
         println!(

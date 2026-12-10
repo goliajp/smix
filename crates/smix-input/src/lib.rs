@@ -16,6 +16,7 @@ mod drag;
 mod mouse;
 mod pinch;
 pub mod tv_swipe;
+pub mod unread;
 mod window;
 pub use combo::{ComboKey, KeyCombo};
 pub use direction::{ScreenScroll, SwipeDirection};
@@ -94,6 +95,28 @@ impl KeyName {
             KeyName::VolumeUp => "volumeUp",
             KeyName::VolumeDown => "volumeDown",
             KeyName::Back => "back",
+        }
+    }
+
+    /// The key's USB HID keyboard usage: what a hardware keyboard sends
+    /// for it. `None` for a device button, which no keyboard has.
+    #[must_use]
+    pub fn hid_usage(self) -> Option<u32> {
+        match self {
+            KeyName::Return => ComboKey::Enter.hid_usage(),
+            KeyName::Delete => ComboKey::Backspace.hid_usage(),
+            KeyName::Tab => ComboKey::Tab.hid_usage(),
+            KeyName::Space => ComboKey::Space.hid_usage(),
+            KeyName::Escape => ComboKey::Escape.hid_usage(),
+            KeyName::ArrowUp => ComboKey::Up.hid_usage(),
+            KeyName::ArrowDown => ComboKey::Down.hid_usage(),
+            KeyName::ArrowLeft => ComboKey::Left.hid_usage(),
+            KeyName::ArrowRight => ComboKey::Right.hid_usage(),
+            KeyName::Home
+            | KeyName::Lock
+            | KeyName::VolumeUp
+            | KeyName::VolumeDown
+            | KeyName::Back => None,
         }
     }
 

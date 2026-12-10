@@ -119,7 +119,7 @@ pub(crate) fn not_in_front(app: &str, instead: &[String], lock_screen: bool) -> 
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::AppNotInForeground),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::AppNotInForeground.usual_cause())
     })
 }
 
@@ -131,7 +131,7 @@ mod tests {
     fn failure(code: FailureCode) -> ExpectationFailure {
         ExpectationFailure::new(FailureInit {
             code: Some(code),
-            ..Default::default()
+            ..FailureInit::caused_by(code.usual_cause())
         })
     }
 

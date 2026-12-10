@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-project-pointer-holds-no-facts-test-")
+
 SCANNER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "project-pointer-holds-no-facts.py")
 
@@ -41,7 +44,7 @@ fails = []
 
 
 def run(body):
-    fd, path = tempfile.mkstemp(suffix=".rs")
+    fd, path = tempfile.mkstemp(suffix=".rs", dir=SCRATCH.name)
     os.write(fd, body.encode())
     os.close(fd)
     try:

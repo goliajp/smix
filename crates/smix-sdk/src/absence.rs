@@ -55,7 +55,7 @@ pub(crate) fn absence_must_be_looked_for(
              element by `id`, `text`, `label` or `role`."
         ),
         selector: Some(selector.clone()),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     }))
 }
 

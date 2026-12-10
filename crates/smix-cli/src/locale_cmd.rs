@@ -4,6 +4,7 @@
 
 use smix_simctl::SimctlClient;
 
+use crate::not_for_this_kind::Typed;
 use crate::settings_cmd::key::{Key, Platform, Value};
 
 /// What the command line said.
@@ -31,15 +32,15 @@ fn words(tag: &str) -> Vec<String> {
 }
 
 pub async fn run(simctl: &SimctlClient, args: LocaleArgs) -> Result<(), crate::CliError> {
-    let err = crate::CliError::Other;
-    let (platform, id) = crate::settings_cmd::resolve(&args.device)?;
-    if args.reboot && platform == Platform::Android {
-        return Err(err(
-            "--reboot is for simulators; an emulator's apps see a new locale as soon as it is set"
-                .into(),
+    // judged by the device's kind, which its record gives whether or not
+    // it is running
+    if args.reboot && crate::settings_cmd::platform_of(&args.device)? == Platform::Android {
+        return Err(crate::CliError::not_for_this_kind(
+            Typed::LocaleReboot,
+            "--reboot is for simulators; an emulator's apps see a new locale as soon as it is set",
         ));
     }
-    let asked = crate::settings_cmd::parse(&words(&args.lang), platform).map_err(err)?;
+    let (platform, id, asked) = crate::settings_cmd::asked(&args.device, &words(&args.lang))?;
     // the locale and the reboot change the whole device, so both hold its lease
     let kind = crate::device_kind_of(&args.device);
     crate::device_for::holding(kind, &id, set(simctl, &args, platform, &id, &asked)).await
@@ -53,40 +54,156 @@ async fn set(
     asked: &[(Key, Value)],
 ) -> Result<(), crate::CliError> {
     let err = crate::CliError::Other;
-    let (read, missed) = crate::settings_cmd::apply(simctl, platform, id, asked)
+    let crate::settings_cmd::Applied {
+        before,
+        after: read,
+        missed,
+        ..
+    } = crate::settings_cmd::apply(simctl, platform, id, asked)
         .await
         .map_err(err)?;
-    if !missed.is_empty() {
-        return Err(err(format!("{id}: {}", missed.join("; "))));
-    }
     let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
     println!(
         "locale: {id} language {}, region {}",
         shown(Key::Language),
         shown(Key::Region)
     );
+    let device = crate::outcome::Device {
+        id: id.to_owned(),
+        kind: crate::device_kind_of(&args.device),
+    };
     if platform == Platform::Android {
+        said(device, &before, &read, &missed).print();
         return Ok(());
     }
     // a booted simulator always reports its appearance
-    if !read.contains_key(&Key::Appearance) {
-        println!("  {id} is shut down and starts with it");
-    } else if args.reboot {
-        simctl.shutdown(id).await?;
-        simctl.boot(id).await?;
-        println!("  rebooted, so every app starts with it");
-    } else {
-        println!(
+    let booted = read.contains_key(&Key::Appearance);
+    match then(booted, args.reboot, missed.is_empty()) {
+        Then::StartsWithIt => println!("  {id} is shut down and starts with it"),
+        Then::Reboot => {
+            simctl.shutdown(id).await?;
+            simctl.boot(id).await?;
+            println!("  rebooted, so every app starts with it");
+        }
+        Then::LeftAsRead => println!(
+            "  not rebooted: the locale does not read as asked, and {id} is left as it was read"
+        ),
+        Then::SayHow => println!(
             "  note: an app reads its locale when it starts; restart the app, or pass \
              --reboot to restart the simulator"
-        );
+        ),
     }
+    said(device, &before, &read, &missed).print();
     Ok(())
+}
+
+type Settings = std::collections::BTreeMap<Key, Value>;
+
+/// The result of writing a locale: the language and region read before
+/// and after, and what of them does not read as asked.
+fn said(
+    device: crate::outcome::Device,
+    before: &Settings,
+    read: &Settings,
+    missed: &[String],
+) -> crate::outcome::Outcome {
+    let locale = |read: &Settings| {
+        let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
+        crate::outcome::fields!({ "language": of(Key::Language), "region": of(Key::Region) })
+    };
+    crate::outcome::changes::SIM_LOCALE
+        .done(
+            Some(device),
+            crate::settings_cmd::result::read_as_asked(read, missed),
+        )
+        .before(&locale(before))
+        .after(&locale(read))
+}
+
+/// What follows the write on a simulator.
+#[derive(Debug, PartialEq, Eq)]
+enum Then {
+    /// Shut down: nothing runs that would have to start again.
+    StartsWithIt,
+    /// Reboot, as asked.
+    Reboot,
+    /// A reboot was asked for and the locale does not read as asked: the
+    /// simulator stays as the read found it, so the result describes the
+    /// state it is left in.
+    LeftAsRead,
+    /// Say how a running app comes to see it.
+    SayHow,
+}
+
+fn then(booted: bool, reboot: bool, reads_as_asked: bool) -> Then {
+    match (booted, reboot, reads_as_asked) {
+        (false, _, _) => Then::StartsWithIt,
+        (true, true, true) => Then::Reboot,
+        (true, true, false) => Then::LeftAsRead,
+        (true, false, _) => Then::SayHow,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A language and a region each read or not, before and after, with
+    /// nothing missed, something missed, and a miss that has no words.
+    #[test]
+    fn every_locale_ends_in_a_result_whatever_was_read_of_it() {
+        use crate::outcome::held::{devices, held};
+        let maps = || {
+            let mut maps = Vec::new();
+            for language in [None, Some("ja")] {
+                for region in [None, Some("JP")] {
+                    let read: Settings = [(Key::Language, language), (Key::Region, region)]
+                        .into_iter()
+                        .filter_map(|(k, v)| Some((k, Value::Text(v?.into()))))
+                        .collect();
+                    maps.push(read);
+                }
+            }
+            maps
+        };
+        let misses = [
+            vec![],
+            vec![
+                "language reads en".to_string(),
+                "region reads US".to_string(),
+            ],
+            vec![String::new()],
+        ];
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for before in maps() {
+                for read in maps() {
+                    for missed in &misses {
+                        let yes = missed.is_empty();
+                        let at = format!("{device:?} {before:?} {read:?} {missed:?}");
+                        let device = device.clone();
+                        held("sim locale", yes, &at, || {
+                            said(device, &before, &read, missed)
+                        });
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        assert_eq!(built, 4 * 4 * 4 * 3);
+        assert_eq!(as_asked, 4 * 4 * 4);
+    }
+
+    #[test]
+    fn a_locale_that_does_not_read_as_asked_is_not_rebooted_over() {
+        assert_eq!(then(true, true, false), Then::LeftAsRead);
+        assert_eq!(then(true, true, true), Then::Reboot);
+        assert_eq!(then(true, false, false), Then::SayHow);
+        assert_eq!(then(true, false, true), Then::SayHow);
+        assert_eq!(then(false, true, true), Then::StartsWithIt);
+        assert_eq!(then(false, true, false), Then::StartsWithIt);
+    }
 
     #[test]
     fn a_tag_with_a_region_sets_both() {

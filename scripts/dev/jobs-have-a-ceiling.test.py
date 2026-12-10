@@ -13,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-jobs-have-a-ceiling-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "jobs-have-a-ceiling.py")
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -36,7 +39,7 @@ def with_ceiling(text: str, job: str, minutes: int) -> str:
 
 
 def tree_with(workflow_text: str) -> str:
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.join(d, ".github", "workflows"))
     with open(os.path.join(d, WF), "w", encoding="utf-8") as fh:
         fh.write(workflow_text)

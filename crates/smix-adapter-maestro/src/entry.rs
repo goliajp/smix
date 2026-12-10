@@ -5,7 +5,7 @@
 use crate::{Adapter, AppsConfig, RunError, RunReport, RunStepReport, parse_flow_file};
 use smix_driver::Platform as DriverPlatform;
 use smix_sdk::App;
-use smix_sdk::{ExpectationFailure, FailureCode, FailureInit};
+use smix_sdk::{Cause, ExpectationFailure, FailureCode, FailureInit};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -15,8 +15,8 @@ pub(crate) use step_summary::summarize_step;
 mod prepare;
 use prepare::*;
 mod report;
-pub use report::parse_error_exit;
 use report::*;
+pub use report::{StoppedAt, parse_error_exit, unstarted_report};
 mod run;
 use run::*;
 
@@ -214,9 +214,9 @@ impl FrontEnd {
 /// [`run_flow`] for a command line other than `smix run`, which is the
 /// one every other entry here speaks for.
 pub async fn run_flow_from(front: FrontEnd, args: FlowArgs) -> ExitCode {
-    let mut junit = None;
-    let code = run_flow_inner(front, args, &mut junit).await;
-    ExitCode::from(printed(FlowOutcome { code, junit }))
+    let mut outcome = FlowOutcome::default();
+    outcome.code = run_flow_inner(front, args, &mut outcome).await;
+    ExitCode::from(printed(outcome))
 }
 
 /// [`run_flow`] returning the raw exit code. `ExitCode` deliberately
@@ -237,26 +237,31 @@ fn printed(outcome: FlowOutcome) -> u8 {
     outcome.code
 }
 
-/// What one flow's run comes to: its exit code, and with `--format junit`
+/// What one flow's run comes to: its exit code, and with `--junit`
 /// its `<testsuite>` element, left to the caller to print — a caller
 /// running several flows, or one flow more than once, puts them in one
 /// document with [`crate::junit_document`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FlowOutcome {
     /// The exit code [`run_flow_code`] would return.
     pub code: u8,
     /// The flow's `<testsuite>` when the format is JUnit.
     pub junit: Option<String>,
+    /// Whether the run printed its JSON object: with the JSON format
+    /// every run does, one stopped before its first step included.
+    pub reported_json: bool,
+    /// Where the run stopped, when it stopped before its first step.
+    pub stopped: Option<StoppedAt>,
 }
 
 /// [`run_flow_code`] without printing the JUnit document: the flow's
 /// suite comes back in [`FlowOutcome::junit`] instead. Every other output
 /// is printed as before.
 pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
-    let mut junit = None;
-    let code = run_flow_inner(FrontEnd::SmixRun, args, &mut junit).await;
-    FlowOutcome { code, junit }
+    let mut outcome = FlowOutcome::default();
+    outcome.code = run_flow_inner(FrontEnd::SmixRun, args, &mut outcome).await;
+    outcome
 }
 
 #[cfg(test)]
@@ -268,9 +273,70 @@ mod json_failure {
         let f = ExpectationFailure::new(FailureInit {
             code: Some(code),
             message: "m".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(code.usual_cause())
         });
-        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), &[])
+        json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), Some(3), &[])
+    }
+
+    /// The step a run stopped in is named the way every other field is.
+    #[test]
+    fn a_failure_names_its_step_in_camel_case() {
+        let said = payload(FailureCode::ElementNotFound);
+        assert_eq!(said["failure"]["stepIndex"], 3, "{said}");
+        assert!(said["failure"].get("step_index").is_none(), "{said}");
+    }
+
+    /// A failure that belongs to no step says so with a null, and a run
+    /// stopped before its first step answers under the same names.
+    #[test]
+    fn a_failure_outside_any_step_names_no_step() {
+        let f = ExpectationFailure::new(FailureInit {
+            message: "m".to_string(),
+            ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
+        });
+        let said = json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), None, &[]);
+        assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);
+        assert!(said["failure"].get("stepIndex").is_some(), "{said}");
+
+        let stopped = unstarted_report(
+            Path::new("f.yaml"),
+            "error: parse f.yaml: bad",
+            smix_sdk::Cause::Flow,
+        );
+        assert_eq!(
+            serde_json::Value::Object(stopped),
+            serde_json::json!({
+                "ok": false,
+                "flow": "f.yaml",
+                "runOutcome": "failure",
+                "cause": "flow",
+                "error": "parse f.yaml: bad",
+            })
+        );
+    }
+
+    /// A run that ended in success counts its subflows under a camelCase
+    /// name, beside `ok`.
+    #[test]
+    fn a_success_counts_its_subflows_in_camel_case() {
+        let report = crate::RunReport {
+            steps: vec![crate::RunStepReport::ExpandedSubflow {
+                path: "sub.yaml".into(),
+                inner: Box::default(),
+            }],
+            warnings: Vec::new(),
+        };
+        let timing = crate::RunTiming {
+            total_ms: 0,
+            setup_ms: 0,
+            teardown_ms: 0,
+            steps: Vec::new(),
+        };
+        let said = json_success_payload(Path::new("f.yaml"), &report, &[], &timing);
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["expandedSubflows"], 1, "{said}");
+        assert_eq!(said["skipped"], 0, "{said}");
+        assert!(said.get("expanded_subflows").is_none(), "{said}");
     }
 
     /// A reader of the JSON report can tell a verdict about the screen
@@ -285,5 +351,38 @@ mod json_failure {
             payload(FailureCode::DriverError)["failure"]["judgesTheScreen"],
             serde_json::Value::Bool(false)
         );
+    }
+
+    /// The line of a run that failed names whose failure it is beside
+    /// `ok`, for every way a run fails, and a step's failure names it too.
+    #[test]
+    fn a_failed_run_names_whose_failure_it_is() {
+        let timing = crate::RunTiming {
+            total_ms: 0,
+            setup_ms: 0,
+            teardown_ms: 0,
+            steps: Vec::new(),
+        };
+        let step = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "m".to_string(),
+            ..FailureInit::caused_by(smix_sdk::Cause::Device)
+        });
+        let mut walked = 0;
+        for (err, cause) in [
+            (crate::RunError::Sdk(step), "device"),
+            (crate::RunError::UnknownDirection("sideways".into()), "flow"),
+            (crate::RunError::RunFlowCycle("a.yaml".into()), "flow"),
+            (crate::RunError::Io("a.yaml: gone".into()), "host"),
+        ] {
+            let said = json_failure_line(Path::new("f.yaml"), &err, Some(1), &[], &timing);
+            assert_eq!(said["ok"], false, "{said}");
+            assert_eq!(said["cause"], cause, "{said}");
+            if let crate::RunError::Sdk(_) = err {
+                assert_eq!(said["failure"]["cause"], cause, "{said}");
+            }
+            walked += 1;
+        }
+        assert_eq!(walked, 4);
     }
 }

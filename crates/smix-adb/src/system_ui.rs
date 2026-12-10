@@ -1,4 +1,4 @@
-//! Android system navigation and the appearance reported to applications.
+//! Android system navigation.
 
 use crate::AdbClient;
 use std::time::{Duration, Instant};
@@ -34,6 +34,16 @@ impl Navigation {
     }
 }
 
+/// What [`AdbClient::set_navigation_mode`] found and left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switched {
+    /// The mode in use before the switch.
+    pub was: Navigation,
+    /// `None` once the setting and the navigation bar read as asked;
+    /// otherwise what was read instead, or why nothing could be.
+    pub unread: Option<String>,
+}
+
 impl AdbClient {
     /// Read the system navigation mode.
     pub async fn navigation_mode(&self, serial: &str) -> Result<Navigation, String> {
@@ -53,17 +63,22 @@ impl AdbClient {
     /// window manager's navigation bar have changed: SystemUI writes the
     /// setting about 0.1 s before the bar is laid out again (measured on a
     /// phone and a tablet emulator, API 36).
+    ///
+    /// # Errors
+    ///
+    /// What stopped the switch being sent. A switch that was sent and does
+    /// not read as asked is [`Switched::unread`], not an error.
     pub async fn set_navigation_mode(
         &self,
         serial: &str,
         mode: Navigation,
-    ) -> Result<Navigation, String> {
+    ) -> Result<Switched, String> {
         if mode == Navigation::TwoButton {
             return Err("two-button navigation is read-only".into());
         }
         let was = self.navigation_mode(serial).await?;
         if was == mode {
-            return Ok(was);
+            return Ok(Switched { was, unread: None });
         }
         let before = self.navigation_bar_height(serial).await?;
         self.shell(
@@ -78,14 +93,28 @@ impl AdbClient {
         )
         .await
         .map_err(|e| e.to_string())?;
+        let unread = |why: String| {
+            Ok(Switched {
+                was,
+                unread: Some(why),
+            })
+        };
         let deadline = Instant::now() + Duration::from_secs(10);
         let (seen, height) = loop {
             // a read that began before the deadline still counts
             let looked = Instant::now();
-            let seen = self.navigation_mode(serial).await?;
-            let height = self.navigation_bar_height(serial).await?;
+            let seen = match self.navigation_mode(serial).await {
+                Ok(seen) => seen,
+                Err(e) => return unread(format!("the setting could not be read back: {e}")),
+            };
+            let height = match self.navigation_bar_height(serial).await {
+                Ok(height) => height,
+                Err(e) => {
+                    return unread(format!("the navigation bar could not be read back: {e}"));
+                }
+            };
             if seen == mode && height.is_some() && height != before {
-                return Ok(was);
+                return Ok(Switched { was, unread: None });
             }
             if looked >= deadline {
                 break (seen, height);
@@ -93,7 +122,7 @@ impl AdbClient {
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
         let px = |h: Option<i32>| h.map_or("no navigation bar".to_string(), |h| format!("{h} px"));
-        Err(format!(
+        unread(format!(
             "{serial}: asked for {} navigation, but after 10 s the setting reads {} and the \
          navigation bar is {} (it was {} before) — \
          `adb -s {serial} shell cmd overlay list` shows which navbar overlay is on",
@@ -109,42 +138,6 @@ impl AdbClient {
             .await
             .map(|dump| bar_height(&dump))
             .map_err(|e| e.to_string())
-    }
-
-    /// Sets the night mode and returns once the configuration apps are handed
-    /// says so: `cmd uimode night` answers with the setting it stored, which is
-    /// not yet the configuration a resumed activity redraws from.
-    pub async fn set_night_mode(&self, serial: &str, night: bool) -> Result<(), String> {
-        let word = if night { "yes" } else { "no" };
-        self.set_night(serial, word)
-            .await
-            .map_err(|e| e.to_string())?;
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let seen = loop {
-            // a read that began before the deadline still counts
-            let looked = Instant::now();
-            let config = self
-                .shell(serial, &["am", "get-config"])
-                .await
-                .map_err(|e| e.to_string())?;
-            let seen = night_of_config(&config);
-            if seen == Some(night) {
-                return Ok(());
-            }
-            if looked >= deadline {
-                break seen;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        };
-        let seen = match seen {
-            Some(true) => "night",
-            Some(false) => "notnight",
-            None => "no night qualifier",
-        };
-        Err(format!(
-            "{serial}: night mode set to {word}, but after 10 s the device configuration still reads {seen} \
-         — `adb -s {serial} shell am get-config` shows what it has"
-        ))
     }
 }
 
@@ -171,17 +164,6 @@ fn bar_height(out: &str) -> Option<i32> {
     Some(bottom - top)
 }
 
-/// The night qualifier of `am get-config`'s `config:` line, e.g.
-/// `config: mcc310-…-port-night-xhdpi-…-v36`.
-fn night_of_config(out: &str) -> Option<bool> {
-    let line = out.lines().find_map(|l| l.trim().strip_prefix("config:"))?;
-    line.trim().split('-').find_map(|q| match q {
-        "night" => Some(true),
-        "notnight" => Some(false),
-        _ => None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,18 +186,5 @@ mod tests {
         assert_eq!(mode_of_setting("2\n"), Some(Navigation::Gesture));
         assert_eq!(mode_of_setting("null\n"), None);
         assert_eq!(mode_of_setting("3\n"), None);
-    }
-
-    // read off emulator-5584, API 36, before and after `cmd uimode night yes`
-    const DAY: &str = "config: mcc310-mnc260-en-rUS-ldltr-sw800dp-w800dp-h1280dp-xlarge-notlong-notround-nowidecg-lowdr-port-notnight-xhdpi-finger-keysexposed-qwerty-navexposed-dpad-2560x1600-v36\nabi: arm64-v8a\n";
-    const NIGHT: &str = "config: mcc310-mnc260-en-rUS-ldltr-sw800dp-w800dp-h1280dp-xlarge-notlong-notround-nowidecg-lowdr-port-night-xhdpi-finger-keysexposed-qwerty-navexposed-dpad-2560x1600-v36\nabi: arm64-v8a\n";
-
-    #[test]
-    fn the_night_qualifier_is_read_from_the_config_line() {
-        assert_eq!(night_of_config(DAY), Some(false));
-        assert_eq!(night_of_config(NIGHT), Some(true));
-        assert_eq!(night_of_config("abi: arm64-v8a\n"), None);
-        // a word elsewhere on the line is not the qualifier
-        assert_eq!(night_of_config("config: en-rUS-nightly-v36\n"), None);
     }
 }

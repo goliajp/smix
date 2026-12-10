@@ -12,6 +12,9 @@ import sys
 import tempfile
 from _runner_sources import swift_sources
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-runner-waits-fit-the-host-test-")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GATE = os.path.join(ROOT, "scripts", "dev", "runner-waits-fit-the-host.py")
 
@@ -20,6 +23,7 @@ IOS_DIR = "swift-bridge/Sources/SmixRunnerCore"
 ANDROID_DIR = "android-runner/app/src/androidTest/kotlin/dev/smix/runner"
 ANDROID = ANDROID_DIR + "/SmixHttpServer.kt"
 KEYBOARD = ANDROID_DIR + "/KeyboardRoutes.kt"
+ORIENTATION = ANDROID_DIR + "/OrientationRoutes.kt"
 TIMELINE = "swift-bridge/Sources/SmixRunnerCore/TouchTimeline.swift"
 BURST = "android-runner/app/src/main/kotlin/dev/smix/runner/TapBurst.kt"
 HOST_DIR = "crates/smix-runner-client/src"
@@ -88,6 +92,9 @@ RED = [
     ("a reading that finds no polls",
      KEYBOARD, "Poll.until", "Poll.wait",
      "/hide-keyboard: the android handler reaches 0 poll(s) and"),
+    ("a poll that waits for a state to stay, read as no poll",
+     ORIENTATION, "Poll.untilItStays", "Poll.waitItStays",
+     "/set-orientation: the android handler reaches 0 poll(s) and"),
 ]
 
 WINDOWS = ('                // LONGEST WAIT /windows: 0 ms\n'
@@ -108,6 +115,11 @@ TOGETHER = [
       (ANDROID, "// LONGEST WAIT /clear-text: 19000 ms", "// LONGEST WAIT /clear-text: 15000 ms"),
       (LIMITS, '"/clear-text" to 19_000L', '"/clear-text" to 15_000L')],
      "/clear-text: the android handler reaches 2 poll(s) and"),
+    ("a wait for a state to stay counted as one look past its budget",
+     [(TABLE, 'r("/set-orientation", ms(200), ms(6_300), true).looks(2)', 'r("/set-orientation", ms(200), ms(6_300), true).looks(1)'),
+      (ANDROID, "// LONGEST WAIT /set-orientation: 14300 ms", "// LONGEST WAIT /set-orientation: 10300 ms"),
+      (LIMITS, '"/set-orientation" to 14_300L', '"/set-orientation" to 10_300L')],
+     "/set-orientation: the android handler reaches 2 poll(s) and"),
 ]
 
 # A `#[cfg(test)]` item above the code read: what follows it is still production.
@@ -133,7 +145,7 @@ problems: list[str] = []
 
 
 def tree() -> str:
-    t = tempfile.mkdtemp()
+    t = tempfile.mkdtemp(dir=SCRATCH.name)
     os.makedirs(os.path.dirname(os.path.join(t, TABLE)), exist_ok=True)
     shutil.copy(os.path.join(ROOT, TABLE), os.path.join(t, TABLE))
     for d in (IOS_DIR, ANDROID_DIR, ANDROID_MAIN):

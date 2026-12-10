@@ -6,6 +6,7 @@
 # makes of a round's samples, how it waits and how its sampler ends.
 
 st_dir="$(mktemp -d)"
+trap 'rm -rf "${st_dir:?}"' EXIT
 st_fail=0
 st_red() { printf 'RED: %s\n' "$*"; st_fail=1; }
 

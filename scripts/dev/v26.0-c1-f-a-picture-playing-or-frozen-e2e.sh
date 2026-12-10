@@ -47,7 +47,7 @@ judge() {
     "$APP_ID" "$verb" "$id" "$within" >"$WORK/v.yaml"
   local rc=0
   # raw run: the verdict and the words of a failure are both judged
-  SMIX_RUNNER_PORT="$port" "$SMIX" run "$WORK/v.yaml" --device "$device" "$@" --format json \
+  SMIX_RUNNER_PORT="$port" "$SMIX" run "$WORK/v.yaml" --device "$device" "$@" --json \
     >"$WORK/v.out" 2>&1 || rc=$?
   case "$want" in
     pass)

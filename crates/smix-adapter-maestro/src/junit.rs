@@ -1,4 +1,4 @@
-//! The JUnit XML a run writes with `--format junit`.
+//! The JUnit XML a run writes with `--junit`.
 
 use std::path::Path;
 

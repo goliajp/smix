@@ -45,20 +45,40 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 #
 # Otherwise this tree's debug build, resolved where every other script
 # resolves it. The PATH is not asked: it holds the last release
-# installed, which may not have `lease owner` at all ("no sim is
+# installed, which may not have `status --device` at all ("no sim is
 # eligible" rather than "this binary cannot answer"), and whose answer
 # is about a binary nobody here is testing. This file used to walk its
 # own list — release, then debug, then the PATH — a second resolution
 # that could disagree with the gate calling it.
 # shellcheck source=../lib/e2e-binary.sh
 . "$ROOT/scripts/lib/e2e-binary.sh"
-if ! "$SMIX" lease owner --help >/dev/null 2>&1; then
-    SMIX=""
-fi
+case "$("$SMIX" status --help 2>/dev/null)" in
+    *--device*) ;;
+    *) SMIX="" ;;
+esac
+
+# Who answers for a device, in `smix status`'s word: `smix` (a ledger says
+# smix booted it), `claim`, `scope` (a scope somebody else holds covers
+# it), `none`, or `unasked` when the question could not be put.
+owner_of() {
+    local said
+    if ! said="$("$SMIX" status --device "$1" --json 2>/dev/null)"; then
+        echo unasked
+        return
+    fi
+    printf '%s' "$said" | python3 -c '
+import json, sys
+try:
+    rows = json.load(sys.stdin)["devices"]
+    print((rows[0].get("owner") if len(rows) == 1 else None) or "none")
+except (ValueError, KeyError, TypeError, AttributeError):
+    print("unasked")
+'
+}
 
 if [ -z "$SMIX" ]; then
     echo "pick-dev-sim: no smix here can answer who booted a device — \
-\`lease owner\` arrived in 4.0. Build this workspace, or set SMIX_BIN." >&2
+\`status --device\` arrived in 27.0. Build this workspace, or set SMIX_BIN." >&2
     echo "pick-dev-sim: refusing rather than falling back to the name, which \
 is the proxy that handed a busy sim to a release gate." >&2
     exit 1
@@ -83,27 +103,28 @@ fi
 # claimed it with `smix lease claim --device <udid>`, which says this machine
 # answers for a sim it did not boot without pretending it did.
 #
-# `lease owner` exits 0 when a ledger records the boot, 3 when nothing
-# does, 4 when a scope somebody else holds covers it (another session's
-# device, booted by smix all the same), 1 when the question could not be
-# asked. Only 0 is eligible: 3 is
-# precisely the state `sim-smix-02` was in, and 1 means this script does
-# not know, which is not a licence.
+# `smix status --device` names the owner: `smix` when a ledger records
+# the boot, `claim`, nobody when nothing does, `scope` when a scope
+# somebody else holds covers it (another session's device, booted by smix
+# all the same); and the question may fail to be asked. Only `smix` and
+# `claim` are eligible: nobody is precisely the state `sim-smix-02` was
+# in, and a question that failed means this script does not know, which
+# is not a licence.
 ELIGIBLE=""
 UNCLAIMED=""
 while read -r udid name; do
     [ -n "$udid" ] || continue
-    set +e
-    "$SMIX" lease owner "$udid" >/dev/null 2>&1
-    rc=$?
-    set -e
-    if [ "$rc" = 0 ]; then
-        ELIGIBLE="$ELIGIBLE$udid $name
+    owner="$(owner_of "$udid")"
+    case "$owner" in
+        smix|claim)
+            ELIGIBLE="$ELIGIBLE$udid $name
 "
-    else
-        UNCLAIMED="$UNCLAIMED  $udid $name (lease owner exit $rc)
+            ;;
+        *)
+            UNCLAIMED="$UNCLAIMED  $udid $name (owner: $owner)
 "
-    fi
+            ;;
+    esac
 done <<EOF
 $BOOTED
 EOF

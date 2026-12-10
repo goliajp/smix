@@ -7,7 +7,8 @@ extension SmixRunnerServer {
     fillHandler: FillHandler?,
     clearHandler: ClearHandler?,
     pressKeyHandler: PressKeyHandler?,
-    findHandler: FindHandler?
+    findHandler: FindHandler?,
+    keyboardStateHandler: KeyboardStateHandler?
   ) async {
     // Keyboard ops are only registered when handlers are provided, so
     // UITest targets without fill support stay binary compatible.
@@ -33,7 +34,7 @@ extension SmixRunnerServer {
 
     if let fillHandler {
       // OK MEANS: outcome — the field was typed into and read back.
-      // LONGEST WAIT /fill: from the request — every key at typingFrequency, after one automation stall
+      // LONGEST WAIT /fill: from the request — every key at typingFrequency, after one automation stall and the wait for focus
       await server.appendRoute("POST /fill") { request in
         let body: Data
         do { body = try await request.bodyData } catch {
@@ -55,6 +56,9 @@ extension SmixRunnerServer {
           let outcome = await fillHandler(
             req.selector.text, req.text, request.query["include"], dispatch, req.clearFirst,
             req.typingFrequency)
+          if case let .nothingFocused(saw) = outcome {
+            return KeyboardRoute.notFound(selector: req.selector, saw: saw)
+          }
           return successFor(outcome) ?? KeyboardRoute.notFound(selector: req.selector)
         }
       }
@@ -139,5 +143,24 @@ extension SmixRunnerServer {
       }
     }
 
+    // registered only where the UITest target supplies a reader: iPhone and iPad
+    if let keyboardStateHandler {
+      // OK MEANS: reading — whether a hardware keyboard is connected and, unless `?focused=skip`, what holds the focus; nothing is touched.
+      // LONGEST WAIT /keyboard-state: 0 ms
+      await server.appendRoute("GET /keyboard-state") { request in
+        // the focused element is the target app's, so the request says which app
+        return await Self.contextGuardedResponse(
+          request: request,
+          fallback: KeyboardStateRoute.unreadable(
+            "the request context was lost before the keyboard was read")
+        ) {
+          let reading = await keyboardStateHandler(
+            KeyboardStateRoute.readsFocus(query: request.query["focused"]))
+          return KeyboardStateRoute.response(
+            reading, onSimulator: KeyboardRoute.runsOnSimulator,
+            udid: ProcessInfo.processInfo.environment["SIMULATOR_UDID"])
+        }
+      }
+    }
   }
 }

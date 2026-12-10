@@ -15,21 +15,30 @@ const SAFE_VALUES: &[&str] = &["--device", "--runner-port", "--platform"];
 /// for a stray argument — a password, on 2026-11-02. For `fill` every
 /// value but the selector and the device's own flags is masked first.
 pub(crate) fn parse_or_exit() -> Cli {
+    use crate::outcome::unparsed;
     // only whether a variable is set and non-empty is read, so bytes that are not UTF-8 still count as set
     let env = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
-    let argv = match selector_flags::rewrite(std::env::args().collect()) {
+    let typed: Vec<String> = std::env::args().collect();
+    let argv = match selector_flags::rewrite(typed.clone()) {
         Ok(a) => a,
         Err(why) => {
             eprintln!("error: {why}");
+            unparsed::refused(&typed, &why);
             std::process::exit(2);
         }
     };
-    let parsed = Cli::command()
+    if crate::outcome::version::asked_as_an_object(&argv) {
+        crate::outcome::version::print();
+        std::process::exit(0);
+    }
+    let parsed = crate::outcome::with_json_everywhere(Cli::command())
         .try_get_matches_from(&argv)
         .and_then(|mut matches| {
+            crate::outcome::adopt(&matches);
             let run_env_port = runner_port_from_env(&matches, &["run"]);
             let runner_env_port = runner_port_from_env(&matches, &["runner", "cycle"])
                 || runner_port_from_env(&matches, &["runner", "down"]);
+            let capsule_env_port = runner_port_from_env(&matches, &["capsule", "down"]);
             let mut cli = Cli::from_arg_matches_mut(&mut matches)?;
             // Clap validates both forms. Only a command-line port outranks the environment.
             if run_env_port && let Cmd::Run(args) = &mut cli.cmd {
@@ -49,6 +58,16 @@ pub(crate) fn parse_or_exit() -> Cli {
             {
                 *runner_port_from_env = runner_env_port;
             }
+            if let Cmd::Capsule {
+                action:
+                    crate::args::CapsuleAction::Down {
+                        runner_port_from_env,
+                        ..
+                    },
+            } = &mut cli.cmd
+            {
+                *runner_port_from_env = capsule_env_port;
+            }
             Ok(cli)
         });
     let old_spelling = match &parsed {
@@ -60,16 +79,25 @@ pub(crate) fn parse_or_exit() -> Cli {
     };
     if let Some(sentence) = old_spelling {
         eprintln!("{sentence}");
+        unparsed::refused(&argv, sentence);
         std::process::exit(2);
     }
     match parsed {
         Ok(c) => c,
         Err(e) if e.use_stderr() && argv.get(1).map(String::as_str) == Some("fill") => {
             let said = e.render().to_string();
-            eprint!("{}", mask_fill_values(&said, &argv[2..]));
+            let masked = mask_fill_values(&said, &argv[2..]);
+            eprint!("{masked}");
+            unparsed::refused_by_clap(&argv, &masked);
             std::process::exit(e.exit_code());
         }
-        Err(e) => e.exit(),
+        Err(e) => {
+            // help and the version are answers, not refusals
+            if e.use_stderr() {
+                unparsed::refused_by_clap(&argv, &e.render().to_string());
+            }
+            e.exit()
+        }
     }
 }
 

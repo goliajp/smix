@@ -2734,6 +2734,7 @@ version = "27.0.0"
 dependencies = [
  "chrono",
  "serde",
+ "smix-lease",
  "smix-timing",
  "tempfile",
  "thiserror",
@@ -2859,6 +2860,7 @@ version = "27.0.0"
 dependencies = [
  "serde",
  "serde_norway",
+ "tempfile",
 ]
 
 [[package]]
@@ -2883,11 +2885,13 @@ dependencies = [
  "smix-error",
  "smix-host-coord-resolver",
  "smix-input",
+ "smix-lease",
  "smix-runner-client",
  "smix-runner-wire",
  "smix-screen",
  "smix-selector",
  "smix-selector-resolver",
+ "smix-simctl",
  "smix-target",
  "smix-timing",
  "tokio",
@@ -2982,6 +2986,7 @@ dependencies = [
  "smix-selector-resolver",
  "smix-simctl",
  "smix-target",
+ "tempfile",
  "tokio",
 ]
 
@@ -2993,6 +2998,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite",
@@ -3184,6 +3190,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "smix-input",
  "smix-lease",
  "smix-sim-health",
  "smix-store",

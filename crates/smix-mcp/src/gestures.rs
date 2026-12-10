@@ -2,15 +2,17 @@
 
 use rmcp::ErrorData as McpError;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use smix_input::SwipeDirection;
+use smix_mcp::read_back::{self, ReadBack};
 use smix_mcp::{SelectorParams, chain_of, ocr_text_of, point_of};
 use std::time::Duration;
 
 use crate::SmixMcpService;
+use crate::tap_report;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -88,7 +90,7 @@ fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> McpError {
 #[tool_router(router = gesture_router, vis = "pub(crate)")]
 impl SmixMcpService {
     #[tool(
-        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. An Apple TV has no touch screen and refuses a swipe by name: press an arrow with smix_press_key there. Needs smix_use, then the session smix_launch_app opens."
+        description = "Swipe once across the middle of the screen. `direction` is the way the finger moves: up drags the content up, so what is below comes into view (smix_scroll reads the same words the other way round). Or give swipe_from and swipe_to for a path of your own. An Apple TV has no touch screen and refuses a swipe by name: press an arrow with smix_press_key there. Always answers verified: false: a swipe names no target to read back. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix swipe
     async fn smix_swipe(
@@ -105,14 +107,18 @@ impl SmixMcpService {
         app.swipe_at_coord(from, to)
             .await
             .map_err(|e| McpError::internal_error(smix_mcp::swipe_refused(e, from, to), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+        let said = format!(
             "swiped: ({:.3}, {:.3}) → ({:.3}, {:.3})",
             from.0, from.1, to.0, to.1
-        ))]))
+        );
+        Ok(tap_report::acted(
+            said,
+            &ReadBack::unverified(read_back::SWIPE),
+        ))
     }
 
     #[tool(
-        description = "Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. Needs smix_use, then the session smix_launch_app opens."
+        description = "Swipe until an element is wholly in view, then stop. Use this rather than repeated swipes — it knows when to stop. Takes id / text / label / role / ocrText or a fallback chain of them: after each swipe it reads the tree, then each ocrText in the chain's order. Answers verified: true: it stops only once it has read the element wholly in view, and fails otherwise. Needs smix_use, then the session smix_launch_app opens."
     )]
     /// CLI: smix scroll
     async fn smix_scroll(
@@ -150,14 +156,15 @@ impl SmixMcpService {
         app.scroll(&sel, dir, &smix_sdk::ScrollUntil::default())
             .await
             .map_err(|e| McpError::internal_error(e.to_prompt(), None))?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
-            "scrolled to: {}",
-            smix_selector::describe_selector(&sel)
-        ))]))
+        // the scroll ends only on a look that found the target wholly in view
+        Ok(tap_report::acted(
+            format!("scrolled to: {}", smix_selector::describe_selector(&sel)),
+            &ReadBack::verified(&sel),
+        ))
     }
 
     #[tool(
-        description = "Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. Needs the session smix_launch_app opens."
+        description = "Press and hold an element or a point. For what opens on a long press: a context menu, a home screen's edit mode, a launcher widget's resize frame. Name the target like smix_tap, or give point for a place with nothing nameable. durationMs defaults to 500. A press that missed its element fails; one that went answers verified: false, because whether its landing could be compared is not handed back. Needs the session smix_launch_app opens."
     )]
     /// CLI: smix long-press
     async fn smix_long_press(
@@ -173,22 +180,25 @@ impl SmixMcpService {
         }
         let ms = params.duration_ms.unwrap_or(500);
         let app = self.bound_app().await?;
-        if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
+        let read = if point_of(&sel).is_some() || ocr_text_of(&sel).is_some() {
             let (nx, ny) = app.locate(&sel).await.map_err(failed)?;
             app.long_press_at_coord(nx, ny, ms).await.map_err(failed)?;
+            ReadBack::unverified(read_back::NO_TARGET)
         } else {
             app.long_press(&sel, Duration::from_millis(ms))
                 .await
                 .map_err(failed)?;
-        }
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            ReadBack::unverified(read_back::LONG_PRESS)
+        };
+        let said = format!(
             "long-pressed {} for {ms} ms",
             smix_selector::describe_selector(&sel)
-        ))]))
+        );
+        Ok(tap_report::acted(said, &read))
     }
 
     #[tool(
-        description = "Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Needs the session smix_launch_app opens."
+        description = "Press, hold, move and lift as one touch: drag a home screen icon or widget, move a launcher widget to Remove, reorder a list. from and to are each named like smix_tap's target or a point. The finger holds still holdMs (default 500), moves for durationMs (default 800), rests releaseMs (default 300), then lifts. Always answers verified: false: where a drop lands is the app's to decide. Needs the session smix_launch_app opens."
     )]
     /// CLI: smix drag
     async fn smix_drag(
@@ -212,10 +222,14 @@ impl SmixMcpService {
             )
             .await
             .map_err(failed)?;
-        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+        let said = format!(
             "dragged ({:.3}, {:.3}) → ({:.3}, {:.3}): held {} ms, moved {} ms, rested {} ms",
             d.from.0, d.from.1, d.to.0, d.to.1, d.hold_ms, d.duration_ms, d.release_ms
-        ))]))
+        );
+        Ok(tap_report::acted(
+            said,
+            &ReadBack::unverified(read_back::DRAG),
+        ))
     }
 }
 

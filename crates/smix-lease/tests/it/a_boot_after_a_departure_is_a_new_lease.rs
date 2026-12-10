@@ -42,6 +42,7 @@ fn earlier_life(holder: ProcIdentity) -> Lease {
             Row::Known(Resource::Emulator {
                 avd: "sim-smix-android-02".into(),
                 console_log: Some("/tmp/console/first.log".into()),
+                proc: None,
             }),
         ],
     }
@@ -50,13 +51,7 @@ fn earlier_life(holder: ProcIdentity) -> Lease {
 fn keep_departure(d: &LeaseDir) -> bool {
     let facts = store::collect_facts(d, "emulator-5558").expect("facts");
     let held = facts.existing.expect("a ledger to depart from");
-    let v = vanish::vanished_from(
-        &held,
-        None,
-        &store::now_rfc3339(),
-        "smix lease list",
-        vec![],
-    );
+    let v = vanish::vanished_from(&held, None, &store::now_rfc3339(), "smix status", vec![]);
     vanish::record(d, &v).expect("record")
 }
 

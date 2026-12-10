@@ -168,7 +168,10 @@ pub(crate) struct FindArgs {
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct PressKeyArgs {
-    /// The key's name, read as a flow's `pressKey` reads it.
+    /// The key's name, read as a flow's `pressKey` reads it, or a key with
+    /// modifiers held, as `shift+tab` or `cmd+a`. On an iOS simulator tab,
+    /// escape, the arrows and every combination are hardware keys: connect
+    /// a keyboard first with `smix sim settings --device <udid> hardware-keyboard=on`.
     pub(crate) key: String,
     /// Runner port; unset: SMIX_RUNNER_PORT, the runner smix brought up on --device, its registered runnerPort, 22087 (iOS) / 28080 (Android).
     #[arg(long = "runner-port", env = "SMIX_RUNNER_PORT", value_parser = crate::args::parse_runner_port)]

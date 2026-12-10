@@ -99,7 +99,7 @@ MACHINE = {
 CHECKOUT = {
     "discover": "finds the checkout's own `.smix`; a fallback source, never a write target",
     "checkout_lease_dir": "the checkout's old ledger directory, which `lease migrate` reads to move ledgers onto the machine; never a write target",
-    "state_path": "`.smix/capsule/<UDID>.state.json` under the workspace `capsule up` ran in; kept per workspace today, read back by `capsule down` in the same one",
+    "state_path": "`.smix/capsule/<UDID>.state.json` under the workspace, the file an smix before the store kept a capsule in; `capsule down` reads it as an old record to name, and nothing writes or deletes it",
 }
 
 # Neither, and saying so beats filing them under one.
@@ -108,12 +108,15 @@ CHECKOUT = {
 # normaliser put in the CHECKOUT list would read as a claim that the
 # path it returns belongs to a tree, which is not something it knows.
 DECIDES_NOTHING = {
+    "package_paths": "parses where a device's package manager says each package is; a path on the device, read and compared, never a place smix writes",
+    "android_package_paths": "asks an Android device for the same listing; nothing is put anywhere",
     "smix_dir": "normalises a path a caller already chose",
     "store_dir": "same, as the public name for it",
     "path_of": "hands back the path a `--host` file was named by",
     "flow_dir": "the directory of a flow file the caller named",
     "image_dir": "an sdkmanager package name spelled as a directory relative to the SDK",
     "divider_path": "a drag across the screen, not a place on disk",
+    "command_path": "the words of the command a parsed line names (`sim boot`), not a place on disk",
 }
 
 # Calls that write a device fact. Each must be handed a path from a

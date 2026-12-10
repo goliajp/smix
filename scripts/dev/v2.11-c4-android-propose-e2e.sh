@@ -115,7 +115,7 @@ mkdir -p "$WORK/bundle"
 log "corrupt flow (assertVisible id:${SEL}X) — expect exit 3"
 set +e
 "$SMIX_RUN" --device "$SERIAL" --platform android --runner-port "$PORT" --no-launch \
-  --debug-output "$WORK/bundle" --format json "$WORK/corrupt.yaml" \
+  --debug-output "$WORK/bundle" --json "$WORK/corrupt.yaml" \
   >"$WORK/bundle/failure.json" 2>"$WORK/corrupt.err"
 code=$?
 set -e

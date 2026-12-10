@@ -9,11 +9,12 @@ smix errors come back as structured JSON:
 ```json
 {
   "ok": false,
+  "cause": "flow",
   "code": "ELEMENT_NOT_FOUND",
   "message": "tap_by_id: element not found — id=\"home-incremnt-btn\"",
   "hint": "runner XCUIQuery returned no match; check id spelling or wait for screen to settle",
   "step": "tapOn",
-  "step_index": 3,
+  "stepIndex": 3,
   "windows": [
     { "package": "com.example.app", "kind": "application", "focused": true },
     { "package": "com.android.systemui", "kind": "system" },
@@ -31,7 +32,7 @@ smix errors come back as structured JSON:
 }
 ```
 
-Read **`code`** first to triage. Read **`hint`** + **`suggestions`** to know the fix.
+Read **`code`** first to triage, and **`cause`** for whose failure it is. Read **`hint`** + **`suggestions`** to know the fix.
 
 **`visibleElements` is a sample, not the screen.** It holds the first ten of
 `visibleTotal`, the focused app's window first, then any other app's, then the
@@ -62,7 +63,7 @@ always did.
 
 ## A verdict, or smix unable to look
 
-Codes fall into two kinds, and `smix run --format json` says which in
+Codes fall into two kinds, and `smix run --json` says which in
 `failure.judgesTheScreen`:
 
 | judges the screen (`true`) | smix could not look (`false`) |
@@ -90,6 +91,33 @@ machinery between you and it. A flow treats them differently:
 If you judge a run by its exit status in a script, judge it by this
 field (or the `FAIL [CODE]` line) too: a non-zero exit with `DRIVER_ERROR`
 is not a verdict on whatever your script was checking.
+
+## Whose failure it is
+
+Every failure carries **`cause`**: one of seven words saying whose failure
+it is. Each code has a cause it usually falls under; a failure that knows
+better carries the more precise one, so read `cause` from the failure, not
+from this table. A command's own failure that no driver built (a command
+line that was refused, a device nobody registered, a host tool that
+failed) carries `DRIVER_ERROR` as its code with the cause judged where it
+is built, so `DRIVER_ERROR` with `cause: "flow"` or `"host"` is not a
+defect in smix. A result a command builds itself that ends `ok: false`
+(a `migrate` with a file it could not migrate, a `status` with a ledger
+it could not read, a `runner up` that left a runner behind) has `cause`
+beside `ok` too, with no `code`: its sentence is the result's `why`, or
+the `message` of each item it lists.
+
+A command that checks the screen against something the caller supplied fails when it does not match; a command that looks for something answers what it found. So `wait-for` that ran out of time and `authoring diff-tree` with a difference are failures with a `cause`, and `find` or `authoring suggest` that found nothing exit 0 with `ok: true`.
+
+| `cause` | what it means | codes that usually fall under it |
+|---|---|---|
+| `smix` | smix's own judgement or execution went wrong: a wrong decision, a crash, a mis-read of the screen | `COORDINATE_SPACE_MISMATCH` `DRIVER_ERROR` |
+| `app` | the app did not behave as the flow expects: an element is missing, disabled, covered, or the app is not running | `NOT_VISIBLE` `NOT_ENABLED` `ASSERTION_FAILED` `APP_NOT_RUNNING` `TAP_MISSED` |
+| `server` | the app's backend answered wrong, late, or without the data | none |
+| `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
+| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
+| `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
+| `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which | `TIMEOUT` |
 
 ## Error codes
 
@@ -166,9 +194,24 @@ is not a verdict on whatever your script was checking.
 - On Android, a message that says the device "is locked" means a PIN,
   pattern or password is set and has not been entered since the device
   booted: until it is, no app that is not direct-boot aware can start.
-  Unlock the device and run again. A message that the package declares no
+  Unlock the device and run again. It is said only of a device that has
+  booted (`sys.boot_completed` is 1) and whose user is `RUNNING_LOCKED`.
+  A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
-  entry; name one with `activity:` in the apps config.
+  entry; name one with `activity:` in the apps config. It is said only
+  when `dumpsys package` described the package; one the package manager
+  does not have is reported as not installed.
+- On Android, a message that the device "has not finished starting" means
+  the queries that say how the app is started did not answer about it: the
+  package service is not registered yet (`Can't find service: package`),
+  the answers were empty, or the user is still `BOOTING`,
+  `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
+  1. The message lists each query with what it answered. The device is
+  still booting, or its system restarted after it had booted; run the
+  command again once it is up. `smix sim boot --device <device>` waits for
+  an emulator adb lists and returns when it has booted. Until 27.0 the
+  same answers were reported as an app with no launcher activity, or as a
+  locked device.
 
 ### APP_NOT_IN_FOREGROUND
 
@@ -283,6 +326,11 @@ point, which is why it has its own code.
   device — `start it with: smix runner up --device emulator-5554 --platform android
   --app com.example.app` — the app taken from the last runner the device's
   ledger records, or `<your-app>` when it records none
+- `runner /health returned status <status>: <body>`: a runner is on the port and
+  answered its health check with an error. It answered, so the exit code is 1
+  and not 6, and starting another runner on the port is not the fix: read the
+  body (whole when it is the runner's own `{"error", "message"}`, its first
+  200 characters otherwise), then `smix runner cycle` or `smix down` and up
 - `socket timeout`: runner alive but slow (XCUITest hung) — `smix down` then re-up
 - `webview-bridge unreachable`: WebView-hosting screen never visited; navigate first OR `adb forward tcp:28081`
 - `JSON decode failed`: runner version mismatch — rebuild runner
@@ -480,10 +528,25 @@ the flow stopped, and the emulator's RAM is the thing to raise.
 **Fix**: `smix runner up`. Every step after this one reports the same
 thing until you do, so the first occurrence is the one to read.
 
+### "… was tapped and did not take keyboard focus"
+
+iOS. `inputText` into a field named by `id`, `label` or `role` taps the
+field and types into whatever then holds focus. The tap was delivered,
+and for the 2 s the runner looked no element held keyboard focus and no
+keyboard came up, so nothing was typed. The message ends with what the
+runner saw (`nothing took keyboard focus and no keyboard came up in 14
+looks over 2.1 s`) and the failure lists the elements on screen at that
+moment.
+
+**Fix**: look in that list for something over the field, or a field that
+is not editable yet; a screen still loading is worth one more run. A
+field whose focus the accessibility tree cannot report (a React Native
+hidden input) is typed into with `--force-key-events`.
+
 ### "runner … refused: keyboard_did_not_close"
 
 The keyboard was on screen, every dismiss strategy ran, and it was still
-there afterwards. The `saw` field names what was tried and which element
+there at one more read afterwards. The `saw` field names what was tried and which element
 still holds focus.
 
 Before 9.0.0 this answered `ok: true`, because the handler returned a
@@ -575,7 +638,7 @@ this answer fail at once, not at their timeout.
   version`` or ``What the runner is was not read here`` — the cause is
   not known. The hint names the two it may be, another version's runner
   or the other platform's runner on this port, and what to check for
-  each: `smix runner list`, the `runner down` / `runner up` pair above,
+  each: `smix status`, the `runner down` / `runner up` pair above,
   `--device` and `--platform`.
 
 On Android the message keeps its `AndroidDriver::<method>:` prefix and the

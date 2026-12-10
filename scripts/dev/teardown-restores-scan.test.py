@@ -14,13 +14,16 @@ import subprocess
 import sys
 import tempfile
 
+# everything this script makes goes under one directory, removed when it ends
+SCRATCH = tempfile.TemporaryDirectory(prefix="smix-teardown-restores-scan-test-")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "teardown-restores-scan.py")
 EXEMPT = '"v2.13-c6-guard-e2e.sh": '
 
 
 def run(exempt_as=None):
-    d = tempfile.mkdtemp()
+    d = tempfile.mkdtemp(dir=SCRATCH.name)
     dev = os.path.join(d, "scripts", "dev")
     os.makedirs(dev)
     for path in glob.glob(os.path.join(HERE, "*-e2e.sh")):

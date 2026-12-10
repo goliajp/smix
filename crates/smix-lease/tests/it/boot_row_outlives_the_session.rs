@@ -1,6 +1,7 @@
 //! Who turned this device on outlives whoever was using it.
 //!
-//! `smix lease owner` exits 3, and on 2026-08-12 that one code carried
+//! Asked who answers for a device, smix says nobody, and on 2026-08-12
+//! that one answer carried
 //! two meanings: "nobody here booted it" and "somebody here booted it and
 //! the row is gone". `pick-dev-sim` reads the code, so the second meaning
 //! made a perfectly good simulator look busy and the 4.1.0 ship failed on
@@ -85,7 +86,7 @@ fn dropping_the_last_process_row_keeps_the_boot_row() {
     assert!(
         booted_by_us(&dir, "UDID-C"),
         "`runner down` left a device running and took the record of who \
-         booted it with the runner row — that is `lease owner` exit 3 \
+         booted it with the runner row — that is `owner: null` in `smix status` \
          meaning 'we lost the note' rather than 'nobody booted it'"
     );
 }
@@ -145,7 +146,7 @@ fn a_ledger_for_a_device_we_did_not_boot_is_not_kept() {
 /// own is what the ledger already did before any of this: the device came
 /// out of it running and unclaimed anyway.
 ///
-/// `lease owner` exits 3 for two different reasons and `pick-dev-sim`
+/// `smix status` says nobody answers for two different reasons and `pick-dev-sim`
 /// cannot tell them apart. Only one of them may survive — "nobody here
 /// booted it". This walks the other one's route and demands the row is
 /// still there at the end of it.
@@ -176,7 +177,7 @@ fn a_device_left_running_still_says_who_booted_it() {
         "prune would clear it"
     );
 
-    // Which is the condition `lease owner` answers 0 on.
+    // Which is the condition `smix status` names an owner on.
     assert!(
         booted_by_us(&dir, "UDID-SEQ"),
         "a device left running came out of a full session with nothing on \
@@ -283,7 +284,7 @@ fn a_boot_row_is_not_nothing() {
         ),
         "a ledger saying smix booted a device that is STILL ON was judged \
          removable — the device stays up and the only record of who turned \
-         it on goes away, which is `lease owner` exit 3 meaning 'we lost \
+         it on goes away, which is `owner: null` in `smix status` meaning 'we lost \
          the note'"
     );
 }

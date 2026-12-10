@@ -1,4 +1,4 @@
-//! `smix lease list | status | reconcile` — the ledger, said out loud.
+//! `smix lease status | reconcile | prune` — the ledger, said out loud.
 //!
 //! The ledger exists so that a session killed without a graceful path
 //! gets one at the next startup. That only helps if a person can see what
@@ -11,9 +11,14 @@ use smix_lease::store::{CheckoutLedgers, LeaseDir, LedgerDivergence};
 use smix_lease::{Admission, store};
 use std::path::{Path, PathBuf};
 
+mod divergence;
+pub(crate) use divergence::Divergences;
+mod read_back;
 mod reconcile;
 use reconcile::*;
+mod runner_rows;
 mod upkeep;
+use runner_rows::*;
 use upkeep::*;
 
 /// Run the subcommand.
@@ -21,73 +26,8 @@ use upkeep::*;
 /// `leases` is this machine's ledger directory — the ledgers stopped
 /// being a property of the tree you are standing in.
 pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::CliError> {
-    // what the tree underfoot still holds, read only to say when it
-    // disagrees: a tree's book is written by whatever smix it last ran
-    let checkout = std::env::current_dir()
-        .ok()
-        .and_then(|cwd| CheckoutLedgers::discover(&cwd));
-    let divergences: Vec<LedgerDivergence> = match &checkout {
-        // a comparison that could not be made is said, and does not stop
-        // the verb asked for: some of them are how a broken ledger is fixed
-        Some(c) => store::survey(leases, c).unwrap_or_else(|e| {
-            eprintln!("warning: {c} could not be compared with {leases}: {e}");
-            Vec::new()
-        }),
-        None => Vec::new(),
-    };
-    let say_divergences = |only: Option<&str>| {
-        let Some(c) = &checkout else { return };
-        let rows: Vec<&LedgerDivergence> = divergences
-            .iter()
-            .filter(|d| only.is_none_or(|id| d.device_id() == id))
-            .collect();
-        if rows.is_empty() {
-            return;
-        }
-        let tree = c
-            .path()
-            .parent()
-            .and_then(std::path::Path::parent)
-            .unwrap_or(c.path());
-        eprintln!();
-        for d in rows {
-            let written = c
-                .ledger_path(d.device_id())
-                .ok()
-                .and_then(|p| std::fs::metadata(p).ok())
-                .and_then(|m| m.modified().ok())
-                .map(|t| {
-                    chrono::DateTime::<chrono::Local>::from(t)
-                        .format("%Y-%m-%d %H:%M:%S %:z")
-                        .to_string()
-                });
-            eprintln!(
-                "{}",
-                divergence_note(
-                    d,
-                    &c.to_string(),
-                    tree,
-                    &leases.to_string(),
-                    written.as_deref()
-                )
-            );
-        }
-    };
+    let diverged = Divergences::read(leases);
     match action {
-        LeaseAction::List => {
-            let ids = leases.device_ids().map_err(to_cli_error)?;
-            if ids.is_empty() {
-                println!("no device ledgers under {leases}");
-                // not a return: a tree may hold the only record of a device
-                say_divergences(None);
-                return Ok(0);
-            }
-            for id in ids {
-                let facts = store::collect_facts(leases, &id).map_err(to_cli_error)?;
-                println!("{}", describe(&id, &smix_lease::assess(&facts)));
-            }
-            say_divergences(None);
-        }
         // the scope verbs are answered by `scope_lease::run` before this
         LeaseAction::Status { scope: Some(_), .. }
         | LeaseAction::Release { scope: Some(_), .. }
@@ -104,9 +44,9 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
             let path = store::lease_path(leases, &udid).map_err(to_cli_error)?;
             let facts = store::collect_facts(leases, &udid).map_err(to_cli_error)?;
             let held_by = held_by_json(&smix_lease::assess(&facts));
-            println!(
-                "{}",
-                serde_json::json!({ "device": udid, "path": path, "lease": lease, "heldBy": held_by })
+            crate::outcome::print_read_compact(
+                true,
+                &crate::outcome::fields!({ "device": udid, "path": path, "lease": lease, "heldBy": held_by }),
             );
         }
         LeaseAction::Status {
@@ -129,10 +69,10 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
                 }
                 println!("run `smix lease reconcile --device {device}` to close them");
             }
-            say_divergences(Some(&udid));
+            diverged.say(leases, Some(&udid));
         }
         LeaseAction::Reconcile { device } => {
-            return reconcile(leases, &divergences, &checkout, device);
+            return reconcile(leases, &diverged.rows, &diverged.checkout, device);
         }
         LeaseAction::Claim { device, reason } => return claim(leases, &device, &reason),
         LeaseAction::Release {
@@ -142,65 +82,12 @@ pub async fn run(leases: &LeaseDir, action: LeaseAction) -> Result<u8, crate::Cl
         LeaseAction::Status { device: None, .. } | LeaseAction::Release { device: None, .. } => {
             unreachable!("clap requires a device or --scope")
         }
-        LeaseAction::Owner { device } => return owner(leases, &device),
         LeaseAction::Migrate { from, dry_run } => migrate_both(leases, &from, dry_run)?,
-        LeaseAction::Prune { dry_run, device } => prune(leases, dry_run, device.as_deref()).await?,
+        LeaseAction::Prune { dry_run, device } => {
+            let pruned = prune(leases, dry_run, device.as_deref()).await?;
+            read_back::pruned(leases, dry_run, &pruned);
+        }
         LeaseAction::History { json } => crate::departures::print_history(leases, json)?,
-    }
-    Ok(0)
-}
-
-/// Who booted this device, in one line and an exit code. An unknown name
-/// is a `1` (the question could not be asked), not a `3` (nobody booted it).
-fn owner(leases: &LeaseDir, device: &str) -> Result<u8, crate::CliError> {
-    let udid = crate::resolve_device(device)?;
-    // whoever booted it, a scope somebody else holds keeps this command off it
-    if let Some(why) = crate::scope_lease::refusal(std::slice::from_ref(&udid)) {
-        println!("{udid}: {why}");
-        return Ok(4);
-    }
-    let facts = store::collect_facts(leases, &udid).map_err(to_cli_error)?;
-    let Some(held) = &facts.existing else {
-        println!("{udid}: no ledger — nothing here booted it");
-        return Ok(3);
-    };
-    let booted_by_us = held
-        .lease
-        .known_resources()
-        .any(|r| matches!(r, smix_lease::Resource::Booted { by_us: true }));
-    let claimed_at = held.lease.known_resources().find_map(|r| match r {
-        smix_lease::Resource::Claimed { at, .. } => Some(at.clone()),
-        _ => None,
-    });
-    if !booted_by_us && claimed_at.is_none() {
-        println!(
-            "{udid}: a ledger exists (holder pid {}) but no row says smix booted \
-             or claimed it",
-            held.lease.holder.pid
-        );
-        return Ok(3);
-    }
-    let alive = held.holder.pid_exists && held.holder.identity_matches;
-    // Both answer 0 and the sentence says which. A caller acting on the
-    // code gets the entitlement it asked about — may I drive this — and
-    // one that needs the stricter question reads the words, because a
-    // claim is deliberately not a licence to switch the device off.
-    if booted_by_us {
-        println!(
-            "{udid}: booted by smix — holder pid {} ({}), {}",
-            held.lease.holder.pid,
-            smix_lease::store::redacted(&held.lease.holder.cmd),
-            if alive { "still running" } else { "exited" }
-        );
-    } else {
-        println!(
-            "{udid}: claimed at {} — holder pid {} ({}), {}. Nothing here booted \
-             it, so it is this machine's to drive and not to shut down.",
-            claimed_at.unwrap_or_default(),
-            held.lease.holder.pid,
-            smix_lease::store::redacted(&held.lease.holder.cmd),
-            if alive { "still running" } else { "exited" }
-        );
     }
     Ok(0)
 }
@@ -225,6 +112,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
             .any(|r| matches!(r, smix_lease::Resource::Booted { by_us: true }))
     }) {
         println!("{udid}: smix booted this one — it is already answered for");
+        read_back::claim_not_needed(&udid);
         return Ok(0);
     }
     store::record_claim(leases, &udid, reason).map_err(to_cli_error)?;
@@ -234,6 +122,7 @@ fn claim(leases: &LeaseDir, device: &str, reason: &str) -> Result<u8, crate::Cli
          nothing here booted it. `smix lease release --device {udid}` ends it, and so \
          does the device going off."
     );
+    read_back::claimed(leases, &udid, reason);
     Ok(0)
 }
 
@@ -248,6 +137,7 @@ fn release(leases: &LeaseDir, device: &str) -> Result<(), crate::CliError> {
         });
     if !had {
         println!("{udid}: no claim here to release");
+        read_back::released(leases, &udid);
         return Ok(());
     }
     store::drop_resource_kind(
@@ -260,6 +150,7 @@ fn release(leases: &LeaseDir, device: &str) -> Result<(), crate::CliError> {
     )
     .map_err(to_cli_error)?;
     println!("{udid}: claim released");
+    read_back::released(leases, &udid);
     Ok(())
 }
 
@@ -274,7 +165,7 @@ fn is_on(p: &smix_lease::vanish::Presence) -> Option<bool> {
 }
 
 fn to_cli_error(e: store::LeaseError) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
+    crate::CliError::host(e.to_string())
 }
 
 #[cfg(test)]

@@ -342,23 +342,6 @@ impl HttpRunnerClient {
         ok
     }
 
-    /// `GET /health` memoized — first call probes; subsequent are no-ops
-    /// after one success. Failure raises [`RunnerTransportError::Unreachable`].
-    /// Mirrors TS `ensureReachable`.
-    pub async fn ensure_reachable(&self) -> Result<(), RunnerTransportError> {
-        if self.reachable.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        if self.health().await {
-            self.reachable.store(true, Ordering::Release);
-            return Ok(());
-        }
-        Err(RunnerTransportError::Unreachable {
-            endpoint: "/health".into(),
-            message: format!("SmixRunner not reachable at {}", self.base),
-        })
-    }
-
     /// `GET /health` extended — parses the JSON body carrying uptime /
     /// activation counters / open-session count. Legacy runners return a
     /// bare 200 with no body; for those this returns a default

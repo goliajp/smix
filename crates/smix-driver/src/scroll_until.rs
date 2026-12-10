@@ -22,7 +22,7 @@ use smix_selector_resolver::failure::{ExpectationFailure, FailureInit};
 use smix_selector_resolver::{ResolverContext, resolve_selector_compiled};
 use std::time::Duration;
 
-use crate::{Driver, OCR_RECOGNITION_LEVEL, base_text_or_id, ocr_locales};
+use crate::{Driver, OCR_RECOGNITION_LEVEL, ocr_locales};
 
 /// What a scroll-until-visible asks for, and how long it may take.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,7 +101,7 @@ pub async fn scroll_until(
                 "regex Pattern compile error — check selector syntax (unbalanced bracket / invalid escape / etc.)"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }));
     };
     let mut eyes = DriverEyes {
@@ -324,7 +324,7 @@ impl Eyes for DriverEyes<'_> {
                     return Err(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: format!("scroll: {e}"),
-                        ..Default::default()
+                        ..FailureInit::caused_by(crate::android_aim::unplaced_cause(&e))
                     }));
                 }
             }
@@ -407,9 +407,9 @@ fn not_reached(
         Last::NotSeen => "the last look did not see it".to_string(),
     };
     let each = looked.total.as_secs_f64() / f64::from(looked.count.max(1));
-    let target = base_text_or_id(selector);
+    let target = crate::miss_target::asked(selector);
     let suggestions =
-        smix_selector_resolver::failure::build_suggestions(target.as_deref(), &visible.elements);
+        smix_selector_resolver::failure::suggestions_for(target.as_ref(), &visible.elements);
     ExpectationFailure::new(
         FailureInit {
             code: Some(FailureCode::ElementNotFound),
@@ -425,7 +425,7 @@ fn not_reached(
             ),
             selector: Some(selector.clone()),
             suggestions,
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(visible),
     )
@@ -893,7 +893,7 @@ mod tests {
         let broken = ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "runner unreachable".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         });
         let (r, swipes) = go(vec![Err(broken)], ScrollUntil::default()).await;
         let f = r.expect_err("a broken look is not an absent target");

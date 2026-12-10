@@ -132,6 +132,7 @@ impl<S: Sources> Host<S> {
                         serial
                     }
                     EmulatorAddress::NotRunning { .. }
+                    | EmulatorAddress::NotAnswering { .. }
                     | EmulatorAddress::NoIdentityRecorded { .. } => return Ok(None),
                 }
             }

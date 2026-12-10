@@ -14,7 +14,7 @@ use smix_ffi::driving::{DriveError, SmixDriver};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-#[path = "../../smix-driver/tests/it/plain_runner.rs"]
+#[path = "../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 use plain_runner::{Answer, Asked};
 

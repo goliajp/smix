@@ -34,11 +34,15 @@ fn load() -> Result<BTreeMap<String, String>, String> {
 /// `smix sim settings --default [name=value …]`: change, or read, them.
 pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
     let mut d = load()?;
+    let before = d.clone();
     for w in words {
         let (name, value) = w
             .split_once('=')
             .ok_or_else(|| format!("{w:?}: expected name=value"))?;
         let k = Key::named(name).ok_or_else(|| format!("no setting named {name:?}"))?;
+        if let Some(why) = super::hardware_keyboard::not_a_default(k) {
+            return Err(format!("{name} is not kept as a default: {why}"));
+        }
         if value.is_empty() {
             d.remove(name);
             continue;
@@ -57,8 +61,11 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?;
         std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
     }
-    if json {
-        println!("{}", serde_json::json!({ "defaults": d }));
+    let changed = !words.is_empty();
+    // after a change the text is the same listing; with --json the result
+    // stands in for it
+    if json && !changed {
+        crate::outcome::print_read_compact(true, &crate::outcome::fields!({ "defaults": d }));
     } else if d.is_empty() {
         println!("defaults: none — a booted device keeps what it starts with");
     } else {
@@ -66,6 +73,9 @@ pub(crate) fn run(words: &[String], json: bool) -> Result<(), String> {
         for (k, v) in &d {
             println!("  {k}={v}");
         }
+    }
+    if changed {
+        super::result::defaults_changed(&before, &d, load()).print();
     }
     Ok(())
 }
@@ -109,7 +119,7 @@ pub(crate) async fn apply_at_boot(
     let platform = super::platform_of(device)?;
     let asked = for_boot(device, platform).map_err(err)?;
     if asked.is_empty() {
-        let read = super::read(simctl, platform, id).await.map_err(err)?;
+        let (read, _) = super::read(simctl, platform, id).await.map_err(err)?;
         let show = |k: Key| read.get(&k).map_or_else(|| "unknown".into(), Value::words);
         println!(
             "settings: {id} came up in language {}, region {} (no defaults on this machine: \
@@ -119,9 +129,10 @@ pub(crate) async fn apply_at_boot(
         );
         return Ok(());
     }
-    let (_, missed) = super::apply(simctl, platform, id, &asked)
+    let missed = super::apply(simctl, platform, id, &asked)
         .await
-        .map_err(err)?;
+        .map_err(err)?
+        .missed;
     let applied: Vec<String> = asked
         .iter()
         .map(|(k, v)| format!("{}={}", k.name(), v.words()))

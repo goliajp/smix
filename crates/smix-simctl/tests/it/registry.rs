@@ -39,17 +39,18 @@ fn write_fixture(dir: &std::path::Path) -> PathBuf {
     path
 }
 
-fn tmpdir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("smix-registry-test-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+fn tmpdir(tag: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("smix-registry-test-{tag}-"))
+        .tempdir()
+        .unwrap()
 }
 
 #[test]
 fn resolve_explicit_udid_passes_through_normalized() {
-    let dir = tmpdir("udid-passthrough");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("udid-passthrough");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     assert_eq!(reg.resolve(UDID_02).unwrap(), UDID_02);
     assert_eq!(reg.resolve(&UDID_02.to_ascii_lowercase()).unwrap(), UDID_02);
 }
@@ -58,31 +59,35 @@ fn resolve_explicit_udid_passes_through_normalized() {
 fn resolve_unregistered_udid_still_passes_through() {
     // An explicit UDID is always a deliberate instruction — registry
     // membership is not required for UDID-form input.
-    let dir = tmpdir("udid-unregistered");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("udid-unregistered");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     let foreign = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEFFFF0000";
     assert_eq!(reg.resolve(foreign).unwrap(), foreign);
 }
 
 #[test]
 fn resolve_alias_key() {
-    let dir = tmpdir("alias-key");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("alias-key");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     assert_eq!(reg.resolve("02").unwrap(), UDID_02);
     assert_eq!(reg.resolve("03").unwrap(), UDID_03);
 }
 
 #[test]
 fn resolve_device_name() {
-    let dir = tmpdir("device-name");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("device-name");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     assert_eq!(reg.resolve("ios-sim-02").unwrap(), UDID_02);
 }
 
 #[test]
 fn resolve_unknown_lists_known_aliases() {
-    let dir = tmpdir("unknown");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("unknown");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     let err = reg.resolve("nope").unwrap_err();
     match &err {
         RegistryError::UnknownDevice { device_ref, .. } => assert_eq!(device_ref, "nope"),
@@ -102,8 +107,9 @@ fn discover_walks_up_to_find_registry() {
     // registry, not the legacy file inside it — the file is one of two
     // things that can be there, and a machine that has only ever run
     // the store has none.
-    let dir = tmpdir("discover");
-    let path = write_fixture(&dir);
+    let dir_guard = tmpdir("discover");
+    let dir = dir_guard.path();
+    let path = write_fixture(dir);
     let nested = dir.join("a/b/c");
     fs::create_dir_all(&nested).unwrap();
     assert_eq!(
@@ -117,7 +123,8 @@ fn discover_finds_a_store_with_no_legacy_file() {
     // What every new install looks like: a store, and no sims.json to
     // walk up to. Discovery that only knew the old filename would
     // return None here and every alias-form device ref would fail.
-    let dir = tmpdir("discover-store-only");
+    let dir_guard = tmpdir("discover-store-only");
+    let dir = dir_guard.path();
     let smix = dir.join(".smix");
     fs::create_dir_all(&smix).unwrap();
     SimRegistry::register(
@@ -148,8 +155,9 @@ fn discover_finds_a_store_with_no_legacy_file() {
 
 #[test]
 fn discover_returns_none_without_registry() {
-    let dir = tmpdir("discover-none");
-    assert!(SimRegistry::discover(&dir).is_none());
+    let dir_guard = tmpdir("discover-none");
+    let dir = dir_guard.path();
+    assert!(SimRegistry::discover(dir).is_none());
 }
 
 // RegisteredSim.locale optional field roundtrip. Entries without
@@ -157,7 +165,8 @@ fn discover_returns_none_without_registry() {
 // populate Some(<tag>).
 #[test]
 fn sim_entry_locale_field_roundtrip() {
-    let dir = tmpdir("locale-roundtrip");
+    let dir_guard = tmpdir("locale-roundtrip");
+    let dir = dir_guard.path();
     let smix_dir = dir.join(".smix");
     fs::create_dir_all(&smix_dir).unwrap();
     let json = format!(
@@ -193,8 +202,9 @@ fn sim_entry_locale_field_roundtrip() {
 
 #[test]
 fn lookup_by_alias_device_name_and_udid() {
-    let dir = tmpdir("lookup-multimatch");
-    let reg = SimRegistry::load(&write_fixture(&dir)).unwrap();
+    let dir_guard = tmpdir("lookup-multimatch");
+    let dir = dir_guard.path();
+    let reg = SimRegistry::load(&write_fixture(dir)).unwrap();
     assert_eq!(
         reg.lookup("02").map(|s| &s.udid),
         Some(&UDID_02.to_string())
@@ -232,7 +242,8 @@ fn registered(udid: &str, name: &str) -> smix_simctl::registry::RegisteredSim {
 
 #[test]
 fn register_creates_the_file_and_the_alias_resolves() {
-    let dir = tmpdir("register-fresh");
+    let dir_guard = tmpdir("register-fresh");
+    let dir = dir_guard.path();
     let path = dir.join(".smix/sims.json");
     assert!(!path.exists(), "fixture leaked");
 
@@ -246,8 +257,9 @@ fn register_creates_the_file_and_the_alias_resolves() {
 
 #[test]
 fn register_into_existing_file_preserves_other_rows() {
-    let dir = tmpdir("register-append");
-    let path = write_fixture(&dir);
+    let dir_guard = tmpdir("register-append");
+    let dir = dir_guard.path();
+    let path = write_fixture(dir);
 
     SimRegistry::register(
         &path,
@@ -267,8 +279,9 @@ fn register_into_existing_file_preserves_other_rows() {
 
 #[test]
 fn register_same_alias_updates_in_place() {
-    let dir = tmpdir("register-update");
-    let path = write_fixture(&dir);
+    let dir_guard = tmpdir("register-update");
+    let dir = dir_guard.path();
+    let path = write_fixture(dir);
 
     let outcome = SimRegistry::register(&path, "02", registered(UDID_03, "ios-sim-02b")).unwrap();
     assert_eq!(outcome, smix_simctl::registry::RegisterOutcome::Updated);

@@ -287,7 +287,7 @@ pub static VERB_KEYS: &[VerbKeys] = &[
         ],
         "",
     ),
-    only("sendPush", 0, &["title", "body", "data", "payload"]),
+    row("sendPush", 0, crate::push::KEYS, crate::push::REFUSED, ""),
     only("setLocation", 0, &["latitude", "longitude"]),
     row(
         "travel",
