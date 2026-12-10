@@ -31,8 +31,9 @@ const CALLS: usize = 62;
 /// read one and build none: `woke` in `lock_cmd.rs`, and the walk over
 /// every verdict in the tests of `sim_split/result.rs`. One more is the
 /// walk over every health read in the tests of `cmd/host_read_back/runner.rs`,
-/// which builds none either.
-const MATCHED: usize = 31;
+/// which builds none either, and the arm of the match that holds the walk
+/// over every verdict in `sim_split/result.rs` to every value.
+const MATCHED: usize = 32;
 
 /// A line of source with its comment taken off.
 fn code(line: &str) -> &str {
