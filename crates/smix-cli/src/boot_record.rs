@@ -102,10 +102,7 @@ pub(crate) fn found_running(udid: &str, avd: String) -> Option<smix_lease::Resou
 /// whose command line names the AVD and the port, with its start time.
 /// Only a process recorded here may later be ended by its pid.
 pub(crate) fn record_emulator_process(udid: &str, avd: &str, console: &std::path::Path) {
-    let Some(pid) = started_for(&smix_adb::emulator_processes(), avd, udid) else {
-        return;
-    };
-    let Ok(Some(started)) = smix_lease::holder::identify_checked(pid) else {
+    let Some(started) = identity_of(&smix_adb::emulator_processes(), avd, udid) else {
         return;
     };
     let Ok(leases) = smix_capsule::runner::machine_leases() else {
@@ -121,6 +118,17 @@ pub(crate) fn record_emulator_process(udid: &str, avd: &str, console: &std::path
     }
 }
 
+/// The identity of the emulator `running` lists for this AVD and serial,
+/// read from the process table.
+fn identity_of(
+    running: &[smix_adb::EmulatorProcess],
+    avd: &str,
+    udid: &str,
+) -> Option<smix_lease::ProcIdentity> {
+    let pid = started_for(running, avd, udid)?;
+    smix_lease::holder::identify_checked(pid).ok().flatten()
+}
+
 /// The emulator process whose command line names exactly this AVD and the
 /// port of this serial.
 fn started_for(running: &[smix_adb::EmulatorProcess], avd: &str, udid: &str) -> Option<u32> {
@@ -132,8 +140,53 @@ fn started_for(running: &[smix_adb::EmulatorProcess], avd: &str, udid: &str) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::started_for;
+    use super::{identity_of, started_for};
     use smix_lease::procinfo::ProcRow;
+    use std::time::{Duration, Instant};
+
+    /// An emulator smix just started can still be in the process table under
+    /// the command line it had before its exec, which is its parent's. The
+    /// identity recorded is the one read once it runs as the emulator.
+    #[test]
+    fn the_identity_recorded_is_the_emulator_s_after_its_exec() {
+        let avd = format!("recorded-{}-avd", std::process::id());
+        // a listing that names the AVD and port at a pid whose command line is
+        // still the parent's: this test binary's own
+        let before_exec = [smix_adb::EmulatorProcess {
+            pid: std::process::id(),
+            avd: avd.clone(),
+            port: Some("5560".into()),
+        }];
+        let read = identity_of(&before_exec, &avd, "emulator-5560");
+        assert_eq!(read, None, "an identity was read before the exec");
+
+        let dir = tempfile::tempdir().expect("a temp dir is available in tests");
+        // read by the shell, never executed itself: its path is what makes
+        // the command line an emulator's
+        let stand_in = dir.path().join("qemu-system-stand-in");
+        std::fs::write(&stand_in, "while :; do sleep 1; done\n").expect("writable");
+        let mut child = std::process::Command::new("/bin/sh")
+            .arg(&stand_in)
+            .args(["-avd", &avd, "-port", "5560"])
+            .spawn()
+            .expect("sh runs");
+        let until = Instant::now() + Duration::from_secs(10);
+        let read = loop {
+            if let Some(read) = identity_of(&smix_adb::emulator_processes(), &avd, "emulator-5560")
+            {
+                break read;
+            }
+            assert!(Instant::now() < until, "the stand-in was never listed");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(read.pid, child.id());
+        assert!(
+            read.cmd.contains("qemu-system-stand-in") && read.cmd.contains(&avd),
+            "the identity is not the stand-in's after its exec: {read:?}"
+        );
+    }
 
     #[test]
     fn the_process_recorded_is_the_one_of_this_avd_on_this_port() {
