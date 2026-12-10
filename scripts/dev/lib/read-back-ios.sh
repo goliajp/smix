@@ -139,11 +139,12 @@ ios_unread_and_books() {
   ask IOS-KEYCHAIN-RESET 120 sim keychain-reset --device "$UDID"
   unverified IOS-KEYCHAIN-RESET "sim keychain-reset" "sim keychain-reset"
   ask IOS-PERMISSION-FACEID 120 sim permission --device "$UDID" --app "$IOS_APPID" faceid grant
-  # `simctl privacy` has no faceid service and answers `Operation not permitted`: the command refuses by name and sends nothing
-  if [ "$RC" = 1 ] && grep -F "faceid cannot be set on a simulator" "$WORK/IOS-PERMISSION-FACEID.err" >/dev/null && ! grep -F "simctl privacy $UDID" "$WORK/IOS-PERMISSION-FACEID.err" >/dev/null; then
-    pass IOS-PERMISSION-FACEID "sim permission faceid on a simulator is refused by name, exit 1, and simctl was not asked :: $(said IOS-PERMISSION-FACEID)"
+  # `simctl privacy` has no faceid service and answers `Operation not permitted`: the command refuses by name and sends nothing.
+  # exit 2, not 1: the name was typed for a kind of device it cannot apply to, and nothing the device says decides it
+  if [ "$RC" = 2 ] && grep -F "faceid cannot be set on a simulator" "$WORK/IOS-PERMISSION-FACEID.err" >/dev/null && ! grep -F "simctl privacy $UDID" "$WORK/IOS-PERMISSION-FACEID.err" >/dev/null; then
+    pass IOS-PERMISSION-FACEID "sim permission faceid on a simulator is refused by name, exit 2, and simctl was not asked :: $(said IOS-PERMISSION-FACEID)"
   else
-    flunk IOS-PERMISSION-FACEID "sim permission faceid: exit $RC, expected exit 1 and the refusal by name :: $(said IOS-PERMISSION-FACEID)"
+    flunk IOS-PERMISSION-FACEID "sim permission faceid: exit $RC, expected exit 2 and the refusal by name :: $(said IOS-PERMISSION-FACEID)"
   fi
 
   ask IOS-RECORD-START 90 record start --device "$UDID" --output "$WORK/recording.mp4"
