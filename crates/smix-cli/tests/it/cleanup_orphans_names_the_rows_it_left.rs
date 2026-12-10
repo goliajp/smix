@@ -136,6 +136,53 @@ fn a_row_kept_for_a_simulator_that_is_off_is_listed() {
     assert_eq!(place.changed(SIMULATOR), 1);
 }
 
+/// A device whose holder still runs keeps its row: the settings are that
+/// run's, so it is listed with that as the reason, on a cleanup that
+/// exits 0 and on one that exits 1 alike.
+#[test]
+fn a_row_kept_for_a_holder_that_still_runs_is_listed() {
+    // the second row of the failed run is a simulator whose list cannot be
+    // read: that is what fails it
+    let runs = [
+        (
+            "orphans-left-held",
+            "Booted",
+            4 * LISTINGS,
+            0,
+            SIMULATOR,
+            NO_KIND,
+            "kind-unknown",
+        ),
+        (
+            "orphans-left-held-failed",
+            "Booted",
+            0,
+            1,
+            NO_KIND,
+            SIMULATOR,
+            "running-unread",
+        ),
+    ];
+    for (tag, state, answers, code, held, other, other_reason) in runs {
+        let place = place(tag, state, answers);
+        place.a_setting_held_by_this_test(held);
+        place.a_setting_left_changed(other);
+
+        let out = place.smix(&["cleanup", "--orphans", "--json"]);
+        assert_eq!(out.status.code(), Some(code), "{tag}: {out:?}");
+        let result = object(&out);
+        assert_eq!(result["ok"], code == 0, "{tag}: {result}");
+        let rows = settings_left(&result);
+        assert_eq!(rows.len(), 2, "{tag}: {result}");
+        let row = row_of(rows, held);
+        assert_eq!(row["reason"], "holder-running", "{tag}: {row}");
+        let why = row["why"].as_str().expect("a reason");
+        assert!(why.contains("still runs"), "{tag}: {why}");
+        assert_eq!(row_of(rows, other)["reason"], other_reason, "{tag}");
+        assert_eq!(place.changed(held), 1, "{tag}");
+    }
+}
+
 /// A machine with no settings row has the list, empty.
 #[test]
 fn a_cleanup_that_kept_no_row_says_an_empty_list() {

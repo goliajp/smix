@@ -24,6 +24,7 @@ mod a_fill_answers_once_the_field_has_settled;
 mod a_flow_that_was_not_run_says_so;
 mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
+mod a_json_answer_is_one_object_over_ssh;
 mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_keyboard_is_given_time_to_leave;
 mod a_later_look_reads_the_change;
