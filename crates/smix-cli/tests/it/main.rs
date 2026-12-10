@@ -56,6 +56,7 @@ mod lease_status_answers_in_json;
 mod ocr_dispatch;
 mod one_alias_one_answer;
 mod one_name_per_meaning;
+mod only_a_runner_that_never_answered_is_exit_6;
 mod parallel_run;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;

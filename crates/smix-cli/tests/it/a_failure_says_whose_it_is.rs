@@ -26,13 +26,13 @@ const FLOW_INVALID: i32 = 4;
 const NO_RUNNER: i32 = 6;
 
 /// A port nothing listens on: taken from the system, then given back.
-fn free_port() -> String {
+pub(super) fn free_port() -> String {
     let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     l.local_addr().unwrap().port().to_string()
 }
 
 /// The failure `out` printed, held to the shape every failure has.
-fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
+pub(super) fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
     let said = object(out, what);
     assert_eq!(said["ok"], false, "`{what}`: {said}");
     assert_eq!(said["verb"], verb, "`{what}`: {said}");
