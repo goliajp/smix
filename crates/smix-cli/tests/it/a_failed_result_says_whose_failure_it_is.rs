@@ -118,7 +118,7 @@ fn a_read_that_is_not_ok_names_a_cause_beside_its_own_fields() {
         .output()
         .expect("smix runs");
     let said = failed(&out, "sim budget");
-    assert_eq!(said["short"], serde_json::json!(["phone"]), "{said}");
+    assert_eq!(said["short"], serde_json::json!(["iPhone"]), "{said}");
     assert_eq!(said["cause"], "host", "{said}");
     walked += 1;
 
@@ -212,7 +212,7 @@ fn no_result_is_failed_without_a_cause() {
     let conditional: usize = ["print_read(", "print_read_compact("]
         .iter()
         .flat_map(|call| read.iter().flat_map(move |text| arguments(text, call)))
-        .filter(|a| !a.starts_with("true") && !a.starts_with("ok: bool"))
+        .filter(|a| !a.starts_with("true"))
         .count();
     // `wait-for`, `authoring suggest`, `authoring diff` and a `run` over
     // several machines, whose object has no cause yet

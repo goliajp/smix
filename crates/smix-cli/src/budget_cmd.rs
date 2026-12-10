@@ -63,6 +63,14 @@ fn fields(
     })
 }
 
+/// Print the object: no room is this machine's doing, whatever holds it.
+fn answer(fits: &Result<(), String>, said: &serde_json::Map<String, serde_json::Value>) {
+    match fits {
+        Ok(()) => crate::outcome::print_read(true, said),
+        Err(_) => crate::outcome::print_failed_read(smix_error::Cause::Host, said),
+    }
+}
+
 /// Print the room, and check it against `args.need`.
 pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
     let m = machine();
@@ -73,7 +81,7 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
         if crate::outcome::json() {
             let used: u64 = running().await?.iter().map(|r| r.class.weight()).sum();
             let short: &[&str] = if fits.is_ok() { &[] } else { &[device] };
-            crate::outcome::print_read(fits.is_ok(), &fields(l.budget_gib, used, short));
+            answer(&fits, &fields(l.budget_gib, used, short));
         }
         fits?;
         println!("room for: {device}");
@@ -103,7 +111,7 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
     if crate::outcome::json() {
         let asked: Vec<&str> = args.need.iter().map(|c| c.name()).collect();
         let short: &[&str] = if fits.is_ok() { &[] } else { &asked };
-        crate::outcome::print_read(fits.is_ok(), &fields(l.budget_gib, used, short));
+        answer(&fits, &fields(l.budget_gib, used, short));
     }
     match fits {
         Ok(()) if args.need.is_empty() => Ok(()),

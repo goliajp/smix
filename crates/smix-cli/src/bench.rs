@@ -250,7 +250,12 @@ pub fn run(
 
     let failures = findings.iter().filter(|f| f.is_failure()).count();
     if crate::outcome::json() {
-        crate::outcome::print_read(failures == 0, &fields(&current, failures > 0));
+        let said = fields(&current, failures > 0);
+        match failures {
+            0 => crate::outcome::print_read(true, &said),
+            // the code measured or the load on the machine that measured it
+            _ => crate::outcome::print_failed_read(smix_error::Cause::Unknown, &said),
+        }
     }
     if failures == 0 {
         println!(

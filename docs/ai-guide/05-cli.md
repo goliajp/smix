@@ -80,6 +80,9 @@ protocol on stdin and its exit code).
   no `cause` key. These are the results of `sim boot`, `runner up`,
   `runner down`, `capsule down`, `cleanup --orphans` and `migrate` (the
   sentence is `why`) and of `status` (the sentences are in `unreadable`).
+  `sim budget` with no room has `cause: "host"` beside `room` and `short`,
+  and `bench` with a metric past its baseline `cause: "unknown"` (the code
+  measured, or the load on the machine that measured it).
   Where one result reports several things that failed (`migrate`'s
   `failed`, `status`'s `unreadable`), each item has its own `cause` and
   `message`, in the order they happened, and the result's `cause` is the

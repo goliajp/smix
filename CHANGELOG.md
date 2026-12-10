@@ -81,7 +81,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   flow) and a failing run prints the result's keys, `why` included, where
   it printed `ok`, `warnings` and `migrated` alone; `status --json` lists
   what it could not read in `unreadable` (`cause`, `message`). With
-  several items the result's `cause` is the first item's.
+  several items the result's `cause` is the first item's. `sim budget
+  --json` with no room has `cause: "host"`, and `bench --json` past its
+  baseline `cause: "unknown"`.
 - **Every error a command ends with prints the failure shape with
   `--json`.** A command line refused before anything ran (clap's refusals,
   a 26 spelling, a selector named twice, an `--owner` that is not a name)
