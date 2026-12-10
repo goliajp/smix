@@ -1,4 +1,4 @@
-//! Turning a device on: `smix sim boot`, one row a place a sentence is
+//! Turning a device on: `smix sim boot` and `budget`, one row a place a sentence is
 //! built. No row boots a device that is there to weigh: such a boot is
 //! weighed against the memory this machine has free, which a test does not set.
 
@@ -84,7 +84,52 @@ fn a_simulator_gone_from_simctl_s_list() -> Driven {
     }
 }
 
-const POWER: [Row; 4] = [
+/// `line` run where `name` is set to a value that is none of its kind.
+fn with_a_setting_that_is_none(tag: &str, line: &[&str], name: &str, said: &str) -> Driven {
+    let host = with_avds(tag, &[]);
+    let out = host.run(&["sim", "register", "sim", "--device", SIMULATOR]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let mut smix = host.command(line);
+    smix.env(name, "nope");
+    Driven {
+        out: smix.output().expect("smix runs"),
+        said: said.into(),
+    }
+}
+
+const NOT_GIB: &str = "SMIX_DEVICE_BUDGET_GIB=\"nope\": expected a whole number of GiB";
+
+fn a_budget_that_is_no_number() -> Driven {
+    let line = ["sim", "budget", "--json"];
+    with_a_setting_that_is_none("whose-budget-gib", &line, "SMIX_DEVICE_BUDGET_GIB", NOT_GIB)
+}
+
+fn a_heavy_alone_that_is_neither_0_nor_1() -> Driven {
+    with_a_setting_that_is_none(
+        "whose-budget-heavy",
+        &["sim", "budget", "--json"],
+        "SMIX_HEAVY_DEVICES_ALONE",
+        "SMIX_HEAVY_DEVICES_ALONE=\"nope\": expected 0 or 1",
+    )
+}
+
+const BOOT_SIM: [&str; 5] = ["sim", "boot", "--device", "sim", "--json"];
+
+fn a_boot_weighed_against_a_budget_that_is_no_number() -> Driven {
+    let name = "SMIX_DEVICE_BUDGET_GIB";
+    with_a_setting_that_is_none("whose-boot-gib", &BOOT_SIM, name, NOT_GIB)
+}
+
+fn a_boot_with_an_idle_limit_that_is_no_number() -> Driven {
+    with_a_setting_that_is_none(
+        "whose-boot-idle",
+        &BOOT_SIM,
+        "SMIX_IDLE_DEVICE_SECS",
+        "SMIX_IDLE_DEVICE_SECS=\"nope\": expected a whole number of seconds",
+    )
+}
+
+const POWER: [Row; 8] = [
     Row {
         origin: "boot_avd.rs:avd_to_start, a port with no AVD on record",
         cause: "flow",
@@ -105,10 +150,30 @@ const POWER: [Row; 4] = [
         cause: "device",
         drive: a_simulator_gone_from_simctl_s_list,
     },
+    Row {
+        origin: "budget_cmd.rs:budget, the budget's setting",
+        cause: "flow",
+        drive: a_budget_that_is_no_number,
+    },
+    Row {
+        origin: "budget_cmd.rs:budget, the heavy devices' setting",
+        cause: "flow",
+        drive: a_heavy_alone_that_is_neither_0_nor_1,
+    },
+    Row {
+        origin: "budget.rs:check_boot, the budget's setting",
+        cause: "flow",
+        drive: a_boot_weighed_against_a_budget_that_is_no_number,
+    },
+    Row {
+        origin: "cleanup_cmd.rs:reclaim_left_behind, the idle limit's setting",
+        cause: "flow",
+        drive: a_boot_with_an_idle_limit_that_is_no_number,
+    },
 ];
 
 #[test]
 fn a_failed_boot_says_whose_failure_it_is() {
     assert_eq!(drive(&POWER), POWER.len());
-    assert_eq!(POWER.len(), 4);
+    assert_eq!(POWER.len(), 8);
 }
