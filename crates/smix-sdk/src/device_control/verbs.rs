@@ -6,6 +6,9 @@ use super::Availability;
 /// `FlowPlatform` each name which of the two runners drives a device, and
 /// an Apple TV and an Apple Watch are driven by the iOS runner, so none of
 /// them can tell a television from a phone.
+///
+/// A Vision Pro has no value here yet: the iOS runner drives its simulator
+/// too, and which verbs work there has not been established.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeviceOs {
     /// An iPhone or an iPad.
@@ -21,6 +24,16 @@ pub enum DeviceOs {
 impl DeviceOs {
     /// Every value, in the column order of [`VERB_PLATFORMS`].
     pub const ALL: [Self; 4] = [Self::Ios, Self::Android, Self::Tvos, Self::Watchos];
+
+    /// This system's column in a row of [`VERB_PLATFORMS`].
+    const fn column(self) -> usize {
+        match self {
+            DeviceOs::Ios => 0,
+            DeviceOs::Android => 1,
+            DeviceOs::Tvos => 2,
+            DeviceOs::Watchos => 3,
+        }
+    }
 
     /// The lowercase word for this system.
     #[must_use]
@@ -69,11 +82,10 @@ verb_rows! {
 /// table has no row for the verb.
 #[must_use]
 pub fn verb_availability(verb: &str, os: DeviceOs) -> Option<Availability> {
-    let idx = DeviceOs::ALL.iter().position(|o| *o == os)?;
     VERB_PLATFORMS
         .iter()
         .find(|(name, _)| *name == verb)
-        .map(|(_, row)| row[idx])
+        .map(|(_, row)| row[os.column()])
 }
 
 #[cfg(test)]
@@ -99,6 +111,16 @@ mod tests {
                 DeviceOs::Watchos
             ]
         );
+    }
+
+    #[test]
+    fn every_system_reads_its_own_column() {
+        let mut checked = 0;
+        for (at, os) in DeviceOs::ALL.into_iter().enumerate() {
+            assert_eq!(os.column(), at, "the column of {}", os.name());
+            checked += 1;
+        }
+        assert_eq!(checked, 4);
     }
 
     #[test]
