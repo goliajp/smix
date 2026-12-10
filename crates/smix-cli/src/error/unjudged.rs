@@ -57,7 +57,10 @@ fn family(path: &str) -> &'static str {
 
 /// The code of a file that ships: what stands before its test module.
 fn shipped(text: &str) -> &str {
-    text.find("\n#[cfg(test)]").map_or(text, |at| &text[..at])
+    // split so that a scanner of shipped code does not read this literal as
+    // the start of a test module
+    let marker = concat!("\n#[cfg", "(test)]");
+    text.find(marker).map_or(text, |at| &text[..at])
 }
 
 /// Whether the text after the variant's name binds it in a pattern: a
