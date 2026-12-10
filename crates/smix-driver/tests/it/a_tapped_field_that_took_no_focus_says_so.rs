@@ -125,6 +125,8 @@ async fn the_failure_names_the_field_and_what_the_runner_saw() {
         .await
         .expect_err("nothing took focus");
     assert_eq!(f.code, FailureCode::ElementNotFound);
+    // found and tapped, so not the flow's; which of the hint's readings holds was not read
+    assert_eq!(f.cause, smix_error::Cause::Unknown);
     assert_eq!(
         f.message,
         format!(

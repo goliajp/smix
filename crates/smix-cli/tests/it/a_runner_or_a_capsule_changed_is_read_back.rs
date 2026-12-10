@@ -354,6 +354,20 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
         std::fs::canonicalize(&record).ok(),
         "{said}"
     );
+    // in text the reason is said once
+    let out = host
+        .command(&["capsule", "down", "--device", SIMULATOR])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let line = text(&out);
+    assert_eq!(
+        line.matches(&format!("port {port} still answers /health"))
+            .count(),
+        1,
+        "{line}"
+    );
     let asked = asked.lock().expect("the request log").clone();
     assert_eq!(
         asked.iter().filter(|a| *a == "GET /health").count(),

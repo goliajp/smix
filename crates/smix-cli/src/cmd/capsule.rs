@@ -83,14 +83,26 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             });
             if let Some(old) = left_running {
                 let port = old.runner_port;
-                let why = format!(
-                    "port {port} still answers /health and smix did not stop what answers \
-                     there: the only record of it is {}, a capsule record an earlier smix \
-                     wrote, and nothing is stopped on that file's word. Stop it by its port \
-                     with `smix runner down --runner-port {port} --include-unrecorded`; this \
-                     version neither writes nor deletes the file",
-                    old.path.display()
-                );
+                // the store has no capsule for it; the ledger may still record a runner there
+                let why = match recorded_on(port) {
+                    Some(device) => format!(
+                        "port {port} still answers /health and smix did not stop what answers \
+                         there: this machine records a runner for {device} on that port, and \
+                         it is not a capsule's. {} names the port and is a capsule record an \
+                         earlier smix wrote; nothing is stopped on that file's word. Stop the \
+                         runner with `smix runner down --device {device}`",
+                        old.path.display()
+                    ),
+                    None => format!(
+                        "port {port} still answers /health and smix did not stop what answers \
+                         there: the only record of it is {}, a capsule record an earlier smix \
+                         wrote, and nothing is stopped on that file's word. Stop it by its \
+                         port with `smix runner down --runner-port {port} \
+                         --include-unrecorded`; this version neither writes nor deletes the \
+                         file",
+                        old.path.display()
+                    ),
+                };
                 eprintln!("capsule down: {why}");
                 result
                     .failed(why)
@@ -99,13 +111,24 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                     .print();
                 return Ok(ExitCode::from(1));
             }
+            let quiet = after.as_ref().and_then(|a| a.get("answers"))
+                != Some(&serde_json::Value::Null)
+                || !unrecorded;
             match old {
                 Some(old) => {
+                    let rest = if quiet {
+                        "delete the file when you no longer need it.".to_owned()
+                    } else {
+                        format!(
+                            "port {}, which it names, took a connection and did not answer \
+                             /health, so something may still listen there.",
+                            old.runner_port
+                        )
+                    };
                     println!(
                         "capsule down: {} is a capsule record an earlier smix wrote; this \
                          version neither writes nor deletes it, and does not take it for a \
-                         capsule that is up. Nothing was stopped on its word; delete the \
-                         file when you no longer need it.",
+                         capsule that is up. Nothing was stopped on its word; {rest}",
                         old.path.display()
                     );
                     result
@@ -117,4 +140,12 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The device whose recorded runner this machine's ledger puts on `port`.
+fn recorded_on(port: u16) -> Option<String> {
+    let host = crate::host::host();
+    let ids = host.leases()?.device_ids().ok()?;
+    ids.into_iter()
+        .find(|id| matches!(host.recorded_runner_port(id), Ok(Some(p)) if p == port))
 }
