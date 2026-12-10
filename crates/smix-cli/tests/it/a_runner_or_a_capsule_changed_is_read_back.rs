@@ -419,7 +419,7 @@ fn a_typed_port_that_is_not_the_capsules_is_refused_before_anything_is_stopped()
     a_capsule(&host, recorded);
     let out = down_given(&host, Some(other), None);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
-    assert!(out.stdout.is_empty(), "{}", text(&out));
+    assert_eq!(object(&out, "smix capsule down")["ok"], false);
     let refusal = String::from_utf8_lossy(&out.stderr).into_owned();
     for part in [
         format!("--runner-port {other} is not the port"),
