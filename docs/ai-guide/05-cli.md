@@ -191,8 +191,7 @@ read-backs that look this way: `system-popup-action`
 (the popup list), `sim terminate` and `sim launch` on a simulator (the
 app's process), `sim launch` on Android without a runner and `sim
 notification tap` on Android (the resumed app), `runner down` on Android
-(the runner's process), `sim settings`, `sim accessibility` and `sim
-locale` (a setting that reads another value than the one set), `sim
+(the runner's process), `sim
 accessibility` that changed a switch (what an app reads, while it differs
 from the setting) and `sim orientation` on an iPhone or iPad that does not
 fold (the orientation the runner reads).
@@ -207,6 +206,14 @@ first read, and `why` says `the field reads back N characters that are not
 the M typed, and read the same at two looks in a row`, without the 3 s. A
 field that hides its text, or a match that is not an input field, is
 answered at the first read.
+
+`sim settings`, `sim accessibility` and `sim locale` read the same way a
+setting the device may keep at another value than the one set, a size it
+rounds or holds within its own limits: the read goes on for the 3 s while
+the setting still reads what it read before the change, or while two reads
+in a row differ. Two reads in a row of the same other value are the
+answer, and `why` says `<setting> was set to <value> and reads <read>, and
+read the same at two looks in a row`.
 
 `verified: false` with `ok: true` and exit 0 means the command acted and
 could not confirm the result: accept that, or check with a read of your

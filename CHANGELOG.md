@@ -1073,6 +1073,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   text answer `verified: false` 0.1 s after the first, and `why` says
   `the field reads back N characters that are not the M typed, and read
   the same at two looks in a row`.
+  `sim settings`, `sim accessibility` and `sim locale` do the same with a
+  setting the device keeps at another value than the one set: they read
+  for the 3 s only while it still reads its value from before the change,
+  and say `<setting> was set to <value> and reads <read>, and read the
+  same at two looks in a row`.
 - **Rust: `smix_driver::looked` (also `smix_sdk::looked`)** is the one
   implementation of that rule: `until(look, asked)` makes the read `look`
   until `asked` holds of what was read or `BOUND` (3 s) has passed and
