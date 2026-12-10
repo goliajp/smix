@@ -132,6 +132,27 @@ fn rows() -> Vec<Row> {
             ),
         ),
         row(
+            "terminate_cmd.rs:reclaim, the device has the app in front",
+            &[
+                "sim",
+                "terminate",
+                "--device",
+                EMULATOR,
+                "--app",
+                APP,
+                "--reclaim",
+            ],
+            "*pidof*) echo 4321; exit 0;;\n\
+             *dumpsys\\ activity\\ activities*) \
+             echo '  ResumedActivity: ActivityRecord{27c287f u0 com.example.app/.Main t12}'; \
+             exit 0;;",
+            "device",
+            format!(
+                "{APP} is in front, and the system never takes the app in front; send it to \
+                 the background first (`smix press-key home --device {EMULATOR}`)"
+            ),
+        ),
+        row(
             "settings_cmd/asked.rs:parse, a word that is not name=value",
             &["sim", "settings", "--device", EMULATOR, "nonsense"],
             "",
@@ -159,7 +180,7 @@ fn a_setting_command_that_fails_says_whose_failure_it_is() {
     let rows = rows();
     let driven = drive("setting-failure", &rows);
     assert_eq!(driven, rows.len());
-    assert_eq!(driven, 7);
+    assert_eq!(driven, 8);
 }
 
 /// The sentence that lists every setting is long and the list is the
