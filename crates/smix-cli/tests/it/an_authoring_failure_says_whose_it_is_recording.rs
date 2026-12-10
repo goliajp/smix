@@ -92,16 +92,20 @@ fn running() -> (Left, smix_lease::ProcIdentity) {
 
 const HELD_SINCE: &str = "2026-08-06T10:00:00Z";
 
-/// A device another process of this machine holds and is running. The
+/// A device another process of this machine holds, recording on it. The
 /// ledger's last write is not a time, so the refusal says no idle time.
-fn held(_: &Host, leases: &LeaseDir) -> Left {
+fn held(host: &Host, leases: &LeaseDir) -> Left {
     let (left, holder) = running();
+    let recording = Resource::Recording {
+        path: host.at("run.mp4"),
+        proc: holder.clone(),
+    };
     let lease = smix_lease::Lease {
         device_id: SIMULATOR.into(),
         holder,
         acquired_at: HELD_SINCE.into(),
         heartbeat_at: "not a timestamp".into(),
-        resources: Vec::new(),
+        resources: vec![recording.into()],
     };
     store::write(leases, &lease).expect("a ledger");
     left
