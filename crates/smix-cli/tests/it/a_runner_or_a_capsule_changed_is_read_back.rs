@@ -8,6 +8,7 @@
 //! Nothing is signalled, and every identifier is of a made-up shape.
 
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, read_back};
+use super::a_json_answer_is_one_object::object;
 use super::a_push_or_an_opened_notification_is_read_back::said;
 use super::a_scope_is_taken_in_turn::{smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
@@ -224,16 +225,49 @@ fn an_old_record(host: &Host, port: u16) -> std::path::PathBuf {
     record
 }
 
-/// The result names the old record's file, the one that is on disk.
-fn names(said: &serde_json::Value, record: &std::path::Path) {
+/// What `capsule down --json` says beside an old record: exit 0, and a
+/// result with one field of the command's own, `oldRecord`, which names
+/// the file that is on disk.
+fn said_beside(host: &Host, record: &std::path::Path) -> serde_json::Value {
+    let line = ["capsule", "down", "--device", SIMULATOR, "--json"];
+    let out = host
+        .command(&line)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let said = object(&out, "smix capsule down");
+    let mut keys: Vec<&str> = said
+        .as_object()
+        .expect("checked")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "after",
+            "before",
+            "device",
+            "ok",
+            "oldRecord",
+            "verb",
+            "verified",
+            "why"
+        ],
+        "{said}"
+    );
+    assert_eq!(said["ok"], true, "{said}");
     let named = said["oldRecord"]
         .as_str()
-        .unwrap_or_else(|| panic!("no oldRecord: {said}"));
+        .unwrap_or_else(|| panic!("oldRecord is not a path: {said}"));
     assert_eq!(
         std::fs::canonicalize(named).expect("the file the result names"),
         std::fs::canonicalize(record).expect("the old record"),
         "{said}"
     );
+    said
 }
 
 /// A file under `.smix/capsule/` is what an smix before the store wrote.
@@ -249,14 +283,13 @@ fn an_old_capsule_file_is_named_and_is_not_an_active_capsule() {
     let written = std::fs::read(&record).expect("the old record");
     let mut downs = 0;
     for _ in 0..2 {
-        let said = said(&host, &down);
+        let said = said_beside(&host, &record);
         assert_eq!(
             said["after"],
             json!({ "active": false, "runnerPort": free, "answers": false }),
             "an old file was read as an active capsule: {said}"
         );
         verified(&said);
-        names(&said, &record);
         assert_eq!(
             std::fs::read(&record).ok().as_ref(),
             Some(&written),
@@ -290,14 +323,13 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     host.xcrun(&simulator(&host));
     let (port, asked) = a_runner_that_hangs_up();
     let record = an_old_record(&host, port);
-    let said = said(&host, &["capsule", "down", "--device", SIMULATOR]);
+    let said = said_beside(&host, &record);
     assert_eq!(
         said["after"],
         json!({ "active": false, "runnerPort": port, "answers": true }),
         "{said}"
     );
     read_back(&said, Err("still answers /health"));
-    names(&said, &record);
     let asked = asked.lock().expect("the request log").clone();
     assert_eq!(
         asked.iter().filter(|a| *a == "GET /health").count(),
