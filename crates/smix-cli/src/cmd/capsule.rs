@@ -93,6 +93,17 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 );
                 return Ok(ExitCode::from(2));
             }
+            if let (Some(given), None, Ok(None), false) =
+                (given, recorded, &was, runner_port_from_env)
+            {
+                eprintln!(
+                    "note: --runner-port {given} was not used: no capsule is recorded for \
+                     {udid}, in the store or in a file an earlier smix wrote, so there is no \
+                     record to compare the port against and nothing on port {given} was asked \
+                     or stopped. Stop a runner by its port with `smix runner down \
+                     --runner-port {given}`"
+                );
+            }
             let from_environment = other.map(|(given, recorded)| {
                 eprintln!(
                     "note: SMIX_RUNNER_PORT is {given} and {device}'s capsule is recorded \

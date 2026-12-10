@@ -140,6 +140,10 @@ to another port does not refuse the command, so a shell that exports it
 for every command keeps working: the capsule's recorded port is worked
 on, the result carries `environmentRunnerPort` with the port that was not
 used, and stderr has one `note:` line naming both.
+With no capsule recorded for the device, in the store or in an old file,
+a typed port has nothing to be checked against: nothing on it is asked
+or stopped, the command exits 0, and a `note:` line on stderr says the
+port was not used.
 
 ### Durations say their unit, and the unit is milliseconds
 

@@ -855,6 +855,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   stopped. `SMIX_RUNNER_PORT` naming another port does not refuse: the
   recorded port is worked on, the result carries `environmentRunnerPort`
   (the port that was not used), and a `note:` line on stderr names both.
+  With no capsule recorded at all, a typed port has nothing to be
+  compared against: nothing on it is asked or stopped, and a `note:` line
+  on stderr says the port was not used.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It
