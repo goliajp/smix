@@ -1075,7 +1075,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   was looked for): it now reads the device as landscapeRight`, on Android
   `the turn was made and the display's rotation reads otherwise: the
   display read rotation 1 and did not stay there: it reads 0 (asked for
-  1)` followed by what the app in front asks for. For the library crates:
+  1)` followed by what the app in front asks for. The longest the Android
+  runner's `/set-orientation` route may take to answer, and the host waits
+  for it, went from 10.3 s to 14.3 s: a look begun past the route's budget
+  can be the first to read the rotation asked for, and one more look reads
+  whether it stayed. For the library crates:
   `smix_sdk::looked::until_it_stays`, its span `STAYS`, how it ended
   (`Stayed`) and the sentence `and_did_not_stay` are new and public.
 
