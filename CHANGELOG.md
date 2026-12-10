@@ -71,6 +71,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the text on stderr are unchanged. A selector or a command line that
   does not parse is `cause: flow`; a screenshot that could not be written
   is `cause: host`.
+- **A result that ends `ok: false` says whose failure it is.** The
+  results `sim boot`, `runner up`, `runner down`, `capsule down`,
+  `cleanup --orphans`, `migrate` and `status` build themselves had
+  `ok: false` and a sentence, and no `cause`. Each now has `cause` beside
+  `ok` (absent from a result that is ok). `migrate --json` lists every
+  file it could not migrate in `failed` (`file`, `cause`, `message`:
+  `host` for a file not read or written, `flow` for one that is not a
+  flow) and a failing run prints the result's keys, `why` included, where
+  it printed `ok`, `warnings` and `migrated` alone; `status --json` lists
+  what it could not read in `unreadable` (`cause`, `message`). With
+  several items the result's `cause` is the first item's.
 - **Every error a command ends with prints the failure shape with
   `--json`.** A command line refused before anything ran (clap's refusals,
   a 26 spelling, a selector named twice, an `--owner` that is not a name)

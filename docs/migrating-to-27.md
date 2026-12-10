@@ -348,7 +348,13 @@ text; a script that took empty stdout for failure reads `ok` instead. In
 ([the CLI reference](ai-guide/05-cli.md) lists which errors carry which
 `cause`). This holds for a command line that was refused, exit 2: stdout
 was empty in 26 and carries the object in 27 when `--json` is among the
-words typed, while the usage text stays on stderr.
+words typed, while the usage text stays on stderr. A result a command
+builds itself that ends `ok: false` (`sim boot`, `runner up`, `runner
+down`, `capsule down`, `cleanup --orphans`, `migrate`, `status`) has
+`cause` beside `ok` as well; `migrate --json` gains `failed` and, when a
+file fails, the result's own keys (`device`, `verb`, `before`, `after`,
+`verified`, `why`) where 26 printed `ok` and `warnings`, and `status
+--json` gains `unreadable`.
 
 `smix --version --json` printed the text line in 26, `smix 26.16.0`, and
 exited 0: `--json` was not read. In 27 it prints one object, `ok`,

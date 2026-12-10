@@ -3111,8 +3111,19 @@ protocol on stdin and its exit code).
   its own before any `--`; `verb` is the deepest command the words name.
 - A command that reports a failure in a result of its own (a change that
   left something behind, a list with a part that could not be read) prints
-  that result with `ok: false`; the reason is in it and on stderr. With
-  `--host`, the object is the one the command printed on the other
+  that result with `ok: false`; the reason is in it and on stderr. Beside
+  `ok` it has `cause`, whose failure it is (one of the seven words in the
+  errors guide), judged where the result is built; a result that is ok has
+  no `cause` key. These are the results of `sim boot`, `runner up`,
+  `runner down`, `capsule down`, `cleanup --orphans` and `migrate` (the
+  sentence is `why`) and of `status` (the sentences are in `unreadable`).
+  Where one result reports several things that failed (`migrate`'s
+  `failed`, `status`'s `unreadable`), each item has its own `cause` and
+  `message`, in the order they happened, and the result's `cause` is the
+  first item's: an item further down can be someone else's failure.
+  `cause` is `unknown` where smix has only a tool's sentence, or a count
+  of things that each failed for a reason of their own (`cleanup
+  --orphans`). With `--host`, the object is the one the command printed on the other
   machine; when ssh ends with 255 after that command started, or the
   command is stopped by a signal, nothing more is printed here.
 - A command that drives a runner and fails prints the failure instead:
@@ -5001,7 +5012,7 @@ SMIX_OWNER=qa-run-2 smix run login.yaml --device sim-smix-02
 smix status                                     # every device and every runner on the machine
 smix status --device sim-smix-02                # one device: who answers for it, who holds it, its runner's sessions
 smix status --all                               # also the rows long out of use
-smix status --json                              # one object: ok, devices, runners, hidden
+smix status --json                              # one object: ok, devices, runners, hidden, unreadable
 ```
 
 `--owner` (or `SMIX_OWNER`) takes 1 to 64 letters, digits, `.`, `_`, `-` and
@@ -5033,7 +5044,10 @@ recorded process has ended; `smix lease prune` clears such rows),
 decide about from the ledger alone. A ledger that cannot be read, in this
 machine's directory or in the checkout underfoot, and `lsof` or `pgrep`
 when it cannot be run, are each named on stderr; `ok` is then `false` and
-the exit code 1.
+the exit code 1. With `--json` each is one `{ "cause", "message" }` in
+`unreadable`, a list that is `[]` when everything was read; all of them
+are reads of this machine, so each `cause` is `host`, and the object's
+`cause` is the first one's.
 
 `--json` prints one object:
 
@@ -5243,8 +5257,9 @@ A row kept for a reason that does not fail the command is also a `left
 <id>'s settings as they are: …` line; one that fails it is a `could not
 put back <id>'s settings: …` line on stderr. `kind` is `null` for a device
 of no known kind. The list is in every `cleanup --orphans` result,
-`--dry-run` included and exit 1 included (`ok` is then `false` and `why`
-says what failed), and is `[]` when no row was kept; it is `null` only
+`--dry-run` included and exit 1 included (`ok` is then `false`, `why`
+says what failed and `cause` is `unknown`: the things that failed are a
+count, each with its own reason on stderr), and is `[]` when no row was kept; it is `null` only
 when the ledgers could not be walked at all. The rows stay in the ledger
 until the settings are put back; `smix status` lists them.
 
@@ -5692,6 +5707,15 @@ Renames verbs to their smix spellings (`tapOn` → `tap`,
 `retry.maxRetries`) and drops deprecated argument forms. A verb it does
 not recognise is passed through unchanged with a `WARN:` line on
 stderr — migrate never silently drops a step it cannot translate.
+
+A file that could not be migrated is said on stderr, the others are still
+migrated, and the command exits 1. With `--json` the result then has
+`ok: false` and a `failed` list (`[]` when every file was migrated), one
+`{ "file", "cause", "message" }` for each such file in the order given:
+`cause` is `host` for a file that could not be read or written, `flow`
+for one that is not a flow (not YAML, or no list of steps), `smix` for
+output smix could not write as YAML. The result's `cause` and `why` are
+the first failed file's.
 
 It also warns about selector keys v2 refuses (`enabled:` is one), since
 those fail at parse time and it is better to hear it here than on the
@@ -6183,7 +6207,11 @@ from this table. A command's own failure that no driver built (a command
 line that was refused, a device nobody registered, a host tool that
 failed) carries `DRIVER_ERROR` as its code with the cause judged where it
 is built, so `DRIVER_ERROR` with `cause: "flow"` or `"host"` is not a
-defect in smix.
+defect in smix. A result a command builds itself that ends `ok: false`
+(a `migrate` with a file it could not migrate, a `status` with a ledger
+it could not read, a `runner up` that left a runner behind) has `cause`
+beside `ok` too, with no `code`: its sentence is the result's `why`, or
+the `message` of each item it lists.
 
 | `cause` | what it means | codes that usually fall under it |
 |---|---|---|

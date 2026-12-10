@@ -101,7 +101,11 @@ from this table. A command's own failure that no driver built (a command
 line that was refused, a device nobody registered, a host tool that
 failed) carries `DRIVER_ERROR` as its code with the cause judged where it
 is built, so `DRIVER_ERROR` with `cause: "flow"` or `"host"` is not a
-defect in smix.
+defect in smix. A result a command builds itself that ends `ok: false`
+(a `migrate` with a file it could not migrate, a `status` with a ledger
+it could not read, a `runner up` that left a runner behind) has `cause`
+beside `ok` too, with no `code`: its sentence is the result's `why`, or
+the `message` of each item it lists.
 
 | `cause` | what it means | codes that usually fall under it |
 |---|---|---|
