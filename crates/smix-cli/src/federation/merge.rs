@@ -30,6 +30,9 @@ pub struct MergedNode {
     /// Whose failure the node's exit is; `null` when it exited 0.
     pub cause: Option<Cause>,
     pub flows: Vec<serde_json::Value>,
+    /// Present when the node failed and answered for no flow.
+    #[serde(flatten)]
+    pub no_flow: Option<NoFlowReachedAStep>,
 }
 
 /// Whose failure a node's exit is: nobody's at 0, this machine's when
@@ -130,6 +133,7 @@ pub fn merge_reports(results: &[NodeResult]) -> MergedReport {
                 exit: r.exit,
                 cause: node_cause(r),
                 flows: r.reports.iter().map(|f| f.raw.clone()).collect(),
+                no_flow: NoFlowReachedAStep::of(r),
             })
             .collect(),
         aggregate_exit: crate::parallel::aggregate_exit(&exits),

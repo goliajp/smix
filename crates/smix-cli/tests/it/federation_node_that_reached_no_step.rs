@@ -52,8 +52,7 @@ fn a_node_whose_flows_reached_no_step_says_so_as_a_flow_does() {
     assert_eq!(far["cause"], "host", "{said}");
     assert_eq!(far["runOutcome"], unstarted["runOutcome"], "{said}");
     assert_eq!(
-        far["error"],
-        "ssh did not reach node 'far' (exit 255): none of its flows reached a step",
+        far["error"], "ssh did not reach node 'far' (exit 255): none of its flows reached a step",
         "{said}"
     );
 

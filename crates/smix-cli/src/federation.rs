@@ -17,6 +17,8 @@ mod remote;
 pub use remote::*;
 mod merge;
 pub use merge::*;
+mod unstarted;
+pub use unstarted::NoFlowReachedAStep;
 
 /// One remote node in the roster: how to reach it, where its smix repo
 /// lives, and which of its devices the federation may use.
