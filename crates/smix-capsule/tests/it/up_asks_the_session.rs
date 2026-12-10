@@ -111,6 +111,7 @@ fn run_up(root: &Path, port: u16, force_recover: bool) -> Result<(), String> {
         },
         RunnerTarget::Simulator,
     )
+    .map_err(|e| e.to_string())
 }
 
 #[test]

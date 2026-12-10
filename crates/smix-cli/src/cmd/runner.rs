@@ -17,7 +17,9 @@ mod built_as;
 mod install;
 mod signed_as;
 mod up;
+mod up_ios;
 pub(crate) mod whose;
+pub(crate) mod whose_ios;
 
 /// The platform of a device whose kind is known is always told: the
 /// refusal is for a device with no kind, which neither caller passes on.
@@ -151,7 +153,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
             };
             let cycle = read_back::Cycle::before(id.as_deref(), port);
             smix_capsule::runner::cycle(&root, port, runner_project.as_deref())
-                .map_err(CliError::Other)?;
+                .map_err(whose_ios::not_cycled)?;
             cycle.done();
         }
         RunnerAction::Supervise {
@@ -160,7 +162,7 @@ pub(crate) async fn runner(root: PathBuf, action: RunnerAction) -> Result<ExitCo
         } => {
             let port = act::runner_port(port)?;
             smix_capsule::runner::supervise(&root, port, runner_project.as_deref())
-                .map_err(CliError::Other)?;
+                .map_err(whose_ios::not_supervised)?;
         }
         RunnerAction::Install { path, force } => {
             if let Some(target) = path {

@@ -104,10 +104,9 @@ fn first_timeout_then_real_attach_brings_the_runner_up() {
         RunnerTarget::Simulator,
     );
 
-    assert_eq!(
-        result,
-        Ok(()),
-        "attach retry should have brought the runner up after the injected timeout"
+    assert!(
+        result.is_ok(),
+        "attach retry should have brought the runner up after the injected timeout: {result:?}"
     );
     assert_eq!(
         fake.attach_flags,

@@ -62,7 +62,8 @@ impl From<Refused> for String {
     }
 }
 
-fn refused(ledger: &LeaseDir, device: &str) -> Option<Refused> {
+/// [`refusal`], as the type it was built from.
+pub fn refused(ledger: &LeaseDir, device: &str) -> Option<Refused> {
     let lease = match store::read(ledger, device) {
         Ok(lease) => lease,
         Err(e) => return Some(Refused::LedgerUnread(e)),

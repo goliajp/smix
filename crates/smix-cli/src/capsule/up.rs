@@ -9,7 +9,7 @@ use super::*;
 /// .block_on(...)` inside the `#[tokio::main]` runtime is a nested-runtime
 /// error under tokio 1.x. The surface is async and `main` awaits it
 /// directly rather than spinning up a new runtime in the cement layer.
-pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
+pub(crate) async fn up(opts: UpOptions<'_>) -> Result<(), CapsuleUpError> {
     let simctl = smix_simctl::SimctlClient::new();
     let devices = simctl.list_devices().await.unwrap_or_default();
     let name = devices
@@ -20,8 +20,8 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
     let hub = crate::device_hub::probe(opts.udid, name, name_is_unique);
     let reason = on_screen_reason(simulator_app_running(), &hub);
     let on_screen = reason.is_some();
-    let (mode, warning) =
-        decide_mode(reason.as_deref(), opts.soft, opts.require_hard).map_err(|e| e.hint)?;
+    let (mode, warning) = decide_mode(reason.as_deref(), opts.soft, opts.require_hard)
+        .map_err(|e| CapsuleUpError::Guard(e.hint))?;
     if let Some(w) = warning {
         eprintln!("capsule up: {w}");
     }
@@ -37,27 +37,40 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         },
     };
     let mut rollback_token = None;
+    let mut capture = None;
     let runner = smix_capsule::bring_up::bring_up(
         crate::host::host(),
         opts.root,
         opts.udid,
         opts.runner_port,
         request,
-        |_| std::future::ready(start_capture(&opts, mode).map(|token| rollback_token = token)),
+        |_| {
+            std::future::ready(match start_capture(&opts, mode) {
+                Ok(token) => {
+                    rollback_token = token;
+                    Ok(())
+                }
+                Err(error) => {
+                    let said = error.to_string();
+                    capture = Some(error);
+                    Err(said)
+                }
+            })
+        },
     )
     .await;
-    if let Err(error) = runner.map_err(|e| e.to_string()) {
-        if let Some(token) = rollback_token {
+    if let Err(error) = runner {
+        let rollback = rollback_token.and_then(|token| {
             let url = format!("{}/api/capture/rollback", opts.capture_endpoint);
             let body = serde_json::json!({ "udid": opts.udid, "token": token });
-            if let Err(cleanup) = post_json(&url, &body.to_string()) {
-                return Err(format!(
-                    "{error}\ncapture rollback for {}: {cleanup}",
-                    opts.udid
-                ));
-            }
-        }
-        return Err(error);
+            post_json(&url, &body.to_string()).err()
+        });
+        return Err(CapsuleUpError::Runner {
+            error,
+            capture,
+            udid: opts.udid.to_string(),
+            rollback,
+        });
     }
 
     // 6. Record the capsule.
@@ -70,23 +83,20 @@ pub async fn up(opts: UpOptions<'_>) -> Result<(), String> {
         window_was_on_screen: on_screen,
         no_capture: opts.no_capture,
     };
-    write_state(opts.root, opts.udid, &state).map_err(|error| error.to_string())?;
+    write_state(opts.root, opts.udid, &state).map_err(CapsuleUpError::Record)?;
     Ok(())
 }
 
-fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, String> {
+fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<String>, CaptureStart> {
     // 3. Capture start. Skipped when --no-capture (releases the
     // simctl io recordVideo lock for in-scenario recording segments).
     let mut rollback_token = None;
     if !opts.no_capture {
         let capture_start_url = format!("{}/api/capture/start", opts.capture_endpoint);
         let body = format!("{{\"udid\":\"{}\"}}", opts.udid);
-        let response = post_json(&capture_start_url, &body).map_err(|e| {
-            format!(
-                "capsule up: capture start failed: {e}\n\
-                 tried {} — {CAPTURE_HINT}",
-                opts.capture_endpoint
-            )
+        let response = post_json(&capture_start_url, &body).map_err(|error| CaptureStart {
+            error,
+            endpoint: opts.capture_endpoint.to_string(),
         })?;
         // Older capture servers have no conditional rollback.
         match serde_json::from_str::<serde_json::Value>(&response) {
@@ -113,4 +123,44 @@ fn start_capture(opts: &UpOptions<'_>, mode: CapsuleMode) -> Result<Option<Strin
     }
 
     Ok(rollback_token)
+}
+
+/// Why `capsule up` did not leave a capsule up.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum CapsuleUpError {
+    /// A window is on screen and a hard capsule was required; the hint.
+    #[error("{0}")]
+    Guard(String),
+    /// The runner was not brought up, and the capture it started was
+    /// rolled back or could not be.
+    #[error("{error}{}", rolled_back(.udid, .rollback.as_ref()))]
+    Runner {
+        /// Why the bring-up stopped.
+        error: smix_capsule::bring_up::BringUpError,
+        /// The capture start that stopped it, when it was that.
+        capture: Option<CaptureStart>,
+        /// The simulator.
+        udid: String,
+        /// Why the capture could not be rolled back, when it could not.
+        rollback: Option<CaptureError>,
+    },
+    /// The capsule's record was not written.
+    #[error(transparent)]
+    Record(CapsuleStateError),
+}
+
+fn rolled_back(udid: &str, rollback: Option<&CaptureError>) -> String {
+    rollback
+        .map(|cleanup| format!("\ncapture rollback for {udid}: {cleanup}"))
+        .unwrap_or_default()
+}
+
+/// The capture server did not start a capture.
+#[derive(Debug, thiserror::Error)]
+#[error("capsule up: capture start failed: {error}\ntried {endpoint} — {CAPTURE_HINT}")]
+pub(crate) struct CaptureStart {
+    /// What the request said.
+    pub(crate) error: CaptureError,
+    /// The capture server asked.
+    endpoint: String,
 }

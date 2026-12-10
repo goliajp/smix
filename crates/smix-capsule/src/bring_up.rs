@@ -54,15 +54,15 @@ pub enum BringUpError {
     /// The simulator did not boot.
     #[error(transparent)]
     Boot(#[from] BootError),
-    /// The simulator is up and is not smix's to drive; the sentence.
-    #[error("{0}")]
-    Fenced(String),
+    /// The simulator is up and is not smix's to drive.
+    #[error(transparent)]
+    Fenced(crate::device_fence::Refused),
     /// The caller's preparation of the booted simulator failed; its words.
     #[error("{0}")]
     NotPrepared(String),
-    /// The iOS runner did not come up; the sentence.
-    #[error("{0}")]
-    Runner(String),
+    /// The iOS runner did not come up.
+    #[error(transparent)]
+    Runner(crate::runner::UpError),
     /// The Android runner did not come up; the sentence.
     #[error("{0}")]
     Android(String),
@@ -93,7 +93,10 @@ pub async fn bring_up<F: Future<Output = Result<(), String>>>(
                 let claim = SimulatorBoot::admit(host, device)?
                     .boot(&SimctlClient::new())
                     .await?;
-                crate::device_fence::check(device).map_err(BringUpError::Fenced)?;
+                let leases = crate::runner::machine_leases().map_err(BringUpError::NoLedgers)?;
+                if let Some(fence) = crate::device_fence::refused(&leases, device) {
+                    return Err(BringUpError::Fenced(fence));
+                }
                 prepare_simulator(claim)
                     .await
                     .map_err(BringUpError::NotPrepared)?;

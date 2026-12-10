@@ -182,7 +182,7 @@ fn ours_and_dead_refuses_with_both_facts_and_the_way_out() {
         reason: "not-running".into(),
         hint: "reinstalled out from under the runner".into(),
     };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse { message, .. } = decide_already_serving(
         Some(&st),
         22087,
         "UDID-1",
@@ -223,7 +223,7 @@ fn ours_and_silent_is_the_same_refusal() {
     };
     let verdict = decide_already_serving(Some(&st), 22087, "UDID-1", None, &probe, false, None);
     assert!(
-        matches!(&verdict, AlreadyServing::Refuse { message } if message.contains("smix runner cycle")),
+        matches!(&verdict, AlreadyServing::Refuse { message, .. } if message.contains("smix runner cycle")),
         "silence is not usability either: {verdict:?}"
     );
 }
@@ -257,7 +257,7 @@ fn force_does_not_unlock_the_ownership_judgement() {
         reason: "not-running".into(),
         hint: "…".into(),
     };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse { message, .. } = decide_already_serving(
         Some(&theirs),
         22087,
         "UDID-1",
@@ -284,7 +284,7 @@ fn force_does_not_unlock_an_unrecorded_runner_either() {
         reason: "not-running".into(),
         hint: "…".into(),
     };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse { message, .. } = decide_already_serving(
         None,
         22087,
         "UDID-1",
@@ -343,7 +343,7 @@ fn not_naming_an_app_sends_no_name_rather_than_an_empty_one() {
 fn an_unrecorded_runner_refusal_cites_the_checkouts_old_record() {
     let probe = SessionProbe::Usable;
     let evidence = "/w/.smix/kv `runner-ios` names udid=UDID-1 port=22087 pid=4242";
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse { message, .. } = decide_already_serving(
         None,
         22087,
         "UDID-1",

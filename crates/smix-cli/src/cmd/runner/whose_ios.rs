@@ -1,0 +1,161 @@
+//! Whose failure it is when an iOS runner was not brought up, cycled or
+//! supervised: read from the step that stopped it, never from the sentence.
+
+use crate::CliError;
+use smix_capsule::bring_up::BringUpError;
+use smix_capsule::device_fence::Refused;
+use smix_capsule::holder_gate::DownError;
+use smix_capsule::runner::{
+    AttemptError, CycleError, ProjectMissing, ServedBy, SuperviseError, UpError,
+};
+use smix_error::Cause;
+
+/// A bring-up through the admission of a simulator; `prepared` is the
+/// failure of the caller's own preparation, kept when it had one.
+pub(crate) fn not_brought_up(e: BringUpError, prepared: Option<CliError>) -> CliError {
+    let said = e.to_string();
+    let cause = match e {
+        // the machine has no ledger directory; another process holds the
+        // simulator, or who does could not be read; no room for one more
+        BringUpError::NoLedgers(_)
+        | BringUpError::Held { .. }
+        | BringUpError::HolderUnread(_)
+        | BringUpError::NoRoom { .. } => Cause::Host,
+        BringUpError::Boot(boot) => return CliError::not_booted(boot),
+        BringUpError::Fenced(fence) => return fenced(fence),
+        BringUpError::NotPrepared(_) => match prepared {
+            Some(prepared) => return prepared,
+            // the preparation said only a sentence: nothing here built one
+            None => Cause::Smix,
+        },
+        BringUpError::Runner(up) => return not_up(up),
+        // an Apple request never reaches the Android bring-up
+        BringUpError::Android(_) => Cause::Smix,
+    };
+    CliError::said(cause, said)
+}
+
+/// A device that is not smix's to drive, judged where the fence judges it.
+pub(crate) fn fenced(e: Refused) -> CliError {
+    crate::fence::refused(e)
+}
+
+/// An iOS runner that did not come up.
+pub(crate) fn not_up(e: UpError) -> CliError {
+    let said = e.to_string();
+    let cause = match e {
+        // no app named, or a wait that is no number of seconds
+        UpError::NoApp | UpError::NotSeconds(_) => Cause::Flow,
+        // no ledger directory, or the ledgers did not read
+        UpError::NoLedgers(_) | UpError::RunnerUnread(_) => Cause::Host,
+        UpError::Fenced(fence) => return fenced(fence),
+        UpError::Serving { by, .. } => serving_cause(by),
+        UpError::Attempt(attempt) => return not_attempted(attempt),
+        // the runner never became usable on the device in the time given
+        UpError::GaveUp { .. } => Cause::Device,
+        UpError::Relaunch { error, .. } => return CliError::tool_said(&error, said),
+        UpError::Cycle(cycle) => return not_cycled(*cycle),
+    };
+    CliError::said(cause, said)
+}
+
+fn serving_cause(by: ServedBy) -> Cause {
+    match by {
+        // the port is another runner's, or a process nothing recorded
+        ServedBy::Another | ServedBy::Unrecorded => Cause::Host,
+        // the app under the session was reinstalled or terminated
+        ServedBy::ThisUnusable => Cause::App,
+    }
+}
+
+/// One attempt at a runner that ended without one.
+pub(crate) fn not_attempted(e: AttemptError) -> CliError {
+    let said = e.to_string();
+    let cause = match e {
+        // the path the caller named does not exist
+        AttemptError::Project(ProjectMissing::Named(_)) => Cause::Flow,
+        // this machine keeps no runner project, its runner sources do not
+        // match this CLI, or a file, process or ledger of it failed
+        AttemptError::Project(ProjectMissing::Installed { .. })
+        | AttemptError::RunnerDir(_)
+        | AttemptError::Log { .. }
+        | AttemptError::LogHandle(_)
+        | AttemptError::Spawn(_)
+        | AttemptError::NoCommonWire { .. }
+        | AttemptError::VersionMismatch { .. }
+        | AttemptError::NotReaped { .. }
+        | AttemptError::Ledger(_)
+        | AttemptError::Stop(_)
+        | AttemptError::Forwarder(_) => Cause::Host,
+        // a crash report of the app was written after the launch
+        AttemptError::ExitedEarly { crash: Some(_), .. } => Cause::App,
+        AttemptError::ExitedEarly { crash: None, .. } => {
+            return CliError::unjudged(
+                "a typed reason from xcodebuild for why it exited before the runner answered",
+                said,
+            );
+        }
+        // the device waited on its owner (locked, not trusted)
+        AttemptError::DeviceNotReady { .. } => Cause::Device,
+        // the attempt's own failure decides, the forwarder's is said after
+        AttemptError::ForwarderAfter { attempt, .. } => {
+            return reworded(&not_attempted(*attempt), said);
+        }
+    };
+    CliError::said(cause, said)
+}
+
+/// A cycle that did not bring its runner back.
+pub(crate) fn not_cycled(e: CycleError) -> CliError {
+    let said = e.to_string();
+    let cause = match e {
+        // the caller named a port no runner is recorded on
+        CycleError::NotRecorded(_) => Cause::Flow,
+        // no ledger directory, the ledgers or the build's record did not
+        // read, or the teardown was refused by another holder
+        CycleError::NoLedgers(_)
+        | CycleError::RunnerUnread(_)
+        | CycleError::Rebuild(_)
+        | CycleError::Down(DownError::Refused(_)) => Cause::Host,
+        CycleError::Down(DownError::Failed(_)) => {
+            return CliError::unjudged(
+                "which step of the teardown failed: a signal refused, a process that \
+                 did not end, or a row that was not written",
+                said,
+            );
+        }
+        CycleError::Up(up) => return not_up(up),
+    };
+    CliError::said(cause, said)
+}
+
+/// A supervisor that stopped.
+pub(crate) fn not_supervised(e: SuperviseError) -> CliError {
+    let said = e.to_string();
+    let cause = match e {
+        SuperviseError::NotRecorded(_) => Cause::Flow,
+        SuperviseError::NoLedgers(_)
+        | SuperviseError::RunnerUnread(_)
+        | SuperviseError::NoLog(_) => Cause::Host,
+        // the runner on the device kept failing until the supervisor gave up
+        SuperviseError::Storm { .. } => Cause::Device,
+        SuperviseError::Cycle(cycle) => return reworded(&not_cycled(cycle), said),
+    };
+    CliError::said(cause, said)
+}
+
+/// `said`, a sentence built around a failure judged as `inner`.
+pub(crate) fn reworded(inner: &CliError, said: String) -> CliError {
+    match inner.whose() {
+        Cause::Unknown => CliError::unjudged(
+            "a typed reason for the failure the sentence is built around, which gave words only",
+            said,
+        ),
+        cause @ (Cause::Flow
+        | Cause::App
+        | Cause::Device
+        | Cause::Host
+        | Cause::Smix
+        | Cause::Server) => CliError::said(cause, said),
+    }
+}

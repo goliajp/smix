@@ -101,9 +101,22 @@ pub enum AlreadyServing {
     },
     /// Say no, out loud, and name what resolves it.
     Refuse {
+        /// Whose server answers on the port.
+        by: ServedBy,
         /// The whole refusal, ready to print.
         message: String,
     },
+}
+
+/// Whose server answers on a port a bring-up was asked to use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServedBy {
+    /// A runner the ledger records for another device or app.
+    Another,
+    /// A server the ledger records no runner for.
+    Unrecorded,
+    /// This very runner, whose session is not usable, and no `--force`.
+    ThisUnusable,
 }
 
 /// Decide what to do about a port that is already answering `/health`.
@@ -127,6 +140,7 @@ pub fn decide_already_serving(
         // whose runner this is.
         Some(st) => {
             return AlreadyServing::Refuse {
+                by: ServedBy::Another,
                 message: format!(
                     "port {port} already serves a runner recorded for udid={} \
                      bundle={:?} — run `smix runner down` first",
@@ -148,6 +162,7 @@ pub fn decide_already_serving(
                 })
                 .unwrap_or_default();
             return AlreadyServing::Refuse {
+                by: ServedBy::Unrecorded,
                 message: format!(
                     "port {port} already serves /health but the device ledger has \
                      no runner on that port — not killing blindly.{cited}\n\
@@ -181,6 +196,7 @@ pub fn decide_already_serving(
         };
     }
     AlreadyServing::Refuse {
+        by: ServedBy::ThisUnusable,
         message: format!(
             "port {port} answers /health, but {what}.\n{told}\n\
              /health says the runner's HTTP server is answering. It cannot say \

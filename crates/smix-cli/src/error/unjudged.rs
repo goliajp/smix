@@ -194,7 +194,9 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // cmd/capsule/whose.rs, not_down: a typed reason from simctl for
         //   the shutdown it refused, or from the capture server for the
         //   status it answered
-        ("capsule", 1),
+        // cmd/capsule/whose.rs, not_up: a typed reason from the capture
+        //   server for the status it answered the capture start with
+        ("capsule", 2),
         // all three in cmd/runner/whose.rs:
         // usbmux: what usbmuxd's result number means for a request to
         //   list devices, for a number other than the 2 and 3 smix-usbmux

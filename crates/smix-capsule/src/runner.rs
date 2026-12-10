@@ -27,6 +27,7 @@ mod project;
 mod screenshot;
 mod serving;
 mod supervise;
+mod up_error;
 use after_teardown::port_after_teardown;
 pub use argv::*;
 pub use bring_up::AttemptError;
@@ -40,6 +41,7 @@ pub use project::*;
 pub use screenshot::*;
 pub use serving::*;
 pub use supervise::*;
+pub use up_error::*;
 
 /// Persisted handle for the host-side xcodebuild process.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

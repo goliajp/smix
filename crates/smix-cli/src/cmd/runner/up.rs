@@ -4,17 +4,14 @@ use super::built_as;
 use super::read_back;
 use super::signed_as::{Refused, Typed, bundle_prefix_for};
 use crate::CliError;
-use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
 use crate::not_for_this_kind::Typed as Kind;
 use crate::platform::RunPlatform;
 use crate::resolve_android_serial;
 use crate::resolve_device;
-use crate::settings_cmd;
 use smix_capsule::bring_up::{RunnerRequest, bring_up};
 use smix_capsule::signing::SigningError;
 use smix_error::Cause;
-use smix_simctl::SimctlClient;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -242,19 +239,7 @@ pub(crate) async fn up(
             ..Default::default()
         },
     };
-    bring_up(crate::host::host(), &root, &udid, port, request, |claim| {
-        let udid = &udid;
-        async move {
-            if claim == BootClaim::ClaimAsOurs {
-                settings_cmd::defaults::apply_at_boot(&SimctlClient::new(), udid, udid)
-                    .await
-                    .map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        }
-    })
-    .await
-    .map_err(|e| CliError::Other(e.to_string()))?;
+    super::up_ios::up(&root, &udid, port, request).await?;
     let recorded = if physical {
         smix_capsule::runner::signed_as(&leases, &udid).map_err(CliError::host)?
     } else {

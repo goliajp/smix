@@ -2,8 +2,10 @@
 //! what failed, never from the sentence.
 
 use crate::CliError;
-use crate::capsule::{CapsuleStateError, CaptureError};
+use crate::capsule::{CapsuleStateError, CapsuleUpError, CaptureError};
 use crate::capsule_down::{CapsuleDownError, Step};
+use crate::cmd::runner::whose_ios;
+use smix_capsule::bring_up::BringUpError;
 use smix_error::Cause;
 
 /// The caller asked for a capsule on a kind of device that takes none.
@@ -20,6 +22,38 @@ pub(crate) fn record(e: &CapsuleStateError) -> CliError {
         | CapsuleStateError::Record { .. }
         | CapsuleStateError::ReadLegacy { .. }
         | CapsuleStateError::DecodeLegacy { .. } => CliError::host(said),
+    }
+}
+
+/// `capsule up` did not leave a capsule up.
+pub(crate) fn not_up(e: CapsuleUpError) -> CliError {
+    let said = e.to_string();
+    match e {
+        // a window is on this machine's screen and a hard capsule was asked for
+        CapsuleUpError::Guard(_) => CliError::host(said),
+        CapsuleUpError::Record(unwritten) => record(&unwritten),
+        // the bring-up's own failure decides; a rollback that failed is
+        // said after it
+        CapsuleUpError::Runner { error, capture, .. } => {
+            let inner = match (error, capture) {
+                (BringUpError::NotPrepared(why), Some(start)) => {
+                    match capture_cause(&start.error) {
+                        Cause::Unknown => CliError::unjudged(
+                            "a typed reason from the capture server for the status it answered the capture start with",
+                            why,
+                        ),
+                        cause @ (Cause::Flow
+                        | Cause::App
+                        | Cause::Device
+                        | Cause::Host
+                        | Cause::Smix
+                        | Cause::Server) => CliError::said(cause, why),
+                    }
+                }
+                (error, _) => whose_ios::not_brought_up(error, None),
+            };
+            whose_ios::reworded(&inner, said)
+        }
     }
 }
 

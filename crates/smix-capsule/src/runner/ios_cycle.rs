@@ -14,10 +14,10 @@ use super::*;
 ///
 /// Errors if no state.json exists — cycle only cycles known runners;
 /// use `smix runner up` for a cold start.
-pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), String> {
+pub fn cycle(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), CycleError> {
     cycle_with(
         &mut RealBringUp,
-        &machine_leases()?,
+        &machine_leases().map_err(CycleError::NoLedgers)?,
         root,
         port,
         runner_project,
@@ -32,14 +32,10 @@ pub fn cycle_with(
     root: &Path,
     port: u16,
     runner_project: Option<&Path>,
-) -> Result<(), String> {
-    let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))?
-        .ok_or_else(|| {
-            format!(
-                "no runner recorded on port {port} — cycle only cycles a known runner; \
-             run `smix runner up --device <device> [--app <id>]` for a cold start"
-            )
-        })?;
+) -> Result<(), CycleError> {
+    let st = crate::runner_state::find(leases, crate::runner_state::Lookup::Port(port))
+        .map_err(CycleError::RunnerUnread)?
+        .ok_or(CycleError::NotRecorded(port))?;
     cycle_recorded(attempter, leases, root, st, runner_project, None)
 }
 
@@ -54,7 +50,7 @@ pub(crate) fn cycle_recorded(
     st: RunnerState,
     runner_project: Option<&Path>,
     said: Option<RunnerTarget<'_>>,
-) -> Result<(), String> {
+) -> Result<(), CycleError> {
     let udid = st.udid.clone();
     let bundle = st.bundle.clone();
     let cycle_port = st.port;
@@ -82,7 +78,7 @@ pub(crate) fn cycle_recorded(
         smix_runner_client::CyclePlan::HardFallback { reason } => {
             println!("soft-cycle unavailable ({reason}); hard-cycling via xcodebuild");
             // read before the teardown, which drops the rows that say it
-            let (build, note) = rebuild_for(leases, &udid, said)?;
+            let (build, note) = rebuild_for(leases, &udid, said).map_err(CycleError::Rebuild)?;
             if let Some(note) = note {
                 println!("runner cycle: {note}");
             }
@@ -93,7 +89,7 @@ pub(crate) fn cycle_recorded(
             // asked about: the cycle brings the same runner back on the
             // same device and port for whoever is driving it — the
             // supervisor does this in the middle of somebody's run.
-            down_with(cycle_port, false, true)?;
+            down_with(cycle_port, false, true).map_err(CycleError::Down)?;
             up_admitted(
                 attempter,
                 leases,
@@ -108,6 +104,7 @@ pub(crate) fn cycle_recorded(
                 },
                 build.target(),
             )
+            .map_err(CycleError::Up)
         }
     }
 }

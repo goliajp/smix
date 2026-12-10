@@ -78,7 +78,7 @@ pub(crate) async fn refuse_if_outside(device: Option<&str>) -> Result<(), crate:
     Ok(())
 }
 
-fn refused(why: smix_capsule::device_fence::Refused) -> crate::CliError {
+pub(crate) fn refused(why: smix_capsule::device_fence::Refused) -> crate::CliError {
     use smix_capsule::device_fence::Refused as R;
     let cause = match &why {
         R::NoLedgerHome(_) => smix_error::Cause::Host,

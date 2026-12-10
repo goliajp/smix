@@ -48,7 +48,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 no_launch,
             })
             .await
-            .map_err(CliError::Other)?;
+            .map_err(whose::not_up)?;
             let (after, verified) = read_back::capsule(
                 true,
                 Ok(Some(port)),

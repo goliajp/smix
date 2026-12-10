@@ -17,11 +17,11 @@ pub(in crate::runner) fn up_admitted(
     runner_project: Option<&Path>,
     opts: UpOptions,
     target: RunnerTarget<'_>,
-) -> Result<(), String> {
+) -> Result<(), UpError> {
     if matches!(target, RunnerTarget::Simulator)
-        && let Some(why) = crate::device_fence::refusal(leases, udid)
+        && let Some(fence) = crate::device_fence::refused(leases, udid)
     {
-        return Err(why);
+        return Err(UpError::Fenced(fence));
     }
     up_on_with(
         attempter,
