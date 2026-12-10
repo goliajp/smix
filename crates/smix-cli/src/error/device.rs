@@ -7,7 +7,6 @@ use smix_capsule::budget::RoomError;
 use smix_capsule::simulator_boot::{BootError, StateUnread};
 use smix_error::Cause;
 use smix_lease::store::LeaseError;
-use smix_simctl::DeviceControlError;
 use smix_simctl::registry::RegistryError;
 
 impl CliError {
@@ -94,6 +93,7 @@ fn lease_cause(e: &LeaseError) -> Cause {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_simctl::DeviceControlError;
 
     fn io() -> std::io::Error {
         std::io::Error::other("no")
