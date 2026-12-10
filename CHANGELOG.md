@@ -66,6 +66,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `cause`, `hint`), with `BindingDriver::failure` and `BindingDriver::told`;
   `smix_ffi::driving::DriveError` no longer converts from
   `RunnerTransportError` and converts from `BindingFailure` instead.
+  `smix_runner_client::RunnerTransportError::variant()` is new, hidden
+  from the docs and not supported: it names the variant, for tests.
 
 - **Exit 6 is read from the type of the error, and a runner that answered
   once is not said never to have answered.** No sentence can ask for exit

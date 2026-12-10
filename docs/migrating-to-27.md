@@ -928,6 +928,8 @@ In Rust, `smix_ffi::driving::DriveError` converts from
 `smix_driver::binding::BindingFailure` and no longer from
 `RunnerTransportError`; `BindingDriver::told(result)` gives the
 `BindingFailure` of a runner error.
+`smix_runner_client::RunnerTransportError::variant()`, which names the
+variant, is new and hidden from the docs; it is for tests, not code to rely on.
 
 ## Rust access to simctl
 
