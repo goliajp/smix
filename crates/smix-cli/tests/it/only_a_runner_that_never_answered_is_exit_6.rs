@@ -185,3 +185,55 @@ fn a_flow_file_that_cannot_be_read_is_recorded_as_a_failure_to_read() {
     );
     assert_eq!(recorded_class(&host), "FLOW_IO_ERROR", "{}", text(&out));
 }
+
+/// A runner that answers `/health` with 500 answered: the failure carries
+/// the status and what it said, and is not the code that starts a runner.
+#[test]
+fn a_runner_whose_health_answers_500_is_a_failure_with_its_status_and_body() {
+    let (port, asked) = runner(
+        &[(
+            "/health",
+            Answer::new("500 Internal Server Error", "the session store is closed"),
+        )],
+        Answer::new("200 OK", "{}"),
+    );
+    let port = port.to_string();
+    let host = Host::new("runner-health-500");
+    let flow = flow(&host);
+    let line = [
+        "run",
+        "--platform",
+        "ios",
+        "--runner-port",
+        &port,
+        "--json",
+        &flow,
+    ];
+    let out = host
+        .command(&line)
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert!(
+        asked.targets().iter().any(|t| t.ends_with("/health")),
+        "the runner's health was never asked: {:?}: {}",
+        asked.targets(),
+        text(&out)
+    );
+    let (said, message) = stopped(&out, "smix run on a runner whose health answers 500");
+    assert_eq!(
+        out.status.code(),
+        Some(FAILED),
+        "the runner answered: it is not a runner that never answered: {}",
+        text(&out)
+    );
+    assert_eq!(said["cause"], "host", "{said}");
+    assert!(
+        message.contains("runner /health returned status 500: the session store is closed"),
+        "{said}"
+    );
+    assert!(
+        !message.contains(smix_runner_client::NEVER_ANSWERED) && !message.contains("unreachable"),
+        "{said}"
+    );
+}

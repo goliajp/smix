@@ -273,7 +273,7 @@ impl App {
         client.ensure_reachable().await.map_err(|e| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
-                message: format!("runner unreachable: {e}"),
+                message: probe_said("runner", &e),
                 hint: Some(format!("check SmixRunner started on port {port}")),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })
@@ -337,7 +337,7 @@ impl App {
         client.ensure_reachable().await.map_err(|e| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
-                message: format!("Android runner unreachable: {e}"),
+                message: probe_said("Android runner", &e),
                 hint: Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
@@ -470,6 +470,18 @@ impl App {
                 ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })
+    }
+}
+
+/// What a failed `/health` probe is said as: only a runner that never
+/// answered is unreachable, and one that answered with an error is said in
+/// the error's own words.
+fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
+    let said = e.to_string();
+    if said.contains(smix_driver::NEVER_ANSWERED) {
+        format!("{runner} unreachable: {said}")
+    } else {
+        said
     }
 }
 
