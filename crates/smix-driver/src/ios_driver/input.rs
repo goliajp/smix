@@ -232,7 +232,7 @@ impl IosDriver {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("webview_eval: {e}"),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(crate::transport_cause(&e))
             })
         })
     }
