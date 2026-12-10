@@ -64,7 +64,8 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
     }
     let runner = crate::runner_target::recorded_runner_port(&udid)?;
     if let Some(why) = keys_refused(&udid, on, runner) {
-        return Err(crate::CliError::Other(why));
+        // the simulator's own setting and its runner refuse the keys together
+        return Err(crate::CliError::said(smix_error::Cause::Device, why));
     }
     press(&udid, &args.keys)
         .await

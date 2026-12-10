@@ -5,10 +5,12 @@ mod said;
 
 use crate::outcome::{Device, Outcome, changes, fields};
 use said::{said, why_unread};
+use smix_error::Cause;
 use smix_sdk::PermissionAction;
 use smix_sdk::device_control::{DeviceControl, Permission};
 use smix_simctl::notifications::Authorization;
 use smix_simctl::registry::DeviceKind;
+use smix_simctl::tcc::TccError;
 use smix_simctl::{SimctlClient, SimctlPermission};
 
 /// What the command line said.
@@ -50,7 +52,8 @@ fn word(action: PermissionAction) -> &'static str {
 }
 
 pub async fn run(simctl: &SimctlClient, args: PermissionArgs) -> Result<(), crate::CliError> {
-    let permission = Permission::from_name(&args.permission).map_err(crate::CliError::Other)?;
+    let permission = Permission::from_name(&args.permission)
+        .map_err(|unknown| crate::CliError::said(Cause::Flow, unknown))?;
     let app = args.app.as_str();
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
     if args.action.is_some() {
@@ -111,7 +114,6 @@ async fn read_back(
     app: &str,
     permission: Permission,
 ) -> Result<Option<String>, crate::CliError> {
-    let err = crate::CliError::Other;
     if ios {
         let Some(p) = permission.to_simctl() else {
             return Ok(None);
@@ -128,7 +130,7 @@ async fn read_back(
             ));
         }
         return Ok(smix_simctl::tcc::grant(id, app, p)
-            .map_err(err)?
+            .map_err(unread)?
             .map(|g| g.word().into()));
     }
     let Some(name) = permission.to_android() else {
@@ -137,8 +139,23 @@ async fn read_back(
     let line = smix_adb::AdbClient::new()
         .runtime_permission(id, app, name)
         .await
-        .map_err(|e| err(e.to_string()))?;
+        .map_err(crate::CliError::adb)?;
     Ok(Some(android_state(line.as_deref()).into()))
+}
+
+/// Whose failure an unread privacy database is.
+fn unread(e: TccError) -> crate::CliError {
+    let said = e.to_string();
+    match e {
+        // the caller named the app with something that is not a bundle id
+        TccError::NotABundleId { .. } => crate::CliError::said(Cause::Flow, said),
+        // this machine has no home, or no sqlite3 that starts
+        TccError::NoHome | TccError::Spawn(_) => crate::CliError::host(said),
+        TccError::Sqlite { .. } => crate::CliError::unjudged(
+            "a typed reason from sqlite3 for the failed read of the privacy database",
+            said,
+        ),
+    }
 }
 
 /// An Android runtime permission's line as a decision: granted, or refused
@@ -160,7 +177,6 @@ async fn change(
     action: PermissionAction,
 ) -> Result<Option<String>, crate::CliError> {
     let app = args.app.as_str();
-    let failed = |e: smix_simctl::DeviceControlError| crate::CliError::Other(e.to_string());
     let device = if crate::device_kind_of(&args.device) == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
         if permission.to_simctl() == Some(SimctlPermission::Notifications) {
@@ -169,8 +185,7 @@ async fn change(
         }
         smix_sdk::ios_device::IosDeviceControl::new()
             .set_permission(&udid, app, permission, action)
-            .await
-            .map_err(failed)?;
+            .await?;
         (udid, None)
     } else {
         let serial = crate::resolve_android_serial(&args.device)?;
@@ -183,7 +198,7 @@ async fn change(
             Err(smix_simctl::DeviceControlError::NotApplied { detail, .. }) => {
                 (serial, Some(detail))
             }
-            Err(e) => return Err(failed(e)),
+            Err(e) => return Err(e.into()),
         }
     };
     let (device, not_applied) = device;
@@ -209,9 +224,13 @@ async fn notifications(
         PermissionAction::Reset => Authorization::NotDetermined,
     };
     if !simctl.app_is_installed(udid, app).await? {
-        return Err(crate::CliError::Other(format!(
-            "{app} is not installed on {udid}, and its notification permission goes with it"
-        )));
+        // the caller named an app this simulator does not have
+        return Err(crate::CliError::said(
+            Cause::Flow,
+            format!(
+                "{app} is not installed on {udid}, and its notification permission goes with it"
+            ),
+        ));
     }
     if simctl.notification_authorization(udid, app).await? == to {
         println!(

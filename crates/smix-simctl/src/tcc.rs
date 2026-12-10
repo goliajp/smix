@@ -6,6 +6,7 @@
 //! `auth_value` 2, a revoke 0, and a reset deletes the row, each readable
 //! at once.
 
+use std::path::PathBuf;
 use std::process::Command;
 
 use crate::SimctlPermission;
@@ -90,13 +91,38 @@ fn grant_of(auth_value: &str) -> Grant {
     }
 }
 
+/// Why a simulator's privacy database was not read.
+#[derive(Debug, thiserror::Error)]
+pub enum TccError {
+    /// The app was named with something that is not a bundle id.
+    #[error("{bundle:?} is not a bundle id")]
+    NotABundleId {
+        /// What was given as the bundle id.
+        bundle: String,
+    },
+    /// No home directory to find the simulator's data in.
+    #[error("no HOME to find the simulator's data in")]
+    NoHome,
+    /// `sqlite3` could not be started.
+    #[error("sqlite3: {0}")]
+    Spawn(#[source] std::io::Error),
+    /// `sqlite3` ended in failure on the database.
+    #[error("sqlite3 on {}: {stderr}", db.display())]
+    Sqlite {
+        /// The database it was run on.
+        db: PathBuf,
+        /// What it wrote to stderr, trimmed.
+        stderr: String,
+    },
+}
+
 /// What `udid`'s privacy database says of `bundle` and `p`; `Ok(None)` when
 /// the database is not read for `p`, which [`kept`] gives the reason for.
 ///
 /// # Errors
 ///
 /// A bundle id that is not one, no data directory, or `sqlite3` failing.
-pub fn grant(udid: &str, bundle: &str, p: SimctlPermission) -> Result<Option<Grant>, String> {
+pub fn grant(udid: &str, bundle: &str, p: SimctlPermission) -> Result<Option<Grant>, TccError> {
     let Some(service) = service(p) else {
         return Ok(None);
     };
@@ -105,10 +131,12 @@ pub fn grant(udid: &str, bundle: &str, p: SimctlPermission) -> Result<Option<Gra
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
     {
-        return Err(format!("{bundle:?} is not a bundle id"));
+        return Err(TccError::NotABundleId {
+            bundle: bundle.to_string(),
+        });
     }
     let db = crate::poster_store::data_dir(udid)
-        .ok_or("no HOME to find the simulator's data in")?
+        .ok_or(TccError::NoHome)?
         .join("Library/TCC/TCC.db");
     if !db.exists() {
         // a device nothing has asked anything yet has no database
@@ -121,13 +149,12 @@ pub fn grant(udid: &str, bundle: &str, p: SimctlPermission) -> Result<Option<Gra
             "select auth_value from access where client = '{bundle}' and service = '{service}';"
         ))
         .output()
-        .map_err(|e| format!("sqlite3: {e}"))?;
+        .map_err(TccError::Spawn)?;
     if !out.status.success() {
-        return Err(format!(
-            "sqlite3 on {}: {}",
-            db.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(TccError::Sqlite {
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+            db,
+        });
     }
     Ok(Some(grant_of(&String::from_utf8_lossy(&out.stdout))))
 }

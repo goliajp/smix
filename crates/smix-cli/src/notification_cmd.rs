@@ -91,16 +91,6 @@ struct Row {
     unfold: Option<(f64, f64)>,
 }
 
-fn other(e: impl std::fmt::Display) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
-}
-
-/// A runner client's error in its own words, with its type kept: the one
-/// of a runner that never answered is read by the list.
-fn runner(e: smix_runner_client::RunnerTransportError) -> crate::CliError {
-    crate::CliError::runner(&e, e.to_string())
-}
-
 fn walk<'a>(n: &'a A11yNode, path: &mut Vec<&'a A11yNode>, see: &mut dyn FnMut(&[&'a A11yNode])) {
     path.push(n);
     see(path);
@@ -182,6 +172,11 @@ fn which(
             have()
         )),
     }
+}
+
+/// The caller named a notification the app does not have.
+fn not_among(why: String) -> crate::CliError {
+    crate::CliError::said(smix_error::Cause::Flow, why)
 }
 
 /// Where notification `i` shows on the screen, when a runner looked.
@@ -322,7 +317,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
                 .await?
             } else {
                 let all = android::posted(&device, bundle).await?;
-                let i = which(&all, title, index, bundle).map_err(other)?;
+                let i = which(&all, title, index, bundle).map_err(not_among)?;
                 android::tap(
                     &android::Screen::on(port, &device),
                     &device,

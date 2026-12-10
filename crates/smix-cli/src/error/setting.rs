@@ -27,12 +27,6 @@ impl CliError {
         }
     }
 
-    /// A runner call that did not come back with an answer, in its own
-    /// words: whose it is comes from the one judgement of such an error.
-    pub(crate) fn runner(e: &smix_driver::RunnerTransportError) -> Self {
-        Self::said(smix_driver::transport_cause(e), e.to_string())
-    }
-
     /// `said` for a failure of a device tool's, judged by what `e` is.
     pub(crate) fn tool_said(e: &smix_simctl::DeviceControlError, said: impl Into<String>) -> Self {
         match super::simctl_cause(e) {
