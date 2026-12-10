@@ -240,6 +240,21 @@ could not confirm the result: accept that, or check with a read of your
 own. Without `--json`, a change that is read back and was not verified adds
 one line, `  not verified: <why>`.
 
+`verified: true` says what the read-back read, and no more. Where a command
+reads back the thing it wrote itself, the answer does not say that an app
+took the change:
+
+| Command | The read-back reads | It does not read |
+|---|---|---|
+| `sim orientation` on an iPhone or iPad | the device's orientation, as the runner holds it | whether the app's interface turned: an app that supports portrait only stays in portrait on a device turned to landscape, and the turn is verified |
+| `sim orientation` on Android | the display's rotation | the app's layout. An app that fixes its orientation keeps the display where it is, which is read: `verified: false`, naming the app and the orientation it asks for |
+| `sim settings`, `sim accessibility`, `sim locale` | the stored setting, through `defaults` and `simctl` on a simulator and `settings`, `wm` and `cmd` on Android | whether an app already running took it: a language, a region, an hour cycle, units, right-to-left layout, dark mode as the app's configuration. `sim accessibility` with a runner up on the device also reads what the runner's app sees |
+| `sim stay-awake` | the setting `stay_on_while_plugged_in` | whether the screen stays on |
+| `sim permission` | the system's record of the permission | whether a running app has asked again and seen it |
+| `sim reverse` | adb's list of reversed ports | whether the device can connect through the port |
+| `window-size` | the window's bounds as the system reports them | what the app drew at that size |
+| `sim keyboard --full-access` | the preference; `takesEffect` in the result says when it applies | — |
+
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |

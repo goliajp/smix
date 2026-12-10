@@ -226,6 +226,12 @@ went — but it is not to be taken as checked either: look with
 `smix_describe` or `smix_find` before building on it. A tool whose act
 failed answers with an error, never with `ok: false`.
 
+`verified: true` says what was read, and no more: each row below names the
+read. None of these tools reads back a setting it wrote itself; the
+commands that do (`smix sim orientation`, `sim settings`, `sim
+permission` and others) are listed with what their read-back does not
+read in the CLI guide, under "The result of a command that changes something".
+
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
 | `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
