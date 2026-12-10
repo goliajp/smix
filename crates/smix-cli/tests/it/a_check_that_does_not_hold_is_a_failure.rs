@@ -214,7 +214,7 @@ fn a_tree_that_differs_from_its_baseline_is_a_failure_of_the_app_s() {
 
 /// A stand-in `ssh`: every node passes the readiness check; the node at
 /// host `lost` is not reached, and any other prints `leaf` and exits `exit`.
-fn ssh(host: &Host, leaf: &Value, exit: u8) {
+pub(super) fn ssh(host: &Host, leaf: &Value, exit: u8) {
     let bin = host.dir.path().join("bin");
     std::fs::create_dir_all(&bin).expect("the temp dir is writable");
     executable(
@@ -230,7 +230,7 @@ fn ssh(host: &Host, leaf: &Value, exit: u8) {
     );
 }
 
-const ROSTER: &str = "\
+pub(super) const ROSTER: &str = "\
 nodes:
   - name: near
     host: near
@@ -242,7 +242,7 @@ nodes:
     devices: [{ device: sim-2, platform: ios }]
 ";
 
-fn run_on_nodes(host: &Host, roster: &str) -> std::process::Output {
+pub(super) fn run_on_nodes(host: &Host, roster: &str) -> std::process::Output {
     for flow in ["a.yaml", "b.yaml"] {
         std::fs::write(host.at(flow), "appId: com.example.app\n---\n- launchApp\n")
             .expect("write a flow");
