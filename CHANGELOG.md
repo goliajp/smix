@@ -432,6 +432,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 - **`smix_capsule::device_fence::check` fails with
   `smix_capsule::device_fence::Refused`** (`NoLedgerHome`, `LedgerUnread`,
   `Unanswered`) in place of a `String`; it converts into the same `String`.
+- **`smix_simctl::keyboard::KeyboardError::Refused` is gone**: in its place
+  `NotSet` and `NoClient` (the words CoreSimulator or SimulatorKit said, when
+  it said any), `NoKeyMessage` and `NoLockMessage` (a message smix's own call
+  did not make). Each keeps the fields its sentence is built from; the
+  sentences are unchanged.
+- **`smix_adb::AdbClient::start_emulator`, `start_emulator_on`,
+  `start_emulator_on_with` and `start_emulator_on_without_window` fail with
+  `smix_adb::EmulatorStartError`** (`NotAConsoleSerial`, `NoSdk`, `Spawn`) in
+  place of `AdbError`.
+- **`smix_lease::owners::runner_bundle_prefix`'s `path`, `record`,
+  `recorded` and `forget` fail with `PrefixError`** (`BadId`, `DotId`,
+  `NotAPrefix`, `Io`, `NotHeld`, `StillThere`) in place of a `String`;
+  displaying one gives the sentence the `String` held.
 
 ### Changed
 

@@ -914,6 +914,15 @@ for a scope that did not turn into text. Code that kept the `String` calls
 returns `Result<(), smix_capsule::device_fence::Refused>`, which converts
 into the `String` it returned before.
 
+`smix_lease::owners::runner_bundle_prefix`'s `path`, `record`, `recorded`
+and `forget` return `Result<_, PrefixError>` in place of a `String`; code
+that kept the `String` calls `.to_string()`, the words are the same.
+`smix_adb::AdbClient`'s four `start_emulator*` functions fail with
+`smix_adb::EmulatorStartError` (`NotAConsoleSerial`, `NoSdk`, `Spawn`) in
+place of `AdbError`. `smix_simctl::keyboard::KeyboardError::Refused` is
+split into `NotSet`, `NoClient`, `NoKeyMessage` and `NoLockMessage`; match
+the four where `Refused` was matched.
+
 ## Flow files: a key smix does not read stops the flow
 
 Until 27 a flow could carry keys the parser walked past: a maestro header
