@@ -500,3 +500,88 @@ fn a_runner_that_could_not_be_taken_back_on_android_is_named() {
         "the row that lets `runner down` find the runner left running:\n{said}"
     );
 }
+
+/// A runner of another version than this build's.
+const ANOTHER_VERSION: &str = "0.0.1";
+
+/// The Android bring-up against a port where a runner of another version
+/// answers before the command starts anything.
+fn the_emulator_bring_up_replacing_a_runner() {
+    use std::io::{Read, Write};
+    let root = std::env::current_dir().expect("cwd");
+    let leases = machine_leases().expect("a machine directory");
+    smix_lease::store::record_claim(
+        &leases,
+        EMULATOR,
+        "a made-up emulator behind a stand-in adb",
+    )
+    .expect("claim it");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        let body = format!(r#"{{"ok":true,"runnerVersion":"{ANOTHER_VERSION}"}}"#);
+        for conn in listener.incoming() {
+            let Ok(mut sock) = conn else { return };
+            let mut scratch = [0u8; 2048];
+            let _ = sock.read(&mut scratch);
+            let _ = write!(
+                sock,
+                "HTTP/1.1 200 X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    println!("host-port={port}");
+    let result = smix_capsule::runner_android::up_with_options(
+        &root,
+        EMULATOR,
+        port,
+        &smix_capsule::runner_android::UpOptions {
+            timeout_secs: 20,
+            ..Default::default()
+        },
+    );
+    println!("bring-up ended: {result:?}");
+}
+
+/// A runner of another version answers and the device refuses to stop it:
+/// the command ends before it starts anything of its own, and says which
+/// runner is still there, on which device and port.
+#[test]
+fn a_runner_being_replaced_that_could_not_be_stopped_is_named() {
+    if std::env::var(CASE).is_ok() {
+        return the_emulator_bring_up_replacing_a_runner();
+    }
+    let (dir, _started) =
+        an_emulator_checkout_stopping(WAITS, "echo 'error: device offline' >&2\nexit 1");
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_runner_being_replaced_that_could_not_be_stopped_is_named",
+        "emulator",
+        &[],
+    );
+    assert!(
+        said.contains("the runner being replaced was not stopped"),
+        "the bring-up did not end at the runner it could not stop:\n{said}"
+    );
+    let (calls, port) = asked_of_adb(root, &said);
+    let named = format!("Still on {EMULATOR}: the runner that answered on host port {port} before");
+    assert!(
+        said.contains(&named),
+        "the runner left where it was is not named by device and port ({named:?}):\n{said}"
+    );
+    let own: Vec<&String> = calls
+        .iter()
+        .filter(|c| c.contains("install") || c.contains("forward") || c.contains("am instrument"))
+        .collect();
+    assert!(
+        own.is_empty(),
+        "the command says it installed, forwarded and started nothing: {own:#?}\n{said}"
+    );
+    assert!(
+        calls.iter().any(|c| c.contains("am force-stop")),
+        "the stop was never asked of the device: {calls:#?}\n{said}"
+    );
+    no_android_runner_is_recorded(root, &said);
+}

@@ -171,8 +171,16 @@ pub fn up_with_options(
         } else {
             println!("[runner] a runner from the previous APK is answering — replacing it");
         }
-        forwards::force_stop(serial)
-            .map_err(|why| format!("the runner being replaced was not stopped: {why}"))?;
+        // nothing of this command's exists yet: what stays is the runner
+        // that was there before it, and the failure says where
+        forwards::force_stop(serial).map_err(|why| {
+            format!(
+                "the runner being replaced was not stopped: {why}\nStill on {serial}: the \
+                 runner that answered on host port {port} before this command, which \
+                 installed, forwarded and recorded nothing. `smix runner down --device \
+                 {serial}` stops that runner."
+            )
+        })?;
     }
 
     install_and_forward(serial, &apk, port)?;

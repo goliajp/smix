@@ -67,7 +67,8 @@ fn take_back(
     }
     let verdict = if left.is_empty() {
         Ok(format!(
-            "The instrumentation was stopped and the forward of host port {port} removed."
+            "The runner this bring-up started was stopped and the forward of host port \
+             {port} removed: nothing of it is left on {serial}."
         ))
     } else {
         let pid = match recorded {

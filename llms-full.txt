@@ -3247,7 +3247,7 @@ nothing, so there is nothing to read back`.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
+| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
@@ -4485,11 +4485,26 @@ smix runner up --device emulator-5554 --platform android
 smix runner down --platform android --device emulator-5554
 ```
 
-An `up` whose instrumentation ends before it answers, or never answers
-within the time limit, takes back what it started before it returns: the
-`am instrument` it launched, the runner's process on the device, the
-`adb forward` of the host port and the ledger row. The error says whether
-all of that went.
+An `up` whose instrumentation ends before it answers, never answers
+within the time limit, or answers and sees no application window, takes
+back what it started before it returns: the `am instrument` it launched,
+the runner's process on the device (read back from the device's process
+list), the `adb forward` of the host port and the ledger row. The error
+then ends with `nothing of it is left on <serial>`, and what it names as
+the way on is the next `runner up`, since there is no runner to bring
+down. When something could not be taken back the error ends with `Left
+on <serial>: the runner behind host port <port>, recorded as pid <pid>`,
+the ledger row is kept, and `smix runner down --device <serial>` finishes
+it. With `--json` the result of a failed Android `up` (`ok: false`, exit
+1) has `runnerLeft` beside its own fields: `{ "device", "port", "pid" }`
+of the runner still recorded, `null` when the command left none.
+
+An `up` that has to replace a runner already answering (one from another
+smix version, or from an APK just rebuilt) stops that runner first. When
+the device refuses the stop, the command ends before it installs,
+forwards or records anything, and the error names what is still there:
+`Still on <serial>: the runner that answered on host port <port> before
+this command`.
 
 Nothing to fetch or build first: the runner project ships inside smix,
 the same way the Swift one does. The first `up` of a smix build on a
