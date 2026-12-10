@@ -391,6 +391,7 @@ mod tests {
     fn a_change_that_no_runner_read_says_so_and_one_read_otherwise_says_what_it_read() {
         use crate::settings_cmd::key::Value;
         use crate::settings_cmd::missed_words;
+        const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
         let on = Value::Bool(true);
         let why = connected("U", Asked::NoRunner).expect_err("unknown");
         let unread = KeyboardRead {
@@ -399,23 +400,29 @@ mod tests {
         };
         let read = KeyboardRead::default();
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, None, &unread),
+            missed_words(Key::HardwareKeyboard, &on, None, &unread, BOUND),
             Some(format!(
                 "hardware-keyboard was set to on and was not read back: {why}"
             ))
         );
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, Some(&Value::Bool(false)), &read),
+            missed_words(
+                Key::HardwareKeyboard,
+                &on,
+                Some(&Value::Bool(false)),
+                &read,
+                BOUND
+            ),
             Some(crate::outcome::looked::for_the_bound(
                 "hardware-keyboard was set to on and reads off,"
             ))
         );
         assert_eq!(
-            missed_words(Key::HardwareKeyboard, &on, Some(&on), &read),
+            missed_words(Key::HardwareKeyboard, &on, Some(&on), &read, BOUND),
             None
         );
         assert_eq!(
-            missed_words(Key::BoldText, &on, None, &unread),
+            missed_words(Key::BoldText, &on, None, &unread, BOUND),
             Some("bold-text was set to on and reads nothing".to_string())
         );
     }
@@ -426,6 +433,7 @@ mod tests {
     fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
         use crate::settings_cmd::key::Value;
         use crate::settings_cmd::missed_words;
+        const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
         let off = Value::Bool(false);
         let after = |device| {
             let (on, keyboard) = said("U", Ok(false), device);
@@ -434,6 +442,7 @@ mod tests {
                 &off,
                 on.map(Value::Bool).as_ref(),
                 &keyboard,
+                BOUND,
             )
         };
         assert_eq!(after(Ok(false)), None);
@@ -456,7 +465,10 @@ mod tests {
         );
         // a note on the keyboard is no word on another setting
         let (_, noted) = said("U", Ok(false), Ok(true));
-        assert_eq!(missed_words(Key::BoldText, &off, Some(&off), &noted), None);
+        assert_eq!(
+            missed_words(Key::BoldText, &off, Some(&off), &noted, BOUND),
+            None
+        );
     }
 
     #[test]

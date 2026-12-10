@@ -255,7 +255,13 @@ mod tests {
                         );
                         let noted = key == Key::HardwareKeyboard && keyboard.note.is_some();
                         let yes = read == Some(&want) && !noted;
-                        let missed = missed_words(key, &want, read, keyboard);
+                        let missed = missed_words(
+                            key,
+                            &want,
+                            read,
+                            keyboard,
+                            crate::outcome::looked::Ended::Bound,
+                        );
                         held(kind, key, missed, read, yes, &at);
                         built += 1;
                         as_asked += usize::from(yes);
@@ -291,6 +297,7 @@ mod tests {
                         &Value::Bool(want),
                         read.as_ref(),
                         &keyboard,
+                        crate::outcome::looked::Ended::Bound,
                     );
                     held(
                         DeviceKind::Simulator,
