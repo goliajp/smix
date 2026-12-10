@@ -628,7 +628,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the runner it is replacing (another version's, or a rebuilt APK's)
   says `Still on <serial>: the runner that answered on host port <port>
   before this command`, and that it installed, forwarded and recorded
-  nothing.
+  nothing. An `up` whose `adb forward` is refused after the runner's
+  package installed says that nothing was started and that the package
+  stays on the device. On iOS, a `runner up` that has to stop the runner
+  it started (it never became usable, or speaks another wire schema or
+  version) and finds it still running says `Left on <udid>: the runner
+  behind port <port>, recorded as pid <pid>`; the row is kept for
+  `runner down`.
 
 - **`smix --version` and `smix-mcp --version` name the commit they were
   built from**: `smix 27.0.0 (1a2b3c4d5e6f)`. A build from a crates.io
