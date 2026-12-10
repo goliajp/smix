@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_directory_that_holds_something_is_the_caller_s() {
-        let full = smix_runner_sources::ExtractError::DestinationNotEmpty("/made/up".into());
+        let full = smix_runner_sources::ExtractError::DestinationNotEmpty("made-up".into());
         let said = format!("runner install: {full}");
         assert_eq!(sources(&full, said).whose(), Cause::Flow);
     }
