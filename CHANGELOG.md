@@ -6,7 +6,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
-- **Exit 6 means no runner answered, from every command that asks one, and
+- **Exit 6 means no runner answered, from every command that does its work
+  through one (those that start, stop or probe a runner keep their own
+  answers: `doctor`, `diagnostic dump`, `down`, `capsule`, `runner cycle`,
+  `runner supervise`, `runner up`, `runner down`, `runner forward`), and
   `smix sim push` exits 1 for every refusal.** In 26 only `smix run` exited
   6 for a runner that was not up; `tap`, `find`, `wait-for`, `fill`,
   `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`,

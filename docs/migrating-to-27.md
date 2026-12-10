@@ -695,7 +695,7 @@ The whole set, with the codes that did not change:
 | 3 | a flow step failed at runtime; also a refusal by a held lease scope, by `guard lifecycle`, by `lease renew`, `lease scope --remove` and `lease claim` | a flow step failed at runtime (`smix run`) |
 | 4 | `smix run`: a direction a step does not know; `smix sim push`: the app is not installed | the flow file is invalid, in any way (`smix run` and `run --check`) |
 | 5 | `smix run`: a `runFlow` cycle or file IO; `smix sim push`: the app may not show notifications | not used |
-| 6 | `smix run`: no runner answered, the runner port reaches another device, or the runner could not open a session; `smix sim push`: the payload was refused | no runner answered on the runner port the command resolved, from every command that asks a runner |
+| 6 | `smix run`: no runner answered, the runner port reaches another device, or the runner could not open a session; `smix sim push`: the payload was refused | no runner answered on the runner port the command resolved, from the commands that do their work through a runner |
 | 7 | another live session holds the device | somebody else holds the device, the lease scope it is in, or a run the command would end |
 | 75 | `smix lease acquire`: the scope is held | not used |
 | 130, 143 | `smix run` ended by SIGINT, SIGTERM | unchanged |
@@ -712,8 +712,11 @@ one that may not show notifications, `flow` for a payload the platform does
 not take (`host` when the payload file could not be read). The sentence on
 stderr is as it was.
 
-A command that asks a runner exits 6 when none answered on the port it
-resolved, as `smix run` always has; 26 exited 1. A script that treated 1
+Commands that do their work through a runner exit 6 when none answered on
+the port they resolved, as `smix run` always has; 26 exited 1. Commands
+that start, stop or probe a runner keep their own answers, as in 26:
+`doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner
+cycle`, `runner supervise`, `runner up`, `runner down`, `runner forward`. A script that treated 1
 from `tap` or `tree` as "start the runner and try again" tests for 6
 instead: `smix tap …; [ $? -eq 6 ] && smix runner up --device <DEVICE> --app <BUNDLE>`.
 1 now means a runner answered and the command still did not do what was

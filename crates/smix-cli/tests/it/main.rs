@@ -1,6 +1,7 @@
 mod a_26_spelling_is_refused_by_name;
 mod a_boot_is_said_last;
 mod a_changed_state_is_read_back;
+mod a_command_goes_through_a_runner_or_runs_one;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_change_is_read_back;
 mod a_device_is_resolved_once;

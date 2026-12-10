@@ -317,7 +317,7 @@ const RESOLVES: [&str; 3] = [
 ];
 
 /// The source files that resolve a runner port, by how often they do.
-fn files_that_resolve_a_runner_port() -> Vec<(String, usize)> {
+pub(super) fn files_that_resolve_a_runner_port() -> Vec<(String, usize)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
     for (path, body) in super::source_tree::files(&root, "rs") {

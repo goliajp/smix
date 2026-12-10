@@ -384,9 +384,18 @@ A code means the same thing from every `smix` command:
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
-| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From `smix run` and from every command that asks a runner: `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring`. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A runner that answered and refused, or took the request and went away before answering, is 1, and so is `smix run` stopped because the runner port reaches another device than the one named, or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version) |
+| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From the commands that do their work through a runner, 27 of them: `run`, `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` (its five subcommands). The commands that start, stop or probe a runner keep their own answers: `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner cycle`, `runner supervise`, and `runner up`, `runner down`, `runner forward`, which take their port from their own flag or record. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A runner that answered and refused, or took the request and went away before answering, is 1, and so is `smix run` stopped because the runner port reaches another device than the one named, or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version) |
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
+
+Commands that do their work through a runner exit 6 when none answers:
+there is nothing they can do without one, and starting one is the answer.
+Commands that start, stop or probe a runner keep their own answers, because
+a runner that is not there is what they are for: `doctor` reports it as a
+finding, `diagnostic dump` prints what this side holds and
+warns, `down` and `capsule down` stop what is recorded,
+`capsule up` starts one, and `runner cycle` and `runner supervise`
+refuse a port no record names, exit 1.
 
 A refusal's code follows from what decided it. A value typed on the
 command line that cannot apply to this kind of device is a usage error (2),
