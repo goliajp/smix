@@ -2,6 +2,7 @@ mod a_26_spelling_is_refused_by_name;
 mod a_boot_is_said_last;
 mod a_boot_weighs_only_this_run_s_emulators;
 mod a_capsule_a_lease_or_a_machine_failure_says_whose_it_is;
+mod a_capsule_down_names_each_step_s_cause;
 mod a_capsule_failure_says_whose_it_is;
 mod a_changed_state_is_read_back;
 mod a_check_that_does_not_hold_is_a_failure;

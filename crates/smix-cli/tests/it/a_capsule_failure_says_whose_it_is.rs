@@ -25,7 +25,7 @@ fn up_on_a_phone() -> Output {
     )
 }
 
-fn down(host: &Host, device: &str) -> Output {
+pub(super) fn down(host: &Host, device: &str) -> Output {
     run(host, &["capsule", "down", "--device", device, "--json"])
 }
 
@@ -53,7 +53,7 @@ fn down_with_an_old_record_that_does_not_read() -> Output {
 }
 
 /// Put `record` where the store keeps the simulator's capsule.
-fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
+pub(super) fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
     let host = with_a_simulator(tag);
     let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("the store opens");
     store.capsules().put(SIMULATOR, record).expect("put");
@@ -62,7 +62,7 @@ fn with_a_capsule_recorded(tag: &str, record: &[u8]) -> Host {
 }
 
 /// A capsule on a port nothing listens on, whose capture is at `endpoint`.
-fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
+pub(super) fn a_capsule_capturing_at(port: u16, endpoint: &str) -> String {
     format!(
         "{{\"mode\":\"hard\",\"udid\":\"{SIMULATOR}\",\"started_at\":\"2026-12-11T00:00:00Z\",\
          \"runner_port\":{port},\"capture_endpoint\":\"{endpoint}\",\
