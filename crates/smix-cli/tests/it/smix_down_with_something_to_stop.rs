@@ -94,6 +94,8 @@ fn down(tag: &str, residue: &str) -> (Vec<String>, Output) {
         .env("HOME", &*m)
         .env_remove("SMIX_RUNNER_PORT")
         .env_remove("SMIX_DEVICE")
+        .env_remove("SMIX_SIMS_JSON")
+        .env_remove("SMIX_WORKSPACE")
         .current_dir(&*m)
         .output()
         .expect("smix runs");
