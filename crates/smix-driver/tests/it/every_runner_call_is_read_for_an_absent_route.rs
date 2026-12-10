@@ -275,6 +275,12 @@ fn every_runner_error_in_a_key_failure_is_read() {
     let at = |pairs: &[(&str, usize)]| -> Vec<(String, usize)> {
         pairs.iter().map(|(f, n)| ((*f).to_string(), *n)).collect()
     };
+    // keys.rs, ten: the enum; `impl From<RunnerTransportError>` and the
+    // `Runner(e)` it builds; the return type of `host()` and the `NotPressed`
+    // it builds, for the three reads of this machine that can fail; the
+    // return types of `asks` and `press`; the `NotPressed` of a refused
+    // route; the two arms where the driver takes a failure apart
+    // binding.rs, three: the import and the two arms
     assert_eq!(
         counted("KeyFailure"),
         at(&[("binding.rs", 3), ("ios_driver/keys.rs", 10)]),
