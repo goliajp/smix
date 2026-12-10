@@ -11,6 +11,26 @@
 # IOS_APPID, IOS_PORT, TYPED, CAPSULE. Sets IOS_UP, IOS_TURNED, HK_WAS,
 # RECORDING and CAPSULE_UP for the script's teardown.
 
+# predicates for `witness` that ask the simulator without a runner
+ios_has() { SAW="simctl get_app_container"; xcrun simctl get_app_container "$UDID" "$IOS_APPID" app >/dev/null 2>&1; }
+ios_lacks() { ! ios_has; }
+# launchd's whole answer first: a grep that stops at its first match ends the pipe under the listing
+ios_running() {
+  SAW="launchctl list on the simulator"
+  xcrun simctl spawn "$UDID" launchctl list >"$WORK/launchd.out" 2>/dev/null || return 1
+  grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$IOS_APPID\[" "$WORK/launchd.out"
+}
+ios_stopped() { ! ios_running; }
+ios_appearance() { SAW="simctl ui appearance says $(xcrun simctl ui "$UDID" appearance 2>&1)"; [ "$SAW" = "simctl ui appearance says $1" ]; }
+sim_is() { SAW="simctl lists it as $(simulator_state "$UDID")"; [ "$SAW" = "simctl lists it as $1" ]; }
+ios_locked() {
+  SAW="$(xcrun simctl spawn "$UDID" notifyutil -g com.apple.springboard.lockstate 2>&1)"
+  [ "$SAW" = "com.apple.springboard.lockstate 1" ]
+}
+pid_alive() { SAW="pid $1"; kill -0 "$1" 2>/dev/null; }
+pid_gone() { ! pid_alive "$1"; }
+file_gone() { SAW="$1"; [ ! -e "$1" ]; }
+
 # launch_fresh <tag> [launch arguments…]: end the app and launch it again
 launch_fresh() {
   local tag="$1"

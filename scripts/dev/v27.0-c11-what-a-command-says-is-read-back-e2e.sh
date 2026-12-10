@@ -21,6 +21,8 @@
 #   --no-reboots  leave out the six rounds of `sim boot` followed at once by
 #                 `sim install` on the emulator (about fifteen minutes)
 #   --no-capsule  leave out `capsule up` and `capsule down` on the simulator
+#   SMIX_E2E_EVIDENCE=<directory>  every line that is not a PASS leaves the
+#                 command's whole answer, a screenshot and the tree under it
 #
 # Only E2E_ANDROID and E2E_IOS are driven (SMIX_E2E_ANDROID, SMIX_E2E_IOS),
 # both off on arrival and both off again at the end; the emulator goes
@@ -37,7 +39,7 @@ for arg in "$@"; do
   case "$arg" in
     --no-reboots) REBOOTS=0 ;;
     --no-capsule) CAPSULE=0 ;;
-    *) sed -n '2,28p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,30p' "$0" >&2; exit 2 ;;
   esac
 done
 
@@ -107,6 +109,7 @@ cleanup() {
   if [ "$IOS_WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then
     or_warn "$UDID was not shut down" sim shutdown --device "$UDID"
   fi
+  keep_answers
   rm -rf "${WORK:?}"
 }
 trap cleanup EXIT
@@ -333,25 +336,6 @@ android_leg() {
 }
 
 # ---- iOS -------------------------------------------------------------------
-ios_has() { SAW="simctl get_app_container"; xcrun simctl get_app_container "$UDID" "$IOS_APPID" app >/dev/null 2>&1; }
-ios_lacks() { ! ios_has; }
-# launchd's whole answer first: a grep that stops at its first match ends the pipe under the listing
-ios_running() {
-  SAW="launchctl list on the simulator"
-  xcrun simctl spawn "$UDID" launchctl list >"$WORK/launchd.out" 2>/dev/null || return 1
-  grep -q "^[0-9][0-9]*[[:space:]].*UIKitApplication:$IOS_APPID\[" "$WORK/launchd.out"
-}
-ios_stopped() { ! ios_running; }
-ios_appearance() { SAW="simctl ui appearance says $(xcrun simctl ui "$UDID" appearance 2>&1)"; [ "$SAW" = "simctl ui appearance says $1" ]; }
-sim_is() { SAW="simctl lists it as $(simulator_state "$UDID")"; [ "$SAW" = "simctl lists it as $1" ]; }
-ios_locked() {
-  SAW="$(xcrun simctl spawn "$UDID" notifyutil -g com.apple.springboard.lockstate 2>&1)"
-  [ "$SAW" = "com.apple.springboard.lockstate 1" ]
-}
-pid_alive() { SAW="pid $1"; kill -0 "$1" 2>/dev/null; }
-pid_gone() { ! pid_alive "$1"; }
-file_gone() { SAW="$1"; [ ! -e "$1" ]; }
-
 # shellcheck source=lib/read-back-ios.sh
 source "$ROOT/scripts/dev/lib/read-back-ios.sh"
 

@@ -20,9 +20,15 @@ PASSES=0 FAILS=0 SKIPS=0 RC=0 SAW=""
 
 line() { printf 'C11 %s %s %s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n' ' ')"; }
 pass() { PASSES=$((PASSES + 1)); line "$1" PASS "$2"; }
-flunk() { FAILS=$((FAILS + 1)); line "$1" FAIL "$2"; }
-note() { line "$1" RECORD "$2"; }
-left_out() { SKIPS=$((SKIPS + 1)); line "$1" SKIP "$2"; }
+# a line that is not a PASS leaves what it was judged from (read-back-evidence.sh);
+# flunk takes the tag of the answer judged as a third argument when it is not its own
+flunk() { FAILS=$((FAILS + 1)); line "$1" FAIL "$2$(keep "$1" "${3:-}")"; }
+note() { line "$1" RECORD "$2"; keep "$1" >/dev/null; }
+left_out() { SKIPS=$((SKIPS + 1)); line "$1" SKIP "$2"; keep "$1" >/dev/null; }
+# shellcheck source=read-back-evidence.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-evidence.sh"
+# shellcheck source=read-back-popups.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-popups.sh"
 
 # timed <file> <seconds> <command…>: run it with a deadline, its status
 # kept (142 when the deadline passed), the seconds it took in <file>
@@ -51,11 +57,11 @@ ask() {
   done
   [ "$put" = 1 ] || argv+=(--json)
   timed "$WORK/$tag.took" "$secs" "$SMIX" "${argv[@]}" >"$WORK/$tag.json" 2>"$WORK/$tag.err"
-  RC=$?
+  RC=$? LAST_ASKED="$tag"
   python3 -c '
 import json, sys
 try:
-    verb = json.load(open(sys.argv[1])).get("verb")
+    verb =json.load(open(sys.argv[1])).get("verb")
 except ValueError:
     verb = None
 if verb:
@@ -128,7 +134,7 @@ holds() {
   if is "$2" "$4" "${5:-}"; then
     pass "$1" "$3 :: $(said "$2")"
   else
-    flunk "$1" "$3 does not hold :: $(said "$2")"
+    flunk "$1" "$3 does not hold :: $(said "$2")" "$2"
   fi
 }
 
@@ -300,29 +306,6 @@ keyboard_in_tree() {
 }
 health_answers() { SAW="GET /health on $1"; curl -s -m 3 -o /dev/null "http://127.0.0.1:$1/health"; }
 health_silent() { SAW="GET /health on $1"; ! curl -s -m 3 -o /dev/null "http://127.0.0.1:$1/health"; }
-
-# popup_listed <how the wanted button's label may start, lower case, `|` between>:
-# the first popup the runner lists, its id in POPUP and the id of its
-# first button whose label starts that way in BUTTON
-popup_listed() {
-  local found
-  with_deadline 30 "$SMIX" system-popups --json --device "$DEV" --runner-port "$PORT" \
-    >"$WORK/popups.json" 2>"$WORK/popups.err" </dev/null || return 1
-  found="$(python3 -c '
-import json, sys
-popups = json.load(open(sys.argv[1]))["popups"]
-if not popups:
-    sys.exit(1)
-p = popups[0]
-words = sys.argv[2].split("|")
-hit = [b for w in words for b in p.get("buttons") or [] if (b.get("label") or "").strip().lower().startswith(w)]
-print("%s\t%s\t%s" % (p["id"], hit[0]["id"] if hit else "", json.dumps(p, ensure_ascii=False)[:400]))' \
-    "$WORK/popups.json" "$1" 2>/dev/null)" || { SAW="no popup listed"; return 1; }
-  POPUP="$(printf '%s' "$found" | cut -f1)"
-  BUTTON="$(printf '%s' "$found" | cut -f2)"
-  SAW="$(printf '%s' "$found" | cut -f3)"
-  [ -n "$BUTTON" ]
-}
 
 # ---- checks both platforms make the same way ---------------------------
 
