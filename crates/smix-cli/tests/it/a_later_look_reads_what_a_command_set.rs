@@ -123,6 +123,36 @@ fn a_setting_that_never_reads_as_asked_is_said_with_how_long_it_was_looked_for()
     );
 }
 
+/// A device that rounds what it is given reads neither the old value nor
+/// the one asked, and goes on reading so: the second look is the answer.
+#[test]
+fn a_setting_that_came_to_rest_on_another_value_is_said_at_the_second_look() {
+    let host = Host::new("setting-resting");
+    host.adb(&emulator_settings(
+        &host,
+        0,
+        "system.font_scale=1.0",
+        "system.font_scale=1.15",
+    ));
+    let (said, took) = changed(&host, &TEXT_SIZE);
+    read_back(
+        &said,
+        Err("text-size was set to 1.3 and reads 1.15, and read the same at two looks in a row"),
+    );
+    let why = said["why"].as_str().expect("a reason");
+    assert!(!why.contains("after looking for"), "{said}");
+    let asked = host.asked();
+    assert_eq!(
+        looks_after(&asked, "settings put system font_scale", "settings list"),
+        2,
+        "reads of the settings after the change: {asked:?}"
+    );
+    assert!(
+        took < Duration::from_secs(2),
+        "it returned after {took:?}: {said}"
+    );
+}
+
 /// The switch reads as set at once; the app on the device, asked through
 /// the runner recorded for it, reads the screen reader a look later.
 #[test]
