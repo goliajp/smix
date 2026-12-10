@@ -365,7 +365,9 @@ down`, `capsule down`, `cleanup --orphans`, `migrate`, `status`) has
 `cause` beside `ok` as well; `migrate --json` gains `failed` and, when a
 file fails, the result's own keys (`device`, `verb`, `before`, `after`,
 `verified`, `why`) where 26 printed `ok` and `warnings`, and `status
---json` gains `unreadable`.
+--json` gains `unreadable`. `run --check --json` over a flow that is not
+there or does not parse prints the failure object with `cause: "flow"`
+and the stderr line of the first flow that failed as `message`.
 
 With `--host` and `--json`, stdout is held until ssh has ended. In 26 the
 command's output was passed on as it came, and an ssh that ended with 255

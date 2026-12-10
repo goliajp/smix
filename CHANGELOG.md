@@ -1177,6 +1177,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`run --check` and `cleanup --orphans` say whose failure ended them.**
+  `run --check --json` over a flow that is not there or does not parse
+  prints the failure object with `cause: "flow"` and, as `message`, the
+  stderr line of the first flow that failed, where it printed the object
+  of a command that said nothing (`cause: "unknown"`); the exit code is
+  unchanged. `cleanup --orphans --json` whose machine ledgers could not be
+  found or listed says `cause: "host"`, and an `SMIX_IDLE_DEVICE_SECS`
+  that is no number of seconds `cause: "flow"`, where both said
+  `"unknown"`.
 - **`sim launch`, `sim notification tap` and `fill` do not answer
   `verified: true` on one read of a state the device can take back.** `sim
   launch` on a simulator (the app's process) and on Android without a
