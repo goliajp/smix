@@ -163,7 +163,10 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // from the failure's type, which is where exit 6 is read; none with
         // the 17 places of the authoring commands and the 5 of record judged
         ("authoring", 0),
-        ("capsule", 5),
+        // 0: a device that is no simulator is the caller's, an old record
+        // that does not read the host's, and up and down are judged from
+        // the step of the bring-up or the teardown that stopped them
+        ("capsule", 0),
         // a scope's failures are typed in smix-lease; a refused device and
         // a migration's halves carry the cause they were built with
         ("lease", 0),
@@ -175,14 +178,17 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // 41 and 95 where the count became places that build one: a test's
         // pattern left runner, two tests' left sim; runner is 4 with the
         // 37 places judged whose sentence is built in this crate or comes
-        // with a type
-        ("runner", 4),
+        // with a type; 0 with runner cycle, runner supervise, the iOS runner
+        // up and a phone's screen judged from the types they now return
+        ("runner", 0),
         // 0 with the 94 places of a device's commands judged and the alias
         // of the accessibility command, a read of smix's own
         ("sim", 0),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 9);
+    // 0: the bare variant is gone from `CliError`, so a place that built one
+    // no longer compiles; the walk stays to count the files it read
+    assert_eq!(counted.bare.values().sum::<usize>(), 0);
 }
 
 #[test]
@@ -206,7 +212,19 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   on Android)
         // not_uninstalled: a reason from the device's package manager
         //   that tells a policy's refusal from a fault
-        ("runner", 3),
+        // three in cmd/runner/whose_ios.rs:
+        // not_attempted: xcodebuild ending before a runner answered, with no
+        //   typed answer for why
+        // not_cycled: which step of a teardown failed, when `runner down`'s
+        //   failure is a sentence only
+        // reworded: a failure wrapped in a longer sentence that is words
+        //   only (xcodebuild, a teardown, simctl, the capture server)
+        // two in runner_target/unanswered.rs, screen_not_given:
+        // Refused: a typed reason from the runner for the status it
+        //   answered the screenshot request with
+        // Truncated: whether the runner closed the connection or this
+        //   machine stopped waiting for the body
+        ("runner", 8),
         // down/sweep.rs: a typed reason from adb for the emulator it did
         //   not stop (`smix down`)
         ("machine", 1),

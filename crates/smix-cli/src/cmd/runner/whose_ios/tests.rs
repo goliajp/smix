@@ -123,7 +123,10 @@ fn ups() -> Vec<(UpError, Cause)> {
     };
     vec![
         (UpError::NoLedgers("n".into()), Cause::Host),
-        (UpError::Fenced(Fence::Unanswered("U".into())), Cause::Flow),
+        (
+            UpError::Fenced(Refused::Unanswered { device: "U".into() }),
+            Cause::Flow,
+        ),
         (UpError::NoApp, Cause::Flow),
         (UpError::RunnerUnread("r".into()), Cause::Host),
         (served(ServedBy::Another), Cause::Host),
@@ -261,7 +264,7 @@ fn a_bring_up_stopped_before_the_runner_says_whose_failure_it_is() {
             Cause::Host,
         ),
         (
-            BringUpError::Fenced(Fence::Unanswered("U".into())),
+            BringUpError::Fenced(Refused::Unanswered { device: "U".into() }),
             None,
             Cause::Flow,
         ),

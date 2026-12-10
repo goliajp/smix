@@ -56,6 +56,15 @@ impl std::fmt::Display for Refused {
     }
 }
 
+impl std::error::Error for Refused {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Refused::LedgerUnread(e) => Some(e),
+            Refused::NoLedgerHome(_) | Refused::Unanswered { .. } => None,
+        }
+    }
+}
+
 impl From<Refused> for String {
     fn from(refused: Refused) -> Self {
         refused.to_string()
