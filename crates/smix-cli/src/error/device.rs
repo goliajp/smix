@@ -23,6 +23,8 @@ impl CliError {
             RoomError::BadBudget { .. }
             | RoomError::BadHeavyAlone { .. }
             | RoomError::BadAvdHomeOnly { .. } => Cause::Flow,
+            // the caller asked to count by an AVD home the environment does not name
+            RoomError::NoAvdHome => Cause::Flow,
             // the machine did not say how much memory it has
             RoomError::MemoryUnread => Cause::Host,
             RoomError::Unlisted(list) => return Self::tool_said(list, said),

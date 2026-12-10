@@ -7,20 +7,25 @@ use super::{Class, RoomError, Running, avd_class};
 /// listed on a Mac, which would count the machine as empty.
 ///
 /// With `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` an emulator counts only when
-/// this AVD home ([`super::avd_home`]) holds its AVD.
+/// this AVD home ([`super::avd_home`]) holds its AVD, and there must be
+/// an AVD home to count by.
 pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, RoomError<'_>> {
-    let home = super::avd_home_only()?.then(super::avd_home);
+    let home = if super::avd_home_only()? {
+        Some(super::avd_home().ok_or(RoomError::NoAvdHome)?)
+    } else {
+        None
+    };
     let devices = host.simulators().map(<[_]>::to_vec);
     Ok(running_beside(
         &listed(devices).map_err(RoomError::Unlisted)?,
-        |avd| home.as_ref().is_none_or(|home| holds(home.as_deref(), avd)),
+        |avd| home.as_ref().is_none_or(|home| holds(home, avd)),
     ))
 }
 
 /// Does this AVD home hold `avd`: its `<avd>.ini`, where the emulator
 /// itself looks an AVD up.
-fn holds(home: Option<&std::path::Path>, avd: &str) -> bool {
-    home.is_some_and(|d| d.join(format!("{avd}.ini")).is_file())
+fn holds(home: &std::path::Path, avd: &str) -> bool {
+    home.join(format!("{avd}.ini")).is_file()
 }
 
 /// No simctl off a Mac, so no simulators there.
@@ -86,9 +91,8 @@ mod tests {
     fn an_avd_home_holds_the_avds_it_has_an_ini_for() {
         let home = tempfile::tempdir().expect("a temp dir is available in tests");
         std::fs::write(home.path().join("mine.ini"), "").expect("the temp dir is writable");
-        assert!(holds(Some(home.path()), "mine"));
-        assert!(!holds(Some(home.path()), "theirs"));
-        assert!(!holds(None, "mine"), "no AVD home holds nothing");
+        assert!(holds(home.path(), "mine"));
+        assert!(!holds(home.path(), "theirs"));
     }
 
     #[test]

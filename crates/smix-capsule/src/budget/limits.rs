@@ -31,6 +31,14 @@ pub enum RoomError<'h> {
         /// What it is set to.
         value: String,
     },
+    /// `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` and neither `ANDROID_AVD_HOME`
+    /// nor `HOME` is set: no AVD home to count by, and counting by none
+    /// would leave every emulator out of the budget.
+    #[error(
+        "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1 counts only the emulators of this machine's AVD \
+         home, and there is none: neither ANDROID_AVD_HOME nor HOME is set"
+    )]
+    NoAvdHome,
     /// The simulators could not be listed on a Mac, which would count the
     /// machine as empty.
     #[error("the simulators could not be listed ({0}), so the room cannot be counted")]
@@ -98,6 +106,11 @@ mod tests {
         assert_eq!(
             home.to_string(),
             "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=\"2\": expected 0 or 1"
+        );
+        assert_eq!(
+            RoomError::NoAvdHome.to_string(),
+            "SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1 counts only the emulators of this machine's AVD \
+             home, and there is none: neither ANDROID_AVD_HOME nor HOME is set"
         );
         assert_eq!(
             RoomError::MemoryUnread.to_string(),

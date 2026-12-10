@@ -2316,11 +2316,14 @@ while the kernel reports critical memory pressure or less than 15% of memory
 is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
 Emulators are read from the machine's process table, so every emulator
-counts, whoever started it. Where AVD homes share a machine and each keeps
-a budget of its own, `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counts only the
-emulators whose AVD this AVD home holds (an `<avd>.ini` in
-`ANDROID_AVD_HOME`, else `~/.android/avd`); any value other than 0 or 1 is
-refused.
+counts, whoever started it. `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counts only
+the emulators whose AVD this AVD home holds (an `<avd>.ini` in
+`ANDROID_AVD_HOME`, else `~/.android/avd`), although memory is shared by
+every emulator on the machine, whichever AVD home it comes from: it exists
+so that a run can weigh only the emulators it started itself. Set to 1 while
+neither `ANDROID_AVD_HOME` nor `HOME` is set, the budget is refused (exit 1,
+`cause: "flow"`) rather than counting no emulator; any value other than 0 or
+1 is refused.
 
 ```bash
 smix sim boot --device sim-smix-02 --wait-ms 600000    # queue for up to ten minutes instead of refusing
