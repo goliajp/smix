@@ -41,6 +41,10 @@ SRC = os.path.join("crates", "smix-cli", "src")
 # the whole crate: described and exempt apart. A split that only moves code
 # leaves both numbers where they are, so a change here means a field came or
 # went, and which one is the first thing to find out.
+# 373 -> 374: `capsule down` gained `runner_port_from_env`, the field that
+# carries whether its port was typed or came from SMIX_RUNNER_PORT. It is set
+# after parsing and described where it is declared, as the same field of
+# `runner down` and `runner cycle` is.
 EXPECTED_FIELDS = (374, 4)
 EXPECTED_HIDDEN = 13
 
