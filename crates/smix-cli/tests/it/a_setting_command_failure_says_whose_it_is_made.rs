@@ -11,7 +11,13 @@ const IMAGE: &str = "system-images;android-37.0;default;arm64-v8a";
 /// `args` on `host` fails with a sentence that starts with `starts`, the
 /// one stderr says; a line for `wrong` when it does not name `cause`. For
 /// a sentence with a path of the test's own directory in it.
-fn refused(host: &Host, args: &[&str], starts: &str, cause: &str, wrong: &mut Vec<String>) {
+pub(super) fn refused(
+    host: &Host,
+    args: &[&str],
+    starts: &str,
+    cause: &str,
+    wrong: &mut Vec<String>,
+) {
     let mut line = args.to_vec();
     line.push("--json");
     let out = host.run(&line);
