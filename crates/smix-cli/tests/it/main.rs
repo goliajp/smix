@@ -107,6 +107,7 @@ mod parallel_run;
 #[path = "../../../smix-runner-client/tests/it/plain_runner.rs"]
 mod plain_runner;
 mod runner_cycle_on_a_phone;
+mod runner_cycle_restarts_a_runner_that_cannot_soft_cycle;
 mod runner_down_asks_who_holds_it;
 mod runner_down_finds_a_port_forward;
 mod runner_down_says_closed_for_a_refused_port_only;
