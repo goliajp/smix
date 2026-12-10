@@ -426,7 +426,7 @@ fn a_command_given_only_a_port_names_the_device_the_ledger_has_on_it() {
 
 /// A stand-in `adb` that knows one running emulator, takes every write,
 /// and answers `pidof` with `pidof`: a line of shell.
-fn adb_answering_pidof(dir: &Path, pidof: &str) -> (String, std::path::PathBuf) {
+pub(super) fn adb_answering_pidof(dir: &Path, pidof: &str) -> (String, std::path::PathBuf) {
     let sdk = dir.join("sdk");
     let tools = sdk.join("platform-tools");
     std::fs::create_dir_all(&tools).expect("the temp dir is writable");

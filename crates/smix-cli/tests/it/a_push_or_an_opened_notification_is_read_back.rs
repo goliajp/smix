@@ -11,15 +11,15 @@ use super::a_device_change_is_read_back::{
 };
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::an_act_is_read_back::{android_runner, android_screen, json, ok};
+use super::an_act_is_read_back::{json, ok};
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, Asked, runner};
 use serde_json::{Value, json as object};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const TAP: &str = "POST /tap-at-norm-coord";
-const TITLE: &str = "Order shipped";
+pub(super) const TAP: &str = "POST /tap-at-norm-coord";
+pub(super) const TITLE: &str = "Order shipped";
 
 /// `smix` on `host`, exited 0, with its result; the adb server's port is
 /// one nothing listens on, so an adb server this machine runs is not asked.
@@ -199,7 +199,7 @@ fn a_push_am_delivered_says_the_table_s_reason() {
 
 /// Runs `then` once the runner has been asked for a touch, or gives up
 /// after a minute.
-fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) {
+pub(super) fn once_touched(asked: &Asked, then: impl FnOnce() + Send + 'static) {
     let asked = std::sync::Arc::clone(asked);
     std::thread::spawn(move || {
         let started = Instant::now();
@@ -218,7 +218,7 @@ fn taps(asked: &Asked) -> usize {
 }
 
 /// One row of the shade, as the accessibility reader gives it.
-fn shade_row() -> Value {
+pub(super) fn shade_row() -> Value {
     let node = |id: &str, text: &str| {
         object!({
             "rawType": "android.widget.TextView", "identifier": id, "text": text,
@@ -258,54 +258,7 @@ fn an_opened_notification_on_android_is_read_back_by_the_app_in_front() {
     ];
     let mut read = 0;
     for (front, want, front_read) in cases {
-        let host = Host::new("notification-android");
-        let posted = host.at("posted.txt");
-        std::fs::write(
-            &posted,
-            format!(
-                "  Notification List:\n    NotificationRecord(0x01: pkg={APP} user=UserHandle{{0}} id=7)\n      \
-                 flags=AUTO_CANCEL\n      key=0|{APP}|7|null|10500\n      notification=\n            \
-                 extras={{\n                android.title=String ({TITLE})\n                \
-                 android.text=String (It is on its way)\n            }}\n      \
-                 mCreationTimeMs=1795471390164\n"
-            ),
-        )
-        .expect("the temp dir is writable");
-        let touched = host.at("touched");
-        host.adb(&format!(
-            "{}\n\
-             *dumpsys\\ notification*) if [ -e '{touched}' ]; then echo '  Notification List:'; \
-             else cat '{posted}'; fi; exit 0;;\n\
-             *dumpsys\\ window*) echo '  mCurrentFocus=Window{{1a2b3c u0 NotificationShade}}'; \
-             echo '  isKeyguardShowing=false'; exit 0;;\n\
-             *dumpsys\\ power*) echo '  mWakefulness=Awake'; exit 0;;\n\
-             *dumpsys\\ activity*) {front};;",
-            listed()
-        ));
-        let (port, asked) = android_runner(&[
-            ("/tree", android_screen(object!([shade_row()]))),
-            ("/tap-at-norm-coord", ok()),
-        ]);
-        once_touched(&asked, move || {
-            std::fs::write(&touched, b"").expect("the temp dir is writable");
-        });
-        let port = port.to_string();
-        let said = said(
-            &host,
-            &[
-                "sim",
-                "notification",
-                "tap",
-                "--device",
-                EMULATOR,
-                "--app",
-                APP,
-                "--title",
-                TITLE,
-                "--runner-port",
-                &port,
-            ],
-        );
+        let (_host, said, asked) = super::a_later_look_reads_the_change::tapped_on_android(&front);
         assert_eq!(said["verb"], "sim notification tap", "{said}");
         assert_eq!(
             said["device"],

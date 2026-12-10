@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 /// A shell line that runs `first` on its first `looks` calls and `then`
 /// on every later one, counting its calls in `counter`.
-fn changing_after(counter: &str, looks: u32, first: &str, then: &str) -> String {
+pub(super) fn changing_after(counter: &str, looks: u32, first: &str, then: &str) -> String {
     format!(
         "n=$(cat '{counter}' 2>/dev/null || echo 0); echo $((n + 1)) > '{counter}'; \
          if [ \"$n\" -lt {looks} ]; then {first}; else {then}; fi"
@@ -39,7 +39,7 @@ fn looked_for(said: &serde_json::Value) -> Duration {
 }
 
 /// The command took as long as it says it looked, and not much longer.
-fn took_the_bound(said: &serde_json::Value, took: Duration) {
+pub(super) fn took_the_bound(said: &serde_json::Value, took: Duration) {
     let bound = looked_for(said);
     assert!(
         took >= bound && took < bound + Duration::from_secs(20),
@@ -156,7 +156,7 @@ fn simulator_stopping(tag: &str, looks_alive: u32) -> (Host, serde_json::Value, 
     (host, said, began.elapsed())
 }
 
-fn count(asked: &[String], part: &str) -> usize {
+pub(super) fn count(asked: &[String], part: &str) -> usize {
     asked.iter().filter(|l| l.contains(part)).count()
 }
 
