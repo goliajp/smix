@@ -147,3 +147,54 @@ fn from_names_a_checkout_three_ways_and_both_halves_read_each() {
     }
     assert_eq!(read, 3);
 }
+
+/// Both halves fail: the object's cause is the ledgers', the half the
+/// sentence names first, and each half keeps its own cause in `steps`.
+#[test]
+fn both_halves_that_failed_each_keep_their_cause() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let checkout = a_checkout(root.path());
+    let machine = root.path().join("machine");
+    a_ledger(&machine.join("leases"), 222_222);
+    // a file where the machine's registry keeps its directory
+    std::fs::write(machine.join("devices"), "").expect("a file in the way");
+
+    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        .args(["lease", "migrate", "--json", "--from"])
+        .arg(&checkout)
+        .current_dir(root.path())
+        .env("SMIX_MACHINE_DIR", &machine)
+        .env("HOME", &machine)
+        .env_remove("SMIX_SIMS_JSON")
+        .output()
+        .expect("run smix lease migrate");
+    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    let printed: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("one JSON object on stdout");
+    let steps = printed["steps"].as_array();
+    assert_eq!(
+        steps.map(Vec::len),
+        Some(2),
+        "both halves listed: {printed}"
+    );
+    let steps = steps.expect("listed");
+    assert_eq!(steps[0]["step"], "ledgers", "{printed}");
+    assert_eq!(steps[0]["cause"], "host", "{printed}");
+    assert_eq!(
+        steps[0]["message"],
+        "the ledgers: 1 device(s) had a ledger in two places and were left alone",
+        "{printed}"
+    );
+    assert_eq!(steps[1]["step"], "registry", "{printed}");
+    assert_eq!(steps[1]["cause"], "host", "{printed}");
+    let registry = steps[1]["message"]
+        .as_str()
+        .expect("the registry's sentence");
+    assert!(registry.starts_with("the registry: "), "{printed}");
+    assert_eq!(printed["cause"], steps[0]["cause"], "{printed}");
+    let message = format!(
+        "{}\n{registry}",
+        steps[0]["message"].as_str().expect("said")
+    );
+    assert_eq!(printed["message"], message.as_str(), "{printed}");
+}
