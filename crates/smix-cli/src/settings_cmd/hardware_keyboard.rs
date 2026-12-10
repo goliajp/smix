@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn a_change_that_no_runner_read_says_so_and_one_read_otherwise_says_what_it_read() {
         use crate::settings_cmd::key::Value;
-        use crate::settings_cmd::missed_words;
+        use crate::settings_cmd::read_back::missed_words;
         const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
         let on = Value::Bool(true);
         let why = connected("U", Asked::NoRunner).expect_err("unknown");
@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn off_is_read_back_only_when_the_device_was_read_and_agrees() {
         use crate::settings_cmd::key::Value;
-        use crate::settings_cmd::missed_words;
+        use crate::settings_cmd::read_back::missed_words;
         const BOUND: crate::outcome::looked::Ended = crate::outcome::looked::Ended::Bound;
         let off = Value::Bool(false);
         let after = |device| {

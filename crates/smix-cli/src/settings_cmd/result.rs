@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn every_setting_on_both_platforms_ends_in_a_result_whatever_was_read() {
         use super::super::hardware_keyboard::KeyboardRead;
-        use super::super::missed_words;
+        use super::super::read_back::missed_words;
         let keyboards = [
             KeyboardRead::default(),
             KeyboardRead {
@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn every_reading_of_the_hardware_keyboard_ends_in_a_result() {
         use super::super::hardware_keyboard::said as keyboard_said;
-        use super::super::missed_words;
+        use super::super::read_back::missed_words;
         let reads = || [Ok(true), Ok(false), Err("it could not be read".to_string())];
         let (mut built, mut as_asked) = (0, 0);
         for want in [true, false] {
