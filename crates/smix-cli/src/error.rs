@@ -239,6 +239,8 @@ pub(crate) use device::adb_whose;
 
 #[cfg(test)]
 mod unjudged;
+#[cfg(test)]
+mod unknown_named;
 
 #[cfg(test)]
 mod tests {

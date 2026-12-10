@@ -57,7 +57,7 @@ fn family(path: &str) -> &'static str {
 }
 
 /// The code of a file that ships: what stands before its test module.
-fn shipped(text: &str) -> &str {
+pub(super) fn shipped(text: &str) -> &str {
     // split so that a scanner of shipped code does not read this literal as
     // the start of a test module
     let marker = concat!("\n#[cfg", "(test)]");

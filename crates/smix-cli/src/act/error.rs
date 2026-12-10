@@ -68,8 +68,11 @@ impl ActError {
             ActError::Failed { failure, .. } => crate::CliError::driver(failure, said),
             ActError::BadSelector(..) => crate::CliError::said(Cause::Flow, said),
             ActError::Said { cause, .. } => crate::CliError::said(*cause, said),
-            // nothing read here says whether the app never showed it
-            ActError::Timeout { .. } => crate::CliError::said(Cause::Unknown, said),
+            ActError::Timeout { .. } => crate::CliError::unjudged(
+                "whether the app never showed the element or the selector names \
+                 something not on this screen",
+                said,
+            ),
         }
     }
 
