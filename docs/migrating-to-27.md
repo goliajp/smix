@@ -751,8 +751,7 @@ status that is not 2xx: the message is `runner /health returned status
 What counts as "no runner answered" is decided by what the command read
 from the port, never by the words of a message. Nothing listening is 6.
 A port that takes the connection and closes it without the command ever
-having read an answer from it is 6 as well (26 exited 1 there for a
-command that did not ask `/health` first); for an action that is not sent
+having read an answer from it is 6 as well; for an action that is not sent
 twice the message ends `the request was sent once and not sent again`,
 and exit 6 does not show that the action did not happen. A runner that answered
 anything, its `/health` included, and then refused the connection or
