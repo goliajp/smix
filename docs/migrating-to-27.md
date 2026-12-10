@@ -935,6 +935,15 @@ In Rust, `smix_ffi::driving::DriveError` converts from
 for Apple simulator operations. On Android and on physical Apple devices the
 accessor returns `None`. Use `app.device()` for shared device operations.
 
+`SimctlClient::lock` returns `DeviceControlError::LockButton { source }`
+when the lock button could not be pressed; `source` is the
+`smix_simctl::keyboard::KeyboardError`. In 26 it was a `NonZeroExit` whose
+`stderr` held that error's sentence. `Leased::start_recording` returns
+`DeviceControlError::RecordingNotInLedger { why, pid, stopped }` when the
+recorder could not be written into the device's ledger, where 26 returned a
+`NonZeroExit`. Both print the words the `NonZeroExit` printed; code that
+matched `NonZeroExit` for these two failures matches the new variants.
+
 ## Rust errors that describe a screen
 
 SDK users can continue importing `ExpectationFailure`, `FailureInit`,

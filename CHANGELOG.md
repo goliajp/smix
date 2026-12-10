@@ -169,6 +169,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   for `bluetooth`, `health`, `faceid` and `homekit` instead of asking
   `simctl privacy`. `simctl_to_failure` gives it `cause: flow`.
   `smix_sdk::not_settable_on_a_simulator` is the table.
+- **`DeviceControlError` has `LockButton` and `RecordingNotInLedger`
+  variants.** `SimctlClient::lock` returns `LockButton { source }` with
+  the `smix_simctl::keyboard::KeyboardError` that kept the lock button
+  from being pressed, where it returned a `NonZeroExit` holding that
+  error's sentence. `Leased::start_recording` returns
+  `RecordingNotInLedger { why, pid, stopped }` when the recorder could not
+  be written into the device's ledger, where it returned a `NonZeroExit`.
+  Both say the words the `NonZeroExit` said. With `--json`, `sim lock` on
+  a simulator whose lock button was not pressed prints the keyboard
+  error's cause (`host` for a machine whose Xcode does not have it,
+  `device` for a simulator that is not booted or not listed, `smix` for
+  a SimulatorKit call that gave nothing back), where it printed
+  `unknown`; CoreSimulator's and SimulatorKit's refusals stay `unknown`.
+  `record start` whose recorder ended before the ledger named it prints
+  `cause: "host"`, where it printed `unknown`.
 - **Every structured failure says whose it is.** `ExpectationFailure`
   has a `cause` field, serialized as `"cause"`: one of `smix`, `app`,
   `server`, `host`, `device`, `flow`, `unknown` (`smix_error::Cause`). It

@@ -164,6 +164,9 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::Spawn(_) | E::Timeout { .. } | E::CaptureBackpressure { .. } | E::PosterStore { .. } => {
             Cause::Host
         }
+        // the recorder, a process of this machine, ended or could not be
+        // read in its table, or the machine's ledger was not written
+        E::RecordingNotInLedger { .. } => Cause::Host,
         // the caller named an app or a value this device does not have
         E::AppNotInstalled { .. } | E::NotForThisKind { .. } => Cause::Flow,
         E::DeviceLocked { .. }
