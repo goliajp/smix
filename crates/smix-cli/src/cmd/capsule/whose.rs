@@ -123,6 +123,26 @@ mod tests {
         })
     }
 
+    /// What a request gets from a server whose status line does not parse.
+    fn malformed() -> CaptureError {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let url = format!(
+            "http://{}/capture/start",
+            listener.local_addr().expect("an address")
+        );
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("the request");
+            let mut asked = [0_u8; 512];
+            let _ = stream.read(&mut asked);
+            stream.write_all(b"hello\r\n\r\n").expect("the answer");
+        });
+        let error = crate::capsule::post_json(&url, "{}").expect_err("no status line");
+        server.join().expect("the server answered");
+        assert!(matches!(error, CaptureError::MalformedStatus(_)), "{error}");
+        error
+    }
+
     fn rows() -> Vec<(CapsuleDownError, Cause)> {
         let one = |step| CapsuleDownError::Unfinished(vec![step]);
         let no_port = "x".parse::<u16>().expect_err("no number");
@@ -151,10 +171,7 @@ mod tests {
                 Cause::Flow,
             ),
             (one(Step::Capture(closed)), Cause::Host),
-            (
-                one(Step::Capture(CaptureError::MalformedStatus("hello".into()))),
-                Cause::Host,
-            ),
+            (one(Step::Capture(malformed())), Cause::Smix),
             (one(status()), Cause::Unknown),
             (one(Step::Shutdown(timed_out)), Cause::Host),
             (
@@ -218,12 +235,8 @@ mod tests {
                 Cause::Flow,
             ),
             (
-                runner(
-                    not_prepared(),
-                    started(CaptureError::MalformedStatus("h".into())),
-                    None,
-                ),
-                Cause::Host,
+                runner(not_prepared(), started(malformed()), None),
+                Cause::Smix,
             ),
             (
                 runner(
