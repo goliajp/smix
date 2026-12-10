@@ -355,7 +355,10 @@ impl HttpRunnerClient {
         }
         Err(RunnerTransportError::Unreachable {
             endpoint: "/health".into(),
-            message: format!("SmixRunner not reachable at {}", self.base),
+            message: format!(
+                "{} {} — start it with `smix runner up`",
+                NEVER_ANSWERED, self.base
+            ),
         })
     }
 

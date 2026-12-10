@@ -32,7 +32,7 @@ pub(super) fn free_port() -> String {
 }
 
 /// The failure `out` printed, held to the shape every failure has.
-pub(super) fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
+fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
     let said = object(out, what);
     assert_eq!(said["ok"], false, "`{what}`: {said}");
     assert_eq!(said["verb"], verb, "`{what}`: {said}");

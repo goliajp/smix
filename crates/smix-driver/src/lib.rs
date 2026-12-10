@@ -38,7 +38,8 @@ pub mod tv_swipe;
 pub use orientation::{Orientation, Turn};
 
 pub use smix_runner_client::{
-    HttpRunnerClient, IncludeScope, OcrFrame, RunnerTransportError, SystemPopup, TapMode,
+    HttpRunnerClient, IncludeScope, NEVER_ANSWERED, OcrFrame, RunnerTransportError, SystemPopup,
+    TapMode,
 };
 /// Which device a runner port actually reaches. Lives with the client
 /// because that is the layer that opens the connection.

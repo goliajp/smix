@@ -26,6 +26,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   could not be read). `smix run --json` for a flow stopped before its first
   step has `cause` beside `error`.
 
+- **`smix run` exits 6 only when no runner answered.** 26 also exited 6
+  when the runner port reaches another device than the one named, and when
+  the runner answered and could not open a session (a runner too old for
+  this CLI). Both exit 1 now, with `cause: "host"` under `--json`; the
+  message of the second names the version the runner's `/health` gives and
+  this CLI's. A harness that started a runner on 6 no longer starts one
+  beside a runner that is up.
+
 - **A value typed for a kind of device it cannot apply to is a usage
   error, exit 2, from every command.** 26 exited 1 for these, except a permission only
   iOS has typed for an Android device, where 26 sent nothing and exited

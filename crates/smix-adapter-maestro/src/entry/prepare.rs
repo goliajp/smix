@@ -113,6 +113,36 @@ fn app_under_test(flag: Option<&str>, flow: &mut crate::Flow) -> Option<String> 
     Some(flag.map_or_else(|| flow.app_id.clone(), str::to_string))
 }
 
+/// The exit code of a run stopped before it had a runner to drive through:
+/// 6 only when no runner answered on the port, 1 for a port that reaches
+/// another device and for a runner that answered and opened no session.
+fn exit_with_no_session(said: &str) -> u8 {
+    if said.contains(smix_driver::NEVER_ANSWERED) {
+        6
+    } else {
+        1
+    }
+}
+
+/// What the runner on `port` says its version is, beside this CLI's.
+async fn runner_version_said(port: u16) -> String {
+    let ours = env!("CARGO_PKG_VERSION");
+    match smix_driver::HttpRunnerClient::new(port)
+        .health_detail()
+        .await
+    {
+        Ok(health) if !health.runner_version.is_empty() => format!(
+            " the runner on that port says it is {} and this CLI is {ours}.",
+            health.runner_version
+        ),
+        Ok(_) => format!(
+            " the runner on that port answers /health without a version, as runners \
+             older than the field do; this CLI is {ours}."
+        ),
+        Err(e) => format!(" the runner's version could not be read ({e}); this CLI is {ours}."),
+    }
+}
+
 pub(super) async fn connect_runner(
     args: &FlowArgs,
     bundle_id: String,
@@ -169,7 +199,7 @@ pub(super) async fn connect_runner(
                 "error: connect_to_runner({}, platform={:?}) failed: {e}",
                 args.runner_port, args.platform
             );
-            return Err(Stopped::new(e.cause, 6, said));
+            return Err(Stopped::new(e.cause, exit_with_no_session(&said), said));
         }
     };
     let configure = |app: smix_sdk::App| -> smix_sdk::App {
@@ -245,13 +275,22 @@ pub(super) async fn open_session(
         FlowPlatform::Ios => match app.open_session(&bundle_id, args.auto_activate).await {
             Ok(s) => AppHolder::Session(s),
             Err(e) => {
+                let never_answered = exit_with_no_session(&e.to_string()) == 6;
+                let version = if never_answered {
+                    String::new()
+                } else {
+                    runner_version_said(args.runner_port).await
+                };
                 let said = format!(
-                    "error: /session/open failed ({e}). smix v2 drives iOS through a \
+                    "error: /session/open failed ({e}).{version} smix drives iOS through a \
                      runner session; a runner too old to open one cannot be driven. \
                      Fix: `smix runner install --force` to re-extract the runner this \
                      CLI ships with, then retry."
                 );
-                return Err(Stopped::new(e.cause, 6, said));
+                // a runner that answered and opens no session is one this machine
+                // installed: neither the device nor the app was asked anything
+                let cause = if never_answered { e.cause } else { Cause::Host };
+                return Err(Stopped::new(cause, exit_with_no_session(&said), said));
             }
         },
         FlowPlatform::Android => AppHolder::Loose(app),

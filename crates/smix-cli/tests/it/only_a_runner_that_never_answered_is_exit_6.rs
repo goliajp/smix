@@ -4,13 +4,25 @@
 //! that started a runner on 6 started one beside a runner that was up.
 
 use super::a_device_change_is_read_back::{Host, listed};
-use super::a_failure_says_whose_it_is::{failure, free_port};
+use super::a_failure_says_whose_it_is::free_port;
+use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
 
 /// The command ran and did not do what was asked.
 const FAILED: i32 = 1;
+
+/// The one object a `smix run --json` that stopped before its flow printed.
+fn stopped(out: &std::process::Output, what: &str) -> (serde_json::Value, String) {
+    let said = object(out, what);
+    assert_eq!(said["ok"], false, "{what}: {said}");
+    let error = said["error"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{what} failed and its `error` says nothing: {said}"))
+        .to_string();
+    (said, error)
+}
 
 fn flow(host: &Host) -> String {
     let flow = host.at("ok.yaml");
@@ -27,6 +39,9 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
         listed()
     ));
     let flow = flow(&host);
+    // a device smix did not start is driven only once somebody took it on
+    let claimed = host.run(&["lease", "claim", "--device", EMULATOR, "--reason", "a test"]);
+    assert_eq!(claimed.status.code(), Some(0), "{}", text(&claimed));
     let line = [
         "run",
         "--platform",
@@ -38,16 +53,17 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
         "--json",
         &flow,
     ];
+    // no adb server: the forwards are read from the stand-in `adb`
+    let nobody = free_port();
     let out = host
         .command(&line)
+        .env("ANDROID_ADB_SERVER_PORT", &nobody)
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs");
-    let said = failure(&out, "smix run on a port of another device", "run");
+    let (said, error) = stopped(&out, "smix run on a port of another device");
     assert!(
-        said["message"]
-            .as_str()
-            .is_some_and(|m| m.contains("emulator-5556") && m.contains(EMULATOR)),
+        error.contains("emulator-5556") && error.contains(EMULATOR),
         "the refusal names neither device: {said}"
     );
     assert_eq!(
@@ -88,12 +104,12 @@ fn a_runner_that_answered_and_opens_no_session_is_a_failure_that_names_its_versi
         .output()
         .expect("smix runs");
     assert!(
-        asked.targets().iter().any(|t| t == "/session/open"),
+        asked.targets().iter().any(|t| t.ends_with("/session/open")),
         "the runner was never asked for a session: {:?}: {}",
         asked.targets(),
         text(&out)
     );
-    let said = failure(&out, "smix run on a runner that opens no session", "run");
+    let (said, message) = stopped(&out, "smix run on a runner that opens no session");
     assert_eq!(
         out.status.code(),
         Some(FAILED),
@@ -101,7 +117,6 @@ fn a_runner_that_answered_and_opens_no_session_is_a_failure_that_names_its_versi
         text(&out)
     );
     assert_eq!(said["cause"], "host", "{said}");
-    let message = said["message"].as_str().expect("checked by `failure`");
     assert!(
         message.contains("the runner on that port says it is 1.0.9")
             && message.contains(env!("CARGO_PKG_VERSION")),
