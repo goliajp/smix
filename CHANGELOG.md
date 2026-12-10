@@ -190,6 +190,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   port are `flow`; `annotate` tells a file it could not read or write
   (`host`) from a file that is no image and words that are no annotation
   (`flow`).
+  A lease scope name that is not one, a scope nobody declared and a
+  `--pid` that is not running are `flow`, a scope's file that does not
+  read or write is `host`; a running device nobody booted or claimed is
+  `flow`; `bench` tells a measurement file the caller named (`flow`) from
+  a baseline it could not write (`host`) and a metric that got slower
+  (`smix`); `down` and a `runner down` that did not finish are `host`.
   A tool that exited non-zero is `unknown`, and so is an error the command
   has only a sentence for: smix did not establish whose failure it is.
   `message` is the sentence on stderr with nothing added. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
@@ -417,6 +423,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   error for a `+N` span too large to count from now. `Scope::settle`,
   `Scope::acquire` and `Scope::renew` return `Result` for the same reason;
   `Scope::touch` still returns `bool`.
+- **`smix_lease::scope::ScopeDir` fails with `smix_lease::scope::ScopeError`**
+  in place of a `String`: `update`, `update_declared`, `remove`, `names`
+  and `peek`, and `scope::valid_name`, which moved beside `ScopeDir` and
+  keeps its path. The variants are `BadName`, `Undeclared`, `Absent`, `Io`,
+  `Malformed`, `Unwritable` and `Unsettled`; displaying one gives the
+  sentence the `String` held.
+- **`smix_capsule::device_fence::check` fails with
+  `smix_capsule::device_fence::Refused`** (`NoLedgerHome`, `LedgerUnread`,
+  `Unanswered`) in place of a `String`; it converts into the same `String`.
 
 ### Changed
 

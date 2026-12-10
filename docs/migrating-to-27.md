@@ -902,6 +902,18 @@ answers a `ReadBack { verified, why }` where `put` fails. Ledger consumers conti
 `EnvChange`, `record`, `recorded`, `with_change` and `forget` from
 `smix_lease::environment`. Existing environment records remain readable.
 
+## Lease scopes and the device fence in Rust
+
+`smix_lease::scope::ScopeDir`'s `update`, `update_declared`, `remove`,
+`names` and `peek`, and `scope::valid_name`, return
+`Result<_, smix_lease::scope::ScopeError>`. Match `BadName`, `Undeclared`
+or `Absent` for a scope name that is not one or names no scope, `Io`,
+`Malformed` or `Unsettled` for a scope file of the machine, `Unwritable`
+for a scope that did not turn into text. Code that kept the `String` calls
+`.to_string()`: the words are the same. `smix_capsule::device_fence::check`
+returns `Result<(), smix_capsule::device_fence::Refused>`, which converts
+into the `String` it returned before.
+
 ## Flow files: a key smix does not read stops the flow
 
 Until 27 a flow could carry keys the parser walked past: a maestro header
