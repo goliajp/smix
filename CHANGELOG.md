@@ -1198,6 +1198,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A stdout that cannot be written ends smix with exit 1 and a sentence.**
+  A write to stdout that fails for a reason other than a reader that
+  stopped reading (a full disk, `/dev/full`) panicked, exit 101 with a
+  Rust message; `sim log --json` and `run --parallel --json`, which hand
+  on lines from another process, panicked a second time on the first.
+  smix now prints `error: stdout could not be written: <the system's
+  words>` on stderr and exits 1. A reader that stopped reading is
+  unchanged: smix stops writing and the work decides the exit code.
 - **`run --check` and `cleanup --orphans` say whose failure ended them.**
   `run --check --json` over a flow that is not there or does not parse
   prints the failure object with `cause: "flow"` and, as `message`, the

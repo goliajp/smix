@@ -120,6 +120,7 @@ mod sim_read_back;
 mod sim_repair;
 mod sim_shutdown;
 mod sim_split;
+mod stdout;
 mod teardown_gate;
 use device_for::device_control_for;
 
@@ -151,43 +152,7 @@ pub(crate) use error::CliError;
 use sim_guard::{guard_destructive_action, guard_sim_verb};
 use smix_simctl::SimctlClient;
 use std::process::ExitCode;
-
-/// Set once stdout's reader has gone; every later write is dropped.
-static STDOUT_READER_LEFT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
-/// What `print!` and `println!` do in this crate.
-///
-/// A reader that stops reading (`smix sim list | head -1`) is not a
-/// failure of the work: smix stops writing and finishes, and the exit code
-/// reports the work. SIGPIPE's default would also kill smix when a child it
-/// feeds on stdin exits early, and exiting at once would leave a device
-/// halfway through a flow. No command relies on SIGPIPE to stop.
-///
-/// Any other write error is std's panic, unchanged.
-fn write_stdout(args: std::fmt::Arguments<'_>) {
-    // with `--json` stdout carries the command's object and nothing else
-    if outcome::json() {
-        return;
-    }
-    put_stdout(args);
-}
-
-/// Write to stdout whatever the output mode; see [`write_stdout`].
-fn put_stdout(args: std::fmt::Arguments<'_>) {
-    use std::io::Write;
-    use std::sync::atomic::Ordering;
-    if STDOUT_READER_LEFT.load(Ordering::Relaxed) {
-        return;
-    }
-    if let Err(e) = std::io::stdout().lock().write_fmt(args) {
-        if e.kind() == std::io::ErrorKind::BrokenPipe {
-            STDOUT_READER_LEFT.store(true, Ordering::Relaxed);
-            return;
-        }
-        panic!("failed printing to stdout: {e}");
-    }
-}
+use stdout::{put_stdout, write_stdout};
 
 fn main() -> ExitCode {
     process_entry::run(run_main())

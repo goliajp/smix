@@ -3522,7 +3522,7 @@ A code means the same thing from every `smix` command:
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed |
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |

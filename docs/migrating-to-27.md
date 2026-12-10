@@ -723,6 +723,7 @@ script that branches on a code needs these changes:
 | the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
 | whether a device left behind is running could not be read (simctl or adb could not list) | `smix cleanup --orphans` | 0 | 1 |
 | `--team` given for a simulator, an emulator or an Android phone | `smix runner up` | 0 (the team was dropped) | 2 |
+| stdout could not be written for a reason other than a reader that stopped reading (a full disk, `/dev/full`): a panic in 26, `error: stdout could not be written: <the system's words>` on stderr in 27 | every command | 101 | 1 |
 
 The whole set, with the codes that did not change:
 
