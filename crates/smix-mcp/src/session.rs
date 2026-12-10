@@ -355,6 +355,12 @@ mod resolve_tests {
         fn live_emulators(&self) -> Vec<(String, String)> {
             Vec::new()
         }
+        fn listed_emulators(&self) -> Option<Vec<smix_target::ListedDevice>> {
+            Some(Vec::new())
+        }
+        fn emulator_processes(&self) -> Vec<smix_target::EmulatorProcess> {
+            Vec::new()
+        }
     }
 
     fn host() -> smix_target::Host<Nothing> {

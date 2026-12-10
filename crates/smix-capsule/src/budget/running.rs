@@ -40,22 +40,12 @@ fn running_beside(devices: &[smix_simctl::SimctlDevice]) -> Vec<Running> {
             since: None,
         });
     }
-    for line in smix_lease::procinfo::list().into_iter().map(|r| r.cmd) {
-        if !line.contains("qemu-system") {
-            continue;
-        }
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let after = |flag: &str| {
-            words
-                .windows(2)
-                .find(|w| w[0] == flag)
-                .map(|w| w[1].to_string())
-        };
-        if let (Some(avd), Some(port)) = (after("-avd"), after("-port")) {
+    for emulator in smix_adb::emulator_processes() {
+        if let Some(id) = emulator.serial() {
             out.push(Running {
-                class: avd_class(&avd),
-                id: format!("emulator-{port}"),
-                avd: Some(avd),
+                class: avd_class(&emulator.avd),
+                id,
+                avd: Some(emulator.avd),
                 owner: None,
                 since: None,
             });

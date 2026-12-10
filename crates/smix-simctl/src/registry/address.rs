@@ -54,6 +54,14 @@ pub enum EmulatorAddress {
         /// Which AVD holds the recorded slot now, when one does.
         slot_now: Option<String>,
     },
+    /// The recorded AVD's emulator is on this machine and adb will not
+    /// carry a command to it now.
+    NotAnswering {
+        /// The AVD the row records.
+        avd: String,
+        /// What this machine shows of it.
+        seen: Unanswering,
+    },
     /// The row records a slot and nothing else.
     NoIdentityRecorded {
         /// The slot the row records.
@@ -63,7 +71,36 @@ pub enum EmulatorAddress {
 
 impl EmulatorAddress {
     /// How many answers there are.
-    pub const VARIANTS: usize = 4;
+    pub const VARIANTS: usize = 5;
+}
+
+/// What this machine shows of an emulator that adb will not carry a
+/// command to, or that would not say which AVD it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unanswering {
+    /// adb lists the AVD's emulator in a state other than `device`.
+    Listed {
+        /// The serial adb lists it under.
+        serial: String,
+        /// The state adb gives it.
+        state: String,
+    },
+    /// adb lists an emulator that did not say which AVD it runs, so it
+    /// may be this one.
+    Unnamed {
+        /// The serial adb lists it under.
+        serial: String,
+        /// The state adb gives it.
+        state: String,
+    },
+    /// An emulator process started for the AVD is alive and adb lists no
+    /// device for it.
+    Unlisted {
+        /// The emulator process.
+        pid: u32,
+        /// The serial its command line says it took, when it says.
+        serial: Option<String>,
+    },
 }
 
 /// Which emulator an alias names today, given what was recorded and

@@ -69,7 +69,21 @@ impl AdbClient {
         Ok(false)
     }
 
+    /// Every emulator adb lists, in whatever state it gives, with the AVD
+    /// each answers as when it will say. `None` when adb could not be
+    /// asked at all.
+    pub fn listed_emulators(&self) -> Option<Vec<ListedDevice>> {
+        let mut rows = self.rows(HERE)?;
+        rows.retain(|row| row.serial.starts_with("emulator-"));
+        Some(rows)
+    }
+
     fn listed(&self, keep: fn(&str) -> bool) -> Option<Vec<(String, Option<String>)>> {
+        let rows = self.rows(keep)?;
+        Some(rows.into_iter().map(|row| (row.serial, row.avd)).collect())
+    }
+
+    fn rows(&self, keep: fn(&str) -> bool) -> Option<Vec<ListedDevice>> {
         let bin = self
             .binary
             .as_deref()
@@ -101,11 +115,27 @@ impl AdbClient {
                         .serial
                         .strip_prefix("emulator-")
                         .and_then(|port| avd_name_of(&bin, &d.serial, port));
-                    (d.serial, avd)
+                    ListedDevice {
+                        serial: d.serial,
+                        state: d.state,
+                        avd,
+                    }
                 })
                 .collect(),
         )
     }
+}
+
+/// One row of `adb devices`, with the AVD an emulator answered as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedDevice {
+    /// The serial adb lists it under.
+    pub serial: String,
+    /// The state adb gives it: `device`, `offline`, `unauthorized`, …
+    pub state: String,
+    /// The AVD an emulator's console named; `None` when it did not say,
+    /// and for a device that is not an emulator.
+    pub avd: Option<String>,
 }
 
 /// Listed in any state: the device is on this machine.

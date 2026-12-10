@@ -19,6 +19,11 @@ struct Fake {
     simctl_silent: bool,
     adb: Vec<&'static str>,
     live: Vec<(&'static str, &'static str)>,
+    /// every emulator row of `adb devices`: serial, state, the AVD it named
+    listed: Vec<(&'static str, &'static str, Option<&'static str>)>,
+    /// emulator processes: pid, AVD, console port
+    processes: Vec<(u32, &'static str, Option<&'static str>)>,
+    asked_listed: AtomicU32,
     asked_sims: AtomicU32,
     asked_adb: AtomicU32,
     asked_live: AtomicU32,
@@ -55,6 +60,29 @@ impl Sources for &Fake {
         self.live
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
+            .collect()
+    }
+    fn listed_emulators(&self) -> Option<Vec<crate::ListedDevice>> {
+        self.asked_listed.fetch_add(1, Relaxed);
+        Some(
+            self.listed
+                .iter()
+                .map(|(serial, state, avd)| crate::ListedDevice {
+                    serial: serial.to_string(),
+                    state: state.to_string(),
+                    avd: avd.map(str::to_string),
+                })
+                .collect(),
+        )
+    }
+    fn emulator_processes(&self) -> Vec<crate::EmulatorProcess> {
+        self.processes
+            .iter()
+            .map(|(pid, avd, port)| crate::EmulatorProcess {
+                pid: *pid,
+                avd: avd.to_string(),
+                port: port.map(str::to_string),
+            })
             .collect()
     }
     fn probe(

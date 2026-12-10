@@ -126,7 +126,8 @@ pub(crate) async fn boot_sim(
                 );
                 serial
             }
-            smix_simctl::registry::EmulatorAddress::NotRunning { .. } => sim.udid.clone(),
+            smix_simctl::registry::EmulatorAddress::NotRunning { .. }
+            | smix_simctl::registry::EmulatorAddress::NotAnswering { .. } => sim.udid.clone(),
             addr @ smix_simctl::registry::EmulatorAddress::NoIdentityRecorded { .. } => {
                 return Err(emulator_address_refusal(&device, sim, addr));
             }

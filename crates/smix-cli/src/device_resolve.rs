@@ -78,47 +78,8 @@ pub(crate) fn emulator_alias_address(
     host::host().emulator_address(sim)
 }
 
-/// What to say when an emulator alias cannot be turned into a device.
-///
-/// One wording, read by both the driving path and `sim boot`: they refuse
-/// for the same two reasons, and two copies of a sentence drift.
-pub(crate) fn emulator_address_refusal(
-    device_ref: &str,
-    sim: &smix_simctl::registry::RegisteredSim,
-    addr: smix_simctl::registry::EmulatorAddress,
-) -> CliError {
-    use smix_simctl::registry::EmulatorAddress;
-    CliError::Other(match addr {
-        EmulatorAddress::NotRunning {
-            avd,
-            slot_now: Some(other),
-        } => format!(
-            "{device_ref} names the AVD `{avd}`, which is not running. {} is running \
-             `{other}` — a different device that happens to hold the port this alias \
-             was registered on. Start yours with `smix sim boot --device {device_ref}`.",
-            sim.udid
-        ),
-        EmulatorAddress::NotRunning {
-            avd,
-            slot_now: None,
-        } => format!(
-            "{device_ref} names the AVD `{avd}`, which is not running. \
-             Start it with `smix sim boot --device {device_ref}`."
-        ),
-        EmulatorAddress::NoIdentityRecorded { serial } => format!(
-            "{device_ref} records the port {serial} and nothing else, and a port is \
-             whichever emulator booted into it first — it may be somebody else's \
-             today. Register it once while yours is running and the AVD name is \
-             kept: `smix sim register {device_ref} --device {serial} --kind emulator`."
-        ),
-        // Both of these are answers, not refusals; the callers take them
-        // before ever asking for a sentence.
-        EmulatorAddress::At { serial } | EmulatorAddress::MovedTo { serial, .. } => format!(
-            "{device_ref} resolves to {serial}; this is not a refusal and nothing \
-             should have asked for one"
-        ),
-    })
-}
+mod refusal;
+pub(crate) use refusal::emulator_address_refusal;
 
 /// Resolve a device ref to the identifier its platform addresses it by.
 ///

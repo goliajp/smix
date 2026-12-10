@@ -24,6 +24,13 @@ pub trait Sources: Sync {
     /// Running emulators as `(serial, AVD)`. Asking costs one console
     /// round trip per emulator, so it is asked only for an emulator alias.
     fn live_emulators(&self) -> Vec<(String, String)>;
+    /// Every emulator adb lists, in whatever state it gives, or `None`
+    /// when adb could not be asked. Asked only for an emulator alias whose
+    /// AVD is not among the running ones.
+    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>>;
+    /// Every emulator process on this machine, asked when
+    /// [`Self::listed_emulators`] is.
+    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess>;
     /// Is the recorded process still the one at its pid?
     ///
     /// # Errors
@@ -54,6 +61,14 @@ impl Sources for SystemSources {
 
     fn live_emulators(&self) -> Vec<(String, String)> {
         smix_adb::AdbClient::new().live_emulators()
+    }
+
+    fn listed_emulators(&self) -> Option<Vec<smix_adb::ListedDevice>> {
+        smix_adb::AdbClient::new().listed_emulators()
+    }
+
+    fn emulator_processes(&self) -> Vec<smix_adb::EmulatorProcess> {
+        smix_adb::emulator_processes()
     }
 }
 
