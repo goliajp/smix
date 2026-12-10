@@ -55,20 +55,23 @@ pub(super) fn unless_up(
     ledger: &smix_lease::store::LeaseDir,
     udid: &str,
     started: Option<Started>,
-    attempt: Result<Attempt, String>,
-) -> Result<Attempt, String> {
+    attempt: Result<Attempt, AttemptError>,
+) -> Result<Attempt, AttemptError> {
     let Some(started) = started else {
         return attempt;
     };
     match attempt {
         Ok(Attempt::Up) => Ok(Attempt::Up),
         Ok(timed_out @ Attempt::TimedOut { .. }) => {
-            println!("{}", started.stop(ledger, udid)?);
+            let said = started
+                .stop(ledger, udid)
+                .map_err(AttemptError::Forwarder)?;
+            println!("{said}");
             Ok(timed_out)
         }
-        Err(why) => Err(match started.stop(ledger, udid) {
-            Ok(said) => format!("{why}\n{said}"),
-            Err(left) => format!("{why}\n{left}"),
+        Err(why) => Err(AttemptError::ForwarderAfter {
+            attempt: Box::new(why),
+            forwarder: started.stop(ledger, udid),
         }),
     }
 }

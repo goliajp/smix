@@ -24,7 +24,7 @@ impl BringUpAttempter for BringUpForwardingThrough<'_> {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         attempt_with_its_pipe(
             ledger,
             root,

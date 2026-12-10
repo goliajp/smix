@@ -8,7 +8,9 @@
 
 use std::path::Path;
 
-use smix_capsule::runner::{Attempt, BringUpAttempter, RunnerTarget, UpOptions, up_on_with};
+use smix_capsule::runner::{
+    Attempt, AttemptError, BringUpAttempter, RunnerTarget, UpOptions, up_on_with,
+};
 
 struct FakeUp {
     attach_flags: Vec<bool>,
@@ -29,7 +31,7 @@ impl BringUpAttempter for FakeUp {
         _supervise: bool,
         attach: bool,
         _timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         self.attach_flags.push(attach);
         Ok(Attempt::Up)
     }

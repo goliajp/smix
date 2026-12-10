@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use smix_capsule::runner::{
-    Attempt, BringUpAttempter, RealBringUp, RunnerTarget, UpOptions, up_on_with,
+    Attempt, AttemptError, BringUpAttempter, RealBringUp, RunnerTarget, UpOptions, up_on_with,
 };
 
 /// First attempt times out (injected); the rest are the real thing.
@@ -39,7 +39,7 @@ impl BringUpAttempter for FirstTimesOutThenReal {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         self.attach_flags.push(attach);
         if self.attach_flags.len() == 1 {
             // Deterministic first-attempt timeout — no xcodebuild, no

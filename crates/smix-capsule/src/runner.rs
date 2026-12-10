@@ -29,6 +29,7 @@ mod serving;
 mod supervise;
 use after_teardown::port_after_teardown;
 pub use argv::*;
+pub use bring_up::AttemptError;
 use bring_up::*;
 pub use build::*;
 pub use health::*;

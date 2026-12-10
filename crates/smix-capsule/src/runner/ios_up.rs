@@ -167,19 +167,22 @@ pub fn up_on_with(
     let mut attach = attach_without_relaunch;
     let mut attach_already_tried = false;
     loop {
-        match attempter.attempt(
-            ledger,
-            root,
-            udid,
-            port,
-            bundle,
-            runner_project,
-            target,
-            record_enabled,
-            supervise,
-            attach,
-            timeout_secs,
-        )? {
+        match attempter
+            .attempt(
+                ledger,
+                root,
+                udid,
+                port,
+                bundle,
+                runner_project,
+                target,
+                record_enabled,
+                supervise,
+                attach,
+                timeout_secs,
+            )
+            .map_err(|e| e.to_string())?
+        {
             Attempt::Up => return Ok(()),
             Attempt::TimedOut { last_session_gap } => {
                 match decide_after_timeout(
@@ -240,7 +243,7 @@ pub trait BringUpAttempter {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String>;
+    ) -> Result<Attempt, AttemptError>;
 }
 
 /// The production attempter: one real `xcodebuild` bring-up.
@@ -264,7 +267,7 @@ impl BringUpAttempter for RealBringUp {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         attempt_with_its_pipe(
             ledger,
             root,
