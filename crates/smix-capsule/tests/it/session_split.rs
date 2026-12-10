@@ -183,7 +183,7 @@ fn ours_and_dead_refuses_with_both_facts_and_the_way_out() {
         hint: "reinstalled out from under the runner".into(),
     };
     let AlreadyServing::Refuse {
-        by: ServedBy::ThisUnusable,
+        by: ServedBy::ThisUnusable { probe: kept },
         message,
     } = decide_already_serving(
         Some(&st),
@@ -197,6 +197,7 @@ fn ours_and_dead_refuses_with_both_facts_and_the_way_out() {
     else {
         panic!("a dead session must not be reported as up");
     };
+    assert_eq!(kept, probe, "the refusal keeps what the probe read");
     assert!(
         message.contains("/health"),
         "say what did answer: {message}"
@@ -227,7 +228,7 @@ fn ours_and_silent_is_the_same_refusal() {
     };
     let verdict = decide_already_serving(Some(&st), 22087, "UDID-1", None, &probe, false, None);
     assert!(
-        matches!(&verdict, AlreadyServing::Refuse { by: ServedBy::ThisUnusable, message } if message.contains("smix runner cycle")),
+        matches!(&verdict, AlreadyServing::Refuse { by: ServedBy::ThisUnusable { probe: kept }, message } if kept == &probe && message.contains("smix runner cycle")),
         "silence is not usability either: {verdict:?}"
     );
 }

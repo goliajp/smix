@@ -30,14 +30,17 @@ pub enum AlreadyServing {
 }
 
 /// Whose server answers on a port a bring-up was asked to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServedBy {
     /// A runner the ledger records for another device or app.
     Another,
     /// A server the ledger records no runner for.
     Unrecorded,
     /// This very runner, whose session is not usable, and no `--force`.
-    ThisUnusable,
+    ThisUnusable {
+        /// What the probe of its session read: `Gone` or `Silent`.
+        probe: SessionProbe,
+    },
 }
 
 /// Decide what to do about a port that is already answering `/health`.
@@ -117,7 +120,9 @@ pub fn decide_already_serving(
         };
     }
     AlreadyServing::Refuse {
-        by: ServedBy::ThisUnusable,
+        by: ServedBy::ThisUnusable {
+            probe: probe.clone(),
+        },
         message: format!(
             "port {port} answers /health, but {what}.\n{told}\n\
              /health says the runner's HTTP server is answering. It cannot say \

@@ -3,132 +3,10 @@
 
 use super::*;
 use smix_capsule::left::Left;
-use smix_capsule::runner::CycleTrigger;
-use std::os::unix::process::ExitStatusExt;
-use std::path::PathBuf;
+use smix_capsule::runner::{CycleTrigger, SessionProbe};
 
-fn io() -> std::io::Error {
-    std::io::Error::from(std::io::ErrorKind::PermissionDenied)
-}
-
-fn exited() -> smix_simctl::DeviceControlError {
-    smix_simctl::DeviceControlError::non_zero_exit("simctl launch", 1, "refused")
-}
-
-fn timed_out() -> smix_simctl::DeviceControlError {
-    smix_simctl::DeviceControlError::Timeout {
-        subcommand: "simctl launch".into(),
-        ms: 1,
-    }
-}
-
-fn attempts() -> Vec<(AttemptError, Cause)> {
-    let status = std::process::ExitStatus::from_raw(256);
-    vec![
-        (
-            AttemptError::Project(ProjectMissing::Named(PathBuf::from("made-up-p"))),
-            Cause::Flow,
-        ),
-        (
-            AttemptError::Project(ProjectMissing::Installed {
-                last: PathBuf::from("made-up-r"),
-                tried: vec![PathBuf::from("made-up-r")],
-            }),
-            Cause::Host,
-        ),
-        (AttemptError::RunnerDir(io()), Cause::Host),
-        (
-            AttemptError::Log {
-                path: PathBuf::from("made-up-l"),
-                error: io(),
-            },
-            Cause::Host,
-        ),
-        (AttemptError::LogHandle(io()), Cause::Host),
-        (AttemptError::Spawn(io()), Cause::Host),
-        (
-            AttemptError::ExitedEarly {
-                crash: Some("crashed".into()),
-                status,
-                log: "t".into(),
-            },
-            Cause::App,
-        ),
-        (
-            AttemptError::ExitedEarly {
-                crash: None,
-                status,
-                log: "t".into(),
-            },
-            Cause::Unknown,
-        ),
-        (
-            AttemptError::DeviceNotReady {
-                blocked: "Unlock".into(),
-                timeout_secs: 1,
-            },
-            Cause::Device,
-        ),
-        (
-            AttemptError::NoCommonWire {
-                ours: &[1],
-                theirs: vec![9],
-            },
-            Cause::Host,
-        ),
-        (
-            AttemptError::VersionMismatch {
-                cli: "2",
-                runner: "1".into(),
-            },
-            Cause::Host,
-        ),
-        (
-            AttemptError::NotReaped {
-                pid: 1,
-                timeout_secs: 1,
-                error: io(),
-            },
-            Cause::Host,
-        ),
-        (AttemptError::Ledger("l".into()), Cause::Host),
-        (AttemptError::Stop("s".into()), Cause::Host),
-        (AttemptError::Forwarder("f".into()), Cause::Host),
-        (
-            AttemptError::ForwarderAfter {
-                attempt: Box::new(AttemptError::DeviceNotReady {
-                    blocked: "Unlock".into(),
-                    timeout_secs: 1,
-                }),
-                forwarder: Err("left".into()),
-            },
-            Cause::Device,
-        ),
-        (
-            AttemptError::ForwarderAfter {
-                attempt: Box::new(AttemptError::ExitedEarly {
-                    crash: None,
-                    status,
-                    log: "t".into(),
-                }),
-                forwarder: Ok("stopped".into()),
-            },
-            Cause::Unknown,
-        ),
-        // what the attempt leaves does not change whose failure it is
-        (
-            AttemptError::Left {
-                error: Box::new(AttemptError::Ledger("l".into())),
-                left: Left::SupervisorUnrecorded {
-                    udid: "U".into(),
-                    port: 1,
-                    sup_pid: 2,
-                },
-            },
-            Cause::Host,
-        ),
-    ]
-}
+mod attempts;
+use attempts::{attempts, exited, io, timed_out};
 
 /// A bring-up that ran out of time, as `ios_up` builds it from the verdict.
 fn gave_up(gap: Option<&str>) -> UpError {
@@ -147,6 +25,21 @@ fn gave_up(gap: Option<&str>) -> UpError {
     UpError::GaveUp { waited, message }
 }
 
+fn gone() -> SessionProbe {
+    SessionProbe::Gone {
+        reason: "not-running".into(),
+        hint: "reinstalled out from under the runner".into(),
+    }
+}
+
+/// This runner on the port, whose session the probe read as `probe`.
+fn unusable(probe: SessionProbe) -> UpError {
+    UpError::Serving {
+        by: ServedBy::ThisUnusable { probe },
+        message: "m".into(),
+    }
+}
+
 fn ups() -> Vec<(UpError, Cause)> {
     let served = |by| UpError::Serving {
         by,
@@ -162,7 +55,13 @@ fn ups() -> Vec<(UpError, Cause)> {
         (UpError::RunnerUnread("r".into()), Cause::Host),
         (served(ServedBy::Another), Cause::Host),
         (served(ServedBy::Unrecorded), Cause::Host),
-        (served(ServedBy::ThisUnusable), Cause::App),
+        (unusable(gone()), Cause::App),
+        (
+            unusable(SessionProbe::Silent {
+                detail: "connected, then nothing before the deadline".into(),
+            }),
+            Cause::Unknown,
+        ),
         (UpError::NotSeconds("s".into()), Cause::Flow),
         (UpError::Attempt(AttemptError::Spawn(io())), Cause::Host),
         // the wait includes xcodebuild building the runner
@@ -280,7 +179,7 @@ fn every_step_of_an_ios_bring_up_says_whose_failure_it_is() {
         read_rows += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(read_rows, 18 + 14 + 8 + 8);
+    assert_eq!(read_rows, 18 + 15 + 8 + 8);
 }
 
 mod bring_up;

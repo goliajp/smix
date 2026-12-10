@@ -78,7 +78,7 @@ fn serving_cause(by: ServedBy) -> Cause {
         // the port is another runner's, or a process nothing recorded
         ServedBy::Another | ServedBy::Unrecorded => Cause::Host,
         // the app under the session was reinstalled or terminated
-        ServedBy::ThisUnusable => Cause::App,
+        ServedBy::ThisUnusable { .. } => Cause::App,
     }
 }
 
