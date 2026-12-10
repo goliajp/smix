@@ -65,10 +65,14 @@ pub(crate) fn platform_of(device: &str) -> Result<Platform, crate::CliError> {
         DeviceKind::Simulator => Ok(Platform::Ios),
         DeviceKind::Emulator => Ok(Platform::Android),
         DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => {
-            Err(crate::CliError::Other(format!(
-                "{device} is a physical device; its settings are its owner's, and smix changes them \
+            // the caller named a kind of device smix sets nothing on
+            Err(crate::CliError::said(
+                smix_error::Cause::Flow,
+                format!(
+                    "{device} is a physical device; its settings are its owner's, and smix changes them \
              only on simulators and emulators"
-            )))
+                ),
+            ))
         }
     }
 }

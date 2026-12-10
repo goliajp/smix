@@ -101,13 +101,17 @@ pub(crate) async fn returned_for_boot(
 ) -> Result<EmulatorAddress, CliError> {
     match after_the_wait(sim, first).await {
         EmulatorAddress::NotAnswering { avd, seen } if is_here(&seen) => {
-            Err(CliError::Other(format!(
-                "{} smix waited {}s for it and did not start a second emulator for `{avd}`. \
-                 `smix sim shutdown --device {device}` ends one smix started that stays \
-                 this way.",
-                not_answering(device, &avd, seen),
-                RETURN_WAIT.as_secs()
-            )))
+            // the emulator is here and does not answer adb
+            Err(CliError::said(
+                smix_error::Cause::Device,
+                format!(
+                    "{} smix waited {}s for it and did not start a second emulator for `{avd}`. \
+                     `smix sim shutdown --device {device}` ends one smix started that stays \
+                     this way.",
+                    not_answering(device, &avd, seen),
+                    RETURN_WAIT.as_secs()
+                ),
+            ))
         }
         addr => Ok(addr),
     }
@@ -154,7 +158,8 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
          adb lists no device for it {}s after smix began waiting",
         RETURN_WAIT.as_secs()
     );
-    let refuse = |why: String| CliError::Other(format!("{named}. {why}"));
+    // each refusal below is a ledger, a holder or a process of this machine's
+    let refuse = |why: String| CliError::host(format!("{named}. {why}"));
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let lease = smix_lease::store::read(&leases, &serial).map_err(|e| {
         refuse(format!(

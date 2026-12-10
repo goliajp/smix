@@ -30,10 +30,14 @@ pub(crate) fn credential(
     }
     let given = flag.or_else(|| std::env::var(ENV).ok().filter(|v| !v.is_empty()));
     match given {
-        Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::Other(format!(
-            "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
-             digits; what was given is not, and is not shown here"
-        ))),
+        // the caller's own flag or environment variable
+        Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::said(
+            smix_error::Cause::Flow,
+            format!(
+                "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
+                 digits; what was given is not, and is not shown here"
+            ),
+        )),
         given => Ok(given),
     }
 }
@@ -88,9 +92,9 @@ mod tests {
             DeviceKind::Emulator,
             Some("13 57;x".into()),
         );
-        let CliError::Other(why) = bad.unwrap_err() else {
-            panic!("a credential that cannot be typed is not about the kind of device");
-        };
+        let bad = bad.unwrap_err();
+        assert_eq!(bad.whose(), smix_error::Cause::Flow);
+        let why = bad.to_string();
         assert!(why.contains("1–16 ASCII letters"), "{why}");
         assert!(!why.contains("13 57"), "{why}");
     }

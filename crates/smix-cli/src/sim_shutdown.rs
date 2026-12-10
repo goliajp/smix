@@ -26,7 +26,8 @@ pub(crate) async fn shutdown(
     match shutdown_verdict(ownership_of(&udid), &udid) {
         ShutdownVerdict::Proceed => {}
         ShutdownVerdict::Refuse { message } => {
-            return Err(CliError::Other(message));
+            // this machine's ledger does not say the device is smix's to stop
+            return Err(CliError::host(message));
         }
     }
     // Gone off since the look above is still the state asked for. The
@@ -37,7 +38,7 @@ pub(crate) async fn shutdown(
         let adb = smix_adb::AdbClient::new();
         adb.ensure_emulator_stopped(&udid)
             .await
-            .map_err(|e| CliError::Other(format!("could not stop {udid}: {e}")))?;
+            .map_err(|e| CliError::adb_said(&e, format!("could not stop {udid}: {e}")))?;
     } else {
         match simctl.shutdown(&udid).await {
             Ok(()) => {}

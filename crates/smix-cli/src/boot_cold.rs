@@ -28,7 +28,7 @@ pub(crate) fn boot_refusal(
     Some(match kind {
         // an emulator takes both flags: it is refused for running, which
         // is its state and not its kind
-        DeviceKind::Emulator => CliError::Other(why),
+        DeviceKind::Emulator => CliError::said(smix_error::Cause::Device, why),
         DeviceKind::Simulator | DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => {
             CliError::not_for_this_kind(Typed::BootFlag, why)
         }

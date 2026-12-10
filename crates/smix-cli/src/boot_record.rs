@@ -16,7 +16,8 @@ pub(crate) async fn enforce_registered_locale(
         && let Some(desired) = spec.locale.as_ref()
     {
         let current = simctl.current_locale(udid).await.map_err(|e| {
-            crate::CliError::Other(format!("{device}: its locale could not be read: {e}"))
+            let said = format!("{device}: its locale could not be read: {e}");
+            crate::CliError::tool_said(&e, said)
         })?;
         if current.as_deref() == Some(desired.as_str()) {
             println!("locale: {desired} ok");
