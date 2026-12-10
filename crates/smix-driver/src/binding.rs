@@ -39,6 +39,21 @@ impl From<ExpectationFailure> for BindingFailure {
     }
 }
 
+impl BindingFailure {
+    /// An answer of the runner's that the binding could not write out
+    /// again as JSON: smix's own, with the code the CLI gives a failure of
+    /// smix's own.
+    #[must_use]
+    pub fn unencoded(message: String) -> Self {
+        Self {
+            message,
+            code: FailureCode::DriverError,
+            cause: Cause::Smix,
+            hint: None,
+        }
+    }
+}
+
 /// A runner connection for the operations exposed by the language SDKs.
 pub struct BindingDriver {
     runner: HttpRunnerClient,

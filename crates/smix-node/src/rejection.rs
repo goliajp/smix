@@ -42,12 +42,7 @@ impl Rejection {
 
     /// A runner's answer this side could not write out again as JSON.
     pub(crate) fn unencoded(e: serde_json::Error) -> Self {
-        Rejection {
-            message: e.to_string(),
-            code: None,
-            cause: "smix",
-            hint: None,
-        }
+        BindingFailure::unencoded(e.to_string()).into()
     }
 
     fn into_error(self, env: &Env) -> napi::Error {
@@ -88,4 +83,23 @@ pub(crate) async fn told<T: Send>(
     sent: Result<T, RunnerTransportError>,
 ) -> Result<T, Rejection> {
     driver.told(sent).await.map_err(Rejection::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a value refused before any request has no code; an answer
+    /// this side could not encode has the code the CLI gives an error of
+    /// smix's own.
+    #[test]
+    fn only_a_value_refused_before_any_request_has_no_code() {
+        let e = serde_json::from_str::<u8>("x").expect_err("x is not a number");
+        let unencoded = Rejection::unencoded(e);
+        assert_eq!(unencoded.code, Some("DRIVER_ERROR"));
+        assert_eq!(unencoded.cause, "smix");
+        let refused = Rejection::refused("not a key");
+        assert_eq!(refused.code, None);
+        assert_eq!(refused.cause, "flow");
+    }
 }

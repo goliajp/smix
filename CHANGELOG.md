@@ -63,7 +63,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as the iOS driver's does; the binding's `pressKey` said only that the
   route was absent and gave two possible reasons. For the library crates:
   `smix_driver::binding::BindingFailure` is new (`message`, `code`,
-  `cause`, `hint`), with `BindingDriver::failure` and `BindingDriver::told`;
+  `cause`, `hint`), with `BindingDriver::failure`, `BindingDriver::told`
+  and `BindingFailure::unencoded` (an answer the binding could not write
+  out again as JSON: `DRIVER_ERROR`, `smix`);
   `smix_ffi::driving::DriveError` no longer converts from
   `RunnerTransportError` and converts from `BindingFailure` instead.
   `smix_runner_client::RunnerTransportError::variant()` is new, hidden

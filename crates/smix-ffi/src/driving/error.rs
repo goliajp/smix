@@ -59,12 +59,7 @@ pub(super) fn refused(detail: String) -> DriveError {
 
 /// A runner's answer this side could not write out again as JSON.
 pub(super) fn unencoded(detail: String) -> DriveError {
-    DriveError::Transport {
-        detail,
-        code: None,
-        whose: "smix".to_string(),
-        hint: None,
-    }
+    BindingFailure::unencoded(detail).into()
 }
 
 impl SmixSession {
@@ -76,5 +71,27 @@ impl SmixSession {
     ) -> Result<T, DriveError> {
         let driver = self.session.driver();
         until_cancelled(cancel, async { driver.told(sent.await).await }).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only a value refused before any request has no code; an answer
+    /// this side could not encode has the code the CLI gives an error of
+    /// smix's own.
+    #[test]
+    fn only_a_value_refused_before_any_request_has_no_code() {
+        let read = |e: DriveError| match e {
+            DriveError::Transport { code, whose, .. } => (code, whose),
+            DriveError::Cancelled => panic!("a transport failure"),
+        };
+        let (code, whose) = read(unencoded("could not encode the tree: x".into()));
+        assert_eq!(code.as_deref(), Some("DRIVER_ERROR"));
+        assert_eq!(whose, "smix");
+        let (code, whose) = read(refused("not a key".into()));
+        assert_eq!(code, None);
+        assert_eq!(whose, "flow");
     }
 }
