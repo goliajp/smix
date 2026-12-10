@@ -95,29 +95,27 @@ fn version_with_json_is_one_object_wherever_json_is_typed() {
 
 #[test]
 fn json_is_not_taken_where_no_command_and_no_version_is_asked() {
-    // `--version` is the root's flag only, and `--json` alone names no command;
-    // a command that was refused with `--json` typed prints its failure
-    let refused: [(&[&str], &str, bool); 3] = [
-        (&["--json"], "'--json'", false),
-        (&["sim", "--json"], "'--json'", false),
-        (&["sim", "boot", "--version", "--json"], "'--version'", true),
+    // `--version` is the root's flag only, and `--json` alone names no command.
+    // this test held the first two lines to an empty stdout; they print the
+    // failure every refused line prints, since a caller that asked for an
+    // object had nothing to branch on, with the group or `null` for `verb`
+    let refused: [(&[&str], &str, serde_json::Value); 3] = [
+        (&["--json"], "'--json'", serde_json::Value::Null),
+        (&["sim", "--json"], "'--json'", "sim".into()),
+        (
+            &["sim", "boot", "--version", "--json"],
+            "'--version'",
+            "sim boot".into(),
+        ),
     ];
-    for (args, named, a_command) in refused {
+    for (args, named, verb) in refused {
         let out = smix(args);
         assert_eq!(out.status.code(), Some(2), "smix {args:?}: {}", said(&out));
-        assert_eq!(
-            !out.stdout.is_empty(),
-            a_command,
-            "smix {args:?}: {}",
-            said(&out)
-        );
-        if a_command {
-            let failure: serde_json::Value =
-                serde_json::from_slice(&out.stdout).expect("one object");
-            assert_eq!(failure["ok"], false, "{failure}");
-            assert_eq!(failure["verb"], "sim boot", "{failure}");
-            assert_eq!(failure["cause"], "flow", "{failure}");
-        }
+        let failure: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|e| panic!("smix {args:?} printed no object ({e}): {}", said(&out)));
+        assert_eq!(failure["ok"], false, "{failure}");
+        assert_eq!(failure["verb"], verb, "{failure}");
+        assert_eq!(failure["cause"], "flow", "{failure}");
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(
             err.contains(&format!("unexpected argument {named}")),

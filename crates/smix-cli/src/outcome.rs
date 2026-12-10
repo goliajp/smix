@@ -148,7 +148,7 @@ fn last_word(
 ) -> serde_json::Value {
     let failed = |failure: &Failure| {
         serde_json::to_value(failure::Printed {
-            verb,
+            verb: Some(verb),
             device: device.clone(),
             failure,
         })

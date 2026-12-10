@@ -167,6 +167,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   has only a sentence for: smix did not establish whose failure it is.
   `message` is the sentence on stderr with nothing added. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
   screenshot pacer). Exit codes and the text on stderr are unchanged.
+  A line that stops before any command, or goes wrong there (`smix
+  --json`, `smix sim --json`, `smix sim no-such --json`), prints the
+  same object and exits 2 as before; its `verb` is the group of commands
+  the words reached, or JSON `null` where they reached none.
   The refusals that end by an exit code of their own print the shape too:
   a held lease scope (`lease acquire`, `lease scope --remove`, a device
   command on a device in the scope; `host`, exit 7), `lease renew` without

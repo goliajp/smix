@@ -88,13 +88,13 @@ pub(crate) fn parse_or_exit() -> Cli {
             let said = e.render().to_string();
             let masked = mask_fill_values(&said, &argv[2..]);
             eprint!("{masked}");
-            unparsed::refused_by_clap(&argv, &masked);
+            unparsed::refused(&argv, &masked);
             std::process::exit(e.exit_code());
         }
         Err(e) => {
             // help and the version are answers, not refusals
             if e.use_stderr() {
-                unparsed::refused_by_clap(&argv, &e.render().to_string());
+                unparsed::refused(&argv, &e.render().to_string());
             }
             e.exit()
         }

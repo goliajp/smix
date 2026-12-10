@@ -79,6 +79,9 @@ protocol on stdin and its exit code).
   stderr carries after `error: `, with nothing added. For a line
   that does not parse, `--json` is read off the words as typed: a word of
   its own before any `--`; `verb` is the deepest command the words name.
+  A line that stops at a group of commands, or goes wrong there, has the
+  group (`smix sim --json`: `"sim"`); `verb` is `null` when the line
+  named no command (`smix --json`). Both exit 2 with this object.
 - A command that reports a failure in a result of its own (a change that
   left something behind, a list with a part that could not be read) prints
   that result with `ok: false`; the reason is in it and on stderr. Beside

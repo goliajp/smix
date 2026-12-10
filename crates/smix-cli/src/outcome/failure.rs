@@ -104,7 +104,7 @@ impl Failure {
             return;
         }
         let printed = Printed {
-            verb,
+            verb: Some(verb),
             device: crate::runner_target::acted_on(),
             failure: self,
         };
@@ -149,7 +149,8 @@ pub(crate) fn say(cause: Cause, why: &str) {
 
 /// A failure as its command prints it.
 pub(super) struct Printed<'a> {
-    pub(super) verb: &'a str,
+    /// `None` for a line whose words reached no command.
+    pub(super) verb: Option<&'a str>,
     pub(super) device: Option<Device>,
     pub(super) failure: &'a Failure,
 }
@@ -163,7 +164,7 @@ impl Serialize for Printed<'_> {
         let mut said = to.serialize_map(None)?;
         said.serialize_entry("ok", &false)?;
         said.serialize_entry("device", &self.device)?;
-        said.serialize_entry("verb", self.verb)?;
+        said.serialize_entry("verb", &self.verb)?;
         said.serialize_entry("cause", f.cause.as_str())?;
         said.serialize_entry("code", &f.code)?;
         said.serialize_entry("message", &f.message)?;
@@ -191,7 +192,7 @@ mod tests {
 
     fn printed(failure: &Failure) -> serde_json::Value {
         serde_json::to_value(Printed {
-            verb: "tap",
+            verb: Some("tap"),
             device: None,
             failure,
         })

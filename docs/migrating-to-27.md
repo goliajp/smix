@@ -348,7 +348,11 @@ text; a script that took empty stdout for failure reads `ok` instead. In
 ([the CLI reference](ai-guide/05-cli.md) lists which errors carry which
 `cause`). This holds for a command line that was refused, exit 2: stdout
 was empty in 26 and carries the object in 27 when `--json` is among the
-words typed, while the usage text stays on stderr. A result a command
+words typed, while the usage text stays on stderr. A line that stops
+before any command (`smix --json`, `smix sim --json`) is one of these:
+26 printed nothing on stdout for it, 27 prints the object, and
+[the CLI reference](ai-guide/05-cli.md) says what its `verb` holds. A
+result a command
 builds itself that ends `ok: false` (`sim boot`, `runner up`, `runner
 down`, `capsule down`, `cleanup --orphans`, `migrate`, `status`) has
 `cause` beside `ok` as well; `migrate --json` gains `failed` and, when a
