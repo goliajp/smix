@@ -77,7 +77,7 @@ fn the_places_that_do_not_say_whose_failure_it_is_are_counted() {
     assert!(files > 200, "only {files} source files were read");
     let expected = BTreeMap::from([
         ("act", 1),
-        ("authoring", 35),
+        ("authoring", 28),
         ("capsule", 5),
         ("lease", 3),
         ("machine", 2),
@@ -86,5 +86,5 @@ fn the_places_that_do_not_say_whose_failure_it_is_are_counted() {
         ("sim", 98),
     ]);
     assert_eq!(counted, expected);
-    assert_eq!(counted.values().sum::<usize>(), 193);
+    assert_eq!(counted.values().sum::<usize>(), 186);
 }

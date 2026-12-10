@@ -48,7 +48,11 @@ protocol on stdin and its exit code).
   directory to keep ledgers in, no `.smix/` workspace above the working
   directory, a diagnostic store that does not open, a lease that cannot be
   released. `fill` with neither `--text` nor `--text-env`, and a
-  `SMIX_RUNNER_PORT` that is not a port, are `flow`.
+  `SMIX_RUNNER_PORT` that is not a port, are `flow`. `annotate` says
+  `host` for an image or font that cannot be read and an output that
+  cannot be written, `flow` for a file that is no image, an annotation
+  that does not parse and an unknown `--compression`, and `smix` when
+  drawing itself fails.
   The refusals that choose an exit code of their own print it too: a lease
   scope another holder has, from `lease acquire`, `lease scope --remove`
   and any device command on a device in that scope (`host`, exit 7);

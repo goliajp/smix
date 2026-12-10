@@ -87,7 +87,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that is locked, still starting or did not take the change is `device`.
   A ledger or store of this machine that cannot be found, read or written
   is `host`; `fill` with no text and a `SMIX_RUNNER_PORT` that is not a
-  port are `flow`.
+  port are `flow`; `annotate` tells a file it could not read or write
+  (`host`) from a file that is no image and words that are no annotation
+  (`flow`).
   A tool that exited non-zero is `unknown`, and so is an error the command
   has only a sentence for; `message` then ends with what is missing, in
   parentheses. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
