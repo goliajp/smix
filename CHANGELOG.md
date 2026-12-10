@@ -81,7 +81,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
   could not be read or written; a `runFlow` cycle, recorded under it in 26,
   is `PARSE_ERROR`, the class of every invalid flow. `UNKNOWN_VERB` is no
-  longer written: it is `PARSE_ERROR` too. `status` is unchanged.
+  longer written: it is `PARSE_ERROR` too. `PREPARE_FAILED` is new: the
+  device could not be made ready before the first step (26 recorded such a
+  run as `EXPECTATION_FAILURE`, though no step had run); the run's exit code
+  is unchanged. `status` is unchanged.
 
 - **A value typed for a kind of device it cannot apply to is a usage
   error, exit 2, from every command.** 26 exited 1 for these, except a permission only

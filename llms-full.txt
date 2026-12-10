@@ -3530,8 +3530,10 @@ runner answered `/health` with a status that is not 2xx, or it opened no
 session. `smix diagnostic dump` tells the two kinds of
 exit 1 apart in the `errorClass` of the attempt: `FLOW_IO_ERROR` for a file,
 `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
-(exit 3), `PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL`
-(130, 143) and `EXIT_<n>` for any other code.
+(exit 3, a step ran and failed), `PREPARE_FAILED` (the device could not be
+made ready before the first step, whichever code the run exited with),
+`PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL` (130, 143)
+and `EXIT_<n>` for any other code.
 
 Commands that do their work through a runner exit 6 when none answers:
 there is nothing they can do without one, and starting one is the answer.

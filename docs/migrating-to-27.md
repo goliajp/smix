@@ -712,7 +712,8 @@ an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
 
 | `errorClass` | 26 | 27 |
 |---|---|---|
-| `EXPECTATION_FAILURE` | exit 3 | unchanged |
+| `EXPECTATION_FAILURE` | exit 3 | exit 3 from a step that ran and failed; a run stopped before its first step is `PREPARE_FAILED` |
+| `PREPARE_FAILED` | not written: such a run was `EXPECTATION_FAILURE` | the device could not be made ready before the first step (animations could not be turned off, the app could not be brought to the front); the run's exit code is unchanged |
 | `PARSE_ERROR` | exit 2: YAML that does not parse | exit 4: the flow file is invalid, in any way |
 | `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
 | `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
