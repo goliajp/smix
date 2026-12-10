@@ -27,6 +27,7 @@ fn rows_of_the_guide() -> Vec<Row> {
     let section = after.split("\n## ").next().expect("split yields one piece");
     section
         .lines()
+        .skip_while(|l| !l.starts_with("|---"))
         .filter(|l| l.starts_with("| `"))
         .map(|l| {
             let cells: Vec<&str> = l.trim_matches('|').split('|').collect();

@@ -59,19 +59,16 @@ impl FailureCode {
     #[must_use]
     pub const fn usual_cause(self) -> Cause {
         match self {
-            FailureCode::ElementNotFound
-            | FailureCode::NotVisible
+            FailureCode::CoordinateSpaceMismatch | FailureCode::DriverError => Cause::Smix,
+            FailureCode::NotVisible
             | FailureCode::NotEnabled
-            | FailureCode::Ambiguous
-            | FailureCode::Timeout
             | FailureCode::AssertionFailed
             | FailureCode::AppNotRunning
-            | FailureCode::SimulatorNotBooted
-            | FailureCode::TapMissed
-            | FailureCode::CoordinateSpaceMismatch
-            | FailureCode::DriverError
-            | FailureCode::CaptureBackpressure
-            | FailureCode::AppNotInForeground => Cause::Unknown,
+            | FailureCode::TapMissed => Cause::App,
+            FailureCode::CaptureBackpressure => Cause::Host,
+            FailureCode::AppNotInForeground | FailureCode::SimulatorNotBooted => Cause::Device,
+            FailureCode::ElementNotFound | FailureCode::Ambiguous => Cause::Flow,
+            FailureCode::Timeout => Cause::Unknown,
         }
     }
 }
