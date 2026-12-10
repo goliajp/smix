@@ -187,7 +187,7 @@ fn a_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
 }
 
 /// The calls after the first one that has `act` in it which have `read`.
-fn looks_after(asked: &[String], act: &str, read: &str) -> usize {
+pub(super) fn looks_after(asked: &[String], act: &str, read: &str) -> usize {
     let acted = asked
         .iter()
         .position(|l| l.contains(act))
