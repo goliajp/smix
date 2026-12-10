@@ -191,6 +191,10 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
     // a family is written here with the first place of its that is judged
     // unknown, and the reason for each number beside it
     let expected: ByFamily = BTreeMap::from([
+        // cmd/capsule/whose.rs, not_down: a typed reason from simctl for
+        //   the shutdown it refused, or from the capture server for the
+        //   status it answered
+        ("capsule", 1),
         // all three in cmd/runner/whose.rs:
         // usbmux: what usbmuxd's result number means for a request to
         //   list devices, for a number other than the 2 and 3 smix-usbmux

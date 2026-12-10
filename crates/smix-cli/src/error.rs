@@ -159,7 +159,7 @@ impl CliError {
 }
 
 /// Whose failure a device tool's error is, as far as the error itself says.
-fn simctl_cause(e: &DeviceControlError) -> Cause {
+pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
     use DeviceControlError as E;
     match e {
         // the tool could not be started, did not come back, or a file of

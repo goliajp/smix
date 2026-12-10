@@ -100,7 +100,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 );
                 crate::outcome::fields!({ "environmentRunnerPort": given })
             });
-            capsule::down(&root, &udid).await.map_err(CliError::Other)?;
+            capsule::down(&root, &udid).await.map_err(whose::not_down)?;
             let unrecorded = matches!(was, Ok(None));
             // with no record, the port an old file names is still asked
             let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));

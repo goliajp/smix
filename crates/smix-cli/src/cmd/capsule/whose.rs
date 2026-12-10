@@ -2,7 +2,8 @@
 //! what failed, never from the sentence.
 
 use crate::CliError;
-use crate::capsule::CapsuleStateError;
+use crate::capsule::{CapsuleStateError, CaptureError};
+use crate::capsule_down::{CapsuleDownError, Step};
 use smix_error::Cause;
 
 /// The caller asked for a capsule on a kind of device that takes none.
@@ -22,9 +23,130 @@ pub(crate) fn record(e: &CapsuleStateError) -> CliError {
     }
 }
 
+/// Whose failure a request to the capture server's is.
+fn capture_cause(e: &CaptureError) -> Cause {
+    match e {
+        // the endpoint the caller gave in SMIX_CAPTURE_ENDPOINT is no
+        // http address with a port
+        CaptureError::Scheme(_) | CaptureError::Port(_) | CaptureError::NoAddress(_) => Cause::Flow,
+        // nothing on this machine takes the connection, or what does is
+        // not the capture server
+        CaptureError::Io { .. } | CaptureError::MalformedStatus(_) => Cause::Host,
+        // the server answered a failure and gave words for it
+        CaptureError::Status { .. } => Cause::Unknown,
+    }
+}
+
+fn step_cause(step: &Step) -> Cause {
+    match step {
+        // every failure of the iOS runner's teardown is a process, a
+        // ledger or a port of this machine: nothing in it asks the device
+        Step::Runner(_) | Step::Ledger(_) => Cause::Host,
+        Step::Capture(e) => capture_cause(e),
+        Step::Shutdown(e) => crate::error::simctl_cause(e),
+    }
+}
+
+/// `capsule down` did not take the capsule down.
+pub(crate) fn not_down(e: CapsuleDownError) -> CliError {
+    let said = e.to_string();
+    match &e {
+        CapsuleDownError::Record(unread) => record(unread),
+        // another run holds the device, whose it is did not read, or a
+        // process nothing recorded holds the port
+        CapsuleDownError::Refused(_) => CliError::host(said),
+        CapsuleDownError::Unfinished(steps) => {
+            let causes: Vec<Cause> = steps.iter().map(step_cause).collect();
+            if causes.contains(&Cause::Unknown) {
+                return CliError::unjudged(
+                    "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
+                    said,
+                );
+            }
+            // the steps run in order and the first that failed is named
+            // first; a teardown with no failed step is not built
+            CliError::said(causes.first().copied().unwrap_or(Cause::Smix), said)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn status() -> Step {
+        Step::Capture(CaptureError::Status {
+            code: 500,
+            body: "b".into(),
+        })
+    }
+
+    fn rows() -> Vec<(CapsuleDownError, Cause)> {
+        let one = |step| CapsuleDownError::Unfinished(vec![step]);
+        let no_port = "x".parse::<u16>().expect_err("no number");
+        let closed = CaptureError::Io {
+            operation: "connect 127.0.0.1:1".into(),
+            source: std::io::Error::other("refused"),
+        };
+        let timed_out = smix_simctl::DeviceControlError::Timeout {
+            subcommand: "simctl shutdown".into(),
+            ms: 1,
+        };
+        vec![
+            (CapsuleDownError::Refused("held".into()), Cause::Host),
+            (
+                one(Step::Runner("pid 7 is still running".into())),
+                Cause::Host,
+            ),
+            (one(Step::Ledger("not JSON".into())), Cause::Host),
+            (
+                one(Step::Capture(CaptureError::Scheme("ftp://a".into()))),
+                Cause::Flow,
+            ),
+            (one(Step::Capture(CaptureError::Port(no_port))), Cause::Flow),
+            (
+                one(Step::Capture(CaptureError::NoAddress("a:1".into()))),
+                Cause::Flow,
+            ),
+            (one(Step::Capture(closed)), Cause::Host),
+            (
+                one(Step::Capture(CaptureError::MalformedStatus("hello".into()))),
+                Cause::Host,
+            ),
+            (one(status()), Cause::Unknown),
+            (one(Step::Shutdown(timed_out)), Cause::Host),
+            (
+                CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]),
+                Cause::Unknown,
+            ),
+            (
+                CapsuleDownError::Unfinished(vec![
+                    Step::Capture(CaptureError::Scheme("ftp://a".into())),
+                    Step::Ledger("not JSON".into()),
+                ]),
+                Cause::Flow,
+            ),
+        ]
+    }
+
+    #[test]
+    fn a_capsule_that_was_not_taken_down_says_whose_failure_it_is() {
+        let mut read = 0;
+        for (error, cause) in rows() {
+            let said = error.to_string();
+            let judged = not_down(error);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 12);
+        let both = CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]);
+        assert_eq!(
+            both.to_string(),
+            "capsule down did not finish, its record is kept: runner: left; capture: \
+             status=500 body=b"
+        );
+    }
 
     #[test]
     fn a_record_that_does_not_open_is_the_host_s() {
