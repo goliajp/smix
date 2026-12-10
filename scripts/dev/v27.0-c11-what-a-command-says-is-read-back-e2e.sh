@@ -58,6 +58,8 @@ source "$ROOT/scripts/lib/deadline.sh"
 source "$ROOT/scripts/lib/e2e-devices.sh"
 # shellcheck source=lib/read-back-checks.sh
 source "$ROOT/scripts/dev/lib/read-back-checks.sh"
+# shellcheck source=lib/read-back-android-turn.sh
+source "$ROOT/scripts/dev/lib/read-back-android-turn.sh"
 
 AND="$E2E_ANDROID"
 IOS="$E2E_IOS"
@@ -283,6 +285,7 @@ android_leg() {
   verified AND-ORIENTATION-BACK "sim orientation portrait"
   [ "$RC" != 0 ] || AND_TURNED=0
   witness AND-ORIENTATION-BACK-WITNESS independent "a screenshot adb takes is taller than wide" 15 and_shape tall
+  turn_rounds "${SMIX_E2E_TURN_ROUNDS:-8}"
 
   ask AND-PERMISSION-RESET 90 sim permission --device "$SERIAL" --app "$AND_APPID" camera reset
   verified AND-PERMISSION-RESET "sim permission camera reset"
