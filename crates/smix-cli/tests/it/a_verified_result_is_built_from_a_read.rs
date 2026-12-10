@@ -30,7 +30,7 @@ const CALLS: usize = 62;
 /// was when no forward is left. They build no verified result. Two more
 /// read one and build none: `woke` in `lock_cmd.rs`, and the walk over
 /// every verdict in the tests of `sim_split/result.rs`.
-const MATCHED: usize = 31;
+const MATCHED: usize = 30;
 
 /// A line of source with its comment taken off.
 fn code(line: &str) -> &str {
