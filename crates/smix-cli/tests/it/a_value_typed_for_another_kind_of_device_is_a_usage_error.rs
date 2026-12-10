@@ -293,10 +293,12 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
 #[test]
 fn window_typed_for_a_simulator_is_refused_and_boots_nothing() {
     let host = a_host("window-for-a-simulator");
+    // smix boots a simulator with `simctl bootstatus -b`; `simctl boot`
+    // would be one too
     let boots = |host: &Host| {
         host.asked_xcrun()
             .iter()
-            .filter(|call| call.starts_with("simctl boot "))
+            .filter(|call| call.starts_with("simctl boot"))
             .count()
     };
     let out = host.run(&["sim", "boot", "--device", SIM, "--window"]);
