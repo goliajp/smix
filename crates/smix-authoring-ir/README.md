@@ -62,6 +62,7 @@ camelCase.
 |---|---|
 | `EmptySession` | `"empty-session"` |
 | `MalformedAction` | `"malformed-action"` |
+| `SerializeFailed` | `"serialize-failed"` |
 | `CleanupFailed` | `"cleanup-failed"` |
 | `CleanupEmptyOutput` | `"cleanup-empty-output"` |
 | `CleanupInvalidOutput` | `"cleanup-invalid-output"` |

@@ -56,9 +56,9 @@ impl GenerateError {
             (GenerateError::Maestro(e) | GenerateError::Rust(e), _) => match e.reason {
                 // a recording with nothing in it, or one this format the
                 // caller asked for cannot write
-                RecorderErrorReason::EmptySession | RecorderErrorReason::MalformedAction => {
-                    Cause::Flow
-                }
+                RecorderErrorReason::EmptySession
+                | RecorderErrorReason::MalformedAction
+                | RecorderErrorReason::SerializeFailed => Cause::Flow,
                 // the local tool that tidies a recording
                 RecorderErrorReason::CleanupFailed
                 | RecorderErrorReason::CleanupEmptyOutput
@@ -159,6 +159,16 @@ mod tests {
             not_amended(&AmendError::Apply(no_selector)).whose(),
             Cause::Host
         );
+
+        let unwritten = RecorderError::new(RecorderErrorReason::SerializeFailed, "no");
+        for recorded in [Recorded::InAFile, Recorded::ByTheRunner] {
+            let e = GenerateError::Maestro(unwritten.clone()).of(recorded);
+            assert_eq!(e.whose(), Cause::Smix);
+            assert_eq!(
+                e.to_string(),
+                "generate maestro: RecorderError[serialize-failed]: no"
+            );
+        }
 
         let not_json = serde_json::from_str::<u8>("x").expect_err("not a number");
         let e = own_json("parse tree", &not_json);

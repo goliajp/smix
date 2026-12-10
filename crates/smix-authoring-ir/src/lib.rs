@@ -143,6 +143,9 @@ pub enum RecorderErrorReason {
     EmptySession,
     /// One action in the session was structurally invalid.
     MalformedAction,
+    /// The generator could not serialize the flow it built from valid
+    /// actions: the recorder's own failure, not the recording's.
+    SerializeFailed,
     /// Claude CLI cleanup subprocess exited non-zero.
     CleanupFailed,
     /// Claude CLI cleanup returned an empty body.
@@ -158,6 +161,7 @@ impl RecorderErrorReason {
         match self {
             RecorderErrorReason::EmptySession => "empty-session",
             RecorderErrorReason::MalformedAction => "malformed-action",
+            RecorderErrorReason::SerializeFailed => "serialize-failed",
             RecorderErrorReason::CleanupFailed => "cleanup-failed",
             RecorderErrorReason::CleanupEmptyOutput => "cleanup-empty-output",
             RecorderErrorReason::CleanupInvalidOutput => "cleanup-invalid-output",
