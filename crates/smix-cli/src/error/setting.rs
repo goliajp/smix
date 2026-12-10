@@ -51,10 +51,12 @@ impl CliError {
         match e {
             E::Toolchain(_) => CliError::host(said),
             E::NotBooted { .. } | E::NotListed { .. } => CliError::said(Cause::Device, said),
-            E::Refused(_) => CliError::unjudged(
-                "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
-                said,
-            ),
+            E::NotSet { .. } | E::NoClient { .. } | E::NoKeyMessage { .. } | E::NoLockMessage => {
+                CliError::unjudged(
+                    "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
+                    said,
+                )
+            }
         }
     }
 
@@ -171,9 +173,23 @@ mod tests {
             (E::NotBooted { udid: "U-1".into() }, Cause::Device),
             (E::NotListed { udid: "U-1".into() }, Cause::Device),
             (
-                E::Refused("SimulatorKit gave no keyboard for U-1".into()),
+                E::NotSet {
+                    udid: "U-1".into(),
+                    on: true,
+                    said: Some("The device refused.".into()),
+                },
                 Cause::Unknown,
             ),
+            (
+                E::NoClient {
+                    udid: "U-1".into(),
+                    said: None,
+                },
+                Cause::Unknown,
+            ),
+            // a function of this process gave nothing back: smix's own
+            (E::NoKeyMessage { usage: 0x2b }, Cause::Smix),
+            (E::NoLockMessage, Cause::Smix),
         ];
         let mut judged = 0;
         for (e, cause) in all {
@@ -183,6 +199,53 @@ mod tests {
             assert_eq!(error.to_string(), words);
             judged += 1;
         }
-        assert_eq!(judged, 4);
+        assert_eq!(judged, 7);
+    }
+
+    /// The sentences of the keyboard's errors are the ones they were
+    /// before the reasons were told apart.
+    #[test]
+    fn a_keyboard_error_says_the_words_it_said_before() {
+        use smix_simctl::keyboard::KeyboardError as E;
+        let set = |on, said: Option<&str>| E::NotSet {
+            udid: "U-1".into(),
+            on,
+            said: said.map(Into::into),
+        };
+        let all = [
+            (
+                set(true, None),
+                "CoreSimulator did not connect the hardware keyboard of U-1: it gave no reason",
+            ),
+            (
+                set(false, Some("")),
+                "CoreSimulator did not disconnect the hardware keyboard of U-1: it gave no reason",
+            ),
+            (
+                set(true, Some("busy")),
+                "CoreSimulator did not connect the hardware keyboard of U-1: busy",
+            ),
+            (
+                E::NoClient {
+                    udid: "U-1".into(),
+                    said: Some("busy".into()),
+                },
+                "SimulatorKit gave no keyboard for U-1",
+            ),
+            (
+                E::NoKeyMessage { usage: 0x2b },
+                "SimulatorKit made no message for key 0x2b",
+            ),
+            (
+                E::NoLockMessage,
+                "SimulatorKit made no message for the lock button",
+            ),
+        ];
+        let mut read = 0;
+        for (e, words) in all {
+            assert_eq!(e.to_string(), words);
+            read += 1;
+        }
+        assert_eq!(read, 6);
     }
 }

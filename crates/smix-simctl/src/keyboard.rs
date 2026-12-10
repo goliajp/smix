@@ -49,10 +49,41 @@ pub enum KeyboardError {
         /// The simulator asked for.
         udid: String,
     },
-    /// CoreSimulator or SimulatorKit was asked and did not do it, in the
-    /// words it gave, if any.
-    #[error("{0}")]
-    Refused(String),
+    /// CoreSimulator was asked to connect or disconnect the hardware
+    /// keyboard and answered NO, in the words of the error it gave, if any.
+    #[error(
+        "CoreSimulator did not {} the hardware keyboard of {udid}: {}",
+        if *.on { "connect" } else { "disconnect" },
+        .said.as_deref().filter(|s| !s.is_empty()).unwrap_or("it gave no reason")
+    )]
+    NotSet {
+        /// The simulator asked for.
+        udid: String,
+        /// Whether it was asked to connect.
+        on: bool,
+        /// The error's localized description; `None` when it gave none.
+        said: Option<String>,
+    },
+    /// SimulatorKit's HID client was not made for the simulator. The words
+    /// of the error it gave are kept, and are not in the sentence.
+    #[error("SimulatorKit gave no keyboard for {udid}")]
+    NoClient {
+        /// The simulator asked for.
+        udid: String,
+        /// The error's localized description; `None` when it gave none.
+        said: Option<String>,
+    },
+    /// SimulatorKit's message function, called in this process, gave no
+    /// message for a key.
+    #[error("SimulatorKit made no message for key {usage:#x}")]
+    NoKeyMessage {
+        /// The key's HID usage.
+        usage: u32,
+    },
+    /// SimulatorKit's message function, called in this process, gave no
+    /// message for the lock button.
+    #[error("SimulatorKit made no message for the lock button")]
+    NoLockMessage,
 }
 
 /// How long a key stays down, and how long between chords: a focus move is
@@ -267,7 +298,9 @@ mod tests {
             let nth = log.len();
             log.push((usage, down));
             if self.fails == Some(nth) {
-                return Err(KeyboardError::Refused(format!("send {nth} failed")));
+                return Err(KeyboardError::NoKeyMessage {
+                    usage: u32::try_from(nth).expect("few sends"),
+                });
             }
             Ok(())
         }
@@ -310,7 +343,10 @@ mod tests {
     async fn a_key_that_does_not_go_down_leaves_no_modifier_held() {
         // the main key's send fails: it never went down, both modifiers come up
         let (done, log) = sends("cmd+shift+a", Some(2)).await;
-        assert_eq!(done, Err("send 2 failed".to_string()));
+        assert_eq!(
+            done,
+            Err("SimulatorKit made no message for key 0x2".to_string())
+        );
         assert_eq!(
             log,
             [
@@ -326,7 +362,10 @@ mod tests {
     #[tokio::test]
     async fn a_key_that_does_not_come_up_does_not_keep_the_others_down() {
         let (done, log) = sends("cmd+shift+a", Some(3)).await;
-        assert_eq!(done, Err("send 3 failed".to_string()));
+        assert_eq!(
+            done,
+            Err("SimulatorKit made no message for key 0x3".to_string())
+        );
         assert_eq!(
             log[3..],
             [(A, false), (SHIFT, false), (CMD, false)],

@@ -89,9 +89,10 @@ impl Keyboard {
             )
         };
         if client.is_null() {
-            return Err(KeyboardError::Refused(format!(
-                "SimulatorKit gave no keyboard for {udid}"
-            )));
+            return Err(KeyboardError::NoClient {
+                udid: udid.into(),
+                said: described(err),
+            });
         }
         Ok(Self {
             client,
@@ -104,9 +105,7 @@ impl Keyboard {
     pub(crate) fn lock_button(&self, down: bool) -> Result<(), KeyboardError> {
         let message = unsafe { (self.button)(LOCK, if down { 1 } else { 2 }, BUTTONS) };
         if message.is_null() {
-            return Err(KeyboardError::Refused(
-                "SimulatorKit made no message for the lock button".into(),
-            ));
+            return Err(KeyboardError::NoLockMessage);
         }
         self.hand_over(message);
         Ok(())
@@ -133,9 +132,7 @@ impl crate::keyboard::KeySender for Keyboard {
     fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError> {
         let message = unsafe { (self.message)(usage, if down { 1 } else { 2 }) };
         if message.is_null() {
-            return Err(KeyboardError::Refused(format!(
-                "SimulatorKit made no message for key {usage:#x}"
-            )));
+            return Err(KeyboardError::NoKeyMessage { usage });
         }
         self.hand_over(message);
         Ok(())
@@ -173,18 +170,15 @@ pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), Keyboard
     if done {
         return Ok(());
     }
-    let asked = if on { "connect" } else { "disconnect" };
-    let said = if err.is_null() {
-        String::new()
-    } else {
-        to_string(msg0(err, "localizedDescription") as CFTypeRef)
-    };
-    Err(KeyboardError::Refused(format!(
-        "CoreSimulator did not {asked} the hardware keyboard of {udid}: {}",
-        if said.is_empty() {
-            "it gave no reason"
-        } else {
-            &said
-        }
-    )))
+    Err(KeyboardError::NotSet {
+        udid: udid.into(),
+        on,
+        said: described(err),
+    })
+}
+
+/// The localized description of an `NSError` a method wrote back; `None`
+/// when it wrote none.
+fn described(err: Id) -> Option<String> {
+    (!err.is_null()).then(|| to_string(msg0(err, "localizedDescription") as CFTypeRef))
 }
