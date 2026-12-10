@@ -152,7 +152,35 @@ impl Registration {
 
 /// A prefix that a registration settled and could not then keep or remove.
 fn kept_failure(e: kept::PrefixError) -> CliError {
-    CliError::host(e.to_string())
+    use kept::PrefixError as E;
+    let cause = match &e {
+        // `registration` refused an id that names no file and a value that
+        // is no prefix before the row was written
+        E::BadId(_) | E::DotId { .. } | E::NotAPrefix { .. } => Cause::Smix,
+        // the file of this machine's, which is what is left to fail
+        E::Io { .. } | E::StillThere { .. } | E::NotHeld { .. } => Cause::Host,
+    };
+    CliError::said(cause, e.to_string())
+}
+
+/// Whose failure it is that the prefix of a device no alias names any more
+/// was not removed.
+fn forgotten(e: &kept::PrefixError) -> Cause {
+    use kept::PrefixError as E;
+    match e {
+        // the id is read from this machine's registry, a ledger of its own,
+        // and the file is this machine's
+        E::BadId(_) | E::DotId { .. } | E::Io { .. } | E::StillThere { .. } => Cause::Host,
+        // removing never reads or writes a prefix
+        E::NotAPrefix { .. } | E::NotHeld { .. } => Cause::Smix,
+    }
+}
+
+/// What `forget_device` could not remove, and whose failure that is.
+#[derive(Debug)]
+pub(crate) struct Unforgotten {
+    pub(crate) cause: Cause,
+    pub(crate) said: String,
 }
 
 /// Remove what this machine keeps by the id of a device no alias names any
@@ -162,7 +190,7 @@ fn kept_failure(e: kept::PrefixError) -> CliError {
 /// # Errors
 ///
 /// Every file that could not be removed, by name.
-pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
+pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), Unforgotten> {
     if !carries(kind) {
         return Ok(());
     }
@@ -182,18 +210,26 @@ pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
             Err(e) => Err(format!("{}: {e}", at.display())),
         }
     };
-    let failed: Vec<String> = [
-        kept::forget(&machine, id).map_err(|e| e.to_string()),
-        build_record(),
-    ]
-    .into_iter()
-    .filter_map(Result::err)
-    .collect();
+    let prefix = kept::forget(&machine, id).map_err(|e| (forgotten(&e), e.to_string()));
+    // the record of the build is a file of this machine's in each way it fails
+    let record = build_record().map_err(|said| (Cause::Host, said));
+    let failed: Vec<(Cause, String)> = [prefix, record]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
     if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(failed.join("; "))
+        return Ok(());
     }
+    let cause = if failed.iter().any(|(cause, _)| *cause == Cause::Smix) {
+        Cause::Smix
+    } else {
+        Cause::Host
+    };
+    let said: Vec<String> = failed.into_iter().map(|(_, said)| said).collect();
+    Err(Unforgotten {
+        cause,
+        said: said.join("; "),
+    })
 }
 
 #[cfg(test)]
@@ -246,6 +282,24 @@ mod tests {
             let failed = kept_failure(e);
             assert_eq!(failed.whose(), cause, "{words}");
             assert_eq!(failed.to_string(), words);
+            judged += 1;
+        }
+        assert_eq!(judged, 6);
+    }
+
+    #[test]
+    fn a_prefix_of_a_device_no_alias_names_that_was_not_removed_says_whose_failure_it_is() {
+        let forgetting = [
+            Cause::Host,
+            Cause::Host,
+            Cause::Smix,
+            Cause::Host,
+            Cause::Host,
+            Cause::Smix,
+        ];
+        let mut judged = 0;
+        for ((e, _), cause) in every_failure().into_iter().zip(forgetting) {
+            assert_eq!(forgotten(&e), cause, "{e}");
             judged += 1;
         }
         assert_eq!(judged, 6);

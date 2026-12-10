@@ -240,13 +240,13 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 row.udid.eq_ignore_ascii_case(&sim.udid)
             };
             if !load_registry().registry.all().any(named) {
-                // every way it fails is a file of this machine's that is still there
                 stored_prefix::forget_device(sim.kind, &sim.udid).map_err(|e| {
-                    CliError::host(format!(
+                    let said = format!(
                         "{alias} is gone from the registry, and not everything this machine \
-                         kept for {}: {e}",
-                        sim.udid
-                    ))
+                         kept for {}: {}",
+                        sim.udid, e.said
+                    );
+                    CliError::said(e.cause, said)
                 })?;
             }
             let was = Device {
