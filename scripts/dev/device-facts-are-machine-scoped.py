@@ -99,7 +99,7 @@ MACHINE = {
 CHECKOUT = {
     "discover": "finds the checkout's own `.smix`; a fallback source, never a write target",
     "checkout_lease_dir": "the checkout's old ledger directory, which `lease migrate` reads to move ledgers onto the machine; never a write target",
-    "state_path": "`.smix/capsule/<UDID>.state.json` under the workspace `capsule up` ran in; kept per workspace today, read back by `capsule down` in the same one",
+    "state_path": "`.smix/capsule/<UDID>.state.json` under the workspace, the file an smix before the store kept a capsule in; `capsule down` reads it as an old record to name, and nothing writes or deletes it",
 }
 
 # Neither, and saying so beats filing them under one.

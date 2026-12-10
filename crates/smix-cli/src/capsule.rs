@@ -315,9 +315,10 @@ mod store_tests {
     }
 
     #[test]
-    fn a_pre_store_capsule_is_still_found() {
+    fn a_pre_store_file_is_an_old_record_and_not_a_capsule() {
         let root_guard = temp_root("legacy");
         let root = root_guard.path();
+        assert_eq!(old_record(root, "LEGACY").expect("read"), None);
         let path = state_path(root, "LEGACY");
         std::fs::create_dir_all(path.parent().expect("parent")).expect("dirs");
         std::fs::write(
@@ -326,9 +327,25 @@ mod store_tests {
         )
         .expect("write legacy");
 
-        let back = read_state(root, "LEGACY").expect("read").expect("present");
-        assert_eq!(back.udid, "LEGACY");
+        assert!(
+            read_state(root, "LEGACY").expect("read").is_none(),
+            "the old file was read as a capsule that is up"
+        );
+        assert_eq!(
+            old_record(root, "LEGACY").expect("read"),
+            Some(OldRecord {
+                path: path.clone(),
+                runner_port: 22087
+            })
+        );
         assert!(path.exists(), "the legacy file must be left where it is");
+
+        std::fs::write(&path, "{not a capsule").expect("write legacy");
+        let err = old_record(root, "LEGACY").expect_err("a damaged file is not an absent one");
+        assert!(
+            matches!(&err, CapsuleStateError::DecodeLegacy { path: named, .. } if *named == path),
+            "{err}"
+        );
     }
 
     #[test]

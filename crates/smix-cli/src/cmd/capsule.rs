@@ -58,19 +58,37 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
         CapsuleAction::Down { device, .. } => {
             let udid = resolve_device(&device)?;
             capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
+            let old =
+                capsule::old_record(&root, &udid).map_err(|e| CliError::Other(e.to_string()))?;
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);
             capsule::down(&root, &udid).await.map_err(CliError::Other)?;
+            // with no record, the port an old file names is still asked
+            let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));
             let (after, verified) = read_back::capsule(
                 false,
-                was,
+                asked,
                 read_back::capsule_port(&root, &udid),
                 smix_capsule::runner::read_health,
             );
-            changes::CAPSULE_DOWN
+            let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)
-                .after_read(after.as_ref())
-                .print();
+                .after_read(after.as_ref());
+            match old {
+                Some(old) => {
+                    println!(
+                        "capsule down: {} is a capsule record an earlier smix wrote; this \
+                         version neither writes nor deletes it, and does not take it for a \
+                         capsule that is up. Nothing was stopped on its word; delete the \
+                         file when you no longer need it.",
+                        old.path.display()
+                    );
+                    result
+                        .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                        .print();
+                }
+                None => result.print(),
+            }
         }
     }
     Ok(ExitCode::SUCCESS)
