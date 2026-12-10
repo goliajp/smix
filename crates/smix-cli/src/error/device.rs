@@ -119,6 +119,35 @@ mod tests {
         assert_eq!(said.whose(), Cause::Flow);
     }
 
+    /// Files whose shipped code has an arm that takes a variant of an open
+    /// enum of another crate together with every variant added later.
+    fn open_arms(dir: &std::path::Path, root: &std::path::Path, into: &mut Vec<String>) {
+        let arm = ["NonZeroExit { .. }", "| _ =>"].join(" ");
+        for entry in std::fs::read_dir(dir).expect("the source directory lists") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                open_arms(&path, root, into);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a source file reads");
+            let shipped = text.find("\n#[cfg(test)]").map_or(&text[..], |at| &text[..at]);
+            for _ in shipped.matches(&arm) {
+                let relative = path.strip_prefix(root).expect("under the root");
+                into.push(relative.display().to_string());
+            }
+        }
+    }
+
+    // adb's errors are judged in one place, and so are simctl's
+    #[test]
+    fn an_open_enum_s_errors_are_judged_in_one_place_each() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        open_arms(&root, &root, &mut found);
+        found.sort();
+        assert_eq!(found, ["error.rs", "error/device.rs"]);
+    }
+
     #[test]
     fn an_error_of_adb_s_is_judged_unless_only_its_words_say_why() {
         assert_eq!(adb_whose(&AdbError::BinaryNotFound), Some(Cause::Host));
