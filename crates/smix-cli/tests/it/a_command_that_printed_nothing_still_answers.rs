@@ -141,6 +141,18 @@ const ROWS: &[Row] = &[
         exit: 1,
         cause: "host",
     },
+    Row {
+        place: "cmd/run.rs: --parallel --junit, asked with --json",
+        drive: |h| {
+            let a = a_flow(h, "a.yaml", A_FLOW);
+            let b = a_flow(h, "b.yaml", A_FLOW);
+            let line = ["run", &a, &b, "--junit", "--json", "--parallel", "2"];
+            let devices = ["--device", "FAKE-UDID-1", "--also-device", "FAKE-UDID-2"];
+            h.run(&[&line[..], &devices[..]].concat())
+        },
+        exit: 2,
+        cause: "flow",
+    },
 ];
 
 #[test]
@@ -167,12 +179,12 @@ fn each_place_that_returns_its_own_exit_code_prints_its_own_failure() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(driven, ROWS.len());
-    assert_eq!(driven, 10);
+    assert_eq!(driven, 11);
 }
 
 /// The places of the list that this file does not drive, each with why;
 /// none of them takes the fallback object.
-pub(super) const NOT_DRIVEN_HERE: [(&str, &str); 6] = [
+const NOT_DRIVEN_HERE: [(&str, &str); 4] = [
     (
         "cmd/capsule.rs: --runner-port that is not the recorded one, and a runner left answering",
         "both print through `say` and a result's `failed`; they need a capsule record and are \
@@ -184,25 +196,55 @@ pub(super) const NOT_DRIVEN_HERE: [(&str, &str); 6] = [
     ),
     (
         "cmd/lease.rs: a lease command's own exit code",
-        "each non-zero code of the lease family prints a `Failure` or `say`s before it returns",
+        "each non-zero code of the lease family prints a `Failure` or `say`s before it returns; \
+         driven in a_failed_command_prints_whose_failure_it_is.rs",
     ),
     (
         "cmd/run/batch.rs: the worst exit code of a batch",
-        "each flow prints its own object, a flow that was not run included; needs a device",
-    ),
-    (
-        "cmd/run.rs: --parallel --junit",
-        "clap refuses --json beside --junit, so no object is ever asked for on this path",
-    ),
-    (
-        "runner_down.rs: a runner that did not stop",
-        "stopping a port's owner from a test would stop the test's own listener",
+        "each flow prints its own object, a flow that was not run included; a flow that runs \
+         needs a device",
     ),
 ];
 
+/// A port that still answers `/health` after `runner down` named it: the
+/// stop did not empty it. The listener is the test's own, on a port of its
+/// own, and no ledger names a device.
+#[test]
+fn a_runner_that_did_not_stop_says_whose_failure_it_is() {
+    use std::io::Read;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut request = [0u8; 512];
+            let _ = stream.read(&mut request);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
+            );
+        }
+    });
+    let (m, _) = super::host_state_is_read_back::a_workspace("down-not-stopped");
+    let port_text = port.to_string();
+    let out = super::a_scope_is_taken_in_turn::smix(
+        &m,
+        &["runner", "down", "--runner-port", &port_text, "--json"],
+    )
+    .env("HOME", &*m)
+    .env_remove("SMIX_RUNNER_PORT")
+    .current_dir(&*m)
+    .output()
+    .expect("smix runs");
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "smix runner down --json");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["after"]["answers"], true, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+}
+
 #[test]
 fn each_place_not_driven_here_says_why() {
-    assert_eq!(NOT_DRIVEN_HERE.len(), 6);
+    assert_eq!(NOT_DRIVEN_HERE.len(), 4);
     for (place, why) in NOT_DRIVEN_HERE {
         assert!(why.len() > 40, "{place}: {why}");
     }
