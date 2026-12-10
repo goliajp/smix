@@ -24,20 +24,20 @@ fn attempts() -> Vec<(AttemptError, Cause)> {
     let status = std::process::ExitStatus::from_raw(256);
     vec![
         (
-            AttemptError::Project(ProjectMissing::Named(PathBuf::from("/p"))),
+            AttemptError::Project(ProjectMissing::Named(PathBuf::from("made-up-p"))),
             Cause::Flow,
         ),
         (
             AttemptError::Project(ProjectMissing::Installed {
-                last: PathBuf::from("/r"),
-                tried: vec![PathBuf::from("/r")],
+                last: PathBuf::from("made-up-r"),
+                tried: vec![PathBuf::from("made-up-r")],
             }),
             Cause::Host,
         ),
         (AttemptError::RunnerDir(io()), Cause::Host),
         (
             AttemptError::Log {
-                path: PathBuf::from("/l"),
+                path: PathBuf::from("made-up-l"),
                 error: io(),
             },
             Cause::Host,

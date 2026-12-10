@@ -205,12 +205,12 @@ mod tests {
              back to install-shipped / repo-local defaults."
         );
         let installed = ProjectMissing::Installed {
-            last: PathBuf::from("/r/b"),
-            tried: vec![PathBuf::from("/i/a"), PathBuf::from("/r/b")],
+            last: PathBuf::from("made-up-r"),
+            tried: vec![PathBuf::from("made-up-i"), PathBuf::from("made-up-r")],
         };
         assert_eq!(
             installed.to_string(),
-            "runner project missing: /r/b\ntried:\n  - /i/a\n  - /r/b\n\
+            "runner project missing: made-up-r\ntried:\n  - made-up-i\n  - made-up-r\n\
              fix: (a) `smix runner install` to populate ~/.local/share/smix/runner-sources/ios/, \
              or (b) pass `--runner-project <path>` on `smix runner up`, \
              or (c) set $SMIX_RUNNER_PROJECT"
