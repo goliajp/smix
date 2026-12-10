@@ -257,7 +257,30 @@ fn a_list_that_fails_for_the_cleanup_prints_the_failure_object() {
         unread.contains("simctl could not list the simulators"),
         "{unread}"
     );
-    assert_eq!(object(&out), json!({ "ok": false, "verb": "cleanup" }));
+    // the row the command read and kept stays in the ledger, so the result
+    // of the run that failed names it: `{ "ok": false, "verb" }` alone
+    // left a reader of stdout with nothing of what was kept
+    let mut result = object(&out);
+    let row_why = result["settingsLeft"][0]["why"].take();
+    assert_eq!(
+        row_why
+            .as_str()
+            .map(|w| w.contains("simctl could not list the simulators")),
+        Some(true),
+        "{row_why}"
+    );
+    assert_eq!(
+        result,
+        json!({
+            "ok": false, "device": null, "verb": "cleanup", "before": null, "after": null,
+            "verified": false,
+            "why": "1 thing(s) could not be closed or put back; each is said above",
+            "settingsLeft": [{
+                "device": SIMULATOR, "kind": "simulator", "reason": "running-unread",
+                "why": null,
+            }],
+        })
+    );
     assert_eq!(place.changed(SIMULATOR), 1, "the ledger lost its row");
     assert_eq!(
         place.listings(),
