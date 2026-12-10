@@ -228,3 +228,26 @@ pub(super) async fn prune(
     }
     Ok(pruned)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::one_failure_of;
+    use smix_error::Cause;
+
+    #[test]
+    fn a_migration_that_failed_keeps_whose_failure_it_was() {
+        let unread = || crate::CliError::host("devices.json: not JSON");
+        let typo = || crate::CliError::said(Cause::Flow, "no such book");
+        let one = one_failure_of(Ok(()), Err(unread())).expect_err("one half failed");
+        assert_eq!(one.whose(), Cause::Host);
+        assert_eq!(one.to_string(), "the registry: devices.json: not JSON");
+        let both = one_failure_of(Err(typo()), Err(unread())).expect_err("both failed");
+        // the half the sentence names first
+        assert_eq!(both.whose(), Cause::Flow);
+        assert_eq!(
+            both.to_string(),
+            "the ledgers: no such book\nthe registry: devices.json: not JSON"
+        );
+        assert!(one_failure_of(Ok(()), Ok(())).is_ok());
+    }
+}

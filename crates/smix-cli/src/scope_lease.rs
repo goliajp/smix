@@ -276,3 +276,26 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{fail, uncounted, unsettled};
+    use smix_error::Cause;
+    use smix_lease::scope::ScopeError;
+
+    /// The failures no command line reaches: a scope that does not turn
+    /// into text, a waiter's `until` changed by hand, a `--until` that
+    /// passed its check and then did not count.
+    #[test]
+    fn a_scope_failure_no_command_reaches_is_judged() {
+        let text = serde_json::from_str::<serde_json::Value>("{").expect_err("not JSON");
+        let said = text.to_string();
+        let unwritable = fail(ScopeError::Unwritable(text));
+        assert_eq!(
+            (unwritable.whose(), unwritable.to_string()),
+            (Cause::Smix, said)
+        );
+        assert_eq!(unsettled("too far ahead".into()).whose(), Cause::Host);
+        assert_eq!(uncounted("too far ahead".into()).whose(), Cause::Flow);
+    }
+}
