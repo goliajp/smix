@@ -326,7 +326,11 @@ fn files_that_resolve_a_runner_port() -> Vec<(String, usize)> {
         if file == "runner_target.rs" {
             continue;
         }
-        let prod = body.split("#[cfg(test)]").next().expect("a first part");
+        // an inline test module ends the file; a test-only `mod x;` does not
+        let prod = body
+            .split("#[cfg(test)]\nmod tests {")
+            .next()
+            .expect("a first part");
         let sites = prod
             .lines()
             .filter(|l| RESOLVES.iter().any(|call| l.contains(call)))
@@ -382,6 +386,8 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
 
+    let ios = Host::new("no-runner-simulator");
+    ios.xcrun(&simulator(&ios));
     let shot = host.at("shot.png");
     // a made-up phone: the stand-in devicectl offers it nothing
     let phone = [
@@ -423,12 +429,13 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
                 vec!["authoring", "diff-tree", &baseline],
                 vec!["authoring", "sample-tree", &out, "--duration-ms", "300"],
             ],
+            // a simulator: an emulator is laid through its console first
             "orientation_cmd.rs" => vec![vec![
                 "sim",
                 "orientation",
                 "landscape",
                 "--device",
-                EMULATOR,
+                SIMULATOR,
             ]],
             "notification_cmd.rs" => vec![vec![
                 "sim",
@@ -454,7 +461,12 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
             let port = free_port();
             let mut line = args.clone();
             line.extend(["--runner-port", &port]);
-            let o = host
+            let on = if file == "orientation_cmd.rs" {
+                &ios
+            } else {
+                &host
+            };
+            let o = on
                 .command(&line)
                 .env_remove("SMIX_RUNNER_PORT")
                 .output()
