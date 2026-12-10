@@ -226,8 +226,10 @@ impl ReadBack {
 mod tests {
     use super::*;
 
+    type Looked = Result<(FieldRead, looked::Ended), String>;
+
     /// A field last read when the bound had passed.
-    fn value(v: Option<&str>) -> Result<(FieldRead, looked::Ended), String> {
+    fn value(v: Option<&str>) -> Looked {
         let field = FieldRead {
             value: v.map(str::to_string),
             placeholder: None,
@@ -310,8 +312,8 @@ mod tests {
         assert_eq!(
             ReadBack::of_key(Some(&pressed(Some("two"), Some("two")))),
             ReadBack::unverified(
-                "the focused element is the same before and after the key (the button \"two\") after looking for 3 s; \
-                 what else the key did is the app's state"
+                "the focused element is the same before and after the key (the button \"two\"); what else the \
+                 key did is the app's state"
             )
         );
         // the key went out and the read after it failed: said, not an error
@@ -361,7 +363,7 @@ mod tests {
             ReadBack::of_fill(typed, value(Some(typed))),
             ReadBack::verified("read")
         );
-        let cases: [(Result<(FieldRead, looked::Ended), String>, &str); 5] = [
+        let cases: [(Looked, &str); 5] = [
             (value(Some("hunter2")), "7 characters where 14 were typed"),
             (
                 value(Some("hunter2-secreT")),
