@@ -308,9 +308,7 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
     );
     read_back(&said, Ok(()));
     let asked = host.asked_xcrun();
-    assert_eq!(
-        looks_after(&asked, "simctl launch", "launchctl list"),
-        2,
-        "reads of launchd after the launch: {asked:?}"
-    );
+    // read until the process has stayed listed: one look before it is, then the span's looks
+    let looks = looks_after(&asked, "simctl launch", "launchctl list");
+    assert!((3..=7).contains(&looks), "{looks} reads: {asked:?}");
 }
