@@ -131,13 +131,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-keyboard.sh"
 # shellcheck source=read-back-ios-ask.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-ask.sh"
 
-# full_access_reads <0|1>: the preference the simulator holds; one never
-# written reads as off
+# full_access_reads <0|1|unset-or-0>: the preference the simulator holds.
+# 0 and 1 are what was read; only unset-or-0 takes a read that gave
+# nothing for off, as one never written reads
 full_access_reads() {
   local v
   v="$(with_deadline 20 xcrun simctl spawn "$UDID" defaults read com.apple.Accessibility FullKeyboardAccessEnabled 2>/dev/null | tr -d '[:space:]')"
   SAW="defaults read com.apple.Accessibility FullKeyboardAccessEnabled says ${v:-nothing}"
-  [ "${v:-0}" = "$1" ]
+  case "$1:$v" in unset-or-0: | unset-or-0:0 | 0:0 | 1:1) return 0 ;; *) return 1 ;; esac
 }
 # the three that are never read, and the commands that read this
 # machine's own books
@@ -146,7 +147,7 @@ ios_unread_and_books() {
   ios_push
   # read back with one look, because the preference is written before the
   # tool answers: driven once so an answer that is not so shows
-  if full_access_reads 0; then
+  if full_access_reads unset-or-0; then
     ask IOS-FULL-ACCESS 90 sim keyboard --device "$UDID" --full-access on
     FULL_ACCESS_SET=1
     verified IOS-FULL-ACCESS "sim keyboard --full-access on"
@@ -156,7 +157,8 @@ ios_unread_and_books() {
     ask IOS-FULL-ACCESS-BACK 90 sim keyboard --device "$UDID" --full-access off
     verified IOS-FULL-ACCESS-BACK "sim keyboard --full-access off"
     witness IOS-FULL-ACCESS-BACK-WITNESS same-source "the simulator's preference reads 0 again" 10 full_access_reads 0
-    if [ "$RC" = 0 ]; then FULL_ACCESS_SET=0; fi
+    # only a preference read off is left to itself at the end
+    if full_access_reads 0; then FULL_ACCESS_SET=0; fi
   else
     left_out IOS-FULL-ACCESS "Full Keyboard Access on $UDID does not read off ($SAW), and this check only turns on what it can turn back off"
   fi

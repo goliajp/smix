@@ -168,7 +168,10 @@ print("%dx%d" % (w, h))' "$WORK/shot.png" 2>/dev/null)"
 }
 # reverse_listed <yes|no>: whether `adb reverse --list` has the device port REV_PORT
 reverse_listed() {
-  SAW="adb reverse --list says $(with_deadline 20 adb -s "$SERIAL" reverse --list 2>&1 | tr '\n' ';')"
+  local out
+  # a list that was not read answers neither question
+  out="$(with_deadline 20 adb -s "$SERIAL" reverse --list 2>&1)" || { SAW="adb reverse --list failed: $out"; return 1; }
+  SAW="adb reverse --list says $(printf '%s' "$out" | tr '\n' ';')"
   case "$1:$SAW" in yes:*" tcp:$REV_PORT tcp:"*) return 0 ;; yes:*) return 1 ;; *" tcp:$REV_PORT tcp:"*) return 1 ;; *) return 0 ;; esac
 }
 # stays_on <on|off>: what the device's own setting reads
@@ -318,7 +321,8 @@ android_leg() {
     ask AND-STAY-AWAKE-BACK 60 sim stay-awake --device "$SERIAL" off
     verified AND-STAY-AWAKE-BACK "sim stay-awake off"
     witness AND-STAY-AWAKE-BACK-WITNESS same-source "the device's setting reads off again" 10 stays_on off
-    if [ "$RC" = 0 ]; then STAY_AWAKE_SET=0; fi
+    # only a setting read off is left to itself at the end
+    if stays_on off; then STAY_AWAKE_SET=0; fi
   else
     left_out AND-STAY-AWAKE "$SERIAL already stays awake ($SAW), and this check only turns on what it can turn back off"
   fi
