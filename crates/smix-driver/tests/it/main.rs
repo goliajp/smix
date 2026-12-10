@@ -1,3 +1,4 @@
+mod a_binding_failure_says_whose_it_is;
 mod a_body_cut_short_is_asked_for_again;
 mod a_failure_is_given_the_screen;
 mod a_hardware_key_needs_a_keyboard_set_through_smix;
@@ -8,6 +9,7 @@ mod a_landing_is_judged_by_the_reader_that_aimed;
 mod a_point_waits_for_the_screen;
 mod a_route_the_runner_lacks_is_asked_once;
 mod a_route_the_runner_lacks_is_explained;
+mod a_runner_error_in_a_key_failure_is_read;
 mod a_runner_not_found_is_not_a_driver_error;
 mod a_runner_that_went_away_says_so;
 mod a_scroll_has_its_own_route;

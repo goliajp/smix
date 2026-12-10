@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The functions a runner error goes through to be asked about.
-const READS: [&str; 4] = ["told(", "failed(", "failed_as(", "refused("];
+pub(crate) const READS: [&str; 4] = ["told(", "failed(", "failed_as(", "refused("];
 
 /// Calls whose error becomes no failure here: file, function, client method, why.
 const MAKES_NO_FAILURE: [(&str, &str, &str, &str); 7] = [
@@ -58,7 +58,7 @@ const MAKES_NO_FAILURE: [(&str, &str, &str, &str); 7] = [
     ),
 ];
 
-fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+pub(crate) fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a source directory") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
@@ -98,7 +98,7 @@ fn client_methods(root: &Path) -> Vec<String> {
 }
 
 /// Production code only: no comment lines, no trailing test module.
-fn production(text: &str) -> String {
+pub(crate) fn production(text: &str) -> String {
     let text = text
         .split("#[cfg(test)]\nmod tests {")
         .next()
@@ -212,91 +212,56 @@ fn every_call_on_the_runner_client_is_read_handed_back_or_named() {
     assert_eq!((read, handed_back), (62, 20));
 }
 
-/// `KeyFailure::Runner` carries a runner error out of the key path, so the
-/// scan above counts the key path as handing it back. That is only true
-/// while everything that receives a `KeyFailure` reads the error it carried.
-/// The driver asks the runner who it is, as for any other call. The binding
-/// has no platform to ask about and says the route is absent without asking:
-/// more than it does for its other calls, whose errors go to its caller as
-/// they are. Every mention of the type and every call of the key path is
-/// counted, so a receiver of any other shape is seen by a person first.
+/// Runner errors put into a result as words, where the call they came from
+/// has already done what it was for: file, the words built, why it is not a
+/// failure.
+const SAID_IN_A_RESULT: [(&str, &str, &str); 1] = [(
+    "ios_driver/keys.rs",
+    "AfterKey::Unread(e.to_string())",
+    "the key is already down when the keyboard is read again, so a read that \
+     fails is said in the result's `why` and the press is not reported as failed; \
+     a runner without `/keyboard-state` answers `Ok(None)` and never reaches here",
+)];
+
+/// The scan above sees calls on the runner client; a runner error that a
+/// function hands back and its caller turns into words is not one. Every
+/// keyboard read after a key whose error becomes words is named here, and
+/// any other is a sentence of this crate's own.
 #[test]
-fn every_runner_error_in_a_key_failure_is_read() {
+fn every_runner_error_said_in_a_result_is_named() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     sources(&src, &mut files);
     files.sort();
-    let (mut arms, mut dropped) = (Vec::new(), Vec::new());
+    let mut named = [0usize; SAID_IN_A_RESULT.len()];
+    let (mut own, mut unnamed) = (0, Vec::new());
     for file in &files {
         let rel = file.strip_prefix(&src).expect("under src");
-        let rel = rel.to_str().expect("utf-8").to_string();
+        let rel = rel.to_str().expect("utf-8");
         let text = production(&fs::read_to_string(file).expect("driver source"));
-        for (n, line) in text.lines().enumerate() {
-            let Some((_, arm)) = line.split_once("KeyFailure::Runner(") else {
+        for (at, _) in text.match_indices("AfterKey::Unread(") {
+            let rest = &text[at + "AfterKey::Unread(".len()..];
+            if rest.lines().next().is_some_and(|l| l.contains("=>")) {
+                // a pattern, where the words are read
                 continue;
-            };
-            let Some((bound, taken)) = arm.split_once("=>") else {
-                // not a match arm: where the error is put in
-                continue;
-            };
-            let name = bound.trim().trim_end_matches(')').trim();
-            let read = match rel.as_str() {
-                "binding.rs" => taken.contains(&format!("transport_to_failure({name})")),
-                _ => READS.iter().any(|r| taken.contains(&format!("{r}{name})"))),
-            };
-            if !read {
-                dropped.push(format!("{rel}:{}: {}", n + 1, line.trim()));
             }
-            arms.push(rel.clone());
+            if rest.trim_start().starts_with('"') {
+                own += 1;
+            } else if let Some(i) = SAID_IN_A_RESULT
+                .iter()
+                .position(|(f, w, _)| *f == rel && text[at..].starts_with(w))
+            {
+                named[i] += 1;
+            } else {
+                unnamed.push(format!("{rel}: {}", rest.lines().next().unwrap_or("")));
+            }
         }
     }
     assert_eq!(
-        dropped,
+        unnamed,
         Vec::<String>::new(),
-        "a runner error taken out of a key failure and not read"
+        "a runner error said in a result and not named"
     );
-    assert_eq!(
-        arms,
-        ["binding.rs", "ios_driver/keys.rs"],
-        "each place a key failure is taken apart"
-    );
-    let counted = |what: &str| -> Vec<(String, usize)> {
-        files
-            .iter()
-            .filter_map(|file| {
-                let text = production(&fs::read_to_string(file).expect("driver source"));
-                let text: String = text.split_whitespace().collect();
-                let rel = file.strip_prefix(&src).expect("under src");
-                let n = text.matches(what).count();
-                (n > 0).then(|| (rel.to_str().expect("utf-8").to_string(), n))
-            })
-            .collect()
-    };
-    let at = |pairs: &[(&str, usize)]| -> Vec<(String, usize)> {
-        pairs.iter().map(|(f, n)| ((*f).to_string(), *n)).collect()
-    };
-    // keys.rs, ten: the enum; `impl From<RunnerTransportError>` and the
-    // `Runner(e)` it builds; the return type of `host()` and the `NotPressed`
-    // it builds, for the three reads of this machine that can fail; the
-    // return types of `asks` and `press`; the `NotPressed` of a refused
-    // route; the two arms where the driver takes a failure apart
-    // binding.rs, three: the import and the two arms
-    assert_eq!(
-        counted("KeyFailure"),
-        at(&[("binding.rs", 3), ("ios_driver/keys.rs", 10)]),
-        "every mention of a key failure"
-    );
-    // `host()` builds a key failure without writing the type's name, so a
-    // runner error mapped through it would be dropped unseen by the count
-    // above. four: the function, and the three reads of this machine
-    assert_eq!(
-        counted("host("),
-        at(&[("ios_driver/keys.rs", 4)]),
-        "every key failure built by `host()`"
-    );
-    assert_eq!(
-        counted("keys.press(&self.runner,"),
-        at(&[("binding.rs", 1), ("ios_driver/keys.rs", 1)]),
-        "every call of the key path"
-    );
+    assert_eq!(named, [1; SAID_IN_A_RESULT.len()], "each named one, once");
+    assert_eq!(own, 1, "the sentence for a runner without the route");
 }

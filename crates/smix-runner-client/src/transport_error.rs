@@ -147,3 +147,28 @@ pub enum RunnerTransportError {
         saw: String,
     },
 }
+
+impl RunnerTransportError {
+    /// The variant's name. The match is exhaustive here, where the enum is
+    /// defined, so a test outside this crate that holds a table of one error
+    /// per variant can tell which variant each entry is. Not part of the
+    /// supported surface.
+    #[doc(hidden)]
+    pub fn variant(&self) -> &'static str {
+        match self {
+            Self::FetchFailed { .. } => "FetchFailed",
+            Self::SentWithoutAnswer { .. } => "SentWithoutAnswer",
+            Self::OutlastsTheRunner { .. } => "OutlastsTheRunner",
+            Self::NonSuccessStatus { .. } => "NonSuccessStatus",
+            Self::NonJsonBody { .. } => "NonJsonBody",
+            Self::MalformedBody { .. } => "MalformedBody",
+            Self::Unreachable { .. } => "Unreachable",
+            Self::Preflight { .. } => "Preflight",
+            Self::Refused { .. } => "Refused",
+            Self::AppUnavailable { .. } => "AppUnavailable",
+            Self::RunnerDegraded { .. } => "RunnerDegraded",
+            Self::RunnerDied { .. } => "RunnerDied",
+            Self::RefusedNaming { .. } => "RefusedNaming",
+        }
+    }
+}

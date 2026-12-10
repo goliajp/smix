@@ -2,40 +2,118 @@
 //!
 //! Shares the session and drive operations with the UniFFI bindings.
 
+use std::future::Future;
 use std::sync::Arc;
 
+use napi::bindgen_prelude::JsObjectValue;
+use napi::bindgen_prelude::{PromiseRaw, ToNapiValue};
+use napi::{Env, JsValue};
 use napi_derive::napi;
-use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
+use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession, RunnerTransportError};
 use smix_driver::tv_swipe::swipe_refusal_for;
 use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
 use smix_selector_resolver::json::{Query, QueryError};
 
-/// A wire transport failure is a cross-language contract report, not a
-/// defensive catch — the JS caller needs the reason, so it surfaces as a
-/// rejected Promise rather than a swallowed error.
-fn transport_err(e: RunnerTransportError) -> napi::Error {
-    napi::Error::from_reason(e.to_string())
+/// A failed call as the JS caller reads it: an `Error` whose `message` is
+/// the error's own words, with `code`, `cause` and `hint` beside it.
+struct Rejection {
+    message: String,
+    /// `None` for a value refused before any request.
+    code: Option<&'static str>,
+    cause: &'static str,
+    hint: Option<String>,
+}
+
+impl From<BindingFailure> for Rejection {
+    fn from(failure: BindingFailure) -> Self {
+        Rejection {
+            message: failure.message,
+            code: Some(failure.code.as_str()),
+            cause: failure.cause.as_str(),
+            hint: failure.hint,
+        }
+    }
+}
+
+impl Rejection {
+    /// A value the caller passed, refused before any request.
+    fn refused(message: impl ToString) -> Self {
+        Rejection {
+            message: message.to_string(),
+            code: None,
+            cause: "flow",
+            hint: None,
+        }
+    }
+
+    /// A runner's answer this side could not write out again as JSON.
+    fn unencoded(e: serde_json::Error) -> Self {
+        Rejection {
+            message: e.to_string(),
+            code: None,
+            cause: "smix",
+            hint: None,
+        }
+    }
+
+    fn into_error(self, env: &Env) -> napi::Error {
+        let mut error = match env.create_error(napi::Error::from_reason(self.message)) {
+            Ok(error) => error,
+            Err(e) => return e,
+        };
+        let set = error
+            .set_named_property("code", self.code)
+            .and_then(|()| error.set_named_property("cause", self.cause))
+            .and_then(|()| error.set_named_property("hint", self.hint));
+        match set {
+            Ok(()) => napi::Error::from(error.to_unknown()),
+            Err(e) => e,
+        }
+    }
+}
+
+/// The promise of `call`, its value made by `done`. A failure rejects it
+/// with the `Error` a [`Rejection`] builds.
+fn settle<'env, T, V>(
+    env: &'env Env,
+    call: impl Future<Output = Result<T, Rejection>> + Send + 'static,
+    done: impl FnOnce(T) -> Result<V, Rejection> + 'static,
+) -> napi::Result<PromiseRaw<'env, V>>
+where
+    T: Send + 'static,
+    V: ToNapiValue,
+{
+    env.spawn_future_with_callback(async move { Ok(call.await) }, move |env, settled| {
+        settled.and_then(done).map_err(|r| r.into_error(env))
+    })
+}
+
+/// `sent`, or the failure its error is.
+async fn told<T: Send>(
+    driver: &BindingDriver,
+    sent: Result<T, RunnerTransportError>,
+) -> Result<T, Rejection> {
+    driver.told(sent).await.map_err(Rejection::from)
 }
 
 /// A swipe's failure: a television's refusal names the key press to write.
-fn swipe_err(e: RunnerTransportError, from: (f64, f64), to: (f64, f64)) -> napi::Error {
-    transport_err(swipe_refusal_for(e, SwipeEntry::Node, from, to))
+async fn swiped(driver: &BindingDriver, from: (f64, f64), to: (f64, f64)) -> Result<(), Rejection> {
+    match driver.swipe_at_norm_coord(from, to).await {
+        Ok(()) => Ok(()),
+        Err(e) => Err(driver
+            .failure(swipe_refusal_for(e, SwipeEntry::Node, from, to))
+            .await
+            .into()),
+    }
 }
 
-/// A serialization failure of a wire type is a programmer error (the type
-/// derives Serialize); it still crosses the boundary as a reason string
-/// rather than panicking the Node process.
-fn json_err(e: serde_json::Error) -> napi::Error {
-    napi::Error::from_reason(e.to_string())
-}
-
-async fn tap_json(driver: &BindingDriver, nx: f64, ny: f64) -> napi::Result<String> {
+async fn tap(driver: &BindingDriver, nx: f64, ny: f64) -> Result<String, Rejection> {
     let (_, hit) = driver
         .tap_at_norm_coord(nx, ny)
         .await
-        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    serde_json::to_string(&hit).map_err(json_err)
+        .map_err(|e| Rejection::from(BindingFailure::from(e)))?;
+    serde_json::to_string(&hit).map_err(Rejection::unencoded)
 }
 
 #[napi]
@@ -65,137 +143,212 @@ impl SmixNodeDriver {
     /// first, the same `TapAtCoordResult` the wire returns. JSON string
     /// rather than a marshaled struct keeps C1's boundary minimal; the Node
     /// side reads `.chain`.
-    #[napi]
-    pub async fn tap_at_coord(&self, nx: f64, ny: f64) -> napi::Result<String> {
-        tap_json(&self.client, nx, ny).await
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn tap_at_coord<'env>(
+        &self,
+        env: &'env Env,
+        nx: f64,
+        ny: f64,
+    ) -> napi::Result<PromiseRaw<'env, String>> {
+        let client = Arc::clone(&self.client);
+        settle(env, async move { tap(&client, nx, ny).await }, Ok)
     }
 
     /// Swipe between two normalised points, the authorised coordinate
     /// escape hatch for swipe (§9 #3). Two points rather than one: a
     /// swipe is a path, and tap's single-point shape does not describe
     /// one.
-    #[napi]
-    pub async fn swipe_at_coord(
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn swipe_at_coord<'env>(
         &self,
+        env: &'env Env,
         from_x: f64,
         from_y: f64,
         to_x: f64,
         to_y: f64,
-    ) -> napi::Result<()> {
+    ) -> napi::Result<PromiseRaw<'env, ()>> {
         let client = Arc::clone(&self.client);
-        client
-            .swipe_at_norm_coord((from_x, from_y), (to_x, to_y))
-            .await
-            .map_err(|e| swipe_err(e, (from_x, from_y), (to_x, to_y)))
+        settle(
+            env,
+            async move { swiped(&client, (from_x, from_y), (to_x, to_y)).await },
+            Ok,
+        )
     }
 
     /// Tap the element with accessibility identifier `id`. Returns whether a
     /// matching element was found and tapped — selectors resolve to an id in
     /// the SDK layer, so no selector crosses the boundary (parity with the
     /// UniFFI surface).
-    #[napi]
-    pub async fn tap_by_id(&self, id: String) -> napi::Result<bool> {
+    #[napi(ts_return_type = "Promise<boolean>")]
+    pub fn tap_by_id<'env>(
+        &self,
+        env: &'env Env,
+        id: String,
+    ) -> napi::Result<PromiseRaw<'env, bool>> {
         let client = Arc::clone(&self.client);
-        client.tap_by_id(&id).await.map_err(transport_err)
+        settle(
+            env,
+            async move { told(&client, client.tap_by_id(&id).await).await },
+            Ok,
+        )
     }
 
     /// Type `text` into the focused element.
-    #[napi]
-    pub async fn input_text(&self, text: String) -> napi::Result<()> {
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn input_text<'env>(
+        &self,
+        env: &'env Env,
+        text: String,
+    ) -> napi::Result<PromiseRaw<'env, ()>> {
         let client = Arc::clone(&self.client);
-        client.input_text(&text).await.map_err(transport_err)
+        settle(
+            env,
+            async move { told(&client, client.input_text(&text).await).await },
+            Ok,
+        )
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it (e.g.
     /// `return`, `back`, `Volume Up`). The keyboard diagnostic payload is dropped —
     /// fire-and-return, matching the UniFFI surface.
-    #[napi]
-    pub async fn press_key(&self, key: String) -> napi::Result<()> {
-        let key = KeyName::from_name(&key).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn press_key<'env>(
+        &self,
+        env: &'env Env,
+        key: String,
+    ) -> napi::Result<PromiseRaw<'env, ()>> {
         let client = Arc::clone(&self.client);
-        client
-            .press_key(key)
-            .await
-            .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-        Ok(())
+        settle(
+            env,
+            async move {
+                let key = KeyName::from_name(&key).map_err(Rejection::refused)?;
+                client
+                    .press_key(key)
+                    .await
+                    .map_err(|e| Rejection::from(BindingFailure::from(e)))
+            },
+            Ok,
+        )
     }
 
     /// Swipe once across the middle of the screen. `direction` is the way
     /// the finger travels (`up`/`down`/`left`/`right`): `up` drags the
     /// content up and brings what is below into view.
-    #[napi]
-    pub async fn swipe(&self, direction: String) -> napi::Result<()> {
-        let direction = direction
-            .parse::<SwipeDirection>()
-            .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn swipe<'env>(
+        &self,
+        env: &'env Env,
+        direction: String,
+    ) -> napi::Result<PromiseRaw<'env, ()>> {
         let client = Arc::clone(&self.client);
-        let (from, to) = direction.finger_path();
-        client
-            .swipe_at_norm_coord(from, to)
-            .await
-            .map_err(|e| swipe_err(e, from, to))
+        settle(
+            env,
+            async move {
+                let direction = direction
+                    .parse::<SwipeDirection>()
+                    .map_err(Rejection::refused)?;
+                let (from, to) = direction.finger_path();
+                swiped(&client, from, to).await
+            },
+            Ok,
+        )
     }
 
     /// Snapshot the accessibility tree as JSON — the full scope (`None`), the
     /// same convention as the UniFFI surface. The Node side parses it.
-    #[napi]
-    pub async fn snapshot_tree(&self) -> napi::Result<String> {
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn snapshot_tree<'env>(&self, env: &'env Env) -> napi::Result<PromiseRaw<'env, String>> {
         let client = Arc::clone(&self.client);
-        let tree = client.tree().await.map_err(transport_err)?;
-        serde_json::to_string(&tree).map_err(json_err)
+        settle(
+            env,
+            async move { told(&client, client.tree().await).await },
+            |tree| serde_json::to_string(&tree).map_err(Rejection::unencoded),
+        )
     }
 
     /// The system popups currently on screen, as JSON.
-    #[napi]
-    pub async fn system_popups(&self) -> napi::Result<String> {
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn system_popups<'env>(&self, env: &'env Env) -> napi::Result<PromiseRaw<'env, String>> {
         let client = Arc::clone(&self.client);
-        let popups = client.system_popups().await.map_err(transport_err)?;
-        serde_json::to_string(&popups).map_err(json_err)
+        settle(
+            env,
+            async move { told(&client, client.system_popups().await).await },
+            |popups| serde_json::to_string(&popups).map_err(Rejection::unencoded),
+        )
     }
 
     /// Open a session bound to `bundle_id` and return a handle for the
     /// lifecycle verbs. Opening leaves foreground activation to the caller.
-    #[napi]
-    pub async fn open_session(&self, bundle_id: String) -> napi::Result<SmixNodeSession> {
-        let session = self
-            .client
-            .open_session(bundle_id)
-            .await
-            .map_err(transport_err)?;
-        Ok(SmixNodeSession { session })
+    #[napi(ts_return_type = "Promise<SmixNodeSession>")]
+    pub fn open_session<'env>(
+        &self,
+        env: &'env Env,
+        bundle_id: String,
+    ) -> napi::Result<PromiseRaw<'env, SmixNodeSession>> {
+        let client = Arc::clone(&self.client);
+        settle(
+            env,
+            async move { told(&client, client.open_session(bundle_id).await).await },
+            |session| {
+                Ok(SmixNodeSession {
+                    session: Arc::new(session),
+                })
+            },
+        )
     }
 }
 
 /// A handle to an open runner session for app lifecycle and scoped touches.
 #[napi]
 pub struct SmixNodeSession {
-    session: BindingSession,
+    session: Arc<BindingSession>,
 }
 
 #[napi]
 impl SmixNodeSession {
     /// Tap a normalized point using this session for the screen reads and touch.
-    #[napi]
-    pub async fn tap_at_coord(&self, nx: f64, ny: f64) -> napi::Result<String> {
-        tap_json(self.session.driver(), nx, ny).await
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn tap_at_coord<'env>(
+        &self,
+        env: &'env Env,
+        nx: f64,
+        ny: f64,
+    ) -> napi::Result<PromiseRaw<'env, String>> {
+        let session = Arc::clone(&self.session);
+        settle(env, async move { tap(session.driver(), nx, ny).await }, Ok)
     }
 
     /// Launch (or relaunch fresh) the session's app.
-    #[napi]
-    pub async fn launch_app(&self) -> napi::Result<()> {
-        self.session.launch().await.map_err(transport_err)
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn launch_app<'env>(&self, env: &'env Env) -> napi::Result<PromiseRaw<'env, ()>> {
+        let session = Arc::clone(&self.session);
+        settle(
+            env,
+            async move { told(session.driver(), session.launch().await).await },
+            Ok,
+        )
     }
 
     /// Terminate the session's app.
-    #[napi]
-    pub async fn terminate_app(&self) -> napi::Result<()> {
-        self.session.terminate().await.map_err(transport_err)
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn terminate_app<'env>(&self, env: &'env Env) -> napi::Result<PromiseRaw<'env, ()>> {
+        let session = Arc::clone(&self.session);
+        settle(
+            env,
+            async move { told(session.driver(), session.terminate().await).await },
+            Ok,
+        )
     }
 
     /// Terminate and relaunch the session's app in one cycle.
-    #[napi]
-    pub async fn relaunch_app(&self) -> napi::Result<()> {
-        self.session.relaunch().await.map_err(transport_err)
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn relaunch_app<'env>(&self, env: &'env Env) -> napi::Result<PromiseRaw<'env, ()>> {
+        let session = Arc::clone(&self.session);
+        settle(
+            env,
+            async move { told(session.driver(), session.relaunch().await).await },
+            Ok,
+        )
     }
 }
 
