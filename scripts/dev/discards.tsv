@@ -98,6 +98,7 @@ crates/smix-capsule/src/signing.rs	child.stdin.take()?.write_all(&pem.stdout).ok
 crates/smix-capsule/src/signing.rs	child.wait_with_output().ok()	optional	openssl that does not finish leaves the team unknown; the caller reports the identity without one
 crates/smix-capsule/src/test_apk.rs	let Some(built) = candidate.metadata().ok().and_then(|m| m.modified().ok()) else {	optional	the APK may not have been built yet; Ok(None) makes the caller build it
 crates/smix-cli/src/act/keyboard_left.rs	let tree = d.tree(None).await.ok()?;	optional	the read after a refused hide-keyboard only fills `after`; when the tree cannot be read `after` is left out of the failure, which already says why the command failed
+crates/smix-cli/src/act/read_back.rs	let before = before.as_ref().ok()?;	optional	only borrows the list read before the press to find the pressed popup's title; the failed read itself stays with the caller, which reports it in the result's `before`
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
 crates/smix-cli/src/annotation_spec.rs	.and_then(|s| s.parse().ok())	optional	the None becomes the missing width/height error on the next line, so no error is lost
 crates/smix-cli/src/authoring.rs	let _ = suggest_selectors(&live_tree(), "id: qa-*").len();	optional	a test that the wildcard form survives a real tree; what it finds is not the assertion
@@ -256,6 +257,7 @@ crates/smix-screen/src/probe_wire.rs	.and_then(|r| serde_json::from_value(serde_
 crates/smix-screen/src/probe_wire.rs	Err(_) => (None, serde_json::from_str(json).ok()?),	optional	text that is neither the envelope nor a bare array is not a probe tree, documented as None
 crates/smix-screen/src/summaries.rs	.and_then(|r| serde_json::to_value(r).ok())	optional	serializing a Role enum cannot fail; a missing role is shown as -
 crates/smix-sdk/src/android_notifications.rs	n.at_ms = ms.trim().parse().ok();	optional	a notification whose mCreationTimeMs is not a number has no time, shown as unknown
+crates/smix-sdk/src/device_control/verbs.rs	$(let _ = D::$verb;)+	optional	names a driver method so a table row spelled after nothing the driver has does not compile; the function is never called and no value or error is discarded
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = child.kill().await; // already gone in the ended case; ending it is the point in the timed-out one	reaped	ends a devicectl recording that did not start; the complaint read next is the reported error
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&complaints).await; // scratch	best-effort	removes a scratch file in the temp directory after its content was read; the OS temp cleanup removes a leftover
 crates/smix-sdk/src/devicectl_device/control.rs	let _ = tokio::fs::remove_file(&image).await; // absent on the error paths; nothing to report	best-effort	removes the scratch screenshot after the outcome is in hand; absent on the error paths, and the OS temp cleanup removes a leftover
