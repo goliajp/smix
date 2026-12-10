@@ -18,7 +18,7 @@ use std::process::Output;
 /// The UDID the stand-in `simctl create` answers with.
 const MADE: &str = "5A5A5A5A-0000-4000-8000-00000000C4EA";
 const RUNTIME: &str = "com.apple.CoreSimulator.SimRuntime.iOS-26-5";
-const AVD: &str = "made-up-avd";
+pub(super) const AVD: &str = "made-up-avd";
 const IMAGE: &str = "system-images;android-37.0;default;arm64-v8a";
 
 /// The arms of a host whose one simulator is there while the file `made`
@@ -216,7 +216,7 @@ fn an_erase_simctl_took_says_the_table_s_reason() {
 /// A host with an SDK that has the image, an `avdmanager` whose `create`
 /// and `delete` each run a line of shell and exit 0, and an `adb` that
 /// lists no device.
-fn a_host_with_avdmanager(tag: &str, on_create: &str, on_delete: &str) -> Host {
+pub(super) fn a_host_with_avdmanager(tag: &str, on_create: &str, on_delete: &str) -> Host {
     let host = Host::with_adb(tag, "devices*) echo 'List of devices attached'; exit 0;;");
     let sdk = host.dir.path().join("sdk");
     std::fs::create_dir_all(sdk.join("system-images/android-37.0/default/arm64-v8a"))
@@ -261,7 +261,7 @@ fn asked_avdmanager(host: &Host) -> Vec<String> {
         .collect()
 }
 
-const CREATE_AVD: [&str; 10] = [
+pub(super) const CREATE_AVD: [&str; 10] = [
     "sim",
     "create",
     "--android",

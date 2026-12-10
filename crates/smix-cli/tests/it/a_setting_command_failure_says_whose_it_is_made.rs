@@ -156,3 +156,24 @@ fn a_create_this_machine_cannot_do_says_whose_failure_it_is() {
     assert_eq!(wrong, Vec::<String>::new(), "whose failure each is");
     assert_eq!(driven, 4);
 }
+
+/// An avdmanager that exits 0 and writes no AVD file has left this
+/// machine without what it said it made; one that exits non-zero has only
+/// its own words to say why.
+#[test]
+fn an_avd_avdmanager_did_not_make_says_whose_failure_it_is() {
+    use super::a_device_made_or_removed_is_read_back::{AVD, CREATE_AVD, a_host_with_avdmanager};
+    let create = &CREATE_AVD[..CREATE_AVD.len() - 1];
+    let starts = |status: &str| format!("avdmanager did not create \"{AVD}\" ({status}):\n");
+    let mut wrong = Vec::new();
+    let rows = [
+        ("create-exit-0-no-file", ":", "exit status: 0", "host"),
+        ("create-exit-3", "exit 3", "exit status: 3", "unknown"),
+    ];
+    for (tag, on_create, status, cause) in rows {
+        let host = a_host_with_avdmanager(tag, on_create, ":");
+        refused(&host, create, &starts(status), cause, &mut wrong);
+    }
+    assert_eq!(wrong, Vec::<String>::new(), "whose failure each is");
+    assert_eq!(rows.len(), 2);
+}
