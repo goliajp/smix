@@ -90,10 +90,36 @@ pub(super) fn emit_json_failure(
     debug_records: &[crate::StepDebugRecord],
     timing: &crate::RunTiming,
 ) {
+    let payload = json_failure_line(flow, err, failed_step, debug_records, timing);
+    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
+}
+
+/// The line a run that failed prints: what failed, and beside `ok` whose
+/// failure it is.
+pub(super) fn json_failure_line(
+    flow: &Path,
+    err: &crate::RunError,
+    failed_step: Option<usize>,
+    debug_records: &[crate::StepDebugRecord],
+    timing: &crate::RunTiming,
+) -> serde_json::Value {
     let mut payload = json_failure_payload(flow, err, failed_step, debug_records);
     payload["ok"] = false.into();
+    payload["cause"] = cause_of(err).as_str().into();
     payload["timing"] = timing.to_json();
-    println!("{}", serde_json::to_string(&payload).unwrap_or_default());
+    payload
+}
+
+/// Whose failure a run that stopped in a step is: the step's own failure
+/// says; a flow written wrong is the flow's, a file that could not be
+/// read the machine's.
+pub(super) fn cause_of(err: &crate::RunError) -> Cause {
+    match err {
+        crate::RunError::Sdk(f) => f.cause,
+        crate::RunError::Parse(e) if e.flow_is_invalid() => Cause::Flow,
+        crate::RunError::Parse(_) | crate::RunError::Io(_) => Cause::Host,
+        crate::RunError::UnknownDirection(_) | crate::RunError::RunFlowCycle(_) => Cause::Flow,
+    }
 }
 
 /// `failed_step` is the step the run stopped in, counted as the `STEP n`
@@ -113,6 +139,7 @@ pub(super) fn json_failure_payload(
             "runOutcome": "failure",
             "failure": {
                 "code": format!("{:?}", f.code),
+                "cause": f.cause.as_str(),
                 "judgesTheScreen": f.code.judges_the_screen(),
                 "message": f.message,
                 "stepIndex": failed_step,

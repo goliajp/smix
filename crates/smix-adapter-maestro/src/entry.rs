@@ -352,4 +352,37 @@ mod json_failure {
             serde_json::Value::Bool(false)
         );
     }
+
+    /// The line of a run that failed names whose failure it is beside
+    /// `ok`, for every way a run fails, and a step's failure names it too.
+    #[test]
+    fn a_failed_run_names_whose_failure_it_is() {
+        let timing = crate::RunTiming {
+            total_ms: 0,
+            setup_ms: 0,
+            teardown_ms: 0,
+            steps: Vec::new(),
+        };
+        let step = ExpectationFailure::new(FailureInit {
+            code: Some(FailureCode::ElementNotFound),
+            message: "m".to_string(),
+            ..FailureInit::caused_by(smix_sdk::Cause::Device)
+        });
+        let mut walked = 0;
+        for (err, cause) in [
+            (crate::RunError::Sdk(step), "device"),
+            (crate::RunError::UnknownDirection("sideways".into()), "flow"),
+            (crate::RunError::RunFlowCycle("a.yaml".into()), "flow"),
+            (crate::RunError::Io("a.yaml: gone".into()), "host"),
+        ] {
+            let said = json_failure_line(Path::new("f.yaml"), &err, Some(1), &[], &timing);
+            assert_eq!(said["ok"], false, "{said}");
+            assert_eq!(said["cause"], cause, "{said}");
+            if let crate::RunError::Sdk(_) = err {
+                assert_eq!(said["failure"]["cause"], cause, "{said}");
+            }
+            walked += 1;
+        }
+        assert_eq!(walked, 4);
+    }
 }

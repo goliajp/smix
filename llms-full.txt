@@ -3500,6 +3500,8 @@ codes of its own.
   `runOutcome` (`"success"` or `"failure"`), `timing`, and on success
   `warnings`, `steps`, `skipped` and `expandedSubflows`, on failure
   `failure` (a step failed; `failure.stepIndex` is its `STEP n`) or `error`.
+  Every object with `ok: false` has `cause` beside `ok`, whose failure it
+  is; a step's `failure` carries the same word in `failure.cause`.
   A flow stopped before its first step (a flow file that does not parse, no
   runner answering, a device somebody else holds) prints `ok`, `flow`,
   `runOutcome`, `cause` (whose failure it is: `flow` for a file that is

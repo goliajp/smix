@@ -584,7 +584,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
     `failure` gains `stepIndex`, `null` for a failure after the last step.
     A flow stopped before its first step prints `ok`, `flow`, `runOutcome`
     and `error`, so every flow of a batch, of `--parallel` and of `--nodes`
-    answers. `--parallel --junit` exits 2.
+    answers. A flow that failed, in a step or outside one, names whose
+    failure it is in `cause` beside `ok`, and a step's `failure` carries
+    it as `failure.cause`. `--parallel --junit` exits 2.
   - **Field names are camelCase throughout.** `is_available` in a `sim
     list` row is `isAvailable`, `expanded_subflows` in the summary line of
     `smix run` is `expandedSubflows`, and the failing step's number is
