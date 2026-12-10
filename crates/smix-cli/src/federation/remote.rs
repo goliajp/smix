@@ -64,7 +64,8 @@ pub enum RemoteFormat {
     Junit,
 }
 
-/// [`remote_argv`] with the format flag `format` names in place of `--json`.
+/// The argv a node's smix runs for its flows, with the format flag
+/// `format` names in place of `--json`.
 #[must_use]
 pub fn remote_argv_as(
     node: &NodeSpec,
