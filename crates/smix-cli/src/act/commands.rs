@@ -83,6 +83,7 @@ pub async fn cmd_tap(
             None => Err(ActError::Timeout {
                 selector: format!("ocrText:{needle}"),
                 timeout_ms: 0,
+                read: serde_json::Map::new(),
             }),
         };
     }

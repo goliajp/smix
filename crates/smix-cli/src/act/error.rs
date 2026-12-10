@@ -22,7 +22,12 @@ pub enum ActError {
     #[error("{message}")]
     Said { cause: Cause, message: String },
     #[error("wait_for timeout after {timeout_ms}ms: {selector}")]
-    Timeout { selector: String, timeout_ms: u64 },
+    Timeout {
+        selector: String,
+        timeout_ms: u64,
+        /// The fields the command answers with when the wait ends as asked.
+        read: Object,
+    },
 }
 
 impl ActError {
@@ -96,8 +101,8 @@ impl From<ActError> for crate::CliError {
             // the element did not come in time, and nothing read here says
             // whether the app never showed it or the selector names
             // something that is not on this screen
-            ActError::Timeout { .. } => {
-                Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone())
+            ActError::Timeout { read, .. } => {
+                Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone()).with(read)
             }
         };
         crate::CliError::Failed {

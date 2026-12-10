@@ -32,7 +32,26 @@ pub(crate) struct Failure {
     suggestions: Vec<String>,
     /// What the command read after it failed.
     after: Option<Object>,
+    /// The command's own fields, beside the failure's.
+    own: Object,
 }
+
+/// The names a failure's own fields have.
+const FAILURE_FIELDS: [&str; 13] = [
+    "ok",
+    "device",
+    "verb",
+    "cause",
+    "code",
+    "message",
+    "hint",
+    "stepIndex",
+    "windows",
+    "visibleTotal",
+    "visibleElements",
+    "suggestions",
+    "after",
+];
 
 impl Failure {
     /// A failure no driver built: the command's own words for it.
@@ -45,7 +64,23 @@ impl Failure {
             screen: None,
             suggestions: Vec::new(),
             after: None,
+            own: Object::new(),
         }
+    }
+
+    /// The fields this command's answer has when it does not fail, kept
+    /// on the same level as the failure's.
+    ///
+    /// # Panics
+    ///
+    /// When one of them has a failure field's name: a mistake in the
+    /// command.
+    pub(crate) fn with(mut self, own: Object) -> Self {
+        if let Some(taken) = own.keys().find(|k| FAILURE_FIELDS.contains(&k.as_str())) {
+            panic!("a command's own field is named `{taken}`, which the failure has");
+        }
+        self.own.extend(own);
+        self
     }
 
     /// Whose failure it is.
@@ -99,6 +134,7 @@ impl From<ExpectationFailure> for Failure {
             }),
             suggestions: e.suggestions,
             after: None,
+            own: Object::new(),
         }
     }
 }
@@ -141,6 +177,9 @@ impl Serialize for Printed<'_> {
         if let Some(after) = &f.after {
             said.serialize_entry("after", after)?;
         }
+        for (name, value) in &f.own {
+            said.serialize_entry(name, value)?;
+        }
         said.end()
     }
 }
@@ -175,6 +214,27 @@ mod tests {
                 "visibleElements": null, "suggestions": []
             })
         );
+    }
+
+    #[test]
+    fn a_command_s_own_fields_sit_beside_the_failure_s() {
+        let own = crate::outcome::fields!({ "found": false, "waitedMs": 40 });
+        let said =
+            printed(&Failure::said(Cause::Unknown, FailureCode::Timeout, "late".into()).with(own));
+        assert_eq!(said["ok"], false);
+        assert_eq!(said["cause"], "unknown");
+        assert_eq!(said["code"], "TIMEOUT");
+        assert_eq!(said["found"], false);
+        assert_eq!(said["waitedMs"], 40);
+        // the twelve a failure always has and the two given
+        assert_eq!(said.as_object().expect("an object").len(), 14);
+    }
+
+    #[test]
+    #[should_panic(expected = "named `cause`, which the failure has")]
+    fn an_own_field_cannot_take_a_failure_field_s_name() {
+        let _ = Failure::said(Cause::Unknown, FailureCode::Timeout, "late".into())
+            .with(crate::outcome::fields!({ "cause": "app" }));
     }
 
     #[test]

@@ -24,14 +24,19 @@ pub async fn cmd_wait_for(
     let d = driver_for(platform, port);
     let timeout = Duration::from_millis(timeout_ms);
     let began = std::time::Instant::now();
+    let waited = move || began.elapsed().as_millis() as u64;
     // the wait ended as asked: the element is there, or with --absent gone
-    let ended = |as_asked: bool| {
+    let ended = || {
         if crate::outcome::json() {
-            crate::outcome::print_read(
-                as_asked,
-                &wait_fields(as_asked != absent, began.elapsed().as_millis() as u64),
-            );
+            crate::outcome::print_read(true, &wait_fields(!absent, waited()));
         }
+    };
+    // the budget ran out with the element still gone, or with --absent
+    // still there: one failure, with the fields of an answer kept in it
+    let timed_out = |selector: String| ActError::Timeout {
+        selector,
+        timeout_ms: timeout.as_millis() as u64,
+        read: wait_fields(absent, waited()),
     };
     // Waiting for text to appear is what the vision path is for, so this
     // polls rather than refusing. It cannot go through `wait_for`: that
@@ -42,16 +47,12 @@ pub async fn cmd_wait_for(
             let look = budget.look();
             let seen = ocr_frame(d.as_ref(), needle, &ocr_locales).await?.is_some();
             if seen != absent {
-                ended(true);
+                ended();
                 println!("{} {selector_str}", if absent { "gone" } else { "visible" });
                 return Ok(());
             }
             if budget.spent_by(look) {
-                ended(false);
-                return Err(ActError::Timeout {
-                    selector: selector_str,
-                    timeout_ms: timeout.as_millis() as u64,
-                });
+                return Err(timed_out(selector_str));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -66,19 +67,13 @@ pub async fn cmd_wait_for(
     };
     match outcome {
         Ok(()) => {
-            ended(true);
+            ended();
             println!("{} {selector_str}", if absent { "gone" } else { "visible" });
             Ok(())
         }
         // the wait ended on a look that could not be made, not on the screen
         Err(e) if e.code == smix_error::FailureCode::DriverError => Err(ActError::line(e)),
-        Err(_) => {
-            ended(false);
-            Err(ActError::Timeout {
-                selector: selector_str,
-                timeout_ms: timeout.as_millis() as u64,
-            })
-        }
+        Err(_) => Err(timed_out(selector_str)),
     }
 }
 
