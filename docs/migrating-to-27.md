@@ -112,6 +112,19 @@ smix runner down --runner-port <N> --include-unrecorded
 Delete the file once nothing it names is running; 27 neither writes nor
 deletes it.
 
+### `capsule down --runner-port` is checked against the capsule's record
+
+`capsule down` took `--runner-port <N>` (and `SMIX_RUNNER_PORT`) and never
+used it: the capsule's record names the runner, and that runner was the
+one taken down whatever port was given. 27 says so. A port typed on the
+command line that is not the recorded one is a usage error, exit 2, naming
+both ports, and nothing is stopped; drop the flag, or stop the other
+runner with `smix runner down --runner-port <N>`. `SMIX_RUNNER_PORT` set
+to another port does not refuse the command, so a shell that exports it
+for every command keeps working: the capsule's recorded port is worked
+on, the result carries `environmentRunnerPort` with the port that was not
+used, and stderr has one `note:` line naming both.
+
 ### Durations say their unit, and the unit is milliseconds
 
 Each of these was renamed, and all but the last also changed unit, so the

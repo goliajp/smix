@@ -31,6 +31,7 @@ pub(crate) fn parse_or_exit() -> Cli {
             let run_env_port = runner_port_from_env(&matches, &["run"]);
             let runner_env_port = runner_port_from_env(&matches, &["runner", "cycle"])
                 || runner_port_from_env(&matches, &["runner", "down"]);
+            let capsule_env_port = runner_port_from_env(&matches, &["capsule", "down"]);
             let mut cli = Cli::from_arg_matches_mut(&mut matches)?;
             // Clap validates both forms. Only a command-line port outranks the environment.
             if run_env_port && let Cmd::Run(args) = &mut cli.cmd {
@@ -49,6 +50,16 @@ pub(crate) fn parse_or_exit() -> Cli {
             } = &mut cli.cmd
             {
                 *runner_port_from_env = runner_env_port;
+            }
+            if let Cmd::Capsule {
+                action:
+                    crate::args::CapsuleAction::Down {
+                        runner_port_from_env,
+                        ..
+                    },
+            } = &mut cli.cmd
+            {
+                *runner_port_from_env = capsule_env_port;
             }
             Ok(cli)
         });

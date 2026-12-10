@@ -537,6 +537,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   1 with `ok: false` and `after.answers: true`, and its `why` names the
   file and `smix runner down --runner-port <N> --include-unrecorded`,
   which stops the runner by its port.
+- **`capsule down --runner-port <N>` is no longer read and dropped.** The
+  capsule's record names the runner that is taken down; the flag never
+  chose it. A port typed on the command line that is not the recorded one
+  is now a usage error (exit 2) that names both ports, before anything is
+  stopped. `SMIX_RUNNER_PORT` naming another port does not refuse: the
+  recorded port is worked on, the result carries `environmentRunnerPort`
+  (the port that was not used), and a `note:` line on stderr names both.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It

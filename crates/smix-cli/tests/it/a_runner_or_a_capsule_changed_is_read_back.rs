@@ -388,3 +388,98 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
         "{simctl:?}"
     );
 }
+
+/// `capsule down --runner-port`, typed or left to `SMIX_RUNNER_PORT`,
+/// beside whatever capsule is recorded.
+fn down_given(host: &Host, typed: Option<u16>, environment: Option<u16>) -> std::process::Output {
+    let typed = typed.map(|port| port.to_string());
+    let mut line = vec!["capsule", "down", "--device", SIMULATOR, "--json"];
+    if let Some(port) = &typed {
+        line.extend(["--runner-port", port]);
+    }
+    let mut command = host.command(&line);
+    command.env_remove("SMIX_RUNNER_PORT");
+    if let Some(port) = environment {
+        command.env("SMIX_RUNNER_PORT", port.to_string());
+    }
+    command.output().expect("smix runs")
+}
+
+/// A port typed on the line that is not the one the capsule is recorded
+/// on is refused as a value that cannot apply, both ports named, and the
+/// capsule is still there for the next `down`. The recorded port typed
+/// is taken without a word.
+#[test]
+fn a_typed_port_that_is_not_the_capsules_is_refused_before_anything_is_stopped() {
+    let host = Host::new("capsule-down-typed-port");
+    host.xcrun(&simulator(&host));
+    let (_, recorded) = a_workspace("capsule-down-typed-port-a");
+    let (_, other) = a_workspace("capsule-down-typed-port-b");
+    assert_ne!(recorded, other);
+    a_capsule(&host, recorded);
+    let out = down_given(&host, Some(other), None);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(out.stdout.is_empty(), "{}", text(&out));
+    let refusal = String::from_utf8_lossy(&out.stderr).into_owned();
+    for part in [
+        format!("--runner-port {other} is not the port"),
+        format!("which is {recorded}"),
+        "nothing was stopped".to_owned(),
+    ] {
+        assert!(refusal.contains(&part), "{part:?} missing from: {refusal}");
+    }
+    // the environment's port does not turn a typed one into a note
+    let out = down_given(&host, Some(other), Some(recorded));
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let out = down_given(&host, Some(recorded), None);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    let said = object(&out, "smix capsule down");
+    verified(&said);
+    assert_eq!(
+        said["after"],
+        json!({ "active": false, "runnerPort": recorded, "answers": false }),
+        "the refused command took the record with it: {said}"
+    );
+    assert_eq!(said.get("environmentRunnerPort"), None, "{said}");
+}
+
+/// `SMIX_RUNNER_PORT` naming another port does not stop `capsule down`:
+/// the recorded port is the one worked on, and the result says which
+/// port the environment gave. The same port in the environment says
+/// nothing.
+#[test]
+fn the_environments_port_that_is_not_the_capsules_is_said_and_not_used() {
+    let host = Host::new("capsule-down-env-port");
+    host.xcrun(&simulator(&host));
+    let (_, recorded) = a_workspace("capsule-down-env-port-a");
+    let (_, other) = a_workspace("capsule-down-env-port-b");
+    assert_ne!(recorded, other);
+    let mut downs = 0;
+    for (environment, field) in [(other, json!(other)), (recorded, json!(null))] {
+        a_capsule(&host, recorded);
+        let out = down_given(&host, None, Some(environment));
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+        let said = object(&out, "smix capsule down");
+        verified(&said);
+        assert_eq!(
+            said["after"],
+            json!({ "active": false, "runnerPort": recorded, "answers": false }),
+            "{said}"
+        );
+        assert_eq!(
+            said.get("environmentRunnerPort")
+                .cloned()
+                .unwrap_or(json!(null)),
+            field,
+            "{said}"
+        );
+        let note = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert_eq!(
+            note.contains(&format!("SMIX_RUNNER_PORT is {other}")),
+            environment == other,
+            "{note}"
+        );
+        downs += 1;
+    }
+    assert_eq!(downs, 2);
+}

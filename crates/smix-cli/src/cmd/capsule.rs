@@ -55,13 +55,43 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 .after_read(after.as_ref())
                 .print();
         }
-        CapsuleAction::Down { device, .. } => {
+        CapsuleAction::Down {
+            device,
+            runner_port: given,
+            runner_port_from_env,
+        } => {
             let udid = resolve_device(&device)?;
             capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
             let old =
                 capsule::old_record(&root, &udid).map_err(|e| CliError::Other(e.to_string()))?;
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);
+            // the port the record names is the one worked on; one given that
+            // differs is refused when typed and said when the environment's
+            let recorded = match &was {
+                Ok(Some(port)) => Some(*port),
+                Ok(None) | Err(_) => old.as_ref().map(|old| old.runner_port),
+            };
+            let other = given
+                .zip(recorded)
+                .filter(|(given, recorded)| given != recorded);
+            if let Some((given, recorded)) = other.filter(|_| !runner_port_from_env) {
+                eprintln!(
+                    "error: --runner-port {given} is not the port {device}'s capsule is \
+                     recorded on, which is {recorded}; nothing was stopped. A capsule's \
+                     record names its runner: drop --runner-port to take the capsule \
+                     down, or stop the runner on {given} with `smix runner down \
+                     --runner-port {given}`."
+                );
+                return Ok(ExitCode::from(2));
+            }
+            let from_environment = other.map(|(given, recorded)| {
+                eprintln!(
+                    "note: SMIX_RUNNER_PORT is {given} and {device}'s capsule is recorded \
+                     on port {recorded}; the recorded port is the one worked on"
+                );
+                crate::outcome::fields!({ "environmentRunnerPort": given })
+            });
             capsule::down(&root, &udid).await.map_err(CliError::Other)?;
             let unrecorded = matches!(was, Ok(None));
             // with no record, the port an old file names is still asked
@@ -75,6 +105,10 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)
                 .after_read(after.as_ref());
+            let result = match &from_environment {
+                Some(said) => result.with(said),
+                None => result,
+            };
             // a runner the store never recorded, on the port the old file names
             let left_running = old.as_ref().filter(|_| {
                 unrecorded
