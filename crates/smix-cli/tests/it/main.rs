@@ -115,6 +115,7 @@ mod runner_up_on_android_builds_and_brings_it_up;
 mod runner_up_or_a_capsule_up_on_a_simulator;
 mod runner_up_refuses_a_value_the_runner_was_not_built_with;
 mod scratch;
+mod settings_written_together_are_read_back_together;
 mod sim_list_writes_nothing;
 mod smix_down_with_something_to_stop;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]

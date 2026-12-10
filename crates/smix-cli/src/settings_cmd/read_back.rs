@@ -93,3 +93,36 @@ pub(super) fn missed_words(
         (None, None, _) => Some(format!("{asked} and reads nothing")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::looked::Ended;
+
+    /// A keyboard asked on that came to rest off, with what the device
+    /// said beside it: the note and the two looks both in the sentence.
+    /// Judged here, not driven end to end: the command connects the
+    /// keyboard through CoreSimulator itself, which no stand-in reaches.
+    #[test]
+    fn a_keyboard_that_came_to_rest_otherwise_says_its_note_and_the_two_looks() {
+        let (off, noted) = hardware_keyboard::said("U", Ok(false), Ok(true));
+        let note = noted
+            .note
+            .clone()
+            .expect("the device reports a keyboard smix did not set");
+        let on = Value::Bool(true);
+        assert_eq!(
+            missed_words(
+                Key::HardwareKeyboard,
+                &on,
+                off.map(Value::Bool).as_ref(),
+                &noted,
+                Ended::Settled
+            ),
+            Some(format!(
+                "hardware-keyboard was set to on, and {note}, and read the same at two looks \
+                 in a row"
+            ))
+        );
+    }
+}
