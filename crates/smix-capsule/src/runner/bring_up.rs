@@ -150,7 +150,7 @@ fn one_bring_up(
         }
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
-    stop_unhealthy(ledger, udid, &mut child, timeout_secs)?;
+    stop_unhealthy(ledger, udid, port, &mut child, timeout_secs)?;
     // Lead with the reason when the device itself said one. A timeout
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
@@ -294,7 +294,7 @@ fn confirm_ready(
                 wire_reported = true;
             }
             None => {
-                crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+                crate::runner_stop::stop_recorded(udid, port, pid)?;
                 forget_runner_row(ledger, udid);
                 let ours = smix_runner_wire::WIRE_SCHEMA_SUPPORTED;
                 return Err(format!(
@@ -314,7 +314,7 @@ fn confirm_ready(
             }
         }
         Some(v) => {
-            crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+            crate::runner_stop::stop_recorded(udid, port, pid)?;
             forget_runner_row(ledger, udid);
             return Err(format!(
                 "runner version mismatch: CLI is v{cli_version} but the \
@@ -399,11 +399,12 @@ fn device_preflight_block(log: &Path) -> Option<String> {
 fn stop_unhealthy(
     ledger: &smix_lease::store::LeaseDir,
     udid: &str,
+    port: u16,
     child: &mut std::process::Child,
     timeout_secs: u64,
 ) -> Result<(), String> {
     let pid = child.id();
-    crate::runner_stop::stop(pid, std::time::Duration::from_secs(30))?;
+    crate::runner_stop::stop_recorded(udid, port, pid)?;
     let reaped = child.try_wait();
     forget_runner_row(ledger, udid);
     reaped.map(drop).map_err(|e| {
