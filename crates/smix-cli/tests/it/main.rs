@@ -72,5 +72,6 @@ mod tap_then_screenshot_flag;
 mod timing_is_reported;
 mod up_force_says_what_it_does;
 mod up_retries_as_attach;
+mod version_answers_in_json;
 mod version_names_its_commit;
 mod wait_for_absent;
