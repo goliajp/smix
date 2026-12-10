@@ -85,7 +85,7 @@ fail() {
 
 WORK="$(mktemp -d)"
 : >"$WORK/verbs"
-SERIAL="" UDID="" DEV="" PORT="" POPUP="" BUTTON=""
+SERIAL="" UDID="" DEV="" PORT="" POPUP="" BUTTON="" MADE=""
 AND_UP=0 IOS_UP=0 AND_WE_BOOTED=0 IOS_WE_BOOTED=0 AND_INSTALLED=0 IOS_INSTALLED=0
 APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_BACK="" FULL_ACCESS_SET=0
 # $1 what was not done, then the smix arguments; a teardown step that fails says so
@@ -119,6 +119,7 @@ cleanup() {
   if [ "$IOS_WE_BOOTED" = 1 ] && [ "$(simulator_state "$UDID")" = Booted ]; then
     or_warn "$UDID was not shut down" sim shutdown --device "$UDID"
   fi
+  [ -z "$MADE" ] || in_made_book or_warn "the simulator $MADE this run made was not deleted" sim delete --device "$MADE"
   keep_answers
   rm -rf "${WORK:?}"
 }
@@ -399,6 +400,7 @@ ios_leg() {
   state="$(simulator_state "$UDID")"
   [ "$state" = Shutdown ] || cannot_judge "$UDID is $state on arrival — this boots it from nothing"
   DEV="$UDID" PORT="$IOS_PORT"
+  ios_made
 
   # without --json: the line a script reads the device from comes last
   IOS_WE_BOOTED=1

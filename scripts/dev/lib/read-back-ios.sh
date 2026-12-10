@@ -130,6 +130,8 @@ ios_screen() {
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-keyboard.sh"
 # shellcheck source=read-back-ios-ask.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-ask.sh"
+# shellcheck source=read-back-ios-made.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-made.sh"
 
 # full_access_reads <0|1|unset-or-0>: the preference the simulator holds.
 # 0 and 1 are what was read; only unset-or-0 takes a read that gave
