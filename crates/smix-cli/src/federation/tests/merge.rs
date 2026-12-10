@@ -1,4 +1,5 @@
 use super::*;
+use smix_error::Cause;
 
 #[test]
 fn merges_two_nodes_into_one_wrapped_report_pinning_the_json() {
@@ -17,7 +18,7 @@ fn merges_two_nodes_into_one_wrapped_report_pinning_the_json() {
         },
     ];
     let merged = merge_reports(&results);
-    // The wrapper carries node/exit/flows + aggregateExit and nothing
+    // The wrapper carries node/exit/cause/flows + aggregateExit and nothing
     // else; the leaves are the report lines verbatim (serde_json's
     // Value serializes object keys alphabetically — the leaf content
     // is untouched, only that canonical key order applies).
@@ -25,8 +26,8 @@ fn merges_two_nodes_into_one_wrapped_report_pinning_the_json() {
         serde_json::to_string(&merged).unwrap(),
         concat!(
             r#"{"nodes":["#,
-            r#"{"node":"a","exit":0,"flows":[{"flow":"scripts/release/stress-corpus/launch-and-capture.yaml","runOutcome":"success","steps":[],"warnings":[]}]},"#,
-            r#"{"node":"b","exit":0,"flows":[{"flow":"scripts/release/stress-corpus/screenshot-twice.yaml","runOutcome":"success","steps":[],"warnings":[]}]}"#,
+            r#"{"node":"a","exit":0,"cause":null,"flows":[{"flow":"scripts/release/stress-corpus/launch-and-capture.yaml","runOutcome":"success","steps":[],"warnings":[]}]},"#,
+            r#"{"node":"b","exit":0,"cause":null,"flows":[{"flow":"scripts/release/stress-corpus/screenshot-twice.yaml","runOutcome":"success","steps":[],"warnings":[]}]}"#,
             r#"],"aggregateExit":0}"#,
         )
     );
@@ -197,4 +198,83 @@ fn fold_surfaces_a_protocol_violation_from_a_healthy_slot() {
     assert!(
         matches!(&err, ReportError::NotJson { line } if line == "kevy: AOF 3 entries replayed")
     );
+}
+
+fn node(name: &str, exit: u8, leaves: &[serde_json::Value]) -> NodeResult {
+    NodeResult {
+        name: name.to_string(),
+        exit,
+        reports: leaves
+            .iter()
+            .map(|raw| FlowReport {
+                flow: raw["flow"].as_str().expect("a flow").to_string(),
+                outcome: raw["runOutcome"].as_str().expect("an outcome").to_string(),
+                raw: raw.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// A node that did not exit 0 says whose failure it is, and the batch
+/// says the cause of the node its exit code came from.
+#[test]
+fn each_node_names_a_cause_and_the_batch_the_one_its_exit_came_from() {
+    use serde_json::json;
+    let passed = json!({ "ok": true, "flow": "a.yaml", "runOutcome": "success" });
+    let unstarted = json!({
+        "ok": false, "flow": "b.yaml", "runOutcome": "failure",
+        "cause": "flow", "error": "parse b.yaml: not a flow"
+    });
+    let in_a_step = json!({
+        "ok": false, "flow": "c.yaml", "runOutcome": "failure",
+        "failure": { "cause": "app", "code": "NotVisible" }
+    });
+    let unnamed = json!({ "ok": false, "flow": "d.yaml", "runOutcome": "failure" });
+    let results = [
+        node("clean", 0, std::slice::from_ref(&passed)),
+        node(
+            "step",
+            1,
+            &[passed.clone(), in_a_step.clone(), unstarted.clone()],
+        ),
+        node("lost", SSH_TRANSPORT_EXIT, &[]),
+        node("parse", 4, &[unstarted.clone(), in_a_step.clone()]),
+        node("unnamed", 1, std::slice::from_ref(&unnamed)),
+        node("silent", 2, &[]),
+    ];
+    let merged = merge_reports(&results);
+    let causes: Vec<Option<&str>> = merged
+        .nodes
+        .iter()
+        .map(|n| n.cause.map(Cause::as_str))
+        .collect();
+    assert_eq!(
+        causes,
+        [
+            None,
+            Some("app"),
+            Some("host"),
+            Some("flow"),
+            Some("unknown"),
+            Some("unknown"),
+        ]
+    );
+    // ssh's 255 is the worst exit, and the node it came from is the third
+    assert_eq!(merged.aggregate_exit, SSH_TRANSPORT_EXIT);
+    assert_eq!(merged.cause(), Some(Cause::Host));
+    let said = serde_json::to_value(&merged).expect("a report serializes");
+    assert_eq!(said["nodes"][0]["cause"], serde_json::Value::Null, "{said}");
+    assert_eq!(said["nodes"][1]["cause"], "app", "{said}");
+
+    // two nodes with the aggregate exit: the first in roster order
+    let merged = merge_reports(&[results[4].clone(), results[1].clone(), results[0].clone()]);
+    assert_eq!(merged.aggregate_exit, 1);
+    assert_eq!(merged.cause(), Some(Cause::Unknown));
+    let merged = merge_reports(&[results[0].clone(), results[1].clone(), results[4].clone()]);
+    assert_eq!(merged.cause(), Some(Cause::App));
+
+    // nothing failed: nobody is named
+    let merged = merge_reports(&results[..1]);
+    assert_eq!(merged.aggregate_exit, 0);
+    assert_eq!(merged.cause(), None);
 }

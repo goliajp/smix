@@ -115,7 +115,10 @@ pub(crate) async fn run_nodes(
     )
     .map_err(|e| CliError::Other(e.to_string()))?;
     if crate::outcome::json() {
-        crate::outcome::print_read(merged.aggregate_exit == 0, &merged);
+        match merged.cause() {
+            None => crate::outcome::print_read(true, &merged),
+            Some(cause) => crate::outcome::print_failed_read(cause, &merged),
+        }
     }
     let doc = serde_json::to_string(&merged)
         .map_err(|e| CliError::Other(format!("serialize merged report: {e}")))?;
