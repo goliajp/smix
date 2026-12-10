@@ -164,14 +164,14 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // reference are the caller's, a node that cannot be reached the host's
         ("run", 0),
         // 41 and 95 where the count became places that build one: a test's
-        // pattern left runner, two tests' left sim; runner is 18 with the
-        // 23 places judged whose sentence is built in this crate or comes
+        // pattern left runner, two tests' left sim; runner is 6 with the
+        // 35 places judged whose sentence is built in this crate or comes
         // with a type
-        ("runner", 18),
+        ("runner", 6),
         ("sim", 95),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 146);
+    assert_eq!(counted.bare.values().sum::<usize>(), 134);
 }
 
 #[test]

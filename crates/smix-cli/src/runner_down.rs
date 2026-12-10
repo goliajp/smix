@@ -111,12 +111,14 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> 
         &leases,
         smix_capsule::runner_state::Lookup::Device(&udid),
     )
-    .map_err(CliError::Other)?;
+    // a ledger that does not list or read, a process that cannot be
+    // asked whether it runs, several runners recorded on one port
+    .map_err(CliError::host)?;
     if let Some(st) = found {
         return Ok(Some(Recorded::Runner(st.port)));
     }
     let forward =
-        smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::Other)?;
+        smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::host)?;
     Ok(forward.map(|(port, _)| Recorded::ForwardOnly(port)))
 }
 
@@ -229,7 +231,9 @@ pub(crate) async fn run(
         }
         // attempted and not finished: what is there now is still read
         Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
-        Err(DownError::Refused(why)) => Err(CliError::Other(why)),
+        // another run holds the device, whose it is did not read, or a
+        // process nothing recorded holds the port
+        Err(DownError::Refused(why)) => Err(CliError::host(why)),
     }
 }
 

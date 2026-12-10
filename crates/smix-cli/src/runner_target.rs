@@ -147,7 +147,8 @@ pub(crate) fn recorded_runner_port(device: &str) -> Result<Option<u16>, crate::C
 pub(crate) fn refuse_beside_a_runner(udid: &str, what: &str) -> Result<(), crate::CliError> {
     match crate::runner_target::recorded_runner_port(udid)? {
         None => Ok(()),
-        Some(port) => Err(crate::CliError::Other(format!(
+        // a runner of this machine's holds the simulator
+        Some(port) => Err(crate::CliError::host(format!(
             "{udid} has a runner up on port {port}, and {what}. Stop it first:\n  \
              smix runner down --device {udid}\n\
              `smix sim screenshot` works without one."
