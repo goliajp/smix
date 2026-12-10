@@ -523,6 +523,18 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the shutdown and the record. It shuts the simulator down only when the
   device's ledger says smix booted it and nobody is on it, and keeps the
   capsule record when any step failed.
+- **`capsule down` no longer takes `.smix/capsule/<UDID>.state.json` for a
+  capsule that is up.** That file is where an smix from before the
+  workspace's store kept a capsule. `capsule down` read it, took down what
+  it named and never removed it, so every run exited 0 with `after.active:
+  true` and `why: the capsule's record is still there`. `after.active` now
+  comes from the store's record alone, and nothing is stopped or shut down
+  on the old file's word. While the file is there the result carries
+  `oldRecord`, its path, and without `--json` one line names it: this
+  version neither writes nor deletes it, and it can be deleted by hand.
+  The runner port it names is still asked, so a runner answering there
+  shows as `after.answers: true` with `verified: false`; `smix runner
+  down` is what stops it.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It
