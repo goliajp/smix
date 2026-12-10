@@ -75,6 +75,31 @@ fn a_reconcile_judges_the_ledger_again_after_its_closes() {
     );
 }
 
+/// The record of how the settled runner was built stands beside the
+/// ledger and describes a runner the ledger no longer names: settling
+/// drops the two together.
+#[test]
+fn a_settled_ledger_takes_the_record_of_its_runner_s_build_with_it() {
+    use smix_capsule::runner::build_record;
+    let host = Host::new("reconcile-build-record");
+    host.xcrun(&simulator(&host));
+    let (leases, file) = a_run_that_ended(&host);
+    let signed = build_record::Signed {
+        team: "ZZTEAM0001".into(),
+        bundle_prefix: None,
+    };
+    build_record::write(&leases, SIMULATOR, Some(&signed)).expect("a build record");
+    let record = build_record::path(&leases, SIMULATOR).expect("where the record is kept");
+    assert!(record.is_file(), "no build record at {}", record.display());
+    let said = done(&host, &["lease", "reconcile", "--device", SIMULATOR]);
+    read_back(&said, Ok(()));
+    assert!(!file.exists(), "a settled ledger is still at {file:?}");
+    assert!(
+        !record.exists(),
+        "the ledger was settled and the record of its runner's build is still at {record:?}"
+    );
+}
+
 /// A row a newer smix wrote keeps the ledger from being settled though
 /// its holder has ended. The result says nothing was settled, and does
 /// not call a process that has ended alive.
