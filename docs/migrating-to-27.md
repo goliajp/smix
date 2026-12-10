@@ -94,6 +94,24 @@ The fix: pass `--team` only for a physical device registered with `--kind
 physical-ios`. A script that drives simulators and phones with one
 `runner up` line needs the flag on the phone's line only.
 
+### `capsule down` does not act on a capsule file from before the store
+
+A workspace that still has `.smix/capsule/<UDID>.state.json` was last
+brought up by an smix from before the workspace's store. 26 read that file
+in `capsule down`, stopped the runner on the port it named and shut the
+device down on its word, and left the file, so every later `capsule down`
+reported a capsule still up. 27 stops nothing on that file's word. The
+result names the file in `oldRecord`, and `after.active` is read from the
+store's record alone. If a runner still answers on the port the file
+names, the command exits 1 and says how to stop it:
+
+```
+smix runner down --runner-port <N> --include-unrecorded
+```
+
+Delete the file once nothing it names is running; 27 neither writes nor
+deletes it.
+
 ### Durations say their unit, and the unit is milliseconds
 
 Each of these was renamed, and all but the last also changed unit, so the

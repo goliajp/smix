@@ -323,13 +323,37 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     host.xcrun(&simulator(&host));
     let (port, asked) = a_runner_that_hangs_up();
     let record = an_old_record(&host, port);
-    let said = said_beside(&host, &record);
+    let out = host
+        .command(&["capsule", "down", "--device", SIMULATOR, "--json"])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    // what a runner still answering after a down is everywhere: not done
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "smix capsule down");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["verified"], false, "{said}");
     assert_eq!(
         said["after"],
         json!({ "active": false, "runnerPort": port, "answers": true }),
         "{said}"
     );
-    read_back(&said, Err("still answers /health"));
+    let why = said["why"].as_str().unwrap_or_default();
+    for part in [
+        format!("port {port} still answers /health"),
+        format!(".smix/capsule/{SIMULATOR}.state.json"),
+        "nothing is stopped on that file's word".to_owned(),
+        format!("smix runner down --runner-port {port} --include-unrecorded"),
+    ] {
+        assert!(why.contains(&part), "{part:?} missing from: {said}");
+    }
+    assert_eq!(
+        said["oldRecord"]
+            .as_str()
+            .and_then(|named| std::fs::canonicalize(named).ok()),
+        std::fs::canonicalize(&record).ok(),
+        "{said}"
+    );
     let asked = asked.lock().expect("the request log").clone();
     assert_eq!(
         asked.iter().filter(|a| *a == "GET /health").count(),

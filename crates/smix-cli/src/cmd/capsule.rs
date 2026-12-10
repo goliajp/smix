@@ -63,6 +63,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);
             capsule::down(&root, &udid).await.map_err(CliError::Other)?;
+            let unrecorded = matches!(was, Ok(None));
             // with no record, the port an old file names is still asked
             let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));
             let (after, verified) = read_back::capsule(
@@ -74,6 +75,30 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             let result = changes::CAPSULE_DOWN
                 .done(read_back::device(&udid), verified)
                 .after_read(after.as_ref());
+            // a runner the store never recorded, on the port the old file names
+            let left_running = old.as_ref().filter(|_| {
+                unrecorded
+                    && after.as_ref().and_then(|a| a.get("answers"))
+                        == Some(&serde_json::Value::Bool(true))
+            });
+            if let Some(old) = left_running {
+                let port = old.runner_port;
+                let why = format!(
+                    "port {port} still answers /health and smix did not stop what answers \
+                     there: the only record of it is {}, a capsule record an earlier smix \
+                     wrote, and nothing is stopped on that file's word. Stop it by its port \
+                     with `smix runner down --runner-port {port} --include-unrecorded`; this \
+                     version neither writes nor deletes the file",
+                    old.path.display()
+                );
+                eprintln!("capsule down: {why}");
+                result
+                    .failed(why)
+                    .noted()
+                    .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                    .print();
+                return Ok(ExitCode::from(1));
+            }
             match old {
                 Some(old) => {
                     println!(

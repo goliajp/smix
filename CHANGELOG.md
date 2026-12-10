@@ -532,9 +532,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   on the old file's word. While the file is there the result carries
   `oldRecord`, its path, and without `--json` one line names it: this
   version neither writes nor deletes it, and it can be deleted by hand.
-  The runner port it names is still asked, so a runner answering there
-  shows as `after.answers: true` with `verified: false`; `smix runner
-  down` is what stops it.
+  The runner port it names is still asked. A runner answering there is
+  not stopped, since the file is the only record of it: the command exits
+  1 with `ok: false` and `after.answers: true`, and its `why` names the
+  file and `smix runner down --runner-port <N> --include-unrecorded`,
+  which stops the runner by its port.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It
