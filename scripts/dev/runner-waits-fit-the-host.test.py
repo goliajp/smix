@@ -115,6 +115,11 @@ TOGETHER = [
       (ANDROID, "// LONGEST WAIT /clear-text: 19000 ms", "// LONGEST WAIT /clear-text: 15000 ms"),
       (LIMITS, '"/clear-text" to 19_000L', '"/clear-text" to 15_000L')],
      "/clear-text: the android handler reaches 2 poll(s) and"),
+    ("a wait for a state to stay counted as one look past its budget",
+     [(TABLE, 'r("/set-orientation", ms(200), ms(6_300), true).looks(2)', 'r("/set-orientation", ms(200), ms(6_300), true).looks(1)'),
+      (ANDROID, "// LONGEST WAIT /set-orientation: 14300 ms", "// LONGEST WAIT /set-orientation: 10300 ms"),
+      (LIMITS, '"/set-orientation" to 14_300L', '"/set-orientation" to 10_300L')],
+     "/set-orientation: the android handler reaches 2 poll(s) and"),
 ]
 
 # A `#[cfg(test)]` item above the code read: what follows it is still production.

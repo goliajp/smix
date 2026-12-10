@@ -302,10 +302,12 @@ fn an_app_with_no_process_at_the_first_look_after_its_launch_is_read_again() {
         row("-"),
         simulator(&host)
     ));
+    let began = std::time::Instant::now();
     let said = done(
         &host,
         &["sim", "launch", "--device", SIMULATOR, "--app", APP],
     );
+    super::a_value_read_once_and_lost_is_not_verified::held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked_xcrun();
     // read until the process has stayed listed: one look before it is, then the span's looks

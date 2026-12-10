@@ -211,7 +211,7 @@ class SmixHttpServer(
                 uri == "/back" && session.method == Method.POST -> serveBack()
                 // LONGEST WAIT /hide-keyboard: 6500 ms — a 0.5 s idle wait, KEYBOARD_GONE_MS and one look past it
                 uri == "/hide-keyboard" && session.method == Method.POST -> serveHideKeyboard()
-                // LONGEST WAIT /set-orientation: 10300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, one look past it, ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
+                // LONGEST WAIT /set-orientation: 14300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, two looks past it (one that first reads the rotation asked for, one that reads whether it stayed), ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
                 uri == "/set-orientation" && session.method == Method.POST ->
                     serveSetOrientation(session)
                 // LONGEST WAIT /tap-by-id: 8075 ms — the 1.5 s poll, one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the poll

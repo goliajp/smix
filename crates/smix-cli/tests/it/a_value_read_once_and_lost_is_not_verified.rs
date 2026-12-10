@@ -27,6 +27,16 @@ fn stayed(looks: usize) -> bool {
     (2..=6).contains(&looks)
 }
 
+/// A command that answers that a state stayed has looked for the half
+/// second: the count of looks alone is also met by two looks in a row.
+pub(super) fn held_since(began: std::time::Instant, said: &serde_json::Value) {
+    let took = began.elapsed();
+    assert!(
+        took >= smix_sdk::looked::STAYS,
+        "it answered after {took:?}: {said}"
+    );
+}
+
 const FILL: [&str; 6] = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
 
 /// Five reads of the start of the text, more than the fill makes before
@@ -112,7 +122,9 @@ fn an_app_listed_as_running_once_and_then_gone_is_not_a_verified_launch() {
 #[test]
 fn an_app_that_stays_listed_as_running_is_a_verified_launch() {
     let host = Host::new("sim-launch-staying");
+    let began = std::time::Instant::now();
     let said = launched_on_a_simulator(&host, &job("4242"));
+    held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked_xcrun();
     let looks = count(&asked, "launchctl list");
@@ -157,7 +169,9 @@ fn an_app_resumed_once_that_hands_over_to_another_is_not_a_verified_launch() {
 #[test]
 fn an_app_that_stays_resumed_is_a_verified_launch() {
     let host = Host::new("launch-staying");
+    let began = std::time::Instant::now();
     let said = launched_on_an_emulator(&host, &resumed(APP));
+    held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked();
     let looks = looks_after(&asked, "am start", "dumpsys activity activities");
@@ -186,7 +200,9 @@ fn an_app_in_front_once_after_its_notification_was_touched_is_not_verified() {
 
 #[test]
 fn an_app_that_stays_in_front_after_its_notification_was_touched_is_verified() {
+    let began = std::time::Instant::now();
     let (host, said, _) = tapped_on_android(&resumed(APP));
+    held_since(began, &said);
     read_back(&said, Ok(()));
     let asked = host.asked();
     let looks = count(&asked, "dumpsys activity");

@@ -151,7 +151,9 @@ fn an_app_that_comes_in_front_a_moment_after_its_notification_left_is_read_again
         &resumed("com.example.other"),
         &resumed(APP),
     );
+    let began = std::time::Instant::now();
     let (host, said, _) = tapped_on_android(&front);
+    super::a_value_read_once_and_lost_is_not_verified::held_since(began, &said);
     read_back(&said, Ok(()));
     assert_eq!(said["after"]["front"], APP, "{said}");
     let asked = host.asked();

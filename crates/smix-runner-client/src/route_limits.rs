@@ -231,8 +231,9 @@ pub const ROUTES: &[Route] = &[
     r("/foreground", ms(XCUI_APP_CALL_MS), ms(3_500), false).looks(1),
     // iOS: a 0.2 s settle. Android: 0.8 s idle wait, 3 s for the
     // rotation to arrive, 0.5 s for it to stay and, when it does not,
-    // 2 s to read why.
-    r("/set-orientation", ms(200), ms(6_300), true).looks(1),
+    // 2 s to read why. Two looks: a look begun past the 3 s may be the
+    // first to read the rotation, and one more reads whether it stayed.
+    r("/set-orientation", ms(200), ms(6_300), true).looks(2),
     // iOS only, Android has no crown: XCTest's 5.3 s for any turn, and the turn itself.
     r("/rotate-crown", REQ, NONE, true),
     // Android: the in-app WebView bridge's connect (5 s) and read (6 s).
