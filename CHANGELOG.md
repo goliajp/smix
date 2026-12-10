@@ -184,7 +184,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   a SimulatorKit call that gave nothing back), where it printed
   `unknown`; CoreSimulator's and SimulatorKit's refusals stay `unknown`.
   `record start` whose recorder ended before the ledger named it prints
-  `cause: "host"`, where it printed `unknown`.
+  `cause: "host"`, and `cause: "smix"` when the recorder's handle named no
+  pid, where it printed `unknown`.
 - **Every structured failure says whose it is.** `ExpectationFailure`
   has a `cause` field, serialized as `"cause"`: one of `smix`, `app`,
   `server`, `host`, `device`, `flow`, `unknown` (`smix_error::Cause`). It

@@ -166,7 +166,9 @@ pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
         }
         // the recorder, a process of this machine, ended or could not be
         // read in its table, or the machine's ledger was not written
-        E::RecordingNotInLedger { .. } => Cause::Host,
+        E::RecordingNotInLedger { pid: Some(_), .. } => Cause::Host,
+        // the handle of the recorder smix started names no pid
+        E::RecordingNotInLedger { pid: None, .. } => Cause::Smix,
         // the caller named an app or a value this device does not have
         E::AppNotInstalled { .. } | E::NotForThisKind { .. } => Cause::Flow,
         E::DeviceLocked { .. }
@@ -324,6 +326,15 @@ mod tests {
         };
         assert_eq!(simctl_cause(&paced), Cause::Host);
         assert_eq!(simctl_code(&paced), FailureCode::CaptureBackpressure);
+        // the recorder's handle named no pid: smix's own; it named one that
+        // ended or that the process table did not answer for: the machine's
+        let not_in_ledger = |pid| DeviceControlError::RecordingNotInLedger {
+            why: "it ended".into(),
+            pid,
+            stopped: Ok(()),
+        };
+        assert_eq!(simctl_cause(&not_in_ledger(None)), Cause::Smix);
+        assert_eq!(simctl_cause(&not_in_ledger(Some(7))), Cause::Host);
         let exited = DeviceControlError::non_zero_exit("simctl terminate", 3, "refused");
         assert_eq!(simctl_cause(&exited), Cause::Unknown);
         assert_eq!(simctl_code(&exited), FailureCode::DriverError);
