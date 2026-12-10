@@ -24,7 +24,7 @@ pub(super) async fn read_back(
         hardware_keyboard::KeyboardRead,
         Vec<String>,
     ),
-    String,
+    crate::CliError,
 > {
     // a setting the device takes a moment to show is read until it shows;
     // one the device rounds comes to rest on another value, and two looks

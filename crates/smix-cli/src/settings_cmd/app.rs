@@ -18,19 +18,14 @@ pub(super) async fn app_view(
     read: &BTreeMap<Key, Value>,
     asked: &[(Key, Value)],
     missed: &mut Vec<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value, crate::CliError> {
     let own = match platform {
-        Platform::Ios => simctl
-            .app_languages(id, app)
-            .await
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next(),
+        Platform::Ios => simctl.app_languages(id, app).await?.into_iter().next(),
         Platform::Android => {
             let l = smix_adb::AdbClient::new()
                 .app_locales(id, app)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(crate::CliError::adb)?;
             l.split(',')
                 .map(str::trim)
                 .find(|s| !s.is_empty())

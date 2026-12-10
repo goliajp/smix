@@ -7,12 +7,14 @@ use smix_adb::accessibility::{self as a11y, SWITCH_ACCESS, TALKBACK};
 use smix_adb::settings::{ANIMATION_SCALES, Read, density_of, night_of};
 
 use super::key::{Key, Value, language, region};
+use crate::CliError;
+use smix_error::Cause;
 
 /// Every setting the emulator has, as read.
-pub(crate) async fn read(serial: &str) -> Result<BTreeMap<Key, Value>, String> {
+pub(crate) async fn read(serial: &str) -> Result<BTreeMap<Key, Value>, CliError> {
     let adb = smix_adb::AdbClient::new();
-    let r = adb.settings(serial).await.map_err(|e| e.to_string())?;
-    let net = adb.network(serial).await.map_err(|e| e.to_string())?;
+    let r = adb.settings(serial).await.map_err(CliError::adb)?;
+    let net = adb.network(serial).await.map_err(CliError::adb)?;
     let mut m = from(&r);
     super::device_keys::read_android(&mut m, &r, net);
     Ok(m)
@@ -97,12 +99,13 @@ pub(crate) async fn set(
     serial: &str,
     asked: &[(Key, Value)],
     now: &BTreeMap<Key, Value>,
-) -> Result<(), String> {
+) -> Result<(), CliError> {
     let adb = smix_adb::AdbClient::new();
-    let e = |e: smix_adb::AdbError| e.to_string();
+    let e = CliError::adb;
     let get = |k: Key| asked.iter().find(|(a, _)| *a == k).map(|(_, v)| v);
     if let Some(why) = super::device_keys::refusal(asked, now) {
-        return Err(why);
+        // two values the caller asked for together that exclude each other
+        return Err(CliError::said(Cause::Flow, why));
     }
     let mut accessibility = Vec::new();
     for (k, v) in asked {
@@ -156,10 +159,13 @@ pub(crate) async fn set(
             (Key::Rtl, Value::Bool(on)) => adb.set_force_rtl(serial, *on).await.map_err(e)?,
             (Key::Language | Key::Region, _) => {}
             (k, v) => {
-                return Err(format!(
-                    "{}: {} is not a value an emulator takes",
-                    k.name(),
-                    v.words()
+                return Err(CliError::said(
+                    Cause::Flow,
+                    format!(
+                        "{}: {} is not a value an emulator takes",
+                        k.name(),
+                        v.words()
+                    ),
                 ));
             }
         }
@@ -172,15 +178,17 @@ pub(crate) async fn set(
             Some(Value::Text(r)) => Some(r.clone()),
             _ => None,
         };
-        let tag =
-            match (lang, region) {
-                (Some(l), Some(r)) => format!("{l}-{r}"),
-                (Some(l), None) => l,
-                (None, _) => return Err(
-                    "the emulator's language could not be read, so a region alone cannot be set"
-                        .into(),
-                ),
-            };
+        let tag = match (lang, region) {
+            (Some(l), Some(r)) => format!("{l}-{r}"),
+            (Some(l), None) => l,
+            // the device's settings were read and have no language
+            (None, _) => {
+                return Err(CliError::said(
+                    Cause::Device,
+                    "the emulator's language could not be read, so a region alone cannot be set",
+                ));
+            }
+        };
         adb.set_locale(serial, &tag).await.map_err(e)?;
     }
     if !accessibility.is_empty() {
@@ -204,20 +212,29 @@ fn switch(k: Key) -> Option<a11y::Switch> {
 /// The accessibility switches in `asked` made so: one whose service the
 /// system image lacks is refused, and TalkBack is waited for until apps
 /// read it.
-async fn set_switches(serial: &str, asked: &[(Key, bool)]) -> Result<(), String> {
+async fn set_switches(serial: &str, asked: &[(Key, bool)]) -> Result<(), CliError> {
     let adb = smix_adb::AdbClient::new();
-    let e = |e: smix_adb::AdbError| e.to_string();
+    let e = CliError::adb;
     for (k, on) in asked {
-        let sw =
-            switch(*k).ok_or_else(|| format!("{} is not an accessibility switch", k.name()))?;
+        // only the keys that are switches are handed to this function
+        let sw = switch(*k).ok_or_else(|| {
+            CliError::said(
+                Cause::Smix,
+                format!("{} is not an accessibility switch", k.name()),
+            )
+        })?;
         if *on
             && let Some(service) = sw.service()
             && !adb.has_service(serial, service).await.map_err(e)?
         {
-            return Err(format!(
-                "{serial}'s system image has no {} ({service}); an image with Google Play, or \
-                 one that includes it, has",
-                k.name()
+            // the device's system image lacks the service
+            return Err(CliError::said(
+                Cause::Device,
+                format!(
+                    "{serial}'s system image has no {} ({service}); an image with Google \
+                     Play, or one that includes it, has",
+                    k.name()
+                ),
             ));
         }
         adb.set_accessibility(serial, sw, *on).await.map_err(e)?;

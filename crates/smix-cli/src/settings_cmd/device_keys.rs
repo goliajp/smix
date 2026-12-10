@@ -169,9 +169,13 @@ pub(super) fn read_android(m: &mut BTreeMap<Key, Value>, r: &Read, net: Network)
 
 /// Make the settings here among `asked` so on `serial`; `false` for a key
 /// that is not one of them. Battery saver is left to [`saver_after`].
-pub(super) async fn set_android(serial: &str, key: Key, value: &Value) -> Result<bool, String> {
+pub(super) async fn set_android(
+    serial: &str,
+    key: Key,
+    value: &Value,
+) -> Result<bool, crate::CliError> {
     let adb = smix_adb::AdbClient::new();
-    let e = |e: smix_adb::AdbError| e.to_string();
+    let e = crate::CliError::adb;
     match (key, value) {
         (Key::NetworkSpeed, Value::Text(t)) => {
             let s = match pair::<u64>(t) {
@@ -228,14 +232,17 @@ pub(super) fn refusal(asked: &[(Key, Value)], now: &BTreeMap<Key, Value>) -> Opt
 }
 
 /// Battery saver, set last, once the charger is as asked.
-pub(super) async fn saver_after(serial: &str, asked: &[(Key, Value)]) -> Result<(), String> {
+pub(super) async fn saver_after(
+    serial: &str,
+    asked: &[(Key, Value)],
+) -> Result<(), crate::CliError> {
     let Some((_, Value::Bool(on))) = asked.iter().find(|(k, _)| *k == Key::BatterySaver) else {
         return Ok(());
     };
     smix_adb::AdbClient::new()
         .set_battery_saver(serial, *on)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(crate::CliError::adb)
 }
 
 #[cfg(test)]

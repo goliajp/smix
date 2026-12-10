@@ -53,15 +53,12 @@ async fn set(
     id: &str,
     asked: &[(Key, Value)],
 ) -> Result<(), crate::CliError> {
-    let err = crate::CliError::Other;
     let crate::settings_cmd::Applied {
         before,
         after: read,
         missed,
         ..
-    } = crate::settings_cmd::apply(simctl, platform, id, asked)
-        .await
-        .map_err(err)?;
+    } = crate::settings_cmd::apply(simctl, platform, id, asked).await?;
     let shown = |k: Key| read.get(&k).map_or_else(|| "—".into(), Value::words);
     println!(
         "locale: {id} language {}, region {}",

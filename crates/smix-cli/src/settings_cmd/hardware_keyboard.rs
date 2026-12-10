@@ -13,6 +13,7 @@ use smix_runner_client::{
 use smix_lease::owners::keyboard as record;
 
 use super::key::Key;
+use crate::CliError;
 
 /// Why Android has no such setting.
 pub(super) const NOT_ON_ANDROID: &str = "this is an iPhone or iPad simulator's hardware keyboard; an emulator takes \
@@ -55,33 +56,34 @@ fn machine() -> Result<PathBuf, String> {
 
 /// Write down under `machine` that the keyboard of `udid` was set on
 /// through smix, or that it no longer is.
-fn written_down(machine: &Path, udid: &str, on: bool) -> Result<(), String> {
+fn written_down(machine: &Path, udid: &str, on: bool) -> Result<(), CliError> {
     let (done, word) = if on {
         (record::record_set(machine, udid), "on")
     } else {
-        (
-            record::forget_set(machine, udid).map_err(|e| e.to_string()),
-            "off",
-        )
+        (record::forget_set(machine, udid), "off")
     };
     done.map_err(|e| {
-        format!(
+        let said = format!(
             "hardware-keyboard was set to {word} on {udid}, and that could not be written \
              down: {e}"
-        )
+        );
+        CliError::record_said(&e, said)
     })
 }
 
 /// Connect or disconnect the keyboard of the booted simulator `udid`, and
 /// write down which: a key is a hardware key only on a keyboard set on
 /// through smix.
-pub(super) fn set(udid: &str, on: bool) -> Result<(), String> {
-    let runtime = smix_simctl::devices::runtime_for_device(udid).map_err(|e| e.to_string())?;
+pub(super) fn set(udid: &str, on: bool) -> Result<(), CliError> {
+    let runtime = smix_simctl::devices::runtime_for_device(udid)?;
     if let Some(why) = refused_on(udid, runtime.as_deref()) {
-        return Err(why);
+        // the caller asked for what this kind of simulator does not take
+        return Err(CliError::said(smix_error::Cause::Flow, why));
     }
-    let machine = machine()?;
-    smix_simctl::keyboard::set_hardware_keyboard(udid, on)?;
+    let machine = machine().map_err(CliError::host)?;
+    // a sentence of the keyboard library's with nothing in it to tell
+    // this Xcode, the device and CoreSimulator's own words apart
+    smix_simctl::keyboard::set_hardware_keyboard(udid, on).map_err(CliError::Other)?;
     written_down(&machine, udid, on)
 }
 
@@ -580,7 +582,9 @@ mod tests {
         assert_eq!(files(), Vec::<PathBuf>::new());
         written_down(machine.path(), "U-1", false).expect("off twice is off");
 
-        let said = written_down(machine.path(), "a/b", true).expect_err("not a device's id");
+        let refused = written_down(machine.path(), "a/b", true).expect_err("not a device's id");
+        assert_eq!(refused.whose(), smix_error::Cause::Flow);
+        let said = refused.to_string();
         assert!(
             said.starts_with(
                 "hardware-keyboard was set to on on a/b, and that could not be written down: "

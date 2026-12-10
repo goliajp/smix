@@ -32,15 +32,19 @@ fn path(machine: &Path, id: &str) -> Result<PathBuf, RecordError> {
 /// # Errors
 ///
 /// `id` cannot be a file name, or the record could not be written.
-pub fn record_set(machine: &Path, id: &str) -> Result<(), String> {
-    let at = path(machine, id).map_err(|e| e.to_string())?;
+pub fn record_set(machine: &Path, id: &str) -> Result<(), RecordError> {
+    let io = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| RecordError::Io { path, source }
+    };
+    let at = path(machine, id)?;
     let dir = at.parent().expect("a record path has a parent");
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(io(dir))?;
     let body = serde_json::to_vec(&KeyboardSet {
         at: crate::store::now_rfc3339(),
     })
-    .map_err(|e| e.to_string())?;
-    std::fs::write(&at, body).map_err(|e| format!("{}: {e}", at.display()))
+    .map_err(RecordError::Unwritable)?;
+    std::fs::write(&at, body).map_err(io(&at))
 }
 
 /// Did smix connect the hardware keyboard of `id`, and not disconnect it
