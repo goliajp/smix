@@ -217,7 +217,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         ),
                         hint: Some(format!(
                             "Eval'd `{}` returned {result}, not the expected value",
-                            if js.len() > 80 { &js[..80] } else { js }
+                            crate::preview::head(js, 80)
                         )),
                         ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     })));

@@ -36,7 +36,7 @@ pub(super) fn summarize_on_screen_step(step: &Step) -> String {
             format!("tapAtPoint ({nx:.3}, {ny:.3})")
         }
         Step::WebViewEval(crate::WebViewEvalArgs { js, .. }) => {
-            let preview = if js.len() > 40 { &js[..40] } else { js };
+            let preview = crate::preview::head(js, 40);
             format!("webview_eval `{preview}`")
         }
         Step::WaitForAnimationToEnd(..) => "waitForAnimationToEnd".into(),

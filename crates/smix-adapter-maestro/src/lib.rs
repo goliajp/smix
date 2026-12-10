@@ -29,6 +29,7 @@ mod output;
 mod parser;
 mod pinch;
 mod popup_tap;
+mod preview;
 mod runtime;
 pub mod selector_support;
 pub mod send_push;
