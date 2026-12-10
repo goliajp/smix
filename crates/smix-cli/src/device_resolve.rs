@@ -24,10 +24,9 @@ pub(crate) fn alias_needs_identity_check(device_ref: &str) -> bool {
 /// from the run that died, and a restart would overwrite it.
 pub(crate) fn emulator_console_path(avd: &str) -> Result<std::path::PathBuf, CliError> {
     let root = smix_lease::store::machine_root().ok_or_else(|| {
-        CliError::Other(
+        CliError::host(
             "no machine-level directory to keep the emulator's console in — neither \
-             HOME nor XDG_DATA_HOME is set"
-                .to_string(),
+             HOME nor XDG_DATA_HOME is set",
         )
     })?;
     let stamp = smix_lease::store::now_rfc3339().replace(':', "-");
@@ -57,9 +56,7 @@ pub(crate) fn free_console_serial() -> Result<String, CliError> {
         })
         .map(|p| format!("emulator-{p}"))
         .ok_or_else(|| {
-            CliError::Other(
-                "every emulator console port adb scans (5554–5682) is in use".to_string(),
-            )
+            CliError::host("every emulator console port adb scans (5554–5682) is in use")
         })
 }
 
@@ -124,7 +121,8 @@ pub(crate) fn address(device_ref: &str) -> Result<smix_target::Addressed, CliErr
         }
         Err(e) => Err(match refusal::whose(&e) {
             Some(cause) => CliError::said(cause, e.to_string()),
-            None => CliError::Other(e.to_string()),
+            // the two arms above took the errors that are judged elsewhere
+            None => CliError::said(smix_error::Cause::Smix, e.to_string()),
         }),
     }
 }
@@ -202,11 +200,10 @@ pub(crate) fn registry_path() -> Result<PathBuf, CliError> {
         return Ok(PathBuf::from(p));
     }
     SimRegistry::machine_dir().ok_or_else(|| {
-        CliError::Other(
+        CliError::host(
             "no machine-level place to keep device records — neither HOME nor \
              XDG_DATA_HOME is set. Set SMIX_MACHINE_DIR, or point \
-             SMIX_SIMS_JSON at a registry."
-                .into(),
+             SMIX_SIMS_JSON at a registry.",
         )
     })
 }

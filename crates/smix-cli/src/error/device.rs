@@ -2,8 +2,10 @@
 //! it is, is read from the error and never from the sentence.
 
 use super::CliError;
+use smix_adb::AdbError;
 use smix_error::Cause;
 use smix_lease::store::LeaseError;
+use smix_simctl::DeviceControlError;
 use smix_simctl::registry::RegistryError;
 
 impl CliError {
@@ -12,9 +14,33 @@ impl CliError {
         Self::said(super::registry_cause(e), said)
     }
 
+    /// `said`, built around a device tool's error and judged as that error is.
+    pub(crate) fn tool_said(e: &DeviceControlError, said: impl Into<String>) -> Self {
+        Self::said(super::simctl_cause(e), said)
+    }
+
     /// `said`, built around an error of a device's ledger.
     pub(crate) fn lease_said(e: &LeaseError, said: impl Into<String>) -> Self {
         Self::said(lease_cause(e), said)
+    }
+}
+
+/// Whose failure an error of adb's is; `None` where adb exited in failure
+/// and only its words say why.
+pub(crate) fn adb_whose(e: &AdbError) -> Option<Cause> {
+    match e {
+        // adb could not be found or started, or did not come back
+        AdbError::Spawn(_)
+        | AdbError::BinaryNotFound
+        | AdbError::NoSdk
+        | AdbError::CannotStart(_)
+        | AdbError::TimedOut { .. } => Some(Cause::Host),
+        // adb answered and smix could not read the answer
+        AdbError::Malformed { .. } => Some(Cause::Smix),
+        // the emulator was told to quit and is still there
+        AdbError::StillListed { .. } => Some(Cause::Device),
+        // the enum is open: a variant added later is not judged here
+        AdbError::NonZeroExit { .. } | _ => None,
     }
 }
 
@@ -57,6 +83,32 @@ mod tests {
         };
         let said = CliError::registry_said(&unknown, "migrate: x");
         assert_eq!(said.whose(), Cause::Flow);
+    }
+
+    #[test]
+    fn an_error_of_adb_s_is_judged_unless_only_its_words_say_why() {
+        assert_eq!(adb_whose(&AdbError::BinaryNotFound), Some(Cause::Host));
+        assert_eq!(adb_whose(&AdbError::Spawn(io())), Some(Cause::Host));
+        let malformed = AdbError::Malformed {
+            subcommand: "emu avd name".into(),
+            detail: "d".into(),
+        };
+        assert_eq!(adb_whose(&malformed), Some(Cause::Smix));
+        let exited = AdbError::NonZeroExit {
+            subcommand: "emu avd name".into(),
+            serial: None,
+            code: 1,
+            stderr: "refused".into(),
+        };
+        assert_eq!(adb_whose(&exited), None);
+    }
+
+    #[test]
+    fn a_sentence_around_a_tool_s_error_is_judged_as_the_error() {
+        let spawn = DeviceControlError::Spawn(io());
+        let said = CliError::tool_said(&spawn, spawn.to_string());
+        assert_eq!(said.whose(), Cause::Host);
+        assert_eq!(said.to_string(), spawn.to_string());
     }
 
     #[test]

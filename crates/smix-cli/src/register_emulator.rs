@@ -10,6 +10,7 @@
 pub(crate) use smix_capsule::budget::avd_home;
 
 use crate::CliError;
+use smix_error::Cause;
 
 /// What is known about the serial when it is registered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,9 +72,14 @@ pub(crate) async fn register(
             .avd_name(serial)
             .await
             .map_err(|e| {
-                CliError::Other(format!(
-                    "{serial} is running and would not say which AVD it is: {e}"
-                ))
+                let said = format!("{serial} is running and would not say which AVD it is: {e}");
+                match crate::error::adb_whose(&e) {
+                    Some(cause) => CliError::said(cause, said),
+                    None => CliError::unjudged(
+                        "a typed reason from adb for the refused `emu avd name`",
+                        said,
+                    ),
+                }
             })?;
         Seen::Running(Some(avd).filter(|a| !a.is_empty()))
     } else {
@@ -81,7 +87,9 @@ pub(crate) async fn register(
     };
     let exists = asked_avd
         .is_some_and(|a| avd_home().is_some_and(|home| home.join(format!("{a}.ini")).is_file()));
-    let avd = avd_to_record(serial, &seen, asked_avd, exists).map_err(CliError::Other)?;
+    // each of the three refusals is of what the caller named or left out
+    let avd = avd_to_record(serial, &seen, asked_avd, exists)
+        .map_err(|said| CliError::said(Cause::Flow, said))?;
     let path = crate::registry_path()?;
     let outcome = smix_simctl::registry::SimRegistry::register(
         &path,

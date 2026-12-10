@@ -10,6 +10,7 @@ use smix_simctl::poster_store;
 use crate::CliError;
 use crate::device_ownership::{ShutdownVerdict, ownership_of, shutdown_verdict};
 use crate::outcome::Verified;
+use smix_error::Cause;
 
 /// What was read of the store after the repair.
 pub(crate) struct Repaired {
@@ -32,7 +33,7 @@ pub(crate) async fn repair(
     udid: &str,
 ) -> Result<Repaired, CliError> {
     let data = poster_store::data_dir(udid).ok_or_else(|| {
-        CliError::Other("HOME is not set, so the simulator's data cannot be found".into())
+        CliError::host("HOME is not set, so the simulator's data cannot be found")
     })?;
     let broken = poster_store::broken_posters(&data);
     if broken.is_empty() {
@@ -52,10 +53,16 @@ pub(crate) async fn repair(
         .into_iter()
         .find(|d| d.udid.eq_ignore_ascii_case(udid))
         .map(|d| d.state)
-        .ok_or_else(|| CliError::Other(format!("{udid} is not a simulator on this Mac")))?;
+        // its data is here and simctl's list has no such device
+        .ok_or_else(|| {
+            CliError::said(
+                Cause::Device,
+                format!("{udid} is not a simulator on this Mac"),
+            )
+        })?;
     if state == "Shutdown" {
         poster_store::rebuild(&data).map_err(|e| {
-            CliError::Other(format!(
+            CliError::host(format!(
                 "removing the store from {} failed: {e}",
                 data.display()
             ))
@@ -78,7 +85,8 @@ pub(crate) async fn repair(
         });
     }
     if let ShutdownVerdict::Refuse { message } = shutdown_verdict(ownership_of(udid), udid) {
-        return Err(CliError::Other(format!(
+        // smix did not boot it, or another session of this machine holds it
+        return Err(CliError::host(format!(
             "the store can only be rebuilt with the simulator off, and {message}\n\
              \x20 once it is off, `smix sim repair --device {udid}` or `smix sim boot --device {udid}` rebuilds it"
         )));
@@ -91,9 +99,10 @@ pub(crate) async fn repair(
         .await?;
     let left = poster_store::broken_posters(&data);
     if let Some(first) = left.first() {
-        return Err(CliError::Other(format!(
-            "{udid} was rebooted and PosterBoard still cannot load its store: {first}"
-        )));
+        // read back after the reboot: the simulator did not take the change
+        let said =
+            format!("{udid} was rebooted and PosterBoard still cannot load its store: {first}");
+        return Err(CliError::said(Cause::Device, said));
     }
     println!("repaired: {udid} — shut down, store rebuilt, booted again");
     Ok(repaired(Verified::read_as_asked(&left)))

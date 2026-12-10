@@ -232,6 +232,8 @@ impl std::error::Error for CliError {}
 
 mod device;
 mod setting;
+pub(crate) use device::adb_whose;
+
 #[cfg(test)]
 mod unjudged;
 

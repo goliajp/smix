@@ -14,7 +14,16 @@ pub(crate) fn emulator_address_refusal(
     sim: &RegisteredSim,
     addr: EmulatorAddress,
 ) -> CliError {
-    CliError::Other(match addr {
+    use smix_error::Cause;
+    let cause = match &addr {
+        // the device the alias names is not up, or is up and not answering
+        EmulatorAddress::NotRunning { .. } | EmulatorAddress::NotAnswering { .. } => Cause::Device,
+        // this machine's record of the device has no name to find it by
+        EmulatorAddress::NoIdentityRecorded { .. } => Cause::Host,
+        // an answer that was asked for as a refusal
+        EmulatorAddress::At { .. } | EmulatorAddress::MovedTo { .. } => Cause::Smix,
+    };
+    let said = match addr {
         EmulatorAddress::NotRunning {
             avd,
             slot_now: Some(other),
@@ -44,7 +53,8 @@ pub(crate) fn emulator_address_refusal(
             "{device_ref} resolves to {serial}; this is not a refusal and nothing \
              should have asked for one"
         ),
-    })
+    };
+    CliError::said(cause, said)
 }
 
 pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> String {
@@ -97,8 +107,10 @@ pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
         E::PortUnreadable { .. } | E::SimctlUnanswered { .. } => Some(Cause::Host),
         // these two are judged where they are turned into an error of their own
         E::Registry(_) | E::Emulator { .. } => None,
-        // which party a port's owner or a missing platform blames is not read here
-        E::PortOwner { .. } | E::NoPlatform(_) => None,
+        // the port answers for another device of this machine's, or for none it can name
+        E::PortOwner { .. } => Some(Cause::Host),
+        // a device nothing knows, or no device named where the port has two
+        E::NoPlatform(_) => Some(Cause::Flow),
     }
 }
 
@@ -119,6 +131,46 @@ mod tests {
             why: "timed out".into(),
         };
         assert_eq!(whose(&silent), Some(Cause::Host));
+        let unknown = TargetError::NoPlatform(smix_target::NoPlatform::Device("made-up".into()));
+        assert_eq!(whose(&unknown), Some(Cause::Flow));
+    }
+
+    #[test]
+    fn an_emulator_alias_that_is_not_a_device_today_says_whose_failure_it_is() {
+        use smix_error::Cause;
+        let sim: RegisteredSim = serde_json::from_value(serde_json::json!({
+            "deviceName": "Pixel", "kind": "emulator", "udid": "emulator-5610",
+            "runtime": "", "deviceType": "", "avdName": "pixel_avd",
+        }))
+        .expect("a registry row");
+        let avd = || "pixel_avd".to_string();
+        let serial = || "emulator-5610".to_string();
+        let seen = Unanswering::Unlisted {
+            pid: 4242,
+            serial: None,
+        };
+        let cases = [
+            (
+                EmulatorAddress::NotRunning {
+                    avd: avd(),
+                    slot_now: None,
+                },
+                Cause::Device,
+            ),
+            (
+                EmulatorAddress::NotAnswering { avd: avd(), seen },
+                Cause::Device,
+            ),
+            (
+                EmulatorAddress::NoIdentityRecorded { serial: serial() },
+                Cause::Host,
+            ),
+            (EmulatorAddress::At { serial: serial() }, Cause::Smix),
+        ];
+        assert_eq!(cases.len(), 4);
+        for (addr, cause) in cases {
+            assert_eq!(emulator_address_refusal("pixel", &sim, addr).whose(), cause);
+        }
     }
 
     fn said(addr: EmulatorAddress) -> String {
@@ -127,10 +179,7 @@ mod tests {
             "runtime": "", "deviceType": "", "avdName": "pixel_avd",
         }))
         .expect("a registry row");
-        match emulator_address_refusal("pixel", &sim, addr) {
-            CliError::Other(sentence) => sentence,
-            other => panic!("a refusal is a sentence, got {other:?}"),
-        }
+        emulator_address_refusal("pixel", &sim, addr).to_string()
     }
 
     fn not_answering(seen: Unanswering) -> String {

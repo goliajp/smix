@@ -26,7 +26,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, Cl
     let into = registry_path()?;
     let sources: Vec<PathBuf> = if from.is_empty() {
         let cwd = std::env::current_dir()
-            .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
+            .map_err(|e| CliError::host(format!("cannot determine cwd: {e}")))?;
         SimRegistry::discover(&cwd).into_iter().collect()
     } else {
         from.iter().map(|p| checkout_smix(p)).collect()
@@ -65,7 +65,7 @@ pub(crate) fn migrate(from: &[PathBuf], dry_run: bool) -> Result<Vec<String>, Cl
     } else {
         SimRegistry::migrate(&into, &sources)
     }
-    .map_err(|e| CliError::Other(format!("migrate: {e}")))?;
+    .map_err(|e| CliError::registry_said(&e, format!("migrate: {e}")))?;
 
     for (path, why) in &report.unreadable {
         eprintln!("  {} could not be read: {why}", path.display());
