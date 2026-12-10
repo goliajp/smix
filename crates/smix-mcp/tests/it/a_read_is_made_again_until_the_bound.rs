@@ -113,3 +113,19 @@ async fn a_field_more_looks_cannot_read_is_answered_at_the_first() {
     }
     assert_eq!(walked, 4);
 }
+
+/// The tools need a simulator to be called, so that each makes its read
+/// through the one that reads again is read from their source.
+#[test]
+fn the_tools_that_stop_and_fill_read_through_these() {
+    let tools = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/act_tools.rs");
+    let tools = std::fs::read_to_string(tools).expect("the tools' source");
+    let mut walked = 0;
+    for read in ["read_again::after_a_stop(", "read_again::after_a_fill("] {
+        assert_eq!(tools.matches(read).count(), 1, "calls of {read}");
+        walked += 1;
+    }
+    assert_eq!(walked, 2);
+    // the launch reads the list once: its tool answers with the app's pid
+    assert_eq!(tools.matches("= running(").count(), 1, "single looks");
+}
