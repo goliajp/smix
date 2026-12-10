@@ -1040,6 +1040,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `owners::created::{record_created, created, created_by_smix, forget_created}` for
   the record it reads, and `holder::keeper::{record_keeper, stop_keeper,
   KeeperStop}` for the watch below.
+- `smix_sdk::device_control` has `DeviceOs` (iOS, Android, tvOS, watchOS),
+  `VERB_PLATFORMS` and `verb_availability(verb, os)`: whether a driving verb
+  works on a device's operating system or is refused by name there. It has
+  one row, `swipe_at_norm_coord`, refused on tvOS; nothing reads it at run
+  time yet. smix-input has `tv_swipe::ARROWS_MOVE_THE_FOCUS`.
 
 ### Fixed
 

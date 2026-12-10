@@ -57,7 +57,10 @@ verb_rows! {
     swipe_at_norm_coord => [
         Availability::Works,
         Availability::Works,
-        Availability::Works,
+        Availability::RefusedByName {
+            why: smix_input::tv_swipe::TV_SWIPE_REFUSED,
+            instead: smix_input::tv_swipe::ARROWS_MOVE_THE_FOCUS,
+        },
         Availability::Works,
     ],
 }

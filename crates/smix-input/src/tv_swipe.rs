@@ -16,6 +16,9 @@ pub const UNSUPPORTED_ON_PLATFORM: &str = "unsupported_on_platform";
 pub const TV_SWIPE_REFUSED: &str = "swipe is refused on an Apple TV (tvOS): a television has no \
      touch screen, so there is no finger to move and nothing was sent in its place";
 
+/// What a television is driven with, whichever way the swipe went.
+pub const ARROWS_MOVE_THE_FOCUS: &str = "the remote's arrow keys move the focus";
+
 /// Who asked for the swipe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SwipeEntry {
@@ -123,14 +126,14 @@ pub fn instead(entry: SwipeEntry, from: (f64, f64), to: (f64, f64)) -> String {
                 SwipeDirection::Right => "to the left",
             };
             format!(
-                "the remote's arrow keys move the focus. A swipe {direction} brings into view \
+                "{ARROWS_MOVE_THE_FOCUS}. A swipe {direction} brings into view \
                  what is {beyond}, and the arrow that goes there is `{}`; write `{}`",
                 key.as_str(),
                 entry.press_key(key)
             )
         }
         None => format!(
-            "the remote's arrow keys move the focus; write `{}`, `{}`, `{}` or `{}`",
+            "{ARROWS_MOVE_THE_FOCUS}; write `{}`, `{}`, `{}` or `{}`",
             entry.press_key(KeyName::ArrowUp),
             entry.press_key(KeyName::ArrowDown),
             entry.press_key(KeyName::ArrowLeft),
