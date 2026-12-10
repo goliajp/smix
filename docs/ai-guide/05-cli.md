@@ -185,19 +185,28 @@ an app comes in front. A read-back of such a change reads again, with a
 0.1 s rest between two reads and none before the first, until it reads
 what was asked for or 3 s have passed. It then answers `verified: false`
 with what it last read, and `why` says `after looking for 3 s` (once for
-each setting, where a command sets several); the command took those 3 s. A read that fails is not made again: `why` is the
-read's error. The read-backs that look this way: `system-popup-action`
+each setting, where a command sets several); the command took those 3 s.
+A read that fails is not made again: `why` is the read's error. The
+read-backs that look this way: `system-popup-action`
 (the popup list), `sim terminate` and `sim launch` on a simulator (the
 app's process), `sim launch` on Android without a runner and `sim
 notification tap` on Android (the resumed app), `runner down` on Android
 (the runner's process), `sim settings`, `sim accessibility` and `sim
-locale` (a setting that reads another value than the one set), and `fill`
-(a field that reads other text than the text typed, or its placeholder
-after text was typed; a field that hides its text, or a match that is not
-an input field, is answered at the first read),
-`sim accessibility` that changed a switch (what an app reads, while it
-differs from the setting) and `sim orientation` on an iPhone or iPad that
-does not fold (the orientation the runner reads).
+locale` (a setting that reads another value than the one set), `sim
+accessibility` that changed a switch (what an app reads, while it differs
+from the setting) and `sim orientation` on an iPhone or iPad that does not
+fold (the orientation the runner reads).
+
+`fill` reads a field that may keep other text than the text typed for
+good: one that reformats a number, turns letters to capitals or cuts the
+text short. Its read-back goes on for those 3 s only while the text is
+still on its way (the field reads empty, its placeholder, or the beginning
+of the text typed) or while two reads in a row differ. Two reads in a row
+of the same other text are the answer: `verified: false` 0.1 s after the
+first read, and `why` says `the field reads back N characters that are not
+the M typed, and read the same at two looks in a row`, without the 3 s. A
+field that hides its text, or a match that is not an input field, is
+answered at the first read.
 
 `verified: false` with `ok: true` and exit 0 means the command acted and
 could not confirm the result: accept that, or check with a read of your
@@ -208,7 +217,7 @@ one line, `  not verified: <why>`.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
 | `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |

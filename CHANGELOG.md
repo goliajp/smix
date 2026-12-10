@@ -1065,12 +1065,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
   no state of the focus that a longer look could wait for.
   `smix_stop_app` says `<bundle> is still among the simulator's running
   apps after looking for 3 s`.
+- **`fill` and `smix_fill` answer at the second read of a field that
+  keeps other text.** A field that reformats what is typed reads other
+  text for good, so the read goes on for the 3 s only while the field is
+  empty, shows its placeholder or the beginning of the text typed, or
+  while two reads in a row differ. Two reads in a row of the same other
+  text answer `verified: false` 0.1 s after the first, and `why` says
+  `the field reads back N characters that are not the M typed, and read
+  the same at two looks in a row`.
 - **Rust: `smix_driver::looked` (also `smix_sdk::looked`)** is the one
   implementation of that rule: `until(look, asked)` makes the read `look`
   until `asked` holds of what was read or `BOUND` (3 s) has passed and
   returns the last read, ending at once on a read that fails;
   `for_the_bound(read)` is the sentence for a last read that was not what
-  was asked. `smix_mcp::read_again::{after_a_stop, after_a_fill}` are the
+  was asked. `until_settled(look, answered, on_its_way, same)` is the read
+  of a state that can come to rest on something else: it also ends when
+  two reads in a row are the `same` thing that is not `on_its_way`, and
+  returns how it ended (`Ended::{Answered, Settled, Bound}`), for which
+  `as_it_ended(ended, read)` is the sentence. `smix_mcp::read_again::{after_a_stop, after_a_fill}` are the
   two reads the MCP server makes with it.
 
 - **`smix sim boot` does not start a second emulator of an AVD whose
