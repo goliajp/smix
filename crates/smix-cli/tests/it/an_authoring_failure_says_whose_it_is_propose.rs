@@ -8,6 +8,8 @@ use super::an_authoring_failure_says_whose_it_is::{
 use std::path::Path;
 
 const NOT_A_FLOW: &str = ": : not a flow\n- [";
+/// A flow whose step the parser takes and maestro yaml has no spelling for.
+const NOT_WRITTEN_BACK: &str = "appId: smix.authoring.test\n---\n- tapOn: {id: go, index: 1}\n";
 const FLOW: &str = "appId: smix.authoring.test\n---\n- tapOn: go\n";
 
 fn propose(dir: &Path, flow: &str, output: &str) -> Vec<String> {
@@ -15,7 +17,7 @@ fn propose(dir: &Path, flow: &str, output: &str) -> Vec<String> {
     words(&["propose", flow, "--bundle-dir", &bundle, "--output", output])
 }
 
-const ROWS: [Row; 5] = [
+const ROWS: [Row; 7] = [
     Row {
         name: "propose: a flow that is not there",
         arrange: |dir| propose(dir, &at(dir, "no-flow.yaml"), &at(dir, "out")),
@@ -73,6 +75,25 @@ const ROWS: [Row; 5] = [
         cause: "host",
         says: not_written,
     },
+    Row {
+        name: "propose: a step the caller wrote that maestro yaml cannot write back",
+        arrange: |dir| {
+            let flow = write(dir, "flow.yaml", NOT_WRITTEN_BACK);
+            propose(dir, &flow, &at(dir, "out"))
+        },
+        with: With::ClaudeSays(r#"{"edits":[]}"#),
+        cause: "flow",
+        says: |_| r#"propose: Emit(Unsupported { verb: "selector-modifiers" })"#.into(),
+    },
+    Row {
+        name: "propose: a selector the local claude proposed that maestro yaml cannot write",
+        arrange: |dir| propose(dir, &write(dir, "flow.yaml", FLOW), &at(dir, "out")),
+        with: With::ClaudeSays(
+            r#"{"edits":[{"op":"replaceSelector","step_index":0,"new_selector":{"focused":true}}]}"#,
+        ),
+        cause: "host",
+        says: |_| r#"propose: Emit(Unsupported { verb: "focused" })"#.into(),
+    },
 ];
 
 #[test]
@@ -80,5 +101,5 @@ fn a_propose_that_fails_says_whose_failure_it_is() {
     let (driven, wrong) = wrong(&ROWS);
     assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(driven, ROWS.len());
-    assert_eq!(driven, 5);
+    assert_eq!(driven, 7);
 }
