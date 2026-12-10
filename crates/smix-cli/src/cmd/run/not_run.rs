@@ -23,12 +23,22 @@ pub(super) fn answer(
     format: OutputFormat,
     junit_suites: &mut Vec<String>,
 ) {
+    if rest.is_empty() {
+        return;
+    }
+    eprintln!(
+        "smix run: {} flow{} not run, skipped and not failed: --fail-fast stopped the run at {}",
+        rest.len(),
+        if rest.len() == 1 { "" } else { "s" },
+        stopped_at.display()
+    );
     for flow in rest {
         match format {
             OutputFormat::Json => crate::outcome::print_line(&object(flow, stopped_at)),
-            OutputFormat::Junit | OutputFormat::Human => {
-                let _ = &junit_suites;
+            OutputFormat::Junit => {
+                junit_suites.push(smix_adapter_maestro::junit_not_run(flow, stopped_at))
             }
+            OutputFormat::Human => {}
         }
     }
 }
