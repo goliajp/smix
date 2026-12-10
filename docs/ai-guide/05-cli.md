@@ -1945,7 +1945,13 @@ smix sim boot --device sim-smix-02 --wait-ms 600000    # queue for up to ten min
 ```
 
 `--wait-ms` looks again every ten seconds and boots as soon as there is room;
-when the time runs out it refuses with the same names.
+when the time runs out it refuses with the same names. While it waits it
+says so on stderr: `waiting up to 600 s for room to boot <device>, looking
+again every 10 s: <what is running, whose, since when>` at the first look
+that finds no room, and `still waiting for room to boot <device>, <n> s of
+600 s gone: …` whenever what is in the way changes and once a minute while
+it does not. A script that keeps stderr sees what the boot waits on; stdout
+carries only the result.
 
 To ask before booting anything, `smix sim budget` lists what is running, what
 each holds and how much of the budget is free. `--need <kind>` (repeatable:

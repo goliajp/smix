@@ -830,6 +830,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A boot that waits for room says what it waits for.** `smix sim boot
+  --wait-ms` and `smix sim budget --device … --wait-ms` looked every ten
+  seconds and wrote nothing until the time ran out, so a script that gave
+  it ten minutes saw a command that did not return and no reason. The
+  first look that finds no room now writes `waiting up to <n> s for room
+  to boot <device>, looking again every 10 s:` and what is running, whose
+  it is and since when, on stderr; `still waiting …` follows when that
+  changes and once a minute while it does not.
+
 - iOS: typing into a field just tapped no longer fails when focus arrives
   a moment late. `inputText` into a field named by `id`, `label` or `role`
   taps it and types into the focus; the runner looked once for an element
