@@ -111,7 +111,8 @@ fn a_read_that_is_not_ok_names_a_cause_beside_its_own_fields() {
 
     // this machine has no room for the device
     let host = Host::with_adb("r17-budget", "");
-    host.xcrun("");
+    // on a Mac the room is counted from the simulators simctl lists
+    host.xcrun("simctl\\ list\\ devices*) echo '{\"devices\":{}}';;");
     let out = host
         .command(&["sim", "budget", "--need", "phone", "--json"])
         .env("SMIX_DEVICE_BUDGET_GIB", "1")
