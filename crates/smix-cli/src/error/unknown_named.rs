@@ -78,8 +78,9 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
         ("cmd/machine.rs", 1),
         // an arm that sends an unknown failure to the constructor
         ("cmd/runner/whose_ios.rs", 1),
-        // two arms that send a tool's words to the constructor
-        ("error/setting.rs", 2),
+        // the keyboard errors that read no state, and three arms that send
+        // a tool's or a lock button's words to the constructor
+        ("error/setting.rs", 4),
         // a node whose failed flow named no cause
         ("federation/merge.rs", 1),
         // a node that reached no step, in the flow report it is given
@@ -93,5 +94,5 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    assert_eq!(found.values().sum::<usize>(), 14);
+    assert_eq!(found.values().sum::<usize>(), 16);
 }
