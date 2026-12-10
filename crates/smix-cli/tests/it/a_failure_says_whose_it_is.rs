@@ -373,7 +373,12 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     host.adb(&emulator_with_a_notification(&host));
     let out = host.at("out.json");
     let baseline = host.at("baseline.json");
-    std::fs::write(&baseline, r#"{"role":"application","children":[]}"#).unwrap();
+    let root = serde_json::json!({
+        "rawType": "application", "enabled": true, "selected": false,
+        "hasFocus": false, "visible": true,
+        "bounds": {"x": 0.0, "y": 0.0, "w": 402.0, "h": 874.0}, "children": []
+    });
+    std::fs::write(&baseline, root.to_string()).unwrap();
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
 

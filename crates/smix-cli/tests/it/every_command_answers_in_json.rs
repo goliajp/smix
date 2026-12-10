@@ -347,7 +347,10 @@ fn a_run_answers_in_one_object_without_underscored_keys() {
     assert!(said.get("verb").is_none(), "{said}");
     let mut all = Vec::new();
     keys(&said, "", &mut all);
-    assert_eq!(all.len(), 4, "{said}");
+    // four until a flow stopped before its first step said whose failure
+    // it is: `cause` is the fifth
+    assert_eq!(said["cause"], "host", "{said}");
+    assert_eq!(all.len(), 5, "{said}");
     let snake: Vec<&String> = all.iter().filter(|k| k.contains('_')).collect();
     assert!(snake.is_empty(), "keys that are not camelCase: {snake:?}");
 
