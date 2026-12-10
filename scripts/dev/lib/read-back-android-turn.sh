@@ -71,11 +71,13 @@ turn_rounds() {
       flunk "$tag" "[independent] the answer says not verified, and all $WIDE screenshots adb took over the next $TURN_TRACE_LOOKS s are wider than tall :: $(said "$tag") :: adb saw$TRACE"
     fi
     ask "$tag-BACK" 120 sim orientation portrait --device "$DEV" --runner-port "$PORT"
-    if [ "$RC" = 0 ] && until_ok 15 and_shape tall; then
+    if [ "$RC" != 0 ]; then
+      flunk "$tag-BACK" "sim orientation portrait: exit $RC :: $(said "$tag-BACK")"
+    elif until_ok 15 and_shape tall; then
       # shellcheck disable=SC2034  # read by the e2e's cleanup
       AND_TURNED=0
     else
-      flunk "$tag-BACK" "sim orientation portrait: exit $RC, and no screenshot within 15 s is taller than wide :: $(said "$tag-BACK") :: $SAW"
+      flunk "$tag-BACK" "sim orientation portrait: exit 0, and no screenshot within 15 s is taller than wide :: $(said "$tag-BACK") :: $SAW"
     fi
   done
   note AND-TURN-RATE "of $rounds turns to landscape: $yes verified with the display wide throughout, $untrue_yes verified while a screenshot was tall, $no not verified with a tall screenshot, $untrue_no not verified with the display wide throughout, $unjudged not judged"
