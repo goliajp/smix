@@ -7,6 +7,8 @@ use smix_simctl::{DeviceControlError, SimctlDevice};
 
 use crate::{Ask, Host, NoPlatform, Platform, PortFrom, Sources, TargetError};
 
+mod an_emulator_here_and_not_answering;
+
 const SIM: &str = "0A000000-0000-4000-8000-000000000001";
 const SIM_UNREGISTERED: &str = "0A000000-0000-4000-8000-000000000002";
 const PHONE: &str = "R0000000001";

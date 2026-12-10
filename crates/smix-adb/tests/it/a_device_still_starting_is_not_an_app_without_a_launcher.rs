@@ -1,0 +1,162 @@
+//! What the launcher lookup concludes from each way a device answers:
+//! a system that is not answering yet is not an app without a launcher,
+//! and a user still being unlocked is not a credential nobody entered.
+#![cfg(unix)]
+
+use smix_adb::{AdbClient, AdbError, Launcher, Reading};
+use std::{fs, os::unix::fs::PermissionsExt};
+
+const RESOLVE: &str =
+    "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER example.app";
+const USER: &str = "dumpsys user";
+const BOOTED: &str = "getprop sys.boot_completed";
+const PACKAGE: &str = "dumpsys package example.app";
+
+/// What `lookup_launcher` concludes from a device whose shell answers each
+/// query with the given script lines; a query the script does not name
+/// exits 91.
+async fn lookup(answers: &[(&str, &str)]) -> Result<Launcher, AdbError> {
+    let dir = tempfile::tempdir().unwrap();
+    let adb = dir.path().join("adb");
+    let mut script = String::from(
+        "#!/bin/sh\n[ \"$*\" = version ] && exit 0\n\
+         [ \"$1\" = -s ] && [ \"$2\" = handset ] && [ \"$3\" = shell ] || exit 90\n\
+         shift 3\ncase \"$*\" in\n",
+    );
+    for (query, lines) in answers {
+        script.push_str(&format!("'{query}')\n{lines} ;;\n"));
+    }
+    script.push_str("*) exit 91 ;;\nesac\n");
+    fs::write(&adb, script).unwrap();
+    fs::set_permissions(&adb, fs::Permissions::from_mode(0o755)).unwrap();
+    AdbClient::with_binary(adb.to_str().unwrap())
+        .lookup_launcher("handset", "example.app")
+        .await
+}
+
+fn reading(query: &str, answer: &str) -> Reading {
+    Reading {
+        query: query.into(),
+        answer: answer.into(),
+    }
+}
+
+const NO_PACKAGE_SERVICE: &str = "echo \"cmd: Can't find service: package\" >&2; exit 20";
+// dumpsys says a missing service on stderr and exits 0
+const NO_SERVICE_EXIT_0: &str = "echo \"Can't find service: package\" >&2";
+const NO_ACTIVITY: &str = "echo 'No activity found'";
+const UNLOCKED: &str = "echo '  Started users state: [0=RUNNING_UNLOCKED]'";
+const LOCKED: &str = "echo '  Started users state: [0=RUNNING_LOCKED]'";
+const DESCRIBED_WITHOUT_A_LAUNCHER: &str =
+    "echo 'Packages:'; echo '  Package [example.app] (fb0956):'; echo '    userId=10190'";
+
+#[tokio::test]
+async fn services_that_are_not_there_are_a_device_still_starting() {
+    let result = lookup(&[
+        (RESOLVE, NO_PACKAGE_SERVICE),
+        (USER, "echo \"Can't find service: user\" >&2"),
+        (PACKAGE, NO_SERVICE_EXIT_0),
+    ])
+    .await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "exit 20 with \"cmd: Can't find service: package\""),
+            reading(USER, "\"Can't find service: user\""),
+            reading(PACKAGE, "\"Can't find service: package\""),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn three_empty_answers_are_a_device_still_starting() {
+    let result = lookup(&[(RESOLVE, "true"), (USER, "true"), (PACKAGE, "true")]).await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "nothing"),
+            reading(USER, "nothing"),
+            reading(PACKAGE, "nothing"),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_package_service_that_exits_non_zero_for_want_of_itself_is_a_device_still_starting() {
+    let result = lookup(&[
+        (RESOLVE, NO_ACTIVITY),
+        (USER, UNLOCKED),
+        (PACKAGE, "echo \"Can't find service: package\" >&2; exit 20"),
+    ])
+    .await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "\"No activity found\""),
+            reading(USER, "\"Started users state: [0=RUNNING_UNLOCKED]\""),
+            reading(PACKAGE, "exit 20 with \"Can't find service: package\""),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_user_still_being_unlocked_is_not_a_credential_nobody_entered() {
+    let result = lookup(&[
+        (RESOLVE, NO_ACTIVITY),
+        (USER, "echo '  Started users state: [0=RUNNING_UNLOCKING]'"),
+    ])
+    .await;
+    assert_eq!(
+        result.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "\"No activity found\""),
+            reading(USER, "\"Started users state: [0=RUNNING_UNLOCKING]\""),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_locked_user_is_a_credential_only_once_the_device_has_booted() {
+    let booting = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, LOCKED), (BOOTED, "echo")]).await;
+    assert_eq!(
+        booting.unwrap(),
+        Launcher::NotStarted(vec![
+            reading(RESOLVE, "\"No activity found\""),
+            reading(USER, "\"Started users state: [0=RUNNING_LOCKED]\""),
+            reading(BOOTED, "nothing"),
+        ])
+    );
+    let booted = lookup(&[(RESOLVE, NO_ACTIVITY), (USER, LOCKED), (BOOTED, "echo 1")]).await;
+    assert_eq!(booted.unwrap(), Launcher::UserLocked);
+}
+
+#[tokio::test]
+async fn a_package_the_manager_described_without_a_launcher_has_none() {
+    let result = lookup(&[
+        (RESOLVE, NO_ACTIVITY),
+        (USER, UNLOCKED),
+        (PACKAGE, DESCRIBED_WITHOUT_A_LAUNCHER),
+    ])
+    .await;
+    assert_eq!(result.unwrap(), Launcher::Missing);
+}
+
+#[tokio::test]
+async fn a_package_the_manager_does_not_have_is_not_installed() {
+    let result = lookup(&[
+        (RESOLVE, NO_ACTIVITY),
+        (USER, UNLOCKED),
+        (PACKAGE, "echo 'Unable to find package: example.app'"),
+    ])
+    .await;
+    assert_eq!(result.unwrap(), Launcher::NotInstalled);
+}
+
+#[test]
+fn the_readings_are_said_as_which_query_got_which_answer() {
+    let said = Reading::said(&[reading(USER, "nothing"), reading(PACKAGE, "\"x\"")]);
+    assert_eq!(
+        said,
+        "`dumpsys user` answered nothing; `dumpsys package example.app` answered \"x\""
+    );
+}
