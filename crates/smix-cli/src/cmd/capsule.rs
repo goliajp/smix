@@ -145,7 +145,10 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
 /// The device whose recorded runner this machine's ledger puts on `port`.
 fn recorded_on(port: u16) -> Option<String> {
     let host = crate::host::host();
-    let ids = host.leases()?.device_ids().ok()?;
+    // a ledger that cannot be listed names no runner: the port's own sentence is said
+    let Ok(ids) = host.leases()?.device_ids() else {
+        return None;
+    };
     ids.into_iter()
         .find(|id| matches!(host.recorded_runner_port(id), Ok(Some(p)) if p == port))
 }
