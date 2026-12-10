@@ -268,13 +268,13 @@ fn each_is_exit_two_before_anything_is_sent_and_one_object_with_its_cause() {
         assert_eq!(answer["verb"], line[..2].join(" "), "{typed}: {answer}");
         let message = answer["message"].as_str().expect("a message");
         assert!(message.contains(says), "{typed}: {answer}");
-        let keys: Vec<&str> = answer
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        assert_eq!(keys, ["cause", "message", "ok", "verb"], "{typed}");
+        // the same keys as any command's failure
+        assert_eq!(answer["code"], "DRIVER_ERROR", "{typed}: {answer}");
+        let keys = answer.as_object().unwrap();
+        for key in ["device", "hint", "visibleElements", "suggestions"] {
+            assert!(keys.contains_key(key), "{typed}: no `{key}` in {answer}");
+        }
+        assert_eq!(keys.len(), 12, "{typed}: {answer}");
 
         assert_eq!(
             sent(&host),

@@ -175,3 +175,36 @@ fn a_command_line_refused_before_anything_ran() {
     assert_eq!(cases.len(), 6);
     drive(&host, "usage", &cases);
 }
+
+/// A failure the command has only a sentence for: nothing at the place
+/// says whose it is, and the object says exactly that.
+#[test]
+fn a_failure_with_only_a_sentence_is_unknown_and_says_what_is_missing() {
+    let host = a_host("whose-failure-sentence");
+    host.xcrun(&simulator(&host));
+    let line = [
+        "sim",
+        "permission",
+        "--device",
+        SIM,
+        "--app",
+        "a.b",
+        "no-such-permission",
+        "grant",
+    ];
+    let cases = [Case {
+        line: line.to_vec(),
+        exit: 1,
+        cause: "unknown",
+        code: "DRIVER_ERROR",
+        verb: "sim permission".into(),
+    }];
+    drive(&host, "sentence", &cases);
+    let said = object(&host.run(&[&line[..], &["--json"]].concat()), "permission");
+    let message = said["message"].as_str().expect("a message");
+    assert!(
+        message.ends_with("(this command does not yet say whose failure this is)"),
+        "{message}"
+    );
+    assert!(message.contains("no-such-permission"), "{message}");
+}
