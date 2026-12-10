@@ -13,7 +13,7 @@ use super::plain_runner::{Answer, runner};
 const FAILED: i32 = 1;
 
 /// The one object a `smix run --json` that stopped before its flow printed.
-fn stopped(out: &std::process::Output, what: &str) -> (serde_json::Value, String) {
+pub(super) fn stopped(out: &std::process::Output, what: &str) -> (serde_json::Value, String) {
     let said = object(out, what);
     assert_eq!(said["ok"], false, "{what}: {said}");
     let error = said["error"]
@@ -51,7 +51,7 @@ fn recorded_class(host: &Host) -> String {
 /// What the attempt record calls a run stopped by a runner that answered.
 const REFUSED: &str = "RUNNER_REFUSED";
 
-fn flow(host: &Host) -> String {
+pub(super) fn flow(host: &Host) -> String {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
     flow

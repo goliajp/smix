@@ -125,4 +125,54 @@ mod tests {
             ))
         );
     }
+
+    /// "A change (… `sim settings hardware-keyboard=on` …) is `verified:
+    /// false` and its `why` carries the sentence": the keyboard set on
+    /// through smix, its recorded runner refusing the connection, and the
+    /// result built from what that read came to. Judged on the functions
+    /// the command runs, not driven end to end, for the reason above.
+    #[tokio::test]
+    async fn a_keyboard_set_on_beside_a_runner_that_does_not_answer_is_unverified() {
+        use hardware_keyboard::{Asked, connected, said};
+        use smix_runner_client::{Focus, HttpRunnerClient};
+        let port = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            listener.local_addr().expect("addr").port()
+        };
+        let e = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"))
+            .keyboard_state(Focus::Skip)
+            .await
+            .expect_err("nothing listens there");
+        let (on, keyboard) = said("U", Ok(true), connected("U", Asked::Runner(port, Err(e))));
+        let on = on.map(Value::Bool);
+        let want = Value::Bool(true);
+        let missed: Vec<String> = missed_words(
+            Key::HardwareKeyboard,
+            &want,
+            on.as_ref(),
+            &keyboard,
+            Ended::Bound,
+        )
+        .into_iter()
+        .collect();
+        let after: BTreeMap<Key, Value> =
+            on.map(|v| (Key::HardwareKeyboard, v)).into_iter().collect();
+        let device = crate::outcome::Device {
+            id: "U".into(),
+            kind: smix_simctl::registry::DeviceKind::Simulator,
+        };
+        let result = super::super::result::changed(device, &BTreeMap::new(), &after, None, &missed);
+        let said = serde_json::to_value(&result).expect("a result serializes");
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["verified"], false, "{said}");
+        assert_eq!(
+            said["why"],
+            format!(
+                "hardware-keyboard was set to on and was not read back: the runner recorded on \
+                 port {port} did not answer, so whether a hardware keyboard is connected was not \
+                 read"
+            ),
+            "{said}"
+        );
+    }
 }

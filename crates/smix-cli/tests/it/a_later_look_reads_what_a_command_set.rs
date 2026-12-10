@@ -33,7 +33,7 @@ pub(super) fn looks_after(asked: &[String], act: &str, read: &str) -> usize {
 
 /// The arms of an emulator whose settings read `old` until a setting is
 /// put and for `looks_old` reads after that, and `new` from then on.
-fn emulator_settings(host: &Host, looks_old: u32, old: &str, new: &str) -> String {
+pub(super) fn emulator_settings(host: &Host, looks_old: u32, old: &str, new: &str) -> String {
     let put = host.at("put");
     let later = changing_after(
         &host.at("looks"),
