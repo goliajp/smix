@@ -6,7 +6,8 @@ use smix_capsule::bring_up::BringUpError;
 use smix_capsule::device_fence::Refused;
 use smix_capsule::holder_gate::DownError;
 use smix_capsule::runner::{
-    AttemptError, CycleError, ProjectMissing, ServedBy, StillWaiting, SuperviseError, UpError,
+    AttemptError, CycleError, CycleTrigger, ProjectMissing, ServedBy, StillWaiting, SuperviseError,
+    UpError,
 };
 use smix_error::Cause;
 
@@ -149,8 +150,13 @@ pub(crate) fn not_supervised(e: SuperviseError) -> CliError {
         SuperviseError::NoLedgers(_)
         | SuperviseError::RunnerUnread(_)
         | SuperviseError::NoLog(_) => Cause::Host,
-        // the runner on the device kept failing until the supervisor gave up
-        SuperviseError::Storm { .. } => Cause::Device,
+        // every cycle the supervisor makes is asked for by something it
+        // reads on this machine: its own probe of the runner's port, or
+        // xcodebuild's log
+        SuperviseError::Storm {
+            trigger: CycleTrigger::Health | CycleTrigger::XcodebuildLog { .. },
+            ..
+        } => Cause::Host,
         SuperviseError::Cycle(cycle) => return reworded(&not_cycled(cycle), said),
     };
     CliError::said(cause, said)

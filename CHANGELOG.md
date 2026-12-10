@@ -44,7 +44,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   answered `/health` in the time given, `ForTheSession { gap }` when it
   answered and the app session never bound. With `--json`, `runner up`
   that gave up says `cause: "host"` for the first and `"device"` for the
-  second (it said `"device"` for both).
+  second (it said `"device"` for both). `SuperviseError::Storm` has a
+  field `trigger: CycleTrigger` (new): `Health` for the supervisor's own
+  `/health` probe of the runner's port, `XcodebuildLog { line }` for a
+  line of xcodebuild's log. With `--json`, `runner supervise` that stopped
+  on too many cycles says `cause: "host"` (it said `"device"`), and
+  `runner cycle` or `runner supervise` whose teardown failed says
+  `cause: "host"` (it said `"unknown"`), as `runner down` does.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

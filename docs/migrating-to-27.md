@@ -909,7 +909,9 @@ says what stays on the device. A `match` on `UpError::GaveUp { message }`
 or `AfterTimeout::GiveUp { message }` adds `..` or reads the new `waited`
 field (`StillWaiting::ForTheServer`: the runner's server never answered;
 `StillWaiting::ForTheSession { gap }`: it answered and the app session
-never bound).
+never bound). A `match` on `SuperviseError::Storm { cycles, window }`
+adds `..` or reads the new `trigger` field (`CycleTrigger::Health` or
+`CycleTrigger::XcodebuildLog { line }`).
 
 ## Errors of the native bindings
 
