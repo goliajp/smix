@@ -72,10 +72,15 @@ object Orientation {
         else -> null
     }
 
-    /// What a rotation that did not take saw, for the refusal.
-    fun didNotTakeSaw(rotation: Int, want: Int, foreground: String?, requested: Int?): String {
+    /// What a rotation that did not take saw, for the refusal. `left` is
+    /// how often the display read as asked and then read otherwise.
+    fun didNotTakeSaw(rotation: Int, want: Int, foreground: String?, requested: Int?, left: Int = 0): String {
         val app = foreground ?: "the app in front"
-        val stayed = "the display stayed at rotation $rotation (asked for $want)"
+        val stayed = if (left == 0) {
+            "the display stayed at rotation $rotation (asked for $want)"
+        } else {
+            "the display read rotation $want and did not stay there: it reads $rotation (asked for $want)"
+        }
         val fixed = requested?.let { fixedName(it) }
         return if (fixed != null) {
             "$stayed: $app asks for a fixed orientation ($fixed), and Android keeps it while that app is in front; " +

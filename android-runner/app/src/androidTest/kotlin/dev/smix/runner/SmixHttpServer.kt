@@ -89,6 +89,10 @@ class SmixHttpServer(
     /// for.
     internal val ROTATION_ARRIVES_MS = 3000L
 
+    /// How long the display has to read the rotation asked for, at
+    /// every look, before the turn is answered as made.
+    internal val ROTATION_STAYS_MS = 500L
+
     /// How long to wait for a resized window to read back at its new
     /// bounds.
     internal val RESIZE_ARRIVES_MS = 2000L
@@ -207,7 +211,7 @@ class SmixHttpServer(
                 uri == "/back" && session.method == Method.POST -> serveBack()
                 // LONGEST WAIT /hide-keyboard: 6500 ms — a 0.5 s idle wait, KEYBOARD_GONE_MS and one look past it
                 uri == "/hide-keyboard" && session.method == Method.POST -> serveHideKeyboard()
-                // LONGEST WAIT /set-orientation: 9800 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, one look past it and a refusal's 2 s dumpsys read
+                // LONGEST WAIT /set-orientation: 10300 ms — a 0.8 s idle wait, ROTATION_ARRIVES_MS, one look past it, ROTATION_STAYS_MS and a refusal's 2 s dumpsys read
                 uri == "/set-orientation" && session.method == Method.POST ->
                     serveSetOrientation(session)
                 // LONGEST WAIT /tap-by-id: 8075 ms — the 1.5 s poll, one lookup's 2 s idle wait, 75 ms, a 0.5 s idle wait and one look past the poll

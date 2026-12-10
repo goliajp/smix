@@ -177,8 +177,9 @@ def kotlin_functions(text: str) -> dict[str, str]:
 
 
 def polls_in(body: str) -> int:
-    """`Poll.until` calls, and hand-written loops that sleep between looks."""
-    n = len(re.findall(r"\bPoll\.until\b", body))
+    """`Poll.until` and `Poll.untilItStays` calls, and hand-written loops that sleep between looks."""
+    # untilItStays ends the same way: on a look begun past its budget
+    n = len(re.findall(r"\bPoll\.until(?:ItStays)?\b", body))
     for m in re.finditer(r"\bwhile\s*\(", body):
         i = body.find("{", m.end())
         depth, e = 0, i
