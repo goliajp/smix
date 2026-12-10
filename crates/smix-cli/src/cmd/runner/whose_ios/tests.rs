@@ -200,10 +200,7 @@ fn cycles() -> Vec<(CycleError, Cause)> {
             CycleError::Down(DownError::Refused("r".into())),
             Cause::Host,
         ),
-        (
-            CycleError::Down(DownError::Failed("f".into())),
-            Cause::Host,
-        ),
+        (CycleError::Down(DownError::Failed("f".into())), Cause::Host),
         (CycleError::Up(UpError::NoApp), Cause::Flow),
         (
             CycleError::Left {

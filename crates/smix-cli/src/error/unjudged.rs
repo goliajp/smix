@@ -212,11 +212,10 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   on Android)
         // not_uninstalled: a reason from the device's package manager
         //   that tells a policy's refusal from a fault
-        // three in cmd/runner/whose_ios.rs:
+        // two in cmd/runner/whose_ios.rs (a teardown that failed inside a
+        // cycle is the host's, as in `runner down`):
         // not_attempted: xcodebuild ending before a runner answered, with no
         //   typed answer for why
-        // not_cycled: which step of a teardown failed, when `runner down`'s
-        //   failure is a sentence only
         // reworded: a failure wrapped in a longer sentence that is words
         //   only (xcodebuild, a teardown, simctl, the capture server)
         // two in runner_target/unanswered.rs, screen_not_given:
@@ -224,7 +223,7 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   answered the screenshot request with
         // Truncated: whether the runner closed the connection or this
         //   machine stopped waiting for the body
-        ("runner", 8),
+        ("runner", 7),
         // down/sweep.rs: a typed reason from adb for the emulator it did
         //   not stop (`smix down`)
         ("machine", 1),

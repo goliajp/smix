@@ -127,18 +127,13 @@ pub(crate) fn not_cycled(e: CycleError) -> CliError {
         // the caller named a port no runner is recorded on
         CycleError::NotRecorded(_) => Cause::Flow,
         // no ledger directory, the ledgers or the build's record did not
-        // read, or the teardown was refused by another holder
+        // read, the teardown was refused by another holder, or a step of it
+        // on this machine (a signal, the process table, a forward, a ledger
+        // row, the port) failed, as `runner down` judges the same error
         CycleError::NoLedgers(_)
         | CycleError::RunnerUnread(_)
         | CycleError::Rebuild(_)
-        | CycleError::Down(DownError::Refused(_)) => Cause::Host,
-        CycleError::Down(DownError::Failed(_)) => {
-            return CliError::unjudged(
-                "which step of the teardown failed: a signal refused, a process that \
-                 did not end, or a row that was not written",
-                said,
-            );
-        }
+        | CycleError::Down(DownError::Refused(_) | DownError::Failed(_)) => Cause::Host,
         CycleError::Up(up) => return not_up(up),
         // what the cycle leaves is said after it; the failure decides
         CycleError::Left { error, .. } => return reworded(&not_cycled(*error), said),
