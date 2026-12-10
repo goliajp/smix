@@ -49,6 +49,7 @@ mod a_runner_failure_says_whose_it_is_down_and_dial;
 mod a_runner_failure_says_whose_it_is_install;
 mod a_runner_failure_says_whose_it_is_on_android;
 mod a_runner_or_a_capsule_changed_is_read_back;
+mod a_runner_or_a_capsule_changed_is_read_back_with_no_record;
 mod a_scope_is_taken_in_turn;
 mod a_setting_command_failure_says_whose_it_is;
 mod a_setting_command_failure_says_whose_it_is_at_boot;

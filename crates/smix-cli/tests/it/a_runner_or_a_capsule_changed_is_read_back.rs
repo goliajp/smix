@@ -29,7 +29,7 @@ const RUNNER_PACKAGE: &str = "dev.smix.runner.test";
 /// A runner that answers every request with a 200 and closes the
 /// connection, as the one on a simulator does: the cycle reads its answer
 /// to the end. Returns its port and the request lines it was sent.
-fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
+pub(super) fn a_runner_that_hangs_up() -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
     let port = listener.local_addr().expect("addr").port();
     let asked = Arc::new(Mutex::new(Vec::new()));
@@ -155,7 +155,7 @@ fn an_uninstalled_runner_is_read_back_from_the_package_list() {
 
 /// A capsule recorded for the simulator, its runner on `port`, written
 /// the way `capsule up` writes it.
-fn a_capsule(host: &Host, port: u16) {
+pub(super) fn a_capsule(host: &Host, port: u16) {
     std::fs::create_dir_all(host.dir.path().join(".smix")).expect("the temp dir is writable");
     let store = smix_store::Store::open(&host.dir.path().join(".smix")).expect("open the store");
     store
@@ -205,7 +205,7 @@ fn a_capsule_taken_down_is_read_back_from_its_record_and_its_port() {
 }
 
 /// The file an smix before the store kept a capsule in, naming `port`.
-fn an_old_record(host: &Host, port: u16) -> std::path::PathBuf {
+pub(super) fn an_old_record(host: &Host, port: u16) -> std::path::PathBuf {
     let record = host
         .dir
         .path()
