@@ -53,7 +53,9 @@ pub(super) fn failure(
              --force-key-events, which types into whatever holds focus without asking."
                 .into(),
         ),
-        ..Default::default()
+        // covered, not editable yet, or a focus the tree cannot report: the tap
+        // was delivered and nothing read here tells which
+        ..FailureInit::caused_by(smix_error::Cause::Unknown)
     };
     ExpectationFailure::new(match now {
         Some(tree) => init.with_screen(screen_facts(tree, 10)),
