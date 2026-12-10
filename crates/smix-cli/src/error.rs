@@ -22,6 +22,10 @@ pub(crate) enum CliError {
     /// A sentence with nobody named: printed as `unknown`. The places that
     /// build one are counted in `unjudged`.
     Other(String),
+    /// A sentence of another program or of the system with nothing in it
+    /// to branch on: printed as `unknown`. Only [`CliError::unjudged`]
+    /// builds one.
+    Unjudged(String),
 }
 
 impl CliError {
@@ -47,6 +51,20 @@ impl CliError {
         Self::said(Cause::Host, said)
     }
 
+    /// A failure nothing at the place can judge: `lacking` names the
+    /// evidence that would say whose it is.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "no place is judged yet; the first one removes this"
+        )
+    )]
+    pub(crate) fn unjudged(lacking: &'static str, said: impl Into<String>) -> Self {
+        debug_assert!(!lacking.is_empty(), "what is lacking is named");
+        CliError::Unjudged(said.into())
+    }
+
     /// Whose failure this error is: the one judgement, wherever it is asked.
     pub(crate) fn whose(&self) -> Cause {
         match self {
@@ -62,7 +80,7 @@ impl CliError {
             CliError::Other(said) if crate::runner_target::unanswered::said_by(said) => {
                 crate::runner_target::unanswered::CAUSE
             }
-            CliError::Other(_) => Cause::Unknown,
+            CliError::Other(_) | CliError::Unjudged(_) => Cause::Unknown,
         }
     }
 
@@ -94,7 +112,7 @@ impl CliError {
                 let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
-            CliError::Other(said) => {
+            CliError::Other(said) | CliError::Unjudged(said) => {
                 // the message is the error's own words: a script matches on it
                 let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
@@ -162,7 +180,9 @@ impl std::fmt::Display for CliError {
         match self {
             CliError::Simctl(e) => write!(f, "{e}"),
             CliError::Registry(e) => write!(f, "{e}"),
-            CliError::DeviceInUse(s) | CliError::Other(s) => write!(f, "{s}"),
+            CliError::DeviceInUse(s) | CliError::Other(s) | CliError::Unjudged(s) => {
+                write!(f, "{s}")
+            }
             CliError::Failed { said, .. } => write!(f, "{said}"),
             CliError::NotForThisKind(refused) => write!(f, "{}", refused.why),
         }
@@ -200,6 +220,7 @@ mod tests {
             },
             CliError::not_for_this_kind(Typed::BootFlag, "not here"),
             CliError::Other("a sentence".into()),
+            CliError::unjudged("anything in the tool's words", "a sentence"),
         ]
     }
 
@@ -207,14 +228,14 @@ mod tests {
     fn every_error_ends_in_a_failure_and_only_a_bare_sentence_is_not_judged() {
         let mut judged = 0;
         let all = one_of_each();
-        assert_eq!(all.len(), 6);
+        assert_eq!(all.len(), 7);
         for e in all {
             // one arm a variant, so a new variant is a compile error here
             let cause = match &e {
                 CliError::Simctl(_) | CliError::DeviceInUse(_) => Cause::Host,
                 CliError::Registry(_) | CliError::NotForThisKind(_) => Cause::Flow,
                 CliError::Failed { .. } => Cause::App,
-                CliError::Other(_) => Cause::Unknown,
+                CliError::Other(_) | CliError::Unjudged(_) => Cause::Unknown,
             };
             let whose = e.whose();
             let (_, failure) = e.exit();
