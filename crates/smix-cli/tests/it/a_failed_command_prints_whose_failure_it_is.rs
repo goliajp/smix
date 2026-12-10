@@ -316,3 +316,53 @@ fn a_value_the_caller_gave_wrong_is_the_flow_s() {
         "{said}"
     );
 }
+
+/// A one-pixel image.
+#[rustfmt::skip]
+const PNG: [u8; 69] = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+    0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00,
+    0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f,
+    0x00, 0x05, 0xfe, 0x02, 0xfe, 0x0d, 0xef, 0x46, 0xb8, 0x00, 0x00, 0x00,
+    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// `annotate` reads a file, draws on it and writes a file: a file that
+/// cannot be read or written is the host's, a file that is no image and
+/// words that are no annotation are the caller's.
+#[test]
+fn annotate_says_whether_the_file_or_the_words_were_wrong() {
+    let host = a_host("whose-failure-annotate");
+    std::fs::write(host.at("ok.png"), PNG).unwrap();
+    std::fs::write(host.at("words.png"), "not an image").unwrap();
+    let case = |line: Vec<&'static str>, cause| Case {
+        line,
+        exit: 1,
+        cause,
+        code: "DRIVER_ERROR",
+        verb: "annotate".into(),
+    };
+    let cases = [
+        case(vec!["annotate", "missing.png", "out.png"], "host"),
+        case(vec!["annotate", "words.png", "out.png"], "flow"),
+        case(
+            vec!["annotate", "ok.png", "out.png", "--font", "missing.ttf"],
+            "host",
+        ),
+        case(
+            vec!["annotate", "ok.png", "out.png", "--annotate", "scribble"],
+            "flow",
+        ),
+        case(
+            vec!["annotate", "ok.png", "out.png", "--compression", "loud"],
+            "flow",
+        ),
+        case(vec!["annotate", "ok.png", "no-such-dir/out.png"], "host"),
+    ];
+    assert_eq!(cases.len(), 6);
+    drive(&host, "annotate", &cases);
+    // the image is one the command takes: with nothing wrong it is written
+    let fine = host.run(&["annotate", "ok.png", "out.png"]);
+    assert_eq!(fine.status.code(), Some(0), "{}", text(&fine));
+}
