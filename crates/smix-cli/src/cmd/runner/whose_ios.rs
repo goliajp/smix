@@ -6,7 +6,7 @@ use smix_capsule::bring_up::BringUpError;
 use smix_capsule::device_fence::Refused;
 use smix_capsule::holder_gate::DownError;
 use smix_capsule::runner::{
-    AttemptError, CycleError, ProjectMissing, ServedBy, SuperviseError, UpError,
+    AttemptError, CycleError, ProjectMissing, ServedBy, StillWaiting, SuperviseError, UpError,
 };
 use smix_error::Cause;
 
@@ -55,8 +55,17 @@ pub(crate) fn not_up(e: UpError) -> CliError {
         UpError::Fenced(fence) => return fenced(fence),
         UpError::Serving { by, .. } => serving_cause(by),
         UpError::Attempt(attempt) => return not_attempted(attempt),
-        // the runner never became usable on the device in the time given
-        UpError::GaveUp { .. } => Cause::Device,
+        // the runner's server, built by xcodebuild on this machine, never
+        // answered in the time given
+        UpError::GaveUp {
+            waited: StillWaiting::ForTheServer,
+            ..
+        } => Cause::Host,
+        // the server answered and the app session on the device never bound
+        UpError::GaveUp {
+            waited: StillWaiting::ForTheSession { .. },
+            ..
+        } => Cause::Device,
         UpError::Relaunch { error, .. } => return CliError::tool_said(&error, said),
         UpError::Cycle(cycle) => return not_cycled(*cycle),
     };

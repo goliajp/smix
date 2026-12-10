@@ -905,7 +905,11 @@ field. `BringUpError::Fenced` and `BringUpError::Runner` hold
 `Left { error, left }`: a failure after the step booted a simulator,
 recorded a runner or stopped the runner it was replacing. A `match`
 reads `error` for the failure itself; `left` (`smix_capsule::left::Left`)
-says what stays on the device.
+says what stays on the device. A `match` on `UpError::GaveUp { message }`
+or `AfterTimeout::GiveUp { message }` adds `..` or reads the new `waited`
+field (`StillWaiting::ForTheServer`: the runner's server never answered;
+`StillWaiting::ForTheSession { gap }`: it answered and the app session
+never bound).
 
 ## Errors of the native bindings
 

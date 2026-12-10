@@ -39,6 +39,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   the step started something: `error` is the failure, `left` a
   `smix_capsule::left::Left` (new) naming what stays on the device, and
   its `Display` is the failure's sentence followed by a line for `left`.
+  `UpError::GaveUp` and `AfterTimeout::GiveUp` have a field `waited:
+  StillWaiting` (new): `ForTheServer` when the runner's server never
+  answered `/health` in the time given, `ForTheSession { gap }` when it
+  answered and the app session never bound. With `--json`, `runner up`
+  that gave up says `cause: "host"` for the first and `"device"` for the
+  second (it said `"device"` for both).
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned
