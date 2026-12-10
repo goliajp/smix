@@ -269,6 +269,60 @@ mod tests {
     }
 
     #[test]
+    fn a_boot_that_failed_keeps_its_words_whichever_way_it_ended() {
+        let udid = "5A1B2C3D-0000-4000-8000-00000000C1B0";
+        let boot = || DeviceControlError::Timeout {
+            subcommand: "simctl bootstatus".into(),
+            ms: 120_000,
+        };
+        let e = boot().to_string();
+        let rows = [
+            (
+                BootError::StartedByAnother {
+                    udid: udid.into(),
+                    boot: boot(),
+                },
+                format!(
+                    "{e}: {udid} was already starting or booted before this command; retry after startup"
+                ),
+            ),
+            (
+                BootError::StillStarting {
+                    udid: udid.into(),
+                    boot: boot(),
+                },
+                format!(
+                    "{e}: {udid} is still starting, recorded as booted by this command; \
+                     `smix sim boot --device {udid}` again waits for it, `smix sim shutdown --device {udid}` stops it"
+                ),
+            ),
+            (BootError::Boot(boot()), e.clone()),
+            (
+                BootError::StartUnread {
+                    udid: udid.into(),
+                    boot: boot(),
+                    list: boot(),
+                },
+                format!(
+                    "{e}; whether {udid} is still starting could not be read ({e}), so the boot \
+                     was not recorded — `xcrun simctl list devices` shows its state, and \
+                     `smix sim boot --device {udid}` again records it once it can be read"
+                ),
+            ),
+        ];
+        let mut read = 0;
+        for (error, said) in rows {
+            assert_eq!(error.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 4);
+        assert_eq!(
+            StateUnread::Missing.to_string(),
+            "device missing from the simulator list"
+        );
+    }
+
+    #[test]
     fn a_device_this_process_started_is_claimed() {
         assert_eq!(boot_claim(EmulatorState::WasOff), BootClaim::ClaimAsOurs);
     }
