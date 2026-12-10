@@ -112,8 +112,7 @@ async fn start(
     } else {
         device_control_for(kind, &udid)
             .launch_with_args(&udid, bundle_id, launch_args, None)
-            .await
-            .map_err(|e| CliError::Other(e.to_string()))?
+            .await?
     };
     Ok(Started { kind, udid, pid })
 }

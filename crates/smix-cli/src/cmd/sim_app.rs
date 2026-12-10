@@ -57,8 +57,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             let placed = sim_read_back::before_install(kind, &udid).await;
             control
                 .install(&udid, &app_path.display().to_string())
-                .await
-                .map_err(|e| CliError::Other(e.to_string()))?;
+                .await?;
             println!("installed: {} on {udid}", app_path.display());
             let acted_on = sim_read_back::device(&device, &udid);
             match sim_read_back::after_install(kind, &udid, &app_path, placed).await {
@@ -91,10 +90,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             use smix_sdk::device_control::DeviceControl;
             let serial = resolve_android_serial(&device)?;
             let control = smix_sdk::android_device::AndroidDeviceControl::new();
-            let front = control
-                .frontmost_app(&serial)
-                .await
-                .map_err(|e| CliError::Other(e.to_string()))?;
+            let front = control.frontmost_app(&serial).await?;
             match (front, json) {
                 (Some(f), true) => crate::outcome::print_read_compact(
                     true,
@@ -121,18 +117,14 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             };
             let all = device_control_for(kind, &serial)
                 .crash_reports(&serial)
-                .await
-                .map_err(|e| CliError::Other(e.to_string()))?;
+                .await?;
             sim_crashes::print(&all, app.as_deref(), &serial, json)?;
         }
         SimAction::Openurl { device, url } => {
             let udid = resolve_device(&device)?;
             let kind = device_kind_of(&device);
             let control = device_control_for(kind, &udid);
-            control
-                .open_url(&udid, &url)
-                .await
-                .map_err(|e| CliError::Other(e.to_string()))?;
+            control.open_url(&udid, &url).await?;
             println!("opened: {url} on {udid}");
             let opened = changes::SIM_OPENURL.done(sim_read_back::device(&device, &udid));
             match sim_read_back::front_after(kind, control.as_ref(), &udid).await {
