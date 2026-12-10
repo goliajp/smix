@@ -131,3 +131,25 @@ impl From<ActError> for crate::CliError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wait that ran out of time, said as a sentence only, is judged at
+    /// the one constructor that names what is lacking.
+    #[test]
+    fn a_timeout_said_alone_names_what_is_lacking() {
+        let timeout = ActError::Timeout {
+            selector: "id=go".into(),
+            timeout_ms: 5,
+            read: Object::new(),
+        };
+        let said = timeout.to_string();
+        let judged = timeout.sentence_only();
+        assert!(
+            matches!(&judged, crate::CliError::Unjudged(s) if *s == said),
+            "{judged:?}"
+        );
+    }
+}
