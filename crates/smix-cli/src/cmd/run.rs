@@ -133,10 +133,12 @@ pub(crate) async fn run(
         .collect();
     let sim_count = parallel::effective_sim_count(parallel, all_devices.len());
     if sim_count > 1 && junit {
-        eprintln!(
+        // unreachable with --json while clap refuses it beside --junit
+        crate::outcome::failure::say(
+            smix_error::Cause::Flow,
             "error: smix run --parallel --junit: each device's run would print an XML \
              document of its own; use --json, which prints one object a flow, or run \
-             without --parallel"
+             without --parallel",
         );
         return Ok(ExitCode::from(2));
     }
