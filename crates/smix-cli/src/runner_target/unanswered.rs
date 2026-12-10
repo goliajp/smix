@@ -30,8 +30,26 @@ pub(crate) fn phone_screen(port: u16) -> Result<Vec<u8>, CliError> {
         ScreenshotError::NoRunner { .. } => CliError::no_runner_answered(e.to_string()),
         ScreenshotError::Refused { .. }
         | ScreenshotError::Empty
-        | ScreenshotError::Truncated(_) => CliError::Other(e.to_string()),
+        | ScreenshotError::Truncated(_) => screen_not_given(&e),
     })
+}
+
+/// A runner that answered and gave no picture of the screen.
+fn screen_not_given(e: &ScreenshotError) -> CliError {
+    let said = e.to_string();
+    match e {
+        ScreenshotError::NoRunner { .. } => CliError::no_runner_answered(said),
+        // smix's own runner said the picture was taken and sent none
+        ScreenshotError::Empty => CliError::said(Cause::Smix, said),
+        ScreenshotError::Refused { .. } => CliError::unjudged(
+            "a typed reason from the runner for the status it answered the screenshot request with",
+            said,
+        ),
+        ScreenshotError::Truncated(_) => CliError::unjudged(
+            "whether the runner closed the connection or this machine stopped waiting for the body",
+            said,
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -95,6 +113,57 @@ mod tests {
             matches!(error, crate::CliError::Failed { .. }),
             "a sentence asked for exit 6: {error:?}"
         );
+    }
+
+    /// A runner that answers each of `times` connections with `answer`.
+    fn answering(answer: &'static [u8], times: usize) -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..times {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut asked = [0u8; 512];
+                let _ = stream.read(&mut asked);
+                stream.write_all(answer).unwrap();
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_runner_that_gave_no_picture_says_whose_failure_it_is() {
+        use smix_capsule::runner::ScreenshotError;
+        use smix_error::Cause;
+        let rows: [(&[u8], Cause, &str); 2] = [
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
+                Cause::Smix,
+                "the runner answered 200 with an empty body",
+            ),
+            (
+                b"HTTP/1.1 500 Internal Server Error\r\n\r\nno screen",
+                Cause::Unknown,
+                "the runner refused to capture the screen (500): no screen",
+            ),
+        ];
+        let mut read = 0;
+        for (answer, cause, says) in rows {
+            let port = answering(answer, 2);
+            let direct = smix_capsule::runner::screenshot(port).expect_err("no picture");
+            let judged = super::phone_screen(port).expect_err("no picture");
+            assert_eq!(judged.whose(), cause, "{judged}");
+            assert_eq!(judged.to_string(), direct.to_string());
+            assert!(judged.to_string().starts_with(says), "{judged}");
+            read += 1;
+        }
+        assert_eq!(read, 2);
+        let cut = ScreenshotError::Truncated("connection reset by peer".into());
+        let judged = super::screen_not_given(&cut);
+        assert_eq!(judged.whose(), Cause::Unknown);
+        assert_eq!(judged.to_string(), cut.to_string());
+        let none = super::screen_not_given(&ScreenshotError::NoRunner { port: 1 });
+        assert!(matches!(none, crate::CliError::NoRunnerAnswered { .. }));
     }
 
     /// The shipped code of every crate, each file before its test module.

@@ -11,6 +11,9 @@ use crate::outcome::changes;
 use crate::resolve_device;
 use smix_error::Cause;
 use std::process::ExitCode;
+
+mod whose;
+
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
     let root = smix_workspace_root()?;
     let port = match &action {
@@ -31,7 +34,8 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             ..
         } => {
             let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
+            capsule::capsule_supports(device_kind_of(&device), &device)
+                .map_err(whose::not_a_simulator)?;
             capsule::up(capsule::UpOptions {
                 root: &root,
                 udid: &udid,
@@ -62,9 +66,9 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             runner_port_from_env,
         } => {
             let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
-            let old =
-                capsule::old_record(&root, &udid).map_err(|e| CliError::Other(e.to_string()))?;
+            capsule::capsule_supports(device_kind_of(&device), &device)
+                .map_err(whose::not_a_simulator)?;
+            let old = capsule::old_record(&root, &udid).map_err(|e| whose::record(&e))?;
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);
             // the port the record names is the one worked on; one given that
