@@ -8,6 +8,7 @@ mod a_device_change_is_read_back;
 mod a_device_command_failure_says_whose_it_is;
 mod a_device_command_failure_says_whose_it_is_io;
 mod a_device_command_failure_says_whose_it_is_known;
+mod a_device_command_failure_says_whose_it_is_power;
 mod a_device_command_failure_says_whose_it_is_registry;
 mod a_device_is_resolved_once;
 mod a_device_made_or_removed_is_read_back;
