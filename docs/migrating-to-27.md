@@ -196,7 +196,11 @@ project's default device, and never a physical device: a phone is named with
 `smix lease migrate` moves the ledgers and the registry separately: a device
 with a ledger in two places is left alone and reported, the registry still
 moves, and the command exits 1. `--from` takes the checkout, its `.smix` or
-its `.smix/leases`.
+its `.smix/leases`. With `--json` the failure's `cause` is the first failed
+half's (the ledgers before the registry), `message` says each failed half on
+a line of its own, and `steps` lists each failed half as `{step, cause,
+message}`: `step` is `ledgers` or `registry`, `cause` that half's own and
+`message` its line.
 
 `smix runner cycle --device <DEVICE> --runner-port <PORT>` is refused when
 the port is not that device's runner, as `runner down` refuses it.

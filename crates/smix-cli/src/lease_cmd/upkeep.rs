@@ -22,23 +22,33 @@ fn one_failure_of(
     ledgers: Result<(), crate::CliError>,
     registry: Result<(), crate::CliError>,
 ) -> Result<(), crate::CliError> {
-    let failed: Vec<(smix_error::Cause, String)> =
-        [("the ledgers", ledgers), ("the registry", registry)]
-            .into_iter()
-            .filter_map(|(half, result)| result.err().map(|e| (e.whose(), format!("{half}: {e}"))))
-            .collect();
+    let failed: Vec<crate::error::FailedStep> = [
+        ("ledgers", "the ledgers", ledgers),
+        ("registry", "the registry", registry),
+    ]
+    .into_iter()
+    .filter_map(|(step, half, result)| {
+        result.err().map(|e| crate::error::FailedStep {
+            step,
+            cause: e.whose(),
+            message: format!("{half}: {e}"),
+        })
+    })
+    .collect();
     // two halves that failed for different parties are said under the
-    // first one's, the half the sentence names first
+    // first one's, the half the sentence names first; each keeps its own
+    // cause in the steps list
     match failed.first() {
         None => Ok(()),
-        Some((cause, _)) => Err(crate::CliError::said(
-            *cause,
+        Some(first) => Err(crate::CliError::said(
+            first.cause,
             failed
                 .iter()
-                .map(|(_, said)| said.as_str())
+                .map(|s| s.message.as_str())
                 .collect::<Vec<_>>()
                 .join("\n"),
-        )),
+        )
+        .with_steps(&failed)),
     }
 }
 

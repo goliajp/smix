@@ -4440,8 +4440,14 @@ for the machine rather than once per checkout.
 A `.smix/` registry inside a checkout still resolves, as a read-only fallback,
 and a device only a checkout knows about is named as such — no other tree can
 see it. `smix lease migrate` folds those in; it adds and never removes, so it is
-safe to run twice. `smix sim list --registered` shows every recorded device and
-which of the two it came from.
+safe to run twice. Its two halves, the ledgers and the registry, each run
+whatever the other found; when either fails it exits 1, and with `--json`
+the failure's `cause` is the first failed half's (the ledgers before the
+registry), its `message` says each failed half on a line of its own (`the
+ledgers: …`, `the registry: …`), and `steps` lists each failed half in that
+order as `{step, cause, message}`: `step` is `ledgers` or `registry`, `cause`
+that half's own and `message` its line. `smix sim list --registered` shows
+every recorded device and which of the two it came from.
 
 A raw identifier works without a registry **only if the platform itself claims
 it**: a UDID `simctl` lists, or an adb serial of the form `emulator-NNNN`.

@@ -62,7 +62,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   ran: one `{step, cause, message}` each, `step` one of `runner`,
   `ledger`, `capture`, `shutdown`, `cause` that step's own and `message`
   that step's own sentence, the part of the top-level `message` it
-  wrote; the top-level `message` is unchanged. And
+  wrote; the top-level `message` is unchanged. `lease migrate --json`
+  whose ledgers or registry half failed gains the same `steps` array,
+  `step` one of `ledgers`, `registry`. And
   `capsule up` or `capsule down` stopped by a capture server's answer
   whose status line does not parse says `cause: "smix"` (it said
   `"host"`).
