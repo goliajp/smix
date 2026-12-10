@@ -33,8 +33,8 @@ pub use crate::permission_name::Permission;
 
 mod levels;
 mod table;
-pub use levels::*;
-pub use table::*;
+mod verbs;
+pub use {levels::*, table::*, verbs::*};
 
 /// Sim/host control trait. The iOS impl wraps `xcrun simctl`; the
 /// Android impl wraps `adb`.

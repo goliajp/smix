@@ -1,6 +1,7 @@
 //! A swipe direction is the way the finger travels; a scroll direction is
 //! which way to look for content. Both are read off what reaches the runner.
 
+use smix_sdk::device_control::{Availability, DeviceOs, verb_availability};
 use smix_sdk::{App, HttpRunnerClient, SimctlClient, SimctlDriver, SwipeDirection};
 
 use crate::plain_runner::{Answer, Asked};
@@ -189,6 +190,52 @@ async fn an_apple_tv_refuses_every_swipe_and_names_the_key_press() {
             .contains("app.press_key(KeyName::ArrowDown)"),
         "{said}"
     );
+}
+
+/// A runner on a device running `os`, answering a swipe the way that
+/// device's runner does.
+async fn runner_on(os: DeviceOs) -> (Asked, App) {
+    match os {
+        DeviceOs::Tvos => television().await,
+        DeviceOs::Ios | DeviceOs::Android | DeviceOs::Watchos => runner().await,
+    }
+}
+
+/// The table and the entry point agree on every system: a swipe is
+/// refused exactly where the table refuses it, in the table's words.
+#[tokio::test]
+async fn a_swipe_is_refused_exactly_where_the_table_refuses_it() {
+    let path = SwipeDirection::Up.finger_path();
+    let (mut sent_out, mut refused) = (0, 0);
+    for os in DeviceOs::ALL {
+        let name = os.name();
+        let cell = verb_availability("swipe_at_norm_coord", os).expect("the swipe has a row");
+        let (server, app) = runner_on(os).await;
+        let answer = app.swipe_at_coord(path.0, path.1).await;
+        match cell {
+            Availability::Works => {
+                assert!(
+                    answer.is_ok(),
+                    "the table says a swipe works on {name}, and its runner refused it: {answer:?}"
+                );
+                assert_eq!(asked(&server).await, vec![a_coordinate_swipe(path)]);
+                sent_out += 1;
+            }
+            Availability::RefusedByName { why, instead } => {
+                assert!(
+                    answer.is_err(),
+                    "the table refuses a swipe on {name}, and its runner took it"
+                );
+                let said = answer.unwrap_err().to_prompt();
+                assert!(
+                    said.contains(why) && said.contains(instead),
+                    "the refusal on {name} must say the cell's sentences: {said}"
+                );
+                refused += 1;
+            }
+        }
+    }
+    assert_eq!((sent_out, refused), (3, 1), "four systems, one television");
 }
 
 /// A television has no finger and still scrolls: the scroll goes out on
