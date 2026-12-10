@@ -113,6 +113,7 @@ mod runner_down_says_closed_for_a_refused_port_only;
 mod runner_up_refuses_a_value_the_runner_was_not_built_with;
 mod scratch;
 mod sim_list_writes_nothing;
+mod smix_down_with_something_to_stop;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
 mod source_tree;
 mod status_answers_for_one_device;
