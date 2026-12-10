@@ -174,8 +174,8 @@ fn resumed_says(
              for the device, so its window list was not read),"
         ))),
         Ok(None) => Err(looked::for_the_bound(format_args!(
-            "adb dumpsys activity names no resumed activity (no runner is up for the \
-             device, so its window list was not read); {app} was started,"
+            "{app} was started and adb dumpsys activity names no resumed activity (no \
+             runner is up for the device, so its window list was not read),"
         ))),
         Err(e) => Err(format!("the read back failed: {e}")),
     }
