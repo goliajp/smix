@@ -344,7 +344,7 @@ pub(super) fn files_that_resolve_a_runner_port() -> Vec<(String, usize)> {
 }
 
 /// The arms of an emulator with one notification posted, its shade open.
-fn emulator_with_a_notification(host: &Host) -> String {
+pub(super) fn emulator_with_a_notification(host: &Host) -> String {
     let posted = host.at("posted.txt");
     std::fs::write(
         &posted,

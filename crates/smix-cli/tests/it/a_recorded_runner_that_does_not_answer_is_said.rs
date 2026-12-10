@@ -1,0 +1,211 @@
+//! A command that asks a runner only when this machine records one for
+//! the device finishes without it.
+//!
+//! Exit 6 is for a command whose work is a request to a runner. These do
+//! their own job through `adb` or `simctl` and ask a recorded runner for
+//! one more reading; with the runner recorded and not answering,
+//! `sim accessibility` exited 6 on a read that had finished, and
+//! `sim notification list` printed no list at all. Each now exits by its
+//! own outcome and says, in one field and one sentence form, which port
+//! did not answer and what was not read. Every ledger here is written into
+//! a machine directory of the test's own, with made-up identifiers.
+
+use super::a_device_change_is_read_back::{APP, Host};
+use super::a_failure_says_whose_it_is::{emulator_with_a_notification, free_port};
+use super::a_json_answer_is_one_object::object;
+use super::a_scope_is_taken_in_turn::text;
+use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
+use super::every_command_answers_in_json::EMULATOR;
+use serde_json::{Value, json};
+
+/// The one sentence form: the port, that the runner did not answer, and
+/// what was not read.
+fn sentence(port: u16, what: &str) -> String {
+    format!("the runner recorded on port {port} did not answer, so {what} was not read")
+}
+
+/// Write down, in the host's own machine directory, that a runner this
+/// test process stands for is up for `device` on a port nothing listens on.
+fn recorded(host: &Host, device: &str, resource: &str) -> u16 {
+    let port: u16 = free_port().parse().expect("a port");
+    let me = serde_json::to_value(smix_lease::store::identify_self()).expect("an identity");
+    let ledger = json!({
+        "deviceId": device,
+        "holder": me,
+        "acquiredAt": "2020-01-01T00:00:00+00:00",
+        "heartbeatAt": "2020-01-01T00:00:00+00:00",
+        "resources": [
+            { "kind": resource, "port": port, "serial": device, "proc": me },
+        ],
+    });
+    let leases = host.machine.join("leases");
+    std::fs::create_dir_all(&leases).expect("the machine dir is writable");
+    std::fs::write(leases.join(format!("{device}.json")), ledger.to_string())
+        .expect("the machine dir is writable");
+    port
+}
+
+fn run(host: &Host, line: &[&str]) -> std::process::Output {
+    host.command(line)
+        .env("ANDROID_ADB_SERVER_PORT", free_port())
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs")
+}
+
+/// What `smix <line> --json` printed, having exited 0.
+fn finished(host: &Host, line: &[&str]) -> Value {
+    let mut line = line.to_vec();
+    line.push("--json");
+    let out = run(host, &line);
+    let what = format!("smix {}", line.join(" "));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "`{what}` finished its own job without the runner and did not exit 0: {}",
+        text(&out)
+    );
+    let said = object(&out, &what);
+    assert_eq!(said["ok"], true, "`{what}`: {said}");
+    said
+}
+
+/// An emulator with a recorded runner that does not answer, and its port.
+fn emulator(tag: &str) -> (Host, u16) {
+    let host = Host::new(tag);
+    host.adb(&emulator_with_a_notification(&host));
+    let port = recorded(&host, EMULATOR, "androidRunner");
+    (host, port)
+}
+
+/// A simulator with a recorded runner that does not answer, and its port.
+fn a_simulator(tag: &str) -> (Host, u16) {
+    let host = Host::new(tag);
+    host.xcrun(&simulator(&host));
+    let port = recorded(&host, SIMULATOR, "runner");
+    (host, port)
+}
+
+const ACCESSIBILITY: [&str; 4] = ["sim", "accessibility", "--device", EMULATOR];
+const SETTINGS: [&str; 4] = ["sim", "settings", "--device", SIMULATOR];
+const LIST: [&str; 7] = [
+    "sim",
+    "notification",
+    "list",
+    "--device",
+    EMULATOR,
+    "--app",
+    APP,
+];
+
+#[test]
+fn reading_accessibility_finishes_and_says_what_an_app_reads_was_not_read() {
+    let (host, port) = emulator("unanswered-accessibility");
+    let said = finished(&host, &ACCESSIBILITY);
+    assert!(said["app"].is_null(), "{said}");
+    assert_eq!(
+        said["notRead"],
+        json!({ "app": sentence(port, "what an app reads") }),
+        "{said}"
+    );
+}
+
+#[test]
+fn changing_accessibility_finishes_and_its_reason_has_the_same_sentence() {
+    let (host, port) = emulator("unanswered-accessibility-set");
+    let mut line = ACCESSIBILITY.to_vec();
+    line.extend(["--bold-text", "on"]);
+    let said = finished(&host, &line);
+    assert_eq!(said["verb"], "sim accessibility", "{said}");
+    assert_eq!(said["verified"], false, "{said}");
+    let why = said["why"].as_str().expect("a reason");
+    assert!(why.contains(&sentence(port, "what an app reads")), "{said}");
+    assert!(
+        !why.contains(smix_runner_client::NEVER_ANSWERED),
+        "the reason carries the sentence exit 6 is read from: {said}"
+    );
+}
+
+#[test]
+fn reading_settings_finishes_and_says_the_hardware_keyboard_was_not_read() {
+    let (host, port) = a_simulator("unanswered-settings");
+    let said = finished(&host, &SETTINGS);
+    assert!(said["settings"]["hardware-keyboard"].is_null(), "{said}");
+    assert_eq!(
+        said["notRead"],
+        json!({ "hardware-keyboard": sentence(port, "whether a hardware keyboard is connected") }),
+        "{said}"
+    );
+}
+
+#[test]
+fn listing_notifications_prints_the_list_and_says_the_screen_was_not_read() {
+    let (host, port) = emulator("unanswered-list");
+    let said = finished(&host, &LIST);
+    let listed = said["notifications"].as_array().expect("a list");
+    assert_eq!(listed.len(), 1, "{said}");
+    assert_eq!(listed[0]["title"], "Order", "{said}");
+    assert!(listed[0]["where"].is_null(), "{said}");
+    assert_eq!(
+        said["notRead"],
+        json!({ "where": sentence(port, "where each notification shows on the screen") }),
+        "{said}"
+    );
+}
+
+/// With a runner that answers, or none recorded, nothing is left unread.
+#[test]
+fn a_list_with_no_runner_recorded_leaves_nothing_unread() {
+    let host = Host::new("no-runner-recorded-list");
+    host.adb(&emulator_with_a_notification(&host));
+    let said = finished(&host, &LIST);
+    assert_eq!(said["notRead"], json!({}), "{said}");
+}
+
+#[test]
+fn the_text_of_each_carries_the_same_sentence() {
+    let (android, port) = emulator("unanswered-text");
+    let (ios, ios_port) = a_simulator("unanswered-text-ios");
+    let mut read = 0;
+    for (host, line, want) in [
+        (
+            &android,
+            &ACCESSIBILITY[..],
+            sentence(port, "what an app reads"),
+        ),
+        (
+            &ios,
+            &SETTINGS[..],
+            sentence(ios_port, "whether a hardware keyboard is connected"),
+        ),
+        (
+            &android,
+            &LIST[..],
+            sentence(port, "where each notification shows on the screen"),
+        ),
+    ] {
+        let out = run(host, line);
+        assert_eq!(out.status.code(), Some(0), "{line:?}: {}", text(&out));
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains(&want),
+            "{line:?} does not say {want:?}: {}",
+            text(&out)
+        );
+        read += 1;
+    }
+    assert_eq!(read, 3);
+}
+
+/// `sim launch` on Android reads the app's window through a recorded
+/// runner: with it not answering the app was still started.
+#[test]
+fn a_launch_on_android_is_unverified_with_the_same_sentence() {
+    let (host, port) = emulator("unanswered-launch");
+    let said = finished(
+        &host,
+        &["sim", "launch", "--device", EMULATOR, "--app", APP],
+    );
+    assert_eq!(said["verb"], "sim launch", "{said}");
+    assert_eq!(said["verified"], false, "{said}");
+    assert_eq!(said["why"], sentence(port, "its window list"), "{said}");
+}
