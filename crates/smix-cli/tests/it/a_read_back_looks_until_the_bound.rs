@@ -11,6 +11,7 @@ use super::a_device_change_is_read_back::{APP, Host, done, listed, read_back};
 use super::a_scope_is_taken_in_turn::machine;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_is_read_back::{json, ok, result_of};
+use super::an_act_is_read_from_the_tree::field;
 use super::every_command_answers_in_json::EMULATOR;
 use super::plain_runner::{Answer, runner};
 use std::time::{Duration, Instant};
@@ -183,4 +184,90 @@ fn a_process_that_never_leaves_is_said_with_how_long_it_was_looked_for() {
     took_the_bound(&said, took);
     let asked = host.asked_xcrun();
     assert!(count(&asked, "launchctl list") > 1, "{asked:?}");
+}
+
+/// The calls after the first one that has `act` in it which have `read`.
+fn looks_after(asked: &[String], act: &str, read: &str) -> usize {
+    let acted = asked
+        .iter()
+        .position(|l| l.contains(act))
+        .unwrap_or_else(|| panic!("`{act}` was never asked: {asked:?}"));
+    count(&asked[acted..], read)
+}
+
+#[test]
+fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
+    let m = machine("fill-arriving");
+    let args = ["fill", "text:Email", "--text", "ada", "--platform", "ios"];
+    let part = || ("/tree", field(serde_json::json!({ "value": "ad" })));
+    let whole = ("/tree", field(serde_json::json!({ "value": "ada" })));
+    // more partial reads than the fill makes before it types
+    let (port, asked) = runner(&[part(), part(), part(), part(), part(), whole], ok());
+    let said = result_of(&m, &args, port);
+    assert_eq!(said["verified"], true, "{said}");
+    assert_eq!(said["after"], serde_json::json!({ "chars": 3 }), "{said}");
+    let asked = asked.methods();
+    assert!(
+        looks_after(&asked, "POST /fill", "GET /tree") > 1,
+        "the field was read once after the typing: {asked:?}"
+    );
+
+    let (port, _) = runner(&[part()], ok());
+    let began = Instant::now();
+    let said = result_of(&m, &args, port);
+    assert_eq!(said["verified"], false, "{said}");
+    assert!(
+        said["why"]
+            .as_str()
+            .is_some_and(|w| w.contains("2 characters")),
+        "{said}"
+    );
+    took_the_bound(&said, began.elapsed());
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+#[test]
+fn an_app_resumed_a_moment_after_its_start_is_read_again() {
+    let resumed = |package: &str| {
+        format!(
+            "echo '    ResumedActivity: ActivityRecord{{27c287f u0 {package}/.Main t12}}'; exit 0"
+        )
+    };
+    let started = format!(
+        "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
+         *am\\ start*) echo 'Status: ok'; echo 'LaunchState: COLD'; \
+         echo 'Activity: {APP}/.Main'; echo 'TotalTime: 100'; echo 'WaitTime: 120'; \
+         echo 'Complete'; exit 0;;"
+    );
+    let launch = ["sim", "launch", "--device", EMULATOR, "--app", APP];
+
+    let host = Host::new("launch-arriving");
+    let front = changing_after(
+        &host.at("looks"),
+        4,
+        &resumed("com.example.launcher"),
+        &resumed(APP),
+    );
+    host.adb(&format!(
+        "{started}\n*dumpsys\\ activity\\ activities*) {front};;\n{}",
+        listed()
+    ));
+    let said = done(&host, &launch);
+    read_back(&said, Ok(()));
+    let asked = host.asked();
+    assert!(
+        looks_after(&asked, "am start", "dumpsys activity activities") > 1,
+        "the resumed app was read once after the start: {asked:?}"
+    );
+
+    let host = Host::new("launch-not-arriving");
+    host.adb(&format!(
+        "{started}\n*dumpsys\\ activity\\ activities*) {};;\n{}",
+        resumed("com.example.launcher"),
+        listed()
+    ));
+    let began = Instant::now();
+    let said = done(&host, &launch);
+    read_back(&said, Err("com.example.launcher is resumed, not"));
+    took_the_bound(&said, began.elapsed());
 }

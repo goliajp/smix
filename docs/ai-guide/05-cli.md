@@ -190,8 +190,11 @@ read's error. The read-backs that look this way: `system-popup-action`
 (the popup list), `sim terminate` and `sim launch` on a simulator (the
 app's process), `sim launch` on Android without a runner and `sim
 notification tap` on Android (the resumed app), `runner down` on Android
-(the runner's process), and `sim settings`, `sim accessibility` and `sim
-locale` (a setting that reads another value than the one set).
+(the runner's process), `sim settings`, `sim accessibility` and `sim
+locale` (a setting that reads another value than the one set), and `fill`
+(a field that reads other text than the text typed, or its placeholder
+after text was typed; a field that hides its text, or a match that is not
+an input field, is answered at the first read).
 
 `verified: false` with `ok: true` and exit 0 means the command acted and
 could not confirm the result: accept that, or check with a read of your

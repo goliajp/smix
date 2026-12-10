@@ -255,7 +255,11 @@ pub async fn cmd_fill(
         "filled {selector_str} ({} chars{how})",
         text.chars().count()
     );
-    let read = d.find_one(&selector, None).await;
+    let read = looked::until(
+        || d.find_one(&selector, None),
+        |found| !may_still_take(found, &text),
+    )
+    .await;
     let (held, verified) = typed_read_back(&selector_str, read, &text);
     let result = changes::FILL.done(acted_on(), verified);
     match held {

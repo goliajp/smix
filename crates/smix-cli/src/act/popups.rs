@@ -1,6 +1,5 @@
 use super::*;
 use crate::act::read_back::{title_of, titled};
-use crate::outcome::looked;
 
 /// What `smix system-popups --json` prints beside `ok`: the list the runner
 /// gave, under `popups`.

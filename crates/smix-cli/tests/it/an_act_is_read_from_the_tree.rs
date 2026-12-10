@@ -127,7 +127,7 @@ fn a_read_back_that_fails_is_not_taken_as_verified() {
 }
 
 /// An iOS field as `/tree` gives it, under the label a `text:` selector names.
-fn field(more: serde_json::Value) -> Answer {
+pub(super) fn field(more: serde_json::Value) -> Answer {
     let mut node = serde_json::json!({
         "rawType": "textField", "role": "textField", "label": "Email",
         "enabled": true, "selected": false, "hasFocus": true, "visible": true,

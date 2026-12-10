@@ -77,44 +77,85 @@ pub(crate) fn typed_read_back(
         }
         Ok(Some(node)) => node,
     };
-    let texts = [node.value.as_deref(), node.text.as_deref()];
-    let Some(held) = texts.into_iter().flatten().next() else {
+    let Some((held, instead)) = held_instead(&node, typed) else {
         return unverified(None, "the field has no value the tree can read".into());
     };
-    if node.placeholder_value.as_deref() == Some(held) {
-        return unverified(
-            Some(Held { chars: 0 }),
-            "the field reads back its placeholder, which it shows while it holds nothing".into(),
-        );
-    }
     let (read, wanted) = (held.chars().count(), typed.chars().count());
     let held_as = Some(Held { chars: read });
-    if texts.contains(&Some(typed)) {
-        return (held_as, Verified::read_as_asked(held));
-    }
-    if let Some(role) = node.role.filter(|role| !takes_text(*role)) {
-        return unverified(
+    match instead {
+        None => (held_as, Verified::read_as_asked(held)),
+        Some(Instead::Placeholder) => {
+            let empty =
+                "the field reads back its placeholder, which it shows while it holds nothing";
+            let why = if typed.is_empty() {
+                empty.to_string()
+            } else {
+                looked::for_the_bound(format_args!("{empty},"))
+            };
+            unverified(Some(Held { chars: 0 }), why)
+        }
+        Some(Instead::NotAField(role)) => unverified(
             held_as,
             format!(
                 "what {selector} matches after typing is not an input field ({}), so what \
                  the field holds was not compared",
                 role.as_str()
             ),
-        );
-    }
-    if read > 0 && held.chars().all(|c| BULLETS.contains(&c)) {
-        return unverified(
+        ),
+        Some(Instead::Hidden) => unverified(
             held_as,
             format!(
                 "the field hides what it holds: it reads back as {read} dots after \
                  {wanted} characters were typed"
             ),
-        );
+        ),
+        Some(Instead::OtherText) => unverified(
+            held_as,
+            looked::for_the_bound(format_args!(
+                "the field reads back {read} characters that are not the {wanted} typed,"
+            )),
+        ),
     }
-    unverified(
-        held_as,
-        format!("the field reads back {read} characters that are not the {wanted} typed"),
-    )
+}
+
+/// What a field read after typing holds in place of the text typed.
+enum Instead {
+    Placeholder,
+    NotAField(Role),
+    Hidden,
+    OtherText,
+}
+
+/// The text `node` holds and what it is in place of `typed`, `None` inside
+/// when it is `typed`; `None` when the node has no text to read.
+fn held_instead<'a>(node: &'a A11yNode, typed: &str) -> Option<(&'a str, Option<Instead>)> {
+    let texts = [node.value.as_deref(), node.text.as_deref()];
+    let held = texts.into_iter().flatten().next()?;
+    let instead = if node.placeholder_value.as_deref() == Some(held) {
+        Some(Instead::Placeholder)
+    } else if texts.contains(&Some(typed)) {
+        None
+    } else if let Some(role) = node.role.filter(|role| !takes_text(*role)) {
+        Some(Instead::NotAField(role))
+    } else if !held.is_empty() && held.chars().all(|c| BULLETS.contains(&c)) {
+        Some(Instead::Hidden)
+    } else {
+        Some(Instead::OtherText)
+    };
+    Some((held, instead))
+}
+
+/// Whether a field read after typing may still be taking the text: it
+/// shows other text than was typed, or its placeholder after text was
+/// typed. An app that keeps the field's value itself writes it a moment
+/// after the keys went in.
+pub(crate) fn may_still_take(read: &Option<A11yNode>, typed: &str) -> bool {
+    let instead = read.as_ref().and_then(|node| held_instead(node, typed));
+    match instead {
+        Some((_, Some(Instead::Placeholder))) => !typed.is_empty(),
+        Some((_, Some(Instead::OtherText))) => true,
+        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | Some((_, None)) | None => false,
+    }
 }
 
 /// Which roles are fields text is typed into. Every role is named, so a

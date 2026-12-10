@@ -1053,7 +1053,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   once after the press, read the popup it had pressed still in the list
   and answered `verified: false` about a popup that then left. It, `sim
   terminate`, `sim launch`, `sim notification tap` on Android, `runner
-  down` on Android and `sim settings` now read again until they read what
+  down` on Android, `sim settings` and `fill` now read again until they read what
   was asked for; after 3 s the answer is `verified: false` with what was
   last read, and `why` ends in `after looking for 3 s`.
 
