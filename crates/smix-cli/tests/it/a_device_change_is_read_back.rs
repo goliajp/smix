@@ -139,6 +139,9 @@ pub(super) fn result(out: &Output, what: &str) -> serde_json::Value {
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
+    // a result that is not ok says whose failure it is, and no other does
+    assert_eq!(said["cause"].is_string(), said["ok"] == false, "{said}");
+    keys.retain(|key| *key != "cause");
     assert_eq!(
         keys,
         ["after", "before", "device", "ok", "verb", "verified", "why"],

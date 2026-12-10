@@ -372,7 +372,7 @@ fn a_file_writer_says_the_table_s_reason_beside_its_own_fields() {
     let flow = m.join("clean.yaml");
     std::fs::write(&flow, "appId: com.t\n---\n- tapOn: OK\n- back\n").expect("write a flow");
     let c = smix(&m, &["migrate", flow.to_str().expect("utf-8")]);
-    let said = result_with(c, "migrate", &["migrated", "warnings"]);
+    let said = result_with(c, "migrate", &["failed", "migrated", "warnings"]);
     assert_eq!(said["verified"], false, "{said}");
     let reason = table_reason("migrate");
     assert_eq!(said["why"], reason, "{said}");
