@@ -108,7 +108,7 @@ fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_o
         assert_eq!(said["cause"], "host", "`{what}`: {said}");
         assert_eq!(said["code"], "DRIVER_ERROR", "`{what}`: {said}");
         assert!(
-            String::from_utf8_lossy(&out.stderr).contains("never answered"),
+            String::from_utf8_lossy(&out.stderr).contains(smix_runner_client::NEVER_ANSWERED),
             "`{what}`: {}",
             text(&out)
         );

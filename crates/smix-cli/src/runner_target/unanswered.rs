@@ -38,3 +38,55 @@ pub(crate) fn phone_screen(port: u16) -> Result<Vec<u8>, CliError> {
         | ScreenshotError::Truncated(_) => CliError::Other(e.to_string()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::said_by;
+
+    /// A port nothing listens on: taken from the system, then given back.
+    fn free_port() -> u16 {
+        let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        l.local_addr().unwrap().port()
+    }
+
+    /// The exit code is read from the sentence, so each way the real
+    /// client says nothing answered has to be a sentence this reads.
+    #[tokio::test]
+    async fn every_way_the_client_says_no_runner_answered_is_read_as_one() {
+        let client = smix_runner_client::HttpRunnerClient::new(free_port());
+        let probed = client
+            .ensure_reachable()
+            .await
+            .expect_err("nothing listens there")
+            .to_string();
+        let asked = client
+            .display()
+            .await
+            .expect_err("nothing listens there")
+            .to_string();
+        let connected = match smix_sdk::App::connect_to_runner(free_port(), None).await {
+            Ok(_) => panic!("nothing listens there"),
+            Err(e) => e.to_string(),
+        };
+        let mut read = 0;
+        for said in [probed, asked, connected] {
+            assert!(
+                said.contains(smix_runner_client::NEVER_ANSWERED),
+                "a runner that never answered is said in other words: {said}"
+            );
+            assert!(said_by(&said), "{said}");
+            read += 1;
+        }
+        assert_eq!(read, 3);
+    }
+
+    #[test]
+    fn a_runner_that_answered_is_not_read_as_one_that_never_did() {
+        let refused = smix_runner_client::RunnerTransportError::NonSuccessStatus {
+            endpoint: "/hide-keyboard".into(),
+            status: 500,
+            body: "refused".into(),
+        };
+        assert!(!said_by(&refused.to_string()), "{refused}");
+    }
+}
