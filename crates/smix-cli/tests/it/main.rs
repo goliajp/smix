@@ -18,6 +18,7 @@ mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;
 mod a_keyboard_is_given_time_to_leave;
 mod a_later_look_reads_the_change;
+mod a_later_look_reads_what_a_command_set;
 mod a_ledger_settled_or_a_recording_started_is_read_back;
 mod a_phone_is_never_the_default_device;
 mod a_push_or_an_opened_notification_is_read_back;
