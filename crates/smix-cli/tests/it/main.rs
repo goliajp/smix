@@ -57,6 +57,7 @@ mod emulator_lock;
 mod emulator_reclaim;
 mod emulator_shutdown;
 mod every_command_answers_in_json;
+mod exit_6_is_read_from_the_error_s_type;
 mod federation_run;
 mod fixture_surface;
 mod help_says_what_exists;

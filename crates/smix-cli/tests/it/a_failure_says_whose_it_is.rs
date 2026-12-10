@@ -69,9 +69,10 @@ fn reading(dispatched: &str) -> &'static [&'static str] {
     }
 }
 
-#[test]
-fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
-    let m = machine("no-runner");
+/// The command line of every command that sends its first request to its
+/// runner without asking `/health` before: the commands `src/cmd/act.rs`
+/// and `src/cmd/screen.rs` dispatch.
+pub(super) fn lines_that_ask_a_runner() -> Vec<&'static [&'static str]> {
     let mut lines: Vec<&[&str]> = Vec::new();
     for name in dispatched_by("act") {
         lines.push(line_for(&name).unwrap_or_else(|| reading(&name)));
@@ -79,12 +80,19 @@ fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_o
     for name in dispatched_by("screen") {
         lines.push(reading(&name));
     }
+    lines
+}
+
+/// Every such command, sent to the port `at` gives, exits 6 with the one
+/// failure of a runner that never answered. Returns how many were sent.
+pub(super) fn each_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(m: &Path, at: impl Fn() -> P) -> usize {
     let mut walked = 0;
-    for args in lines {
-        let port = super::nobody_listens::nobody_listens();
+    for args in lines_that_ask_a_runner() {
+        let port = at();
+        let port = port.as_ref().to_str().expect("a port is digits");
         let mut line = args.to_vec();
-        line.extend(["--runner-port", &port, "--json"]);
-        let out = smix(&m, &line)
+        line.extend(["--runner-port", port, "--json"]);
+        let out = smix(m, &line)
             .env_remove("SMIX_RUNNER_PORT")
             .env_remove("SMIX_DEVICE")
             .output()
@@ -108,6 +116,13 @@ fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_o
         );
         walked += 1;
     }
+    walked
+}
+
+#[test]
+fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
+    let m = machine("no-runner");
+    let walked = each_is_exit_6_at(&m, super::nobody_listens::nobody_listens);
     assert_eq!(walked, 18);
     std::fs::remove_dir_all(&m).unwrap();
 }
