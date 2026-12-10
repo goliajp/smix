@@ -43,9 +43,8 @@ pub async fn run(simctl: &SimctlClient, args: LockArgs) -> Result<(), crate::Cli
     let kind = crate::device_kind_of(&args.device);
     if kind == DeviceKind::Simulator {
         let udid = crate::resolve_device(&args.device)?;
-        let locked =
-            crate::device_for::holding(kind, &udid, async { Ok(simctl.lock(&udid).await?) })
-                .await?;
+        let lock = async { simctl.lock(&udid).await.map_err(crate::CliError::lock) };
+        let locked = crate::device_for::holding(kind, &udid, lock).await?;
         match &locked {
             Locked::Already => println!("lock: {udid} already locked"),
             Locked::Read => println!("lock: {udid} locked"),

@@ -55,7 +55,24 @@ impl CliError {
     /// what `e` is.
     pub(crate) fn keys(e: smix_simctl::keyboard::KeyboardError) -> Self {
         let said = e.to_string();
-        match keyboard_cause(&e) {
+        Self::keyboard_said(&e, said)
+    }
+
+    /// The error of `sim lock` in the words it says, judged as the
+    /// keyboard's error a lock button that was not pressed carries.
+    pub(crate) fn lock(e: smix_simctl::DeviceControlError) -> Self {
+        let said = e.to_string();
+        match e {
+            smix_simctl::DeviceControlError::LockButton { source } => {
+                Self::keyboard_said(&source, said)
+            }
+            other => CliError::Simctl(other),
+        }
+    }
+
+    /// `said` for a failure of a simulator's keyboard, judged by what `e` is.
+    fn keyboard_said(e: &smix_simctl::keyboard::KeyboardError, said: String) -> Self {
+        match keyboard_cause(e) {
             Cause::Unknown => CliError::unjudged(
                 "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
                 said,
@@ -223,9 +240,12 @@ mod tests {
         let mut judged = 0;
         for (source, cause) in keyboard_errors() {
             let before = DeviceControlError::non_zero_exit("lock", 1, source.to_string());
-            let error = CliError::Simctl(DeviceControlError::LockButton { source });
+            let error = CliError::lock(DeviceControlError::LockButton { source });
             assert_eq!(error.whose(), cause, "{before}");
             assert_eq!(error.to_string(), before.to_string());
+            // a reason smix cannot tell apart names the evidence it lacks
+            let named = !matches!(error, CliError::Unjudged(_));
+            assert_eq!(named, cause != Cause::Unknown, "{before}");
             judged += 1;
         }
         assert_eq!(judged, 7);
