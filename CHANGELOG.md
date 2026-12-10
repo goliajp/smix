@@ -1070,9 +1070,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   text for good, so the read goes on for the 3 s only while the field is
   empty, shows its placeholder or the beginning of the text typed, or
   while two reads in a row differ. Two reads in a row of the same other
-  text answer `verified: false` 0.1 s after the first, and `why` says
-  `the field reads back N characters that are not the M typed, and read
-  the same at two looks in a row`.
+  text answer `verified: false` 0.1 s after the first, and `why` says so:
+  `fill` with `the field reads back N characters that are not the M typed,
+  and read the same at two looks in a row`, `smix_fill` with `the field
+  reads back N characters where M were typed and read the same at two
+  looks in a row` (`that are not the ones typed` when the two lengths are
+  the same). A field that held other text before the fill and takes the
+  text typed later than that second read is answered `verified: false`
+  too: the text it held before is not read, so it is not told apart from
+  text the field keeps.
   `sim settings`, `sim accessibility` and `sim locale` do the same with a
   setting the device keeps at another value than the one set: they read
   for the 3 s only while it still reads its value from before the change,

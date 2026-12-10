@@ -3216,6 +3216,44 @@ and `smix sim --json` are usage errors, exit 2.
 | `verified` | `after` was read back and is what was asked for. |
 | `why` | When `verified` is false: why the change could not be read, or what was read instead. `null` when `verified` is true. |
 
+Some changes finish on the device after the call that asked for them has
+returned: a stopped app's process ends, a dismissed popup leaves the list,
+an app comes in front. A read-back of such a change reads again, with a
+0.1 s rest between two reads and none before the first, until it reads
+what was asked for or 3 s have passed. It then answers `verified: false`
+with what it last read, and `why` says `after looking for 3 s` (once for
+each setting, where a command sets several); the command took those 3 s.
+A read that fails is not made again: `why` is the read's error. The
+read-backs that look this way: `system-popup-action`
+(the popup list), `sim terminate` and `sim launch` on a simulator (the
+app's process), `sim launch` on Android without a runner and `sim
+notification tap` on Android (the resumed app), `runner down` on Android
+(the runner's process), `sim
+accessibility` that changed a switch (what an app reads, while it differs
+from the setting) and `sim orientation` on an iPhone or iPad that does not
+fold (the orientation the runner reads).
+
+`fill` reads a field that may keep other text than the text typed for
+good: one that reformats a number, turns letters to capitals or cuts the
+text short. Its read-back goes on for those 3 s only while the text is
+still on its way (the field reads empty, its placeholder, or the beginning
+of the text typed) or while two reads in a row differ. Two reads in a row
+of the same other text are the answer: `verified: false` 0.1 s after the
+first read, and `why` says `the field reads back N characters that are not
+the M typed, and read the same at two looks in a row`, without the 3 s.
+The text a field held before the fill is not read, so a field that shows
+its earlier text at both reads and takes the text typed after them is
+answered the same way. A field that hides its text, or a match that is not
+an input field, is answered at the first read.
+
+`sim settings`, `sim accessibility` and `sim locale` read the same way a
+setting the device may keep at another value than the one set, a size it
+rounds or holds within its own limits: the read goes on for the 3 s while
+the setting still reads what it read before the change, or while two reads
+in a row differ. Two reads in a row of the same other value are the
+answer, and `why` says `<setting> was set to <value> and reads <read>, and
+read the same at two looks in a row`.
+
 `verified: false` with `ok: true` and exit 0 means the command acted and
 could not confirm the result: accept that, or check with a read of your
 own. Without `--json`, a change that is read back and was not verified adds
@@ -3225,10 +3263,10 @@ one line, `  not verified: <why>`.
 |---|---|---|
 | `tap` | the touch landed inside the element aimed at (the hit check). A `point:` or `ocrText:` target has no element to compare, so it is false with the reason | — |
 | `long-press` | as `tap` | — |
-| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
+| `fill` | the selector, resolved again after typing, matches a node that holds the text typed. False with the reason when it holds something else (`why` gives the two lengths and no guess at the cause, and says whether the field read the same at two looks in a row or was looked at for 3 s), when it reads back as dots (a field that hides its text), when it reads back its own placeholder (counted as empty, `after.chars` 0), and when what the selector now matches is not an input field. The text read is never printed, only its length | `after.chars` |
 | `scroll` | the target was found in the tree, wholly in view, by the look made after the last swipe. One exception counts as in view: a target the status bar partly covers once the screen can scroll no further. A target found by OCR (`ocrText:`) is a text frame, not an element, and is false with the reason | — |
 | `hide-keyboard` | a tree read after the runner answered has no keyboard in it. The tree is read again, every 0.1 s in the first second and every 0.3 s after it, until the keyboard is out of it: a keyboard on its way out is still in the tree for a moment. A read begun 2 s after the first that still holds one ends the wait: false, with `a keyboard was still in the tree at each of <n> reads over <seconds> s after it was told to go`. On iOS and on Android alike | `after.keyboard` |
-| `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list). False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
+| `system-popup-action` | no popup listed afterwards has the title of the one pressed, under any id (an id is a place in the list); the list is read for up to 3 s after the press. False with the reason when the list could not be read before the press (`before` is `null`; the button is pressed all the same) or after it | `before.popups`, `after.popups`: the ids listed |
 | `window-size` | the window reads back at the size asked for, in dp and in the runner's own comparison in pixels. Another size is `verified: false` and exit 0 | `after.widthDp`, `after.heightDp` |
 | `press-key back` | the runner saw the screen change after the press: its answer says `titleChanged` (iOS) or `screenChanged` (Android). False with the runner's word when it settled another way — on iOS `sustainedAbsence` (the navigation bar stayed absent, which the runner takes for a destination without one; no new title was seen) and `noIdentity` (the screen had no title before the press, so the runner waited a fixed time without looking) — and when the runner did not say. The command fails when the runner saw that nothing went back | — |
 | `press-key <key>` on an iPhone or iPad whose runner reports the keyboard state (a keyboard key or a combination; not a device button) | the focused element read after the key is another element than before it: compared by identifier when both have one, so a label that changed on one element is not a move; otherwise by identifier, label and role. False with `why` when it is the same (`the focused element is the same before and after the key (<the element, or "nothing is focused">); what else the key did is the app's state`), when the focus could not be read before or after the key (`the focused element could not be read before the key …`: the app was not in front or its elements could not be read — that is not "it stayed"), and when the key was sent and the read after it failed (`the key was sent, and the keyboard state could not be read after it: …`; the command exits 0, the key is not sent again, and `after` carries `sentAs` alone) | `before.focused`, `after.focused`: `{identifier, label, role}` or `null`; `after.hardwareKeyboard`: `connected` or `not-connected`, as the device reports it; `after.hardwareKeyboardSet`: `true` when a keyboard was set on for this simulator through `smix sim settings` on this machine, the one thing a hardware key is sent by; `after.sentAs`: `hardware key` or `software keyboard` |
@@ -3260,7 +3298,7 @@ installed, removed, launched or stopped there is `verified: false` with
 | `sim install` | **Android**: `pm list packages -f`, read once before the install and once after, shows exactly one package in a new place (every install, a reinstall of the same file included, gives the package a new directory). No package moved, several moved, or a list that was not read is false with that reason. **iOS simulator**: the bundle id in the app's `Info.plist` has an app container on the simulator | `after.app`: the package or bundle id the device now lists |
 | `sim uninstall` | the simulator has no app container for the bundle id; `pm list packages` on Android no longer lists the package | — |
 | `sim launch` | **iOS simulator**: the simulator's launchd has a process for the app (running, not necessarily in front). **Android with a runner up for the device**: the runner's window list has a window of the app, waited for up to 20 s; the wait ends early, false, once another app has stayed resumed for 2 s. **Android without a runner**: `adb dumpsys activity` names the app as resumed. A read that failed is false and says which read | `after.running` (the app), `after.readThrough`: `the simulator's launchd`, `the runner's window list` or `adb dumpsys activity` |
-| `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
+| `sim terminate` | the app has no process: the simulator's launchd, `pidof` on Android, read for up to 3 s after the stop. With `--reclaim` on an emulator the process list is what the command waits on, so its result is true | — |
 | `sim clear-data` | **iOS simulator**: nothing is left on disk in the app's sandbox; what is left is named. On Android it is not read (below) | — |
 | `sim notification tap` | **Android**: `adb dumpsys activity`, read after the notification left the shade, names the app as resumed. Another app resumed, none resumed, or a read that failed is false. **iOS**: the notification is no longer among the app's delivered notifications; which app is in front is not read. A banner kept in no list (iOS) is always false: it leaves the screen a few seconds after it shows whether or not it was opened | Android: `after.opened` (the title), `after.front`, `after.readThrough`: `adb dumpsys activity`. iOS: `after.opened`, `after.readThrough`: `the app's delivered notifications`; a banner: `after.bannerOnScreen`: `false` |
 | `sim repair` | the store PosterBoard could not load was rebuilt and PosterBoard can load all of it: a running simulator was shut down and booted again, or the store was whole already. On a simulator that is off the broken store is removed and nothing is there to read until the next boot: `verified: false`, exit 0 | on a simulator that is off: `after.storeRemoved`: `true` |
@@ -3888,7 +3926,8 @@ still `tapOn` a banner that is on screen.
   group, or on the lock screen with the screen off; the app may be in the
   background or not running. It returns once the notification is gone from
   the app's list, and fails naming the ones there are when none has that
-  title. Several alike are told apart by `--index` only when all of them are
+  title. It looks at the list once: a script that has just pushed a
+  notification waits until `sim notification list` shows it, then taps. Several alike are told apart by `--index` only when all of them are
   on screen. A screen locked with a PIN has to be unlocked first. What its
   result reads differs by platform: on Android, `adb dumpsys activity`
   afterwards, which has to name the app as resumed; on iOS, the app's
@@ -7952,10 +7991,10 @@ failed answers with an error, never with `ok: false`.
 | Tool | `verified: true` means | `verified: false` when |
 |---|---|---|
 | `smix_tap`, `smix_tap_then_screenshot` | the touch was checked to land on the element named; in a fallback chain, on the layer that answered | the target, or the chain's layer that answered, was a point or an `ocrText` hit: there is no element to compare the touch with. Or the hit check could not compare the touch with the element, and `why` says what it lacked: the element carries neither an identifier nor a label, say, or the runner could not be sure where the touch went |
-| `smix_fill` | the field's value, read from the tree afterwards, is the text typed | the value differs or cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
+| `smix_fill` | the field's value, read from the tree afterwards, is the text typed; it is read again every 0.1 s, for up to 3 s, while it is empty, shows its placeholder or the beginning of the text, or while two reads in a row differ | the value differs: two reads in a row of the same other text are the answer (`why` says `read the same at two looks in a row`), and a field still on its way after 3 s says `after looking for 3 s`; or it cannot be read; a secure field shows it masked. A field that reads back its placeholder is an empty one: verified only when the text typed was empty. `why` gives character counts and never the text |
 | `smix_scroll` | the scroll stopped on a look that found the element wholly in view; it fails otherwise | never |
 | `smix_launch_app` | the simulator lists the app among its running apps | it does not, or the list could not be read |
-| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read once, right after the stop, so an app still on its way out answers `verified: false` |
+| `smix_stop_app` | the simulator no longer lists it | it still does, or the list could not be read. The list is read for up to 3 s after the stop; an app still listed then answers `verified: false`, and `why` ends in `after looking for 3 s` |
 | `smix_use` | the runner's port answers `/health` with a 200 | the port refuses the connection, answers another status, or gives nothing in time |
 | `smix_release` | the runner's port refuses a connection: nothing listens there | a runner still answers; or the port was not refused and gave nothing to go on (no answer in time, another status), which does not say the runner is gone; or nothing was bound, so nothing was done and nothing read |
 | `smix_long_press` | — | always: a press that missed its element fails the call, but one with nothing to be compared against returns the same as one that landed |

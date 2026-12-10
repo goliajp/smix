@@ -203,9 +203,11 @@ still on its way (the field reads empty, its placeholder, or the beginning
 of the text typed) or while two reads in a row differ. Two reads in a row
 of the same other text are the answer: `verified: false` 0.1 s after the
 first read, and `why` says `the field reads back N characters that are not
-the M typed, and read the same at two looks in a row`, without the 3 s. A
-field that hides its text, or a match that is not an input field, is
-answered at the first read.
+the M typed, and read the same at two looks in a row`, without the 3 s.
+The text a field held before the fill is not read, so a field that shows
+its earlier text at both reads and takes the text typed after them is
+answered the same way. A field that hides its text, or a match that is not
+an input field, is answered at the first read.
 
 `sim settings`, `sim accessibility` and `sim locale` read the same way a
 setting the device may keep at another value than the one set, a size it
