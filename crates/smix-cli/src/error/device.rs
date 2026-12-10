@@ -16,20 +16,6 @@ impl CliError {
         Self::said(super::registry_cause(e), said)
     }
 
-    /// `said`, built around a device tool's error and judged as that error is.
-    ///
-    /// Where the tool only exited in failure its words are all there is,
-    /// and the place says what it lacks.
-    pub(crate) fn tool_said(e: &DeviceControlError, said: impl Into<String>) -> Self {
-        match super::simctl_cause(e) {
-            Cause::Unknown => CliError::unjudged(
-                "a typed reason from the device tool for its failed exit",
-                said,
-            ),
-            cause => Self::said(cause, said),
-        }
-    }
-
     /// The room for a device, which could not be counted.
     pub(crate) fn room_uncounted(e: RoomError<'_>) -> Self {
         let said = e.to_string();

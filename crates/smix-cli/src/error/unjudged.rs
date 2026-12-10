@@ -168,10 +168,12 @@ fn the_places_nobody_has_judged_are_counted_and_only_fewer() {
         // 37 places judged whose sentence is built in this crate or comes
         // with a type
         ("runner", 4),
-        ("sim", 95),
+        // 1 with the 94 places of a device's commands judged; the one left
+        // is the alias of the accessibility command
+        ("sim", 1),
     ]);
     assert_eq!(counted.bare, expected);
-    assert_eq!(counted.bare.values().sum::<usize>(), 132);
+    assert_eq!(counted.bare.values().sum::<usize>(), 38);
 }
 
 #[test]
@@ -189,6 +191,21 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // not_uninstalled: a reason from the device's package manager
         //   that tells a policy's refusal from a fault
         ("runner", 3),
+        // each is a tool that ended in failure and gave words only:
+        // error/setting.rs: adb, for a command that exited non-zero
+        // error/setting.rs: simctl or devicectl, for a command that exited
+        //   non-zero
+        // error/setting.rs: CoreSimulator or SimulatorKit refusing a key
+        //   or a keyboard
+        // error/setting.rs: a tool's error quoted inside another sentence
+        // sim_log.rs: adb's log command
+        // boot_unlock.rs: adb typing a credential
+        // permission_cmd.rs: sqlite3 on the privacy database
+        // sim_create.rs, sim_delete.rs: avdmanager, for an AVD it did not
+        //   create or delete
+        // register_emulator.rs: adb refusing `emu avd name`
+        // cmd/sim_power.rs: the emulator program not starting
+        ("sim", 11),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(
