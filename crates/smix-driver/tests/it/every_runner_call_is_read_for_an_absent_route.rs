@@ -286,6 +286,14 @@ fn every_runner_error_in_a_key_failure_is_read() {
         at(&[("binding.rs", 3), ("ios_driver/keys.rs", 10)]),
         "every mention of a key failure"
     );
+    // `host()` builds a key failure without writing the type's name, so a
+    // runner error mapped through it would be dropped unseen by the count
+    // above. four: the function, and the three reads of this machine
+    assert_eq!(
+        counted("host("),
+        at(&[("ios_driver/keys.rs", 4)]),
+        "every key failure built by `host()`"
+    );
     assert_eq!(
         counted("keys.press(&self.runner,"),
         at(&[("binding.rs", 1), ("ios_driver/keys.rs", 1)]),
