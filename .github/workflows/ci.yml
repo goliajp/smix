@@ -543,6 +543,12 @@ jobs:
         run: python3 scripts/dev/a-status-is-read-from-the-command.py
       - name: the status gate can still go red
         run: python3 scripts/dev/a-status-is-read-from-the-command.test.py
+      # A panic answers nothing: no JSON object, no cause. A command once
+      # changed a permission and then panicked on its own result.
+      - name: every place that can panic on a result path says why it cannot
+        run: python3 scripts/dev/a-result-path-does-not-panic.py
+      - name: the panic gate can still go red
+        run: python3 scripts/dev/a-result-path-does-not-panic.test.py
       # A script drives the smix this tree builds. Six release gates took
       # the PATH's -- the last release installed -- when run by hand.
       - name: every script drives this tree's smix
