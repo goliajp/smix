@@ -56,7 +56,11 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `ServedBy` is no longer `Copy`. With `--json`, `runner up` refused
   because this runner's session did not answer `/tree` at all says
   `cause: "unknown"` (it said `"app"`); a session the runner said is gone
-  stays `"app"`.
+  stays `"app"`. `capsule down --json` that did not finish says the cause
+  of its first failed step (it said `"unknown"` when any step's was), and
+  `capsule up` or `capsule down` stopped by a capture server's answer
+  whose status line does not parse says `cause: "smix"` (it said
+  `"host"`).
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

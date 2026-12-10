@@ -38,8 +38,11 @@ impl std::fmt::Display for Step {
     }
 }
 
-fn joined(steps: &[Step]) -> String {
-    let said: Vec<String> = steps.iter().map(ToString::to_string).collect();
+fn joined(first: &Step, later: &[Step]) -> String {
+    let said: Vec<String> = std::iter::once(first)
+        .chain(later)
+        .map(ToString::to_string)
+        .collect();
     said.join("; ")
 }
 
@@ -51,8 +54,24 @@ pub(crate) enum CapsuleDownError {
     /// The runner was not stopped, and nothing after it was tried.
     #[error("capsule down stopped before the capture, the shutdown and the record: {0}")]
     Refused(String),
-    #[error("capsule down did not finish, its record is kept: {}", joined(.0))]
-    Unfinished(Vec<Step>),
+    /// At least one step did not finish, in the order the steps ran.
+    #[error("capsule down did not finish, its record is kept: {}", joined(.first, .later))]
+    Unfinished {
+        /// The first step that did not finish.
+        first: Step,
+        /// The steps after it that did not finish either.
+        later: Vec<Step>,
+    },
+}
+
+/// The failure of steps that did not finish; `None` when every one did.
+pub(crate) fn unfinished(errors: Vec<Step>) -> Option<CapsuleDownError> {
+    let mut errors = errors.into_iter();
+    let first = errors.next()?;
+    Some(CapsuleDownError::Unfinished {
+        first,
+        later: errors.collect(),
+    })
 }
 
 /// What is left to do once the runner has been asked to stop.
@@ -90,11 +109,6 @@ pub(crate) fn plan_after_runner(
         shutdown,
         errors,
     })
-}
-
-/// The record goes only when every step before it finished.
-pub(crate) fn clear_after(errors: &[Step]) -> bool {
-    errors.is_empty()
 }
 
 /// Reverse `capsule up`: runner down, capture stop, shutdown when the
@@ -146,11 +160,13 @@ pub(crate) async fn down(root: &Path, udid: &str) -> Result<(), CapsuleDownError
         println!("capsule down: {} left running ({verdict:?})", state.udid);
     }
 
-    if clear_after(&errors) {
-        clear_state(root, udid)?;
-        Ok(())
-    } else {
-        Err(CapsuleDownError::Unfinished(errors))
+    // the record goes only when every step before it finished
+    match unfinished(errors) {
+        None => {
+            clear_state(root, udid)?;
+            Ok(())
+        }
+        Some(failed) => Err(failed),
     }
 }
 
@@ -175,7 +191,7 @@ mod tests {
         let plan = plan_after_runner(&Ok(()), &Teardown::Proceed).expect("no refusal");
         assert!(plan.stop_capture && plan.shutdown, "{plan:?}");
         assert!(plan.errors.is_empty(), "{plan:?}");
-        assert!(clear_after(&plan.errors));
+        assert!(unfinished(plan.errors).is_none());
     }
 
     #[test]
@@ -183,7 +199,7 @@ mod tests {
         let plan = plan_after_runner(&Ok(()), &Teardown::NotOurs).expect("no refusal");
         assert!(!plan.shutdown, "expected no shutdown, got {plan:?}");
         assert!(plan.stop_capture);
-        assert!(clear_after(&plan.errors));
+        assert!(unfinished(plan.errors).is_none());
     }
 
     #[test]
@@ -191,9 +207,9 @@ mod tests {
         let plan = plan_after_runner(&Ok(()), &Teardown::Unreadable("not JSON".into()))
             .expect("no refusal");
         assert!(!plan.shutdown, "expected no shutdown, got {plan:?}");
-        assert!(!clear_after(&plan.errors), "{plan:?}");
+        assert_eq!(plan.errors.len(), 1, "{plan:?}");
         assert_eq!(
-            CapsuleDownError::Unfinished(plan.errors).to_string(),
+            unfinished(plan.errors).expect("a step").to_string(),
             "capsule down did not finish, its record is kept: shutdown skipped, the \
              device's ledger could not be read: not JSON"
         );
@@ -208,7 +224,7 @@ mod tests {
         }));
         assert!(plan.shutdown);
         assert!(
-            !clear_after(&plan.errors),
+            unfinished(plan.errors).is_some(),
             "expected the record to be kept after a failed step"
         );
     }

@@ -98,18 +98,20 @@ pub(crate) fn not_down(e: CapsuleDownError) -> CliError {
         // another run holds the device, whose it is did not read, or a
         // process nothing recorded holds the port
         CapsuleDownError::Refused(_) => CliError::host(said),
-        CapsuleDownError::Unfinished(steps) => {
-            let causes: Vec<Cause> = steps.iter().map(step_cause).collect();
-            if causes.contains(&Cause::Unknown) {
-                return CliError::unjudged(
-                    "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
-                    said,
-                );
-            }
-            // the steps run in order and the first that failed is named
-            // first; a teardown with no failed step is not built
-            CliError::said(causes.first().copied().unwrap_or(Cause::Smix), said)
-        }
+        // the steps run in order and the first that failed decides; each
+        // later one is said in the sentence with its own words
+        CapsuleDownError::Unfinished { first, .. } => match step_cause(first) {
+            Cause::Unknown => CliError::unjudged(
+                "a typed reason from simctl for the shutdown it refused, or from the capture server for the status it answered",
+                said,
+            ),
+            cause @ (Cause::Flow
+            | Cause::App
+            | Cause::Device
+            | Cause::Host
+            | Cause::Smix
+            | Cause::Server) => CliError::said(cause, said),
+        },
     }
 }
 
@@ -123,6 +125,11 @@ mod tests {
             code: 500,
             body: "b".into(),
         })
+    }
+
+    /// `capsule down` that ended with these steps not finished, as it builds it.
+    fn steps(failed: Vec<Step>) -> CapsuleDownError {
+        crate::capsule_down::unfinished(failed).expect("a step did not finish")
     }
 
     /// What a request gets from a server whose status line does not parse.
@@ -146,7 +153,7 @@ mod tests {
     }
 
     fn rows() -> Vec<(CapsuleDownError, Cause)> {
-        let one = |step| CapsuleDownError::Unfinished(vec![step]);
+        let one = |step| steps(vec![step]);
         let no_port = "x".parse::<u16>().expect_err("no number");
         let closed = CaptureError::Io {
             operation: "connect 127.0.0.1:1".into(),
@@ -180,15 +187,15 @@ mod tests {
             // typed does not take its cause away, and a later named one does
             // not give the first one a cause
             (
-                CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]),
+                steps(vec![Step::Runner("left".into()), status()]),
                 Cause::Host,
             ),
             (
-                CapsuleDownError::Unfinished(vec![status(), Step::Runner("left".into())]),
+                steps(vec![status(), Step::Runner("left".into())]),
                 Cause::Unknown,
             ),
             (
-                CapsuleDownError::Unfinished(vec![
+                steps(vec![
                     Step::Capture(CaptureError::Scheme("ftp://a".into())),
                     Step::Ledger("not JSON".into()),
                 ]),
@@ -208,7 +215,7 @@ mod tests {
             read += 1;
         }
         assert_eq!(read, 13);
-        let both = CapsuleDownError::Unfinished(vec![Step::Runner("left".into()), status()]);
+        let both = steps(vec![Step::Runner("left".into()), status()]);
         assert_eq!(
             both.to_string(),
             "capsule down did not finish, its record is kept: runner: left; capture: \
