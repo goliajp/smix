@@ -404,10 +404,8 @@ fn asks_health_first(file: &str) -> bool {
 /// a file this does not name fails the test until it is placed.
 #[test]
 fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
-    let walked = each_other_command_is_exit_6_at(
-        "no-runner-others",
-        super::nobody_listens::nobody_listens,
-    );
+    let walked =
+        each_other_command_is_exit_6_at("no-runner-others", super::nobody_listens::nobody_listens);
     assert_eq!(
         walked,
         Walked {
