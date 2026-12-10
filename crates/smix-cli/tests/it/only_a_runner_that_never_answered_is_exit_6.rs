@@ -26,7 +26,7 @@ fn stopped(out: &std::process::Output, what: &str) -> (serde_json::Value, String
 /// The class the one attempt of the one flow `host` ran was recorded
 /// under, read the way `smix diagnostic dump` gives it to a harness.
 fn recorded_class(host: &Host) -> String {
-    let nobody = free_port();
+    let nobody = super::nobody_listens::nobody_listens();
     let out = host
         .command(&["diagnostic", "dump", "--json", "--runner-port", &nobody])
         .env_remove("SMIX_RUNNER_PORT")

@@ -11,7 +11,7 @@ use std::ffi::OsStr;
 use std::os::fd::{FromRawFd, OwnedFd};
 
 pub(crate) struct NobodyListens {
-    _bound: OwnedFd,
+    _bound: Option<OwnedFd>,
     port: u16,
     text: String,
 }
@@ -44,11 +44,27 @@ pub(crate) fn nobody_listens() -> NobodyListens {
         );
         let port = u16::from_be(addr.sin_port);
         NobodyListens {
-            _bound: bound,
+            _bound: held(bound),
             port,
             text: port.to_string(),
         }
     }
+}
+
+/// Linux refuses a connection to a socket that is bound and does not
+/// listen, so the port is kept.
+#[cfg(target_os = "linux")]
+fn held(bound: OwnedFd) -> Option<OwnedFd> {
+    Some(bound)
+}
+
+/// A Mac lets such a connection time out, so there the port is given
+/// back, as it was everywhere before: the red this guards against was
+/// read on Linux, and how soon a Mac gives a port again is not measured.
+#[cfg(not(target_os = "linux"))]
+fn held(bound: OwnedFd) -> Option<OwnedFd> {
+    drop(bound);
+    None
 }
 
 impl NobodyListens {
@@ -108,6 +124,7 @@ fn a_connection_to_the_port_is_refused() {
 
 /// Linux draws the port of a `bind` to port 0 at random from a few
 /// thousand, so this many draws meet a port that was given back.
+#[cfg(target_os = "linux")]
 #[test]
 fn no_listener_bound_to_port_zero_is_given_the_port() {
     const BINDS: usize = 100_000;

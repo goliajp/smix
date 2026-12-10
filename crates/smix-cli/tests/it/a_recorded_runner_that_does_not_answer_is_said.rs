@@ -11,24 +11,26 @@
 //! a machine directory of the test's own, with made-up identifiers.
 
 use super::a_device_change_is_read_back::{APP, Host};
-use super::a_failure_says_whose_it_is::{emulator_with_a_notification, free_port};
+use super::a_failure_says_whose_it_is::emulator_with_a_notification;
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::every_command_answers_in_json::{EMULATOR, executable};
+use super::nobody_listens::{NobodyListens, nobody_listens};
 use serde_json::{Value, json};
 
 /// The one sentence form: the port, that the runner did not answer, and
 /// what was not read.
-fn sentence(port: u16, what: &str) -> String {
+fn sentence(port: &NobodyListens, what: &str) -> String {
+    let port = port.port();
     format!("the runner recorded on port {port} did not answer, so {what} was not read")
 }
 
 /// Write down, in the host's own machine directory, that a runner this
 /// test process stands for is up for `device` on a port nothing listens on.
-fn recorded(host: &Host, device: &str, resource: &str) -> u16 {
-    let port: u16 = free_port().parse().expect("a port");
-    recorded_on(host, device, resource, port);
+fn recorded(host: &Host, device: &str, resource: &str) -> NobodyListens {
+    let port = nobody_listens();
+    recorded_on(host, device, resource, port.port());
     port
 }
 
@@ -52,7 +54,7 @@ fn recorded_on(host: &Host, device: &str, resource: &str, port: u16) {
 
 fn run(host: &Host, line: &[&str]) -> std::process::Output {
     host.command(line)
-        .env("ANDROID_ADB_SERVER_PORT", free_port())
+        .env("ANDROID_ADB_SERVER_PORT", nobody_listens())
         .env_remove("SMIX_RUNNER_PORT")
         .output()
         .expect("smix runs")
@@ -76,7 +78,7 @@ fn finished(host: &Host, line: &[&str]) -> Value {
 }
 
 /// An emulator with a recorded runner that does not answer, and its port.
-fn emulator(tag: &str) -> (Host, u16) {
+fn emulator(tag: &str) -> (Host, NobodyListens) {
     let host = Host::new(tag);
     host.adb(&emulator_with_a_notification(&host));
     let port = recorded(&host, EMULATOR, "androidRunner");
@@ -84,7 +86,7 @@ fn emulator(tag: &str) -> (Host, u16) {
 }
 
 /// A simulator with a recorded runner that does not answer, and its port.
-fn a_simulator(tag: &str) -> (Host, u16) {
+fn a_simulator(tag: &str) -> (Host, NobodyListens) {
     let host = Host::new(tag);
     host.xcrun(&simulator(&host));
     // shut down, its settings are read from its preferences file, where
@@ -120,7 +122,7 @@ fn reading_accessibility_finishes_and_says_what_an_app_reads_was_not_read() {
     assert!(said["app"].is_null(), "{said}");
     assert_eq!(
         said["notRead"],
-        json!({ "app": sentence(port, "what an app reads") }),
+        json!({ "app": sentence(&port, "what an app reads") }),
         "{said}"
     );
 }
@@ -133,7 +135,7 @@ fn reading_settings_finishes_and_says_the_hardware_keyboard_was_not_read() {
     assert_eq!(said["settings"]["hardware-keyboard"], false, "{said}");
     assert_eq!(
         said["notRead"],
-        json!({ "hardware-keyboard": sentence(port, "whether a hardware keyboard is connected") }),
+        json!({ "hardware-keyboard": sentence(&port, "whether a hardware keyboard is connected") }),
         "{said}"
     );
 }
@@ -148,7 +150,7 @@ fn listing_notifications_prints_the_list_and_says_the_screen_was_not_read() {
     assert!(listed[0]["where"].is_null(), "{said}");
     assert_eq!(
         said["notRead"],
-        json!({ "where": sentence(port, "where each notification shows on the screen") }),
+        json!({ "where": sentence(&port, "where each notification shows on the screen") }),
         "{said}"
     );
 }
@@ -171,17 +173,17 @@ fn the_text_of_each_carries_the_same_sentence() {
         (
             &ios,
             &ACCESSIBILITY[..],
-            sentence(ios_port, "what an app reads"),
+            sentence(&ios_port, "what an app reads"),
         ),
         (
             &ios,
             &SETTINGS[..],
-            sentence(ios_port, "whether a hardware keyboard is connected"),
+            sentence(&ios_port, "whether a hardware keyboard is connected"),
         ),
         (
             &android,
             &LIST[..],
-            sentence(port, "where each notification shows on the screen"),
+            sentence(&port, "where each notification shows on the screen"),
         ),
     ] {
         let out = run(host, line);
@@ -215,7 +217,7 @@ fn a_launch_on_android_is_unverified_with_the_same_sentence() {
     );
     assert_eq!(said["verb"], "sim launch", "{said}");
     assert_eq!(said["verified"], false, "{said}");
-    assert_eq!(said["why"], sentence(port, "its window list"), "{said}");
+    assert_eq!(said["why"], sentence(&port, "its window list"), "{said}");
 }
 
 /// A recorded runner that answers with an error is not one that did not
