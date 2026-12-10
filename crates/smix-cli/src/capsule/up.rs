@@ -162,5 +162,5 @@ pub(crate) struct CaptureStart {
     /// What the request said.
     pub(crate) error: CaptureError,
     /// The capture server asked.
-    endpoint: String,
+    pub(crate) endpoint: String,
 }

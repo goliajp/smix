@@ -182,6 +182,94 @@ mod tests {
         );
     }
 
+    fn started(error: CaptureError) -> Option<crate::capsule::CaptureStart> {
+        Some(crate::capsule::CaptureStart {
+            error,
+            endpoint: "http://127.0.0.1:1".into(),
+        })
+    }
+
+    #[test]
+    fn a_capsule_that_did_not_come_up_says_whose_failure_it_is() {
+        use smix_capsule::bring_up::BringUpError as B;
+        let runner = |error, capture, rollback| CapsuleUpError::Runner {
+            error,
+            capture,
+            udid: "U".into(),
+            rollback,
+        };
+        let not_prepared = || B::NotPrepared("capsule up: capture start failed".into());
+        let rows = [
+            (CapsuleUpError::Guard("a window".into()), Cause::Host),
+            (
+                runner(
+                    not_prepared(),
+                    started(CaptureError::Scheme("ftp://a".into())),
+                    None,
+                ),
+                Cause::Flow,
+            ),
+            (
+                runner(
+                    not_prepared(),
+                    started(CaptureError::MalformedStatus("h".into())),
+                    None,
+                ),
+                Cause::Host,
+            ),
+            (
+                runner(
+                    not_prepared(),
+                    started(CaptureError::Status {
+                        code: 500,
+                        body: "b".into(),
+                    }),
+                    None,
+                ),
+                Cause::Unknown,
+            ),
+            (
+                runner(
+                    B::NoRoom {
+                        udid: "U".into(),
+                        why: "full".into(),
+                    },
+                    None,
+                    Some(CaptureError::Status {
+                        code: 500,
+                        body: "b".into(),
+                    }),
+                ),
+                Cause::Host,
+            ),
+            (
+                runner(B::Runner(smix_capsule::runner::UpError::NoApp), None, None),
+                Cause::Flow,
+            ),
+        ];
+        let mut read = 0;
+        for (error, cause) in rows {
+            let said = error.to_string();
+            let judged = not_up(error);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+            read += 1;
+        }
+        assert_eq!(read, 6);
+        let rolled = runner(
+            B::NoLedgers("none".into()),
+            None,
+            Some(CaptureError::Status {
+                code: 500,
+                body: "b".into(),
+            }),
+        );
+        assert_eq!(
+            rolled.to_string(),
+            "none\ncapture rollback for U: status=500 body=b"
+        );
+    }
+
     #[test]
     fn a_record_that_does_not_open_is_the_host_s() {
         let root = tempfile::tempdir().expect("a directory");
