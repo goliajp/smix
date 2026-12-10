@@ -6,8 +6,8 @@ use smix_capsule::bring_up::BringUpError;
 use smix_capsule::device_fence::Refused;
 use smix_capsule::holder_gate::DownError;
 use smix_capsule::runner::{
-    AttemptError, CycleError, CycleTrigger, ProjectMissing, ServedBy, StillWaiting, SuperviseError,
-    UpError,
+    AttemptError, CycleError, CycleTrigger, ProjectMissing, ServedBy, SessionProbe, StillWaiting,
+    SuperviseError, UpError,
 };
 use smix_error::Cause;
 
@@ -54,7 +54,7 @@ pub(crate) fn not_up(e: UpError) -> CliError {
         // no ledger directory, or the ledgers did not read
         UpError::NoLedgers(_) | UpError::RunnerUnread(_) => Cause::Host,
         UpError::Fenced(fence) => return fenced(fence),
-        UpError::Serving { by, .. } => serving_cause(by),
+        UpError::Serving { by, .. } => return serving(by, said),
         UpError::Attempt(attempt) => return not_attempted(attempt),
         // the runner's server, built by xcodebuild on this machine, never
         // answered in the time given
@@ -73,13 +73,29 @@ pub(crate) fn not_up(e: UpError) -> CliError {
     CliError::said(cause, said)
 }
 
-fn serving_cause(by: ServedBy) -> Cause {
-    match by {
+fn serving(by: ServedBy, said: String) -> CliError {
+    let cause = match by {
         // the port is another runner's, or a process nothing recorded
         ServedBy::Another | ServedBy::Unrecorded => Cause::Host,
-        // the app under the session was reinstalled or terminated
-        ServedBy::ThisUnusable { .. } => Cause::App,
-    }
+        // the runner said the app under its session was reinstalled or
+        // terminated
+        ServedBy::ThisUnusable {
+            probe: SessionProbe::Gone { .. },
+        } => Cause::App,
+        ServedBy::ThisUnusable {
+            probe: SessionProbe::Silent { .. },
+        } => {
+            return CliError::unjudged(
+                "which of the app, the runner or the device stopped answering /tree",
+                said,
+            );
+        }
+        // a usable session is reported up and never refused
+        ServedBy::ThisUnusable {
+            probe: SessionProbe::Usable,
+        } => Cause::Smix,
+    };
+    CliError::said(cause, said)
 }
 
 /// One attempt at a runner that ended without one.

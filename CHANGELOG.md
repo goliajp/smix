@@ -51,6 +51,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   on too many cycles says `cause: "host"` (it said `"device"`), and
   `runner cycle` or `runner supervise` whose teardown failed says
   `cause: "host"` (it said `"unknown"`), as `runner down` does.
+  `ServedBy::ThisUnusable` is a variant with a field, `probe:
+  SessionProbe`, the read of the session the refusal was decided on, and
+  `ServedBy` is no longer `Copy`. With `--json`, `runner up` refused
+  because this runner's session did not answer `/tree` at all says
+  `cause: "unknown"` (it said `"app"`); a session the runner said is gone
+  stays `"app"`.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

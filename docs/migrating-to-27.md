@@ -911,7 +911,10 @@ field (`StillWaiting::ForTheServer`: the runner's server never answered;
 `StillWaiting::ForTheSession { gap }`: it answered and the app session
 never bound). A `match` on `SuperviseError::Storm { cycles, window }`
 adds `..` or reads the new `trigger` field (`CycleTrigger::Health` or
-`CycleTrigger::XcodebuildLog { line }`).
+`CycleTrigger::XcodebuildLog { line }`). `ServedBy::ThisUnusable` is
+matched as `ServedBy::ThisUnusable { .. }` or with its `probe`
+(`SessionProbe::Gone` or `SessionProbe::Silent`); `ServedBy` is no longer
+`Copy`, so a value used twice is cloned.
 
 ## Errors of the native bindings
 
