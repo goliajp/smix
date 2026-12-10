@@ -215,7 +215,8 @@ fn no_result_is_failed_without_a_cause() {
         .flat_map(|call| read.iter().flat_map(move |text| arguments(text, call)))
         .filter(|a| !a.starts_with("true"))
         .count();
-    // `wait-for`, `authoring suggest`, `authoring diff` and a `run` over
-    // several machines, whose object has no cause yet
-    assert_eq!(conditional, 4, "reads printed with a condition for `ok`");
+    // none: the four there were (`wait-for`, `authoring suggest`,
+    // `authoring diff-tree`, a `run` over several machines) print `true`
+    // for an answer and a failure with its cause otherwise
+    assert_eq!(conditional, 0, "reads printed with a condition for `ok`");
 }
