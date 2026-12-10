@@ -892,6 +892,11 @@ to be there; JSON written by smix 26 does not have it.
 reasons needs an arm for it. The maestro generator returns it when the YAML
 writer fails; that failure was `MalformedAction` before.
 
+`smix_authoring_propose::AmendError` has a new variant, `EmitFlow(EmitError)`.
+`propose_and_amend` returns it when the flow's own steps cannot be written
+back as maestro YAML, before the local `claude` is asked. `Emit` now means
+only that the amended steps could not be written.
+
 ## Rust telemetry readers and writers
 
 Use `smix_store::telemetry` in place of `smix_simctl` when importing

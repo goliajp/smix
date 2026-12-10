@@ -94,15 +94,32 @@ pub fn generate_actions_json(
 pub(crate) fn not_amended(e: &AmendError) -> CliError {
     let cause = match e {
         // the flow file the caller named
-        AmendError::ReadFlow(_) | AmendError::ParseFlow(_) => Cause::Flow,
+        AmendError::ReadFlow(_)
+        | AmendError::ParseFlow(_)
+        // a step the caller wrote that the parser takes and maestro yaml
+        // has no spelling for
+        | AmendError::EmitFlow(EmitError::Unsupported { .. }) => Cause::Flow,
         // the local tool, as the failure it came back with says
         AmendError::Propose(failure) => failure.cause,
-        // the local tool answered with edits this flow cannot take
-        AmendError::Apply(ApplyError::Invalid(_) | ApplyError::NoSelector { .. }) => Cause::Host,
-        // steps smix parsed and edited that it cannot write back
-        AmendError::Emit(EmitError::Unsupported { .. } | EmitError::Serialize(_)) => Cause::Smix,
+        // the local tool answered with edits this flow cannot take, or
+        // with a selector maestro yaml cannot write
+        AmendError::Apply(ApplyError::Invalid(_) | ApplyError::NoSelector { .. })
+        | AmendError::Emit(EmitError::Unsupported { .. }) => Cause::Host,
+        // the yaml writer failing on steps smix assembled
+        AmendError::EmitFlow(EmitError::Serialize(_))
+        | AmendError::Emit(EmitError::Serialize(_)) => Cause::Smix,
     };
-    CliError::said(cause, format!("propose: {e:?}"))
+    let said = match e {
+        // the sentence of an emit failure names no stage beyond `Emit`,
+        // as it did before the caller's steps were emitted on their own
+        AmendError::EmitFlow(inner) => format!("propose: Emit({inner:?})"),
+        AmendError::ReadFlow(_)
+        | AmendError::ParseFlow(_)
+        | AmendError::Propose(_)
+        | AmendError::Apply(_)
+        | AmendError::Emit(_) => format!("propose: {e:?}"),
+    };
+    CliError::said(cause, said)
 }
 
 /// A tree or a recording of smix's own that it cannot read or write as JSON.
@@ -143,15 +160,16 @@ mod tests {
         }
         assert_eq!(judged, 6);
 
-        let emit = [
-            EmitError::Unsupported { verb: "swipe" },
-            EmitError::Serialize("no".into()),
-        ];
-        for e in emit {
-            let said = format!("propose: Emit({e:?})");
-            let e = not_amended(&AmendError::Emit(e));
+        // a step that cannot be written back is driven from the command
+        // line; the yaml writer failing is not, at either stage
+        let unwritten = || EmitError::Serialize("no".into());
+        for e in [
+            AmendError::EmitFlow(unwritten()),
+            AmendError::Emit(unwritten()),
+        ] {
+            let e = not_amended(&e);
             assert_eq!(e.whose(), Cause::Smix);
-            assert_eq!(e.to_string(), said);
+            assert_eq!(e.to_string(), r#"propose: Emit(Serialize("no"))"#);
         }
         let no_selector = ApplyError::NoSelector {
             step_index: 0,

@@ -451,6 +451,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   before, the same reason as a selector maestro YAML cannot express. With
   `--json`, `authoring generate` and `capture-taps` report it as
   `cause: "smix"`.
+- **`AmendError::EmitFlow`** in smix-authoring-propose. `propose_and_amend`
+  emits the flow's own steps before it asks the local `claude`; a step the
+  flow file holds that maestro YAML cannot write back (a selector with
+  `index`, for one) fails there, without a `claude` run. `AmendError::Emit`
+  is left for steps the proposal changed. With `--json`, `authoring
+  propose` reports the first as `cause: "flow"` and a selector the proposal
+  brought in as `cause: "host"`; the message is the same `propose:
+  Emit(…)` sentence for both.
 
 ### Changed
 
