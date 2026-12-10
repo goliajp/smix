@@ -52,10 +52,10 @@ keep() {
   for f in tree.json tree.err popups.json popups.err; do
     [ ! -f "$WORK/$f" ] || cp "$WORK/$f" "$dir/read-$f"
   done
-  if [ -n "${DEV:-}" ]; then
-    with_deadline 60 "$SMIX" sim screenshot --device "$DEV" "$dir/screen.png" >"$dir/screen.out" 2>"$dir/screen.err" </dev/null
+  if [ -n "${DEV:-}" ] && [ -n "${PORT:-}" ]; then
+    with_deadline 60 "$SMIX" sim screenshot --device "$DEV" --runner-port "$PORT" "$dir/screen.png" >"$dir/screen.out" 2>"$dir/screen.err" </dev/null
     shot=$?
-    if [ -n "${PORT:-}" ] && curl -s -m 3 -o /dev/null "http://127.0.0.1:$PORT/health"; then
+    if curl -s -m 3 -o /dev/null "http://127.0.0.1:$PORT/health"; then
       with_deadline 90 "$SMIX" tree --json --device "$DEV" --runner-port "$PORT" >"$dir/tree.json" 2>"$dir/tree.err" </dev/null
       tree="smix tree exit $?"
     fi
