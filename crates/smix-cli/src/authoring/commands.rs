@@ -81,10 +81,24 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
                 })
             }))
             .collect();
-        crate::outcome::print_read(
-            diff.is_clean(),
-            &crate::outcome::fields!({ "differences": differences }),
-        );
+        let differences = crate::outcome::fields!({ "differences": differences });
+        if diff.is_clean() {
+            crate::outcome::print_read(true, &differences);
+        } else {
+            // the screen was checked against the baseline given and does
+            // not match it: the cause a failed assertion carries
+            let code = smix_error::FailureCode::AssertionFailed;
+            let said = format!(
+                "the tree differs from the baseline {}: {} missing, {} extra, {} drifted",
+                baseline.display(),
+                diff.missing.len(),
+                diff.extra.len(),
+                diff.drifted.len()
+            );
+            crate::outcome::Failure::said(code.usual_cause(), code, said)
+                .with(differences)
+                .print();
+        }
     }
     if diff.is_clean() {
         println!("tree: clean (no missing / extra / drifted)");
