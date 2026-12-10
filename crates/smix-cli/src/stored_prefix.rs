@@ -4,6 +4,8 @@
 //! Kept by the device's id under the machine directory, never in the
 //! registry row and never in a checkout.
 
+use crate::CliError;
+use smix_error::Cause;
 use smix_lease::owners::runner_bundle_prefix as kept;
 use smix_simctl::registry::{DeviceKind, RegisteredSim, runner_bundle_prefix_refusal};
 use std::path::PathBuf;
@@ -58,7 +60,7 @@ pub(crate) fn registration<'a>(
     id: &str,
     flag: Option<&str>,
     rows: impl Iterator<Item = (&'a str, &'a RegisteredSim)>,
-) -> Result<Registration, String> {
+) -> Result<Registration, CliError> {
     let leave = |note| Registration {
         id: id.to_string(),
         write: None,
@@ -71,26 +73,27 @@ pub(crate) fn registration<'a>(
         (Some(machine), _) => machine,
         (None, None) => return Ok(leave(None)),
         (None, Some(_)) => {
-            return Err(
+            return Err(CliError::host(
                 "--runner-bundle-prefix: this machine has no directory for smix's records \
                  (none of SMIX_MACHINE_DIR, XDG_DATA_HOME and HOME is set), and the prefix is \
-                 kept there, so nothing was registered"
-                    .to_string(),
-            );
+                 kept there, so nothing was registered",
+            ));
         }
     };
+    // the one way a path is refused is an id that names no file, and the
+    // id is the one the caller is registering
     kept::path(&machine, id).map_err(|e| {
-        format!(
+        let said = format!(
             "{e}: a physical iPhone's runner bundle id prefix is kept in a file named by \
              the device's id, so nothing was registered"
-        )
+        );
+        CliError::said(Cause::Flow, said)
     })?;
     if let Some(prefix) = flag
         && !kept::well_formed(prefix)
     {
-        return Err(format!(
-            "{prefix:?} is not a bundle id prefix, so nothing was registered"
-        ));
+        let said = format!("{prefix:?} is not a bundle id prefix, so nothing was registered");
+        return Err(CliError::said(Cause::Flow, said));
     }
     let mut again = false;
     let mut others = Vec::new();
@@ -134,12 +137,15 @@ impl Registration {
     /// # Errors
     ///
     /// The file could not be written or removed.
-    pub(crate) fn apply(self) -> Result<Option<String>, String> {
+    pub(crate) fn apply(self) -> Result<Option<String>, CliError> {
+        // `registration` refused an id that names no file and a value that
+        // is no prefix: what is left to fail is the file itself
         match &self.write {
-            Some((machine, Some(prefix))) => kept::record(machine, &self.id, prefix)?,
-            Some((machine, None)) => kept::forget(machine, &self.id)?,
-            None => {}
+            Some((machine, Some(prefix))) => kept::record(machine, &self.id, prefix),
+            Some((machine, None)) => kept::forget(machine, &self.id),
+            None => Ok(()),
         }
+        .map_err(CliError::host)?;
         Ok(self.note)
     }
 }
@@ -179,5 +185,27 @@ pub(crate) fn forget_device(kind: DeviceKind, id: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(failed.join("; "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // the command line refuses such a value first, so only a call reaches it
+    #[test]
+    fn a_value_that_is_no_prefix_is_the_caller_s_writing() {
+        assert!(machine().is_some(), "the test's machine has a directory");
+        let id = "00008999-000A11C0FFEE007E";
+        let rows = std::iter::empty();
+        let Err(refused) = registration(DeviceKind::PhysicalIos, "phone", id, Some("nope"), rows)
+        else {
+            panic!("a value of one segment is no prefix");
+        };
+        assert_eq!(refused.whose(), Cause::Flow);
+        assert_eq!(
+            refused.to_string(),
+            "\"nope\" is not a bundle id prefix, so nothing was registered"
+        );
     }
 }
