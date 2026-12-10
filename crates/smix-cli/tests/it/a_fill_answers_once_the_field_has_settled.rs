@@ -53,12 +53,6 @@ fn other_text_read_the_same_at_two_looks_is_the_answer_at_once() {
     assert_eq!(said["ok"], true, "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["after"], serde_json::json!({ "chars": 3 }), "{said}");
-    assert_eq!(
-        said["why"],
-        "the field reads back 3 characters that are not the 3 typed, and read the same at two \
-         looks in a row",
-        "{said}"
-    );
     let asked = asked.methods();
     assert_eq!(
         looks_after(&asked, "POST /fill", "GET /tree"),
@@ -68,6 +62,12 @@ fn other_text_read_the_same_at_two_looks_is_the_answer_at_once() {
     assert!(
         took < Duration::from_millis(2000),
         "a field that had settled was looked at for {took:?}: {said}"
+    );
+    assert_eq!(
+        said["why"],
+        "the field reads back 3 characters that are not the 3 typed, and read the same at two \
+         looks in a row",
+        "{said}"
     );
     std::fs::remove_dir_all(&m).unwrap();
 }
