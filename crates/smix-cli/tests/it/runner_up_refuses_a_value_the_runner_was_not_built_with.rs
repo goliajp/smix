@@ -230,3 +230,31 @@ fn a_record_of_a_runner_that_is_gone_is_not_what_a_value_is_compared_with() {
     );
     the_runner_row_is_there(&leases);
 }
+
+/// A runner this machine kept no record of is the machine's to answer
+/// for; a value that differs from a recorded build is the caller's.
+#[test]
+fn a_refusal_says_whose_failure_it_is() {
+    let runner = Running::start();
+    let was = built(Some("com.example.a"));
+    let (bare, _) = a_phone_with_a_runner("up-whose-bare", None, runner.identity(), None);
+    let (kept, _) = a_phone_with_a_runner("up-whose-kept", None, runner.identity(), Some(&was));
+    let mut wrong = Vec::new();
+    let rows = [
+        (&bare, "the runner on phone was started by a build that left no record", "host"),
+        (&kept, "the runner on phone is already there", "flow"),
+    ];
+    for (host, starts, cause) in rows {
+        let out = up(host, &["--team", "ZZTEAM0009", "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+        let said = super::a_json_answer_is_one_object::object(&out, starts);
+        assert_eq!(said["ok"], false, "{said}");
+        let message = said["message"].as_str().expect("a sentence");
+        assert!(message.starts_with(starts), "{said}");
+        if said["cause"] != cause {
+            wrong.push(format!("{starts}: {} and not {cause}", said["cause"]));
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new(), "whose failure each is");
+    assert_eq!(rows.len(), 2);
+}
