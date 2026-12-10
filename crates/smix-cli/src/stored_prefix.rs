@@ -239,7 +239,11 @@ mod tests {
     /// One of each way keeping a prefix fails, at the file `at`.
     fn every_failure() -> [(kept::PrefixError, Cause); 6] {
         use kept::PrefixError as E;
-        let at = || PathBuf::from("/m/runner-bundle-prefix/00008999-000A11C0FFEE007E");
+        let at = || {
+            PathBuf::from("m")
+                .join("runner-bundle-prefix")
+                .join("made-up")
+        };
         let bad = smix_lease::store::LeaseError::BadDeviceId {
             device_id: "a b".into(),
         };

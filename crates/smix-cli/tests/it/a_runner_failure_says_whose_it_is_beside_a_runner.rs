@@ -139,7 +139,8 @@ const ROWS: [Row; 5] = [
     Row {
         origin: "cmd/runner/built_as.rs:serving (no record)",
         fails: "the caller names a team for a runner whose signing nothing recorded",
-        cause: "flow",
+        // the machine holds no record of that build; the caller's team is valid
+        cause: "host",
         says: "so --team ABCDE12345 cannot be compared",
         drive: up_naming_a_team_for_a_runner_with_no_record,
     },

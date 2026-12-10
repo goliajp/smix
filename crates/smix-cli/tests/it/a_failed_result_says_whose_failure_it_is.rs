@@ -142,7 +142,8 @@ fn a_read_that_is_not_ok_names_a_cause_beside_its_own_fields() {
     ]);
     let said = failed(&out, "bench");
     assert!(said.get("verb").is_none(), "bench's own object: {said}");
-    assert_eq!(said["cause"], "unknown", "{said}");
+    // a metric that got slower is smix's own code measured
+    assert_eq!(said["cause"], "smix", "{said}");
     walked += 1;
 
     assert_eq!(walked, 2);
