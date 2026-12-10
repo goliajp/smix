@@ -31,10 +31,13 @@ pub(super) fn declare(
 pub(super) fn remove(name: &str) -> Result<u8, crate::CliError> {
     let dir = scopes().map_err(fail)?;
     if let Err(scope) = dir.remove(name, now(), &alive).map_err(fail)? {
-        eprintln!(
-            "lease: {name} is not removed — held by {}; {}",
-            describe_holder(&scope),
-            describe_queue(&scope)
+        crate::outcome::failure::say(
+            smix_error::Cause::Host,
+            &format!(
+                "lease: {name} is not removed — held by {}; {}",
+                describe_holder(&scope),
+                describe_queue(&scope)
+            ),
         );
         return Ok(HELD);
     }

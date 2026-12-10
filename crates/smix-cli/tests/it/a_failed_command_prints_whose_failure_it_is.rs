@@ -31,7 +31,14 @@ struct Case {
 /// shape with the judged values.
 fn wrong(host: &Host, case: &Case) -> Vec<String> {
     let mut wrong = Vec::new();
-    let plain = host.run(&case.line);
+    // an owner in the environment of the machine running the tests is not this test's
+    let run = |line: &[&str]| {
+        host.command(line)
+            .env_remove("SMIX_OWNER")
+            .output()
+            .expect("smix runs")
+    };
+    let plain = run(&case.line);
     if plain.status.code() != Some(case.exit) {
         wrong.push(format!(
             "without --json it exits {:?}, not {}: {}",
@@ -40,7 +47,7 @@ fn wrong(host: &Host, case: &Case) -> Vec<String> {
             text(&plain)
         ));
     }
-    let out = host.run(&[&case.line[..], &["--json"]].concat());
+    let out = run(&[&case.line[..], &["--json"]].concat());
     if out.status.code() != Some(case.exit) {
         wrong.push(format!("exits {:?}, not {}", out.status.code(), case.exit));
     }
@@ -115,7 +122,7 @@ fn a_failure_its_type_names() {
             code: "DRIVER_ERROR",
         })
         .collect();
-    assert_eq!(cases.len(), 15);
+    assert_eq!(cases.len(), 16);
     cases.push(Case {
         line: vec![
             "sim",
@@ -137,7 +144,7 @@ fn a_failure_its_type_names() {
         code: "DRIVER_ERROR",
         verb: "sim terminate".into(),
     });
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 18);
     drive(&host, "typed", &cases);
 }
 
@@ -207,4 +214,105 @@ fn a_failure_with_only_a_sentence_is_unknown_and_says_what_is_missing() {
         "{message}"
     );
     assert!(message.contains("no-such-permission"), "{message}");
+}
+
+/// A command that says its failure on stderr and ends by an exit code of
+/// its own choosing, with no error value behind it.
+#[test]
+fn a_command_that_ends_by_an_exit_code_of_its_own() {
+    const DEVICE: &str = "emulator-5998";
+    let host = a_host("whose-failure-code");
+    for line in [
+        &["lease", "scope", "s", "--device", DEVICE][..],
+        &["lease", "acquire", "--scope", "s", "--holder", "a"],
+    ] {
+        let o = host.run(line);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    }
+    let case = |line: Vec<&'static str>, exit, cause, verb: &str| Case {
+        line,
+        exit,
+        cause,
+        code: "DRIVER_ERROR",
+        verb: verb.into(),
+    };
+    let cases = [
+        case(vec!["migrate", "--in-place"], 2, "flow", "migrate"),
+        case(vec!["cleanup"], 2, "flow", "cleanup"),
+        // a scope another holder has
+        case(
+            vec!["lease", "acquire", "--scope", "s", "--holder", "b"],
+            7,
+            "host",
+            "lease acquire",
+        ),
+        case(
+            vec!["lease", "scope", "s", "--remove"],
+            7,
+            "host",
+            "lease scope",
+        ),
+        // renewing what the caller does not hold
+        case(
+            vec!["lease", "renew", "--scope", "s", "--holder", "b"],
+            1,
+            "flow",
+            "lease renew",
+        ),
+        // a device command on a device in that scope
+        case(
+            vec!["sim", "frontmost", "--device", DEVICE],
+            7,
+            "host",
+            "sim frontmost",
+        ),
+        // a flag `--host` cannot carry over
+        case(
+            vec!["--host", "made-up-host", "run", "f.yaml", "--nodes", "n"],
+            2,
+            "flow",
+            "run",
+        ),
+    ];
+    assert_eq!(cases.len(), 7);
+    drive(&host, "code", &cases);
+
+    // refused only with `--json`, which wants stdout for itself
+    let line = ["sim", "screenshot", "--device", SIM, "-", "--json"];
+    let out = host.run(&line);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    let said = object(&out, "screenshot");
+    assert_eq!(said["ok"], false);
+    assert_eq!(said["verb"], "sim screenshot");
+    assert_eq!(said["cause"], "flow");
+    assert_eq!(said["code"], "DRIVER_ERROR");
+    assert!(said["message"].as_str().unwrap().contains("name a file"));
+}
+
+/// A value the caller gave is the caller's, wherever the command reads it.
+#[test]
+fn a_value_the_caller_gave_wrong_is_the_flow_s() {
+    let host = a_host("whose-failure-value");
+    let cases = [Case {
+        // neither `--text` nor `--text-env`
+        line: vec!["fill", "--id", "a", "--device", SIM],
+        exit: 1,
+        cause: "flow",
+        code: "DRIVER_ERROR",
+        verb: "fill".into(),
+    }];
+    drive(&host, "value", &cases);
+    // a runner port in the environment that is not a port
+    let out = host
+        .command(&["tap", "--id", "a", "--device", SIM, "--json"])
+        .env("SMIX_RUNNER_PORT", "not-a-port")
+        .output()
+        .expect("smix runs");
+    let said = object(&out, "tap");
+    assert_eq!(said["cause"], "flow", "{said}");
+    assert_eq!(said["verb"], "tap", "{said}");
+    assert!(
+        said["message"].as_str().unwrap().contains("not-a-port"),
+        "{said}"
+    );
 }

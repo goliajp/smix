@@ -101,7 +101,7 @@ async fn stop_unhanded(leased: &smix_sdk::leased::Leased<'_>, why: &str) -> crat
 
 /// Run the subcommand.
 pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
-    let leases = smix_capsule::runner::machine_leases().map_err(crate::CliError::Other)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(crate::CliError::host)?;
     match action {
         RecordAction::Start { device, output } => {
             let udid = crate::resolve_device(&device)?;

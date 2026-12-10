@@ -10,6 +10,8 @@
 use std::process::{Command, ExitCode, Stdio};
 
 use crate::host_files;
+use crate::outcome::failure::say;
+use smix_error::Cause;
 
 /// Exit code for a transport failure, as ssh itself uses it.
 mod after;
@@ -33,14 +35,14 @@ pub(crate) fn run(host: &str, cli: &crate::Cli, argv: &[String]) -> ExitCode {
     // read before anything is staged over there
     let command = crate::outcome::running().expect("--host is read off a parsed command line");
     if let Some(why) = host_files::refused(cmd) {
-        eprintln!("error: --host: {why}");
+        say(Cause::Flow, &format!("error: --host: {why}"));
         return ExitCode::from(2);
     }
     let base = format!(".cache/smix-host/{}", stage_id());
     let staged = match stage(&host_files::of(cmd), &base) {
         Ok(s) => s,
         Err(why) => {
-            eprintln!("error: --host: {why}");
+            say(Cause::Flow, &format!("error: --host: {why}"));
             return ExitCode::from(2);
         }
     };
@@ -74,13 +76,19 @@ fn send_and_run(
                 .join(" ")
         );
         if !ssh(host).arg(mkdir).status().is_ok_and(|s| s.success()) {
-            eprintln!("error: --host: could not reach {host} over ssh to stage files");
+            say(
+                Cause::Host,
+                &format!("error: --host: could not reach {host} over ssh to stage files"),
+            );
             return ExitCode::from(SSH_FAILED);
         }
     }
     for (from, to) in staged.iter().filter_map(|s| s.send.as_ref()) {
         if let Err(why) = rsync(&from.to_string_lossy(), &format!("{host}:{to}")) {
-            eprintln!("error: --host: sending {} to {host}: {why}", from.display());
+            say(
+                Cause::Host,
+                &format!("error: --host: sending {} to {host}: {why}", from.display()),
+            );
             return ExitCode::from(SSH_FAILED);
         }
     }
@@ -102,7 +110,10 @@ fn send_and_run(
             None => ExitCode::from(1),
         },
         Err(e) => {
-            eprintln!("error: --host: could not start ssh: {e}");
+            say(
+                Cause::Host,
+                &format!("error: --host: could not start ssh: {e}"),
+            );
             ExitCode::from(SSH_FAILED)
         }
     }

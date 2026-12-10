@@ -86,7 +86,8 @@ pub(crate) async fn fill(
     }: FillArgs,
 ) -> Result<ExitCode, CliError> {
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
-    let text = fill_secret::text_to_type(text, text_env).map_err(CliError::Other)?;
+    let text = fill_secret::text_to_type(text, text_env)
+        .map_err(|why| CliError::said(smix_error::Cause::Flow, why))?;
     act::cmd_fill(selector, text, p, plat, set_text)
         .await
         .map_err(CliError::from)?;

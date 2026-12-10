@@ -137,7 +137,7 @@ pub(crate) async fn up(
         };
         // a bring-up that fails takes back what it started; the row it
         // could not take back is how the result names what still runs
-        let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+        let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
         let was = read_back::runner::recorded_runner(&leases, &serial);
         let brought = bring_up(
             crate::host::host(),
@@ -172,7 +172,7 @@ pub(crate) async fn up(
     let udid = resolve_device(&device)?;
     // a physical device needs a signing team and another
     // destination; the registry says which, never the id's shape
-    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let physical = row.as_ref().is_some_and(|sim| sim.kind.is_physical());
     // a runner that is there is kept, or with --force cycled as it was
     // recorded: what this command was given is compared before either

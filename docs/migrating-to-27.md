@@ -339,6 +339,17 @@ made. A flow's `sendPush` takes `via: fcm` the same way. `smix migrate
 --json` carries the migrated flow in `migrated` and the warnings in
 `warnings`; `smix find --json` has `reachable` beside `exists`.
 
+A command that fails prints one object under `--json` as well. In 26 most
+commands other than `run` printed nothing on stdout when they failed, or
+text; a script that took empty stdout for failure reads `ok` instead. In
+27 every command that ends in an error prints `ok: false`, `device`,
+`verb`, `cause`, `code`, `message`, `hint`, `stepIndex`, `windows`,
+`visibleTotal`, `visibleElements` and `suggestions`
+([the CLI reference](ai-guide/05-cli.md) lists which errors carry which
+`cause`). This holds for a command line that was refused, exit 2: stdout
+was empty in 26 and carries the object in 27 when `--json` is among the
+words typed, while the usage text stays on stderr.
+
 `smix --version --json` printed the text line in 26, `smix 26.16.0`, and
 exited 0: `--json` was not read. In 27 it prints one object, `ok`,
 `version`, `commit`, `wireSchema` and `runnerSources`

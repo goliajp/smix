@@ -58,6 +58,24 @@ impl Failure {
         &self.message
     }
 
+    /// Print it as the command's object, for a command that has said the
+    /// failure on stderr and ends by an exit code of its own choosing.
+    pub(crate) fn print(&self) {
+        use std::sync::atomic::Ordering;
+        let Some(verb) = super::ASKED.get() else {
+            return;
+        };
+        if super::ANSWERED.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let printed = Printed {
+            verb,
+            device: crate::runner_target::acted_on(),
+            failure: self,
+        };
+        super::put(&printed, !super::STREAMED.load(Ordering::Relaxed));
+    }
+
     /// The state read after the failure.
     pub(crate) fn after(mut self, read: Option<Object>) -> Self {
         self.after = read;
@@ -83,6 +101,14 @@ impl From<ExpectationFailure> for Failure {
             after: None,
         }
     }
+}
+
+/// Say `why` on stderr as it is and print it as the command's failure;
+/// the caller returns the exit code.
+pub(crate) fn say(cause: Cause, why: &str) {
+    eprintln!("{why}");
+    let message = why.strip_prefix("error: ").unwrap_or(why);
+    Failure::said(cause, FailureCode::DriverError, message.to_string()).print();
 }
 
 /// A failure as its command prints it.

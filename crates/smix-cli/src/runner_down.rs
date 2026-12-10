@@ -105,7 +105,7 @@ pub(crate) fn ios_cycle_port(
 /// forward a bring-up that failed left.
 pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> {
     let udid = crate::resolve_device(device)?;
-    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let found = smix_capsule::runner_state::find(
         &leases,
         smix_capsule::runner_state::Lookup::Device(&udid),

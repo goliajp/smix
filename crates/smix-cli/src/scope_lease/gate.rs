@@ -38,8 +38,10 @@ pub(crate) fn gate(cmd: &crate::Cmd) -> Option<ExitCode> {
 }
 
 fn refused(cmd: &crate::Cmd, why: &str, code: u8) -> ExitCode {
-    eprintln!("error: {why}");
     crate::cmd::run::refused_before_dispatch(cmd, why);
+    // a scope somebody else holds, or a list of devices that did not read:
+    // both are the state of this machine
+    crate::outcome::failure::say(smix_error::Cause::Host, &format!("error: {why}"));
     ExitCode::from(code)
 }
 

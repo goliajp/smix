@@ -155,7 +155,7 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
         RETURN_WAIT.as_secs()
     );
     let refuse = |why: String| CliError::Other(format!("{named}. {why}"));
-    let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+    let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let lease = smix_lease::store::read(&leases, &serial).map_err(|e| {
         refuse(format!(
             "The ledger of {serial} could not be read ({e}), so nothing was ended."

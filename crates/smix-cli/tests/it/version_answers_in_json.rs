@@ -95,16 +95,29 @@ fn version_with_json_is_one_object_wherever_json_is_typed() {
 
 #[test]
 fn json_is_not_taken_where_no_command_and_no_version_is_asked() {
-    // `--version` is the root's flag only, and `--json` alone names no command
-    let refused: [(&[&str], &str); 3] = [
-        (&["--json"], "'--json'"),
-        (&["sim", "--json"], "'--json'"),
-        (&["sim", "boot", "--version", "--json"], "'--version'"),
+    // `--version` is the root's flag only, and `--json` alone names no command;
+    // a command that was refused with `--json` typed prints its failure
+    let refused: [(&[&str], &str, bool); 3] = [
+        (&["--json"], "'--json'", false),
+        (&["sim", "--json"], "'--json'", false),
+        (&["sim", "boot", "--version", "--json"], "'--version'", true),
     ];
-    for (args, named) in refused {
+    for (args, named, a_command) in refused {
         let out = smix(args);
         assert_eq!(out.status.code(), Some(2), "smix {args:?}: {}", said(&out));
-        assert!(out.stdout.is_empty(), "smix {args:?}: {}", said(&out));
+        assert_eq!(
+            !out.stdout.is_empty(),
+            a_command,
+            "smix {args:?}: {}",
+            said(&out)
+        );
+        if a_command {
+            let failure: serde_json::Value =
+                serde_json::from_slice(&out.stdout).expect("one object");
+            assert_eq!(failure["ok"], false, "{failure}");
+            assert_eq!(failure["verb"], "sim boot", "{failure}");
+            assert_eq!(failure["cause"], "flow", "{failure}");
+        }
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(
             err.contains(&format!("unexpected argument {named}")),

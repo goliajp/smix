@@ -9,18 +9,26 @@ use crate::CliError;
 /// (stdin / file→stdout / in-place batch); unified stderr WARN for
 /// unknown verbs; per-file exit-code aggregation.
 pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode, CliError> {
+    use crate::outcome::failure::say;
+    use smix_error::Cause;
     use std::io::{Read, Write};
     let migrator = smix_migrate::Migrator::default();
 
     // stdin mode
     if paths.is_empty() {
         if in_place {
-            eprintln!("smix migrate: --in-place requires at least one path");
+            say(
+                Cause::Flow,
+                "smix migrate: --in-place requires at least one path",
+            );
             return Ok(ExitCode::from(2));
         }
         let mut buf = String::new();
         if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
-            eprintln!("smix migrate: failed to read stdin: {e}");
+            say(
+                Cause::Host,
+                &format!("smix migrate: failed to read stdin: {e}"),
+            );
             return Ok(ExitCode::from(1));
         }
         match migrator.migrate(&buf) {
@@ -33,7 +41,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                 Ok(ExitCode::SUCCESS)
             }
             Err(e) => {
-                eprintln!("smix migrate: <stdin>: {e}");
+                say(Cause::Flow, &format!("smix migrate: <stdin>: {e}"));
                 Ok(ExitCode::from(1))
             }
         }

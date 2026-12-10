@@ -76,12 +76,15 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 .zip(recorded)
                 .filter(|(given, recorded)| given != recorded);
             if let Some((given, recorded)) = other.filter(|_| !runner_port_from_env) {
-                eprintln!(
-                    "error: --runner-port {given} is not the port {device}'s capsule is \
-                     recorded on, which is {recorded}; nothing was stopped. A capsule's \
-                     record names its runner: drop --runner-port to take the capsule \
-                     down, or stop the runner on {given} with `smix runner down \
-                     --runner-port {given}`."
+                crate::outcome::failure::say(
+                    smix_error::Cause::Flow,
+                    &format!(
+                        "error: --runner-port {given} is not the port {device}'s capsule is \
+                         recorded on, which is {recorded}; nothing was stopped. A capsule's \
+                         record names its runner: drop --runner-port to take the capsule \
+                         down, or stop the runner on {given} with `smix runner down \
+                         --runner-port {given}`."
+                    ),
                 );
                 return Ok(ExitCode::from(2));
             }

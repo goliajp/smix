@@ -165,7 +165,7 @@ fn is_on(p: &smix_lease::vanish::Presence) -> Option<bool> {
 }
 
 fn to_cli_error(e: store::LeaseError) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
+    crate::CliError::host(e.to_string())
 }
 
 #[cfg(test)]

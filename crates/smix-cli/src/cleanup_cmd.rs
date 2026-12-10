@@ -10,6 +10,9 @@
 //! Simulator runtimes and images belong to the machine and are never
 //! touched.
 
+use crate::outcome::Failure;
+use crate::outcome::failure::say;
+use smix_error::{Cause, FailureCode};
 use std::process::ExitCode;
 
 use smix_lease::procinfo::ProcUnreadable;
@@ -109,16 +112,18 @@ fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, String> {
 
 pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let Some(owner) = owner else {
-        eprintln!(
+        say(
+            Cause::Flow,
             "error: cleanup takes down one owner's resources (--owner <task> or SMIX_OWNER), \
-             or the devices left behind (--orphans)"
+             or the devices left behind (--orphans)",
         );
         return ExitCode::from(2);
     };
     let leases = match smix_capsule::runner::machine_leases() {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("error: {e}");
+            // the ledger of this machine could not be read
+            say(Cause::Host, &format!("error: {e}"));
             return ExitCode::from(1);
         }
     };
@@ -126,7 +131,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let ids = match crate::ledger_walk::device_ids(&leases) {
         Ok(ids) => ids,
         Err(e) => {
-            eprintln!("error: {e}");
+            // the ledger of this machine could not be read
+            say(Cause::Host, &format!("error: {e}"));
             return ExitCode::from(1);
         }
     };
@@ -192,6 +198,15 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let verb = if dry_run { "would close" } else { "closed" };
     println!("{owner}: {verb} {taken}, left {kept}, failed {failed}");
     if failed > 0 {
+        Failure::said(
+            Cause::Unknown,
+            FailureCode::DriverError,
+            format!(
+                "{owner}: {failed} resource(s) could not be closed; each is said on stderr \
+                 (what stopped each close is not read into this object)"
+            ),
+        )
+        .print();
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS

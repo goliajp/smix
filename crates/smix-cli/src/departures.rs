@@ -201,7 +201,7 @@ fn one_line(v: &Vanished) -> String {
 
 /// `smix lease history`.
 pub fn print_history(leases: &LeaseDir, json: bool) -> Result<(), crate::CliError> {
-    let kept = vanish::history(leases).map_err(|e| crate::CliError::Other(e.to_string()))?;
+    let kept = vanish::history(leases).map_err(|e| crate::CliError::host(e.to_string()))?;
     if json {
         crate::outcome::print_read(true, &crate::outcome::fields!({ "departures": kept }));
         return Ok(());

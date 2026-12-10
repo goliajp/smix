@@ -97,7 +97,11 @@ is not a verdict on whatever your script was checking.
 Every failure carries **`cause`**: one of seven words saying whose failure
 it is. Each code has a cause it usually falls under; a failure that knows
 better carries the more precise one, so read `cause` from the failure, not
-from this table.
+from this table. A command's own failure that no driver built (a command
+line that was refused, a device nobody registered, a host tool that
+failed) carries `DRIVER_ERROR` as its code with the cause judged where it
+is built, so `DRIVER_ERROR` with `cause: "flow"` or `"host"` is not a
+defect in smix.
 
 | `cause` | what it means | codes that usually fall under it |
 |---|---|---|

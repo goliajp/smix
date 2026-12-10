@@ -61,7 +61,8 @@ pub const DEFAULT_RUNNER_PORT: u16 = smix_runner_wire::DEFAULT_IOS_RUNNER_PORT;
 /// something that is not a port. Not `-> u16`: the default belongs at the
 /// bottom of the flag → env → registry → default ladder.
 pub fn runner_port_from_env_opt() -> Result<Option<u16>, crate::CliError> {
-    smix_target::env_port_here().map_err(|e| crate::CliError::Other(e.to_string()))
+    smix_target::env_port_here()
+        .map_err(|e| crate::CliError::said(smix_error::Cause::Flow, e.to_string()))
 }
 
 /// The port a verb with no device dials: flag, `SMIX_RUNNER_PORT`, 22087.

@@ -200,6 +200,7 @@ async fn run_main() -> ExitCode {
     // in the environment sent over, where the lock's note reads it
     if let Err(e) = status_cmd::adopt_owner(cli.owner.as_deref()) {
         eprintln!("error: {e}");
+        outcome::unparsed::refused(&std::env::args().collect::<Vec<_>>(), &e);
         return ExitCode::from(2);
     }
     if let Some(host) = cli.host.as_deref() {

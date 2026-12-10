@@ -40,6 +40,17 @@ pub(super) fn reconcile(
                      live session gets torn down. Reconcile them first:"
         );
         eprintln!("    smix lease migrate --from {}", tree.display());
+        // two ledgers of this machine disagree
+        crate::outcome::Failure::said(
+            smix_error::Cause::Host,
+            smix_error::FailureCode::DriverError,
+            format!(
+                "{udid}: not settling — {c} has a different record for it; reconcile them \
+                 first with smix lease migrate --from {}",
+                tree.display()
+            ),
+        )
+        .print();
         return Ok(1);
     }
     let facts = store::collect_facts(leases, &udid).map_err(to_cli_error)?;

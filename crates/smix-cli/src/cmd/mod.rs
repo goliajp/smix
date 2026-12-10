@@ -98,9 +98,9 @@ pub(crate) fn smix_workspace_root() -> Result<PathBuf, CliError> {
         return Ok(PathBuf::from(p));
     }
     let cwd = std::env::current_dir()
-        .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
+        .map_err(|e| CliError::host(format!("cannot determine cwd: {e}")))?;
     smix_capsule::runner::workspace_root(&cwd).ok_or_else(|| {
-        CliError::Other(format!(
+        CliError::host(format!(
             "no .smix/ workspace found upward from {} — cd into the smix \
              workspace or set SMIX_WORKSPACE",
             cwd.display()

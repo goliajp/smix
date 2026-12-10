@@ -83,9 +83,43 @@ pub(crate) fn not_answering(device_ref: &str, avd: &str, seen: Unanswering) -> S
     }
 }
 
+/// Whose failure it is that a device could not be addressed; `None` where
+/// the error does not say.
+pub(crate) fn whose(e: &smix_target::TargetError) -> Option<smix_error::Cause> {
+    use smix_error::Cause;
+    use smix_target::TargetError as E;
+    match e {
+        // the caller named a device nobody registered, or a port that is none
+        E::Unknown { .. } | E::NotAddressable(_) | E::MissingPort { .. } | E::BadEnvPort(_) => {
+            Some(Cause::Flow)
+        }
+        // a ledger of this machine, or its simctl, did not answer
+        E::PortUnreadable { .. } | E::SimctlUnanswered { .. } => Some(Cause::Host),
+        // these two are judged where they are turned into an error of their own
+        E::Registry(_) | E::Emulator { .. } => None,
+        // which party a port's owner or a missing platform blames is not read here
+        E::PortOwner { .. } | E::NoPlatform(_) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_not_addressed_is_the_caller_s_naming_or_the_machine_s_silence() {
+        use smix_error::Cause;
+        use smix_target::TargetError;
+        let no_port = TargetError::MissingPort {
+            endpoint: "host".into(),
+        };
+        assert_eq!(whose(&no_port), Some(Cause::Flow));
+        let silent = TargetError::SimctlUnanswered {
+            device: "made-up".into(),
+            why: "timed out".into(),
+        };
+        assert_eq!(whose(&silent), Some(Cause::Host));
+    }
 
     fn said(addr: EmulatorAddress) -> String {
         let sim: RegisteredSim = serde_json::from_value(serde_json::json!({

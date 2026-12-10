@@ -12,7 +12,9 @@ mod until_arg;
 
 pub(crate) use gate::{gate, refusal};
 
+use crate::outcome::failure::say;
 use crate::scope_text::{describe_holder, describe_queue};
+use smix_error::Cause;
 use smix_lease::scope::{DEFAULT_IDLE_SECS, Granted, Request, ScopeDir};
 use std::time::{Duration, Instant};
 
@@ -143,20 +145,26 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                 return Ok(0);
             }
             Granted::Busy => {
-                eprintln!(
-                    "lease: {} is held by {}; {} — `--wait` queues for it",
-                    args.scope,
-                    describe_holder(&scope),
-                    describe_queue(&scope)
+                say(
+                    Cause::Host,
+                    &format!(
+                        "lease: {} is held by {}; {} — `--wait` queues for it",
+                        args.scope,
+                        describe_holder(&scope),
+                        describe_queue(&scope)
+                    ),
                 );
                 return Ok(HELD);
             }
             Granted::Queued(place) if !args.wait => {
-                eprintln!(
-                    "lease: {} is held by {}; {} is already in its queue, place {place}",
-                    args.scope,
-                    describe_holder(&scope),
-                    args.holder
+                say(
+                    Cause::Host,
+                    &format!(
+                        "lease: {} is held by {}; {} is already in its queue, place {place}",
+                        args.scope,
+                        describe_holder(&scope),
+                        args.holder
+                    ),
                 );
                 return Ok(HELD);
             }
@@ -174,11 +182,14 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
                 {
                     dir.update(&args.scope, |s| s.give_up(&args.holder, &req.asking))
                         .map_err(fail)?;
-                    eprintln!(
-                        "lease: gave up on {} after {max} ms — held by {}; {}",
-                        args.scope,
-                        describe_holder(&scope),
-                        describe_queue(&scope)
+                    say(
+                        Cause::Host,
+                        &format!(
+                            "lease: gave up on {} after {max} ms — held by {}; {}",
+                            args.scope,
+                            describe_holder(&scope),
+                            describe_queue(&scope)
+                        ),
                     );
                     return Ok(HELD);
                 }
@@ -225,9 +236,13 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
             Ok(0)
         }
         None => {
-            eprintln!(
-                "lease: {holder} does not hold {name}; it is held by {}",
-                describe_holder(&scope)
+            // the caller renews what it does not hold
+            say(
+                Cause::Flow,
+                &format!(
+                    "lease: {holder} does not hold {name}; it is held by {}",
+                    describe_holder(&scope)
+                ),
             );
             Ok(1)
         }

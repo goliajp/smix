@@ -117,9 +117,10 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         } => {
             use smix_simctl::registry::DeviceKind;
             if out.as_os_str() == "-" && crate::outcome::json() {
-                eprintln!(
+                crate::outcome::failure::say(
+                    smix_error::Cause::Flow,
                     "error: smix sim screenshot - --json: `-` writes the PNG to stdout and \
-                     --json prints its object there; name a file, or leave --json out"
+                     --json prints its object there; name a file, or leave --json out",
                 );
                 return Ok(ExitCode::from(2));
             }
@@ -198,7 +199,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             use smix_sdk::device_control::DeviceControl;
             let serial = resolve_android_serial(&device)?;
             let control = smix_sdk::android_device::AndroidDeviceControl::new();
-            let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+            let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
             let acted_on = crate::outcome::Device {
                 id: serial.clone(),
                 kind: crate::device_kind_of(&device),

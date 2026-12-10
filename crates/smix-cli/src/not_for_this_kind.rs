@@ -3,7 +3,8 @@
 //! command exits as a usage error. A refusal decided from what the device
 //! or a record says is not one of these.
 
-use smix_error::Cause;
+use crate::outcome::Failure;
+use smix_error::{Cause, FailureCode};
 
 /// What a usage error exits with.
 const USAGE: u8 = 2;
@@ -47,21 +48,15 @@ pub(crate) struct NotForThisKind {
 }
 
 impl NotForThisKind {
-    /// Say it and give the usage code. With `--json` the object carries
-    /// the sentence; the cause is the caller's own writing, which the
-    /// causes name `flow`.
+    /// Say it and give the usage code.
     pub(crate) fn exit(&self) -> std::process::ExitCode {
         eprintln!("error: {}", self.why);
-        if let Some(verb) = crate::outcome::running().filter(|_| crate::outcome::json()) {
-            crate::outcome::print_read(
-                false,
-                &crate::outcome::fields!({
-                    "verb": verb,
-                    "cause": Cause::Flow,
-                    "message": self.why,
-                }),
-            );
-        }
         std::process::ExitCode::from(USAGE)
+    }
+
+    /// The failure `--json` prints: the caller's own writing, which the
+    /// causes name `flow`.
+    pub(crate) fn failure(&self) -> Failure {
+        Failure::said(Cause::Flow, FailureCode::DriverError, self.why.clone())
     }
 }

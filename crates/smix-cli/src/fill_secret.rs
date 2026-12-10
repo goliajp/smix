@@ -15,12 +15,15 @@ const SAFE_VALUES: &[&str] = &["--device", "--runner-port", "--platform"];
 /// for a stray argument — a password, on 2026-11-02. For `fill` every
 /// value but the selector and the device's own flags is masked first.
 pub(crate) fn parse_or_exit() -> Cli {
+    use crate::outcome::unparsed;
     // only whether a variable is set and non-empty is read, so bytes that are not UTF-8 still count as set
     let env = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
-    let argv = match selector_flags::rewrite(std::env::args().collect()) {
+    let typed: Vec<String> = std::env::args().collect();
+    let argv = match selector_flags::rewrite(typed.clone()) {
         Ok(a) => a,
         Err(why) => {
             eprintln!("error: {why}");
+            unparsed::refused(&typed, &why);
             std::process::exit(2);
         }
     };
@@ -76,16 +79,25 @@ pub(crate) fn parse_or_exit() -> Cli {
     };
     if let Some(sentence) = old_spelling {
         eprintln!("{sentence}");
+        unparsed::refused(&argv, sentence);
         std::process::exit(2);
     }
     match parsed {
         Ok(c) => c,
         Err(e) if e.use_stderr() && argv.get(1).map(String::as_str) == Some("fill") => {
             let said = e.render().to_string();
-            eprint!("{}", mask_fill_values(&said, &argv[2..]));
+            let masked = mask_fill_values(&said, &argv[2..]);
+            eprint!("{masked}");
+            unparsed::refused_by_clap(&argv, &masked);
             std::process::exit(e.exit_code());
         }
-        Err(e) => e.exit(),
+        Err(e) => {
+            // help and the version are answers, not refusals
+            if e.use_stderr() {
+                unparsed::refused_by_clap(&argv, &e.render().to_string());
+            }
+            e.exit()
+        }
     }
 }
 

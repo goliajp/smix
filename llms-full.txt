@@ -3065,10 +3065,52 @@ protocol on stdin and its exit code).
   a device and its apps, and the commands that change what this machine
   holds (`runner`, `capsule`, `record`, `lease`, `down`, `cleanup`,
   `migrate`, `annotate`, the `authoring` commands that write a file).
-- A command with nothing of its own to print, and a command that failed
-  before it had a result, prints `{"ok": false, "verb": "sim install"}`:
-  whether it did what was asked, and which command it was. `ok` is false
-  exactly when the exit code is not 0; the reason is on stderr.
+- A command with nothing of its own to print prints `{"ok": true, "verb":
+  "sim install"}`: that it did what was asked, and which command it was.
+  `ok` is false exactly when the exit code is not 0.
+- A command that ends in an error prints the failure shape of the next
+  item, whichever command it was, with `windows`, `visibleTotal` and
+  `visibleElements` null when no screen was read: a command line refused
+  before anything ran (`cause: "flow"`: a flag or a command that does not
+  exist, a missing value, a 26 spelling, a selector named twice, an
+  `--owner` that is not a name, a value typed for another kind of device),
+  a device nobody registered (`flow`), a device another session holds
+  (`host`, exit 7), a registry file that cannot be read (`host`), and a
+  failure of `xcrun simctl`, `adb` or `devicectl` that the command handed
+  up as it was: the tool could not be started or timed out (`host`), the
+  device is locked, still starting or did not take the change (`device`),
+  the app is not installed (`flow`) or has no launcher activity (`app`).
+  A ledger or a store of this machine that cannot be found, read or
+  written, or that says two things about a device, is `host`: no home
+  directory to keep ledgers in, no `.smix/` workspace above the working
+  directory, a diagnostic store that does not open, a lease that cannot be
+  released. `fill` with neither `--text` nor `--text-env`, and a
+  `SMIX_RUNNER_PORT` that is not a port, are `flow`.
+  The refusals that choose an exit code of their own print it too: a lease
+  scope another holder has, from `lease acquire`, `lease scope --remove`
+  and any device command on a device in that scope (`host`, exit 7);
+  `lease renew` by a holder that does not hold the scope (`flow`, exit 1);
+  two ledgers that disagree about a device in `lease reconcile` (`host`);
+  `cleanup` with no owner, `migrate --in-place` with no path, `sim
+  screenshot - --json`, `capsule down --runner-port` naming another port
+  than the capsule's, a file `--host` cannot send (`flow`, exit 2); a
+  machine `--host` could not reach to stage files or start ssh on (`host`,
+  exit 255); a ledger `cleanup` could not read (`host`).
+  `code` is `DRIVER_ERROR` for all of these but a screenshot held back by
+  the pacer (`CAPTURE_BACKPRESSURE`). Two kinds are `cause: "unknown"`,
+  and their `message` ends, in parentheses, with the evidence that is
+  missing: a tool that exited non-zero (`the tool's exit code and stderr
+  are all there is, and smix does not read whose failure they name`; the
+  stderr is in `message`), and an error the command has only a sentence
+  for (`this command does not yet say whose failure this is`). For a line
+  that does not parse, `--json` is read off the words as typed: a word of
+  its own before any `--`; `verb` is the deepest command the words name.
+- A command that reports a failure in a result of its own (a change that
+  left something behind, a list with a part that could not be read) prints
+  that result with `ok: false`; the reason is in it and on stderr. With
+  `--host`, the object is the one the command printed on the other
+  machine; when ssh ends with 255 after that command started, or the
+  command is stopped by a signal, nothing more is printed here.
 - A command that drives a runner and fails prints the failure instead:
   `ok` (false), `device`, `verb`, `cause` (whose failure it is, one of the
   seven words in the errors guide), `code`, `message`, `hint`, `stepIndex`
@@ -3367,8 +3409,9 @@ A code means the same thing from every `smix` command:
 
 A refusal's code follows from what decided it. A value typed on the
 command line that cannot apply to this kind of device is a usage error (2),
-refused before anything is sent, and with `--json` it prints one object
-with `ok: false`, `verb`, `cause: "flow"` and `message`:
+refused before anything is sent, and with `--json` it prints the failure
+shape every command's failure has, with `cause: "flow"` and `code:
+"DRIVER_ERROR"`:
 
 | Command | Typed | Refused for |
 |---|---|---|
@@ -6131,7 +6174,11 @@ is not a verdict on whatever your script was checking.
 Every failure carries **`cause`**: one of seven words saying whose failure
 it is. Each code has a cause it usually falls under; a failure that knows
 better carries the more precise one, so read `cause` from the failure, not
-from this table.
+from this table. A command's own failure that no driver built (a command
+line that was refused, a device nobody registered, a host tool that
+failed) carries `DRIVER_ERROR` as its code with the cause judged where it
+is built, so `DRIVER_ERROR` with `cause: "flow"` or `"host"` is not a
+defect in smix.
 
 | `cause` | what it means | codes that usually fall under it |
 |---|---|---|

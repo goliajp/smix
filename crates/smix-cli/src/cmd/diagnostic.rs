@@ -21,13 +21,13 @@ pub(crate) async fn cmd_diagnostic(action: DiagnosticAction) -> Result<(), CliEr
 
 async fn store(root: PathBuf) -> Result<(), CliError> {
     let store = smix_store::Store::open(&root)
-        .map_err(|e| CliError::Other(format!("open store at {}: {e}", root.display())))?;
+        .map_err(|e| CliError::host(format!("open store at {}: {e}", root.display())))?;
     let dumped = store
         .dump_json()
-        .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
+        .map_err(|e| CliError::host(format!("dump store: {e}")))?;
     if crate::outcome::json() {
         let stores: serde_json::Value = serde_json::from_str(&dumped)
-            .map_err(|e| CliError::Other(format!("dump store: {e}")))?;
+            .map_err(|e| CliError::host(format!("dump store: {e}")))?;
         crate::outcome::print_read(true, &crate::outcome::fields!({ "stores": stores }));
     }
     println!("{dumped}");

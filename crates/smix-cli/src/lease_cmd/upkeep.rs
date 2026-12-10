@@ -112,7 +112,7 @@ fn migrate(
         println!("{count} ledger(s) now in {leases}");
     }
     if refused > 0 {
-        return Err(crate::CliError::Other(format!(
+        return Err(crate::CliError::host(format!(
             "{refused} device(s) had a ledger in two places and were left alone"
         )));
     }

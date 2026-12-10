@@ -39,8 +39,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   or a value only the other platform takes, from `sim settings`, `sim
   accessibility` and `sim locale`; `runner up --platform android` with
   `--runner-project` or `--supervise`; `sim register --avd` with a
-  `--kind` other than `emulator`. With `--json` each prints one object:
-  `ok: false`, `verb`, `cause: "flow"`, `message`. A refusal decided from
+  `--kind` other than `emulator`. With `--json` each prints the
+  failure shape every command's failure has, with `cause: "flow"` and
+  `code: "DRIVER_ERROR"`. A refusal decided from
   what the device or a record says stays 1.
 - **`DeviceControlError` has a `NotForThisKind` variant** (the enum is
   `#[non_exhaustive]`): what `IosDeviceControl::set_permission` returns
@@ -70,6 +71,35 @@ All notable changes to the `smix` workspace are documented here. The format foll
   and the text on stderr are unchanged. A selector or a command line that
   does not parse is `cause: flow`; a screenshot that could not be written
   is `cause: host`.
+- **Every error a command ends with prints the failure shape with
+  `--json`.** A command line refused before anything ran (clap's refusals,
+  a 26 spelling, a selector named twice, an `--owner` that is not a name)
+  printed nothing on stdout; a value typed for another kind of device
+  printed four keys (`ok`, `verb`, `cause`, `message`); every other error
+  of a command that does not drive a runner printed `ok` and `verb` only.
+  Each now prints the same keys as an act command's failure: `ok`,
+  `device`, `verb`, `cause`, `code`, `message`, `hint`, `stepIndex`,
+  `windows`, `visibleTotal`, `visibleElements`, `suggestions`. `cause` is
+  judged per kind of error: a refused command line, a value for another
+  kind of device and a device nobody registered are `flow`; a device held
+  by another session, an unreadable registry and a `simctl`, `adb` or
+  `devicectl` that could not be started or timed out are `host`; a device
+  that is locked, still starting or did not take the change is `device`.
+  A ledger or store of this machine that cannot be found, read or written
+  is `host`; `fill` with no text and a `SMIX_RUNNER_PORT` that is not a
+  port are `flow`.
+  A tool that exited non-zero is `unknown`, and so is an error the command
+  has only a sentence for; `message` then ends with what is missing, in
+  parentheses. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
+  screenshot pacer). Exit codes and the text on stderr are unchanged.
+  The refusals that end by an exit code of their own print the shape too:
+  a held lease scope (`lease acquire`, `lease scope --remove`, a device
+  command on a device in the scope; `host`, exit 7), `lease renew` without
+  holding (`flow`), ledgers that disagree in `lease reconcile` (`host`),
+  `cleanup` with no owner, `migrate --in-place` with no path, `sim
+  screenshot - --json`, `capsule down --runner-port` naming another port
+  (`flow`, exit 2), and a `--host` that cannot send a file (`flow`, exit
+  2) or reach the machine before the command started (`host`, exit 255).
 - **`smix runner up --team <TEAM_ID>` is refused for a device whose runner
   is not signed.** On a simulator, an emulator or an Android phone the team
   was taken and dropped. The command now exits 2 before anything is built,
@@ -81,8 +111,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   shows an Android emulator's window; on a simulator it was taken, did
   nothing, and the boot went ahead with exit 0. The command now exits 2
   before anything is booted, naming the flag and the kind of device, and
-  with `--json` prints the object every value typed for another kind of
-  device gets (`ok: false`, `verb`, `cause: "flow"`, `message`). Pass
+  with `--json` prints the failure shape every value typed for another
+  kind of device gets (`cause: "flow"`, `code: "DRIVER_ERROR"`). Pass
   `--window` only for an Android emulator. An emulator that is already
   running refuses it with exit 1, and a phone is refused for `sim boot`
   itself, exit 1.
