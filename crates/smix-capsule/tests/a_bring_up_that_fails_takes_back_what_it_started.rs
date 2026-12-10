@@ -20,8 +20,8 @@ use smix_capsule::runner::{
 use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use standins::{
-    CASE, Started, WAITS, a_port_answering_once, bring_up_in, executable, forwards, gone_within,
-    pids_in, running,
+    CASE, Started, WAITS, a_port_answering_once, answer_as_a_runner, bring_up_in, executable,
+    forwards, gone_within, pids_in, running,
 };
 use std::path::Path;
 use std::process::Command;
@@ -224,6 +224,16 @@ fn the_emulator_bring_up() {
 /// one emulator, writes down every call, and runs `instrument` when asked
 /// for `am instrument`.
 fn an_emulator_checkout(instrument: &str) -> (tempfile::TempDir, Started) {
+    an_emulator_checkout_stopping(instrument, "exit 0")
+}
+
+/// [`an_emulator_checkout`], with what the stand-in `adb` does when asked
+/// for `am force-stop`. The runner's process is never on the device: a
+/// `pidof` finds nothing.
+fn an_emulator_checkout_stopping(
+    instrument: &str,
+    force_stop: &str,
+) -> (tempfile::TempDir, Started) {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path();
     let apk = root.join("android-runner/app/build/outputs/apk/androidTest/debug");
@@ -239,6 +249,8 @@ fn an_emulator_checkout(instrument: &str) -> (tempfile::TempDir, Started) {
              version) echo 'Android Debug Bridge version 1.0.41' ;;\n\
              devices*) printf 'List of devices attached\\n{EMULATOR}\\tdevice\\n' ;;\n\
              *'am instrument'*)\n{instrument}\n;;\n\
+             *'am force-stop'*)\n{force_stop}\n;;\n\
+             *pidof*) exit 1 ;;\n\
              esac"
         ),
     );
@@ -353,4 +365,138 @@ fn a_runner_that_never_answers_on_android_is_stopped_and_its_forward_removed() {
     );
     the_forward_was_made_then_removed(&calls, &port, &said);
     no_android_runner_is_recorded(root, &said);
+}
+
+/// The package of the one window the stand-in runner lists: a system
+/// dialog holding the focus, with no application window readable behind.
+const IN_FRONT: &str = "com.example.dialog";
+
+/// The Android bring-up against a port that answers as a runner from the
+/// moment the stand-in `am instrument` is running, and lists no
+/// application window.
+fn the_emulator_bring_up_of_a_runner_that_sees_no_app() {
+    let root = std::env::current_dir().expect("cwd");
+    let leases = machine_leases().expect("a machine directory");
+    smix_lease::store::record_claim(
+        &leases,
+        EMULATOR,
+        "a made-up emulator behind a stand-in adb",
+    )
+    .expect("claim it");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let instrumented = root.join("sdk/platform-tools/adb.pids");
+    let windows = format!(
+        r#"{{"ok":true,"windows":[{{"package":"{IN_FRONT}","type":2,"rootReadable":true,"focused":true}}]}}"#
+    );
+    std::thread::spawn(move || {
+        answer_as_a_runner(&listener, &windows, || instrumented.exists());
+    });
+    println!("host-port={port}");
+    let result = smix_capsule::runner_android::up_with_options(
+        &root,
+        EMULATOR,
+        port,
+        &smix_capsule::runner_android::UpOptions {
+            timeout_secs: 20,
+            ..Default::default()
+        },
+    );
+    println!("bring-up ended: {result:?}");
+}
+
+fn the_one_instrumentation(root: &Path, said: &str) -> u32 {
+    let instrumented = pids_in(&root.join("sdk/platform-tools/adb.pids"));
+    assert_eq!(
+        instrumented.len(),
+        1,
+        "one bring-up starts one `am instrument`:\n{said}"
+    );
+    instrumented[0]
+}
+
+/// The server answered and the automation behind it saw no application
+/// window: the command failed, and the instrumentation it had started
+/// kept running under a ledger row.
+#[test]
+fn a_runner_that_answers_and_sees_no_app_on_android_is_stopped_and_unrecorded() {
+    if std::env::var(CASE).is_ok() {
+        return the_emulator_bring_up_of_a_runner_that_sees_no_app();
+    }
+    let (dir, _started) = an_emulator_checkout(WAITS);
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_runner_that_answers_and_sees_no_app_on_android_is_stopped_and_unrecorded",
+        "emulator",
+        &[],
+    );
+    assert!(
+        said.contains("its automation is not usable"),
+        "the bring-up did not end at the runner that sees no app:\n{said}"
+    );
+    let pid = the_one_instrumentation(root, &said);
+    assert!(
+        gone_within(pid, Duration::from_secs(10)),
+        "the `am instrument -w` this bring-up started (pid {pid}) is still running after \
+         the bring-up refused its runner:\n{said}"
+    );
+    let (calls, port) = asked_of_adb(root, &said);
+    let started = calls.iter().position(|c| c.contains("am instrument"));
+    let stopped = calls.iter().rposition(|c| c.contains("am force-stop"));
+    assert!(
+        started.is_some() && stopped > started,
+        "the instrumentation this bring-up started was not stopped on the device after \
+         it: {calls:#?}\n{said}"
+    );
+    the_forward_was_made_then_removed(&calls, &port, &said);
+    no_android_runner_is_recorded(root, &said);
+}
+
+/// The same refusal on a device that does not let the runner be stopped:
+/// what stays is named, and the ledger row that finds it is kept.
+#[test]
+fn a_runner_that_could_not_be_taken_back_on_android_is_named() {
+    if std::env::var(CASE).is_ok() {
+        return the_emulator_bring_up_of_a_runner_that_sees_no_app();
+    }
+    let (dir, _started) =
+        an_emulator_checkout_stopping(WAITS, "echo 'error: device offline' >&2\nexit 1");
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_runner_that_could_not_be_taken_back_on_android_is_named",
+        "emulator",
+        &[],
+    );
+    assert!(
+        said.contains("its automation is not usable"),
+        "the bring-up did not end at the runner that sees no app:\n{said}"
+    );
+    let pid = the_one_instrumentation(root, &said);
+    let (_, port) = asked_of_adb(root, &said);
+    let named =
+        format!("Left on {EMULATOR}: the runner behind host port {port}, recorded as pid {pid}");
+    assert!(
+        said.contains(&named),
+        "a runner that was not stopped is not named by device, port and pid ({named:?}):\n{said}"
+    );
+    let lease = smix_lease::store::read(&LeaseDir::at(root.join("leases")), EMULATOR)
+        .expect("read the ledger");
+    let rows: Vec<(u16, u32)> = lease
+        .iter()
+        .flat_map(|l| l.known_resources())
+        .filter_map(|r| {
+            if let Resource::AndroidRunner { port, proc, .. } = r {
+                Some((*port, proc.pid))
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![(port.parse().expect("a port"), pid)],
+        "the row that lets `runner down` find the runner left running:\n{said}"
+    );
 }
