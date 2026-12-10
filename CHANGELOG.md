@@ -53,7 +53,8 @@ All notable changes to the `smix` workspace are documented here. The format foll
   failure code the CLI gives the same error, such as `DRIVER_ERROR`; none
   for a key name or swipe direction refused before any request), `whose`
   (the CLI's `cause`: `smix`, `app`, `server`, `host`, `device`, `flow` or
-  `unknown`; Kotlin's `Throwable.cause` holds the other name) and `hint`. A Swift `case let .Transport(detail)` or a Kotlin
+  `unknown`; Kotlin's `Throwable.cause` holds the other name) and `hint`.
+  A Swift `case let .Transport(detail)` or a Kotlin
   `DriveException.Transport(detail)` constructor call needs the new fields.
   The napi addon (`@goliapkg/smix-node`) rejects with an `Error` that has
   `code`, `cause` and `hint` properties; its `message` is the words it had.
