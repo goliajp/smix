@@ -1,11 +1,11 @@
 //! Turning a device on: `smix sim boot`, one row a place a sentence is
-//! built. Each row names the port and no alias: a boot by alias is weighed
-//! against the memory this machine has free, which a test does not set.
+//! built. No row boots a device that is there to weigh: such a boot is
+//! weighed against the memory this machine has free, which a test does not set.
 
 use super::a_device_change_is_read_back::Host;
 use super::a_device_command_failure_says_whose_it_is::{Driven, Row, drive};
 use super::a_scope_is_taken_in_turn::text;
-use super::a_simulator_change_is_read_back::simulator;
+use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::every_command_answers_in_json::EMULATOR;
 
 const NOTHING_LISTED: &str = "devices*) echo 'List of devices attached'; exit 0;;";
@@ -68,7 +68,23 @@ fn a_lock_that_does_not_start() -> Driven {
     }
 }
 
-const POWER: [Row; 3] = [
+fn a_simulator_gone_from_simctl_s_list() -> Driven {
+    let host = with_avds("whose-boot-unlisted", &[]);
+    let out = host.run(&["sim", "register", "sim", "--device", SIMULATOR]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    std::fs::write(host.at("unlisted"), "").expect("write");
+    Driven {
+        out: host.run(&["sim", "boot", "--device", "sim", "--json"]),
+        said: format!(
+            "whether {SIMULATOR} was already on could not be read (device missing from the \
+             simulator list), so it was not booted: booted now it would be recorded as smix's, \
+             and a later teardown would shut down a device somebody else turned on. `xcrun \
+             simctl list devices` shows its state"
+        ),
+    }
+}
+
+const POWER: [Row; 4] = [
     Row {
         origin: "boot_avd.rs:avd_to_start, a port with no AVD on record",
         cause: "flow",
@@ -84,10 +100,15 @@ const POWER: [Row; 3] = [
         cause: "host",
         drive: a_lock_that_does_not_start,
     },
+    Row {
+        origin: "cmd/sim_power.rs:boot_sim, a simulator gone from simctl's list",
+        cause: "device",
+        drive: a_simulator_gone_from_simctl_s_list,
+    },
 ];
 
 #[test]
 fn a_failed_boot_says_whose_failure_it_is() {
     assert_eq!(drive(&POWER), POWER.len());
-    assert_eq!(POWER.len(), 3);
+    assert_eq!(POWER.len(), 4);
 }
