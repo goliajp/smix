@@ -135,7 +135,6 @@ crates/smix-cli/src/guide_gate/corpus.rs	let _ = std::fs::remove_file(path);	bes
 crates/smix-cli/src/host_remote/relay.rs	.and_then(|p| p.trim().parse().ok())	optional	a pid marker line without a number is printed as ordinary output; the remote pid stays unknown, as before the marker arrives
 crates/smix-cli/src/host_remote/relay.rs	.ok()	optional	outside a tokio runtime there is no signal watcher to start; ctrl-C then ends ssh, and sshd hangs up the remote command
 crates/smix-cli/src/host_remote/relay.rs	let _ = writeln!(std::io::stderr(), "{line}");	fmt	forwards a remote stderr line to the local stderr
-crates/smix-cli/src/host_remote/relay.rs	let _ = writeln!(std::io::stdout(), "{line}");	fmt	forwards a remote stdout line to the local stdout
 crates/smix-cli/src/lease_cmd/upkeep.rs	.ok()	optional	with no readable working directory there is no checkout to fold, and migrate prints that none were found and how to name them with --from
 crates/smix-cli/src/device_resolve.rs	.filter_map(|(serial, _)| serial.strip_prefix("emulator-")?.parse().ok())	optional	a serial that is not emulator-<port> holds no console port; each candidate is then asked of the OS as well
 crates/smix-cli/src/emulator_away/end.rs	.filter_map(|pid| holder::identify_checked(pid).ok().flatten())	best-effort	a child whose process record could not be read is left unsignalled: a pid is signalled only with its start time in hand, and the emulator process itself is read with the error kept
