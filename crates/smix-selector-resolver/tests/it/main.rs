@@ -5,6 +5,7 @@ mod a_label_over_several_lines_resolves;
 mod a_miss_off_screen_is_named;
 mod a_state_narrows_the_candidates;
 mod a_tag_only_semantics_can_see;
+mod a_usual_cause_is_counted_where_it_is_taken;
 mod conjunction;
 mod every_form_resolves;
 mod expectation_failure;
