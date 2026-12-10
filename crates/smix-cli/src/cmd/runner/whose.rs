@@ -59,6 +59,13 @@ pub(crate) fn usbmux(e: smix_usbmux::UsbmuxError) -> CliError {
         E::NoDaemon | E::Io(_) => CliError::host(said),
         // the daemon answered and smix could not read the answer
         E::Wire(_) | E::MissingField { .. } => CliError::said(Cause::Smix, said),
+        // the numbers smix-usbmux names: 2, the device is not connected; 3,
+        // nothing is listening on the port of the device asked for
+        E::Refused {
+            number: 2 | 3,
+            ..
+        } => CliError::said(Cause::Device, said),
+        // any other number smix-usbmux does not name
         E::Refused { .. } => CliError::unjudged(
             "what usbmuxd's result number means for a request to list devices",
             said,

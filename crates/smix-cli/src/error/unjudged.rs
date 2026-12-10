@@ -188,7 +188,8 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
     let expected: ByFamily = BTreeMap::from([
         // all three in cmd/runner/whose.rs:
         // usbmux: what usbmuxd's result number means for a request to
-        //   list devices
+        //   list devices, for a number other than the 2 and 3 smix-usbmux
+        //   names
         // adb_said_no: a typed reason from adb or the device for the
         //   command it ended in failure (runner uninstall, runner down
         //   on Android)
