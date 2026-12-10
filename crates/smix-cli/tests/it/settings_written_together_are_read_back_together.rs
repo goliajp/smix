@@ -40,7 +40,10 @@ const PUT_FONT: &str = "settings put system font_scale";
 
 /// Text size comes to rest on 1.15 while the window animation scale
 /// reads as asked: the second look after the change is the answer, and
-/// it names only the setting that did not read as asked.
+/// it names only the setting that did not read as asked. The guide: "Two
+/// reads in a row of the same other value are the answer, and `why` says
+/// `<setting> was set to <value> and reads <read>, and read the same at
+/// two looks in a row`".
 #[test]
 fn of_two_settings_one_that_came_to_rest_otherwise_is_said_at_the_second_look() {
     let host = Host::new("settings-two-resting");
@@ -86,7 +89,10 @@ fn of_two_settings_one_that_came_to_rest_otherwise_is_said_at_the_second_look() 
 /// What the rule does today, pinned: a time zone the emulator reads
 /// neither before nor after its change counts as still on its way, so
 /// the text size that came to rest on 1.15 beside it is not answered at
-/// the second look and the settings are read for the whole 3 s.
+/// the second look and the settings are read for the whole 3 s. The
+/// guide: "Two reads in a row of the same other value are the answer, and
+/// `why` says `<setting> was set to <value> and reads <read>, and read the
+/// same at two looks in a row`".
 #[test]
 fn a_setting_read_neither_before_nor_after_keeps_one_at_rest_beside_it_read_for_the_whole_bound() {
     let host = Host::new("settings-unread-beside-resting");

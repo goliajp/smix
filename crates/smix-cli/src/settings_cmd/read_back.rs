@@ -103,6 +103,9 @@ mod tests {
     /// said beside it: the note and the two looks both in the sentence.
     /// Judged here, not driven end to end: the command connects the
     /// keyboard through CoreSimulator itself, which no stand-in reaches.
+    /// The guide: "Two reads in a row of the same other value are the
+    /// answer, and `why` says `<setting> was set to <value> and reads
+    /// <read>, and read the same at two looks in a row`".
     #[test]
     fn a_keyboard_that_came_to_rest_otherwise_says_its_note_and_the_two_looks() {
         let (off, noted) = hardware_keyboard::said("U", Ok(false), Ok(true));
