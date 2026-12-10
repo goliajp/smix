@@ -210,7 +210,14 @@ fn every_key_sent_ends_in_a_result_whatever_was_read_around_it() {
     let states = || {
         let mut states = Vec::new();
         for hardware_keyboard in [HardwareKeyboard::Connected, HardwareKeyboard::NotConnected] {
+            // a value added to either enum stops this compiling
+            match hardware_keyboard {
+                HardwareKeyboard::Connected | HardwareKeyboard::NotConnected => {}
+            }
             for device in [KeyboardDevice::Simulator, KeyboardDevice::Physical] {
+                match device {
+                    KeyboardDevice::Simulator | KeyboardDevice::Physical => {}
+                }
                 for (focused, focus_read) in [
                     (Some("a"), true),
                     (Some("b"), true),
@@ -233,6 +240,12 @@ fn every_key_sent_ends_in_a_result_whatever_was_read_around_it() {
     let afters = || {
         let mut afters = vec![AfterKey::NotAsked, AfterKey::Unread("EIO".into())];
         afters.extend(states().into_iter().map(AfterKey::Read));
+        for after in &afters {
+            // a reading added to the enum stops this compiling
+            match after {
+                AfterKey::NotAsked | AfterKey::Unread(_) | AfterKey::Read(_) => {}
+            }
+        }
         afters
     };
     let (mut built, mut as_asked) = (0, 0);
