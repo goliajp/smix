@@ -24,6 +24,34 @@ fn stopped(out: &std::process::Output, what: &str) -> (serde_json::Value, String
     (said, error)
 }
 
+/// The class the one attempt of the one flow `host` ran was recorded
+/// under, read the way `smix diagnostic dump` gives it to a harness.
+fn recorded_class(host: &Host) -> String {
+    let nobody = free_port();
+    let out = host
+        .command(&["diagnostic", "dump", "--json", "--runner-port", &nobody])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    let said = object(&out, "smix diagnostic dump");
+    let flows = said["runner"]["recentFlows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the dump lists no flows: {said}"));
+    assert_eq!(flows.len(), 1, "one flow ran on this machine: {said}");
+    let attempts = flows[0]["attempts"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the flow lists no attempts: {said}"));
+    assert_eq!(attempts.len(), 1, "the flow ran once: {said}");
+    assert_eq!(attempts[0]["status"], "error", "{said}");
+    attempts[0]["errorClass"]
+        .as_str()
+        .unwrap_or_else(|| panic!("the failed attempt has no class: {said}"))
+        .to_string()
+}
+
+/// What the attempt record calls a run stopped by a runner that answered.
+const REFUSED: &str = "RUNNER_REFUSED";
+
 fn flow(host: &Host) -> String {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
@@ -75,6 +103,11 @@ fn a_runner_port_that_reaches_another_device_is_a_failure_and_not_a_missing_runn
     );
     // what `adb forward --list` holds is a record of this machine
     assert_eq!(said["cause"], "host", "{said}");
+    assert_eq!(
+        recorded_class(&host),
+        REFUSED,
+        "no file failed to be read: the port reaches another device"
+    );
 }
 
 #[test]
@@ -122,4 +155,33 @@ fn a_runner_that_answered_and_opens_no_session_is_a_failure_that_names_its_versi
             && message.contains(env!("CARGO_PKG_VERSION")),
         "the failure names neither the runner's version nor this CLI's: {said}"
     );
+    assert_eq!(
+        recorded_class(&host),
+        REFUSED,
+        "no file failed to be read: the runner opened no session"
+    );
+}
+
+#[test]
+fn a_flow_file_that_cannot_be_read_is_recorded_as_a_failure_to_read() {
+    let (port, asked) = runner(
+        &[],
+        Answer::new("404 Not Found", r#"{"ok":false,"error":"not_found"}"#),
+    );
+    let port = port.to_string();
+    let host = Host::new("flow-not-there");
+    let missing = host.at("not-there.yaml");
+    let out = host
+        .command(&["run", "--platform", "ios", "--runner-port", &port, &missing])
+        .env_remove("SMIX_RUNNER_PORT")
+        .output()
+        .expect("smix runs");
+    assert_eq!(out.status.code(), Some(FAILED), "{}", text(&out));
+    assert_eq!(
+        asked.targets(),
+        Vec::<String>::new(),
+        "a flow that was never read asked a runner: {}",
+        text(&out)
+    );
+    assert_eq!(recorded_class(&host), "FLOW_IO_ERROR", "{}", text(&out));
 }
