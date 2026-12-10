@@ -35,13 +35,14 @@ pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliErro
             })
             .collect();
         crate::outcome::print_read(
-            !candidates.is_empty(),
+            true,
             &crate::outcome::fields!({ "suggestions": suggestions }),
         );
     }
+    // a search that found nothing has answered: the list is empty
     if candidates.is_empty() {
         eprintln!("no candidates found for `{partial}`");
-        return Ok(ExitCode::from(1));
+        return Ok(ExitCode::SUCCESS);
     }
     for c in candidates.iter().take(50) {
         println!(
