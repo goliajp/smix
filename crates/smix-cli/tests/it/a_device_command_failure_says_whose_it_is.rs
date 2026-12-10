@@ -41,7 +41,10 @@ pub(super) fn drive(rows: &[Row]) -> usize {
     for row in rows {
         let Driven { out, said } = (row.drive)();
         let what = row.origin;
-        assert_eq!(out.status.code(), Some(1), "{what}: {}", text(&out));
+        if out.status.code() != Some(1) {
+            wrong.push(format!("{what}: {:?}: {}", out.status, text(&out)));
+            continue;
+        }
         let printed = object(&out, what);
         assert_eq!(printed["ok"], false, "{what}: {printed}");
         if printed["message"] != said.as_str() {
