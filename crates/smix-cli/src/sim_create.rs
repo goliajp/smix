@@ -141,15 +141,21 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
     // the AVD's own file is checked as well as the exit status, so an exit
     // of 0 with nothing written is not reported as made
     let written = ini.is_file();
-    if !status.success() || !written {
+    let not_created = format!(
+        "avdmanager did not create {:?} ({status}):\n{}",
+        args.name,
+        said.trim_end()
+    );
+    if !status.success() {
         return Err(CliError::unjudged(
             "a typed reason from avdmanager for the AVD it did not create",
-            format!(
-                "avdmanager did not create {:?} ({status}):\n{}",
-                args.name,
-                said.trim_end()
-            ),
+            not_created,
         ));
+    }
+    if !written {
+        // avdmanager said it made the AVD and this machine has no file of it,
+        // as an AVD it said it removed and left is the machine's
+        return Err(host(not_created));
     }
     smix_lease::owners::created::record_created(&machine, &args.name, "android").map_err(|e| {
         let said = format!(
