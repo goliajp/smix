@@ -1219,7 +1219,12 @@ Things worth knowing before you rely on them:
   read as on within 2 s is reported as not verified, exit 0.
 - **`stay-awake` writes a device setting**, so it outlives the run that set it.
   `off` is how it goes back. It is read back, and a value that reads
-  otherwise is reported as not verified, exit 0.
+  otherwise is reported as not verified, exit 0. `on` is `svc power stayon
+  true` and `off` is `svc power stayon false`: Android writes the setting
+  `stay_on_while_plugged_in` itself, 0 for off and for on a mask of every
+  kind of power (read as 15 on an emulator). A device that had the setting at
+  another value, 1 for AC only, is not put back to that by either word:
+  write it with `adb shell settings put global stay_on_while_plugged_in 1`.
 - **`lock`** on a device whose screen does not read as off and locked
   within 5 s (a simulator: whose lock state does not read locked) prints
   `was told to sleep` (a simulator: `was sent the lock button`) and is

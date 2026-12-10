@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# STAY_AWAKE_BACK is read by the teardown of the script that sources this
+# STAY_AWAKE_RAW is read by the teardown of the script that sources this
 # shellcheck disable=SC2034
 # Sourced by the script that holds what a command says about its change
 # against the device: `sim stay-awake` turned off, on, and back to what
@@ -11,8 +11,8 @@
 # acts on, which the product does not ask.
 #
 # Needs scripts/dev/lib/read-back-checks.sh, the script's `and_sh` and
-# SERIAL. Sets STAY_AWAKE_BACK, the state to put back, for the script's
-# teardown; it is empty again once the setting reads as on arrival.
+# SERIAL. Sets STAY_AWAKE_RAW, what the setting read on arrival, for the
+# script's teardown; it is empty again once the setting reads exactly that.
 
 # stays_on <on|off>: what the device's own setting reads
 stays_on() {
@@ -44,6 +44,22 @@ power_witness() {
   fi
 }
 
+# stay_awake_restore: the setting put back by adb to exactly what it read
+# on arrival (STAY_AWAKE_RAW; `null` is a setting that was not there) and
+# read again. The command under test writes 0 or a number of the device's
+# own choosing, so it cannot put back a 1.
+stay_awake_restore() {
+  [ -n "$STAY_AWAKE_RAW" ] || return 0
+  if [ "$STAY_AWAKE_RAW" = null ]; then
+    and_sh settings delete global stay_on_while_plugged_in >/dev/null
+  else
+    and_sh settings put global stay_on_while_plugged_in "$STAY_AWAKE_RAW" >/dev/null
+  fi
+  SAW="settings get global stay_on_while_plugged_in says $(and_sh settings get global stay_on_while_plugged_in), and it read $STAY_AWAKE_RAW on arrival"
+  [ "$SAW" = "settings get global stay_on_while_plugged_in says $STAY_AWAKE_RAW, and it read $STAY_AWAKE_RAW on arrival" ] || return 1
+  STAY_AWAKE_RAW=""
+}
+
 stay_awake_checks() {
   local raw was
   raw="$(and_sh settings get global stay_on_while_plugged_in)"
@@ -56,7 +72,7 @@ stay_awake_checks() {
     *) was=on ;;
   esac
   note AND-STAY-AWAKE-ARRIVAL "stay_on_while_plugged_in reads $raw on arrival, taken as $was; dumpsys power then says $(and_sh dumpsys power | grep -m1 'mStayOn=' | tr -d ' ' | grep . || echo "nothing of mStayOn")"
-  STAY_AWAKE_BACK="$was"
+  STAY_AWAKE_RAW="$raw"
   ask AND-STAY-AWAKE-OFF 60 sim stay-awake --device "$SERIAL" off
   verified AND-STAY-AWAKE-OFF "sim stay-awake off"
   holds AND-STAY-AWAKE-OFF-FIELD AND-STAY-AWAKE-OFF "after.stayAwake is false" 'r["after"]["stayAwake"] is False'
@@ -71,7 +87,10 @@ stay_awake_checks() {
   verified AND-STAY-AWAKE-BACK "sim stay-awake $was, as on arrival"
   witness AND-STAY-AWAKE-BACK-WITNESS same-source "the device's setting reads $was again" 10 stays_on "$was"
   power_witness AND-STAY-AWAKE-BACK-POWER "$was" "the power service holds the setting as $was again"
-  # only a setting read as it was on arrival is left to itself at the end
-  if stays_on "$was"; then STAY_AWAKE_BACK=""; fi
-  note AND-STAY-AWAKE-END "stay_on_while_plugged_in read $raw on arrival and reads $(and_sh settings get global stay_on_while_plugged_in) at the end; the command writes 0 for off and a number of its own for on, so null or another number on arrival is put back as off or on, not as it read"
+  # the run leaves the setting exactly as it found it; teardown tries again when this did not
+  if stay_awake_restore; then
+    pass AND-STAY-AWAKE-RESTORED "[same-source] the setting is put back by adb to what it read on arrival :: $SAW"
+  else
+    flunk AND-STAY-AWAKE-RESTORED "[same-source] the setting was not put back to what it read on arrival :: $SAW"
+  fi
 }

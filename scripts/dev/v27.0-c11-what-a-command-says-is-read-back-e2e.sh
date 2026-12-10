@@ -87,7 +87,7 @@ WORK="$(mktemp -d)"
 : >"$WORK/verbs"
 SERIAL="" UDID="" DEV="" PORT="" POPUP="" BUTTON="" MADE=""
 AND_UP=0 IOS_UP=0 AND_WE_BOOTED=0 IOS_WE_BOOTED=0 AND_INSTALLED=0 IOS_INSTALLED=0
-APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_BACK="" FULL_ACCESS_SET=0
+APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_RAW="" FULL_ACCESS_SET=0
 # $1 what was not done, then the smix arguments; a teardown step that fails says so
 or_warn() {
   local what="$1" said
@@ -100,7 +100,7 @@ cleanup() {
     sim settings --device "$UDID" "hardware-keyboard=$HK_WAS"
   [ -z "$APPEARANCE_WAS" ] || or_warn "the appearance of $APPEARANCE_ON was not put back to $APPEARANCE_WAS" \
     sim settings --device "$APPEARANCE_ON" "appearance=$APPEARANCE_WAS"
-  [ -z "$STAY_AWAKE_BACK" ] || or_warn "stay-awake on $SERIAL was not put back to $STAY_AWAKE_BACK" sim stay-awake --device "$SERIAL" "$STAY_AWAKE_BACK"
+  stay_awake_restore || printf 'warning: stay_on_while_plugged_in on %s was not put back: %s\n' "$SERIAL" "$SAW" >&2
   [ "$FULL_ACCESS_SET" = 0 ] || or_warn "Full Keyboard Access on $UDID was left on" sim keyboard --device "$UDID" --full-access off
   [ "$AND_TURNED" = 0 ] || or_warn "$SERIAL was not turned back to portrait" \
     sim orientation --device "$SERIAL" portrait --runner-port "$AND_PORT"
