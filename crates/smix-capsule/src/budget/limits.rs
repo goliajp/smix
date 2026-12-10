@@ -34,9 +34,9 @@ pub enum RoomError<'h> {
 /// The limits from the environment, refusing a value that is not one.
 pub fn limits(total_gib: Option<u64>) -> Result<Limits, RoomError<'static>> {
     let budget_gib = match std::env::var("SMIX_DEVICE_BUDGET_GIB") {
-        Ok(value) => match value.parse::<u64>().ok().filter(|n| *n > 0) {
-            Some(gib) => gib,
-            None => return Err(RoomError::BadBudget { value }),
+        Ok(value) => match value.parse::<u64>() {
+            Ok(gib) if gib > 0 => gib,
+            Ok(_) | Err(_) => return Err(RoomError::BadBudget { value }),
         },
         Err(_) => total_gib
             .map(|t| t * 6 / 10)
