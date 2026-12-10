@@ -68,15 +68,49 @@ async fn a_field_that_takes_the_text_a_moment_later_is_read_again() {
     let looks = Cell::new(0);
     let arriving = |n| field(if n < 3 { "ad" } else { "ada" });
     let read = after_a_fill("ada", counted(&looks, arriving)).await;
-    assert_eq!(looks.get(), 3, "looks after the fill");
+    // the two on its way, and the text typed at two looks in a row
+    assert_eq!(looks.get(), 4, "looks after the fill");
     assert!(ReadBack::of_fill("ada", read).is_verified());
 
     // the placeholder is an empty field: text may still be on its way in
     let looks = Cell::new(0);
     let arriving = |n| field(if n < 2 { "Email" } else { "ada" });
     let read = after_a_fill("ada", counted(&looks, arriving)).await;
-    assert_eq!(looks.get(), 2, "looks after the fill");
+    assert_eq!(looks.get(), 3, "looks after the fill");
     assert!(ReadBack::of_fill("ada", read).is_verified());
+}
+
+/// An app that keeps the field's value itself can write its old value
+/// back after the first look has read the text typed.
+#[tokio::test]
+async fn the_text_typed_read_once_and_then_other_text_is_not_verified() {
+    let looks = Cell::new(0);
+    let written_back = |n| field(if n == 1 { "ada" } else { "ADA" });
+    let read = after_a_fill("ada", counted(&looks, written_back)).await;
+    assert_eq!(looks.get(), 3, "the text typed once, the other text twice");
+    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Settled));
+    assert_eq!(
+        ReadBack::of_fill("ada", read).why(),
+        Some(
+            "the field reads back 3 characters that are not the ones typed and read the same \
+             at two looks in a row"
+        )
+    );
+}
+
+#[tokio::test]
+async fn the_text_typed_is_the_answer_at_the_second_look_in_a_row_that_reads_it() {
+    let looks = Cell::new(0);
+    let read = after_a_fill("ada", counted(&looks, |_| field("ada"))).await;
+    assert_eq!(looks.get(), 2, "looks at a field that kept the text");
+    assert_eq!(read.as_ref().map(|(_, ended)| *ended), Ok(Ended::Answered));
+    assert!(ReadBack::of_fill("ada", read).is_verified());
+
+    // nothing typed into a field that goes on showing its placeholder
+    let looks = Cell::new(0);
+    let read = after_a_fill("", counted(&looks, |_| field("Email"))).await;
+    assert_eq!(looks.get(), 2, "looks at a field that stayed empty");
+    assert!(ReadBack::of_fill("", read).is_verified());
 }
 
 /// The start of the text is text still arriving, so it is looked at for
@@ -133,7 +167,7 @@ async fn text_that_changes_at_every_look_is_looked_at_for_the_bound() {
 #[tokio::test]
 async fn a_field_more_looks_cannot_read_is_answered_at_the_first() {
     let masked = || field("\u{2022}\u{2022}\u{2022}");
-    let unreadable: [(&str, Read); 4] = [
+    let unreadable: [(&str, Read); 3] = [
         ("masked", Box::new(move |_| masked())),
         (
             "no value",
@@ -145,7 +179,6 @@ async fn a_field_more_looks_cannot_read_is_answered_at_the_first() {
             }),
         ),
         ("gone", Box::new(|_| Err("gone".into()))),
-        ("as typed", Box::new(|_| field("ada"))),
     ];
     let mut walked = 0;
     for (which, read) in unreadable {
@@ -154,7 +187,7 @@ async fn a_field_more_looks_cannot_read_is_answered_at_the_first() {
         assert_eq!(looks.get(), 1, "{which}");
         walked += 1;
     }
-    assert_eq!(walked, 4);
+    assert_eq!(walked, 3);
 }
 
 /// The tools need a simulator to be called, so that each makes its read

@@ -155,5 +155,8 @@ fn an_app_that_comes_in_front_a_moment_after_its_notification_left_is_read_again
     read_back(&said, Ok(()));
     assert_eq!(said["after"]["front"], APP, "{said}");
     let asked = host.asked();
-    assert_eq!(count(&asked, "dumpsys activity"), 2, "{asked:?}");
+    // the look that read the other app, then the app until it had stayed:
+    // six looks when a look takes no time, fewer the longer adb takes
+    let looks = count(&asked, "dumpsys activity");
+    assert!((3..=7).contains(&looks), "{looks} looks: {asked:?}");
 }

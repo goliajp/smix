@@ -33,6 +33,7 @@ mod a_scope_is_taken_in_turn;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
 mod a_team_is_for_a_physical_iphone;
+mod a_value_read_once_and_lost_is_not_verified;
 mod a_value_typed_for_another_kind_of_device_is_a_usage_error;
 mod a_verified_result_is_built_from_a_read;
 mod an_act_is_read_back;
