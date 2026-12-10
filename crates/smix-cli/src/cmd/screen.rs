@@ -30,7 +30,7 @@ pub(crate) async fn tree(
     };
     act::cmd_tree(json, p, keyboard, reader.to_act(), ios, device.as_deref())
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -48,7 +48,7 @@ pub(crate) async fn describe(args: describe_cmd::DescribeArgs) -> Result<ExitCod
     let p = dial(&args.target)?;
     describe_cmd::cmd_describe(args.json, args.compact, p)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -56,7 +56,7 @@ pub(crate) async fn system_popups(json: bool, target: RunnerTarget) -> Result<Ex
     let p = dial(&target)?;
     act::cmd_system_popups(json, p)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -68,6 +68,6 @@ pub(crate) async fn system_popup_action(
     let p = dial(&target)?;
     act::cmd_system_popup_action(&popup_id, &button_id, p)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }

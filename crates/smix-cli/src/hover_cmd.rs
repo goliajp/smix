@@ -36,9 +36,7 @@ const APPEAR_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
 pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result<(), ActError> {
     let d = driver_for(platform, port);
     let Some(raw) = args.selector else {
-        d.mouse(&Mouse::Away)
-            .await
-            .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        d.mouse(&Mouse::Away).await.map_err(ActError::prompt)?;
         println!("pointer taken off the app");
         changes::HOVER.done(acted_on()).print();
         return Ok(());
@@ -47,24 +45,22 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
     // a miss reads like any other: what was on screen and what came close
     d.wait_for(&selector, APPEAR_WITHIN, None)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
-    let tree = d
-        .tree(None)
-        .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        .map_err(ActError::prompt)?;
+    let tree = d.tree(None).await.map_err(ActError::prompt)?;
     let at = smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, &selector, (0.5, 0.5))
         .map_err(|e| {
-        ActError::Transport(format!(
-            "{raw} is on screen but has no centre to hover: {e:?}"
-        ))
+        // found, and the tree gave it no frame to aim inside: nothing read
+        // here says whether the app or the reader left it out
+        ActError::said(
+            smix_error::Cause::Unknown,
+            format!("{raw} is on screen but has no centre to hover: {e:?}"),
+        )
     })?;
     let mouse = Mouse::Hover { at };
     mouse
         .check()
         .map_err(|why| ActError::BadSelector(raw.clone(), why))?;
-    d.mouse(&mouse)
-        .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+    d.mouse(&mouse).await.map_err(ActError::prompt)?;
     println!(
         "pointer resting on {raw} at ({:.3}, {:.3}) — not verified: check the hover style \
          with the next step",

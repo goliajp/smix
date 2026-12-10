@@ -34,7 +34,7 @@ pub async fn cmd_window_size(
     args: WindowSizeArgs,
     port: u16,
     platform: Platform,
-) -> Result<(), String> {
+) -> Result<(), crate::act::ActError> {
     let app = args.app.as_deref();
     // the trait's resize drops the runner's own comparison, made in pixels
     let resized = match platform {
@@ -48,7 +48,7 @@ pub async fn cmd_window_size(
             set.map(|got| (got, None))
         }
     };
-    let (got, same_px) = resized.map_err(|e| e.to_prompt())?;
+    let (got, same_px) = resized.map_err(crate::crown_cmd::bare_prompt)?;
     println!("window reads back at {got}");
     // a window the app or the system kept at another size was still resized
     let verified = read_back(&got, args.size.read_back(got), same_px);

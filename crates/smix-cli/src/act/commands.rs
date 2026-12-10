@@ -31,11 +31,15 @@ pub async fn cmd_tap_then_screenshot(
     let d = driver_for(platform, port);
     let (outcome, captured) = smix_sdk::tap_then_capture_with(d.as_ref(), &selector)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        .map_err(ActError::prompt)?;
     // Only now: a tap that failed returned above, so nothing on disk can
     // be mistaken for a picture of something that happened.
-    std::fs::write(out, &captured.png)
-        .map_err(|e| ActError::Transport(format!("write {}: {e}", out.display())))?;
+    std::fs::write(out, &captured.png).map_err(|e| {
+        ActError::said(
+            smix_error::Cause::Host,
+            format!("write {}: {e}", out.display()),
+        )
+    })?;
     println!(
         "tapped: {selector_str} — frame via {} {} ms later, {} bytes to {}",
         captured.via,
@@ -63,7 +67,7 @@ pub async fn cmd_tap(
             Some(f) => {
                 d.tap_at_norm_coord(f.mid_x(), f.mid_y())
                     .await
-                    .map_err(|e| ActError::Transport(e.to_prompt()))?;
+                    .map_err(ActError::prompt)?;
                 println!(
                     "tapped: ocrText={needle} at ({:.3}, {:.3}) — not verified: an OCR hit is a text frame, not a resolved element",
                     f.mid_x(),
@@ -85,10 +89,7 @@ pub async fn cmd_tap(
     if let Selector::Point { nx, ny } = selector {
         return crate::drag_cmd::tap_point(d.as_ref(), nx, ny).await;
     }
-    let outcome = d
-        .tap(&selector, None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let outcome = d.tap(&selector, None).await.map_err(ActError::line)?;
     // Say what the touch landed on, not just that one was sent.
     //
     // A consumer hit "the step is green and the app did nothing" three
@@ -178,10 +179,7 @@ pub async fn cmd_find(
     // because it IS there — changing that would be a different lie. What
     // it adds is the second fact, so a reader is not left to discover it
     // from a tap that gets refused a moment later.
-    let node = d
-        .find_one(&selector, None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let node = d.find_one(&selector, None).await.map_err(ActError::line)?;
     let reachable = node.as_ref().and_then(|n| n.hittable);
     said_whether_it_exists(&selector_str, node.is_some(), reachable);
     Ok(())
@@ -235,7 +233,7 @@ pub async fn cmd_fill(
             }
         })
         // a runner's refusal quotes what it typed and what the field held
-        .map_err(|e| ActError::Transport(format!("{}", e.without_secret(&text))))?;
+        .map_err(|e| ActError::line(e.without_secret(&text)))?;
     // The value never comes back out. smix's output is a transcript that
     // persists and is read by an AI, so a password typed through here
     // would live in the record forever — and it did: a staging account's
@@ -300,7 +298,7 @@ pub async fn cmd_scroll(
         &smix_driver::ScrollUntil::default(),
     )
     .await
-    .map_err(|e| ActError::Transport(format!("{e}")))?;
+    .map_err(ActError::line)?;
     println!("scrolled {direction_str} to {selector_str}");
     let verified = scrolled_to(ocr_needle(&selector).is_some());
     changes::SCROLL.done(acted_on(), verified).print();
@@ -366,10 +364,14 @@ pub async fn cmd_swipe(
 /// `smix hide-keyboard` — dismiss the soft keyboard if visible.
 pub async fn cmd_hide_keyboard(port: u16, platform: Platform) -> Result<(), ActError> {
     let d = driver_for(platform, port);
-    let how = d
-        .hide_keyboard_saying()
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let how = match d.hide_keyboard_saying().await {
+        Ok(how) => how,
+        // refused: what the tree holds now is what the refusal is about
+        Err(e) => {
+            let read = keyboard_now(d.as_ref()).await;
+            return Err(ActError::line(e).read_after(read.as_ref()));
+        }
+    };
     match how {
         Some(how) => println!("keyboard hidden — {how}"),
         None => println!("keyboard hidden"),

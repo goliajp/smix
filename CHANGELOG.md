@@ -15,6 +15,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `FailureInit { .., ..FailureInit::caused_by(cause) }`;
   `FailureCode::usual_cause()` gives the cause a code usually has. The
   seven words and each code's usual cause are tabled in the errors guide.
+- **A command that drives a runner and fails under `--json` prints the
+  failure, not `{"ok": false, "verb": …}`.** `tap`, `long-press`, `fill`,
+  `scroll`, `swipe`, `press-key`, `drag`, `pinch`, `hover`, `rotate-crown`,
+  `window-size`, `hide-keyboard`, `system-popup-action`, `find`, `tree`,
+  `describe` and `system-popups` print one object with `ok`, `device`,
+  `verb`, `cause`, `code`, `message`, `hint`, `stepIndex`, `windows`,
+  `visibleTotal`, `visibleElements` and `suggestions`; the three screen
+  fields are null when the screen was not read. Seen on a device:
+  `hide-keyboard --json` exited 1 for `keyboard_did_not_close` and stdout
+  held only `ok` and `verb`. A refused `hide-keyboard` now reads the tree
+  once after the refusal and adds `after: {"keyboard": true}`. Exit codes
+  and the text on stderr are unchanged. A selector or a command line that
+  does not parse is `cause: flow`; a screenshot that could not be written
+  is `cause: host`.
 - **`smix runner up --team <TEAM_ID>` is refused for a device whose runner
   is not signed.** On a simulator, an emulator or an Android phone the team
   was taken and dropped. The command now exits 2 before anything is built,

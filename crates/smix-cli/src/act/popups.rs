@@ -14,10 +14,7 @@ pub(crate) fn popups_fields<T: serde::Serialize>(
 /// summary keyed by popup id + buttons.
 pub async fn cmd_system_popups(json: bool, port: u16) -> Result<(), ActError> {
     let d = SimctlDriver::new(runner_client(port));
-    let popups = d
-        .system_popups(None)
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let popups = d.system_popups(None).await.map_err(ActError::line)?;
     if json {
         crate::outcome::print_read(true, &popups_fields(&popups));
     } else {
@@ -49,12 +46,16 @@ pub async fn cmd_system_popup_action(
     let pressed = d
         .system_popup_action(popup_id, button_id)
         .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+        .map_err(ActError::line)?;
     if !pressed {
-        return Err(ActError::Transport(format!(
-            "no popup {popup_id:?} with button {button_id:?} — list current \
-             popups via `smix system-popups`"
-        )));
+        // the line names a popup or a button the screen does not have
+        return Err(ActError::said(
+            smix_error::Cause::Flow,
+            format!(
+                "no popup {popup_id:?} with button {button_id:?} — list current \
+                 popups via `smix system-popups`"
+            ),
+        ));
     }
     println!("pressed: {button_id} on {popup_id}");
     let after = d.system_popups(None).await.map(listed);

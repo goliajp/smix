@@ -35,6 +35,15 @@ fn stayed(reads: u32, over: Duration) -> String {
     )
 }
 
+/// Whether the tree holds a keyboard at one read; `None` when it could
+/// not be read.
+pub(crate) async fn keyboard_now(d: &dyn Driver) -> Option<Keyboard> {
+    let tree = d.tree(None).await.ok()?;
+    Some(Keyboard {
+        keyboard: has_keyboard(&tree),
+    })
+}
+
 /// The tree, read after the keyboard was told to go until it holds no
 /// keyboard or a read begun `within` later still does.
 pub(crate) async fn keyboard_left(

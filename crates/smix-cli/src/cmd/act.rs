@@ -32,10 +32,10 @@ pub(crate) async fn tap(
     match then_screenshot {
         Some(out) => act::cmd_tap_then_screenshot(selector, p, plat, &out)
             .await
-            .map_err(|e| CliError::Other(e.to_string()))?,
+            .map_err(CliError::from)?,
         None => act::cmd_tap(selector, p, plat, ocr_locale)
             .await
-            .map_err(|e| CliError::Other(e.to_string()))?,
+            .map_err(CliError::from)?,
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -52,7 +52,7 @@ pub(crate) async fn find(
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_find(selector, p, plat, ocr_locale)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -70,7 +70,7 @@ pub(crate) async fn wait_for(
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_wait_for(selector, timeout_ms, p, plat, absent, ocr_locale)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -89,7 +89,7 @@ pub(crate) async fn fill(
     let text = fill_secret::text_to_type(text, text_env).map_err(CliError::Other)?;
     act::cmd_fill(selector, text, p, plat, set_text)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -104,7 +104,7 @@ pub(crate) async fn press_key(
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_press_key(key, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -120,7 +120,7 @@ pub(crate) async fn scroll(
     let (p, plat) = runner_dial_target(port, device.as_deref(), platform)?;
     act::cmd_scroll(selector, direction, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -128,7 +128,7 @@ pub(crate) async fn pinch(args: pinch_cmd::PinchArgs) -> Result<ExitCode, CliErr
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     pinch_cmd::cmd_pinch(args, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -136,7 +136,7 @@ pub(crate) async fn rotate_crown(args: crown_cmd::CrownArgs) -> Result<ExitCode,
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     crown_cmd::cmd_rotate_crown(args, p, plat)
         .await
-        .map_err(CliError::Other)?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -144,7 +144,7 @@ pub(crate) async fn long_press(args: drag_cmd::LongPressArgs) -> Result<ExitCode
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     drag_cmd::cmd_long_press(args, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -152,7 +152,7 @@ pub(crate) async fn drag(args: drag_cmd::DragArgs) -> Result<ExitCode, CliError>
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     drag_cmd::cmd_drag(args, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -160,7 +160,7 @@ pub(crate) async fn hover(args: hover_cmd::HoverArgs) -> Result<ExitCode, CliErr
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     hover_cmd::cmd_hover(args, p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -168,7 +168,7 @@ pub(crate) async fn window_size(args: window_cmd::WindowSizeArgs) -> Result<Exit
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     window_cmd::cmd_window_size(args, p, plat)
         .await
-        .map_err(CliError::Other)?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -176,7 +176,7 @@ pub(crate) async fn swipe(args: swipe_cmd::SwipeArgs) -> Result<ExitCode, CliErr
     let (p, plat) = runner_dial_target(args.port, args.device.as_deref(), args.platform)?;
     swipe_cmd::cmd_swipe(args, p, plat)
         .await
-        .map_err(CliError::Other)?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -184,6 +184,6 @@ pub(crate) async fn hide_keyboard(t: runner_target::RunnerTarget) -> Result<Exit
     let (p, plat) = runner_dial_target(t.port, t.device.as_deref(), t.platform)?;
     act::cmd_hide_keyboard(p, plat)
         .await
-        .map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(CliError::from)?;
     Ok(ExitCode::SUCCESS)
 }

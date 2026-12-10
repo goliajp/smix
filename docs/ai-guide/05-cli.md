@@ -32,6 +32,20 @@ protocol on stdin and its exit code).
   before it had a result, prints `{"ok": false, "verb": "sim install"}`:
   whether it did what was asked, and which command it was. `ok` is false
   exactly when the exit code is not 0; the reason is on stderr.
+- A command that drives a runner and fails prints the failure instead:
+  `ok` (false), `device`, `verb`, `cause` (whose failure it is, one of the
+  seven words in the errors guide), `code`, `message`, `hint`, `stepIndex`
+  (null: a command is not inside a flow), `windows`, `visibleTotal`,
+  `visibleElements` and `suggestions`. `windows`, `visibleTotal` and
+  `visibleElements` are null when the screen was not read for the failure.
+  These are `tap`, `long-press`, `fill`, `scroll`, `swipe`, `press-key`,
+  `drag`, `pinch`, `hover`, `rotate-crown`, `window-size`,
+  `hide-keyboard`, `system-popup-action`, and `find`, `tree`, `describe`
+  and `system-popups` when they fail. A `hide-keyboard` the runner refused
+  reads the tree once more and adds `after: {"keyboard": true}` (or
+  `false`), the keyboard as that read found it; `after` is left out when
+  the tree could not be read. `wait-for` that ran out of time keeps its own
+  object (`ok`, `found`, `waitedMs`). The text on stderr is unchanged.
 - `sim log --json` prints one object a line, `{"line": "…"}` for each log
   line, and ends with `{"ok": …, "verb": "sim log"}`.
 - `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the

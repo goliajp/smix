@@ -32,16 +32,30 @@ pub async fn cmd_rotate_crown(
     args: CrownArgs,
     port: u16,
     platform: Platform,
-) -> Result<(), String> {
-    smix_driver::crown_turn_check(args.rotations, args.velocity)
-        .map_err(|why| format!("rotate-crown: {why}"))?;
+) -> Result<(), crate::act::ActError> {
+    use crate::act::ActError;
+    // a turn no crown makes is the line's own mistake
+    smix_driver::crown_turn_check(args.rotations, args.velocity).map_err(|why| ActError::Said {
+        cause: smix_error::Cause::Flow,
+        message: format!("rotate-crown: {why}"),
+    })?;
     driver_for(platform, port)
         .rotate_crown(args.rotations, args.velocity)
         .await
-        .map_err(|e| e.to_prompt())?;
+        .map_err(bare_prompt)?;
     println!("turned the crown {} turns", args.rotations);
     crate::outcome::changes::ROTATE_CROWN
         .done(crate::runner_target::acted_on())
         .print();
     Ok(())
+}
+
+/// A driver's failure as these commands have always said it: the prompt,
+/// with nothing in front of it.
+pub(crate) fn bare_prompt(failure: smix_sdk::ExpectationFailure) -> crate::act::ActError {
+    crate::act::ActError::Failed {
+        said: failure.to_prompt(),
+        failure: Box::new(failure),
+        after: None,
+    }
 }

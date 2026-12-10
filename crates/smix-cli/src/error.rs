@@ -9,6 +9,11 @@ pub(crate) enum CliError {
     Registry(RegistryError),
     /// Another live session holds the device; see `device_in_use`.
     DeviceInUse(String),
+    /// A failure that says whose it is; `said` is its text for a person.
+    Failed {
+        said: String,
+        failure: Box<crate::outcome::Failure>,
+    },
     Other(String),
 }
 
@@ -30,6 +35,7 @@ impl std::fmt::Display for CliError {
             CliError::Simctl(e) => write!(f, "{e}"),
             CliError::Registry(e) => write!(f, "{e}"),
             CliError::DeviceInUse(s) | CliError::Other(s) => write!(f, "{s}"),
+            CliError::Failed { said, .. } => write!(f, "{said}"),
         }
     }
 }

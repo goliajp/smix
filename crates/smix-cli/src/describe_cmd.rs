@@ -22,10 +22,7 @@ impl crate::outcome::Fields for smix_screen::ScreenDescription {}
 
 pub async fn cmd_describe(json: bool, compact: bool, port: u16) -> Result<(), ActError> {
     let d = SimctlDriver::new(runner_client(port));
-    let desc = d
-        .describe()
-        .await
-        .map_err(|e| ActError::Transport(format!("{e}")))?;
+    let desc = d.describe().await.map_err(ActError::line)?;
     if json {
         crate::outcome::print_read(true, &desc);
     } else if compact {

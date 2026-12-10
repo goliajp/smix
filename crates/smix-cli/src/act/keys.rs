@@ -16,7 +16,7 @@ fn asked(key_str: &str) -> Result<KeyAsked, ActError> {
 /// `smix press-key <key>` — press a key, or a key with modifiers held.
 pub async fn cmd_press_key(key_str: String, port: u16, platform: Platform) -> Result<(), ActError> {
     let key = asked(&key_str)?;
-    let failed = |e| ActError::Transport(format!("{e}"));
+    let failed = ActError::line;
     if key == KeyAsked::Key(KeyName::Back) {
         // the trait's back drops which of its readings the runner settled by
         let settled_by = match platform {

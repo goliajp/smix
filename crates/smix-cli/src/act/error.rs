@@ -1,0 +1,107 @@
+//! How an act or sense command fails, and the failure it prints.
+
+use crate::outcome::{Failure, Fields};
+use smix_error::{Cause, FailureCode};
+use smix_selector_resolver::failure::ExpectationFailure;
+
+type Object = serde_json::Map<String, serde_json::Value>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ActError {
+    #[error("invalid selector `{0}`: {1}")]
+    BadSelector(String, String),
+    /// A failure the driver built; `said` is its text for a person.
+    #[error("{said}")]
+    Failed {
+        said: String,
+        failure: Box<ExpectationFailure>,
+        /// What the command read after it failed.
+        after: Option<Object>,
+    },
+    /// A failure no driver built, and whose it is.
+    #[error("{message}")]
+    Said { cause: Cause, message: String },
+    #[error("wait_for timeout after {timeout_ms}ms: {selector}")]
+    Timeout { selector: String, timeout_ms: u64 },
+}
+
+impl ActError {
+    /// The driver's failure, said in its one line.
+    pub(crate) fn line(failure: ExpectationFailure) -> Self {
+        ActError::Failed {
+            said: format!("runner transport: {failure}"),
+            failure: Box::new(failure),
+            after: None,
+        }
+    }
+
+    /// The driver's failure, said with the screen and the hint under it.
+    /// A runner's own answer, said in its words; whose failure it is comes
+    /// from the one translation of a transport error.
+    pub(crate) fn transport(e: smix_driver::RunnerTransportError) -> Self {
+        ActError::Failed {
+            said: format!("runner transport: {e}"),
+            failure: Box::new(smix_driver::transport_to_failure(e)),
+            after: None,
+        }
+    }
+
+    /// A failure no driver built, said as a runner's failures are.
+    pub(crate) fn said(cause: Cause, message: String) -> Self {
+        ActError::Said {
+            cause,
+            message: format!("runner transport: {message}"),
+        }
+    }
+
+    pub(crate) fn prompt(failure: ExpectationFailure) -> Self {
+        ActError::Failed {
+            said: format!("runner transport: {}", failure.to_prompt()),
+            failure: Box::new(failure),
+            after: None,
+        }
+    }
+
+    /// This failure with the state read after it; only a driver's failure
+    /// is followed by a read.
+    pub(crate) fn read_after<T: Fields>(self, read: Option<&T>) -> Self {
+        match self {
+            ActError::Failed { said, failure, .. } => ActError::Failed {
+                said,
+                failure,
+                after: read.map(|fields| {
+                    match serde_json::to_value(fields).expect("a command's fields serialize") {
+                        serde_json::Value::Object(object) => object,
+                        other => unreachable!("fields are an object: {other}"),
+                    }
+                }),
+            },
+            ActError::BadSelector(..) | ActError::Said { .. } | ActError::Timeout { .. } => self,
+        }
+    }
+}
+
+impl From<ActError> for crate::CliError {
+    fn from(e: ActError) -> Self {
+        let said = e.to_string();
+        let failure = match e {
+            // what was typed does not parse: nothing was sent
+            ActError::BadSelector(..) => {
+                Failure::said(Cause::Flow, FailureCode::DriverError, said.clone())
+            }
+            ActError::Failed { failure, after, .. } => Failure::from(*failure).after(after),
+            ActError::Said { cause, .. } => {
+                Failure::said(cause, FailureCode::DriverError, said.clone())
+            }
+            ActError::Timeout { .. } => Failure::said(
+                FailureCode::Timeout.usual_cause(),
+                FailureCode::Timeout,
+                said.clone(),
+            ),
+        };
+        crate::CliError::Failed {
+            said,
+            failure: Box::new(failure),
+        }
+    }
+}

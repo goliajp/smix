@@ -70,7 +70,7 @@ fn target(s: &str) -> Result<Selector, ActError> {
 }
 
 fn failed(e: smix_selector_resolver::failure::ExpectationFailure) -> ActError {
-    ActError::Transport(e.to_prompt())
+    ActError::prompt(e)
 }
 
 pub async fn cmd_long_press(
@@ -157,7 +157,7 @@ pub async fn tap_point(d: &dyn smix_driver::Driver, nx: f64, ny: f64) -> Result<
     let at = d
         .tap_at_norm_coord(nx, ny)
         .await
-        .map_err(|e| ActError::Transport(e.to_prompt()))?;
+        .map_err(ActError::prompt)?;
     let note = at.caveat().map_or_else(String::new, |c| format!("\n  {c}"));
     println!(
         "tapped: point=({nx:.3}, {ny:.3}) — not verified: this path sends a touch without resolving a target{note}"

@@ -203,15 +203,16 @@ async fn run_main() -> ExitCode {
     if let Some(host) = cli.host.as_deref() {
         return host_remote::run(host, &cli, &std::env::args().collect::<Vec<_>>());
     }
-    let code = match run(cli).await {
-        Ok(code) => code,
+    let (code, failure) = match run(cli).await {
+        Ok(code) => (code, None),
         Err(CliError::DeviceInUse(e)) => {
             eprintln!("error: {e}");
-            ExitCode::from(device_in_use::EXIT_CODE)
+            (ExitCode::from(device_in_use::EXIT_CODE), None)
         }
-        Err(e) => runner_target::fail(&e.to_string()),
+        Err(CliError::Failed { said, failure }) => (runner_target::fail(&said), Some(failure)),
+        Err(e) => (runner_target::fail(&e.to_string()), None),
     };
-    outcome::finish(code);
+    outcome::finish(code, failure.as_deref());
     code
 }
 

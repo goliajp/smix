@@ -2,9 +2,11 @@
 //! fields and `ok` on the same level, with nothing wrapped around them.
 
 pub(crate) mod changes;
+pub(crate) mod failure;
 pub(crate) mod result;
 pub(crate) mod verified;
 
+pub(crate) use failure::Failure;
 pub(crate) use result::{Device, Outcome};
 use serde::Serialize;
 use smix_simctl::registry::DeviceKind;
@@ -109,14 +111,24 @@ fn put<T: Serialize>(value: &T, pretty: bool) {
 }
 
 /// What a command that printed no object of its own says at its end:
-/// whether it did what was asked, and which command it was. After a stream
-/// it is the stream's last line.
-pub(crate) fn finish(code: std::process::ExitCode) {
+/// the failure it ended in, or whether it did what was asked and which
+/// command it was. After a stream it is the stream's last line.
+pub(crate) fn finish(code: std::process::ExitCode, failure: Option<&Failure>) {
     let Some(verb) = ASKED.get() else {
         return;
     };
     if ANSWERED.load(Ordering::Relaxed) {
         return;
+    }
+    let pretty = !STREAMED.load(Ordering::Relaxed);
+    if let Some(failure) = failure {
+        let device = crate::runner_target::acted_on();
+        let printed = failure::Printed {
+            verb,
+            device,
+            failure,
+        };
+        return put(&printed, pretty);
     }
     #[derive(Serialize)]
     struct Done<'a> {
@@ -125,7 +137,7 @@ pub(crate) fn finish(code: std::process::ExitCode) {
     impl Fields for Done<'_> {}
     put(
         &read_object(code == std::process::ExitCode::SUCCESS, &Done { verb }),
-        !STREAMED.load(Ordering::Relaxed),
+        pretty,
     );
 }
 
