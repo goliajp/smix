@@ -70,7 +70,7 @@ pub use launcher::{
     user_state,
 };
 pub use launcher_lookup::{Launcher, Reading, lookup_launcher};
-pub use live::{ListedDevice, ready_serials};
+pub use live::{AvdUnknown, ListedDevice, ready_serials};
 pub use no_answer::NoAnswer;
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,

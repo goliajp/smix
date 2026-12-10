@@ -163,7 +163,9 @@ fn a_deleted_simulator_is_read_back_from_the_device_list() {
             "the device list was not read after the delete: {asked:?}"
         );
         assert_eq!(
-            created(&host.machine, MADE).map(|r| r.is_some()),
+            created(&host.machine, MADE)
+                .map(|r| r.is_some())
+                .map_err(|e| e.to_string()),
             Ok(false),
             "the record that smix made {MADE} outlived it"
         );
@@ -303,7 +305,12 @@ fn an_avd_made_and_deleted_is_read_from_its_own_file() {
     assert!(!std::path::Path::new(&ini).exists(), "{ini} is still there");
     assert_eq!(asked_avdmanager(&host).len(), 2);
     assert_eq!(asked_avdmanager(&host)[1], format!("delete avd -n {AVD}"));
-    assert_eq!(created(&host.machine, AVD).map(|r| r.is_some()), Ok(false));
+    assert_eq!(
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -314,7 +321,12 @@ fn an_avdmanager_that_exits_0_having_done_nothing_is_not_believed() {
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(said.contains("avdmanager did not create"), "{said}");
     assert!(!said.contains("\"verified\""), "{said}");
-    assert_eq!(created(&host.machine, AVD).map(|r| r.is_some()), Ok(false));
+    assert_eq!(
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
+        Ok(false)
+    );
 
     let host = a_host_with_avdmanager("avd-nothing-removed", "touch '{ini}'", ":");
     let out = with_no_adb_server(&host, &CREATE_AVD);
@@ -325,7 +337,9 @@ fn an_avdmanager_that_exits_0_having_done_nothing_is_not_believed() {
     assert!(said.contains("avdmanager left"), "{said}");
     assert!(!said.contains("\"verified\""), "{said}");
     assert_eq!(
-        created(&host.machine, AVD).map(|r| r.is_some()),
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
         Ok(true),
         "the record that smix made {AVD} was dropped though the AVD is still there"
     );

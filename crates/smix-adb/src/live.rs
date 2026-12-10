@@ -14,6 +14,20 @@ pub fn ready_serials() -> Option<Vec<String>> {
     Some(ready.into_iter().map(|device| device.serial).collect())
 }
 
+/// Why it could not be said whether an AVD is running.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AvdUnknown {
+    /// adb gave no list of devices.
+    #[error("adb could not be asked which emulators are running")]
+    AdbNotAsked,
+    /// An emulator is listed and does not say which AVD it is.
+    #[error("adb lists {serial} but its AVD name is unknown")]
+    Unnamed {
+        /// The emulator's serial.
+        serial: String,
+    },
+}
+
 impl AdbClient {
     /// Every running emulator paired with the AVD it is running.
     ///
@@ -53,10 +67,8 @@ impl AdbClient {
 
     /// Whether a particular AVD is present, including offline emulators.
     /// An unidentified emulator may be the requested AVD.
-    pub fn avd_is_running(&self, name: &str) -> Result<bool, String> {
-        let live = self
-            .live_devices()
-            .ok_or("adb could not be asked which emulators are running")?;
+    pub fn avd_is_running(&self, name: &str) -> Result<bool, AvdUnknown> {
+        let live = self.live_devices().ok_or(AvdUnknown::AdbNotAsked)?;
         if live.iter().any(|(_, avd)| avd.as_deref() == Some(name)) {
             return Ok(true);
         }
@@ -64,7 +76,9 @@ impl AdbClient {
             .iter()
             .find(|(serial, avd)| serial.starts_with("emulator-") && avd.is_none())
         {
-            return Err(format!("adb lists {serial} but its AVD name is unknown"));
+            return Err(AvdUnknown::Unnamed {
+                serial: serial.clone(),
+            });
         }
         Ok(false)
     }

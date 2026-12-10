@@ -43,6 +43,40 @@ impl CliError {
         }
     }
 
+    /// `said` for a record of a device smix made that was not written,
+    /// read or removed, judged by what `e` is.
+    pub(crate) fn record_said(
+        e: &smix_lease::owners::created::RecordError,
+        said: impl Into<String>,
+    ) -> Self {
+        use smix_lease::owners::created::RecordError as E;
+        match e {
+            // the id the caller gave cannot be a record's name
+            E::NotAName { .. } => CliError::said(Cause::Flow, said),
+            // a file of this machine's, unreadable or not what smix wrote
+            E::Io { .. } | E::Malformed { .. } => CliError::host(said),
+            // smix's own record did not serialize
+            E::Unwritable(_) => CliError::said(Cause::Smix, said),
+        }
+    }
+
+    /// `said` for a failure that quotes `inner`: whose it is, is whose
+    /// `inner` is.
+    pub(crate) fn said_of(inner: &CliError, said: impl Into<String>) -> Self {
+        match inner.whose() {
+            Cause::Unknown => CliError::unjudged(
+                "a typed reason in the tool's error this sentence quotes",
+                said,
+            ),
+            cause @ (Cause::Flow
+            | Cause::App
+            | Cause::Device
+            | Cause::Host
+            | Cause::Smix
+            | Cause::Server) => CliError::said(cause, said),
+        }
+    }
+
     /// A failure of `adb`'s in its own words.
     pub(crate) fn adb(e: AdbError) -> Self {
         let said = e.to_string();

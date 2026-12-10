@@ -59,7 +59,10 @@ fn written_down(machine: &Path, udid: &str, on: bool) -> Result<(), String> {
     let (done, word) = if on {
         (record::record_set(machine, udid), "on")
     } else {
-        (record::forget_set(machine, udid), "off")
+        (
+            record::forget_set(machine, udid).map_err(|e| e.to_string()),
+            "off",
+        )
     };
     done.map_err(|e| {
         format!(
