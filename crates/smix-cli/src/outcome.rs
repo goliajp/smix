@@ -126,24 +126,42 @@ pub(crate) fn finish(code: std::process::ExitCode, failure: Option<&Failure>) {
         return;
     }
     let pretty = !STREAMED.load(Ordering::Relaxed);
-    if let Some(failure) = failure {
-        let device = crate::runner_target::acted_on();
-        let printed = failure::Printed {
+    let device = crate::runner_target::acted_on();
+    let done = code == std::process::ExitCode::SUCCESS;
+    put(&last_word(verb, device, done, failure), pretty);
+}
+
+/// The sentence of a command that ended non-zero and handed over neither
+/// an object nor a failure: its own words went to stderr.
+const UNSAID: &str = "the command ended with a non-zero exit code and printed no result; \
+                      what it said is on stderr";
+
+/// The object [`finish`] prints for `verb`: `failure` when there is one,
+/// `{ok: true, verb}` when the command did what was asked, and otherwise
+/// a failure nobody is named for.
+fn last_word(
+    verb: &str,
+    device: Option<Device>,
+    done: bool,
+    failure: Option<&Failure>,
+) -> serde_json::Value {
+    let failed = |failure: &Failure| {
+        serde_json::to_value(failure::Printed {
             verb,
-            device,
+            device: device.clone(),
             failure,
-        };
-        return put(&printed, pretty);
+        })
+        .expect("a failure serializes")
+    };
+    match (failure, done) {
+        (Some(failure), _) => failed(failure),
+        (None, true) => serde_json::json!({ "verb": verb, "ok": true }),
+        (None, false) => failed(&Failure::said(
+            Cause::Unknown,
+            smix_error::FailureCode::DriverError,
+            UNSAID.into(),
+        )),
     }
-    #[derive(Serialize)]
-    struct Done<'a> {
-        verb: &'a str,
-    }
-    impl Fields for Done<'_> {}
-    put(
-        &read_object(code == std::process::ExitCode::SUCCESS, &Done { verb }),
-        pretty,
-    );
 }
 
 /// A command's `--json` fields: something that serializes to an object.
@@ -255,6 +273,30 @@ mod tests {
         impl Fields for Listed {}
         let said = read_object(false, &Listed { devices: vec![1] });
         assert_eq!(said, serde_json::json!({ "devices": [1], "ok": false }));
+    }
+
+    /// A command that exited non-zero having printed nothing used to end
+    /// in `{ok: false, verb}`: failed, and nobody named.
+    #[test]
+    fn a_command_that_ended_non_zero_without_a_word_prints_a_failure_with_a_cause() {
+        let said = last_word("lease status", None, false, None);
+        assert_eq!(said["ok"], false, "{said}");
+        assert_eq!(said["verb"], "lease status", "{said}");
+        assert_eq!(said["cause"], "unknown", "{said}");
+        assert_eq!(said["code"], "DRIVER_ERROR", "{said}");
+        assert_eq!(said["message"], UNSAID, "{said}");
+        // the whole failure shape, as a failure that was handed over has
+        let handed = Failure::said(Cause::Host, smix_error::FailureCode::Timeout, "x".into());
+        let keys = |v: &serde_json::Value| -> Vec<String> {
+            v.as_object().expect("an object").keys().cloned().collect()
+        };
+        let handed = last_word("lease status", None, false, Some(&handed));
+        assert_eq!(keys(&said), keys(&handed));
+        assert_eq!(keys(&said).len(), 12);
+        assert_eq!(handed["cause"], "host", "{handed}");
+
+        let done = last_word("sim boot", None, true, None);
+        assert_eq!(done, serde_json::json!({ "verb": "sim boot", "ok": true }));
     }
 
     #[test]
