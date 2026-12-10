@@ -680,6 +680,7 @@ script that branches on a code needs these changes:
 | the app may not show notifications | `smix sim push` | 5 | 1 |
 | the payload is not one the platform takes, or could not be read | `smix sim push` | 6 | 1 |
 | the trees differ | `smix authoring diff-tree` | 2 | 1 |
+| no selector matched what was typed | `smix authoring suggest` | 1 | 0 (`--json`: `ok: true`, `suggestions: []`; the line on stderr is kept) |
 | a flow could not be read, migrated or written | `smix migrate` | 2 or 3 | 1 |
 | the devices left behind could not be reclaimed | `smix cleanup --orphans` | 2 | 1 |
 | whether a device left behind is running could not be read (simctl or adb could not list) | `smix cleanup --orphans` | 0 | 1 |
@@ -690,7 +691,7 @@ The whole set, with the codes that did not change:
 | Code | 26 | 27 |
 |---|---|---|
 | 0 | success | success |
-| 1 | general failure | the command ran and did not do what was asked |
+| 1 | general failure; also `authoring suggest` that found nothing | the command ran and did not do what was asked |
 | 2 | usage error; also a flow that did not parse, a difference found by `authoring diff-tree`, a failure of `migrate` or `cleanup --orphans` | usage error only: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime; also a refusal by a held lease scope, by `guard lifecycle`, by `lease renew`, `lease scope --remove` and `lease claim` | a flow step failed at runtime (`smix run`) |
 | 4 | `smix run`: a direction a step does not know; `smix sim push`: the app is not installed | the flow file is invalid, in any way (`smix run` and `run --check`) |

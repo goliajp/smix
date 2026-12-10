@@ -6,6 +6,23 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Breaking
 
+- **No command prints `ok: false` without a `cause`.** A command that
+  checks the screen against something the caller supplied fails when it
+  does not match; a command that looks for something answers what it
+  found. `wait-for --json` that ran out of time prints the failure object
+  (`cause: "unknown"`, `code: "TIMEOUT"`) with `found` and `waitedMs` kept
+  in it, where it printed `{ok, found, waitedMs}`. `authoring diff-tree
+  --json` with a difference prints the failure object (`cause: "app"`,
+  `code: "ASSERTION_FAILED"`) with `differences` kept in it; it still
+  exits 1. `authoring suggest` that found nothing exits 0 (26: 1) and
+  prints `ok: true` with `suggestions: []`; the line on stderr is kept.
+  The document of `run --nodes` gives each node a `cause` (`null` at exit
+  0, `host` at ssh's 255, otherwise that of its first failed flow) and,
+  with `--json` when `ok` is false, a `cause` of its own: that of the
+  first node in roster order whose exit is `aggregateExit`. A command
+  that exits non-zero having built no object prints the failure object
+  with `cause: "unknown"`, where it printed `{ok: false, verb}`.
+
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
   answers: `doctor`, `diagnostic dump`, `down`, `capsule`, `runner cycle`,

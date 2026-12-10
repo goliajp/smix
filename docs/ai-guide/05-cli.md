@@ -20,8 +20,15 @@ protocol on stdin and its exit code).
   `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`)
   and `short`, `record status` prints `recording` and `output`, `bench`
   prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
-  `authoring suggest` prints `suggestions`, `authoring diff-tree` prints
+  `authoring suggest` prints `suggestions` (an empty list, `ok: true` and
+  exit 0 when nothing matched), `authoring diff-tree` prints
   `differences`, `lease status --scope` with no name prints `scopes`.
+- A command that checks the screen against something the caller supplied
+  fails when it does not match; a command that looks for something answers
+  what it found. `wait-for` that ran out of time and `authoring diff-tree`
+  that found a difference exit 1 and print the failure object below with
+  their own fields kept in it; `find` and `authoring suggest` that found
+  nothing exit 0 with `ok: true`.
 - A command that changes something prints a result that says whether the
   change was read back (next section): the commands that touch, type and
   gesture through a runner, the `sim` commands that start, stop and arrange
@@ -104,8 +111,13 @@ protocol on stdin and its exit code).
   and `system-popups` when they fail. A `hide-keyboard` the runner refused
   reads the tree once more and adds `after: {"keyboard": true}` (or
   `false`), the keyboard as that read found it; `after` is left out when
-  the tree could not be read. `wait-for` that ran out of time keeps its own
-  object (`ok`, `found`, `waitedMs`). The text on stderr is unchanged.
+  the tree could not be read. `wait-for` that ran out of time prints the
+  same object with `cause: "unknown"` and `code: "TIMEOUT"`, and `found`
+  and `waitedMs` beside them. `authoring diff-tree` whose tree differs from
+  the baseline prints it with `cause: "app"`, `code: "ASSERTION_FAILED"`
+  and `differences` beside them. A command that exits non-zero having
+  built no object of its own prints it with `cause: "unknown"` and a
+  `message` that points at stderr. The text on stderr is unchanged.
 - `sim log --json` prints one object a line, `{"line": "…"}` for each log
   line, and ends with `{"ok": …, "verb": "sim log"}`.
 - `sim screenshot --device <DEVICE> - --json` is refused: `-` writes the
@@ -571,8 +583,13 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
 ```
 
 - **Output**: one merged JSON document on stdout, shaped
-  `{"nodes":[{"node":"studio","exit":0,"flows":[…]}],"aggregateExit":0}` —
-  the flow leaves are each node's `--json` report lines verbatim.
+  `{"nodes":[{"node":"studio","exit":0,"cause":null,"flows":[…]}],"aggregateExit":0}` —
+  the flow leaves are each node's `--json` report lines verbatim. A node's
+  `cause` is `null` when it exited 0, `host` when ssh did not reach it
+  (exit 255), and otherwise the cause its first failed flow names
+  (`unknown` when that flow names none). With `--json` the document also
+  has `ok`, and when `ok` is false a `cause`: that of the first node in
+  roster order whose exit is `aggregateExit`.
 - **Exit**: worst of nodes. `255` means an ssh transport failure on at
   least one node (never produced by smix itself, so it cannot be masked).
 - **`--debug-output <dir>`**: each node stages its artifacts under

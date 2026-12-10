@@ -107,6 +107,8 @@ it could not read, a `runner up` that left a runner behind) has `cause`
 beside `ok` too, with no `code`: its sentence is the result's `why`, or
 the `message` of each item it lists.
 
+A command that checks the screen against something the caller supplied fails when it does not match; a command that looks for something answers what it found. So `wait-for` that ran out of time and `authoring diff-tree` with a difference are failures with a `cause`, and `find` or `authoring suggest` that found nothing exit 0 with `ok: true`.
+
 | `cause` | what it means | codes that usually fall under it |
 |---|---|---|
 | `smix` | smix's own judgement or execution went wrong: a wrong decision, a crash, a mis-read of the screen | `COORDINATE_SPACE_MISMATCH` `DRIVER_ERROR` |
