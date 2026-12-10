@@ -262,7 +262,12 @@ pub(super) fn install_and_forward(serial: &str, apk: &Path, port: u16) -> Result
     // Android caller in this repo passed 28080 — `--runner-port 22093`
     // forwarded to a device port nothing was listening on, and the wait
     // for /health then timed out with the runner running perfectly.
-    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT)
+    smix_adb::forwarding::install(serial, port, DEFAULT_ANDROID_PORT).map_err(|why| {
+        format!(
+            "{why}\nNothing was started on {serial}. The runner's package this command \
+             installed stays there."
+        )
+    })
 }
 
 pub(super) fn spawn_instrumentation(

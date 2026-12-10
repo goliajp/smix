@@ -234,6 +234,12 @@ fn an_emulator_checkout_stopping(
     instrument: &str,
     force_stop: &str,
 ) -> (tempfile::TempDir, Started) {
+    an_emulator_checkout_answering(instrument, &format!("*'am force-stop'*)\n{force_stop}\n;;"))
+}
+
+/// [`an_emulator_checkout`], with `arms` of the stand-in `adb`'s `case`
+/// over its arguments tried before `pidof`, which finds nothing.
+fn an_emulator_checkout_answering(instrument: &str, arms: &str) -> (tempfile::TempDir, Started) {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path();
     let apk = root.join("android-runner/app/build/outputs/apk/androidTest/debug");
@@ -249,7 +255,7 @@ fn an_emulator_checkout_stopping(
              version) echo 'Android Debug Bridge version 1.0.41' ;;\n\
              devices*) printf 'List of devices attached\\n{EMULATOR}\\tdevice\\n' ;;\n\
              *'am instrument'*)\n{instrument}\n;;\n\
-             *'am force-stop'*)\n{force_stop}\n;;\n\
+             {arms}\n\
              *pidof*) exit 1 ;;\n\
              esac"
         ),
@@ -582,6 +588,45 @@ fn a_runner_being_replaced_that_could_not_be_stopped_is_named() {
     assert!(
         calls.iter().any(|c| c.contains("am force-stop")),
         "the stop was never asked of the device: {calls:#?}\n{said}"
+    );
+    no_android_runner_is_recorded(root, &said);
+}
+
+/// The package installs and the device refuses the forward: nothing was
+/// started, and the failure says the installed package stays.
+#[test]
+fn a_forward_that_is_refused_on_android_names_the_package_it_leaves_installed() {
+    if std::env::var(CASE).is_ok() {
+        return the_emulator_bring_up();
+    }
+    let (dir, _started) = an_emulator_checkout_answering(
+        WAITS,
+        "*'forward tcp:'*) echo 'error: cannot bind listener' >&2; exit 1 ;;",
+    );
+    let root = dir.path();
+    let said = bring_up_in(
+        root,
+        "a_forward_that_is_refused_on_android_names_the_package_it_leaves_installed",
+        "emulator",
+        &[],
+    );
+    assert!(
+        said.contains("cannot bind listener"),
+        "the bring-up did not end at the refused forward:\n{said}"
+    );
+    let (calls, _) = asked_of_adb(root, &said);
+    assert!(
+        calls.iter().any(|c| c.contains("install")),
+        "nothing was installed before the forward: {calls:#?}\n{said}"
+    );
+    assert!(
+        !calls.iter().any(|c| c.contains("am instrument")),
+        "an instrumentation was started behind a forward that was refused: {calls:#?}\n{said}"
+    );
+    assert!(
+        said.contains(&format!("Nothing was started on {EMULATOR}"))
+            && said.contains("installed stays there"),
+        "the package left installed on the device is not named:\n{said}"
     );
     no_android_runner_is_recorded(root, &said);
 }
