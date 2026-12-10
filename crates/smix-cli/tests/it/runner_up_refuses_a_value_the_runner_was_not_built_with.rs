@@ -241,7 +241,11 @@ fn a_refusal_says_whose_failure_it_is() {
     let (kept, _) = a_phone_with_a_runner("up-whose-kept", None, runner.identity(), Some(&was));
     let mut wrong = Vec::new();
     let rows = [
-        (&bare, "the runner on phone was started by a build that left no record", "host"),
+        (
+            &bare,
+            "the runner on phone was started by a build that left no record",
+            "host",
+        ),
         (&kept, "the runner on phone is already there", "flow"),
     ];
     for (host, starts, cause) in rows {

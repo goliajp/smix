@@ -66,8 +66,15 @@ pub(crate) fn reject_ios_only_up_flags(
 
 /// A team or a prefix the caller gave that the runner there was not built
 /// with, or that nothing recorded can be compared with.
-fn given_and_not_in_effect(said: String) -> CliError {
-    CliError::said(Cause::Flow, said)
+fn given_and_not_in_effect(e: built_as::NotInEffect) -> CliError {
+    let said = e.to_string();
+    match e {
+        // the values are valid; this machine keeps no record of the build
+        // they would be compared with
+        built_as::NotInEffect::NoRecord { .. } => CliError::host(said),
+        // the caller asked for a build other than the one that is there
+        built_as::NotInEffect::Differs { .. } => CliError::said(Cause::Flow, said),
+    }
 }
 
 /// No team signs the runner.

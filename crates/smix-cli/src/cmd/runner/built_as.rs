@@ -42,6 +42,50 @@ fn stays(device: &str) -> String {
     )
 }
 
+/// A team or a prefix the caller gave that `runner up` cannot apply to the
+/// runner already there.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NotInEffect {
+    /// This machine holds no record of how the runner there was built, so
+    /// what was `given` has nothing to be compared with.
+    NoRecord { device: String, given: Vec<String> },
+    /// The runner there was built by `team` under `built`, and `differs`
+    /// says each value given that is not those.
+    Differs {
+        device: String,
+        team: String,
+        built: String,
+        differs: Vec<String>,
+    },
+}
+
+impl std::fmt::Display for NotInEffect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotInEffect::NoRecord { device, given } => write!(
+                f,
+                "the runner on {device} was started by a build that left no record of how \
+                 it was signed (an smix before 27.0 writes none), so {} cannot be compared \
+                 with the team and the bundle id prefix it has. {}",
+                given.join(" and "),
+                stays(device)
+            ),
+            NotInEffect::Differs {
+                device,
+                team,
+                built,
+                differs,
+            } => write!(
+                f,
+                "the runner on {device} is already there, signed by team {team} as \
+                 {built}.SmixRunner and {built}.SmixRunnerUITests: {}. {}",
+                differs.join(", and "),
+                stays(device)
+            ),
+        }
+    }
+}
+
 /// How the runner there for `device` is signed, for the result of `runner
 /// up`: `recorded` is what this machine wrote down when it was built,
 /// `team` the one this command was given, `asked` the prefix it was given
@@ -57,7 +101,7 @@ pub(crate) fn serving(
     recorded: Option<&Signed>,
     team: Option<&str>,
     asked: Option<&BundlePrefix>,
-) -> Result<Serving, String> {
+) -> Result<Serving, NotInEffect> {
     if !physical {
         // built unsigned, under the project's ids
         return Ok(Serving {
@@ -74,13 +118,10 @@ pub(crate) fn serving(
             given.push(prefix.named());
         }
         if !given.is_empty() {
-            return Err(format!(
-                "the runner on {device} was started by a build that left no record of how \
-                 it was signed (an smix before 27.0 writes none), so {} cannot be compared \
-                 with the team and the bundle id prefix it has. {}",
-                given.join(" and "),
-                stays(device)
-            ));
+            return Err(NotInEffect::NoRecord {
+                device: device.to_string(),
+                given,
+            });
         }
         return Ok(Serving {
             prefix: None,
@@ -108,13 +149,12 @@ pub(crate) fn serving(
         ));
     }
     if !differs.is_empty() {
-        return Err(format!(
-            "the runner on {device} is already there, signed by team {} as \
-             {built}.SmixRunner and {built}.SmixRunnerUITests: {}. {}",
-            signed.team,
-            differs.join(", and "),
-            stays(device)
-        ));
+        return Err(NotInEffect::Differs {
+            device: device.to_string(),
+            team: signed.team.clone(),
+            built: built.to_string(),
+            differs,
+        });
     }
     // nothing was given, so nothing given is dropped: the record is said
     let note = (asked.is_none() && built != DEFAULT_BUNDLE_PREFIX).then(|| {
@@ -160,7 +200,8 @@ mod tests {
         }
     }
 
-    fn all_in(said: &str, parts: &[&str]) {
+    fn all_in(said: impl std::fmt::Display, parts: &[&str]) {
+        let said = said.to_string();
         for part in parts {
             assert!(said.contains(part), "{part:?} missing from: {said}");
         }
