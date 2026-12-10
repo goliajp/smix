@@ -86,7 +86,8 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
             crate::outcome::print_read(true, &differences);
         } else {
             // the screen was checked against the baseline given and does
-            // not match it: the cause a failed assertion carries
+            // not match it: the app's, as an assertion that does not hold
+            // and a screenshot that does not match its baseline are
             let code = smix_error::FailureCode::AssertionFailed;
             let said = format!(
                 "the tree differs from the baseline {}: {} missing, {} extra, {} drifted",
@@ -95,7 +96,7 @@ pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, Cli
                 diff.extra.len(),
                 diff.drifted.len()
             );
-            crate::outcome::Failure::said(code.usual_cause(), code, said)
+            crate::outcome::Failure::said(smix_error::Cause::App, code, said)
                 .with(differences)
                 .print();
         }
