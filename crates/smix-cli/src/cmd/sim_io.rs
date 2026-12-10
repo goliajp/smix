@@ -160,8 +160,8 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                             .await
                             .map_err(|e| CliError::Other(e.to_string()))?,
                         PhoneScreenshotRoute::Runner => {
-                            smix_capsule::runner::screenshot(act::runner_port(port_flag)?)
-                                .map_err(|e| CliError::Other(e.to_string()))?
+                            let port = act::runner_port(port_flag)?;
+                            crate::runner_target::unanswered::phone_screen(port)?
                         }
                     }
                 }

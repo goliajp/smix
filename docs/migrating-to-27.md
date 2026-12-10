@@ -656,7 +656,7 @@ script that branches on a code needs these changes:
 | a direction a step does not know | `smix run`, `smix run --check` | 2 or 4 | 4 |
 | the flow file, or a file it names, could not be read | `smix run`, `smix run --check` | 2 or 5 | 1 |
 | a file a step writes could not be written | `smix run` | 5 | 1 |
-| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `authoring` | 1 | 6 |
+| no runner answered on the runner port the command resolved | `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` | 1 | 6 |
 | the app is not installed | `smix sim push` | 4 | 1 |
 | the app may not show notifications | `smix sim push` | 5 | 1 |
 | the payload is not one the platform takes, or could not be read | `smix sim push` | 6 | 1 |

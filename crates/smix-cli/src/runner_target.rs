@@ -310,13 +310,13 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
 }
 
 mod acted_on;
+pub(crate) mod unanswered;
 pub(crate) use acted_on::acted_on;
 
 /// Print a command's failure and give its exit code: 6, with how to start
 /// the runner, when no runner answered on the port it dialled; 1 otherwise.
 pub(crate) fn fail(error: &str) -> std::process::ExitCode {
-    // a failure reaches here as its sentence, the runner client's included
-    let unanswered = error.contains(smix_runner_client::NEVER_ANSWERED);
+    let unanswered = unanswered::said_by(error);
     let start = match NAMED_DEVICE.get() {
         Some((device, probe)) if unanswered => format!(
             "\n  start it with: {}",

@@ -12,7 +12,7 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`,
   `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`,
   `system-popups`, `system-popup-action`, `sim orientation`, `sim
-  notification tap` and `authoring` exited 1, the code of a command its
+  notification tap`, `sim screenshot` of a phone and `authoring` exited 1, the code of a command its
   runner refused. They exit 6 now, and with `--json` the failure's `cause`
   is `host`; a runner that answered and refused, or went away before it
   answered, is still 1. `wait-for` with no runner used to wait out its

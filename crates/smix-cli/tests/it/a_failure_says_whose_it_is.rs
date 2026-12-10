@@ -377,7 +377,21 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
 
-    let (mut walked, mut walked_by_name, mut asks_nothing, mut not_held) = (0, 0, 0, 0);
+    let shot = host.at("shot.png");
+    // a made-up phone: the stand-in devicectl offers it nothing
+    let phone = [
+        "sim",
+        "register",
+        "phone",
+        "--device",
+        "00000000-0000000000000C13",
+        "--kind",
+        "physical-ios",
+    ];
+    let registered = host.run(&phone);
+    assert_eq!(registered.status.code(), Some(0), "{}", text(&registered));
+
+    let (mut walked, mut walked_by_name, mut asks_nothing) = (0, 0, 0);
     for (file, sites) in files_that_resolve_a_runner_port() {
         let lines: Vec<Vec<&str>> = match file.as_str() {
             // walked by name, and held to the whole failure, above
@@ -395,13 +409,8 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
                 asks_nothing += 1;
                 continue;
             }
-            // `sim screenshot` asks a runner only for a registered phone
-            // devicectl cannot capture, and says so in a sentence of its
-            // own: not run here, and its code is not held
-            "cmd/sim_io.rs" => {
-                not_held += 1;
-                continue;
-            }
+            // a phone devicectl cannot capture is seen through its runner
+            "cmd/sim_io.rs" => vec![vec!["sim", "screenshot", "--device", "phone", &shot]],
             "cmd/authoring.rs" => vec![
                 vec!["authoring", "suggest", "Sign In"],
                 vec!["authoring", "capture-tree", &out],
@@ -449,8 +458,7 @@ fn every_other_command_that_asks_a_runner_exits_with_the_same_code() {
             walked += 1;
         }
     }
-    assert_eq!(walked, 8);
+    assert_eq!(walked, 9);
     assert_eq!(walked_by_name, 2);
     assert_eq!(asks_nothing, 5);
-    assert_eq!(not_held, 1);
 }

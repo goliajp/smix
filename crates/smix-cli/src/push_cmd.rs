@@ -305,6 +305,9 @@ mod tests {
             Refused::Push(PushRefused::NotAllowed("x".into())),
             Refused::Push(PushRefused::Device("x".into())),
         ];
+        // this held 1, 4, 5 and 6, a code for each: 4 and 6 are what a run
+        // exits with for an invalid flow and a missing runner, so every
+        // refusal exits 1 and which one it was is in the failure
         let said = all.each_ref().map(|why| {
             let f = failure(why);
             (f.cause(), f.message().to_string())

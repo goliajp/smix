@@ -289,6 +289,8 @@ pub(super) async fn prepare_device(
         ),
     )
     .await
+    // the device tool's own words: they do not say whether the device or
+    // the machine's tool is at fault
     .map_err(|said| (Stopped::new(Cause::Unknown, 3, said), false))?;
 
     // 4. foreground unless --no-launch (iOS only; Android brings app
