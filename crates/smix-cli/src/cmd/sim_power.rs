@@ -117,7 +117,7 @@ pub(crate) async fn boot_sim(
     budget::check_boot(&device, wait)
         .await
         .map_err(CliError::Other)?;
-    if let Some(code) = boot_lock::boot_under_lock(&device).map_err(CliError::Other)? {
+    if let Some(code) = boot_lock::boot_under_lock(&device)? {
         return Ok(code);
     }
     // "where should this start", not "where is it": the port
@@ -182,8 +182,7 @@ pub(crate) async fn boot_sim(
             let named = booting_emulator
                 .then(|| registered.as_ref().map(|s| s.avd_name()))
                 .flatten();
-            let avd =
-                boot_avd::avd_to_start(&device, &udid, named, &at_port).map_err(CliError::Other)?;
+            let avd = boot_avd::avd_to_start(&device, &udid, named, &at_port)?;
             let adb = smix_adb::AdbClient::new();
             let console = emulator_console_path(&avd)?;
             let from = if cold {
@@ -196,7 +195,13 @@ pub(crate) async fn boot_sim(
             } else {
                 adb.start_emulator_on_without_window(&avd, &udid, &console, from)
             };
-            started.map_err(|e| CliError::Other(format!("{e}")))?;
+            started.map_err(|e| match crate::error::adb_whose(&e) {
+                Some(cause) => CliError::said(cause, format!("{e}")),
+                None => CliError::unjudged(
+                    "a typed reason from the emulator program for not starting",
+                    format!("{e}"),
+                ),
+            })?;
             // recorded before the wait, which a Ctrl-C the emulator
             // outlives may cut; withdrawn below if it never comes up
             boot_record::record_emulator_boot(
@@ -230,12 +235,15 @@ pub(crate) async fn boot_sim(
                              once it answers"
                         ),
                     };
-                    return Err(CliError::Other(format!(
+                    // the wait fails one way: the emulator smix started
+                    // did not report a boot that held before its time ran out
+                    let said = format!(
                         "{avd} was started and {udid} did not come up \
                          within 180s: {e}\n\
                          {stopped}. What the emulator printed is in {}",
                         console.display()
-                    )));
+                    );
+                    return Err(CliError::said(smix_error::Cause::Device, said));
                 }
             }
         } else {

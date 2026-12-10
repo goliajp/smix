@@ -15,6 +15,7 @@
 //!
 //! With neither set, a boot is what it always was.
 
+use crate::CliError;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode, Stdio};
 
@@ -39,14 +40,15 @@ fn who() -> String {
 /// Run this boot again under `SMIX_BOOT_LOCK` and keep the device declared
 /// under `SMIX_DEVICE_HOLD`; `None` when the machine names no lock or this
 /// already is the boot under it. The room has been waited for already.
-pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, String> {
+pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, CliError> {
     if std::env::var_os(LOCKED).is_some() {
         return Ok(None);
     }
     let Some(lock) = prefix("SMIX_BOOT_LOCK") else {
         return Ok(None);
     };
-    let me = std::env::current_exe().map_err(|e| format!("which smix is this: {e}"))?;
+    let me =
+        std::env::current_exe().map_err(|e| CliError::host(format!("which smix is this: {e}")))?;
     let args: Vec<String> = without_wait(std::env::args().skip(1));
     let mut under_lock = Command::new(&lock[0]);
     under_lock
@@ -55,7 +57,8 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, String> 
         .arg(&me)
         .args(&args)
         .env(LOCKED, "1");
-    let failed = |e| format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]);
+    // the command this machine names as its lock was not started
+    let failed = |e| CliError::host(format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]));
     let status = if crate::outcome::json() {
         // the boot under the lock prints the object; this process hands it
         // on and prints one of its own only when that boot printed nothing
@@ -89,7 +92,7 @@ pub(crate) fn boot_under_lock(device: &str) -> Result<Option<ExitCode>, String> 
 /// Start the watch that keeps `device` declared under `SMIX_DEVICE_HOLD`
 /// until it is no longer running; nothing when the machine names no hold
 /// or a watch for this device is already running.
-pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), String> {
+pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), CliError> {
     let Some(hold) = prefix("SMIX_DEVICE_HOLD") else {
         return Ok(());
     };
@@ -100,7 +103,7 @@ pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), St
     {
         return Ok(());
     }
-    let id = crate::resolve_device(device).map_err(|e| e.to_string())?;
+    let id = crate::resolve_device(device)?;
     let smix = me.display().to_string();
     // `$1` is this smix, `$2` the device's UDID or serial
     let watch = "while \"$1\" sim list 2>/dev/null | awk -v id=\"$2\" '$1 == id && / (Booted|device) / {f=1} END {exit !f}'; do sleep 30; done";
@@ -115,7 +118,7 @@ pub(crate) fn keep_while_up(me: &std::path::Path, device: &str) -> Result<(), St
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("SMIX_DEVICE_HOLD ({}): {e}", hold[0]))?;
+        .map_err(|e| CliError::host(format!("SMIX_DEVICE_HOLD ({}): {e}", hold[0])))?;
     if let Some(machine) = smix_lease::store::machine_root()
         && let Err(e) = smix_lease::holder::keeper::record_keeper(&machine, &id, child.id())
     {
