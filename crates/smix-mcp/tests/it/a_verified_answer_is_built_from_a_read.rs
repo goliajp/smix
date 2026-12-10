@@ -10,7 +10,8 @@ use super::a_change_says_whether_it_was_read_back::code_only;
 use super::source_tree;
 
 /// Source files under `src/`, every directory of it read.
-const FILES: usize = 15;
+// 16 with the reads that are made again (read_again.rs)
+const FILES: usize = 16;
 /// Calls of the constructor outside the file that defines it.
 const CALLS: usize = 1;
 /// Calls of it in that file, outside its tests.
