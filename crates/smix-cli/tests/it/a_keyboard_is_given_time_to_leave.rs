@@ -110,8 +110,10 @@ fn a_keyboard_that_never_leaves_is_not_verified_and_says_how_long_it_was_read_fo
         "the reason counts reads the runner was not asked for: {why}"
     );
     assert!(count >= 2, "one read is not a wait: {why}");
+    // 3.0 is inside: the reason prints tenths, so a wait of 2.95 s to 3 s,
+    // which is under the 3 s this allows, is printed as 3.0
     assert!(
-        (2.0..3.0).contains(&seconds),
+        (2.0..=3.0).contains(&seconds),
         "the keyboard is given 2 s to leave: {why}"
     );
     // the reason prints tenths, so it may round up by half of one
