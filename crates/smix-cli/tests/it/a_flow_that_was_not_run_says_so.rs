@@ -51,7 +51,11 @@ fn a_flow_after_the_one_that_stopped_the_run_is_an_object_that_did_not_fail() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}: {line}")))
         .collect();
-    assert_eq!(said.len(), 3, "one object for each flow asked for: {stdout}");
+    assert_eq!(
+        said.len(),
+        3,
+        "one object for each flow asked for: {stdout}"
+    );
     assert_eq!(said[0]["flow"], flows[0].as_str(), "{stdout}");
     assert_eq!(said[0]["ok"], false, "{stdout}");
     assert_eq!(said[0]["cause"], "flow", "{stdout}");

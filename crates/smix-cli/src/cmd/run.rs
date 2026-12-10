@@ -1,8 +1,10 @@
 //! The run family: run flow files.
 
 mod attempt;
+mod attribution;
 mod batch;
 mod fanout;
+mod not_run;
 
 use crate::CliError;
 use crate::RunArgs;
