@@ -8,8 +8,8 @@
 #
 # Needs scripts/dev/lib/read-back-checks.sh, the script's `on`,
 # `runner_fields`, `reconcile` and its simulator predicates, and UDID,
-# IOS_APPID, IOS_PORT, TYPED, CAPSULE. Sets IOS_UP, IOS_TURNED, HK_WAS,
-# RECORDING and CAPSULE_UP for the script's teardown.
+# IOS_APPID, IOS_PORT, TYPED, CAPSULE. Sets IOS_UP, IOS_TURNED, RECORDING
+# and CAPSULE_UP for the script's teardown.
 
 # predicates for `witness` that ask the simulator without a runner
 ios_has() { SAW="simctl get_app_container"; xcrun simctl get_app_container "$UDID" "$IOS_APPID" app >/dev/null 2>&1; }
@@ -134,37 +134,8 @@ ios_screen() {
   witness IOS-ORIENTATION-BACK-WITNESS-TREE same-runner "the tree's root is taller than wide" 15 root_is tall
 }
 
-# hide-keyboard against the app's own keyboard notifications, then what it
-# says while a hardware keyboard is connected: readings, no verdict
-ios_keyboard() {
-  local was set_rc
-  launch_fresh IOS-LAUNCH-KEYS -- -hardware-keys
-  until_ok 30 app_has hk_field "" || { flunk IOS-HIDE-KEYBOARD "the screen with hk_field did not come up :: $SAW"; return 0; }
-  on IOS-TAP-FIELD 120 tap id:hk_field
-  if until_ok 10 app_says hk_keyboard "keyboard shown"; then
-    on IOS-HIDE-KEYBOARD 90 hide-keyboard
-    verified IOS-HIDE-KEYBOARD "hide-keyboard"
-    holds IOS-HIDE-KEYBOARD-FIELD IOS-HIDE-KEYBOARD "after.keyboard is false" 'r["after"]["keyboard"] is False'
-    witness IOS-HIDE-KEYBOARD-WITNESS independent "the app's own label, set from UIKit's keyboardDidHide" 15 app_says hk_keyboard "keyboard hidden"
-  else
-    left_out IOS-HIDE-KEYBOARD "no software keyboard came up on hk_field ($SAW), so there is none to hide"
-  fi
-
-  ask IOS-Q-MINIMISED-READ 90 sim settings --device "$UDID"
-  was="$(field IOS-Q-MINIMISED-READ '{True: "on", False: "off"}[r["settings"]["hardware-keyboard"]]')"
-  [ -n "$was" ] || { note IOS-Q-MINIMISED "sim settings does not read hardware-keyboard, so the question was not asked :: $(said IOS-Q-MINIMISED-READ)"; return 0; }
-  HK_WAS="$was"
-  ask IOS-Q-MINIMISED-SET 120 sim settings --device "$UDID" hardware-keyboard=on
-  set_rc="$RC"
-  on IOS-Q-MINIMISED-TAP 120 tap id:hk_field
-  keyboard_in_tree yes
-  look "$UDID" "$IOS_PORT"
-  note IOS-Q-MINIMISED-BEFORE "hardware-keyboard=on (exit $set_rc, verified $(field IOS-Q-MINIMISED-SET 'r["verified"]')), hk_field tapped (exit $RC): $SAW; the app says \"$(node hk_keyboard said)\""
-  on IOS-Q-MINIMISED 90 hide-keyboard
-  note IOS-Q-MINIMISED "hide-keyboard with the hardware keyboard connected: exit $RC :: $(said IOS-Q-MINIMISED)"
-  ask IOS-Q-MINIMISED-BACK 120 sim settings --device "$UDID" "hardware-keyboard=$was"
-  [ "$RC" != 0 ] || HK_WAS=""
-}
+# shellcheck source=read-back-ios-keyboard.sh
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-ios-keyboard.sh"
 
 # the three that are never read, and the commands that read this
 # machine's own books

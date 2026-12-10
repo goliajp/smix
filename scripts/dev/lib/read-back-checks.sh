@@ -68,6 +68,17 @@ if verb:
     open(sys.argv[2], "a").write(verb + "\n")' "$WORK/$tag.json" "$WORK/verbs"
 }
 
+# tell <tag> <seconds> <smix arguments…>: the command without `--json`. Its
+# status is in RC, its text in $WORK/<tag>.out, stderr in .err.
+tell() {
+  local tag="$1" secs="$2"
+  shift 2
+  timed "$WORK/$tag.took" "$secs" "$SMIX" "$@" >"$WORK/$tag.out" 2>"$WORK/$tag.err"
+  RC=$? LAST_ASKED="$tag"
+}
+# whole <tag> <json|out|err>: all the command printed there, for a line
+whole() { tr '\n' ' ' <"$WORK/$1.$2"; }
+
 # said <tag>: the answer's result fields on one line, or what was printed instead
 said() {
   python3 -c '
