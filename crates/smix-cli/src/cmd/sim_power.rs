@@ -191,12 +191,16 @@ pub(crate) async fn boot_sim(
             } else {
                 adb.start_emulator_on_without_window(&avd, &udid, &console, from)
             };
-            started.map_err(|e| match crate::error::adb_whose(&e) {
-                Some(cause) => CliError::said(cause, format!("{e}")),
-                None => CliError::unjudged(
-                    "a typed reason from the emulator program for not starting",
-                    format!("{e}"),
-                ),
+            started.map_err(|e| {
+                use smix_adb::EmulatorStartError as E;
+                let cause = match &e {
+                    // the serial passed the address checks above; one with no
+                    // console port left is smix's own reading gone wrong
+                    E::NotAConsoleSerial { .. } => smix_error::Cause::Smix,
+                    // no SDK, or the console log or the program could not be made
+                    E::NoSdk | E::Spawn(_) => smix_error::Cause::Host,
+                };
+                CliError::said(cause, e.to_string())
             })?;
             // recorded before the wait, which a Ctrl-C the emulator
             // outlives may cut; withdrawn below if it never comes up
