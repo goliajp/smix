@@ -3,6 +3,7 @@
 
 use super::CliError;
 use smix_adb::AdbError;
+use smix_capsule::simulator_boot::{BootError, StateUnread};
 use smix_error::Cause;
 use smix_lease::store::LeaseError;
 use smix_simctl::DeviceControlError;
@@ -17,6 +18,30 @@ impl CliError {
     /// `said`, built around a device tool's error and judged as that error is.
     pub(crate) fn tool_said(e: &DeviceControlError, said: impl Into<String>) -> Self {
         Self::said(super::simctl_cause(e), said)
+    }
+
+    /// A simulator that was not booted, or was and is not known to be up.
+    pub(crate) fn not_booted(e: BootError) -> Self {
+        let said = e.to_string();
+        let cause = match e {
+            // the boot failed and nothing is coming up: the tool's own error
+            BootError::Boot(boot) => return Self::Simctl(boot),
+            // simctl could not be asked what state it is in
+            BootError::StateUnread {
+                why: StateUnread::List(list),
+                ..
+            } => super::simctl_cause(&list),
+            // it is gone from simctl's list, or in a state that is neither on nor off
+            BootError::StateUnread {
+                why: StateUnread::Missing | StateUnread::State(_),
+                ..
+            } => Cause::Device,
+            // it is coming up and did not reach the state the boot waits for
+            BootError::StartedByAnother { .. } | BootError::StillStarting { .. } => Cause::Device,
+            // the boot failed, and the sentence is built around what it said
+            BootError::StartUnread { boot, .. } => super::simctl_cause(&boot),
+        };
+        Self::said(cause, said)
     }
 
     /// `said`, built around an error of a device's ledger.
@@ -109,6 +134,69 @@ mod tests {
         let said = CliError::tool_said(&spawn, spawn.to_string());
         assert_eq!(said.whose(), Cause::Host);
         assert_eq!(said.to_string(), spawn.to_string());
+    }
+
+    #[test]
+    fn a_simulator_not_booted_is_judged_from_what_stopped_it() {
+        let exited = || DeviceControlError::non_zero_exit("simctl boot", 1, "refused");
+        let udid = || "made-up".to_string();
+        let cases = [
+            (
+                BootError::Boot(DeviceControlError::Spawn(io())),
+                Cause::Host,
+            ),
+            (BootError::Boot(exited()), Cause::Unknown),
+            (
+                BootError::StateUnread {
+                    udid: udid(),
+                    why: StateUnread::List(DeviceControlError::Spawn(io())),
+                },
+                Cause::Host,
+            ),
+            (
+                BootError::StateUnread {
+                    udid: udid(),
+                    why: StateUnread::Missing,
+                },
+                Cause::Device,
+            ),
+            (
+                BootError::StateUnread {
+                    udid: udid(),
+                    why: StateUnread::State("Shutting Down".into()),
+                },
+                Cause::Device,
+            ),
+            (
+                BootError::StillStarting {
+                    udid: udid(),
+                    boot: exited(),
+                },
+                Cause::Device,
+            ),
+            (
+                BootError::StartedByAnother {
+                    udid: udid(),
+                    boot: exited(),
+                },
+                Cause::Device,
+            ),
+            (
+                BootError::StartUnread {
+                    udid: udid(),
+                    boot: DeviceControlError::Spawn(io()),
+                    list: exited(),
+                },
+                Cause::Host,
+            ),
+        ];
+        assert_eq!(cases.len(), 8);
+        for (e, cause) in cases {
+            let said = e.to_string();
+            let judged = CliError::not_booted(e);
+            assert_eq!(judged.whose(), cause, "{said}");
+            assert_eq!(judged.to_string(), said);
+        }
     }
 
     #[test]

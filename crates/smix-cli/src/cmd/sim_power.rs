@@ -276,6 +276,6 @@ pub(crate) async fn boot_sim(
         std::time::Duration::from_secs(120),
     )
     .await
-    .map_err(CliError::Other)?;
+    .map_err(CliError::not_booted)?;
     boot_said::finish_simulator(&simctl, &device, &udid).await
 }

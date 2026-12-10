@@ -90,7 +90,9 @@ impl SimulatorBoot {
 
     /// Wait for the admitted simulator and record who started it.
     async fn boot(self, simctl: &SimctlClient) -> Result<BootClaim, String> {
-        boot_and_record(simctl, &self.udid, Duration::from_secs(120)).await
+        boot_and_record(simctl, &self.udid, Duration::from_secs(120))
+            .await
+            .map_err(|e| e.to_string())
     }
 }
 
