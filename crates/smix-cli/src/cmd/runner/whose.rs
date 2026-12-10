@@ -246,10 +246,26 @@ mod tests {
                 },
                 Cause::Smix,
             ),
+            // the two numbers smix-usbmux names: the device is not on the
+            // bus, or it has nothing on the port
             (
                 E::Refused {
                     number: 2,
-                    detail: "device not connected".into(),
+                    detail: "device 7 is not connected".into(),
+                },
+                Cause::Device,
+            ),
+            (
+                E::Refused {
+                    number: 3,
+                    detail: "nothing is listening on port 22087 of device 7".into(),
+                },
+                Cause::Device,
+            ),
+            (
+                E::Refused {
+                    number: 99,
+                    detail: "connecting to port 22087 of device 7 failed".into(),
                 },
                 Cause::Unknown,
             ),
@@ -262,7 +278,7 @@ mod tests {
             assert_eq!(judged.to_string(), said);
             read += 1;
         }
-        assert_eq!(read, 4);
+        assert_eq!(read, 6);
     }
 
     #[test]
