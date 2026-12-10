@@ -111,8 +111,8 @@ pub enum TargetError {
         /// What stopped simctl.
         why: String,
     },
-    /// An emulator alias whose AVD is not running, or whose identity was
-    /// never recorded.
+    /// An emulator alias whose AVD is not running, whose emulator is here
+    /// and not answering adb, or whose identity was never recorded.
     #[error("{alias} names an emulator that cannot be reached now: {address:?}")]
     Emulator {
         /// The alias as given.

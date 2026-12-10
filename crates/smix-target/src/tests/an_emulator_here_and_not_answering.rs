@@ -75,6 +75,35 @@ fn an_emulator_that_did_not_say_its_avd_may_be_this_one() {
 }
 
 #[test]
+fn an_offline_row_this_avd_s_process_did_not_take_is_not_said_to_be_its_emulator() {
+    let fake = Fake {
+        listed: vec![("emulator-5556", "offline", None)],
+        processes: vec![(4242, "pixel_avd", Some("5554"))],
+        ..Fake::default()
+    };
+    // the process is this AVD's and adb lists nothing on its port
+    assert_eq!(
+        pixel(&fake),
+        not_answering(Unanswering::Unlisted {
+            pid: 4242,
+            serial: Some("emulator-5554".into()),
+        })
+    );
+    // no process at all: the row may be any AVD's, and is said as that
+    let fake = Fake {
+        listed: vec![("emulator-5556", "offline", None)],
+        ..Fake::default()
+    };
+    assert_eq!(
+        pixel(&fake),
+        not_answering(Unanswering::Unnamed {
+            serial: "emulator-5556".into(),
+            state: "offline".into(),
+        })
+    );
+}
+
+#[test]
 fn a_ready_row_that_names_no_avd_is_not_addressed_on_the_word_of_a_command_line() {
     // the process started for this AVD took the port, and the emulator
     // itself did not say which AVD it runs: not an address
