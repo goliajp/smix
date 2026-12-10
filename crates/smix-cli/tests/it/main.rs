@@ -5,6 +5,7 @@ mod a_check_that_does_not_hold_is_a_failure;
 mod a_command_goes_through_a_runner_or_runs_one;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_change_is_read_back;
+mod a_device_command_failure_says_whose_it_is;
 mod a_device_is_resolved_once;
 mod a_device_made_or_removed_is_read_back;
 mod a_device_setting_is_read_back;
