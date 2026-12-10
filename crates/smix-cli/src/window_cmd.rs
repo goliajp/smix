@@ -52,11 +52,19 @@ pub async fn cmd_window_size(
     println!("window reads back at {got}");
     // a window the app or the system kept at another size was still resized
     let verified = read_back(&got, args.size.read_back(got), same_px);
-    changes::WINDOW_SIZE
-        .done(acted_on(), verified)
-        .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
-        .print();
+    sized(acted_on(), got, verified).print();
     Ok(())
+}
+
+/// The result of a resize, with the size the window read back at.
+fn sized(
+    device: Option<crate::outcome::Device>,
+    got: WindowSize,
+    verified: Verified,
+) -> crate::outcome::Outcome {
+    changes::WINDOW_SIZE
+        .done(device, verified)
+        .after(&fields!({ "widthDp": got.width_dp, "heightDp": got.height_dp }))
 }
 
 /// The host's comparison in dp and the runner's in pixels: two sizes that
@@ -80,6 +88,44 @@ fn read_back<Size>(got: &Size, same_dp: Result<(), String>, same_px: Option<bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every named size, read back as asked, at another size or with no
+    /// area, beside each thing the runner says of the pixels, on every
+    /// kind of device and on one no registry names.
+    #[test]
+    fn every_resize_ends_in_a_result_whatever_the_window_read_back_at() {
+        use crate::outcome::held::{devices, held};
+        let nothing = WindowSize {
+            width_dp: 0,
+            height_dp: 0,
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices().into_iter().map(Some).chain([None]) {
+            for (name, asked) in smix_input::WINDOW_PRESETS {
+                let other = WindowSize {
+                    width_dp: asked.width_dp + 1,
+                    height_dp: asked.height_dp,
+                };
+                for got in [asked, other, nothing] {
+                    for same_px in [Some(true), Some(false), None] {
+                        let yes = got == asked && same_px == Some(true);
+                        let at = format!("{device:?} {name} read {got} px={same_px:?}");
+                        let device = device.clone();
+                        held("window-size", yes, &at, || {
+                            let verified = read_back(&got, asked.read_back(got), same_px);
+                            sized(device, got, verified)
+                        });
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        let presets = smix_input::WINDOW_PRESETS.len();
+        assert_eq!(presets, 3);
+        assert_eq!(built, 5 * presets * 3 * 3);
+        assert_eq!(as_asked, 5 * presets);
+    }
 
     #[test]
     fn a_window_is_verified_only_when_dp_and_pixels_both_agree() {

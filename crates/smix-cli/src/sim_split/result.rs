@@ -68,6 +68,48 @@ mod tests {
         }
     }
 
+    /// Every state the screen is read in before and after, with shares a
+    /// screen of no width would give, read as asked or not.
+    #[test]
+    fn every_split_and_every_exit_ends_in_a_result_whatever_the_tasks_read() {
+        use crate::outcome::held::{devices, held};
+        const SHARES: [f64; 4] = [0.326_171_875, 0.0, f64::NAN, f64::INFINITY];
+        let screens = || {
+            let mut screens = vec![unsplit(), filled_by("a.b"), filled_by("")];
+            screens.extend(SHARES.map(|share| split("a.b", "c.d", share)));
+            screens.push(split("", "", 0.5));
+            screens
+        };
+        let verdicts = [
+            Verified::read_in_a_test(),
+            Verified::No("emulator-5998 did not split".into()),
+            Verified::No(String::new()),
+        ];
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for before in screens() {
+                for after in screens().into_iter().map(Some).chain([None]) {
+                    for verified in &verdicts {
+                        let yes = matches!(verified, Verified::Yes(_));
+                        let at = format!("{device:?} {before:?} {after:?} {verified:?}");
+                        let said = Said {
+                            before: before.clone(),
+                            after: after.clone(),
+                            verified: verified.clone(),
+                        };
+                        let device = device.clone();
+                        held("sim split", yes, &at, || said.result(device));
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        assert_eq!(screens().len(), 8);
+        assert_eq!(built, 4 * 8 * 9 * 3);
+        assert_eq!(as_asked, 4 * 8 * 9);
+    }
+
     #[test]
     fn a_split_that_does_not_read_as_asked_has_no_after() {
         let said = Said::unread(unsplit(), "emulator-5998 did not split".into());

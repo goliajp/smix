@@ -3,6 +3,8 @@
 
 pub(crate) mod changes;
 pub(crate) mod failure;
+#[cfg(test)]
+pub(crate) mod held;
 pub(crate) mod result;
 pub(crate) mod verified;
 

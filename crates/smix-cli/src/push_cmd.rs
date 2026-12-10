@@ -147,6 +147,11 @@ async fn to_simulator(
     }
 }
 
+/// The result of a payload the device took: nothing reads its delivery.
+fn accepted(device: Option<crate::outcome::Device>) -> crate::outcome::Outcome {
+    crate::outcome::changes::SIM_PUSH.done(device)
+}
+
 pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crate::CliError> {
     let ios = crate::device_kind_of(&args.device) == DeviceKind::Simulator;
     let bundle = args.app.as_str();
@@ -171,9 +176,7 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
     match sent {
         Ok(notes) => {
             println!("push: {device} {bundle}");
-            crate::outcome::changes::SIM_PUSH
-                .done(crate::sim_read_back::device(&args.device, &device))
-                .print();
+            accepted(crate::sim_read_back::device(&args.device, &device)).print();
             for n in notes {
                 eprintln!("note: {n}");
             }
@@ -193,6 +196,20 @@ pub async fn run(simctl: &SimctlClient, args: PushArgs) -> Result<ExitCode, crat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A push taken by each kind of device, and by one the registry does
+    /// not know, is never verified and says why.
+    #[test]
+    fn every_accepted_push_ends_in_a_result_that_says_it_was_not_read() {
+        use crate::outcome::held::{devices, held};
+        let mut built = 0;
+        for device in devices().into_iter().map(Some).chain([None]) {
+            let at = format!("{device:?}");
+            held("sim push", false, &at, || accepted(device));
+            built += 1;
+        }
+        assert_eq!(built, 5);
+    }
 
     #[test]
     fn a_way_smix_cannot_deliver_is_refused_before_the_payload_is_read() {

@@ -80,6 +80,52 @@ mod tests {
     use super::*;
     use smix_simctl::registry::DeviceKind;
 
+    /// Opening and closing a port, with the list read afterwards showing
+    /// the pair asked for, another host port, other ports only, nothing,
+    /// or not read.
+    #[test]
+    fn every_open_and_close_ends_in_a_result_whatever_the_list_showed() {
+        use crate::outcome::held::{devices, held};
+        const PORT: u16 = 8081;
+        let lists = || {
+            [
+                Ok(vec![(3000, 3000), (PORT, 9000)]),
+                Ok(vec![(PORT, PORT)]),
+                Ok(vec![(3000, 3000)]),
+                Ok(vec![]),
+                Err("device offline".to_string()),
+                Err(String::new()),
+            ]
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for asked in [Asked::Open { host_port: 9000 }, Asked::Close] {
+                // a thing to ask added to the enum stops this compiling
+                match asked {
+                    Asked::Open { .. } | Asked::Close => {}
+                }
+                for listed in lists() {
+                    let shown = listed
+                        .as_ref()
+                        .map(|l| l.iter().find(|(d, _)| *d == PORT).map(|(_, h)| *h));
+                    let yes = match asked {
+                        Asked::Open { host_port } => shown == Ok(Some(host_port)),
+                        Asked::Close => shown == Ok(None),
+                    };
+                    let at = format!("{device:?} {asked:?} {listed:?}");
+                    let device = device.clone();
+                    held("sim reverse", yes, &at, || {
+                        result(device, PORT, asked, listed)
+                    });
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(built, 4 * 2 * 6);
+        assert_eq!(as_asked, 4 * (1 + 2));
+    }
+
     fn said(port: u16, asked: Asked, listed: Result<Vec<(u16, u16)>, String>) -> serde_json::Value {
         let device = Device {
             id: "emulator-5998".into(),

@@ -67,20 +67,11 @@ async fn set(
         shown(Key::Language),
         shown(Key::Region)
     );
-    let locale = |read: &std::collections::BTreeMap<Key, Value>| {
-        let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
-        crate::outcome::fields!({ "language": of(Key::Language), "region": of(Key::Region) })
+    let device = crate::outcome::Device {
+        id: id.to_owned(),
+        kind: crate::device_kind_of(&args.device),
     };
-    let result = crate::outcome::changes::SIM_LOCALE
-        .done(
-            Some(crate::outcome::Device {
-                id: id.to_owned(),
-                kind: crate::device_kind_of(&args.device),
-            }),
-            crate::settings_cmd::result::read_as_asked(&read, &missed),
-        )
-        .before(&locale(&before))
-        .after(&locale(&read));
+    let result = said(device, &before, &read, &missed);
     if platform == Platform::Android {
         result.print();
         return Ok(());
@@ -104,6 +95,29 @@ async fn set(
     }
     result.print();
     Ok(())
+}
+
+type Settings = std::collections::BTreeMap<Key, Value>;
+
+/// The result of writing a locale: the language and region read before
+/// and after, and what of them does not read as asked.
+fn said(
+    device: crate::outcome::Device,
+    before: &Settings,
+    read: &Settings,
+    missed: &[String],
+) -> crate::outcome::Outcome {
+    let locale = |read: &Settings| {
+        let of = |k: Key| read.get(&k).map_or(serde_json::Value::Null, Value::json);
+        crate::outcome::fields!({ "language": of(Key::Language), "region": of(Key::Region) })
+    };
+    crate::outcome::changes::SIM_LOCALE
+        .done(
+            Some(device),
+            crate::settings_cmd::result::read_as_asked(read, missed),
+        )
+        .before(&locale(before))
+        .after(&locale(read))
 }
 
 /// What follows the write on a simulator.
@@ -133,6 +147,53 @@ fn then(booted: bool, reboot: bool, reads_as_asked: bool) -> Then {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A language and a region each read or not, before and after, with
+    /// nothing missed, something missed, and a miss that has no words.
+    #[test]
+    fn every_locale_ends_in_a_result_whatever_was_read_of_it() {
+        use crate::outcome::held::{devices, held};
+        let maps = || {
+            let mut maps = Vec::new();
+            for language in [None, Some("ja")] {
+                for region in [None, Some("JP")] {
+                    let read: Settings = [(Key::Language, language), (Key::Region, region)]
+                        .into_iter()
+                        .filter_map(|(k, v)| Some((k, Value::Text(v?.into()))))
+                        .collect();
+                    maps.push(read);
+                }
+            }
+            maps
+        };
+        let misses = [
+            vec![],
+            vec![
+                "language reads en".to_string(),
+                "region reads US".to_string(),
+            ],
+            vec![String::new()],
+        ];
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for before in maps() {
+                for read in maps() {
+                    for missed in &misses {
+                        let yes = missed.is_empty();
+                        let at = format!("{device:?} {before:?} {read:?} {missed:?}");
+                        let device = device.clone();
+                        held("sim locale", yes, &at, || {
+                            said(device, &before, &read, missed)
+                        });
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        assert_eq!(built, 4 * 4 * 4 * 3);
+        assert_eq!(as_asked, 4 * 4 * 4);
+    }
 
     #[test]
     fn a_locale_that_does_not_read_as_asked_is_not_rebooted_over() {

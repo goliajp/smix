@@ -142,17 +142,28 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     }
     // the text is the same listing; with --json the result stands in for it
     print(&device, platform, &read, app.as_ref(), false);
-    let mut now = switches(&read);
+    said(device, &before, &read, app, &missed).print();
+    Ok(())
+}
+
+/// The result of changing switches: all of them as read before and
+/// after, what an app reads beside the ones after, and what was missed.
+fn said(
+    device: crate::outcome::Device,
+    before: &BTreeMap<Key, Value>,
+    read: &BTreeMap<Key, Value>,
+    app: Option<serde_json::Value>,
+    missed: &[String],
+) -> crate::outcome::Outcome {
+    let mut now = switches(read);
     now.insert("app".into(), app.unwrap_or(serde_json::Value::Null));
     crate::outcome::changes::SIM_ACCESSIBILITY
         .done(
             Some(device),
-            crate::settings_cmd::result::read_as_asked(&read, &missed),
+            crate::settings_cmd::result::read_as_asked(read, missed),
         )
-        .before(&switches(&before))
+        .before(&switches(before))
         .after(&now)
-        .print();
-    Ok(())
 }
 
 /// The switches and the text size as the JSON fields this command prints.
@@ -256,6 +267,61 @@ mod tests {
                 (*k, Value::Bool(v))
             })
             .collect()
+    }
+
+    /// Each switch and the text size read on, off, or not at all, before
+    /// and after, with each thing a runner answers about an app and each
+    /// kind of miss.
+    #[test]
+    fn every_change_of_a_switch_ends_in_a_result_whatever_was_read() {
+        use crate::outcome::held::{devices, held};
+        let keys: Vec<Key> = SWITCHES.into_iter().chain([Key::TextSize]).collect();
+        assert_eq!(keys.len(), 7);
+        let maps = || {
+            let mut maps = vec![BTreeMap::new()];
+            for value in [Value::Bool(true), Value::Bool(false), Value::Default] {
+                maps.push(keys.iter().map(|k| (*k, value.clone())).collect());
+                for k in &keys {
+                    maps.push(BTreeMap::from([(*k, value.clone())]));
+                }
+            }
+            maps
+        };
+        let apps = [
+            None,
+            Some(serde_json::json!({ "screenReader": true })),
+            Some(serde_json::json!("not an object")),
+            Some(serde_json::Value::Null),
+        ];
+        let misses = [
+            vec![],
+            vec!["bold text is on and an app reads it off".to_string()],
+            vec![String::new()],
+        ];
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for read in maps() {
+                for app in &apps {
+                    for missed in &misses {
+                        let yes = missed.is_empty();
+                        let at = format!("{device:?} {read:?} {app:?} {missed:?}");
+                        let device = device.clone();
+                        held("sim accessibility", yes, &at, || {
+                            said(device, &BTreeMap::new(), &read, app.clone(), missed)
+                        });
+                        let device = crate::outcome::held::devices().remove(0);
+                        held("sim accessibility", yes, &at, || {
+                            said(device, &read, &BTreeMap::new(), app.clone(), missed)
+                        });
+                        built += 2;
+                        as_asked += 2 * usize::from(yes);
+                    }
+                }
+            }
+        }
+        let read = 1 + 3 * (1 + keys.len());
+        assert_eq!(built, 4 * read * apps.len() * misses.len() * 2);
+        assert_eq!(as_asked, 4 * read * apps.len() * 2);
     }
 
     #[test]

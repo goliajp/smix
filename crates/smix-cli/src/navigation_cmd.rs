@@ -58,25 +58,68 @@ pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
         id: serial,
         kind: crate::device_kind_of(&args.device),
     };
-    // what adb read of the setting and the bar after the switch
+    said(device, mode, &switched).print();
+    Ok(())
+}
+
+/// The result of a switch: what adb read of the setting and the bar
+/// afterwards.
+fn said(
+    device: crate::outcome::Device,
+    mode: Navigation,
+    switched: &smix_adb::system_ui::Switched,
+) -> crate::outcome::Outcome {
     let (verified, now) = match &switched.unread {
         None => (
-            crate::outcome::Verified::read_as_asked(&switched),
+            crate::outcome::Verified::read_as_asked(switched),
             Some(crate::outcome::fields!({ "navigation": mode.as_str() })),
         ),
         Some(why) => (crate::outcome::Verified::No(why.clone()), None),
     };
     crate::outcome::changes::SIM_NAVIGATION
         .done(Some(device), verified)
-        .before(&crate::outcome::fields!({ "navigation": was.as_str() }))
+        .before(&crate::outcome::fields!({ "navigation": switched.was.as_str() }))
         .after_read(now.as_ref())
-        .print();
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outcome::held::{devices, held};
+    use smix_adb::system_ui::Switched;
+
+    const MODES: [Navigation; 3] = [
+        Navigation::ThreeButton,
+        Navigation::TwoButton,
+        Navigation::Gesture,
+    ];
+
+    /// Every mode asked for from every mode found, read as asked or not.
+    #[test]
+    fn every_switch_ends_in_a_result_whatever_was_found_and_read() {
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices() {
+            for mode in MODES {
+                // a mode added to the enum stops this compiling
+                match mode {
+                    Navigation::ThreeButton | Navigation::TwoButton | Navigation::Gesture => {}
+                }
+                for was in MODES {
+                    for unread in [None, Some("the bar still shows three buttons".to_string())] {
+                        let yes = unread.is_none();
+                        let switched = Switched { was, unread };
+                        let at = format!("{device:?} {mode:?} {switched:?}");
+                        let device = device.clone();
+                        held("sim navigation", yes, &at, || said(device, mode, &switched));
+                        built += 1;
+                        as_asked += usize::from(yes);
+                    }
+                }
+            }
+        }
+        assert_eq!(built, 4 * MODES.len() * MODES.len() * 2);
+        assert_eq!(as_asked, 4 * MODES.len() * MODES.len());
+    }
     #[test]
     fn only_the_two_offered_modes_parse() {
         assert_eq!(parse_mode("Three-Button"), Ok(Navigation::ThreeButton));

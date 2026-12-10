@@ -73,11 +73,15 @@ impl Opened {
     /// Say the notification was opened, with what the read found.
     pub(super) fn say(&self, device_ref: &str, id: &str, app: &str) {
         println!("opened: {id} {app} {:?}", self.title);
+        self.result(crate::sim_read_back::device(device_ref, id), app)
+            .print();
+    }
+
+    fn result(&self, device: Option<crate::outcome::Device>, app: &str) -> crate::outcome::Outcome {
         let (verified, after) = verdict(self, app);
         changes::SIM_NOTIFICATION_TAP
-            .done(crate::sim_read_back::device(device_ref, id), verified)
+            .done(device, verified)
             .after(&after)
-            .print();
     }
 }
 
@@ -86,6 +90,51 @@ mod tests {
     use super::*;
 
     const APP: &str = "com.example.app";
+
+    /// Every read a touched notification is followed by, for a titled
+    /// notification and one without a title, on every kind of device.
+    #[test]
+    fn every_touched_notification_ends_in_a_result_whatever_was_read() {
+        use crate::outcome::held::{devices, held};
+        let reads = || {
+            let reads = [
+                (Read::LeftTheDeliveredList, true),
+                (Read::BannerLeft, false),
+                (Read::Front(Ok(Some(APP.into()))), true),
+                (Read::Front(Ok(Some("com.example.other".into()))), false),
+                (Read::Front(Ok(Some(String::new()))), false),
+                (Read::Front(Ok(None)), false),
+                (Read::Front(Err("device offline".into())), false),
+            ];
+            for (read, _) in &reads {
+                // a read added to the enum stops this compiling
+                match read {
+                    Read::LeftTheDeliveredList | Read::BannerLeft | Read::Front(_) => {}
+                }
+            }
+            reads
+        };
+        let (mut built, mut as_asked) = (0, 0);
+        for device in devices().into_iter().map(Some).chain([None]) {
+            for title in ["Order shipped", ""] {
+                for (read, yes) in reads() {
+                    let opened = Opened {
+                        title: title.into(),
+                        read,
+                    };
+                    let at = format!("{device:?} {opened:?}");
+                    let device = device.clone();
+                    held("sim notification tap", yes, &at, || {
+                        opened.result(device, APP)
+                    });
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(built, 5 * 2 * 7);
+        assert_eq!(as_asked, 5 * 2 * 2);
+    }
 
     fn read(read: Read) -> (Verified, Object) {
         let opened = Opened {

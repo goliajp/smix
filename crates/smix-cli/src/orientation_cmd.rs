@@ -220,18 +220,102 @@ fn done(args: &OrientationArgs, device: crate::outcome::Device, read: Read) -> R
     } else {
         println!("orientation: {} was sent {asked}", args.device);
     }
+    turned(device, now, verified).print();
+    Ok(())
+}
+
+/// The result of a turn, with the orientation when one was read.
+fn turned(
+    device: crate::outcome::Device,
+    now: Option<&'static str>,
+    verified: Verified,
+) -> crate::outcome::Outcome {
     let result = crate::outcome::changes::SIM_ORIENTATION.done(Some(device), verified);
     match now {
         Some(now) => result.after(&crate::outcome::fields!({ "orientation": now })),
         None => result,
     }
-    .print();
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outcome::held::{devices, held};
+
+    /// Everything a turn can be followed by; `route` is what
+    /// `/coordinate-space` would name the orientation asked for.
+    fn reads(route: &str) -> Vec<(Read, bool)> {
+        let said = |s: &str| Read::IosRunner(Ok(Some(s.to_owned())));
+        let mut reads = vec![
+            (Read::Devicectl, true),
+            (
+                Read::DevicectlNot("devicectl reads landscapeLeft".into()),
+                false,
+            ),
+            (Read::MayFold, false),
+            (Read::IosRunner(Err("connection refused".into())), false),
+            (Read::IosRunner(Ok(None)), false),
+            (Read::AndroidRunner(Turn::Read), true),
+            (
+                Read::AndroidRunner(Turn::ReadOtherwise("the display stayed".into())),
+                false,
+            ),
+        ];
+        for name in [
+            "portrait",
+            "portraitUpsideDown",
+            "landscapeRight",
+            "landscapeLeft",
+        ] {
+            reads.push((said(name), name == route));
+        }
+        reads.extend([(said("faceUp"), false), (said(""), false)]);
+        for (read, _) in &reads {
+            // a variant added to either enum stops this compiling
+            match read {
+                Read::Devicectl
+                | Read::DevicectlNot(_)
+                | Read::MayFold
+                | Read::IosRunner(_)
+                | Read::AndroidRunner(Turn::Read | Turn::ReadOtherwise(_)) => {}
+            }
+        }
+        reads
+    }
+
+    #[test]
+    fn every_turn_ends_in_a_result_whatever_was_read_of_the_device() {
+        let (mut built, mut as_asked, mut asked_for) = (0, 0, 0);
+        for asked in [
+            Orientation::Portrait,
+            Orientation::PortraitUpsideDown,
+            Orientation::LandscapeLeft,
+            Orientation::LandscapeRight,
+        ] {
+            let route = match asked {
+                Orientation::Portrait => "portrait",
+                Orientation::PortraitUpsideDown => "portraitUpsideDown",
+                Orientation::LandscapeLeft => "landscapeRight",
+                Orientation::LandscapeRight => "landscapeLeft",
+            };
+            asked_for += 1;
+            for device in devices() {
+                for (read, yes) in reads(route) {
+                    let at = format!("{asked:?} {device:?} {read:?}");
+                    let device = device.clone();
+                    held("sim orientation", yes, &at, || {
+                        let (now, verified) = verdict(asked, read);
+                        turned(device, now, verified)
+                    });
+                    built += 1;
+                    as_asked += usize::from(yes);
+                }
+            }
+        }
+        assert_eq!(asked_for, 4);
+        assert_eq!(built, 4 * 4 * 13);
+        assert_eq!(as_asked, 4 * 4 * 3);
+    }
 
     #[test]
     fn a_turn_is_verified_only_by_a_read_that_agrees() {
