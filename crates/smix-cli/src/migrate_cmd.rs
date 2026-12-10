@@ -31,10 +31,7 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
                 std::io::ErrorKind::InvalidData => Cause::Flow,
                 _ => Cause::Host,
             };
-            say(
-                cause,
-                &format!("smix migrate: failed to read stdin: {e}"),
-            );
+            say(cause, &format!("smix migrate: failed to read stdin: {e}"));
             return Ok(ExitCode::from(1));
         }
         match migrator.migrate(&buf) {
