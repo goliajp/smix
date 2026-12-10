@@ -91,6 +91,23 @@ If you judge a run by its exit status in a script, judge it by this
 field (or the `FAIL [CODE]` line) too: a non-zero exit with `DRIVER_ERROR`
 is not a verdict on whatever your script was checking.
 
+## Whose failure it is
+
+Every failure carries **`cause`**: one of seven words saying whose failure
+it is. Each code has a cause it usually falls under; a failure that knows
+better carries the more precise one, so read `cause` from the failure, not
+from this table.
+
+| `cause` | what it means | codes that usually fall under it |
+|---|---|---|
+| `smix` | smix's own judgement or execution went wrong: a wrong decision, a crash, a mis-read of the screen | `COORDINATE_SPACE_MISMATCH` `DRIVER_ERROR` |
+| `app` | the app did not behave as the flow expects: an element is missing, disabled, covered, or the app is not running | `NOT_VISIBLE` `NOT_ENABLED` `ASSERTION_FAILED` `APP_NOT_RUNNING` `TAP_MISSED` |
+| `server` | the app's backend answered wrong, late, or without the data | none |
+| `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
+| `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
+| `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
+| `unknown` | smix cannot tell which of the above it is; the message says what evidence was missing | `TIMEOUT` |
+
 ## Error codes
 
 ### ELEMENT_NOT_FOUND
