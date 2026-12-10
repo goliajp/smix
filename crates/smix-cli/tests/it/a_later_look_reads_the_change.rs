@@ -143,12 +143,8 @@ fn an_app_that_comes_in_front_a_moment_after_its_notification_left_is_read_again
             "echo '    ResumedActivity: ActivityRecord{{27c287f u0 {package}/.Main t12}}'; exit 0"
         )
     };
-    let counter = std::env::temp_dir().join(format!(
-        "smix-front-looks-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_file(&counter);
+    let dir = tempfile::tempdir().expect("a directory for the count of looks");
+    let counter = dir.path().join("looks");
     let front = changing_after(
         &counter.display().to_string(),
         1,
@@ -160,5 +156,4 @@ fn an_app_that_comes_in_front_a_moment_after_its_notification_left_is_read_again
     assert_eq!(said["after"]["front"], APP, "{said}");
     let asked = host.asked();
     assert_eq!(count(&asked, "dumpsys activity"), 2, "{asked:?}");
-    std::fs::remove_file(&counter).expect("the counter is this test's");
 }

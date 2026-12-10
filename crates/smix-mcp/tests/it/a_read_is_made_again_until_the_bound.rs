@@ -9,6 +9,9 @@ use smix_mcp::read_again::{after_a_fill, after_a_stop};
 use smix_mcp::read_back::{FieldRead, ReadBack};
 use smix_sdk::looked::{BOUND, Ended, for_the_bound};
 
+/// What a field reads at the look of that number.
+type Read = Box<dyn Fn(u32) -> Result<FieldRead, String>>;
+
 const APP: &str = "com.example.app";
 
 fn field(value: &str) -> Result<FieldRead, String> {
@@ -130,7 +133,7 @@ async fn text_that_changes_at_every_look_is_looked_at_for_the_bound() {
 #[tokio::test]
 async fn a_field_more_looks_cannot_read_is_answered_at_the_first() {
     let masked = || field("\u{2022}\u{2022}\u{2022}");
-    let unreadable: [(&str, Box<dyn Fn(u32) -> Result<FieldRead, String>>); 4] = [
+    let unreadable: [(&str, Read); 4] = [
         ("masked", Box::new(move |_| masked())),
         (
             "no value",
