@@ -145,6 +145,8 @@ LOCAL = {
     "the all-gates runner can still go red": "all-gates.test",
     "every status read is the judged command's": "a-status-is-read-from-the-command.py",
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
+    "every place that can panic on a result path says why it cannot": "a-result-path-does-not-panic.py",
+    "the panic gate can still go red": "a-result-path-does-not-panic.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",
     "the this-tree gate can still go red": "a-script-drives-this-tree.test",
     "a test leaves nothing in the temp directory": "a-test-leaves-nothing-in-the-temp-directory.py",
