@@ -23,9 +23,12 @@ fn names(node: &Value) -> Vec<&str> {
 
 #[test]
 fn a_node_whose_flows_reached_no_step_says_so_as_a_flow_does() {
-    let passed = json!({ "ok": true, "flow": "a.yaml", "runOutcome": "success" });
+    let failed = json!({
+        "ok": false, "flow": "a.yaml", "runOutcome": "failure",
+        "cause": "app", "error": "a step failed"
+    });
     let host = Host::new("node-no-step");
-    ssh(&host, &passed, 0);
+    ssh(&host, &failed, 3);
     let out = run_on_nodes(&host, ROSTER);
     assert_eq!(out.status.code(), Some(255), "{}", text(&out));
     let said = object(&out, "run --nodes");
@@ -56,10 +59,11 @@ fn a_node_whose_flows_reached_no_step_says_so_as_a_flow_does() {
         "{said}"
     );
 
-    // a node whose flow ran says nothing of the kind
+    // a node that failed and answered for its flow says nothing of the kind
     let near = &nodes[0];
     assert_eq!(names(near), ["cause", "exit", "flows", "node"], "{said}");
-    assert_eq!(near["flows"], json!([passed]), "{said}");
+    assert_eq!(near["exit"], 3, "{said}");
+    assert_eq!(near["flows"], json!([failed]), "{said}");
 }
 
 #[test]
