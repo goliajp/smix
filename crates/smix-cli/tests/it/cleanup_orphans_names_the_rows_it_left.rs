@@ -116,6 +116,7 @@ fn each_row_left_is_an_entry_of_the_result() {
 /// is listed with that as the reason, and said on stdout.
 #[test]
 fn a_row_kept_for_a_simulator_that_is_off_is_listed() {
+    // two runs below, each given the room one run has elsewhere in this file
     let place = place("orphans-left-off", "Shutdown", 4 * LISTINGS);
     place.a_setting_left_changed(SIMULATOR);
 

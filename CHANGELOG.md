@@ -7,7 +7,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 ### Breaking
 
 - **A value typed for a kind of device it cannot apply to is a usage
-  error, exit 2, from every command.** 26 exited 1 for these. In 27 each is
+  error, exit 2, from every command.** 26 exited 1 for these, except a permission only
+  iOS has typed for an Android device, where 26 sent nothing and exited
+  0. In 27 each is
   refused before anything is sent and before the device is looked for, so
   a registered device that is not running gets the same answer: `sim permission` with a permission only the
   other platform has, or one a simulator cannot be told; `sim boot --cold`

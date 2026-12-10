@@ -27,7 +27,9 @@ const CALLS: usize = 62;
 /// the arms of one match in `cmd/host_read_back/forward.rs`: the host-side
 /// result of `runner down` is taken to "not verified" when the ledger
 /// still records a port forward or cannot be read, and passed on as it
-/// was when no forward is left. They build no verified result.
+/// was when no forward is left. They build no verified result. Two more
+/// read one and build none: `woke` in `lock_cmd.rs`, and the walk over
+/// every verdict in the tests of `sim_split/result.rs`.
 const MATCHED: usize = 31;
 
 /// A line of source with its comment taken off.
