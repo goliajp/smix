@@ -8,6 +8,7 @@ mod a_device_made_or_removed_is_read_back;
 mod a_device_setting_is_read_back;
 mod a_device_with_no_prefix_never_meets_the_prefix_file;
 mod a_failed_android_runner_up_names_what_it_left;
+mod a_failure_says_whose_it_is;
 mod a_host_change_is_read_where_it_was_made;
 mod a_json_answer_is_one_object;
 mod a_key_is_sent_where_the_keyboard_state_says;

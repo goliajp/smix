@@ -13,7 +13,7 @@ use super::plain_runner::{Answer, runner};
 use std::path::Path;
 
 /// The keys a failure has whatever failed.
-const FAILURE_KEYS: [&str; 11] = [
+pub(super) const FAILURE_KEYS: [&str; 11] = [
     "cause",
     "code",
     "device",
@@ -81,7 +81,7 @@ fn failure_of(m: &Path, args: &[&str], port: u16) -> serde_json::Value {
 /// The command line that makes the act command `dispatched` (a function of
 /// the act family's dispatch file) reach its runner; `None` for the two
 /// that read the screen and change nothing.
-fn line_for(dispatched: &str) -> Option<&'static [&'static str]> {
+pub(super) fn line_for(dispatched: &str) -> Option<&'static [&'static str]> {
     Some(match dispatched {
         "find" | "wait_for" => return None,
         "tap" => &["tap", "point:50%,50%", "--platform", "ios"],
@@ -134,7 +134,12 @@ fn line_for(dispatched: &str) -> Option<&'static [&'static str]> {
 
 /// The functions the act family's dispatch file declares, one a command.
 fn dispatched() -> Vec<String> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cmd/act.rs");
+    dispatched_by("act")
+}
+
+/// The functions `src/cmd/<family>.rs` declares, one a command.
+pub(super) fn dispatched_by(family: &str) -> Vec<String> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("src/cmd/{family}.rs"));
     let text = std::fs::read_to_string(&source)
         .unwrap_or_else(|e| panic!("cannot read {}: {e}", source.display()));
     text.lines()

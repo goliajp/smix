@@ -1,0 +1,309 @@
+//! A command that fails says whose failure it is, and its exit code says
+//! which kind of failure, whichever command it was.
+//!
+//! `sim push` exited 4, 5 and 6 for an app that is not installed, one that
+//! may not show notifications and a payload the platform does not take:
+//! the same numbers `smix run` gives an invalid flow file and a runner
+//! that did not answer. And `tap` with no runner up exited 1, the code of
+//! a tap the app refused, where `smix run` on the same port exited 6. Here
+//! every command that needs a runner is sent to a port nothing listens on,
+//! and `sim push` to a stand-in `simctl` that refuses each way.
+
+use super::a_device_change_is_read_back::{APP, Host};
+use super::a_json_answer_is_one_object::object;
+use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
+use super::an_act_refused_prints_the_failure_shape::{FAILURE_KEYS, dispatched_by, line_for};
+use std::path::Path;
+use std::process::Output;
+
+/// The command ran and did not do what was asked.
+const FAILED: i32 = 1;
+/// The flow file is not one smix can run.
+const FLOW_INVALID: i32 = 4;
+/// No runner answered on the port the command resolved.
+const NO_RUNNER: i32 = 6;
+
+/// A port nothing listens on: taken from the system, then given back.
+fn free_port() -> String {
+    let l = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    l.local_addr().unwrap().port().to_string()
+}
+
+/// The failure `out` printed, held to the shape every failure has.
+fn failure(out: &Output, what: &str, verb: &str) -> serde_json::Value {
+    let said = object(out, what);
+    assert_eq!(said["ok"], false, "`{what}`: {said}");
+    assert_eq!(said["verb"], verb, "`{what}`: {said}");
+    for key in FAILURE_KEYS {
+        assert!(
+            said.get(key).is_some(),
+            "`{what}` failed and its object has no `{key}`: {said}"
+        );
+    }
+    for words in ["cause", "code", "message"] {
+        assert!(
+            said[words].as_str().is_some_and(|w| !w.is_empty()),
+            "`{what}` failed and its `{words}` says nothing: {said}"
+        );
+    }
+    assert!(said["suggestions"].is_array(), "`{what}`: {said}");
+    said
+}
+
+/// The command line of a command that reads the screen through its runner.
+fn reading(dispatched: &str) -> &'static [&'static str] {
+    match dispatched {
+        "find" => &["find", "id:row", "--platform", "ios"],
+        "wait_for" => &[
+            "wait-for",
+            "id:row",
+            "--timeout-ms",
+            "300",
+            "--platform",
+            "android",
+        ],
+        "tree" => &["tree", "--platform", "ios"],
+        "describe" => &["describe"],
+        "system_popups" => &["system-popups"],
+        "system_popup_action" => &["system-popup-action", "popup-1", "button-1"],
+        other => panic!(
+            "`{other}` is dispatched with the commands that read the screen and this test \
+             has no command line for it: give it one, so it is held to the code too"
+        ),
+    }
+}
+
+#[test]
+fn no_runner_answering_is_one_code_and_one_cause_from_every_command_that_needs_one() {
+    let m = machine("no-runner");
+    let mut lines: Vec<&[&str]> = Vec::new();
+    for name in dispatched_by("act") {
+        lines.push(line_for(&name).unwrap_or_else(|| reading(&name)));
+    }
+    for name in dispatched_by("screen") {
+        lines.push(reading(&name));
+    }
+    let mut walked = 0;
+    for args in lines {
+        let port = free_port();
+        let mut line = args.to_vec();
+        line.extend(["--runner-port", &port, "--json"]);
+        let out = smix(&m, &line)
+            .env_remove("SMIX_RUNNER_PORT")
+            .env_remove("SMIX_DEVICE")
+            .output()
+            .expect("smix runs");
+        let what = format!("smix {}", line.join(" "));
+        assert_eq!(
+            out.status.code(),
+            Some(NO_RUNNER),
+            "`{what}` had no runner to ask and did not exit {NO_RUNNER}: {}",
+            text(&out)
+        );
+        let said = failure(&out, &what, args[0]);
+        // nothing listens on a port of the machine smix runs on: nothing
+        // was read from the device, or from the app
+        assert_eq!(said["cause"], "host", "`{what}`: {said}");
+        assert_eq!(said["code"], "DRIVER_ERROR", "`{what}`: {said}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("never answered"),
+            "`{what}`: {}",
+            text(&out)
+        );
+        walked += 1;
+    }
+    assert_eq!(walked, 18);
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+/// A runner that answers and refuses is not a runner that did not answer.
+#[test]
+fn a_runner_that_answered_with_a_refusal_is_a_failure_and_not_a_missing_runner() {
+    use super::plain_runner::{Answer, runner};
+    let m = machine("runner-refused");
+    let (port, _asked) = runner(
+        &[],
+        Answer::new(
+            "200 OK",
+            r#"{"ok":false,"error":"refused_by_the_stand_in"}"#.to_string(),
+        ),
+    );
+    let port = port.to_string();
+    let out = smix(
+        &m,
+        &[
+            "hide-keyboard",
+            "--platform",
+            "ios",
+            "--runner-port",
+            &port,
+            "--json",
+        ],
+    )
+    .env_remove("SMIX_RUNNER_PORT")
+    .env_remove("SMIX_DEVICE")
+    .output()
+    .expect("smix runs");
+    assert_eq!(out.status.code(), Some(FAILED), "{}", text(&out));
+    failure(&out, "smix hide-keyboard", "hide-keyboard");
+    std::fs::remove_dir_all(&m).unwrap();
+}
+
+fn push(host: &Host, payload: &serde_json::Value) -> Output {
+    let file = host.at("payload.json");
+    std::fs::write(&file, payload.to_string()).expect("the temp dir is writable");
+    host.run(&[
+        "sim",
+        "push",
+        "--device",
+        SIMULATOR,
+        "--app",
+        APP,
+        "--payload",
+        &file,
+        "--json",
+    ])
+}
+
+#[test]
+fn each_refusal_of_a_push_is_a_failure_that_says_whose_it_is() {
+    let aps = serde_json::json!({ "aps": { "alert": "It is on its way" } });
+    // the stand-in simctl, the payload, whose failure, its code, its words
+    let refusals = [
+        (
+            "simctl\\ get_app_container*) echo 'No such file or directory' >&2; exit 2;;",
+            aps.clone(),
+            "app",
+            "APP_NOT_RUNNING",
+            "is not installed",
+        ),
+        (
+            "simctl\\ get_app_container*) echo '/made-up/App.app'; exit 0;;\n\
+             simctl\\ push*) echo 'Source is not authorized' >&2; exit 1;;",
+            aps,
+            "device",
+            "DRIVER_ERROR",
+            "may not show notifications",
+        ),
+        (
+            "simctl\\ get_app_container*) echo '/made-up/App.app'; exit 0;;",
+            serde_json::json!({ "order": 7 }),
+            "flow",
+            "DRIVER_ERROR",
+            "no `aps` object",
+        ),
+    ];
+    let mut refused = 0;
+    for (arms, payload, cause, code, words) in refusals {
+        let host = Host::new("push-refused");
+        host.xcrun(&format!("{arms}\n{}", simulator(&host)));
+        let out = push(&host, &payload);
+        let what = format!("sim push refused with `{words}`");
+        assert_eq!(
+            out.status.code(),
+            Some(FAILED),
+            "{what}: a refused push is a failure, and why is in `cause` and `code`: {}",
+            text(&out)
+        );
+        let said = failure(&out, &what, "sim push");
+        assert_eq!(said["cause"], cause, "{what}: {said}");
+        assert_eq!(said["code"], code, "{what}: {said}");
+        assert!(
+            said["message"].as_str().is_some_and(|m| m.contains(words)),
+            "{what}: {said}"
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(words),
+            "{what}: {}",
+            text(&out)
+        );
+        refused += 1;
+    }
+    assert_eq!(refused, 3);
+
+    // a payload file that is not there is the machine's, not the payload's
+    let host = Host::new("push-unread");
+    host.xcrun(&simulator(&host));
+    let missing = host.at("not-there.json");
+    let out = host.run(&[
+        "sim",
+        "push",
+        "--device",
+        SIMULATOR,
+        "--app",
+        APP,
+        "--payload",
+        &missing,
+        "--json",
+    ]);
+    assert_eq!(out.status.code(), Some(FAILED), "{}", text(&out));
+    let said = failure(&out, "sim push of a file that is not there", "sim push");
+    assert_eq!(said["cause"], "host", "{said}");
+}
+
+#[test]
+fn the_push_command_keeps_no_exit_code_of_its_own() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/push_cmd.rs");
+    let text = std::fs::read_to_string(&source)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", source.display()));
+    let prod = text.split("#[cfg(test)]").next().expect("a first part");
+    assert!(
+        prod.contains("PushRefused::NotInstalled"),
+        "the refusals are no longer judged in {}",
+        source.display()
+    );
+    let own: Vec<&str> = prod
+        .lines()
+        .filter(|l| {
+            [" => 4", " => 5", " => 6", "from(4)", "from(5)", "from(6)"]
+                .iter()
+                .any(|site| l.contains(site))
+                || l.trim().starts_with("fn code(")
+        })
+        .collect();
+    assert!(own.is_empty(), "{own:?}");
+}
+
+fn run_flow(m: &Path, dir: &Path, flow: &str) -> Output {
+    let port = free_port();
+    smix(
+        m,
+        &[
+            "run",
+            "--platform",
+            "android",
+            "--runner-port",
+            &port,
+            "--json",
+            flow,
+        ],
+    )
+    .current_dir(dir)
+    .env_remove("SMIX_DEVICE")
+    .env_remove("SMIX_RUNNER_PORT")
+    .output()
+    .unwrap()
+}
+
+#[test]
+fn a_flow_that_runs_itself_is_invalid_and_a_file_that_cannot_be_read_is_the_machine_s() {
+    let m = machine("whose-flow");
+    let dir = machine("whose-flow-files");
+    for (name, next) in [("a.yaml", "b.yaml"), ("b.yaml", "a.yaml")] {
+        let body = format!("appId: jp.example.app\n---\n- runFlow: {next}\n");
+        std::fs::write(dir.join(name), body).unwrap();
+    }
+    let o = run_flow(&m, &dir, "a.yaml");
+    assert_eq!(o.status.code(), Some(FLOW_INVALID), "{}", text(&o));
+    assert!(text(&o).contains("cycle"), "{}", text(&o));
+
+    let o = run_flow(&m, &dir, "not-there.yaml");
+    assert_eq!(o.status.code(), Some(FAILED), "{}", text(&o));
+    let said = object(&o, "smix run not-there.yaml --json");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+    for d in [&m, &dir] {
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}
