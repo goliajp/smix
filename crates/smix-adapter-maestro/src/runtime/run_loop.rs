@@ -4,16 +4,21 @@ use super::*;
 
 /// What a run comes to once its settings were put back (`unrestored`
 /// lists the ones that could not be), and whether it failed after its
-/// steps had all passed: that failure belongs to no step.
+/// steps had all passed: that failure belongs to no step, and its cause
+/// is the first unrestored setting's.
 fn ended(
-    unrestored: &[String],
+    unrestored: &[environment::Refusal],
     ran: Result<RunReport, RunError>,
 ) -> (Result<RunReport, RunError>, bool) {
+    let said = || {
+        let lines: Vec<&str> = unrestored.iter().map(|(_, l)| l.as_str()).collect();
+        lines.join("; ")
+    };
     match (unrestored, ran) {
         ([], ran) => (ran, false),
-        (failed, Ok(_)) => (Err(refused::refused(failed.join("; ")).into()), true),
-        (failed, Err(e)) => {
-            eprintln!("warning: {}", failed.join("; "));
+        ([(cause, _), ..], Ok(_)) => (Err(refused::refused(*cause, said()).into()), true),
+        ([_, ..], Err(e)) => {
+            eprintln!("warning: {}", said());
             (Err(e), false)
         }
     }

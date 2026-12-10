@@ -277,7 +277,7 @@ fn every_runner_error_in_a_key_failure_is_read() {
     };
     assert_eq!(
         counted("KeyFailure"),
-        at(&[("binding.rs", 3), ("ios_driver/keys.rs", 11)]),
+        at(&[("binding.rs", 3), ("ios_driver/keys.rs", 10)]),
         "every mention of a key failure"
     );
     assert_eq!(

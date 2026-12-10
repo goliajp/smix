@@ -98,6 +98,24 @@ pub enum NotPressed {
     NoSuchKey(String),
 }
 
+impl NotPressed {
+    /// Whose failure the refusal is. A key the device's keyboard has no
+    /// way to take is the flow's to connect a keyboard for or not ask; a
+    /// keyboard smix set on and the device no longer reports is the
+    /// device's; a runner with no keyboard state is the host's to update.
+    #[must_use]
+    pub fn cause(&self) -> smix_error::Cause {
+        match self {
+            NotPressed::NotConnected
+            | NotPressed::ConnectedNotSet
+            | NotPressed::Physical
+            | NotPressed::NoSuchKey(_) => smix_error::Cause::Flow,
+            NotPressed::SetNotConnected => smix_error::Cause::Device,
+            NotPressed::NoKeyboardState => smix_error::Cause::Host,
+        }
+    }
+}
+
 /// Where a key goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyRoute {

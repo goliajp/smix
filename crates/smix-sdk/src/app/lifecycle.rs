@@ -48,7 +48,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "clear_app_data: driver has no HTTP runner client".into(),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let session_id = runner

@@ -200,7 +200,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "open_session: driver has no HTTP runner client".into(),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let req = smix_runner_client::SessionOpenRequest {

@@ -324,7 +324,7 @@ impl Eyes for DriverEyes<'_> {
                     return Err(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: format!("scroll: {e}"),
-                        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                        ..FailureInit::caused_by(crate::android_aim::unplaced_cause(&e))
                     }));
                 }
             }

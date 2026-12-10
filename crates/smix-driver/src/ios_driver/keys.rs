@@ -122,8 +122,8 @@ impl KeyPressed {
 pub(crate) enum KeyFailure {
     /// The runner call failed.
     Runner(RunnerTransportError),
-    /// The key was not pressed: the sentence.
-    NotPressed(String),
+    /// The key was not pressed: whose failure that is, and the sentence.
+    NotPressed(smix_error::Cause, String),
 }
 
 impl From<RunnerTransportError> for KeyFailure {
@@ -132,12 +132,17 @@ impl From<RunnerTransportError> for KeyFailure {
     }
 }
 
-pub(crate) fn not_pressed(message: String) -> ExpectationFailure {
+pub(crate) fn not_pressed(cause: smix_error::Cause, message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message,
-        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+        ..FailureInit::caused_by(cause)
     })
+}
+
+/// A record on this machine, or its simulator keyboard, that failed.
+fn host(message: String) -> KeyFailure {
+    KeyFailure::NotPressed(smix_error::Cause::Host, message)
 }
 
 /// Where keys go from one connection to a runner: the host's keyboard, the
@@ -189,7 +194,7 @@ impl KeyPath {
             KeyAsked::Combo(_) => Ok(true),
             KeyAsked::Key(_) if judged => Ok(true),
             KeyAsked::Key(_) => self.record.any_set().map_err(|e| {
-                KeyFailure::NotPressed(format!(
+                host(format!(
                     "pressing {typed}: whether a hardware keyboard was set on through smix on \
                      this machine could not be read, so the key is not pressed: {e}"
                 ))
@@ -218,7 +223,7 @@ impl KeyPath {
         let set = match (&before, udid) {
             (Some(state), Some(udid)) if state.device == KeyboardDevice::Simulator => {
                 self.record.set_through_smix(udid).map_err(|e| {
-                    KeyFailure::NotPressed(format!(
+                    host(format!(
                         "pressing {typed}: whether a hardware keyboard was set on for {udid} \
                          through smix could not be read, so the key is not pressed: {e}"
                     ))
@@ -230,7 +235,7 @@ impl KeyPath {
             (KeyRoute::Hardware(chord), Some(udid)) => {
                 // XCUIElement.typeKey moves no focus and fires no key command: never used
                 self.host.press(udid, &chord).await.map_err(|e| {
-                    KeyFailure::NotPressed(format!(
+                    host(format!(
                         "pressing {typed} on the hardware keyboard of {udid}: {e}"
                     ))
                 })?;
@@ -244,7 +249,8 @@ impl KeyPath {
                 sent_as
             }
             (KeyRoute::Refused(why), _) => {
-                return Err(KeyFailure::NotPressed(refusal(asked, typed, &why, udid)));
+                let said = refusal(asked, typed, &why, udid);
+                return Err(KeyFailure::NotPressed(why.cause(), said));
             }
         };
         let after = if judged && before.is_some() {
@@ -315,7 +321,7 @@ impl IosDriver {
         match self.keys.press(&self.runner, asked, typed, judged).await {
             Ok(pressed) => Ok(pressed),
             Err(KeyFailure::Runner(e)) => Err(self.failed(e).await),
-            Err(KeyFailure::NotPressed(message)) => Err(not_pressed(message)),
+            Err(KeyFailure::NotPressed(cause, message)) => Err(not_pressed(cause, message)),
         }
     }
 }

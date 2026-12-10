@@ -1,14 +1,20 @@
-use smix_sdk::ExpectationFailure;
 use smix_sdk::tv_swipe::{SwipeEntry, swipe_failure_for};
+use smix_sdk::{Cause, ExpectationFailure};
 
-/// A step this app driver cannot carry out, refused by name rather than
-/// passed for something it never did.
-pub(super) fn refused(message: impl Into<String>) -> ExpectationFailure {
+/// A step that was not carried out, refused by name rather than passed for
+/// something it never did; `cause` says whose failure the refusal is.
+pub(super) fn refused(cause: Cause, message: impl Into<String>) -> ExpectationFailure {
     ExpectationFailure::new(smix_sdk::FailureInit {
         code: Some(smix_sdk::FailureCode::DriverError),
         message: message.into(),
-        ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
+        ..smix_sdk::FailureInit::caused_by(cause)
     })
+}
+
+/// A step this app driver has no way to carry out: the flow asked a
+/// backend for something it does not have.
+pub(super) fn cannot(message: impl Into<String>) -> ExpectationFailure {
+    refused(Cause::Flow, message)
 }
 
 type Point = (f64, f64);

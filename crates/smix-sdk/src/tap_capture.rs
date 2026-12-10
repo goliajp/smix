@@ -29,7 +29,7 @@ pub async fn tap_then_capture_with(
             message: "tap-then-capture: this driver has no runner, so there is \
                       nothing here that can photograph the screen it just touched"
                 .into(),
-            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         })
     })?;
     let png = runner.screenshot().await.map_err(|e| {

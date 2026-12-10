@@ -117,7 +117,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "session still_valid: driver has no HTTP runner client".into(),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let resp = runner.list_sessions().await.map_err(|e| {
@@ -175,7 +175,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "session relaunch_app: driver has no HTTP runner client".into(),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let req = smix_runner_client::SessionRelaunchAppRequest {
@@ -218,7 +218,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "session renew_activation: driver has no HTTP runner client".into(),
-                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let req = smix_runner_client::SessionRenewActivationRequest {

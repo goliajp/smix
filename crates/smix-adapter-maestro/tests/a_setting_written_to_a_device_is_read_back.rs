@@ -141,3 +141,92 @@ async fn a_setting_that_cannot_be_read_after_it_was_set_passes_and_says_so() {
         .expect("an unverified setting says why");
     assert!(why.contains("could not be read back"), "{why}");
 }
+
+/// The failure of a run that sets the text size to extra large through
+/// `adapter`.
+async fn refusal_of_extra_large(
+    dir: &Path,
+    adapter: Adapter<'_, SilentMockApp>,
+) -> smix_sdk::ExpectationFailure {
+    let path = dir.join("flow.yaml");
+    std::fs::write(
+        &path,
+        "appId: com.t.p\n---\n- setEnvironment:\n    textSize: extraLarge\n",
+    )
+    .expect("write flow");
+    let flow = parse_flow_file(&path).expect("the flow parses");
+    let mut adapter = adapter;
+    match adapter.run(&flow).await {
+        Err(smix_adapter_maestro::RunError::Sdk(failure)) => failure,
+        Err(other) => panic!("the run failed with no structured failure: {other}"),
+        Ok(_) => panic!("the setting was not set and the run passed"),
+    }
+}
+
+#[tokio::test]
+async fn a_set_command_that_fails_is_the_hosts_failure() {
+    let _machine = isolated_ledger();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = SilentMockApp::default();
+    let adapter = Adapter::new(&app, dir.path().to_path_buf())
+        .with_device_id("emulator-5560")
+        .with_settings_adb(device(dir.path(), "exit 1", "cat value"));
+    let failure = refusal_of_extra_large(dir.path(), adapter).await;
+    assert!(
+        failure.message.contains("settings put system font_scale"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(failure.cause, smix_sdk::Cause::Host, "{}", failure.message);
+}
+
+#[tokio::test]
+async fn an_answer_that_is_no_value_of_the_setting_is_the_devices_failure() {
+    let _machine = isolated_ledger();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = SilentMockApp::default();
+    let adapter = Adapter::new(&app, dir.path().to_path_buf())
+        .with_device_id("emulator-5562")
+        .with_settings_adb(device(dir.path(), "echo 1.15 > value", "echo null"));
+    let failure = refusal_of_extra_large(dir.path(), adapter).await;
+    assert!(
+        failure.message.contains("could not read \"null\""),
+        "{}",
+        failure.message
+    );
+    assert_eq!(
+        failure.cause,
+        smix_sdk::Cause::Device,
+        "{}",
+        failure.message
+    );
+}
+
+#[tokio::test]
+async fn a_run_not_told_its_device_is_the_flows_failure() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = SilentMockApp::default();
+    let adapter = Adapter::new(&app, dir.path().to_path_buf());
+    let failure = refusal_of_extra_large(dir.path(), adapter).await;
+    assert!(
+        failure.message.contains("not told which device"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(failure.cause, smix_sdk::Cause::Flow, "{}", failure.message);
+}
+
+#[tokio::test]
+async fn a_step_the_app_driver_has_no_way_to_carry_out_is_the_flows_failure() {
+    use smix_adapter_maestro::AppLike;
+    let failure = SilentMockApp::default()
+        .rotate_crown(1.0, None)
+        .await
+        .expect_err("the mock turns no crown");
+    assert!(
+        failure.message.contains("cannot turn a crown"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(failure.cause, smix_sdk::Cause::Flow, "{}", failure.message);
+}

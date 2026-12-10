@@ -68,6 +68,8 @@ async fn a_keyboard_the_device_reports_and_nobody_set_is_not_pressed() {
              {UDID} hardware-keyboard=on` and press tab again."
         )
     );
+    // connecting a keyboard, or not asking for tab, is the flow's to do
+    assert_eq!(failure.cause, smix_error::Cause::Flow);
     assert_eq!(host.keys(), no_keys());
     assert_eq!(asked.methods(), ["GET /keyboard-state"]);
 }
@@ -98,6 +100,7 @@ async fn a_keyboard_set_through_smix_and_no_longer_reported_stops_every_keyboard
                  hardware-keyboard=on` and press {name} again."
             )
         );
+        assert_eq!(failure.cause, smix_error::Cause::Device, "{name}");
         assert_eq!(host.keys(), no_keys(), "{name}");
         assert_eq!(asked.methods(), ["GET /keyboard-state"], "{name}");
         stopped += 1;
@@ -132,6 +135,7 @@ async fn a_record_that_cannot_be_read_stops_the_key_and_says_why() {
              could not be read, so the key is not pressed: the record is not json"
         )
     );
+    assert_eq!(failure.cause, smix_error::Cause::Host);
     assert_eq!(host.keys(), no_keys());
     assert_eq!(asked.methods(), ["GET /keyboard-state"]);
 }

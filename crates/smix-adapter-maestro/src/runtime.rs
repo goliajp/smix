@@ -149,7 +149,7 @@ mod sdk_app;
 mod steps;
 pub use app_like::*;
 pub(crate) use classes::*;
-use refused::refused;
+use refused::cannot;
 pub use report::*;
 
 // Adapter — dispatch state

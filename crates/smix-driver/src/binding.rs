@@ -123,7 +123,7 @@ impl BindingDriver {
         {
             Ok(_) => Ok(()),
             Err(KeyFailure::Runner(e)) => Err(transport_to_failure(e)),
-            Err(KeyFailure::NotPressed(message)) => Err(not_pressed(message)),
+            Err(KeyFailure::NotPressed(cause, message)) => Err(not_pressed(cause, message)),
         }
     }
 

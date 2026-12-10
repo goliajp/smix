@@ -13,6 +13,7 @@ use smix_target::environment::{self, commands, tag};
 
 use super::{Adapter, RunError, RunStepReport, refused::refused};
 use crate::{AppLike, SettingReadBack};
+use smix_sdk::Cause;
 
 /// Makes the `adb` command an Android setting is read and set through.
 type AdbMaker = std::sync::Arc<dyn Fn() -> Result<std::process::Command, String> + Send + Sync>;
@@ -43,18 +44,39 @@ impl Default for EnvState {
     }
 }
 
+/// Why a setting was not set, and whose failure that is.
+pub(super) type Refusal = (Cause, String);
+
 /// Run a blocking settings command off the async runtime.
 async fn blocking<T: Send + 'static>(
-    f: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
+    f: impl FnOnce() -> Result<T, Refusal> + Send + 'static,
+) -> Result<T, Refusal> {
     tokio::task::spawn_blocking(f)
         .await
-        .map_err(|e| format!("settings command panicked: {e}"))?
+        .map_err(|e| (Cause::Smix, format!("settings command panicked: {e}")))?
 }
 
 fn ledger() -> Result<smix_lease::store::LeaseDir, String> {
     smix_lease::store::LeaseDir::machine()
         .ok_or_else(|| "no machine ledger directory to keep the values from before in".into())
+}
+
+/// What `setting` holds now. A setting the device does not keep is the
+/// flow's, a command that did not run this machine's, an answer that is
+/// no value of the setting the device's.
+fn current(
+    device: &str,
+    setting: &str,
+    app: Option<&str>,
+    adb: environment::Adb<'_>,
+) -> Result<String, Refusal> {
+    let answers = commands::read(device, setting, app)
+        .map_err(|e| (Cause::Flow, e))?
+        .iter()
+        .map(|c| environment::run(device, c, adb))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| (Cause::Host, e))?;
+    commands::parse(device, setting, &answers).map_err(|e| (Cause::Device, e))
 }
 
 /// Why a setting an iOS launch carries has no read-back.
@@ -117,11 +139,17 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         settings: &[(String, String)],
     ) -> Result<RunStepReport, RunError> {
         let Some(device) = self.environment.device.clone() else {
-            return Err(
-                refused("setEnvironment: this run was not told which device it drives").into(),
-            );
+            return Err(refused(
+                Cause::Flow,
+                "setEnvironment: this run was not told which device it drives",
+            )
+            .into());
         };
-        let fail = |e: String| -> RunError { refused(format!("setEnvironment: {e}")).into() };
+        let fail = |(cause, e): Refusal| -> RunError {
+            refused(cause, format!("setEnvironment: {e}")).into()
+        };
+        let flow = |e: String| (Cause::Flow, e);
+        let host = |e: String| (Cause::Host, e);
         let mut read_back = Vec::with_capacity(settings.len());
         for (setting, value) in settings {
             let wanted = commands::device_value(&device, setting, value).or_else(|e| {
@@ -131,15 +159,15 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     Err(e)
                 }
             });
-            let wanted = wanted.map_err(fail)?;
+            let wanted = wanted.map_err(flow).map_err(fail)?;
             if commands::is_ios(&device) && matches!(setting.as_str(), "locale" | "timeZone") {
                 if self.environment.launched {
-                    return Err(fail(format!(
+                    return Err(fail(flow(format!(
                         "on an iOS simulator this step hands {setting} to the app when it \
                          launches, and this run has launched it already — put \
                          setEnvironment before launchApp. {}",
                         whole_simulator(&device, setting, &wanted)
-                    )));
+                    ))));
                 }
                 self.environment.launch.insert(setting.clone(), wanted);
                 read_back.push(SettingReadBack {
@@ -154,7 +182,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 .flatten();
             let (d, s, a) = (device.clone(), setting.clone(), app.clone());
             let adb = self.environment.adb.clone();
-            let before = blocking(move || environment::current(&d, &s, a.as_deref(), &*adb))
+            let before = blocking(move || current(&d, &s, a.as_deref(), &*adb))
                 .await
                 .map_err(fail)?;
             let change = EnvChange {
@@ -162,16 +190,19 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                 before,
                 app: app.clone(),
             };
-            ledger_environment::record(&ledger().map_err(fail)?, &device, change.clone())
-                .map_err(|e| fail(e.to_string()))?;
+            let dir = ledger().map_err(host).map_err(fail)?;
+            ledger_environment::record(&dir, &device, change.clone())
+                .map_err(|e| fail(host(e.to_string())))?;
             self.environment.changed =
                 ledger_environment::with_change(&self.environment.changed, change);
             let (d, s) = (device.clone(), setting.clone());
             let adb = self.environment.adb.clone();
-            let read =
-                blocking(move || environment::set_and_read(&d, &s, &wanted, app.as_deref(), &*adb))
-                    .await
-                    .map_err(fail)?;
+            // the setting and its value were accepted above: what fails here is a command
+            let read = blocking(move || {
+                environment::set_and_read(&d, &s, &wanted, app.as_deref(), &*adb).map_err(host)
+            })
+            .await
+            .map_err(fail)?;
             if let Some(why) = &read.why {
                 eprintln!("setEnvironment: not verified: {why}");
             }
@@ -209,8 +240,10 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
     }
 
     /// Put back what this run changed, newest first, and drop it from the
-    /// ledger; one line for each setting that could not be put back.
-    pub(super) async fn restore_environment(&mut self) -> Vec<String> {
+    /// ledger; one line for each setting that could not be put back. The
+    /// commands that put a value back run on this machine, and so does the
+    /// ledger: a line of theirs is the host's.
+    pub(super) async fn restore_environment(&mut self) -> Vec<Refusal> {
         let (Some(device), false) = (
             self.environment.device.clone(),
             self.environment.changed.is_empty(),
@@ -220,15 +253,23 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let changes = std::mem::take(&mut self.environment.changed);
         let d = device.clone();
         let adb = self.environment.adb.clone();
-        let failed = tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
-            .await
-            .unwrap_or_else(|e| vec![format!("putting the settings back panicked: {e}")]);
+        let failed: Vec<Refusal> =
+            tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
+                .await
+                .map(|lines| lines.into_iter().map(|l| (Cause::Host, l)).collect())
+                .unwrap_or_else(|e| {
+                    vec![(
+                        Cause::Smix,
+                        format!("putting the settings back panicked: {e}"),
+                    )]
+                });
         if failed.is_empty()
             && let Err(e) = ledger()
                 .and_then(|l| ledger_environment::forget(&l, &device).map_err(|e| e.to_string()))
         {
-            return vec![format!(
-                "settings put back, but the ledger still lists them: {e}"
+            return vec![(
+                Cause::Host,
+                format!("settings put back, but the ledger still lists them: {e}"),
             )];
         }
         failed
