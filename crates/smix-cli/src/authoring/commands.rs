@@ -1,3 +1,4 @@
+use super::generate::{self, Recorded};
 use super::*;
 use crate::outcome::changes;
 use crate::runner_target::acted_on;
@@ -11,13 +12,18 @@ fn acted_through(port: u16) -> Option<crate::outcome::Device> {
     acted_on().or_else(|| crate::cmd::host_read_back::device_on(port))
 }
 
+/// A file the caller named to be read, missing or not what the command reads.
+fn asked_for(said: String) -> CliError {
+    CliError::said(smix_error::Cause::Flow, said)
+}
+
 /// Dispatch `smix authoring <action>`.
 pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliError> {
     let tree_json = act::fetch_tree_json(port)
         .await
         .map_err(act::ActError::sentence_only)?;
-    let tree: A11yNode = serde_json::from_value(tree_json)
-        .map_err(|e| CliError::Other(format!("parse tree: {e}")))?;
+    let tree: A11yNode =
+        serde_json::from_value(tree_json).map_err(|e| generate::own_json("parse tree", &e))?;
     let candidates = suggest_selectors(&tree, &partial);
     if crate::outcome::json() {
         let suggestions: Vec<serde_json::Value> = candidates
@@ -55,14 +61,14 @@ pub async fn cmd_suggest(port: u16, partial: String) -> Result<ExitCode, CliErro
 
 pub async fn cmd_diff_tree(port: u16, baseline: PathBuf) -> Result<ExitCode, CliError> {
     let base_bytes =
-        std::fs::read(&baseline).map_err(|e| CliError::Other(format!("read baseline: {e}")))?;
+        std::fs::read(&baseline).map_err(|e| asked_for(format!("read baseline: {e}")))?;
     let base: A11yNode = serde_json::from_slice(&base_bytes)
-        .map_err(|e| CliError::Other(format!("parse baseline: {e}")))?;
+        .map_err(|e| asked_for(format!("parse baseline: {e}")))?;
     let curr_json = act::fetch_tree_json(port)
         .await
         .map_err(act::ActError::sentence_only)?;
     let curr: A11yNode = serde_json::from_value(curr_json)
-        .map_err(|e| CliError::Other(format!("parse current tree: {e}")))?;
+        .map_err(|e| generate::own_json("parse current tree", &e))?;
     let diff = diff_a11y_trees(&base, &curr);
     if crate::outcome::json() {
         let differences: Vec<serde_json::Value> = diff
@@ -138,8 +144,8 @@ pub async fn cmd_sample_tree(
         let tree_json = act::fetch_tree_json(port)
             .await
             .map_err(act::ActError::sentence_only)?;
-        let tree: A11yNode = serde_json::from_value(tree_json)
-            .map_err(|e| CliError::Other(format!("parse: {e}")))?;
+        let tree: A11yNode =
+            serde_json::from_value(tree_json).map_err(|e| generate::own_json("parse", &e))?;
         samples.push(tree);
         tokio::time::sleep(std::time::Duration::from_millis(interval_ms)).await;
     }
@@ -179,8 +185,7 @@ pub async fn cmd_sample_tree(
             yaml.push_str(&format!("- assertVisible:\n    id: {id}\n"));
         }
     }
-    std::fs::write(&output, yaml)
-        .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
+    std::fs::write(&output, yaml).map_err(|e| generate::not_written(&output, &e))?;
     eprintln!(
         "took {n_samples} samples over {} ms; wrote yaml scaffold to {}",
         duration.as_millis(),
@@ -196,47 +201,14 @@ pub async fn cmd_capture_tree(port: u16, out: PathBuf) -> Result<ExitCode, CliEr
     let tree_json = act::fetch_tree_json(port)
         .await
         .map_err(act::ActError::sentence_only)?;
-    let bytes = serde_json::to_vec_pretty(&tree_json)
-        .map_err(|e| CliError::Other(format!("serialize: {e}")))?;
-    std::fs::write(&out, &bytes)
-        .map_err(|e| CliError::Other(format!("write {}: {e}", out.display())))?;
+    let bytes =
+        serde_json::to_vec_pretty(&tree_json).map_err(|e| generate::own_json("serialize", &e))?;
+    std::fs::write(&out, &bytes).map_err(|e| generate::not_written(&out, &e))?;
     eprintln!("captured a11y tree: {}", out.display());
     changes::AUTHORING_CAPTURE_TREE
         .done(acted_through(port))
         .print();
     Ok(ExitCode::SUCCESS)
-}
-
-// ---- record -> generate glue (v2.10-C4) ------------------------------
-//
-// The single host-side path from recorded IRAction to a flow file. Every
-// capture leg (iOS RecordingApp, Android /record, web mapDomEvents) produces
-// the same IRAction JSON; this feeds it to the one platform-neutral generator
-// stone (`smix-recorder`), so a recording from any platform becomes a flow.
-
-/// Output format for `smix authoring generate`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
-pub enum GenFormat {
-    Maestro,
-    Rust,
-}
-
-/// Deserialize recorded `Vec<IRAction>` JSON and generate a flow. Pure — the
-/// single source of generation is the `smix-recorder` stone.
-pub fn generate_actions_json(
-    input: &[u8],
-    format: GenFormat,
-    app_id: &str,
-    test_fn_name: &str,
-) -> Result<String, CliError> {
-    let actions: Vec<smix_recorder::IRAction> = serde_json::from_slice(input)
-        .map_err(|e| CliError::Other(format!("parse IRAction JSON: {e}")))?;
-    match format {
-        GenFormat::Maestro => smix_recorder::generate_maestro_yaml(&actions, app_id)
-            .map_err(|e| CliError::Other(format!("generate maestro: {e}"))),
-        GenFormat::Rust => smix_recorder::generate_rust(&actions, test_fn_name, app_id)
-            .map_err(|e| CliError::Other(format!("generate rust: {e}"))),
-    }
 }
 
 /// `smix authoring generate` — read recorded IRAction JSON and write a flow.
@@ -247,11 +219,11 @@ pub async fn cmd_generate(
     app_id: String,
     test_fn_name: String,
 ) -> Result<ExitCode, CliError> {
-    let bytes = std::fs::read(&input)
-        .map_err(|e| CliError::Other(format!("read {}: {e}", input.display())))?;
-    let out = generate_actions_json(&bytes, format, &app_id, &test_fn_name)?;
-    std::fs::write(&output, &out)
-        .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
+    let bytes =
+        std::fs::read(&input).map_err(|e| asked_for(format!("read {}: {e}", input.display())))?;
+    let out = generate_actions_json(&bytes, format, &app_id, &test_fn_name)
+        .map_err(|e| e.of(Recorded::InAFile))?;
+    std::fs::write(&output, &out).map_err(|e| generate::not_written(&output, &e))?;
     println!("wrote {}", output.display());
     changes::AUTHORING_GENERATE.done(None).print();
     Ok(ExitCode::SUCCESS)
@@ -269,9 +241,8 @@ pub async fn cmd_propose(
     let cfg = smix_authoring_propose::AiTierConfig::default();
     let yaml = smix_authoring_propose::propose_and_amend(&flow, &bundle, &cfg)
         .await
-        .map_err(|e| CliError::Other(format!("propose: {e:?}")))?;
-    std::fs::write(&output, &yaml)
-        .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
+        .map_err(|e| generate::not_amended(&e))?;
+    std::fs::write(&output, &yaml).map_err(|e| generate::not_written(&output, &e))?;
     println!("wrote {}", output.display());
     changes::AUTHORING_PROPOSE.done(None).print();
     Ok(ExitCode::SUCCESS)
@@ -305,11 +276,11 @@ pub async fn cmd_capture_taps(
         .stop_record_actions()
         .await
         .map_err(|e| CliError::runner(&e, format!("record stop: {e}")))?;
-    let json = serde_json::to_vec(&events)
-        .map_err(|e| CliError::Other(format!("serialize events: {e}")))?;
-    let out = generate_actions_json(&json, format, &app_id, &test_fn_name)?;
-    std::fs::write(&output, &out)
-        .map_err(|e| CliError::Other(format!("write {}: {e}", output.display())))?;
+    let json =
+        serde_json::to_vec(&events).map_err(|e| generate::own_json("serialize events", &e))?;
+    let out = generate_actions_json(&json, format, &app_id, &test_fn_name)
+        .map_err(|e| e.of(Recorded::ByTheRunner))?;
+    std::fs::write(&output, &out).map_err(|e| generate::not_written(&output, &e))?;
     println!(
         "recorded {} action(s); wrote {}",
         events.len(),
