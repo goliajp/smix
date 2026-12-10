@@ -70,9 +70,11 @@ fn capture_cause(e: &CaptureError) -> Cause {
         // the endpoint the caller gave in SMIX_CAPTURE_ENDPOINT is no
         // http address with a port
         CaptureError::Scheme(_) | CaptureError::Port(_) | CaptureError::NoAddress(_) => Cause::Flow,
-        // nothing on this machine takes the connection, or what does is
-        // not the capture server
-        CaptureError::Io { .. } | CaptureError::MalformedStatus(_) => Cause::Host,
+        // nothing on this machine takes the connection
+        CaptureError::Io { .. } => Cause::Host,
+        // an answer smix's own reading of the status line does not parse,
+        // as a tool's answer that does not parse is
+        CaptureError::MalformedStatus(_) => Cause::Smix,
         // the server answered a failure and gave words for it
         CaptureError::Status { .. } => Cause::Unknown,
     }
