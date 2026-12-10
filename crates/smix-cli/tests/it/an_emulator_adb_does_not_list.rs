@@ -55,7 +55,10 @@ impl Away {
     fn new(tag: &str, port: u16, arms: impl FnOnce(&Host, &str) -> String) -> Self {
         let host = Host::new(tag);
         let alias = format!("away-{tag}");
-        let avd = format!("away-{tag}-avd");
+        // smix finds the emulator of an AVD in the real process table, where
+        // another run of these tests on the same machine has its stand-ins:
+        // a name only this run uses, or smix waits for and names theirs
+        let avd = format!("away-{tag}-{}-avd", std::process::id());
         let serial = format!("emulator-{port}");
         host.adb(&format!(
             "{}\n*emu\\ avd\\ name*) echo {avd}; echo OK; exit 0;;",
@@ -245,6 +248,26 @@ fn a_shutdown_without_a_record_of_the_process_ends_nothing() {
     assert_eq!(cases, 2);
 }
 
+/// The identity of `child` once its command line reads `cmd`. Linux hands
+/// the parent back while the child still shows the parent's command line,
+/// and an identity read then names this test binary as the holder.
+fn identity_once_it_reads(child: &Child, cmd: &str) -> ProcIdentity {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let read = smix_lease::holder::identify_checked(child.id())
+            .expect("the process table answers")
+            .expect("the child is running");
+        if read.cmd == cmd {
+            return read;
+        }
+        assert!(
+            Instant::now() < until,
+            "the child never showed its command line: {read:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 #[test]
 fn a_shutdown_is_refused_while_another_live_process_holds_the_emulator() {
     let mut away = Away::new("held", 5908, nothing_listed);
@@ -253,15 +276,17 @@ fn a_shutdown_is_refused_while_another_live_process_holds_the_emulator() {
         .arg("300")
         .spawn()
         .expect("sleep runs");
-    let held_by = smix_lease::holder::identify_checked(holder.id())
-        .expect("the process table answers")
-        .expect("the holder is running");
+    let held_by = identity_once_it_reads(&holder, "sleep 300");
     away.others.push(holder);
     store::set_holder(&away.leases(), &away.serial, held_by.clone()).expect("writable");
     let out = away.shutdown();
     let why = away.refused(&out);
+    // the whole sentence: a note about the ledger names the holder too
     assert!(
-        why.contains(&format!("held by pid {}", held_by.pid)) && why.contains("sleep 300"),
+        why.contains(&format!(
+            "{} is held by pid {} (`sleep 300`), which is still alive, so nothing was ended",
+            away.serial, held_by.pid
+        )),
         "the refusal does not name the holder: {why}"
     );
     assert!(away.says_smix_booted_it());
