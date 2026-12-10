@@ -199,6 +199,7 @@ fn no_result_is_failed_without_a_cause() {
             a.starts_with("Cause::")
                 || a.starts_with("first.cause,")
                 || a.starts_with("error.whose(),")
+                || a.starts_with("cause, why)")
         })
         .count();
     // the commands' six and the two the result's own tests make

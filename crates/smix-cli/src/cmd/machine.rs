@@ -17,20 +17,26 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
         // the rows kept are listed whichever half failed
         let (rows, failed) = match settings {
             Ok(s) => (Some(s.left), Ok(s.failed)),
-            Err(e) => (None, Err(e)),
+            // the ledgers of this machine could not be found or listed
+            Err(e) => (None, Err(CliError::host(e))),
         };
-        let why = match reclaimed.and_then(|devices| failed.map(|settings| devices + settings)) {
-            Ok(0) => {
-                read_back::cleanup(None, dry_run, rows.as_deref()).await;
-                return Ok(ExitCode::SUCCESS);
-            }
-            Ok(n) => format!("{n} thing(s) could not be closed or put back; each is said above"),
-            Err(e) => {
-                eprintln!("error: {e}");
-                e
-            }
-        };
-        read_back::cleanup_failed(why, rows.as_deref());
+        let (cause, why) =
+            match reclaimed.and_then(|devices| failed.map(|settings| devices + settings)) {
+                Ok(0) => {
+                    read_back::cleanup(None, dry_run, rows.as_deref()).await;
+                    return Ok(ExitCode::SUCCESS);
+                }
+                // a count of things each failed for a reason of its own
+                Ok(n) => (
+                    smix_error::Cause::Unknown,
+                    format!("{n} thing(s) could not be closed or put back; each is said above"),
+                ),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    (e.whose(), e.to_string())
+                }
+            };
+        read_back::cleanup_failed(cause, why, rows.as_deref());
         return Ok(ExitCode::from(1));
     }
     let owner = smix_lease::owners::current();

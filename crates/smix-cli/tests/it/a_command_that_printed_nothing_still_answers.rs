@@ -69,7 +69,13 @@ const ROWS: &[Row] = &[
     },
     Row {
         place: "migrate_cmd.rs: stdin that is not a flow",
-        drive: |h| piped(h, &["migrate", "--json"], b"appId: [com.t\n---\n- tapOn: {\n"),
+        drive: |h| {
+            piped(
+                h,
+                &["migrate", "--json"],
+                b"appId: [com.t\n---\n- tapOn: {\n",
+            )
+        },
         exit: 1,
         cause: "flow",
     },

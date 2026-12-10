@@ -99,9 +99,9 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
     Ok(failed)
 }
 
-/// The same, with what stopped the look as a sentence.
-pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> {
-    reclaim(dry_run).await.map_err(NotLooked::said)
+/// The same, with what stopped the look judged.
+pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, CliError> {
+    reclaim(dry_run).await.map_err(CliError::from)
 }
 
 #[cfg(test)]

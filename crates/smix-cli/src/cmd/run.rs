@@ -247,6 +247,7 @@ async fn run_check(
     // alias; render prefix neutrally so the output reads
     // correctly for both.
     let mut fail = 0u8;
+    let mut first: Option<String> = None;
     let mut step_total: usize = 0;
     for flow_path in &flows {
         match std::fs::read_to_string(flow_path) {
@@ -261,15 +262,28 @@ async fn run_check(
                     );
                 }
                 Err(e) => {
-                    eprintln!("smix run: parse FAIL {}: {e}", flow_path.display());
+                    let said = format!("smix run: parse FAIL {}: {e}", flow_path.display());
+                    eprintln!("{said}");
+                    first.get_or_insert(said);
                     fail = fail.max(smix_adapter_maestro::parse_error_exit(&e));
                 }
             },
             Err(e) => {
-                eprintln!("smix run: parse FAIL {}: read: {e}", flow_path.display());
+                let said = format!("smix run: parse FAIL {}: read: {e}", flow_path.display());
+                eprintln!("{said}");
+                first.get_or_insert(said);
                 fail = fail.max(1);
             }
         }
+    }
+    // a flow the caller named that is not there or does not parse
+    if let Some(said) = first {
+        crate::outcome::Failure::said(
+            smix_error::Cause::Flow,
+            smix_error::FailureCode::DriverError,
+            said,
+        )
+        .print();
     }
     if fail == 0 {
         eprintln!(

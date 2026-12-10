@@ -133,12 +133,10 @@ fn listing(left: &[LeftRow]) -> Object {
 /// `smix cleanup --orphans` exited 1: the result says why, and lists the
 /// settings rows kept; `rows` is `None` when the ledgers could not be
 /// walked, and the list is then `null`.
-pub(super) fn cleanup_failed(why: String, rows: Option<&[LeftRow]>) {
+pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>) {
     changes::CLEANUP
         .done(None, Verified::No(why.clone()))
-        // a count of things each failed for a reason of its own, or a
-        // sentence that does not say which read failed
-        .failed(Cause::Unknown, why)
+        .failed(cause, why)
         .noted()
         .with(&fields!({ "settingsLeft": rows }))
         .print();
