@@ -142,3 +142,20 @@ pub(crate) fn log_exception(kind: &str, subject: &str, reason: &str) {
         eprintln!("warning: fence exception not logged: {e}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use smix_capsule::device_fence::Refused;
+    use smix_error::Cause;
+
+    /// A machine with no home for its ledgers, which no command line with
+    /// an isolated machine directory reaches.
+    #[test]
+    fn a_fence_with_no_ledger_home_is_the_host_s() {
+        let refused = super::refused(Refused::NoLedgerHome("no home".into()));
+        assert_eq!(
+            (refused.whose(), refused.to_string()),
+            (Cause::Host, "no home".into())
+        );
+    }
+}

@@ -122,7 +122,14 @@ const ROWS: [Row; 12] = [
         name: "a holder's process that is not running",
         arrange: |_| {
             words(&[
-                "lease", "acquire", "--scope", "s", "--holder", "a", "--pid", "4000000000",
+                "lease",
+                "acquire",
+                "--scope",
+                "s",
+                "--holder",
+                "a",
+                "--pid",
+                "4000000000",
             ])
         },
         home: true,
@@ -132,7 +139,10 @@ const ROWS: [Row; 12] = [
     Row {
         name: "a running device nobody booted or claimed",
         arrange: |m| {
-            let flow = put(&m.join("flow.yaml"), "appId: smix.fence\n---\n- launchApp\n");
+            let flow = put(
+                &m.join("flow.yaml"),
+                "appId: smix.fence\n---\n- launchApp\n",
+            );
             let mut w = words(&["run", &flow, "--device"]);
             w.push(emulator());
             w
@@ -145,7 +155,10 @@ const ROWS: [Row; 12] = [
         name: "a running device whose ledger does not parse",
         arrange: |m| {
             put(&m.join(format!("leases/{}.json", emulator())), "{");
-            let flow = put(&m.join("flow.yaml"), "appId: smix.fence\n---\n- launchApp\n");
+            let flow = put(
+                &m.join("flow.yaml"),
+                "appId: smix.fence\n---\n- launchApp\n",
+            );
             let mut w = words(&["run", &flow, "--device"]);
             w.push(emulator());
             w
@@ -154,7 +167,10 @@ const ROWS: [Row; 12] = [
         cause: "host",
         says: |m| {
             let ledger = m.join(format!("leases/{}.json", emulator()));
-            format!("the device ledger could not be read: {}", ledger_unread(&ledger))
+            format!(
+                "the device ledger could not be read: {}",
+                ledger_unread(&ledger)
+            )
         },
     },
     Row {
@@ -177,7 +193,11 @@ const ROWS: [Row; 12] = [
             let current = put(&m.join("current.json"), r#"{"metrics":{"a":1.0}}"#);
             let file = put(&m.join("plain"), "a file");
             let mut w = words(&["bench", "--update-baseline", "--current-file"]);
-            w.extend([current, "--baseline-file".into(), format!("{file}/x/b.json")]);
+            w.extend([
+                current,
+                "--baseline-file".into(),
+                format!("{file}/x/b.json"),
+            ]);
             w
         },
         home: true,
