@@ -480,10 +480,25 @@ the flow stopped, and the emulator's RAM is the thing to raise.
 **Fix**: `smix runner up`. Every step after this one reports the same
 thing until you do, so the first occurrence is the one to read.
 
+### "… was tapped and did not take keyboard focus"
+
+iOS. `inputText` into a field named by `id`, `label` or `role` taps the
+field and types into whatever then holds focus. The tap was delivered,
+and for the 2 s the runner looked no element held keyboard focus and no
+keyboard came up, so nothing was typed. The message ends with what the
+runner saw (`nothing took keyboard focus and no keyboard came up in 14
+looks over 2.1 s`) and the failure lists the elements on screen at that
+moment.
+
+**Fix**: look in that list for something over the field, or a field that
+is not editable yet; a screen still loading is worth one more run. A
+field whose focus the accessibility tree cannot report (a React Native
+hidden input) is typed into with `--force-key-events`.
+
 ### "runner … refused: keyboard_did_not_close"
 
 The keyboard was on screen, every dismiss strategy ran, and it was still
-there afterwards. The `saw` field names what was tried and which element
+there at one more read afterwards. The `saw` field names what was tried and which element
 still holds focus.
 
 Before 9.0.0 this answered `ok: true`, because the handler returned a

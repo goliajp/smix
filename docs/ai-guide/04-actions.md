@@ -314,6 +314,14 @@ To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
 
 - iOS: XCUI `typeText` after explicit field tap (focus + type).
+- iOS, typing into the focus: the runner types once some element holds
+  keyboard focus or a keyboard is up. Focus can follow a tap late (the
+  first field after a cold launch), so when it sees neither it looks
+  again every 0.1 s for up to 2 s before the step fails as nothing to
+  type into; focus already there costs one look. A field named by `id`,
+  `label` or `role` that was tapped and never took focus fails as
+  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
+  with how long the runner looked and the elements on screen.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -419,7 +427,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 **It answers about the keyboard, not about itself.** No keyboard present
 is success (there is nothing to hide). A keyboard still up after every
-strategy ran is `keyboard_did_not_close`, and a runner that raised while
+strategy ran — read once more after the last of them, so a dismissal
+that finishes late still counts — is `keyboard_did_not_close`, and a runner that raised while
 looking is `keyboard_state_unknown` — see
 [07 — Error codes](07-errors.md). Until 9.0.0 all four cases answered
 `ok: true`.

@@ -2479,6 +2479,14 @@ To append to a named field, clear nothing and type into the focus you
 already have: `tapOn` it, then the scalar form.
 
 - iOS: XCUI `typeText` after explicit field tap (focus + type).
+- iOS, typing into the focus: the runner types once some element holds
+  keyboard focus or a keyboard is up. Focus can follow a tap late (the
+  first field after a cold launch), so when it sees neither it looks
+  again every 0.1 s for up to 2 s before the step fails as nothing to
+  type into; focus already there costs one look. A field named by `id`,
+  `label` or `role` that was tapped and never took focus fails as
+  `ELEMENT_NOT_FOUND: … was tapped and did not take keyboard focus`,
+  with how long the runner looked and the elements on screen.
 - Android: Kotlin `/input-text` → `am instrument` shell input (UiAutomation.executeShellCommand wraps `input text`).
 - Android, no field named: nothing is tapped. The text goes to the field
   that holds input focus, read back afterwards; with no such field the
@@ -2584,7 +2592,8 @@ default spelled out. From the command line it is `smix fill --set-text`.
 
 **It answers about the keyboard, not about itself.** No keyboard present
 is success (there is nothing to hide). A keyboard still up after every
-strategy ran is `keyboard_did_not_close`, and a runner that raised while
+strategy ran — read once more after the last of them, so a dismissal
+that finishes late still counts — is `keyboard_did_not_close`, and a runner that raised while
 looking is `keyboard_state_unknown` — see
 [07 — Error codes](07-errors.md). Until 9.0.0 all four cases answered
 `ok: true`.
@@ -6352,10 +6361,25 @@ the flow stopped, and the emulator's RAM is the thing to raise.
 **Fix**: `smix runner up`. Every step after this one reports the same
 thing until you do, so the first occurrence is the one to read.
 
+### "… was tapped and did not take keyboard focus"
+
+iOS. `inputText` into a field named by `id`, `label` or `role` taps the
+field and types into whatever then holds focus. The tap was delivered,
+and for the 2 s the runner looked no element held keyboard focus and no
+keyboard came up, so nothing was typed. The message ends with what the
+runner saw (`nothing took keyboard focus and no keyboard came up in 14
+looks over 2.1 s`) and the failure lists the elements on screen at that
+moment.
+
+**Fix**: look in that list for something over the field, or a field that
+is not editable yet; a screen still loading is worth one more run. A
+field whose focus the accessibility tree cannot report (a React Native
+hidden input) is typed into with `--force-key-events`.
+
 ### "runner … refused: keyboard_did_not_close"
 
 The keyboard was on screen, every dismiss strategy ran, and it was still
-there afterwards. The `saw` field names what was tried and which element
+there at one more read afterwards. The `saw` field names what was tried and which element
 still holds focus.
 
 Before 9.0.0 this answered `ok: true`, because the handler returned a
@@ -7954,7 +7978,14 @@ the text at, 200 when absent. The host sends the whole text in one
 request at 10 a second: a React Native field typed at full speed keeps
 its first two or three keys. A runner too old to know the field types
 at full speed. The route's longest wait is set by the request — every
-key at that pace, after one automation stall.
+key at that pace, after one automation stall and the wait for focus.
+
+With the `_focused_` selector the runner types only once an element
+holds keyboard focus or a keyboard is in the tree (`key-events` skips
+the question). Seeing neither, it looks again every 0.1 s until a look
+begun 2 s in still sees neither, then answers `404 { ok: false, error:
+"not_found", selector, saw }`, `saw` being what the looks found: `nothing
+took keyboard focus and no keyboard came up in 14 looks over 2.1 s`.
 
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
 a11y-focus lookup. On iOS the header reaches the runner, which skips

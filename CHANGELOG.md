@@ -789,6 +789,20 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- iOS: typing into a field just tapped no longer fails when focus arrives
+  a moment late. `inputText` into a field named by `id`, `label` or `role`
+  taps it and types into the focus; the runner looked once for an element
+  holding keyboard focus or a keyboard, and on a slow simulator the first
+  field after a cold launch had neither yet (`ELEMENT_NOT_FOUND: runner
+  /fill returned status 404`). The runner now looks again every 0.1 s for
+  up to 2 s; focus already there still costs one look. A field that never
+  takes focus fails as `… was tapped and did not take keyboard focus, so
+  nothing was typed`, with how many looks over how long and the elements
+  on screen, and `/fill`'s 404 carries the same reading in `saw`.
+- iOS: `hideKeyboard` reads the keyboard once more before answering
+  `keyboard_did_not_close`. Each strategy watched for about a second, and
+  a dismissal that finished just after the last one's look was reported
+  as a keyboard that stayed.
 - iOS: a text or label selector finds a UIKit element whose label has a
   line break in it. The runner's lookup missed it, so `assertVisible`,
   `tapOn` and `wait-for` failed for an element on screen and

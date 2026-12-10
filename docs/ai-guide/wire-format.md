@@ -138,7 +138,14 @@ the text at, 200 when absent. The host sends the whole text in one
 request at 10 a second: a React Native field typed at full speed keeps
 its first two or three keys. A runner too old to know the field types
 at full speed. The route's longest wait is set by the request — every
-key at that pace, after one automation stall.
+key at that pace, after one automation stall and the wait for focus.
+
+With the `_focused_` selector the runner types only once an element
+holds keyboard focus or a keyboard is in the tree (`key-events` skips
+the question). Seeing neither, it looks again every 0.1 s until a look
+begun 2 s in still sees neither, then answers `404 { ok: false, error:
+"not_found", selector, saw }`, `saw` being what the looks found: `nothing
+took keyboard focus and no keyboard came up in 14 looks over 2.1 s`.
 
 `key-events` is for RN apps whose hidden `<TextInput>` defeats
 a11y-focus lookup. On iOS the header reaches the runner, which skips
