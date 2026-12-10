@@ -19,8 +19,11 @@ pub(super) fn runner_or_nothing(
         // behind it sees anything: an instrumentation that crashed and was
         // restarted answers it while its windows are system UI and nothing
         // else, and every tree then reads as an app with no nodes. A runner
-        // that answers and is refused here is left running, and recorded.
-        Ok(()) => confirm_android_ready(serial, port, opts),
+        // that answers and is refused here is this bring-up's to take back
+        // like one that never answered: whatever answered on the port
+        // before was stopped ahead of the instrumentation started above.
+        Ok(()) => confirm_android_ready(serial, port, opts)
+            .map_err(|why| take_back(serial, port, Some(&mut child), &why)),
         Err(why) => Err(take_back(serial, port, Some(&mut child), &why)),
     }
 }
@@ -38,6 +41,7 @@ fn take_back(
     why: &str,
 ) -> String {
     let mut left = Vec::new();
+    let recorded = child.as_ref().map(|child| child.id());
     if let Some(child) = child {
         // the host's side of `am instrument -w`; one that already ended
         // is only collected
@@ -48,8 +52,15 @@ fn take_back(
             ));
         }
     }
-    if let Err(e) = forwards::force_stop(serial) {
-        left.push(e);
+    // a stop that adb accepted is read back from the device's process list
+    match forwards::force_stop(serial)
+        .and_then(|()| smix_adb::packages::running(serial, TEST_PACKAGE))
+    {
+        Ok(false) => {}
+        Ok(true) => left.push(format!(
+            "the runner's process is still on {serial} after `am force-stop {TEST_PACKAGE}`"
+        )),
+        Err(e) => left.push(e),
     }
     if let Err(e) = smix_adb::forwarding::remove(serial, port) {
         left.push(e);
@@ -59,9 +70,14 @@ fn take_back(
             "The instrumentation was stopped and the forward of host port {port} removed."
         ))
     } else {
+        let pid = match recorded {
+            Some(pid) => format!(", recorded as pid {pid}"),
+            None => String::new(),
+        };
         Err(DownError::Failed(format!(
-            "Not everything this bring-up started was taken back: {}. The ledger row is \
-             kept; `smix runner down --device {serial}` finishes it.",
+            "Not everything this bring-up started was taken back: {}. Left on {serial}: \
+             the runner behind host port {port}{pid}. The ledger row is kept; `smix runner \
+             down --device {serial}` finishes it.",
             left.join("; ")
         )))
     };

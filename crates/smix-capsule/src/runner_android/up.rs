@@ -116,8 +116,10 @@ pub fn up_with_options(
     }
     // health-decider: whether this port is already serving, and whether
     // what serves it is ours — deferred: whether the session behind it
-    // still works is asked below, in the wait loop, by
-    // `automation_sees_an_app`. Moving that up here changes what happens
+    // still works is asked after it: of a runner already serving by
+    // `judge_running_runner` below, of one started here by
+    // `confirm_android_ready` once `unfinished::runner_or_nothing` has
+    // waited for it. Moving that up here changes what happens
     // to a live Android runner, and that is a claim about a device this
     // was not run against (§9 #1 ③).
     //

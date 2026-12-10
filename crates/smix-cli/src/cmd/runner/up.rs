@@ -134,7 +134,11 @@ pub(crate) async fn up(
             app: bundle,
             relaunch: !no_launch,
         };
-        bring_up(
+        // a bring-up that fails takes back what it started; the row it
+        // could not take back is how the result names what still runs
+        let leases = smix_capsule::runner::machine_leases().map_err(CliError::Other)?;
+        let was = read_back::runner::recorded_runner(&leases, &serial);
+        let brought = bring_up(
             crate::host::host(),
             &root,
             &serial,
@@ -142,8 +146,20 @@ pub(crate) async fn up(
             RunnerRequest::Android(opts),
             |_| async { Ok(()) },
         )
-        .await
-        .map_err(CliError::Other)?;
+        .await;
+        if let Err(why) = brought {
+            let left =
+                read_back::left::left(&was, read_back::runner::recorded_runner(&leases, &serial));
+            eprintln!("error: {why}");
+            if let read_back::left::Left::Unread(e) = &left {
+                eprintln!(
+                    "runner up: the ledger could not be read after the failure, so whether \
+                     a runner is still recorded for {serial} is not known: {e}"
+                );
+            }
+            read_back::left::runner_up_failed(&serial, why, &left).print();
+            return Ok(ExitCode::from(1));
+        }
         read_back::runner::runner_up(&serial, port).print();
         return Ok(std::process::ExitCode::SUCCESS);
     }

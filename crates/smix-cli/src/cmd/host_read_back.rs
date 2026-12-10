@@ -6,6 +6,7 @@ use smix_capsule::runner::HealthRead;
 use std::path::Path;
 
 mod forward;
+pub(crate) mod left;
 pub(crate) mod runner;
 pub(crate) use forward::Forward;
 pub(crate) use runner::{Cycle, Runner, device_on};
