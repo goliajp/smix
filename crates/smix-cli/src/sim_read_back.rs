@@ -45,7 +45,7 @@ fn held(read: Result<bool, String>, want: bool, differs: impl FnOnce() -> String
     }
 }
 
-const NO_PHONE_READ: &str =
+pub(crate) const NO_PHONE_READ: &str =
     "smix reads no app list from an iPhone: devicectl is only asked to act on one";
 
 /// Whether `app` is installed on the device, held against `want`.
@@ -76,31 +76,26 @@ pub(crate) async fn installed(kind: DeviceKind, id: &str, app: &str, want: bool)
     })
 }
 
-/// Whether `app` has a process on the device, held against `want`. A
+/// Whether `app` has no process on the device after it was stopped. A
 /// process ends a moment after the call that stopped it has returned, so
-/// the list is read until it says `want` or the bound has passed.
-pub(crate) async fn running(kind: DeviceKind, id: &str, app: &str, want: bool) -> Verified {
-    let differs = |list: &str| {
-        looked::for_the_bound(if want {
-            format!("{app} has no process on {id} ({list}),")
-        } else {
-            format!("{app} is still running on {id} ({list}),")
-        })
-    };
+/// the list is read until the app is off it or the bound has passed.
+pub(crate) async fn stopped(kind: DeviceKind, id: &str, app: &str) -> Verified {
+    let differs =
+        |list: &str| looked::for_the_bound(format!("{app} is still running on {id} ({list}),"));
     match kind {
         DeviceKind::Simulator => {
             let simctl = &smix_simctl::SimctlClient::new();
             let look = || async move { simctl.app_is_running(id, app).await };
-            let read = looked::until(look, |is| *is == want).await;
-            held(read.map_err(|e| e.to_string()), want, || {
+            let read = looked::until(look, |is| !*is).await;
+            held(read.map_err(|e| e.to_string()), false, || {
                 differs("the simulator's launchd")
             })
         }
         DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {
             let adb = &smix_adb::AdbClient::new();
             let look = || async move { adb.process_running(id, app).await };
-            let read = looked::until(look, |is| *is == want).await;
-            held(read.map_err(|e| e.to_string()), want, || differs("pidof"))
+            let read = looked::until(look, |is| !*is).await;
+            held(read.map_err(|e| e.to_string()), false, || differs("pidof"))
         }
         DeviceKind::PhysicalIos => Verified::No(NO_PHONE_READ.to_string()),
     }

@@ -155,7 +155,9 @@ fn held_instead<'a>(node: &'a A11yNode, typed: &str) -> Option<(&'a str, Option<
 /// moment after the keys went in, so an empty field, its placeholder and
 /// the start of the text are looked at for the bound; other text is the
 /// answer once two looks in a row read it, since a field that reformats
-/// what it is given goes on reading so.
+/// what it is given goes on reading so. The text typed is the answer at
+/// two looks in a row too: such an app can write its old value back after
+/// one look has read the keys.
 pub(crate) async fn field_after_typing<Fut>(
     look: impl FnMut() -> Fut,
     typed: &str,
@@ -166,10 +168,11 @@ where
     fn held<'a>(read: &'a Option<A11yNode>, typed: &str) -> Option<(&'a str, Option<Instead>)> {
         read.as_ref().and_then(|node| held_instead(node, typed))
     }
+    let as_typed = |read: &Option<A11yNode>| matches!(held(read, typed), Some((_, None)));
     let answered = |read: &Option<A11yNode>| match held(read, typed) {
         Some((_, Some(Instead::Placeholder))) => typed.is_empty(),
-        Some((_, Some(Instead::OtherText))) => false,
-        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | Some((_, None)) | None => true,
+        Some((_, Some(Instead::OtherText))) | Some((_, None)) => false,
+        Some((_, Some(Instead::NotAField(_) | Instead::Hidden))) | None => true,
     };
     let on_its_way = |read: &Option<A11yNode>| match held(read, typed) {
         Some((_, Some(Instead::Placeholder))) => true,
@@ -179,7 +182,7 @@ where
     let same = |a: &Option<A11yNode>, b: &Option<A11yNode>| {
         held(a, typed).map(|(text, _)| text) == held(b, typed).map(|(text, _)| text)
     };
-    looked::until_settled(look, answered, on_its_way, same).await
+    looked::until_kept_or_settled(look, as_typed, answered, on_its_way, same).await
 }
 
 /// Which roles are fields text is typed into. Every role is named, so a

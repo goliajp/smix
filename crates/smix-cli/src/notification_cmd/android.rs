@@ -181,16 +181,17 @@ pub(super) async fn tap(
         })
         .await?;
         if opened {
-            // read once more, whichever of the two the wait went by: a
-            // notification leaving the list says nothing of the app
-            // and the app comes in front a moment after the shade has gone
+            // read again, whichever of the two the wait went by: a
+            // notification leaving the list says nothing of the app, the
+            // app comes in front a moment after the shade has gone, and
+            // an activity it opens can hand over to another app's
             let look = || async {
                 control
                     .frontmost_app(serial)
                     .await
                     .map(|f| f.map(|f| f.package))
             };
-            let front = looked::until(look, |f| f.as_deref() == Some(bundle)).await;
+            let front = looked::until_it_stays(look, |f| f.as_deref() == Some(bundle)).await;
             return Ok(Opened {
                 title: n.title.clone(),
                 read: Read::Front(front.map_err(|e| e.to_string())),

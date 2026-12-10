@@ -4,7 +4,7 @@ use smix_simctl::registry::DeviceKind;
 use smix_simctl::{LaunchResult, SimctlClient};
 
 use crate::not_for_this_kind::Typed;
-use crate::outcome::{Verified, looked};
+use crate::outcome::looked;
 use crate::{CliError, device_control_for, device_kind_of, resolve_device};
 
 /// A launch that was carried out.
@@ -118,7 +118,9 @@ async fn start(
     Ok(Started { kind, udid, pid })
 }
 
-/// Read the app as running, before the launch is said.
+/// Read the app as running, before the launch is said. An app can be
+/// listed and crash, or be resumed and hand over to another activity, so
+/// only one read so at every look for a span on end is running.
 ///
 /// On Android with a runner up for the device this waits until the
 /// runner's window list has the app: `am start -W` returns at the first
@@ -131,15 +133,15 @@ async fn read_back(
     id: &str,
     app: &str,
 ) -> Result<&'static str, String> {
-    let android = match kind {
-        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => true,
-        DeviceKind::Simulator | DeviceKind::PhysicalIos => false,
-    };
-    if !android {
-        return match crate::sim_read_back::running(kind, id, app, true).await {
-            Verified::Yes(_) => Ok("the simulator's launchd"),
-            Verified::No(why) => Err(why),
-        };
+    match kind {
+        DeviceKind::Emulator | DeviceKind::PhysicalAndroid => {}
+        DeviceKind::Simulator => {
+            let simctl = &SimctlClient::new();
+            let look = || async move { simctl.app_is_running(id, app).await };
+            let read = looked::until_it_stays(look, |is| *is).await;
+            return listed_says(read.map_err(|e| e.to_string()), app, id);
+        }
+        DeviceKind::PhysicalIos => return Err(crate::sim_read_back::NO_PHONE_READ.to_string()),
     }
     let port = crate::runner_target::recorded_runner_port(device)
         .map_err(|e| format!("whether a runner is up for the device could not be read: {e}"))?;
@@ -150,7 +152,7 @@ async fn read_back(
         let is_the_app = |resumed: &Option<(String, String)>| {
             resumed.as_ref().is_some_and(|(package, _)| package == app)
         };
-        return resumed_says(looked::until(look, is_the_app).await, app);
+        return resumed_says(looked::until_it_stays(look, is_the_app).await, app);
     };
     let (serial, name) = (id.to_string(), app.to_string());
     tokio::task::spawn_blocking(move || {
@@ -161,23 +163,54 @@ async fn read_back(
     .map(|()| "the runner's window list")
 }
 
-/// What the activity manager's resumed activity says about a launch on a
-/// device with no runner to ask.
-fn resumed_says(
-    resumed: Result<Option<(String, String)>, smix_adb::AdbError>,
+/// What the looks at the simulator's launchd say about a launch.
+fn listed_says(
+    read: Result<(bool, looked::Stayed), String>,
     app: &str,
+    id: &str,
 ) -> Result<&'static str, String> {
-    match resumed {
-        Ok(Some((package, _))) if package == app => Ok("adb dumpsys activity"),
-        Ok(Some((package, _))) => Err(looked::for_the_bound(format_args!(
-            "adb dumpsys activity says {package} is resumed, not {app} (no runner is up \
-             for the device, so its window list was not read),"
-        ))),
-        Ok(None) => Err(looked::for_the_bound(format_args!(
-            "{app} was started and adb dumpsys activity names no resumed activity (no \
-             runner is up for the device, so its window list was not read),"
+    const LIST: &str = "the simulator's launchd";
+    match read {
+        Ok((_, looked::Stayed::Stayed)) => Ok(LIST),
+        Ok((_, looked::Stayed::Lost(lost))) => Err(looked::and_did_not_stay(
+            format_args!("{app} had a process on {id} ({LIST})"),
+            lost,
+            "it has none",
+        )),
+        Ok((_, looked::Stayed::Never)) => Err(looked::for_the_bound(format_args!(
+            "{app} has no process on {id} ({LIST}),"
         ))),
         Err(e) => Err(format!("the read back failed: {e}")),
+    }
+}
+
+/// What the looks at the activity manager's resumed activity say about a
+/// launch on a device with no runner to ask.
+fn resumed_says(
+    resumed: Result<(Option<(String, String)>, looked::Stayed), smix_adb::AdbError>,
+    app: &str,
+) -> Result<&'static str, String> {
+    const UNREAD: &str = "(no runner is up for the device, so its window list was not read)";
+    let (now, stayed) = match resumed {
+        Ok((now, stayed)) => (now.map(|(package, _)| package), stayed),
+        Err(e) => return Err(format!("the read back failed: {e}")),
+    };
+    match (stayed, now) {
+        (looked::Stayed::Stayed, _) => Ok("adb dumpsys activity"),
+        (looked::Stayed::Lost(lost), now) => Err(looked::and_did_not_stay(
+            format_args!("adb dumpsys activity said {app} was resumed"),
+            lost,
+            match now {
+                Some(package) => format!("{package} is resumed {UNREAD}"),
+                None => format!("it names no resumed activity {UNREAD}"),
+            },
+        )),
+        (looked::Stayed::Never, Some(package)) => Err(looked::for_the_bound(format_args!(
+            "adb dumpsys activity says {package} is resumed, not {app} {UNREAD},"
+        ))),
+        (looked::Stayed::Never, None) => Err(looked::for_the_bound(format_args!(
+            "{app} was started and adb dumpsys activity names no resumed activity {UNREAD},"
+        ))),
     }
 }
 
@@ -185,22 +218,62 @@ fn resumed_says(
 mod tests {
     use super::*;
 
-    fn resumed(package: &str) -> Result<Option<(String, String)>, smix_adb::AdbError> {
-        Ok(Some((package.to_string(), ".Main".to_string())))
+    use looked::Stayed;
+
+    fn resumed(package: &str) -> Option<(String, String)> {
+        Some((package.to_string(), ".Main".to_string()))
     }
+
+    const APP: &str = "dev.smix.fixture";
 
     #[test]
     fn without_a_runner_the_resumed_activity_is_what_is_read() {
         assert_eq!(
-            resumed_says(resumed("dev.smix.fixture"), "dev.smix.fixture"),
+            resumed_says(Ok((resumed(APP), Stayed::Stayed)), APP),
             Ok("adb dumpsys activity")
         );
-        let other = resumed_says(resumed("com.example.other"), "dev.smix.fixture").unwrap_err();
-        assert!(
-            other.contains("com.example.other is resumed") && other.contains("no runner is up"),
-            "{other}"
+        let never = |now| resumed_says(Ok((now, Stayed::Never)), APP).unwrap_err();
+        let other = never(resumed("com.example.other"));
+        assert_eq!(
+            other,
+            "adb dumpsys activity says com.example.other is resumed, not dev.smix.fixture (no \
+             runner is up for the device, so its window list was not read), after looking for 3 s"
         );
-        let none = resumed_says(Ok(None), "dev.smix.fixture").unwrap_err();
+        let none = never(None);
         assert!(none.contains("no resumed activity"), "{none}");
+    }
+
+    #[test]
+    fn an_app_that_was_read_and_lost_is_said_with_what_is_read_now() {
+        let lost = |now, times| resumed_says(Ok((now, Stayed::Lost(times))), APP).unwrap_err();
+        assert_eq!(
+            lost(resumed("com.example.other"), 1),
+            "adb dumpsys activity said dev.smix.fixture was resumed and it did not stay so for \
+             0.5 s on end (once in the 3 s it was looked for): com.example.other is resumed (no \
+             runner is up for the device, so its window list was not read)"
+        );
+        let none = lost(None, 2);
+        assert!(
+            none.contains("(2 times in the 3 s it was looked for): it names no resumed activity"),
+            "{none}"
+        );
+        assert_eq!(
+            listed_says(Ok((true, Stayed::Stayed)), APP, "A1"),
+            Ok("the simulator's launchd")
+        );
+        assert_eq!(
+            listed_says(Ok((false, Stayed::Lost(1))), APP, "A1").unwrap_err(),
+            "dev.smix.fixture had a process on A1 (the simulator's launchd) and it did not stay \
+             so for 0.5 s on end (once in the 3 s it was looked for): it has none"
+        );
+        assert_eq!(
+            listed_says(Ok((false, Stayed::Never)), APP, "A1").unwrap_err(),
+            "dev.smix.fixture has no process on A1 (the simulator's launchd), after looking for \
+             3 s"
+        );
+        assert_eq!(
+            listed_says(Err("offline".into()), APP, "A1").unwrap_err(),
+            "the read back failed: offline"
+        );
     }
 }

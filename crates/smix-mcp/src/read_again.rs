@@ -3,8 +3,9 @@
 //! call that asked for it has returned. Each is read until it is what was
 //! asked for or for [`smix_sdk::looked::BOUND`]; what was read last is the
 //! answer. A field that has come to rest on other text than was typed is
-//! answered at the second look that reads it. A read that fails is not
-//! made again.
+//! answered at the second look that reads it, and so is one that reads the
+//! text typed: an app can write its old value back after one look has read
+//! the keys. A read that fails is not made again.
 
 use std::future::Future;
 
@@ -34,8 +35,9 @@ pub async fn after_a_fill<Fut>(
 where
     Fut: Future<Output = Result<FieldRead, String>>,
 {
-    looked::until_settled(
+    looked::until_kept_or_settled(
         field,
+        |read| as_typed(read, typed),
         |read| !may_still_take(read, typed),
         |read| on_its_way(read, typed),
         |a, b| a.value == b.value,
@@ -47,6 +49,15 @@ fn shows_its_placeholder(read: &FieldRead) -> bool {
     read.placeholder
         .as_ref()
         .is_some_and(|p| !p.is_empty() && read.value.as_ref() == Some(p))
+}
+
+/// What `ReadBack::of_fill` says is the text typed: the value, or the
+/// placeholder of a field nothing was typed into.
+fn as_typed(read: &FieldRead, typed: &str) -> bool {
+    if shows_its_placeholder(read) {
+        return typed.is_empty();
+    }
+    read.value.as_deref() == Some(typed)
 }
 
 fn may_still_take(read: &FieldRead, typed: &str) -> bool {

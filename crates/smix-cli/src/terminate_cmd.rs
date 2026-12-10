@@ -57,7 +57,7 @@ pub async fn run(args: TerminateArgs) -> Result<(), crate::CliError> {
         .await
         .map_err(|e| failed(e.to_string()))?;
     println!("terminated: {app} on {udid}");
-    let verified = sim_read_back::running(kind, &udid, app, false).await;
+    let verified = sim_read_back::stopped(kind, &udid, app).await;
     changes::SIM_TERMINATE
         .done(sim_read_back::device(&args.device, &udid), verified)
         .print();

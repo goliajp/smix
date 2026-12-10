@@ -20,9 +20,10 @@ pub(super) enum Read {
     LeftTheDeliveredList,
     /// iOS: a banner kept in no list was touched and is off the screen.
     BannerLeft,
-    /// Android: the package `adb dumpsys activity` names as resumed, read
-    /// once more after the tap had seen the notification opened.
-    Front(Result<Option<String>, String>),
+    /// Android: the package `adb dumpsys activity` names as resumed at the
+    /// last look after the tap had seen the notification opened, and
+    /// whether the app stayed the one it named.
+    Front(Result<(Option<String>, looked::Stayed), String>),
 }
 
 /// Whether the read shows the notification opened, and what it carried.
@@ -41,18 +42,32 @@ fn verdict(opened: &Opened, app: &str) -> (Verified, Object) {
             )),
             fields!({ "bannerOnScreen": false }),
         ),
-        Read::Front(Ok(Some(front))) if front == app => (
+        Read::Front(Ok((front, looked::Stayed::Stayed))) => (
             Verified::read_as_asked(front),
             fields!({ "opened": title, "front": front, "readThrough": "adb dumpsys activity" }),
         ),
-        Read::Front(Ok(Some(front))) => (
+        Read::Front(Ok((front, looked::Stayed::Lost(lost)))) => (
+            Verified::No(looked::and_did_not_stay(
+                format_args!(
+                    "the notification was touched and left the shade, and adb dumpsys activity \
+                     said {app} was resumed"
+                ),
+                *lost,
+                match front {
+                    Some(front) => format!("{front} is resumed"),
+                    None => "it names no resumed activity".to_string(),
+                },
+            )),
+            fields!({ "opened": title, "front": front }),
+        ),
+        Read::Front(Ok((Some(front), looked::Stayed::Never))) => (
             Verified::No(looked::for_the_bound(format_args!(
                 "the notification was touched and left the shade, and adb dumpsys activity \
                  says {front} is resumed, not {app},"
             ))),
             fields!({ "opened": title, "front": front }),
         ),
-        Read::Front(Ok(None)) => (
+        Read::Front(Ok((None, looked::Stayed::Never))) => (
             Verified::No(looked::for_the_bound(format_args!(
                 "the notification was touched and left the shade, and adb dumpsys activity \
                  names no resumed activity, so {app} was not read as in front,"
@@ -89,7 +104,13 @@ impl Opened {
 mod tests {
     use super::*;
 
+    use looked::Stayed;
+
     const APP: &str = "com.example.app";
+
+    fn front(package: &str, stayed: Stayed) -> Read {
+        Read::Front(Ok((Some(package.into()), stayed)))
+    }
 
     /// Every read a touched notification is followed by, for a titled
     /// notification and one without a title, on every kind of device.
@@ -100,10 +121,12 @@ mod tests {
             let reads = [
                 (Read::LeftTheDeliveredList, true),
                 (Read::BannerLeft, false),
-                (Read::Front(Ok(Some(APP.into()))), true),
-                (Read::Front(Ok(Some("com.example.other".into()))), false),
-                (Read::Front(Ok(Some(String::new()))), false),
-                (Read::Front(Ok(None)), false),
+                (front(APP, Stayed::Stayed), true),
+                (front("com.example.other", Stayed::Never), false),
+                (front("com.example.other", Stayed::Lost(1)), false),
+                (front("", Stayed::Never), false),
+                (Read::Front(Ok((None, Stayed::Never))), false),
+                (Read::Front(Ok((None, Stayed::Lost(2)))), false),
                 (Read::Front(Err("device offline".into())), false),
             ];
             for (read, _) in &reads {
@@ -132,7 +155,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(built, 5 * 2 * 7);
+        assert_eq!(built, 5 * 2 * 9);
         assert_eq!(as_asked, 5 * 2 * 2);
     }
 
@@ -153,7 +176,7 @@ mod tests {
 
     #[test]
     fn on_android_only_the_app_read_in_front_is_an_opened_notification() {
-        let (verified, after) = read(Read::Front(Ok(Some(APP.into()))));
+        let (verified, after) = read(front(APP, Stayed::Stayed));
         assert_eq!(verified, Verified::read_in_a_test());
         assert_eq!(
             serde_json::Value::Object(after),
@@ -161,11 +184,23 @@ mod tests {
                 "opened": "Order shipped", "front": APP, "readThrough": "adb dumpsys activity",
             })
         );
-        let (verified, after) = read(Read::Front(Ok(Some("com.example.other".into()))));
+        let (verified, after) = read(front("com.example.other", Stayed::Never));
         assert!(why(verified).contains("com.example.other is resumed, not com.example.app"));
         assert_eq!(after["front"], "com.example.other");
-        let (verified, after) = read(Read::Front(Ok(None)));
+        let (verified, after) = read(Read::Front(Ok((None, Stayed::Never))));
         assert!(why(verified).contains("no resumed activity"));
+        assert!(after["front"].is_null());
+        let (verified, after) = read(front("com.example.other", Stayed::Lost(1)));
+        assert_eq!(
+            why(verified),
+            "the notification was touched and left the shade, and adb dumpsys activity said \
+             com.example.app was resumed and it did not stay so for 0.5 s on end (once in the \
+             3 s it was looked for): com.example.other is resumed"
+        );
+        assert_eq!(after["front"], "com.example.other");
+        assert!(!after.contains_key("readThrough"), "{after:?}");
+        let (verified, after) = read(Read::Front(Ok((None, Stayed::Lost(2)))));
+        assert!(why(verified).ends_with("): it names no resumed activity"));
         assert!(after["front"].is_null());
         let (verified, after) = read(Read::Front(Err("device offline".into())));
         assert!(why(verified).contains("failed: device offline"));

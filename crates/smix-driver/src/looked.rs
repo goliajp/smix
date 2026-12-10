@@ -78,13 +78,50 @@ pub async fn until_settled<T, E, Fut>(
 where
     Fut: Future<Output = Result<T, E>>,
 {
-    until_settled_within(BOUND, BETWEEN_LOOKS, look, answered, on_its_way, same).await
+    until_settled_within(
+        BOUND,
+        BETWEEN_LOOKS,
+        look,
+        |_| false,
+        answered,
+        on_its_way,
+        same,
+    )
+    .await
+}
+
+/// [`until_settled`] for a state whose asked value the device can take
+/// back a moment after it was read: what `asked` holds of is the answer
+/// only at the second look in a row that reads it, and a look that reads
+/// it once is followed by another whatever the time. Once it is lost the
+/// looking goes on as it does for any other read.
+pub async fn until_kept_or_settled<T, E, Fut>(
+    look: impl FnMut() -> Fut,
+    asked: impl Fn(&T) -> bool,
+    answered: impl Fn(&T) -> bool,
+    on_its_way: impl Fn(&T) -> bool,
+    same: impl Fn(&T, &T) -> bool,
+) -> Result<(T, Ended), E>
+where
+    Fut: Future<Output = Result<T, E>>,
+{
+    until_settled_within(
+        BOUND,
+        BETWEEN_LOOKS,
+        look,
+        asked,
+        answered,
+        on_its_way,
+        same,
+    )
+    .await
 }
 
 async fn until_settled_within<T, E, Fut>(
     bound: Duration,
     rest: Duration,
     mut look: impl FnMut() -> Fut,
+    asked_twice: impl Fn(&T) -> bool,
     answered: impl Fn(&T) -> bool,
     on_its_way: impl Fn(&T) -> bool,
     same: impl Fn(&T, &T) -> bool,
@@ -96,15 +133,21 @@ where
     let mut before: Option<T> = None;
     loop {
         let read = look().await?;
-        if answered(&read) {
-            return Ok((read, Ended::Answered));
-        }
-        let stayed = before.as_ref().is_some_and(|before| same(before, &read));
-        if stayed && !on_its_way(&read) {
-            return Ok((read, Ended::Settled));
-        }
-        if began.elapsed() >= bound {
-            return Ok((read, Ended::Bound));
+        if asked_twice(&read) {
+            if before.as_ref().is_some_and(&asked_twice) {
+                return Ok((read, Ended::Answered));
+            }
+        } else {
+            if answered(&read) {
+                return Ok((read, Ended::Answered));
+            }
+            let stayed = before.as_ref().is_some_and(|before| same(before, &read));
+            if stayed && !on_its_way(&read) {
+                return Ok((read, Ended::Settled));
+            }
+            if began.elapsed() >= bound {
+                return Ok((read, Ended::Bound));
+            }
         }
         before = Some(read);
         tokio::time::sleep(rest).await;
@@ -207,12 +250,69 @@ mod tests {
                 looks.set(looks.get() + 1);
                 std::future::ready(read(looks.get()))
             },
+            |_| false,
             |n| *n >= asked,
             |n| *n < arrived,
             |a, b| a == b,
         )
         .await;
         (last, began.elapsed())
+    }
+
+    /// `until_kept_or_settled` over `read(n)` as the n-th look, 7 being
+    /// what was asked for and nothing being on its way; with it the looks.
+    async fn keeping(read: impl Fn(u32) -> u32) -> (Result<(u32, Ended), String>, u32) {
+        let looks = Cell::new(0);
+        let last = until_kept_or_settled(
+            || {
+                looks.set(looks.get() + 1);
+                std::future::ready(Ok(read(looks.get())))
+            },
+            |n| *n == 7,
+            |_| false,
+            |_| false,
+            |a, b| a == b,
+        )
+        .await;
+        (last, looks.get())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_was_asked_is_the_answer_at_the_second_look_in_a_row_that_reads_it() {
+        let began = Instant::now();
+        assert_eq!(keeping(|_| 7).await, (Ok((7, Ended::Answered)), 2));
+        assert_eq!(began.elapsed(), BETWEEN_LOOKS);
+        // 5 and 6 are not the same twice, so the looking goes on to the two 7s
+        let read = |n| if n < 3 { 4 + n } else { 7 };
+        assert_eq!(keeping(read).await, (Ok((7, Ended::Answered)), 4));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_was_asked_once_and_then_lost_settles_on_what_is_read_twice_after_it() {
+        let read = |n| if n == 1 { 7 } else { 3 };
+        assert_eq!(keeping(read).await, (Ok((3, Ended::Settled)), 3));
+        // lost and read again: the second 7 in a row is the answer
+        let read = |n| if n == 2 { 3 } else { 7 };
+        assert_eq!(keeping(read).await, (Ok((7, Ended::Answered)), 4));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_was_asked_first_at_the_bound_is_looked_at_once_more() {
+        let at_the_bound =
+            1 + u32::try_from(BOUND.as_millis() / BETWEEN_LOOKS.as_millis()).unwrap();
+        // a new number at every look until the bound, 7 from the look begun at it
+        let read = move |n| if n < at_the_bound { 100 + n } else { 7 };
+        let began = Instant::now();
+        let (last, looks) = keeping(read).await;
+        assert_eq!(last, Ok((7, Ended::Answered)));
+        assert_eq!(looks, at_the_bound + 1);
+        assert_eq!(looks, 32);
+        assert_eq!(began.elapsed(), BOUND + BETWEEN_LOOKS);
+        // 7 at the look begun at the bound and another number after it
+        let read = move |n| if n == at_the_bound { 7 } else { 100 + n };
+        let (last, looks) = keeping(read).await;
+        assert_eq!(last, Ok((100 + at_the_bound + 1, Ended::Bound)));
+        assert_eq!(looks, at_the_bound + 1);
     }
 
     #[tokio::test]
