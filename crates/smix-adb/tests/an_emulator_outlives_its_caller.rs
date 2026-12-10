@@ -48,8 +48,10 @@ fn a_started_emulator_has_a_process_group_of_its_own() {
     // SAFETY: this test is the only code in its process that reads
     // ANDROID_HOME, and it sets it before spawning anything.
     unsafe { std::env::set_var("ANDROID_HOME", sdk.path()) };
+    // the process table is the machine's, where another run of this test
+    // starts its own: a name only this run uses
     smix_adb::AdbClient::new()
-        .start_emulator("stand-in")
+        .start_emulator(&format!("stand-in-{}", std::process::id()))
         .expect("the stand-in launcher starts");
 
     let deadline = Instant::now() + Duration::from_secs(5);
