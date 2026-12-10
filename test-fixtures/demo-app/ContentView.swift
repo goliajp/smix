@@ -27,6 +27,7 @@ struct ContentView: View {
   // the prompt is answered: the popup belongs to SpringBoard, so whether a
   // button on it was pressed is known only from here.
   @State private var notifications = "unasked"
+  @StateObject private var ask = NotificationAsk()
 
   private func readNotifications() {
     UNUserNotificationCenter.current().getNotificationSettings { settings in
@@ -54,7 +55,13 @@ struct ContentView: View {
       // that form and measuring the screen.
       List {
         Section {
-          Text("smix fixture").font(.headline)
+          // The ask's own count beside the headline, in smaller type than
+          // it: the row does not grow and no row below moves.
+          HStack {
+            Text("smix fixture").font(.headline)
+            Spacer()
+            Text(ask.said).font(.caption).lineLimit(1).accessibilityIdentifier("fixture-ask-count")
+          }
 
           TextField("type here", text: $typed)
             .textFieldStyle(.roundedBorder)
@@ -131,11 +138,7 @@ struct ContentView: View {
               .buttonStyle(.borderless)
               .accessibilityIdentifier("landscape-enter")
             Spacer()
-            Button("Ask notifications") {
-              UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in
-                readNotifications()
-              }
-            }
+            Button("Ask notifications") { ask.ask { readNotifications() } }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("fixture-ask-notifications")
             Text("notifications \(notifications)")
