@@ -223,8 +223,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `flow`; `bench` tells a measurement file the caller named (`flow`) from
   a baseline it could not write (`host`) and a metric that got slower
   (`smix`); `down` and a `runner down` that did not finish are `host`.
-  A tool that exited non-zero is `unknown`, and so is an error the command
-  has only a sentence for: smix did not establish whose failure it is.
+  Only another program's or the system's failure that gave words and
+  nothing to branch on (a tool that exited non-zero) is `unknown`: smix did
+  not establish whose failure it is. No error smix builds itself is left
+  unjudged.
   `message` is the sentence on stderr with nothing added. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
   screenshot pacer). Exit codes and the text on stderr are unchanged.
   A line that stops before any command, or goes wrong there (`smix
