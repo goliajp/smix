@@ -1,0 +1,89 @@
+//! The limits the device budget is read with, and why the room for a
+//! device could not be counted.
+
+use super::Limits;
+use smix_simctl::DeviceControlError;
+
+/// Why the room for devices could not be counted.
+#[derive(Debug, thiserror::Error)]
+pub enum RoomError<'h> {
+    /// `SMIX_DEVICE_BUDGET_GIB` is set to something that is no number of GiB.
+    #[error("SMIX_DEVICE_BUDGET_GIB={value:?}: expected a whole number of GiB")]
+    BadBudget {
+        /// What it is set to.
+        value: String,
+    },
+    /// The machine's memory could not be read, and no budget is set.
+    #[error(
+        "could not read this machine's memory (sysctl hw.memsize); \
+         set SMIX_DEVICE_BUDGET_GIB to say how much devices may use"
+    )]
+    MemoryUnread,
+    /// `SMIX_HEAVY_DEVICES_ALONE` is set to something other than 0 or 1.
+    #[error("SMIX_HEAVY_DEVICES_ALONE={value:?}: expected 0 or 1")]
+    BadHeavyAlone {
+        /// What it is set to.
+        value: String,
+    },
+    /// The simulators could not be listed on a Mac, which would count the
+    /// machine as empty.
+    #[error("the simulators could not be listed ({0}), so the room cannot be counted")]
+    Unlisted(&'h DeviceControlError),
+}
+
+/// The limits from the environment, refusing a value that is not one.
+pub fn limits(total_gib: Option<u64>) -> Result<Limits, RoomError<'static>> {
+    let budget_gib = match std::env::var("SMIX_DEVICE_BUDGET_GIB") {
+        Ok(value) => match value.parse::<u64>().ok().filter(|n| *n > 0) {
+            Some(gib) => gib,
+            None => return Err(RoomError::BadBudget { value }),
+        },
+        Err(_) => total_gib
+            .map(|t| t * 6 / 10)
+            .ok_or(RoomError::MemoryUnread)?,
+    };
+    let heavy_alone = match std::env::var("SMIX_HEAVY_DEVICES_ALONE").as_deref() {
+        Err(_) | Ok("1") => true,
+        Ok("0") => false,
+        Ok(value) => {
+            return Err(RoomError::BadHeavyAlone {
+                value: value.to_string(),
+            });
+        }
+    };
+    Ok(Limits {
+        budget_gib,
+        heavy_alone,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_way_the_room_is_not_counted_says_the_words_it_said() {
+        let bad = RoomError::BadBudget {
+            value: "nope".into(),
+        };
+        assert_eq!(
+            bad.to_string(),
+            "SMIX_DEVICE_BUDGET_GIB=\"nope\": expected a whole number of GiB"
+        );
+        let heavy = RoomError::BadHeavyAlone { value: "2".into() };
+        assert_eq!(
+            heavy.to_string(),
+            "SMIX_HEAVY_DEVICES_ALONE=\"2\": expected 0 or 1"
+        );
+        assert_eq!(
+            RoomError::MemoryUnread.to_string(),
+            "could not read this machine's memory (sysctl hw.memsize); \
+             set SMIX_DEVICE_BUDGET_GIB to say how much devices may use"
+        );
+        let exited = DeviceControlError::non_zero_exit("simctl list devices", 1, "refused");
+        assert_eq!(
+            RoomError::Unlisted(&exited).to_string(),
+            format!("the simulators could not be listed ({exited}), so the room cannot be counted")
+        );
+    }
+}

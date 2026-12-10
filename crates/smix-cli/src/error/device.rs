@@ -3,6 +3,7 @@
 
 use super::CliError;
 use smix_adb::AdbError;
+use smix_capsule::budget::RoomError;
 use smix_capsule::simulator_boot::{BootError, StateUnread};
 use smix_error::Cause;
 use smix_lease::store::LeaseError;
@@ -16,8 +17,30 @@ impl CliError {
     }
 
     /// `said`, built around a device tool's error and judged as that error is.
+    ///
+    /// Where the tool only exited in failure its words are all there is,
+    /// and the place says what it lacks.
     pub(crate) fn tool_said(e: &DeviceControlError, said: impl Into<String>) -> Self {
-        Self::said(super::simctl_cause(e), said)
+        match super::simctl_cause(e) {
+            Cause::Unknown => CliError::unjudged(
+                "a typed reason from the device tool for its failed exit",
+                said,
+            ),
+            cause => Self::said(cause, said),
+        }
+    }
+
+    /// The room for a device, which could not be counted.
+    pub(crate) fn room_uncounted(e: RoomError<'_>) -> Self {
+        let said = e.to_string();
+        let cause = match e {
+            // a setting the caller made that is no value of its kind
+            RoomError::BadBudget { .. } | RoomError::BadHeavyAlone { .. } => Cause::Flow,
+            // the machine did not say how much memory it has
+            RoomError::MemoryUnread => Cause::Host,
+            RoomError::Unlisted(list) => return Self::tool_said(list, said),
+        };
+        Self::said(cause, said)
     }
 
     /// A simulator that was not booted, or was and is not known to be up.
@@ -30,7 +53,7 @@ impl CliError {
             BootError::StateUnread {
                 why: StateUnread::List(list),
                 ..
-            } => super::simctl_cause(&list),
+            } => return Self::tool_said(&list, said),
             // it is gone from simctl's list, or in a state that is neither on nor off
             BootError::StateUnread {
                 why: StateUnread::Missing | StateUnread::State(_),
@@ -39,7 +62,7 @@ impl CliError {
             // it is coming up and did not reach the state the boot waits for
             BootError::StartedByAnother { .. } | BootError::StillStarting { .. } => Cause::Device,
             // the boot failed, and the sentence is built around what it said
-            BootError::StartUnread { boot, .. } => super::simctl_cause(&boot),
+            BootError::StartUnread { boot, .. } => return Self::tool_said(&boot, said),
         };
         Self::said(cause, said)
     }
@@ -134,6 +157,25 @@ mod tests {
         let said = CliError::tool_said(&spawn, spawn.to_string());
         assert_eq!(said.whose(), Cause::Host);
         assert_eq!(said.to_string(), spawn.to_string());
+    }
+
+    #[test]
+    fn a_room_not_counted_is_judged_from_what_stopped_the_count() {
+        let bad = RoomError::BadBudget {
+            value: "nope".into(),
+        };
+        assert_eq!(CliError::room_uncounted(bad).whose(), Cause::Flow);
+        let heavy = RoomError::BadHeavyAlone { value: "2".into() };
+        assert_eq!(CliError::room_uncounted(heavy).whose(), Cause::Flow);
+        let unread = CliError::room_uncounted(RoomError::MemoryUnread);
+        assert_eq!(unread.whose(), Cause::Host);
+        assert_eq!(unread.to_string(), RoomError::MemoryUnread.to_string());
+        let spawn = DeviceControlError::Spawn(io());
+        let unlisted = CliError::room_uncounted(RoomError::Unlisted(&spawn));
+        assert_eq!(unlisted.whose(), Cause::Host);
+        let exited = DeviceControlError::non_zero_exit("simctl list devices", 1, "refused");
+        let unlisted = CliError::room_uncounted(RoomError::Unlisted(&exited));
+        assert_eq!(unlisted.whose(), Cause::Unknown);
     }
 
     #[test]

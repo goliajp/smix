@@ -264,69 +264,8 @@ pub(crate) fn left_behind(
     }
 }
 
-/// Close every device left behind, as a cleanup closes an owner's: the
-/// lease's own plan, device last. Says each one, returns how many could
-/// not be closed.
-pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> {
-    let Some(limit) = idle_limit()? else {
-        return Ok(0);
-    };
-    let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::running_devices::Running::listed().await;
-    let now = smix_lease::store::now_rfc3339();
-    let mut failed = 0;
-    for id in crate::ledger_walk::device_ids(&leases)? {
-        let read = smix_lease::store::read(&leases, &id);
-        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
-            crate::ledger_walk::Entry::Lease(lease) => lease,
-            crate::ledger_walk::Entry::Absent => continue,
-            crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
-                eprintln!("could not reclaim {id}: {said}");
-                continue;
-            }
-        };
-        let held = smix_lease::holder::probe_checked(&lease.holder);
-        let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
-            Ok(Some(idle)) => idle,
-            Ok(None) => continue,
-            Err(why) => {
-                failed += 1;
-                eprintln!("could not reclaim {id}: {why}");
-                continue;
-            }
-        };
-        let whose = match owners::read(&leases, &id) {
-            Ok(o) => o
-                .names()
-                .first()
-                .map_or("no owner".into(), |n| (*n).to_string()),
-            Err(e) => format!("owner unreadable ({e})"),
-        };
-        let idle = if idle < 120 {
-            format!("{idle} s")
-        } else {
-            format!("{} min", idle / 60)
-        };
-        let what = format!("{id} ({whose}), idle {idle} with nobody holding it");
-        if dry_run {
-            println!("would reclaim {what}");
-            continue;
-        }
-        let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
-        let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
-        if bad.is_empty() {
-            eprintln!("reclaimed {what}");
-            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
-                eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
-            }
-        } else {
-            failed += 1;
-            eprintln!("could not reclaim {what}: {}", bad.join("; "));
-        }
-    }
-    Ok(failed)
-}
+mod reclaim;
+pub(crate) use reclaim::{reclaim, reclaim_left_behind};
 
 #[cfg(test)]
 mod tests {

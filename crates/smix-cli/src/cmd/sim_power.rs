@@ -73,7 +73,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .print();
         }
         SimAction::Budget(args) => {
-            budget_cmd::budget(args).await.map_err(CliError::Other)?;
+            budget_cmd::budget(args).await?;
         }
         SimAction::Repair { device } => {
             let udid = resolve_device(&device)?;
@@ -111,12 +111,8 @@ pub(crate) async fn boot_sim(
         return Err(refused);
     }
     let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin)?;
-    cleanup_cmd::reclaim_left_behind(false)
-        .await
-        .map_err(CliError::Other)?;
-    budget::check_boot(&device, wait)
-        .await
-        .map_err(CliError::Other)?;
+    cleanup_cmd::reclaim(false).await?;
+    budget::check_boot(&device, wait).await?;
     if let Some(code) = boot_lock::boot_under_lock(&device)? {
         return Ok(code);
     }

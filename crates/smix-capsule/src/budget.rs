@@ -24,7 +24,9 @@
 use smix_target::Host;
 use std::process::Command;
 
+mod limits;
 mod running;
+pub use limits::{RoomError, limits};
 pub use running::running;
 
 /// The kinds of device a boot weighs.
@@ -207,28 +209,6 @@ pub fn decide(target: Class, running: &[Running], m: Machine, l: Limits) -> Verd
     Verdict::Boot
 }
 
-/// The limits from the environment, refusing a value that is not one.
-pub fn limits(total_gib: Option<u64>) -> Result<Limits, String> {
-    let budget_gib = match std::env::var("SMIX_DEVICE_BUDGET_GIB") {
-        Ok(v) => v.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| {
-            format!("SMIX_DEVICE_BUDGET_GIB={v:?}: expected a whole number of GiB")
-        })?,
-        Err(_) => total_gib.map(|t| t * 6 / 10).ok_or(
-            "could not read this machine's memory (sysctl hw.memsize); \
-             set SMIX_DEVICE_BUDGET_GIB to say how much devices may use",
-        )?,
-    };
-    let heavy_alone = match std::env::var("SMIX_HEAVY_DEVICES_ALONE").as_deref() {
-        Err(_) | Ok("1") => true,
-        Ok("0") => false,
-        Ok(v) => return Err(format!("SMIX_HEAVY_DEVICES_ALONE={v:?}: expected 0 or 1")),
-    };
-    Ok(Limits {
-        budget_gib,
-        heavy_alone,
-    })
-}
-
 fn sysctl(name: &str) -> Option<String> {
     let out = Command::new("sysctl").args(["-n", name]).output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -305,7 +285,7 @@ fn target_of(host: &Host, device_ref: &str, running: &[Running]) -> Option<Class
 }
 
 /// Weigh a new boot against the host inventory. A running target adds no weight.
-pub fn check_boot(host: &Host, device_ref: &str) -> Result<Verdict, String> {
+pub fn check_boot<'h>(host: &'h Host, device_ref: &str) -> Result<Verdict, RoomError<'h>> {
     let up = running(host)?;
     let Some(target) = target_of(host, device_ref, &up) else {
         return Ok(Verdict::Boot);
@@ -323,7 +303,7 @@ pub fn refusal(why: &str) -> String {
 }
 /// Require room before starting a simulator through an entry point without a wait option.
 pub fn require_room(host: &Host, device: &str) -> Result<(), String> {
-    match check_boot(host, device)? {
+    match check_boot(host, device).map_err(|e| e.to_string())? {
         Verdict::Boot => Ok(()),
         Verdict::Refuse(why) => Err(refusal(&why)),
     }

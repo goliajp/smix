@@ -1,0 +1,125 @@
+//! Closing the devices left behind: before a boot, and at a cleanup.
+
+use super::{idle_limit, left_behind, ok};
+use crate::CliError;
+use smix_error::Cause;
+use smix_lease::owners;
+
+/// Why the devices left behind could not be looked for.
+#[derive(Debug)]
+pub(crate) enum NotLooked {
+    /// `SMIX_IDLE_DEVICE_SECS` is set to something that is no number of seconds.
+    Limit(String),
+    /// This machine has no place for its ledgers.
+    NoLedgers(String),
+    /// The ledgers are there and could not be listed.
+    Unlisted(String),
+}
+
+impl NotLooked {
+    fn said(self) -> String {
+        match self {
+            NotLooked::Limit(said) | NotLooked::NoLedgers(said) | NotLooked::Unlisted(said) => said,
+        }
+    }
+}
+
+impl From<NotLooked> for CliError {
+    fn from(e: NotLooked) -> Self {
+        let cause = match &e {
+            // a setting the caller made that is no value of its kind
+            NotLooked::Limit(_) => Cause::Flow,
+            NotLooked::NoLedgers(_) | NotLooked::Unlisted(_) => Cause::Host,
+        };
+        CliError::said(cause, e.said())
+    }
+}
+
+/// Close every device left behind, as a cleanup closes an owner's: the
+/// lease's own plan, device last. Says each one, returns how many could
+/// not be closed.
+pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
+    let Some(limit) = idle_limit().map_err(NotLooked::Limit)? else {
+        return Ok(0);
+    };
+    let leases = smix_capsule::runner::machine_leases().map_err(NotLooked::NoLedgers)?;
+    let running = crate::running_devices::Running::listed().await;
+    let now = smix_lease::store::now_rfc3339();
+    let mut failed = 0;
+    for id in crate::ledger_walk::device_ids(&leases).map_err(NotLooked::Unlisted)? {
+        let read = smix_lease::store::read(&leases, &id);
+        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
+            crate::ledger_walk::Entry::Lease(lease) => lease,
+            crate::ledger_walk::Entry::Absent => continue,
+            crate::ledger_walk::Entry::Unreadable(said) => {
+                failed += 1;
+                eprintln!("could not reclaim {id}: {said}");
+                continue;
+            }
+        };
+        let held = smix_lease::holder::probe_checked(&lease.holder);
+        let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
+            Ok(Some(idle)) => idle,
+            Ok(None) => continue,
+            Err(why) => {
+                failed += 1;
+                eprintln!("could not reclaim {id}: {why}");
+                continue;
+            }
+        };
+        let whose = match owners::read(&leases, &id) {
+            Ok(o) => o
+                .names()
+                .first()
+                .map_or("no owner".into(), |n| (*n).to_string()),
+            Err(e) => format!("owner unreadable ({e})"),
+        };
+        let idle = if idle < 120 {
+            format!("{idle} s")
+        } else {
+            format!("{} min", idle / 60)
+        };
+        let what = format!("{id} ({whose}), idle {idle} with nobody holding it");
+        if dry_run {
+            println!("would reclaim {what}");
+            continue;
+        }
+        let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
+        let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
+        if bad.is_empty() {
+            eprintln!("reclaimed {what}");
+            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
+                eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
+            }
+        } else {
+            failed += 1;
+            eprintln!("could not reclaim {what}: {}", bad.join("; "));
+        }
+    }
+    Ok(failed)
+}
+
+/// The same, with what stopped the look as a sentence.
+pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> {
+    reclaim(dry_run).await.map_err(NotLooked::said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_look_that_was_stopped_is_the_caller_s_setting_or_the_machine_s_ledgers() {
+        let cases = [
+            (NotLooked::Limit("a".into()), Cause::Flow),
+            (NotLooked::NoLedgers("b".into()), Cause::Host),
+            (NotLooked::Unlisted("c".into()), Cause::Host),
+        ];
+        assert_eq!(cases.len(), 3);
+        for ((e, cause), said) in cases.into_iter().zip(["a", "b", "c"]) {
+            let judged = CliError::from(e);
+            assert_eq!(judged.whose(), cause);
+            assert_eq!(judged.to_string(), said);
+        }
+    }
+}

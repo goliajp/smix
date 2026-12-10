@@ -7,6 +7,7 @@
 //! run. Asked first, the answer comes before anything has run, and says
 //! how much is missing.
 
+use crate::CliError;
 use crate::budget::{Class, Running, Verdict, decide, limits, machine, running};
 
 /// What `smix sim budget` was given.
@@ -64,7 +65,7 @@ fn fields(
 }
 
 /// Print the object: no room is this machine's doing, whatever holds it.
-fn answer(fits: &Result<(), String>, said: &serde_json::Map<String, serde_json::Value>) {
+fn answer<E>(fits: &Result<(), E>, said: &serde_json::Map<String, serde_json::Value>) {
     match fits {
         Ok(()) => crate::outcome::print_read(true, said),
         Err(_) => crate::outcome::print_failed_read(smix_error::Cause::Host, said),
@@ -72,9 +73,9 @@ fn answer(fits: &Result<(), String>, said: &serde_json::Map<String, serde_json::
 }
 
 /// Print the room, and check it against `args.need`.
-pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
+pub(crate) async fn budget(args: BudgetArgs) -> Result<(), CliError> {
     let m = machine();
-    let l = limits(m.total_gib)?;
+    let l = limits(m.total_gib).map_err(CliError::room_uncounted)?;
     if let Some(device) = &args.device {
         let fits =
             crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await;
@@ -119,11 +120,12 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), String> {
             println!("room for: {}", names(&args.need));
             Ok(())
         }
-        Err(why) => Err(format!(
+        // no room is this machine's doing, whatever holds it
+        Err(why) => Err(CliError::host(format!(
             "no room for {}: {why}\n  shut one down (`smix status` lists them), or set \
              SMIX_DEVICE_BUDGET_GIB if this machine has more to give",
             names(&args.need)
-        )),
+        ))),
     }
 }
 

@@ -1,27 +1,24 @@
 //! What runs on this machine now, as the device budget counts it.
 
-use super::{Class, Running, avd_class};
+use super::{Class, RoomError, Running, avd_class};
 
 /// Every simulator and emulator running here, with its owner and since
 /// when, as the ledgers say; an error when the simulators could not be
 /// listed on a Mac, which would count the machine as empty.
-pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, String> {
-    let devices = host
-        .simulators()
-        .map(<[_]>::to_vec)
-        .map_err(|e| e.to_string());
-    Ok(running_beside(&listed(devices)?))
+pub fn running(host: &smix_target::Host) -> Result<Vec<Running>, RoomError<'_>> {
+    let devices = host.simulators().map(<[_]>::to_vec);
+    Ok(running_beside(
+        &listed(devices).map_err(RoomError::Unlisted)?,
+    ))
 }
 
 /// No simctl off a Mac, so no simulators there.
-fn listed(
-    devices: Result<Vec<smix_simctl::SimctlDevice>, String>,
-) -> Result<Vec<smix_simctl::SimctlDevice>, String> {
+fn listed<E>(
+    devices: Result<Vec<smix_simctl::SimctlDevice>, E>,
+) -> Result<Vec<smix_simctl::SimctlDevice>, E> {
     match devices {
         Err(_) if !cfg!(target_os = "macos") => Ok(Vec::new()),
-        r => r.map_err(|e| {
-            format!("the simulators could not be listed ({e}), so the room cannot be counted")
-        }),
+        r => r,
     }
 }
 
@@ -72,7 +69,7 @@ mod tests {
 
     #[test]
     fn a_listing_that_failed_on_a_mac_is_not_an_empty_machine() {
-        let got = listed(Err("simctl timed out".into()));
+        let got = listed::<String>(Err("simctl timed out".into()));
         if cfg!(target_os = "macos") {
             assert!(
                 got.as_ref().is_err_and(|e| e.contains("simctl timed out")),
