@@ -6,6 +6,7 @@ mod a_changed_state_is_read_back;
 mod a_check_that_does_not_hold_is_a_failure;
 mod a_command_goes_through_a_runner_or_runs_one;
 mod a_command_that_printed_nothing_still_answers;
+mod a_command_that_printed_nothing_still_answers_on_a_failed_path;
 mod a_destructive_verb_on_a_phone_is_refused;
 mod a_device_change_is_read_back;
 mod a_device_command_failure_says_whose_it_is;
