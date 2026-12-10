@@ -3,6 +3,7 @@
 
 use super::{Object, device};
 use crate::outcome::{Outcome, Verified, changes, fields};
+use smix_error::Cause;
 use smix_lease::ProcIdentity;
 
 /// A runner row as the ledger holds it: its port and the process it names.
@@ -52,7 +53,7 @@ pub(crate) fn runner_left(id: &str, left: &Left) -> Object {
 pub(crate) fn runner_up_failed(id: &str, why: String, left: &Left) -> Outcome {
     changes::RUNNER_UP
         .done(device(id), Verified::No(why.clone()))
-        .failed(why)
+        .failed(Cause::Unknown, why)
         .noted()
         .with(&runner_left(id, left))
 }

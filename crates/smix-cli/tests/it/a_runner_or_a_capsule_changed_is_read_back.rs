@@ -331,7 +331,7 @@ fn a_runner_on_the_port_an_old_capsule_file_names_is_asked_and_left_running() {
     // what a runner still answering after a down is everywhere: not done
     assert_eq!(out.status.code(), Some(1), "{}", text(&out));
     let said = object(&out, "smix capsule down");
-    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(
         said["after"],

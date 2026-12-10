@@ -272,7 +272,8 @@ fn a_list_that_fails_for_the_cleanup_prints_the_failure_object() {
     assert_eq!(
         result,
         json!({
-            "ok": false, "device": null, "verb": "cleanup", "before": null, "after": null,
+            "ok": false, "cause": "unknown", "device": null, "verb": "cleanup",
+            "before": null, "after": null,
             "verified": false,
             "why": "1 thing(s) could not be closed or put back; each is said above",
             "settingsLeft": [{

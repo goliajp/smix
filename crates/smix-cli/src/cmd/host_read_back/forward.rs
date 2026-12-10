@@ -4,6 +4,7 @@
 use super::{Object, Runner, device};
 use crate::outcome::{Verified, changes, fields};
 use smix_capsule::runner_rows::{forwards_on, recorded_forward};
+use smix_error::Cause;
 
 /// The port forward recorded for `id`, or with no device the one on
 /// `port`: its device and the pid its row names.
@@ -46,7 +47,10 @@ impl Forward {
     /// finish: the result carries what was read afterwards, and the
     /// command fails with the same sentence.
     pub(crate) fn not_stopped(self, runner: Runner, why: String) -> crate::CliError {
-        self.read_after(runner).failed(why.clone()).noted().print();
+        self.read_after(runner)
+            .failed(Cause::Unknown, why.clone())
+            .noted()
+            .print();
         crate::CliError::Other(why)
     }
 

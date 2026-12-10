@@ -9,6 +9,7 @@ use crate::cmd::smix_workspace_root;
 use crate::device_kind_of;
 use crate::outcome::changes;
 use crate::resolve_device;
+use smix_error::Cause;
 use std::process::ExitCode;
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
     let root = smix_workspace_root()?;
@@ -142,7 +143,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 };
                 eprintln!("capsule down: {why}");
                 result
-                    .failed(why)
+                    .failed(Cause::Host, why)
                     .noted()
                     .with(&crate::outcome::fields!({ "oldRecord": old.path }))
                     .print();

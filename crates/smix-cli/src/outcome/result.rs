@@ -6,6 +6,7 @@ use super::changes::{Read, ReadInPart, Unread};
 pub(crate) use super::verified::Verified;
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeStruct};
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 use std::sync::atomic::Ordering;
 
@@ -34,6 +35,8 @@ type Object = serde_json::Map<String, serde_json::Value>;
 #[must_use = "a result says nothing until it is printed"]
 pub(crate) struct Outcome {
     ok: bool,
+    /// Whose failure it is; there when the command did not do what was asked.
+    cause: Option<Cause>,
     device: Option<Device>,
     verb: &'static str,
     before: Option<Object>,
@@ -46,7 +49,9 @@ pub(crate) struct Outcome {
 }
 
 /// The names a result's own fields have.
-const RESULT_FIELDS: [&str; 7] = ["ok", "device", "verb", "before", "after", "verified", "why"];
+const RESULT_FIELDS: [&str; 8] = [
+    "ok", "cause", "device", "verb", "before", "after", "verified", "why",
+];
 
 impl Serialize for Outcome {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
@@ -54,8 +59,11 @@ impl Serialize for Outcome {
             Verified::Yes(_) => (true, None),
             Verified::No(why) => (false, Some(why)),
         };
-        let mut result = to.serialize_map(Some(RESULT_FIELDS.len() + self.own.len()))?;
+        let mut result = to.serialize_map(None)?;
         result.serialize_entry("ok", &self.ok)?;
+        if let Some(cause) = self.cause {
+            result.serialize_entry("cause", cause.as_str())?;
+        }
         result.serialize_entry("device", &self.device)?;
         result.serialize_entry("verb", self.verb)?;
         result.serialize_entry("before", &self.before)?;
@@ -87,6 +95,7 @@ fn done(verb: &'static str, device: Option<Device>, verified: Verified, noted: b
     };
     Outcome {
         ok: true,
+        cause: None,
         device,
         verb,
         before: None,
@@ -194,9 +203,11 @@ impl Outcome {
     }
 
     /// The command did not do what was asked, and exits non-zero: the
-    /// change is not there to verify either.
-    pub(crate) fn failed(mut self, why: String) -> Self {
+    /// change is not there to verify either. `cause` is whose failure it
+    /// is, said by the place that knows why it failed.
+    pub(crate) fn failed(mut self, cause: Cause, why: String) -> Self {
         self.ok = false;
+        self.cause = Some(cause);
         self.verified = Verified::No(stated(why));
         self
     }
@@ -277,9 +288,12 @@ mod tests {
         );
         let failed = changes::SIM_BOOT
             .done(None, Verified::read_in_a_test())
-            .failed("the device went offline".into());
+            .failed(Cause::Device, "the device went offline".into());
         let said = printed(&failed);
-        assert!(said.starts_with(r#"{"ok":false,"#), "{said}");
+        assert!(
+            said.starts_with(r#"{"ok":false,"cause":"device","device":null,"#),
+            "{said}"
+        );
         assert!(
             said.ends_with(r#""verified":false,"why":"the device went offline"}"#),
             "{said}"
@@ -324,7 +338,7 @@ mod tests {
         );
         let failed = changes::TAP
             .done(None, Verified::No("x".into()))
-            .failed(String::new());
+            .failed(Cause::Unknown, String::new());
         let said = serde_json::to_string(&failed).expect("a result");
         assert!(
             said.contains(r#""ok":false"#) && said.contains("gave no reason"),

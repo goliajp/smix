@@ -8,6 +8,7 @@ use crate::env_orphans::LeftRow;
 use crate::ledger_walk::{Entry, device_ids, entry};
 use crate::outcome::{Verified, changes, fields};
 use crate::running_devices::Running;
+use smix_error::Cause;
 use smix_lease::store::LeaseDir;
 use smix_lease::{Lease, owners};
 
@@ -135,7 +136,9 @@ fn listing(left: &[LeftRow]) -> Object {
 pub(super) fn cleanup_failed(why: String, rows: Option<&[LeftRow]>) {
     changes::CLEANUP
         .done(None, Verified::No(why.clone()))
-        .failed(why)
+        // a count of things each failed for a reason of its own, or a
+        // sentence that does not say which read failed
+        .failed(Cause::Unknown, why)
         .noted()
         .with(&fields!({ "settingsLeft": rows }))
         .print();

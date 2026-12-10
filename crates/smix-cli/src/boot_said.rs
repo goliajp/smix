@@ -10,6 +10,7 @@
 
 use crate::CliError;
 use crate::outcome::{Device, Verified, changes, fields};
+use smix_error::Cause;
 use std::process::ExitCode;
 
 /// How long an emulator found running and not yet booted is given: what
@@ -127,7 +128,7 @@ pub(crate) async fn finish_simulator(
 fn not_said(device: Option<Device>, why: String) -> CliError {
     changes::SIM_BOOT
         .done(device, Verified::No(why.clone()))
-        .failed(why.clone())
+        .failed(Cause::Unknown, why.clone())
         .noted()
         .print();
     CliError::Other(why)

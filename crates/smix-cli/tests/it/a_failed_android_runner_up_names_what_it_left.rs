@@ -169,6 +169,7 @@ fn a_runner_taken_back_leaves_nothing_and_the_result_says_so() {
     let ended = a_bring_up_refused_after_it_answered("up-taken-back", "exit 0");
     let Ended { result, said, .. } = &ended;
     assert_eq!(result["ok"], false, "{result}\n{said}");
+    assert_eq!(result["cause"], "unknown", "{result}");
     assert_eq!(result["verb"], "runner up", "{result}");
     assert!(
         result
