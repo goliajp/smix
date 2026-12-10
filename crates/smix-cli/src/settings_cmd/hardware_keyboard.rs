@@ -89,6 +89,9 @@ pub(crate) struct KeyboardRead {
     pub(crate) unread: Option<String>,
     /// What the device says that the value read does not.
     pub(crate) note: Option<String>,
+    /// That the runner recorded for the device did not answer, so what
+    /// the device reports was not read, whatever the value says.
+    pub(crate) unanswered: Option<String>,
 }
 
 /// The setting as read: on where it was set on through smix and the device
@@ -102,9 +105,23 @@ pub(super) fn said(
 ) -> (Option<bool>, KeyboardRead) {
     let unknown = |unread: String| {
         let unread = Some(unread);
-        (None, KeyboardRead { unread, note: None })
+        (
+            None,
+            KeyboardRead {
+                unread,
+                ..Default::default()
+            },
+        )
     };
-    let off = |note: Option<String>| (Some(false), KeyboardRead { unread: None, note });
+    let off = |note: Option<String>| {
+        (
+            Some(false),
+            KeyboardRead {
+                note,
+                ..Default::default()
+            },
+        )
+    };
     let again = format!("`smix sim settings --device {udid} hardware-keyboard=on`");
     match (set, device) {
         (Err(e), _) => unknown(format!(
@@ -173,9 +190,9 @@ pub(super) fn connected(udid: &str, asked: Asked) -> Result<bool, String> {
                 "the runner on port {port} could not read the keyboard's state on the device: \
                  {saw}"
             )),
-            None => Err(format!(
-                "the runner recorded for {udid} on port {port} did not answer: {e}"
-            )),
+            None => Err(unanswered_on(port, &e).unwrap_or_else(|| {
+                format!("the runner recorded for {udid} on port {port} answered with an error: {e}")
+            })),
         },
     }
 }
@@ -193,8 +210,28 @@ pub(super) async fn read(udid: &str) -> (Option<bool>, KeyboardRead) {
                 .await,
         ),
     };
+    let unanswered = match &asked {
+        Asked::Runner(port, Err(e)) if could_not_read(e).is_none() => unanswered_on(*port, e),
+        Asked::Runner(..) | Asked::NoRunner | Asked::Unrecorded(_) => None,
+    };
     let set = machine().and_then(|machine| record::set_through_smix(&machine, udid));
-    said(udid, set, connected(udid, asked))
+    let (on, keyboard) = said(udid, set, connected(udid, asked));
+    let keyboard = KeyboardRead {
+        unanswered,
+        ..keyboard
+    };
+    (on, keyboard)
+}
+
+/// The one sentence for a recorded runner that did not answer; `None` for
+/// a runner that answered with an error.
+fn unanswered_on(port: u16, e: &RunnerTransportError) -> Option<String> {
+    crate::runner_target::unanswered::said_by(&e.to_string()).then(|| {
+        smix_runner_client::recorded_and_unanswered(
+            port,
+            "whether a hardware keyboard is connected",
+        )
+    })
 }
 
 #[cfg(test)]
@@ -281,11 +318,13 @@ mod tests {
         );
 
         let (port, e) = unanswered().await;
-        let transport = e.to_string();
         let no_answer = unknown(Asked::Runner(port, Err(e)));
         assert_eq!(
             no_answer,
-            format!("the runner recorded for U on port {port} did not answer: {transport}")
+            format!(
+                "the runner recorded on port {port} did not answer, so whether a hardware \
+                 keyboard is connected was not read"
+            )
         );
 
         let no_route = unknown(Asked::Runner(22087, Ok(None)));
@@ -331,7 +370,7 @@ mod tests {
         };
         let said = connected("U", Asked::Runner(22087, Err(other))).expect_err("unknown");
         assert!(
-            said.starts_with("the runner recorded for U on port 22087 did not answer: "),
+            said.starts_with("the runner recorded for U on port 22087 answered with an error: "),
             "{said}"
         );
     }
@@ -356,7 +395,7 @@ mod tests {
         let why = connected("U", Asked::NoRunner).expect_err("unknown");
         let unread = KeyboardRead {
             unread: Some(why.clone()),
-            note: None,
+            ..Default::default()
         };
         let read = KeyboardRead::default();
         assert_eq!(
@@ -432,11 +471,23 @@ mod tests {
         };
         let unknown = |why: &str| {
             let unread = Some(why.to_string());
-            (None, KeyboardRead { unread, note: None })
+            (
+                None,
+                KeyboardRead {
+                    unread,
+                    ..Default::default()
+                },
+            )
         };
         let off_noting = |note: &str| {
             let note = Some(note.to_string());
-            (Some(false), KeyboardRead { unread: None, note })
+            (
+                Some(false),
+                KeyboardRead {
+                    note,
+                    ..Default::default()
+                },
+            )
         };
         let unread = || Err("no runner is recorded".to_string());
         cell(Ok(true), Ok(true), (Some(true), none()));

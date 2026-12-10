@@ -109,20 +109,12 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         ..
     } = crate::settings_cmd::applied(simctl, &args.device, platform, &id, &asked).await?;
     // what an app on the device reads, when smix has a runner there to ask
-    let app = match crate::runner_target::recorded_runner_port(&id)? {
-        Some(port) => match smix_runner_client::HttpRunnerClient::new(port)
-            .accessibility()
-            .await
-        {
-            Ok(app) => Some(app),
-            Err(e) => {
-                missed.push(format!(
-                    "the runner on port {port} did not answer ({e}), so what an app reads was not checked"
-                ));
-                None
-            }
-        },
-        None => None,
+    let (app, unread) = match crate::runner_target::recorded_runner_port(&id)? {
+        Some(port) => {
+            let client = smix_runner_client::HttpRunnerClient::new(port);
+            asked_of_the_runner(port, client.accessibility().await, &mut missed)
+        }
+        None => (None, None),
     };
     if let Some(app) = &app {
         missed.extend(app_disagrees(platform, &read, app));
@@ -131,8 +123,9 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         id: id.clone(),
         kind: crate::device_kind_of(&args.device),
     };
+    let unread = unread.as_deref();
     if asked.is_empty() {
-        print(&device, platform, &read, app.as_ref(), args.json);
+        print(&device, platform, &read, app.as_ref(), unread, args.json);
         return if missed.is_empty() {
             Ok(())
         } else {
@@ -140,9 +133,39 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
         };
     }
     // the text is the same listing; with --json the result stands in for it
-    print(&device, platform, &read, app.as_ref(), false);
+    print(&device, platform, &read, app.as_ref(), unread, false);
+    // a change whose app view was not read is not read as asked
+    missed.extend(unread.map(str::to_owned));
     said(device, &before, &read, app, &missed).print();
     Ok(())
+}
+
+/// What an app reads, as the runner recorded on `port` answered. A runner
+/// that did not answer leaves the command its own outcome: the second
+/// value is the sentence for what was not read. One that answered with an
+/// error is a miss.
+fn asked_of_the_runner(
+    port: u16,
+    answer: Result<serde_json::Value, smix_runner_client::RunnerTransportError>,
+    missed: &mut Vec<String>,
+) -> (Option<serde_json::Value>, Option<String>) {
+    match answer {
+        Ok(app) => (Some(app), None),
+        Err(e) if crate::runner_target::unanswered::said_by(&e.to_string()) => (
+            None,
+            Some(smix_runner_client::recorded_and_unanswered(
+                port,
+                "what an app reads",
+            )),
+        ),
+        Err(e) => {
+            missed.push(format!(
+                "the runner on port {port} answered with an error ({e}), so what an app reads \
+                 was not checked"
+            ));
+            (None, None)
+        }
+    }
 }
 
 /// The result of changing switches: all of them as read before and
@@ -211,6 +234,7 @@ fn print(
     platform: Platform,
     read: &BTreeMap<Key, Value>,
     app: Option<&serde_json::Value>,
+    unread: Option<&str>,
     json: bool,
 ) {
     let id = device.id.as_str();
@@ -221,6 +245,11 @@ fn print(
             "app".into(),
             app.cloned().unwrap_or(serde_json::Value::Null),
         );
+        let not_read: serde_json::Map<_, _> = unread
+            .iter()
+            .map(|why| ("app".to_owned(), (*why).into()))
+            .collect();
+        o.insert("notRead".into(), not_read.into());
         crate::outcome::print_read_compact(true, &o);
         return;
     }
@@ -234,9 +263,10 @@ fn print(
         println!("  {:<20} {}", words(k), shown(k));
     }
     println!("  {:<20} {}", "text size", shown(Key::TextSize));
-    match app {
-        Some(app) => println!("  as an app reads it: {app}"),
-        None => println!("  (no smix runner on the device to ask what an app reads)"),
+    match (app, unread) {
+        (Some(app), _) => println!("  as an app reads it: {app}"),
+        (None, Some(why)) => println!("  ({why})"),
+        (None, None) => println!("  (no smix runner on the device to ask what an app reads)"),
     }
     let running = [Key::ScreenReader, Key::SwitchControl]
         .iter()
@@ -321,6 +351,36 @@ mod tests {
         let read = 1 + 3 * (1 + keys.len());
         assert_eq!(built, 4 * read * apps.len() * misses.len() * 2);
         assert_eq!(as_asked, 4 * read * apps.len() * 2);
+    }
+
+    #[test]
+    fn a_runner_that_did_not_answer_is_not_a_miss_and_one_that_refused_is() {
+        use smix_runner_client::RunnerTransportError as E;
+        let mut missed = Vec::new();
+        let never = E::Unreachable {
+            endpoint: "/accessibility".into(),
+            message: format!("{} http://127.0.0.1:1", smix_runner_client::NEVER_ANSWERED),
+        };
+        let (app, unread) = asked_of_the_runner(41987, Err(never), &mut missed);
+        assert_eq!(app, None);
+        assert_eq!(
+            unread.as_deref(),
+            Some(
+                "the runner recorded on port 41987 did not answer, so what an app reads was not read"
+            )
+        );
+        assert!(missed.is_empty(), "{missed:?}");
+        let refused = E::NonSuccessStatus {
+            endpoint: "/accessibility".into(),
+            status: 500,
+            body: "refused".into(),
+        };
+        assert_eq!(
+            asked_of_the_runner(41987, Err(refused), &mut missed),
+            (None, None)
+        );
+        assert_eq!(missed.len(), 1);
+        assert!(missed[0].contains("answered with an error"), "{missed:?}");
     }
 
     #[test]

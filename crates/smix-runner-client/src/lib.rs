@@ -69,7 +69,7 @@ mod screen_read;
 mod soft_cycle;
 pub use soft_cycle::{CyclePlan, SoftCycleProbe, soft_cycle_plan};
 mod unanswered;
-pub use unanswered::NEVER_ANSWERED;
+pub use unanswered::{NEVER_ANSWERED, recorded_and_unanswered};
 mod liveness;
 mod perception;
 mod transport_error;

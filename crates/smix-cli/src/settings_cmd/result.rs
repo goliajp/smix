@@ -33,7 +33,8 @@ pub(super) fn read(
             .map(|s| (Key::HardwareKeyboard.name().to_owned(), s.as_str().into()))
             .collect()
     };
-    let not_read = of_keyboard(&keyboard.unread);
+    // unknown, or known from this machine's record with the device unasked
+    let not_read = of_keyboard(&keyboard.unread.clone().or(keyboard.unanswered.clone()));
     let notes = of_keyboard(&keyboard.note);
     let missing: Object = Key::ALL
         .iter()
@@ -225,11 +226,11 @@ mod tests {
             KeyboardRead::default(),
             KeyboardRead {
                 unread: Some("no runner is recorded".into()),
-                note: None,
+                ..Default::default()
             },
             KeyboardRead {
-                unread: None,
                 note: Some("the device reports a keyboard".into()),
+                ..Default::default()
             },
         ];
         let other = Value::Text("another value".into());

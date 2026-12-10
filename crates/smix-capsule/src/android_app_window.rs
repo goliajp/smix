@@ -33,7 +33,7 @@ pub fn await_listed(serial: &str, port: u16, app: &str) -> Result<(), String> {
     await_with(app, WITHIN, LOOK_AGAIN, ELSEWHERE_FOR, || {
         let body = get_body(port, "/windows").map_err(|e| match e {
             NoBody::NoAnswer => {
-                "the runner did not answer /windows, so its window list was not read".to_string()
+                smix_runner_client::recorded_and_unanswered(port, "its window list")
             }
             NoBody::ImpossibleLength { .. } => {
                 format!("{e} (/windows), so its window list was not read")

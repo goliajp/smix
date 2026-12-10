@@ -188,7 +188,11 @@ fn place(all: &[Notice], i: usize, rows: Option<&[Row]>) -> Option<&'static str>
 }
 
 /// What `--json` prints beside `ok`: the list, under `notifications`.
-fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Map<String, serde_json::Value> {
+fn list_fields(
+    all: &[Notice],
+    rows: Option<&[Row]>,
+    unread: Option<&str>,
+) -> serde_json::Map<String, serde_json::Value> {
     let out: Vec<serde_json::Value> = all
         .iter()
         .enumerate()
@@ -204,13 +208,20 @@ fn list_fields(all: &[Notice], rows: Option<&[Row]>) -> serde_json::Map<String, 
             })
         })
         .collect();
-    crate::outcome::fields!({ "notifications": out })
+    let not_read: serde_json::Map<_, _> = unread
+        .iter()
+        .map(|why| ("where".to_owned(), (*why).into()))
+        .collect();
+    crate::outcome::fields!({ "notifications": out, "notRead": not_read })
 }
 
-fn print_list(all: &[Notice], rows: Option<&[Row]>, json: bool) {
+fn print_list(all: &[Notice], rows: Option<&[Row]>, unread: Option<&str>, json: bool) {
     if json {
-        crate::outcome::print_read(true, &list_fields(all, rows));
+        crate::outcome::print_read(true, &list_fields(all, rows, unread));
         return;
+    }
+    if let Some(why) = unread {
+        println!("({why})");
     }
     if all.is_empty() {
         println!("(no notifications)");
@@ -254,20 +265,33 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
     match &args.action {
         NotificationAction::List { app, json, .. } => {
             let up = crate::runner_target::recorded_runner_port(&device)?;
-            let (all, rows) = if is_ios {
-                let rows = match up {
-                    Some(p) => Some(ios::Screen::on(p).look().await?.rows),
-                    None => None,
-                };
-                (ios::delivered(simctl, &device, app).await?, rows)
-            } else {
-                let rows = match up {
-                    Some(p) => Some(android::Screen::on(p, &device).rows().await?),
-                    None => None,
-                };
-                (android::posted(&device, app).await?, rows)
+            let looked = match up {
+                Some(p) if is_ios => Some(ios::Screen::on(p).look().await.map(|l| l.rows)),
+                Some(p) => Some(android::Screen::on(p, &device).rows().await),
+                None => None,
             };
-            print_list(&all, rows.as_deref(), *json);
+            // the list is the command's own job: a recorded runner that
+            // does not answer leaves where each shows unread
+            let (rows, unread) = match (looked, up) {
+                (Some(Ok(rows)), _) => (Some(rows), None),
+                (Some(Err(e)), Some(p))
+                    if crate::runner_target::unanswered::said_by(&e.to_string()) =>
+                {
+                    let what = "where each notification shows on the screen";
+                    (
+                        None,
+                        Some(smix_runner_client::recorded_and_unanswered(p, what)),
+                    )
+                }
+                (Some(Err(e)), _) => return Err(e),
+                (None, _) => (None, None),
+            };
+            let all = if is_ios {
+                ios::delivered(simctl, &device, app).await?
+            } else {
+                android::posted(&device, app).await?
+            };
+            print_list(&all, rows.as_deref(), unread.as_deref(), *json);
             Ok(())
         }
         NotificationAction::Tap {
@@ -339,7 +363,7 @@ mod tests {
     fn the_list_is_a_field_of_one_object() {
         let all = [notice("A", "1"), notice("B", "2")];
         let rows = [row("B", "2", 0.2)];
-        let said = crate::outcome::read_object(true, &list_fields(&all, Some(&rows)));
+        let said = crate::outcome::read_object(true, &list_fields(&all, Some(&rows), None));
         assert_eq!(said["ok"], true);
         let listed = said["notifications"].as_array().expect("an array");
         assert_eq!(listed.len(), 2, "{said}");
@@ -352,10 +376,13 @@ mod tests {
         );
         assert_eq!(listed[0]["where"], "hidden");
         // no runner looked, so where each one shows is not known
+        let unread = list_fields(&all, None, Some("not read"));
+        assert_eq!(unread["notifications"][0]["where"], serde_json::Value::Null);
         assert_eq!(
-            list_fields(&all, None)["notifications"][0]["where"],
-            serde_json::Value::Null
+            unread["notRead"],
+            serde_json::json!({ "where": "not read" })
         );
+        assert_eq!(said["notRead"], serde_json::json!({}));
     }
 
     #[test]

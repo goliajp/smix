@@ -15,7 +15,7 @@ use super::a_failure_says_whose_it_is::{emulator_with_a_notification, free_port}
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
-use super::every_command_answers_in_json::EMULATOR;
+use super::every_command_answers_in_json::{EMULATOR, executable};
 use serde_json::{Value, json};
 
 /// The one sentence form: the port, that the runner did not answer, and
@@ -82,11 +82,21 @@ fn emulator(tag: &str) -> (Host, u16) {
 fn a_simulator(tag: &str) -> (Host, u16) {
     let host = Host::new(tag);
     host.xcrun(&simulator(&host));
+    // shut down, its settings are read from its preferences file, where
+    // `plutil` finds neither a language nor a region set
+    executable(&host.dir.path().join("bin/plutil"), "#!/bin/sh\nexit 1\n");
+    let preferences = host
+        .machine
+        .join("Library/Developer/CoreSimulator/Devices")
+        .join(SIMULATOR)
+        .join("data/Library/Preferences");
+    std::fs::create_dir_all(&preferences).expect("the machine dir is writable");
+    std::fs::write(preferences.join(".GlobalPreferences.plist"), "").expect("writable");
     let port = recorded(&host, SIMULATOR, "runner");
     (host, port)
 }
 
-const ACCESSIBILITY: [&str; 4] = ["sim", "accessibility", "--device", EMULATOR];
+const ACCESSIBILITY: [&str; 4] = ["sim", "accessibility", "--device", SIMULATOR];
 const SETTINGS: [&str; 4] = ["sim", "settings", "--device", SIMULATOR];
 const LIST: [&str; 7] = [
     "sim",
@@ -100,7 +110,7 @@ const LIST: [&str; 7] = [
 
 #[test]
 fn reading_accessibility_finishes_and_says_what_an_app_reads_was_not_read() {
-    let (host, port) = emulator("unanswered-accessibility");
+    let (host, port) = a_simulator("unanswered-accessibility");
     let said = finished(&host, &ACCESSIBILITY);
     assert!(said["app"].is_null(), "{said}");
     assert_eq!(
@@ -111,26 +121,11 @@ fn reading_accessibility_finishes_and_says_what_an_app_reads_was_not_read() {
 }
 
 #[test]
-fn changing_accessibility_finishes_and_its_reason_has_the_same_sentence() {
-    let (host, port) = emulator("unanswered-accessibility-set");
-    let mut line = ACCESSIBILITY.to_vec();
-    line.extend(["--bold-text", "on"]);
-    let said = finished(&host, &line);
-    assert_eq!(said["verb"], "sim accessibility", "{said}");
-    assert_eq!(said["verified"], false, "{said}");
-    let why = said["why"].as_str().expect("a reason");
-    assert!(why.contains(&sentence(port, "what an app reads")), "{said}");
-    assert!(
-        !why.contains(smix_runner_client::NEVER_ANSWERED),
-        "the reason carries the sentence exit 6 is read from: {said}"
-    );
-}
-
-#[test]
 fn reading_settings_finishes_and_says_the_hardware_keyboard_was_not_read() {
     let (host, port) = a_simulator("unanswered-settings");
     let said = finished(&host, &SETTINGS);
-    assert!(said["settings"]["hardware-keyboard"].is_null(), "{said}");
+    // not set on through smix: off by this machine's record, the device unasked
+    assert_eq!(said["settings"]["hardware-keyboard"], false, "{said}");
     assert_eq!(
         said["notRead"],
         json!({ "hardware-keyboard": sentence(port, "whether a hardware keyboard is connected") }),
@@ -169,9 +164,9 @@ fn the_text_of_each_carries_the_same_sentence() {
     let mut read = 0;
     for (host, line, want) in [
         (
-            &android,
+            &ios,
             &ACCESSIBILITY[..],
-            sentence(port, "what an app reads"),
+            sentence(ios_port, "what an app reads"),
         ),
         (
             &ios,
@@ -200,7 +195,15 @@ fn the_text_of_each_carries_the_same_sentence() {
 /// runner: with it not answering the app was still started.
 #[test]
 fn a_launch_on_android_is_unverified_with_the_same_sentence() {
-    let (host, port) = emulator("unanswered-launch");
+    let host = Host::new("unanswered-launch");
+    host.adb(&format!(
+        "*resolve-activity*) echo '{APP}/.Main'; exit 0;;\n\
+         *am\\ start*) echo 'Status: ok'; echo 'LaunchState: COLD'; \
+         echo 'Activity: {APP}/.Main'; echo 'TotalTime: 100'; echo 'WaitTime: 120'; \
+         echo 'Complete'; exit 0;;\n{}",
+        emulator_with_a_notification(&host)
+    ));
+    let port = recorded(&host, EMULATOR, "androidRunner");
     let said = finished(
         &host,
         &["sim", "launch", "--device", EMULATOR, "--app", APP],

@@ -6,6 +6,7 @@ mod a_refusal_that_says_which;
 mod a_request_longer_than_the_runner_allows_is_not_sent;
 mod a_runner_error_is_read_to_the_end;
 mod a_runner_names_its_own_device;
+mod a_runner_that_answered_health_answered;
 mod a_slow_route_is_waited_for;
 mod a_tree_that_says_where_it_came_from;
 mod a_wait_that_is_told_not_asked;
