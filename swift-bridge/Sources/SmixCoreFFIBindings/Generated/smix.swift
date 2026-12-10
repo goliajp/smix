@@ -1779,49 +1779,49 @@ private let initializationResult: InitializationResult = {
     if (uniffi_smix_ffi_checksum_method_smixdriver_cancel_token() != 16304) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() != 63941) {
+    if (uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() != 61576) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixdriver_open_session() != 23424) {
+    if (uniffi_smix_ffi_checksum_method_smixdriver_open_session() != 37650) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 61335) {
+    if (uniffi_smix_ffi_checksum_method_smixdriver_tree() != 59557) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_close() != 53742) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_close() != 50364) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_method_smixsession_id() != 21990) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 36663) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_input_text() != 30584) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 48091) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_launch_app() != 33092) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_press_key() != 51944) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_press_key() != 24348) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() != 12169) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() != 29419) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_renew_activation() != 14563) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_renew_activation() != 35530) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 30740) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_swipe_once() != 8004) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_system_popups() != 28542) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_system_popups() != 55897) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 39489) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() != 54376) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 37546) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() != 30230) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 13641) {
+    if (uniffi_smix_ffi_checksum_method_smixsession_terminate_app() != 14976) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_smix_ffi_checksum_constructor_smixdriver_new() != 12059) {

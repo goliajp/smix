@@ -940,49 +940,49 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_cancel_token() and 0xFFFF) != 16304) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() and 0xFFFF) != 63941) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() and 0xFFFF) != 61576) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 23424) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 37650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 61335) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 59557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 53742) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 36663) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 30584) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 48091) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_press_key() and 0xFFFF) != 51944) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_press_key() and 0xFFFF) != 24348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() and 0xFFFF) != 12169) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() and 0xFFFF) != 29419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 14563) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 35530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 30740) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 8004) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 28542) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 55897) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 39489) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 37546) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 30230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 13641) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_constructor_smixdriver_new() and 0xFFFF) != 12059) {
