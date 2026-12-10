@@ -71,9 +71,8 @@ async fn set(
         id: id.to_owned(),
         kind: crate::device_kind_of(&args.device),
     };
-    let result = said(device, &before, &read, &missed);
     if platform == Platform::Android {
-        result.print();
+        said(device, &before, &read, &missed).print();
         return Ok(());
     }
     // a booted simulator always reports its appearance
@@ -93,7 +92,7 @@ async fn set(
              --reboot to restart the simulator"
         ),
     }
-    result.print();
+    said(device, &before, &read, &missed).print();
     Ok(())
 }
 
