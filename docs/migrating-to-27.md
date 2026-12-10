@@ -705,6 +705,23 @@ The whole set, with the codes that did not change:
 status --device <DEVICE>` exits 0 and answers in its `owner` field (see
 "Commands merged, renamed and removed"). `smix lease status` exits as it did.
 
+`smix diagnostic dump` lists each attempt of the flows `smix run` ran, with
+an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
+`--json`). The classes follow the codes above:
+
+| `errorClass` | 26 | 27 |
+|---|---|---|
+| `EXPECTATION_FAILURE` | exit 3 | unchanged |
+| `PARSE_ERROR` | exit 2: YAML that does not parse | exit 4: the flow file is invalid, in any way |
+| `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
+| `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
+| `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and opened no session |
+| `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered |
+| `SIGNAL` | exit 130, 143 | unchanged |
+| `EXIT_<n>` | any other code | any other code |
+
+`status` (`ok`, `error`, `interrupted`) is unchanged.
+
 `smix sim push` exits 1 for every refusal. A script that branched on 4, 5
 or 6 runs it with `--json` and reads the failure's `cause` and `code`:
 `app` / `APP_NOT_RUNNING` for an app that is not installed, `device` for

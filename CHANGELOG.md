@@ -37,6 +37,14 @@ All notable changes to the `smix` workspace are documented here. The format foll
   this CLI's. A harness that started a runner on 6 no longer starts one
   beside a runner that is up.
 
+- **The `errorClass` of a flow attempt in `smix diagnostic dump` follows
+  the exit codes of 27.** `RUNNER_REFUSED` is new: the runner port reaches
+  another device, or the runner answered and opened no session (26 recorded
+  both as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
+  could not be read or written; a `runFlow` cycle, recorded under it in 26,
+  is `PARSE_ERROR`, the class of every invalid flow. `UNKNOWN_VERB` is no
+  longer written: it is `PARSE_ERROR` too. `status` is unchanged.
+
 - **A value typed for a kind of device it cannot apply to is a usage
   error, exit 2, from every command.** 26 exited 1 for these, except a permission only
   iOS has typed for an Android device, where 26 sent nothing and exited

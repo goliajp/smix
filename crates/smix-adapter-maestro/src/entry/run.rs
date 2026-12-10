@@ -1,29 +1,24 @@
 use super::*;
 
-pub(super) async fn run_flow_inner(
-    by: FrontEnd,
-    args: FlowArgs,
-    junit: &mut Option<String>,
-    reported_json: &mut bool,
-) -> u8 {
+pub(super) async fn run_flow_inner(by: FrontEnd, args: FlowArgs, outcome: &mut FlowOutcome) -> u8 {
     let run_began = std::time::Instant::now();
     let (flow, apps, bundle_id) = match read_flow(&args, by) {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
+        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReadingTheFlow, outcome),
     };
     let (app, registered, bundle_id) = match connect_runner(&args, bundle_id).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
+        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::ReachingTheRunner, outcome),
     };
     let holder = match open_session(&args, app, &bundle_id).await {
         Ok(v) => v,
-        Err(s) => return stopped_before_a_step(&args, &s, reported_json),
+        Err(s) => return stopped_before_a_step(&args, &s, StoppedAt::OpeningTheSession, outcome),
     };
     let holds_animations = match prepare_device(&args, &holder, &registered, &bundle_id).await {
         Ok(v) => v,
         Err((s, holds_animations)) => {
             close_down(holder, holds_animations).await;
-            return stopped_before_a_step(&args, &s, reported_json);
+            return stopped_before_a_step(&args, &s, StoppedAt::PreparingTheDevice, outcome);
         }
     };
     // The step lines are written by the runtime as each one starts.
@@ -176,10 +171,10 @@ pub(super) async fn run_flow_inner(
         steps: step_timings,
     };
 
-    *reported_json = args.format == OutputFormat::Json;
+    outcome.reported_json = args.format == OutputFormat::Json;
     exit_code_of(
         &args,
-        junit,
+        &mut outcome.junit,
         result,
         last_step,
         interrupted_by,

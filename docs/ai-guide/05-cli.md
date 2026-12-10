@@ -388,6 +388,14 @@ A code means the same thing from every `smix` command:
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
+`smix run` also exits 1 when a runner answered and the flow was not driven
+through it: the runner port reaches another device than the one named, or
+the runner opened no session. `smix diagnostic dump` tells the two kinds of
+exit 1 apart in the `errorClass` of the attempt: `FLOW_IO_ERROR` for a file,
+`RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
+(exit 3), `PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL`
+(130, 143) and `EXIT_<n>` for any other code.
+
 Commands that do their work through a runner exit 6 when none answers:
 there is nothing they can do without one, and starting one is the answer.
 Commands that start, stop or probe a runner keep their own answers, because

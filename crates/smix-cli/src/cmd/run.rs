@@ -1,5 +1,6 @@
 //! The run family: run flow files.
 
+mod attempt;
 mod batch;
 mod fanout;
 

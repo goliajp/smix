@@ -16,7 +16,7 @@ mod prepare;
 use prepare::*;
 mod report;
 use report::*;
-pub use report::{parse_error_exit, unstarted_report};
+pub use report::{StoppedAt, parse_error_exit, unstarted_report};
 mod run;
 use run::*;
 
@@ -214,14 +214,9 @@ impl FrontEnd {
 /// [`run_flow`] for a command line other than `smix run`, which is the
 /// one every other entry here speaks for.
 pub async fn run_flow_from(front: FrontEnd, args: FlowArgs) -> ExitCode {
-    let mut junit = None;
-    let mut reported_json = false;
-    let code = run_flow_inner(front, args, &mut junit, &mut reported_json).await;
-    ExitCode::from(printed(FlowOutcome {
-        code,
-        junit,
-        reported_json,
-    }))
+    let mut outcome = FlowOutcome::default();
+    outcome.code = run_flow_inner(front, args, &mut outcome).await;
+    ExitCode::from(printed(outcome))
 }
 
 /// [`run_flow`] returning the raw exit code. `ExitCode` deliberately
@@ -246,7 +241,7 @@ fn printed(outcome: FlowOutcome) -> u8 {
 /// its `<testsuite>` element, left to the caller to print — a caller
 /// running several flows, or one flow more than once, puts them in one
 /// document with [`crate::junit_document`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FlowOutcome {
     /// The exit code [`run_flow_code`] would return.
@@ -256,20 +251,17 @@ pub struct FlowOutcome {
     /// Whether the run printed its JSON object: with the JSON format
     /// every run does, one stopped before its first step included.
     pub reported_json: bool,
+    /// Where the run stopped, when it stopped before its first step.
+    pub stopped: Option<StoppedAt>,
 }
 
 /// [`run_flow_code`] without printing the JUnit document: the flow's
 /// suite comes back in [`FlowOutcome::junit`] instead. Every other output
 /// is printed as before.
 pub async fn run_flow_outcome(args: FlowArgs) -> FlowOutcome {
-    let mut junit = None;
-    let mut reported_json = false;
-    let code = run_flow_inner(FrontEnd::SmixRun, args, &mut junit, &mut reported_json).await;
-    FlowOutcome {
-        code,
-        junit,
-        reported_json,
-    }
+    let mut outcome = FlowOutcome::default();
+    outcome.code = run_flow_inner(FrontEnd::SmixRun, args, &mut outcome).await;
+    outcome
 }
 
 #[cfg(test)]

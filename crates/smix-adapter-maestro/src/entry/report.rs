@@ -174,14 +174,35 @@ pub fn unstarted_report(
     .collect()
 }
 
+/// What a run was doing when it stopped before its first step. One exit
+/// code is given at more than one of them, so a record of the run that
+/// names why it stopped reads this beside the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoppedAt {
+    /// Reading the flow file, the files it names and the apps config.
+    ReadingTheFlow,
+    /// Reaching the runner on the port and seeing whose device it drives.
+    ReachingTheRunner,
+    /// Opening the runner session the steps go through.
+    OpeningTheSession,
+    /// Quietening animations and bringing the app to the foreground.
+    PreparingTheDevice,
+}
+
 /// Say why the run stopped, and return its exit code.
-pub(super) fn stopped_before_a_step(args: &FlowArgs, s: &Stopped, reported_json: &mut bool) -> u8 {
+pub(super) fn stopped_before_a_step(
+    args: &FlowArgs,
+    s: &Stopped,
+    at: StoppedAt,
+    outcome: &mut FlowOutcome,
+) -> u8 {
     eprintln!("{}", s.said);
     if args.format == OutputFormat::Json {
         let report = serde_json::Value::Object(unstarted_report(&args.flow, &s.said, s.cause));
         println!("{report}");
-        *reported_json = true;
+        outcome.reported_json = true;
     }
+    outcome.stopped = Some(at);
     s.code
 }
 
