@@ -196,6 +196,24 @@ accessibility` that changed a switch (what an app reads, while it differs
 from the setting) and `sim orientation` on an iPhone or iPad that does not
 fold (the orientation the runner reads).
 
+A device that is still turning can read the orientation asked for and come
+to rest another way, so `sim orientation` does not answer at the first read
+that agrees. On an emulator and on an iPhone or iPad that does not fold it
+answers `verified: true` only when the
+orientation was read as asked at every look for 0.5 s on end; a look that
+reads otherwise starts the 0.5 s again. On an iPhone or iPad that does not
+fold the looks are 0.1 s apart, and an orientation that was read as asked
+and lost answers `verified: false` with `after.orientation` the one last
+read and a `why` that names both: `the runner read the device as portrait
+and it did not stay so for 0.5 s on end (once in the 3 s it was looked
+for): it now reads the device as landscapeRight`. A device never read as
+asked keeps `asked for <orientation> and the runner reads the device as
+<other> after looking for 3 s`. On Android the runner looks every 0.05 s,
+and a rotation read and lost comes back as `the turn was made and the
+display's rotation reads otherwise: the display read rotation 1 and did not
+stay there: it reads 0 (asked for 1)`, followed by what the app in front
+asks for. A verified turn therefore takes at least 0.5 s.
+
 `fill` reads a field that may keep other text than the text typed for
 good: one that reformats a number, turns letters to capitals or cuts the
 text short. Its read-back goes on for those 3 s only while the text is
@@ -298,7 +316,7 @@ in front on <id> was not read: …`. On a simulator and an iPhone `after` is
 | `sim wake` | `dumpsys power` says the device is awake within 2 s of the wake key | `after.screen`: `on` |
 | `sim stay-awake` | `stay_on_while_plugged_in`, read after it is written, is what was asked | `after.stayAwake` |
 | `sim navigation <mode>` | within 10 s the setting reads as the mode asked for and the navigation bar's height has changed; already in that mode is true | `before.navigation`, `after.navigation` |
-| `sim orientation` | **Android**: the runner turned the device and read the display's rotation as asked. **iOS simulator**: the runner's `/coordinate-space`, asked after the turn, says the device faces the way asked. This is the device's orientation, not the app's layout, and the route answers only while an app is in front. **Foldable iOS simulator**: `devicectl` reads the lit screen facing the way asked. When `devicectl` cannot read the simulator's screens, smix cannot tell whether it folds and the turn is never verified | `after.orientation`: the orientation read |
+| `sim orientation` | **Android**: the runner turned the device and read the display's rotation as asked at every look for 0.5 s. **iOS simulator**: the runner's `/coordinate-space`, asked after the turn, says the device faces the way asked at every look for 0.5 s. This is the device's orientation, not the app's layout, and the route answers only while an app is in front. **Foldable iOS simulator**: `devicectl` reads the lit screen facing the way asked. When `devicectl` cannot read the simulator's screens, smix cannot tell whether it folds and the turn is never verified | `after.orientation`: the orientation read |
 | `sim permission <name> grant\|revoke\|reset` | the state read after the change is the one asked for: `granted`, `denied`, `not asked`. **Android**: the package's line for the runtime permission; a change `pm` accepted and did not make is false with that line. **iOS simulator**: the simulator's privacy database, or SpringBoard's record for `notifications`. Where the simulator keeps a permission out of reach it is not read (below) | `after.state`: `granted`, `denied`, `limited` or `not asked` |
 | `sim split` | the two apps asked for share the screen, and with `--ratio` the divider stopped within 0.05 of it. `--exit`: the screen is no longer split and the app kept fills it | splitting: `before.split`: `false`; `after.split`, `after.primary`, `after.secondary`, `after.primaryShare` (two decimals). `--exit`: the same four in `before`; `after.split`: `false`, `after.fills` |
 | `sim reverse` | `adb reverse --list` shows the device port going to the host port asked for, or with `--remove` no longer shows it. A line of the list smix cannot parse makes the read fail, and the result false | `after.open`: every reverse the device has, as `devicePort` and `hostPort` |

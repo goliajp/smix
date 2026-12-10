@@ -1048,6 +1048,24 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **`sim orientation` answers `verified: true` only for an orientation
+  that stayed.** A device still turning can read the orientation asked for
+  and come to rest another way: an emulator answered `verified: true` 2 s
+  into a turn to landscape and every screenshot of the next 15 s was
+  portrait. The read-back answered at the first read that agreed. On an
+  emulator and on an iPhone or iPad that does not fold it now answers
+  `verified: true` only when the orientation was read as asked at every
+  look for 0.5 s on end, so a verified turn takes at least 0.5 s. An
+  orientation read and lost is `verified: false`, exit 0, and `why` names
+  what was read and what is read now: on iOS `the runner read the device
+  as portrait and it did not stay so for 0.5 s on end (once in the 3 s it
+  was looked for): it now reads the device as landscapeRight`, on Android
+  `the turn was made and the display's rotation reads otherwise: the
+  display read rotation 1 and did not stay there: it reads 0 (asked for
+  1)` followed by what the app in front asks for. For the library crates:
+  `smix_sdk::looked::until_it_stays`, its span `STAYS`, how it ended
+  (`Stayed`) and the sentence `and_did_not_stay` are new and public.
+
 - **A read-back of a change the device finishes a moment later reads
   until it is so, for up to 3 s.** `system-popup-action` listed the popups
   once after the press, read the popup it had pressed still in the list
