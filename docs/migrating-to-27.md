@@ -716,7 +716,7 @@ an `errorClass` (`runner.recentFlows[].attempts[].errorClass` under
 | `PARSE_ERROR` | exit 2: YAML that does not parse | exit 4: the flow file is invalid, in any way |
 | `UNKNOWN_VERB` | exit 4 | not written: it is `PARSE_ERROR` |
 | `FLOW_IO_ERROR` | exit 5: a `runFlow` cycle or file IO | exit 1, and only a file that could not be read or written |
-| `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and opened no session |
+| `RUNNER_REFUSED` | not written | exit 1: the runner port reaches another device, or the runner answered and did not let the run start (a `/health` that is not 2xx, a session it did not open) |
 | `RUNNER_UNREACHABLE` | exit 6, the two refusals above included | exit 6: no runner answered |
 | `SIGNAL` | exit 130, 143 | unchanged |
 | `EXIT_<n>` | any other code | any other code |
@@ -748,7 +748,7 @@ finish without one that does not answer: they exit by their own outcome,
 never 6. What was not read is said as `the runner recorded on port <port>
 did not answer, so <what> was not read`, printed by the read forms and, with
 `--json`, in `notRead` (`notRead.app`, `notRead["hardware-keyboard"]`,
-`notRead.where`); a change is `verified: false` with the sentence in `why`.
+`notRead.where`); a change is `verified: false` and its `why` carries the sentence.
 
 `smix run` exits 6 only when no runner answered. A harness that read 6
 from `smix run` as "the runner is too old" or "the port is another

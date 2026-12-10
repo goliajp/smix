@@ -38,7 +38,7 @@ fn failed(out: &std::process::Output, what: &str) -> Value {
 #[test]
 fn a_result_that_is_not_ok_names_a_cause_and_each_item_that_failed_its_own() {
     let mut walked = 0;
-    let host = Host::new("r17-migrate");
+    let host = Host::new("a-migrate");
     let bad = host.at("bad.yaml");
     let missing = host.at("missing.yaml");
     std::fs::write(&bad, "appId: [com.t\n---\n- tapOn: {\n").expect("write a flow");
@@ -94,7 +94,7 @@ fn a_result_that_is_not_ok_names_a_cause_and_each_item_that_failed_its_own() {
     walked += 1;
 
     // a setting that could not be put back, for a reason the tool gave
-    let place = place("r17-orphans", "Shutdown", 0);
+    let place = place("left-orphans", "Shutdown", 0);
     place.a_setting_left_changed(SIMULATOR);
     let said = failed(&place.smix(&["cleanup", "--orphans", "--json"]), "cleanup");
     assert_eq!(said["cause"], "unknown", "{said}");
@@ -110,7 +110,7 @@ fn a_read_that_is_not_ok_names_a_cause_beside_its_own_fields() {
     let mut walked = 0;
 
     // this machine has no room for the device
-    let host = Host::with_adb("r17-budget", "");
+    let host = Host::with_adb("no-room", "");
     // on a Mac the room is counted from the simulators simctl lists
     host.xcrun("simctl\\ list\\ devices*) echo '{\"devices\":{}}';;");
     let out = host
@@ -203,6 +203,13 @@ fn no_result_is_failed_without_a_cause() {
         all.len(),
         "calls of `.failed(` that name a cause"
     );
+    // the scan below finds the reads there are: one that found none would
+    // pass whatever they print
+    let reads: usize = ["print_read(", "print_read_compact("]
+        .iter()
+        .flat_map(|call| read.iter().flat_map(move |text| arguments(text, call)))
+        .count();
+    assert_eq!(reads, 30, "reads printed through `print_read`");
     let bare: usize = ["print_read(", "print_read_compact("]
         .iter()
         .flat_map(|call| read.iter().flat_map(move |text| arguments(text, call)))

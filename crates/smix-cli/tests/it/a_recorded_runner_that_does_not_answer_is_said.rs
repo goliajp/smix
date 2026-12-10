@@ -28,6 +28,12 @@ fn sentence(port: u16, what: &str) -> String {
 /// test process stands for is up for `device` on a port nothing listens on.
 fn recorded(host: &Host, device: &str, resource: &str) -> u16 {
     let port: u16 = free_port().parse().expect("a port");
+    recorded_on(host, device, resource, port);
+    port
+}
+
+/// The same record, for a runner on `port`.
+fn recorded_on(host: &Host, device: &str, resource: &str, port: u16) {
     let me = serde_json::to_value(smix_lease::store::identify_self()).expect("an identity");
     let ledger = json!({
         "deviceId": device,
@@ -42,7 +48,6 @@ fn recorded(host: &Host, device: &str, resource: &str) -> u16 {
     std::fs::create_dir_all(&leases).expect("the machine dir is writable");
     std::fs::write(leases.join(format!("{device}.json")), ledger.to_string())
         .expect("the machine dir is writable");
-    port
 }
 
 fn run(host: &Host, line: &[&str]) -> std::process::Output {
@@ -211,4 +216,39 @@ fn a_launch_on_android_is_unverified_with_the_same_sentence() {
     assert_eq!(said["verb"], "sim launch", "{said}");
     assert_eq!(said["verified"], false, "{said}");
     assert_eq!(said["why"], sentence(port, "its window list"), "{said}");
+}
+
+/// A recorded runner that answers with an error is not one that did not
+/// answer: the read failed, and with `--json` the failure is the only
+/// object printed, with whose failure it is.
+#[test]
+fn a_read_whose_runner_answered_an_error_prints_one_failure() {
+    use std::io::{Read, Write};
+    let (host, _) = a_simulator("refusing-accessibility");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("an address").port();
+    recorded_on(&host, SIMULATOR, "runner", port);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.expect("a connection");
+            let mut asked = [0u8; 2048];
+            let _ = stream.read(&mut asked);
+            let body = r#"{"error":"no_app","message":"nothing to ask"}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let mut line = ACCESSIBILITY.to_vec();
+    line.push("--json");
+    let out = run(&host, &line);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "smix sim accessibility --json");
+    assert_eq!(said["ok"], false, "{said}");
+    assert!(said["cause"].is_string(), "{said}");
+    let message = said["message"].as_str().expect("a sentence");
+    assert!(message.contains("answered with an error"), "{said}");
 }

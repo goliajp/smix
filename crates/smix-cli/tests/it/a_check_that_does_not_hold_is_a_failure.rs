@@ -74,7 +74,7 @@ fn row(identifier: &str) -> Value {
 
 #[test]
 fn a_wait_that_ran_out_is_one_failure_with_what_it_read_in_it() {
-    let m = machine("r18-wait");
+    let m = machine("wait-ran-out");
     let mut walked = 0;
     // (the flag, the element waited for, `found` when the wait ran out)
     let cases: [(&[&str], &str, bool); 2] =
@@ -144,7 +144,7 @@ fn serving(tree: &Value) -> u16 {
 
 #[test]
 fn a_search_that_found_nothing_is_an_answer_with_an_empty_list() {
-    let m = machine("r18-suggest");
+    let m = machine("suggest-nothing");
     let port = serving(&ios_tree("btn_go"));
     let line = [
         "authoring",
@@ -183,7 +183,7 @@ fn a_search_that_found_nothing_is_an_answer_with_an_empty_list() {
 
 #[test]
 fn a_tree_that_differs_from_its_baseline_is_a_failure_of_the_app_s() {
-    let m = machine("r18-diff");
+    let m = machine("tree-differs");
     let baseline = m.join("baseline.json");
     std::fs::write(&baseline, ios_tree("btn_go").to_string()).expect("write a baseline");
     let baseline = baseline.to_str().expect("a UTF-8 path");
@@ -257,7 +257,7 @@ fn a_run_over_several_machines_names_each_node_s_cause_and_its_own() {
         "ok": false, "flow": "a.yaml", "runOutcome": "failure",
         "cause": "flow", "error": "parse a.yaml: not a flow"
     });
-    let host = Host::new("r18-nodes");
+    let host = Host::new("two-nodes");
     ssh(&host, &unstarted, 4);
     let out = run_on_nodes(&host, ROSTER);
     assert_eq!(out.status.code(), Some(255), "{}", text(&out));

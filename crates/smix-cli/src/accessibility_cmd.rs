@@ -125,12 +125,15 @@ pub async fn run(simctl: &SimctlClient, args: AccessibilityArgs) -> Result<(), c
     };
     let unread = unread.as_deref();
     if asked.is_empty() {
-        print(&device, platform, &read, app.as_ref(), unread, args.json);
-        return if missed.is_empty() {
-            Ok(())
-        } else {
-            Err(err(format!("{id}: {}", missed.join("; "))))
-        };
+        if missed.is_empty() {
+            print(&device, platform, &read, app.as_ref(), unread, args.json);
+            return Ok(());
+        }
+        // a read that failed prints the failure alone with --json
+        if !args.json {
+            print(&device, platform, &read, app.as_ref(), unread, false);
+        }
+        return Err(err(format!("{id}: {}", missed.join("; "))));
     }
     // the text is the same listing; with --json the result stands in for it
     print(&device, platform, &read, app.as_ref(), unread, false);

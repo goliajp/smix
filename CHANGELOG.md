@@ -23,6 +23,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that exits non-zero having built no object prints the failure object
   with `cause: "unknown"`, where it printed `{ok: false, verb}`.
 
+- **For the library crates: a runner that answered `/health` with a status
+  that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
+  returns `RunnerTransportError::NonSuccessStatus` for it, where it returned
+  `Unreachable`, and the SDK's failure for it no longer begins `runner
+  unreachable:`. New and public: `smix_runner_client::recorded_and_unanswered`
+  (the one sentence for a recorded runner that did not answer),
+  `smix_adapter_maestro::StoppedAt` and `FlowOutcome::stopped` (where a run
+  that reached no step stopped).
+
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
   answers: `doctor`, `diagnostic dump`, `down`, `capsule`, `runner cycle`,
@@ -67,8 +76,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 - **The `errorClass` of a flow attempt in `smix diagnostic dump` follows
   the exit codes of 27.** `RUNNER_REFUSED` is new: the runner port reaches
-  another device, or the runner answered and opened no session (26 recorded
-  both as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
+  another device, or the runner answered and did not let the run start (a
+  `/health` that is not 2xx, a session it did not open; 26 recorded these
+  as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
   could not be read or written; a `runFlow` cycle, recorded under it in 26,
   is `PARSE_ERROR`, the class of every invalid flow. `UNKNOWN_VERB` is no
   longer written: it is `PARSE_ERROR` too. `status` is unchanged.

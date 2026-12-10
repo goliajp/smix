@@ -401,8 +401,9 @@ A code means the same thing from every `smix` command:
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
 `smix run` also exits 1 when a runner answered and the flow was not driven
-through it: the runner port reaches another device than the one named, or
-the runner opened no session. `smix diagnostic dump` tells the two kinds of
+through it: the runner port reaches another device than the one named, the
+runner answered `/health` with a status that is not 2xx, or it opened no
+session. `smix diagnostic dump` tells the two kinds of
 exit 1 apart in the `errorClass` of the attempt: `FLOW_IO_ERROR` for a file,
 `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
 (exit 3), `PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL`
@@ -429,7 +430,7 @@ was not read and empty when nothing was left unread: `notRead.app` from
 `sim settings`, `notRead.where` from `sim notification list` (each
 notification's `where` is null). A change (`sim accessibility --<setting>`,
 `sim settings hardware-keyboard=on`, `sim launch` on Android) is `verified:
-false` with the sentence in `why`.
+false` and its `why` carries the sentence.
 
 A refusal's code follows from what decided it. A value typed on the
 command line that cannot apply to this kind of device is a usage error (2),
