@@ -445,6 +445,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `recorded` and `forget` fail with `PrefixError`** (`BadId`, `DotId`,
   `NotAPrefix`, `Io`, `NotHeld`, `StillThere`) in place of a `String`;
   displaying one gives the sentence the `String` held.
+- **`RecorderErrorReason::SerializeFailed` (`"serialize-failed"`)** in
+  smix-authoring-ir. The maestro generator gives it when the YAML writer
+  fails on a flow built from valid actions; it gave `MalformedAction`
+  before, the same reason as a selector maestro YAML cannot express. With
+  `--json`, `authoring generate` and `capture-taps` report it as
+  `cause: "smix"`.
 
 ### Changed
 

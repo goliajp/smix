@@ -885,6 +885,13 @@ Every failure now carries `cause`, the word for whose failure it is, and
 deserializes failure JSON into `ExpectationFailure` needs the `cause` key
 to be there; JSON written by smix 26 does not have it.
 
+## Rust authoring errors
+
+`smix_authoring_ir::RecorderErrorReason` has a sixth variant,
+`SerializeFailed` (wire string `"serialize-failed"`). A `match` over the
+reasons needs an arm for it. The maestro generator returns it when the YAML
+writer fails; that failure was `MalformedAction` before.
+
 ## Rust telemetry readers and writers
 
 Use `smix_store::telemetry` in place of `smix_simctl` when importing

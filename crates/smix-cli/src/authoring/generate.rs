@@ -56,9 +56,11 @@ impl GenerateError {
             (GenerateError::Maestro(e) | GenerateError::Rust(e), _) => match e.reason {
                 // a recording with nothing in it, or one this format the
                 // caller asked for cannot write
-                RecorderErrorReason::EmptySession
-                | RecorderErrorReason::MalformedAction
-                | RecorderErrorReason::SerializeFailed => Cause::Flow,
+                RecorderErrorReason::EmptySession | RecorderErrorReason::MalformedAction => {
+                    Cause::Flow
+                }
+                // the generator built a flow it could not serialize
+                RecorderErrorReason::SerializeFailed => Cause::Smix,
                 // the local tool that tidies a recording
                 RecorderErrorReason::CleanupFailed
                 | RecorderErrorReason::CleanupEmptyOutput
