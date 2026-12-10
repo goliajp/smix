@@ -12,7 +12,7 @@ fn refused(message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     })
 }
 

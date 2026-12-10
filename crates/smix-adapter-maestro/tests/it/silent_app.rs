@@ -132,7 +132,7 @@ impl AppLike for SilentMockApp {
         }
         Err(ExpectationFailure::new(smix_sdk::FailureInit {
             message: format!("{} is not on screen", smix_sdk::describe_selector(selector)),
-            ..Default::default()
+            ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         }))
     }
     async fn find(&self, selector: &Selector) -> Result<bool, ExpectationFailure> {

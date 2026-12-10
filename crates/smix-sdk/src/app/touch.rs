@@ -220,7 +220,7 @@ impl App {
                      / recognition language / surface contrast"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })),
         }
     }
@@ -254,7 +254,7 @@ impl App {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("pinch: {why}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         self.driving()?.pinch(pinch).await
@@ -268,7 +268,7 @@ impl App {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("mouse: {why}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         self.driving()?.mouse(mouse).await
@@ -287,7 +287,7 @@ impl App {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("setWindowSize: {why}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         let got = self.driving()?.set_window_size(app_id, size).await?;
@@ -295,7 +295,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::AssertionFailed),
                 message: format!("setWindowSize: {why}"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             })
         })
     }
@@ -345,7 +345,7 @@ impl App {
                      use swipe_once() for a viewport-centred swipe"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         };
         self.swipe_at_coord(start, direction.finger_end_from(start))

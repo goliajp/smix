@@ -29,7 +29,7 @@ pub async fn tap_then_capture_with(
             message: "tap-then-capture: this driver has no runner, so there is \
                       nothing here that can photograph the screen it just touched"
                 .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         })
     })?;
     let png = runner.screenshot().await.map_err(|e| {
@@ -46,7 +46,7 @@ pub async fn tap_then_capture_with(
                      it from the sources this binary ships with"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             });
         }
         smix_driver::transport_to_failure(e)

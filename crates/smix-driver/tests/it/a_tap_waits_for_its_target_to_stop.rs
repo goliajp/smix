@@ -59,7 +59,7 @@ fn not_found() -> ExpectationFailure {
         code: Some(FailureCode::ElementNotFound),
         message: "element not found: id=compose_input".into(),
         suggestions: vec!["compose_output".into()],
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     })
 }
 

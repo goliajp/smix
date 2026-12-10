@@ -144,7 +144,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                          actually fires OCR in this path (pre-v1.0.22 silently \
                          skipped it)."
                     )),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
                 })));
             }
             sleep(POLL).await;

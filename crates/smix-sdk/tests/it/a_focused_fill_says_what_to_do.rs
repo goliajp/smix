@@ -21,7 +21,7 @@ fn not_found() -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: "element not found: { focused }".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     })
 }
 
@@ -57,7 +57,7 @@ fn it_leaves_an_unrelated_failure_alone() {
     let other = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message: "runner unreachable".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
     });
     let f = focused_fill_refusal(other);
     assert!(

@@ -204,7 +204,7 @@ pub trait Driver: Send + Sync {
                             smix_selector::describe_selector(selector)
                         ),
                         selector: Some(selector.clone()),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     },
                 ));
             }
@@ -281,7 +281,7 @@ pub trait Driver: Send + Sync {
                       double-tap. The caller resolved a point and there is no way \
                       to act on it here."
                 .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -299,7 +299,7 @@ pub trait Driver: Send + Sync {
                       long press. The caller resolved a point and there is no way \
                       to act on it here."
                 .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -401,7 +401,7 @@ pub trait Driver: Send + Sync {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "drag: this driver cannot hold a touch down while it moves".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -415,7 +415,7 @@ pub trait Driver: Send + Sync {
                 "mouse {}: this driver has no mouse pointer to move",
                 mouse.kind()
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -431,7 +431,7 @@ pub trait Driver: Send + Sync {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("setWindowSize {size}: this driver has no app window to resize"),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -442,7 +442,7 @@ pub trait Driver: Send + Sync {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "window screenshot: this driver has no app window of its own".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -452,7 +452,7 @@ pub trait Driver: Send + Sync {
         Err(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("pressKey {combo}: this driver sends no key combinations"),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 
@@ -486,7 +486,7 @@ pub trait Driver: Send + Sync {
             message: "rotateCrown: this device has no Digital Crown; only an Apple Watch or \
                       Apple Vision Pro has one"
                 .into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         }))
     }
 

@@ -147,7 +147,7 @@ pub(crate) fn not_seen(
             s = if times == 1 { "" } else { "s" },
         ),
         selector: Some(until.clone()),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
     })
 }
 

@@ -216,7 +216,7 @@ impl IosDriver {
                     "runner XCUIQuery returned no match; check id spelling or wait for screen to settle"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         Ok(())
@@ -232,7 +232,7 @@ impl IosDriver {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("webview_eval: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             })
         })
     }

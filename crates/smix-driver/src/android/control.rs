@@ -87,7 +87,7 @@ impl Driver for AndroidDriver {
                 code: Some(FailureCode::DriverError),
                 message: "AndroidDriver::find_norm_coord: tree bounds w/h ≤ 0 (unknown app frame)"
                     .into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Unknown)
             })),
             Err(HostResolveError::CentroidOutOfFrame { .. }) => Ok(None),
         }
@@ -115,7 +115,7 @@ impl Driver for AndroidDriver {
                      the element from the accessibility tree instead — Android's \
                      is usually richer than iOS's — or drive this check on iOS"
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         self.told(
@@ -235,7 +235,7 @@ impl Driver for AndroidDriver {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("AndroidDriver::tap_by_id: no element with resource-id '{id}'"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         Ok(())

@@ -90,7 +90,7 @@ impl App {
                     describe_selector(selector)
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             }))
         } else {
             Ok(())

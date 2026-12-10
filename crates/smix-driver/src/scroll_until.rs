@@ -101,7 +101,7 @@ pub async fn scroll_until(
                 "regex Pattern compile error — check selector syntax (unbalanced bracket / invalid escape / etc.)"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }));
     };
     let mut eyes = DriverEyes {
@@ -324,7 +324,7 @@ impl Eyes for DriverEyes<'_> {
                     return Err(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: format!("scroll: {e}"),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
                     }));
                 }
             }
@@ -425,7 +425,7 @@ fn not_reached(
             ),
             selector: Some(selector.clone()),
             suggestions,
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(visible),
     )
@@ -893,7 +893,7 @@ mod tests {
         let broken = ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: "runner unreachable".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
         });
         let (r, swipes) = go(vec![Err(broken)], ScrollUntil::default()).await;
         let f = r.expect_err("a broken look is not an absent target");

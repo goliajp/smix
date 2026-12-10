@@ -24,7 +24,7 @@ impl App {
                     "setPosture: folding is wired for iOS simulators, and this device is {:?}",
                     self.device.platform()
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         };
         simctl
@@ -59,6 +59,6 @@ fn refused(message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     })
 }

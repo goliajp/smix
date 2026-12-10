@@ -74,7 +74,7 @@ pub(crate) fn sampler_for(frame: &CapturedFrame) -> Result<GraySampler<'_>, Expe
                 return Err(ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("BGRA frame has zero dimension: {w}×{h}"),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
                 }));
             }
             if data.len() < w * h * 4 {
@@ -85,7 +85,7 @@ pub(crate) fn sampler_for(frame: &CapturedFrame) -> Result<GraySampler<'_>, Expe
                         data.len(),
                         w * h * 4
                     ),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
                 }));
             }
             Ok(GraySampler::Bgra { data, w, h })

@@ -281,7 +281,7 @@ mod json_failure {
         let f = ExpectationFailure::new(FailureInit {
             code: Some(code),
             message: "m".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(code.usual_cause())
         });
         json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), Some(3), &[])
     }
@@ -300,7 +300,7 @@ mod json_failure {
     fn a_failure_outside_any_step_names_no_step() {
         let f = ExpectationFailure::new(FailureInit {
             message: "m".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         });
         let said = json_failure_payload(Path::new("f.yaml"), &crate::RunError::Sdk(f), None, &[]);
         assert_eq!(said["failure"]["stepIndex"], serde_json::Value::Null);

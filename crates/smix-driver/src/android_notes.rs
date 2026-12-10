@@ -55,6 +55,6 @@ pub(crate) fn dispatch_unsupported_err() -> ExpectationFailure {
              native event synthesis, which is what the override selects on iOS"
                 .to_string(),
         ),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::Flow)
     })
 }

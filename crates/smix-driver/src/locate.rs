@@ -29,7 +29,7 @@ pub async fn locate(d: &dyn Driver, target: &Selector) -> Result<(f64, f64), Exp
             None => Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("OCR found no text matching \"{ocr_text}\" on screen"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })),
         },
         Selector::Fallback { .. } => Err(ExpectationFailure::new(FailureInit {
@@ -38,7 +38,7 @@ pub async fn locate(d: &dyn Driver, target: &Selector) -> Result<(f64, f64), Exp
                 "{} is a fallback chain, and this needs one place: name one element or point",
                 describe_selector(target)
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::Flow)
         })),
         _ => match d.find_norm_coord(target).await? {
             Some(at) => Ok(at),

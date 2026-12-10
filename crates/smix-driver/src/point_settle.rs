@@ -197,7 +197,7 @@ fn no_frame(nx: f64, ny: f64, settle: Settle) -> ExpectationFailure {
              or allow longer with `--settle-max-ms`"
                 .into(),
         ),
-        ..Default::default()
+        ..FailureInit::caused_by(smix_error::Cause::App)
     })
 }
 

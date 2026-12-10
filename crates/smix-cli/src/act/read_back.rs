@@ -333,7 +333,7 @@ mod tests {
 
         let failure = ExpectationFailure::new(FailureInit {
             message: "the runner said hunter2 twice".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::FailureCode::DriverError.usual_cause())
         });
         let (held, verified) = typed_read_back("id:f", Err(failure), "hunter2");
         assert_eq!(held, None);
@@ -392,7 +392,7 @@ mod tests {
         let unread = || {
             Err(ExpectationFailure::new(FailureInit {
                 message: "busy".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::FailureCode::DriverError.usual_cause())
             }))
         };
         let (was, now, verified) = popup_gone("popup-1", unread(), Ok(vec![]));

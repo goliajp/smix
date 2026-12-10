@@ -71,6 +71,7 @@ fn bench_build_suggestions(c: &mut Criterion) {
 fn bench_to_prompt(c: &mut Criterion) {
     let visible = ten_summaries();
     let f = ExpectationFailure::new(FailureInit {
+        cause: FailureCode::ElementNotFound.usual_cause(),
         code: Some(FailureCode::ElementNotFound),
         message: "Element not found: text=\"Logn\"".to_string(),
         selector: None,

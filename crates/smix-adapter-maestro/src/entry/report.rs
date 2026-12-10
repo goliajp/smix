@@ -233,7 +233,7 @@ mod tests {
     fn a_run_error_exits_by_what_went_wrong() {
         let sdk = ExpectationFailure::new(FailureInit {
             message: "m".to_string(),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
         });
         let cases = [
             (

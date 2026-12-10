@@ -76,7 +76,7 @@ impl App {
                 message: "no session id on the client; run `smix run` (which \
                           auto-opens a session) or call `App::open_session` first"
                     .into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             }));
         }
         Ok(self.driver.as_ref())
@@ -200,7 +200,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "open_session: driver has no HTTP runner client".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             })
         })?;
         let req = smix_runner_client::SessionOpenRequest {
@@ -211,7 +211,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("open_session wire: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
         self.driver.set_session_id(Some(resp.session_id));
@@ -257,7 +257,7 @@ impl App {
                      `smix runner up`."
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })),
         }
     }
@@ -275,7 +275,7 @@ impl App {
                 code: Some(FailureCode::DriverError),
                 message: format!("runner unreachable: {e}"),
                 hint: Some(format!("check SmixRunner started on port {port}")),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
         Ok(App {
@@ -341,7 +341,7 @@ impl App {
                 hint: Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
         Ok(App {
@@ -467,7 +467,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "App not bound to a UDID; use .with_udid(...) first".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })
     }

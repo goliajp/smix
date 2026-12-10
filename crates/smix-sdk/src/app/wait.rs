@@ -104,7 +104,7 @@ impl App {
                 },
                 selector: Some(selector.clone()),
                 suggestions: e.suggestions.clone(),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
             }
             .with_screen_from(&e)),
                 )
@@ -127,7 +127,7 @@ impl App {
                         describe_selector(selector)
                     ),
                     selector: Some(selector.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                 })
             })?;
         if !node.enabled {
@@ -138,7 +138,7 @@ impl App {
                     describe_selector(selector)
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::NotEnabled.usual_cause())
             }));
         }
         Ok(())

@@ -98,7 +98,7 @@ fn covered(tree: &A11yNode, selector: &Selector, covers: &[Cover<'_>]) -> Expect
                  keyboard)"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }
         .with_screen(screen_facts(tree, 10)),
     )
@@ -137,7 +137,7 @@ pub(crate) fn element_not_found(tree: &A11yNode, selector: &Selector) -> Expecta
             selector: Some(selector.clone()),
             suggestions,
             hint: Some(not_found_hint(tree, selector)),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(screen),
     )

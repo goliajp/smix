@@ -172,7 +172,7 @@ pub(super) async fn resolve_aimed(
                     code: Some(FailureCode::DriverError),
                     message: format!("AndroidDriver: resolve error: {e:?}"),
                     selector: Some(selector.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
                 }));
             }
         }

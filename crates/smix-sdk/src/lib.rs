@@ -124,7 +124,7 @@ pub use smix_driver::{
     KeyPressed, OcrFrame, RunnerTransportError, ScrollUntil, SimctlDriver, SystemPopup, TapMode,
     tv_swipe,
 };
-pub use smix_error::{FailureCode, edit_distance, mask_secret, similarity};
+pub use smix_error::{Cause, FailureCode, edit_distance, mask_secret, similarity};
 pub use smix_input::{KeyName, SwipeDirection};
 pub use smix_screen::{
     A11yNode, Bounds, ElementSummary, Movement, Rect, Role, ScreenDescription, bounds_moved,

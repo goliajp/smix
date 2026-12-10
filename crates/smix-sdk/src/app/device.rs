@@ -82,7 +82,7 @@ impl App {
                     code: Some(FailureCode::DriverError),
                     message: format!("start_recording: {e}"),
                     suggestions: vec!["Call stop_recording before starting a new one".to_string()],
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_error::Cause::Flow)
                 })
             })
     }
@@ -99,7 +99,7 @@ impl App {
                 suggestions: vec![
                     "Add a `- startRecording: <path>` step before this `stopRecording`".to_string(),
                 ],
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })
     }
@@ -186,7 +186,7 @@ impl App {
                     describe_selector(selector)
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
         })?;
         let extracted = node
@@ -204,7 +204,7 @@ impl App {
                     describe_selector(selector)
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             }));
         }
         self.set_clipboard(&extracted).await
@@ -227,7 +227,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "start_capsule_recording: iOS-only API".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         ios.runner().start_record().await.map_err(|e| {
@@ -237,7 +237,7 @@ impl App {
                 hint: Some(
                     "ensure the runner was started with TEST_RUNNER_SMIX_RECORD_ENABLED=1".into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
         self.ledger.clear();
@@ -264,14 +264,14 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: "stop_capsule_recording_and_reconcile: iOS-only API".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_error::Cause::Flow)
             })
         })?;
         let events = ios.runner().stop_record().await.map_err(|e| {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("stop_record failed: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
         let issued = self.ledger.get_all();

@@ -5890,6 +5890,7 @@ smix errors come back as structured JSON:
 ```json
 {
   "ok": false,
+  "cause": "flow",
   "code": "ELEMENT_NOT_FOUND",
   "message": "tap_by_id: element not found — id=\"home-incremnt-btn\"",
   "hint": "runner XCUIQuery returned no match; check id spelling or wait for screen to settle",
@@ -5912,7 +5913,7 @@ smix errors come back as structured JSON:
 }
 ```
 
-Read **`code`** first to triage. Read **`hint`** + **`suggestions`** to know the fix.
+Read **`code`** first to triage, and **`cause`** for whose failure it is. Read **`hint`** + **`suggestions`** to know the fix.
 
 **`visibleElements` is a sample, not the screen.** It holds the first ten of
 `visibleTotal`, the focused app's window first, then any other app's, then the

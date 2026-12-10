@@ -251,7 +251,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                     return Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
                         code: Some(FailureCode::DriverError),
                         message: format!("unterminated ${{...}} in template: {src}"),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 }
                 let inner = std::str::from_utf8(&bytes[i + 2..j]).unwrap_or("");
@@ -264,7 +264,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         code: Some(FailureCode::DriverError),
                         message: format!("expression error in template `${{{inner}}}`: {e}"),
                         suggestions: vec![format!("{e}")],
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     }))
                 })?;
                 out.push_str(&value.to_template_string());
@@ -435,7 +435,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                         "inputText secret: the environment variable {name} is not set (or is \
                          empty); pass it with --env {name}=… or export it"
                     ),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 }))
             })
     }
@@ -459,7 +459,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 code: Some(FailureCode::DriverError),
                 message: format!("expression error in `{src}`: {e}"),
                 suggestions: vec![format!("{e}")],
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
             }))
         })
     }

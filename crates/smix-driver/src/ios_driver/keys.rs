@@ -136,7 +136,7 @@ pub(crate) fn not_pressed(message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::DriverError),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
     })
 }
 

@@ -146,7 +146,7 @@ pub(super) async fn run_flow_inner(
                 Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: "smix run interrupted by SIGINT".to_string(),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 })))
             },
             _ = &mut sigterm_fut => {
@@ -155,7 +155,7 @@ pub(super) async fn run_flow_inner(
                 Err(crate::RunError::Sdk(ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: "smix run interrupted by SIGTERM".to_string(),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 })))
             },
         }

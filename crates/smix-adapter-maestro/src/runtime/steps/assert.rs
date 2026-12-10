@@ -95,7 +95,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 smix_selector::describe_selector(&desugared)
                             ),
                             selector: Some((*desugared).clone()),
-                            ..Default::default()
+                            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
                         })));
                     }
                     return Ok(RunStepReport::Ok);
@@ -167,7 +167,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                                 format!("remembered so far: {}", known.join(", "))
                             }
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_sdk::Cause::Flow)
                     })));
                 };
                 let desugared = self.desugar_localized_text(selector);
@@ -191,7 +191,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             within_dp
                         ),
                         selector: Some((*desugared).clone()),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     }))),
                 }
             }
@@ -219,7 +219,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "Eval'd `{}` returned {result}, not the expected value",
                             if js.len() > 80 { &js[..80] } else { js }
                         )),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     })));
                 }
                 Ok(RunStepReport::Ok)
@@ -237,7 +237,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "yaml expression engine supports == != && || ! () output.x .contains()"
                                 .to_string(),
                         ],
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     })));
                 }
                 Ok(RunStepReport::Ok)
@@ -256,7 +256,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                             "this verdict is a judgement rather than a measurement; another run may answer differently"
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                     })));
                 }
                 Ok(RunStepReport::Ok)

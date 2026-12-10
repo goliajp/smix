@@ -142,7 +142,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                         if s.looks_before == 1 { "" } else { "s" },
                     ),
                     selector: Some(target.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
                 };
                 match screen {
                     Some((Ok(tree), lag)) => {
@@ -180,7 +180,7 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
                     )
                 },
                 selector: Some(target.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }))),
             crate::watch::Verdict::Clear {
                 looks,

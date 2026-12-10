@@ -227,7 +227,7 @@ pub(crate) async fn run<A: AppLike + ?Sized>(
                              `at: \"50%,50%\"` instead."
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     })
                 })?
         }
@@ -236,7 +236,7 @@ pub(crate) async fn run<A: AppLike + ?Sized>(
         ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::DriverError),
             message: format!("pinch: {why}"),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_sdk::Cause::Flow)
         })
     })?;
     app.pinch(

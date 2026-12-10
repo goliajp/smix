@@ -74,7 +74,7 @@ fn failure(code: FailureCode, message: String) -> ExpectationFailure {
     ExpectationFailure::new(FailureInit {
         code: Some(code),
         message,
-        ..Default::default()
+        ..FailureInit::caused_by(code.usual_cause())
     })
 }
 

@@ -172,7 +172,7 @@ async fn centre<A: AppLike + ?Sized>(
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("{verb} {}: {e:?}", smix_sdk::describe_selector(selector)),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             })
         },
     )

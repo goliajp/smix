@@ -52,6 +52,7 @@ fn main() {
     for _ in 0..10_000 {
         let suggestions = build_suggestions(Some(black_box("Logn")), black_box(&visible));
         let f = ExpectationFailure::new(FailureInit {
+            cause: FailureCode::ElementNotFound.usual_cause(),
             code: Some(FailureCode::ElementNotFound),
             message: "Element not found: text=\"Logn\"".to_string(),
             selector: None,

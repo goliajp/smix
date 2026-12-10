@@ -51,13 +51,32 @@ fn expectation_failure_basic_construct() {
     let f = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: "element not found".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     assert_eq!(f.code, FailureCode::ElementNotFound);
     assert_eq!(f.message, "element not found");
     assert!(f.selector.is_none());
     assert!(f.suggestions.is_empty());
     assert!(f.visible_elements.is_empty());
+}
+
+#[test]
+fn a_failure_says_whose_it_is_and_one_without_the_word_is_not_read() {
+    let f = ExpectationFailure::new(FailureInit {
+        code: Some(FailureCode::DriverError),
+        message: "m".into(),
+        ..FailureInit::caused_by(smix_error::Cause::Host)
+    });
+    let mut said = serde_json::to_value(&f).expect("serializes");
+    assert_eq!(said["cause"], "host", "{said}");
+    let back: ExpectationFailure = serde_json::from_value(said.clone()).expect("reads back");
+    assert_eq!(back.cause, smix_error::Cause::Host);
+    said.as_object_mut()
+        .expect("an object")
+        .remove("cause")
+        .expect("the key was there");
+    let without = serde_json::from_value::<ExpectationFailure>(said).expect_err("no default");
+    assert!(without.to_string().contains("cause"), "{without}");
 }
 
 #[test]
@@ -73,7 +92,7 @@ fn expectation_failure_serde_round_trip_camel_case() {
         visible_elements: vec![summary(Some(Role::Button), Some("OK"), Some("btn-ok"))],
         hint: Some("button is offscreen".into()),
         device_log: vec!["[stderr] foo".into()],
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
     });
     let json = serde_json::to_string(&f).expect("serialize");
     assert!(json.contains("\"ok\":false"));
@@ -94,7 +113,7 @@ fn expectation_failure_skip_empty_optionals() {
     let f = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::Timeout),
         message: "tap timed out".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
     });
     let json = serde_json::to_string(&f).expect("serialize");
     assert!(!json.contains("\"hint\""));
@@ -120,7 +139,7 @@ fn to_prompt_basic_shape() {
             summary(Some(Role::Cell), Some("Dashboard"), None),
         ],
         hint: Some("selector text is case-insensitive — check label".into()),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     let prompt = f.to_prompt();
     assert!(prompt.starts_with("FAIL [ELEMENT_NOT_FOUND]:"));
@@ -141,7 +160,7 @@ fn to_prompt_lists_ten_in_full_and_the_rest_by_their_words() {
         code: Some(FailureCode::ElementNotFound),
         message: "x".into(),
         visible_elements: visibles,
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     let prompt = f.to_prompt();
     // ten described in full, one line each
@@ -163,7 +182,7 @@ fn to_prompt_device_log_caps_at_last_200_lines() {
         code: Some(FailureCode::DriverError),
         message: "x".into(),
         device_log: logs,
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
     });
     let prompt = f.to_prompt();
     // Last 200 lines kept; line 99 dropped, line 100 kept.
@@ -178,7 +197,7 @@ fn expectation_failure_impl_error_trait() {
     let f = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: "x".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     let _err_obj: Box<dyn std::error::Error> = Box::new(f);
 }
@@ -312,7 +331,7 @@ fn a_failure_names_the_windows_and_how_many_elements_the_list_is_out_of() {
         FailureInit {
             code: Some(FailureCode::ElementNotFound),
             message: "no element matched".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(facts_like_a_consumers_android_failure()),
     );
@@ -335,7 +354,7 @@ fn the_screen_travels_in_the_json_and_stays_out_when_there_is_none() {
         FailureInit {
             code: Some(FailureCode::ElementNotFound),
             message: "x".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
         }
         .with_screen(facts_like_a_consumers_android_failure()),
     );
@@ -347,7 +366,7 @@ fn the_screen_travels_in_the_json_and_stays_out_when_there_is_none() {
     let without = ExpectationFailure::new(FailureInit {
         code: Some(FailureCode::ElementNotFound),
         message: "x".into(),
-        ..Default::default()
+        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
     });
     let v = serde_json::to_value(&without).unwrap();
     for k in ["visibleTotal", "windows", "unreadableWindows"] {

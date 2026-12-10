@@ -45,7 +45,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                      plus resolving the element"
                         .to_string(),
                 ],
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Unknown)
             }));
         }
         let dir = match self.capture_sink_dir() {
@@ -57,7 +57,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                               neither --debug-output, a working directory, nor a home \
                               directory could be resolved"
                         .to_string(),
-                    ..Default::default()
+                    ..FailureInit::caused_by(smix_sdk::Cause::Host)
                 }));
             }
         };
@@ -65,7 +65,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("longPressOn captureDuring: mkdir {dir:?} failed: {e}"),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Host)
             }));
         }
         let stem = format!("press-{}", capture.timing.sent_ms);

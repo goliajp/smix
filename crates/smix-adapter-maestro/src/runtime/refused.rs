@@ -7,7 +7,7 @@ pub(super) fn refused(message: impl Into<String>) -> ExpectationFailure {
     ExpectationFailure::new(smix_sdk::FailureInit {
         code: Some(smix_sdk::FailureCode::DriverError),
         message: message.into(),
-        ..Default::default()
+        ..smix_sdk::FailureInit::caused_by(smix_sdk::FailureCode::DriverError.usual_cause())
     })
 }
 

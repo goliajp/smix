@@ -241,7 +241,7 @@ where
                      `--settle-max-ms`), or wait for what moves it to finish first"
                         .into(),
                 ),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
             }));
         }
         let before = before.expect("the latest reading is present and differs from the one before");
@@ -261,7 +261,7 @@ where
                  the tap"
                     .into(),
             ),
-            ..Default::default()
+            ..FailureInit::caused_by(smix_error::Cause::App)
         }));
     }
 }

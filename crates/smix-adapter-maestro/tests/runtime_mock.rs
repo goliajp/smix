@@ -476,7 +476,7 @@ impl AppLike for MockApp {
                     code: Some(code),
                     message: format!("mock transient tap failure {code:?}"),
                     selector: Some(selector.clone()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(code.usual_cause())
                 }));
             }
         }
@@ -485,7 +485,7 @@ impl AppLike for MockApp {
                 code: Some(code),
                 message: format!("mock tap failure {code:?}"),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(code.usual_cause())
             }));
         }
         Ok(())
@@ -532,7 +532,7 @@ impl AppLike for MockApp {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(code),
                 message: format!("mock: OCR {code:?}"),
-                ..Default::default()
+                ..FailureInit::caused_by(code.usual_cause())
             }));
         }
         Ok(*self.ocr_result.lock().unwrap())
@@ -597,7 +597,7 @@ impl AppLike for MockApp {
                     "input-text: typed \"{text}\" into f; the field held \"\" and holds \"{tail}\""
                 ),
                 hint: Some(format!("retype {text}")),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::DriverError.usual_cause())
             }));
         }
         Ok(())
@@ -632,7 +632,7 @@ impl AppLike for MockApp {
                 code: Some(code),
                 message: "scroll: not reached".into(),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(code.usual_cause())
             })),
             None => Ok(()),
         }
@@ -657,7 +657,7 @@ impl AppLike for MockApp {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::Timeout),
                 message: "not yet".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::Timeout.usual_cause())
             }));
         }
         Ok(())
@@ -684,7 +684,7 @@ impl AppLike for MockApp {
                 code: Some(FailureCode::AssertionFailed),
                 message: format!("mock wait_for_not_visible failure for {key}"),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             }));
         }
         Ok(())
@@ -703,7 +703,7 @@ impl AppLike for MockApp {
             Some(code) => Err(ExpectationFailure::new(FailureInit {
                 code: Some(*code),
                 message: "not visible".into(),
-                ..Default::default()
+                ..FailureInit::caused_by(code.usual_cause())
             })),
             None => Ok(()),
         }
@@ -718,14 +718,14 @@ impl AppLike for MockApp {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(code),
                 message: format!("mock: {code:?} for {key}"),
-                ..Default::default()
+                ..FailureInit::caused_by(code.usual_cause())
             }));
         }
         if self.find_error_selectors.lock().unwrap().contains(&key) {
             return Err(ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::ElementNotFound),
                 message: format!("mock: find error for {key}"),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
             }));
         }
         // Transient counter takes precedence over static map.
@@ -910,7 +910,7 @@ impl AppLike for MockApp {
                 code: Some(FailureCode::AssertionFailed),
                 message: format!("mock assert_not_visible failure for {key}"),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(FailureCode::AssertionFailed.usual_cause())
             }));
         }
         Ok(())
@@ -931,7 +931,7 @@ impl AppLike for MockApp {
                     code: Some(FailureCode::CaptureBackpressure),
                     message: "screenshot pacer circuit open; retry after 2.999s".into(),
                     hint: Some("SimRenderServer under load; retry after 2999ms".into()),
-                    ..Default::default()
+                    ..FailureInit::caused_by(FailureCode::CaptureBackpressure.usual_cause())
                 }));
             }
         }

@@ -196,7 +196,7 @@ pub(crate) fn refuse_what_this_verb_cannot_read(step: &Step) -> Result<(), RunEr
                     form.as_written(),
                 ),
                 selector: Some(selector.clone()),
-                ..Default::default()
+                ..FailureInit::caused_by(smix_sdk::Cause::Flow)
             })));
         }
     }
@@ -344,7 +344,7 @@ mod step_attribution_tests {
         RunError::Sdk(ExpectationFailure::new(FailureInit {
             code: Some(FailureCode::NotVisible),
             message: message.into(),
-            ..Default::default()
+            ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
         }))
     }
 
@@ -398,7 +398,7 @@ mod step_attribution_tests {
         Err(RunError::Sdk(ExpectationFailure::new(FailureInit {
             code: Some(code),
             message: "back".into(),
-            ..Default::default()
+            ..FailureInit::caused_by(code.usual_cause())
         })))
     }
 

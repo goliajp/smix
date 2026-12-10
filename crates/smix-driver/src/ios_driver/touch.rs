@@ -108,7 +108,7 @@ impl IosDriver {
                                 code: Some(FailureCode::NotVisible),
                                 message: format!("{}: {why}", describe_selector(selector)),
                                 selector: Some(selector.clone()),
-                                ..Default::default()
+                                ..FailureInit::caused_by(FailureCode::NotVisible.usual_cause())
                             }
                             .with_screen(screen_facts(&tree, 10)),
                         ));
@@ -174,7 +174,7 @@ impl IosDriver {
                         hint: Some(
                             "node bounds w*h == 0; element may be offscreen or hidden".into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     }));
                 }
                 Err(HostResolveError::UnknownAppFrame) => {
@@ -189,7 +189,7 @@ impl IosDriver {
                             "runner returned a tree with empty app frame; app may not be foregrounded"
                                 .into(),
                         ),
-                        ..Default::default()
+                        ..FailureInit::caused_by(smix_error::Cause::Unknown)
                     }));
                 }
                 Err(HostResolveError::CentroidOutOfFrame { nx, ny }) => {
@@ -204,7 +204,7 @@ impl IosDriver {
                             "centroid (nx={:.3}, ny={:.3}) outside (0,1); element offscreen",
                             nx, ny
                         )),
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     }));
                 }
             }

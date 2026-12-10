@@ -118,7 +118,7 @@ impl<'a, A: AppLike + ?Sized> Adapter<'a, A> {
                 "Replace inline JS with assertTrue + minimal expression engine".to_string(),
                 "Or wait for v6+ when full JS runtime ships".to_string(),
             ],
-            ..Default::default()
+            ..FailureInit::caused_by(smix_sdk::Cause::Flow)
         })))
     }
 }

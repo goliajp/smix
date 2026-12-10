@@ -53,7 +53,7 @@ impl AndroidDriver {
                         },
                         selector: Some(selector.clone()),
                         suggestions,
-                        ..Default::default()
+                        ..FailureInit::caused_by(FailureCode::ElementNotFound.usual_cause())
                     }
                     .with_screen(screen_facts(&tree, 10)),
                 ));
