@@ -40,6 +40,7 @@ mod a_runner_bundle_prefix_is_for_a_physical_iphone;
 mod a_runner_bundle_prefix_is_kept_in_a_file_of_its_own;
 mod a_runner_failure_says_whose_it_is;
 mod a_runner_failure_says_whose_it_is_beside_a_runner;
+mod a_runner_failure_says_whose_it_is_bring_up;
 mod a_runner_failure_says_whose_it_is_down_and_dial;
 mod a_runner_failure_says_whose_it_is_install;
 mod a_runner_failure_says_whose_it_is_on_android;
