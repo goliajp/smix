@@ -1,6 +1,7 @@
 //! The macOS side of [`crate::keyboard`]: SimulatorKit's HID client for a
 //! booted device, and its one-key message.
 
+use crate::keyboard::KeyboardError;
 use crate::posture_sys::{CFTypeRef, Id, booted_device, developer_dir, msg0, sel, to_string};
 use std::ffi::{CString, c_char, c_void};
 
@@ -34,8 +35,8 @@ fn c(s: &str) -> CString {
 
 /// Xcode 27 keeps SimulatorKit under `Contents/SharedFrameworks`, earlier
 /// ones under the developer directory.
-fn simulator_kit() -> Result<*mut c_void, String> {
-    let dev = developer_dir()?;
+fn simulator_kit() -> Result<*mut c_void, KeyboardError> {
+    let dev = developer_dir().map_err(KeyboardError::Toolchain)?;
     let contents = dev.strip_suffix("/Developer").unwrap_or(&dev);
     let tried = [
         format!("{contents}/SharedFrameworks/SimulatorKit.framework/SimulatorKit"),
@@ -47,28 +48,34 @@ fn simulator_kit() -> Result<*mut c_void, String> {
             return Ok(handle);
         }
     }
-    Err(format!(
+    Err(KeyboardError::Toolchain(format!(
         "SimulatorKit could not be loaded from {}",
         tried.join(" or ")
-    ))
+    )))
 }
 
 impl Keyboard {
-    pub(crate) fn open(udid: &str) -> Result<Self, String> {
+    pub(crate) fn open(udid: &str) -> Result<Self, KeyboardError> {
         // CoreSimulator first: SimulatorKit's client takes its device
         let device = booted_device(udid)?;
         let kit = simulator_kit()?;
         let message = unsafe { dlsym(kit, c(MESSAGE).as_ptr()) };
         if message.is_null() {
-            return Err(format!("SimulatorKit has no {MESSAGE}"));
+            return Err(KeyboardError::Toolchain(format!(
+                "SimulatorKit has no {MESSAGE}"
+            )));
         }
         let button = unsafe { dlsym(kit, c(BUTTON).as_ptr()) };
         if button.is_null() {
-            return Err(format!("SimulatorKit has no {BUTTON}"));
+            return Err(KeyboardError::Toolchain(format!(
+                "SimulatorKit has no {BUTTON}"
+            )));
         }
         let class = unsafe { objc_getClass(c(CLIENT).as_ptr()) };
         if class.is_null() {
-            return Err(format!("SimulatorKit has no {CLIENT}"));
+            return Err(KeyboardError::Toolchain(format!(
+                "SimulatorKit has no {CLIENT}"
+            )));
         }
         let init: unsafe extern "C" fn(Id, *mut c_void, Id, *mut Id) -> Id =
             unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
@@ -82,7 +89,9 @@ impl Keyboard {
             )
         };
         if client.is_null() {
-            return Err(format!("SimulatorKit gave no keyboard for {udid}"));
+            return Err(KeyboardError::Refused(format!(
+                "SimulatorKit gave no keyboard for {udid}"
+            )));
         }
         Ok(Self {
             client,
@@ -92,10 +101,12 @@ impl Keyboard {
     }
 
     /// The lock button going down or coming up.
-    pub(crate) fn lock_button(&self, down: bool) -> Result<(), String> {
+    pub(crate) fn lock_button(&self, down: bool) -> Result<(), KeyboardError> {
         let message = unsafe { (self.button)(LOCK, if down { 1 } else { 2 }, BUTTONS) };
         if message.is_null() {
-            return Err("SimulatorKit made no message for the lock button".into());
+            return Err(KeyboardError::Refused(
+                "SimulatorKit made no message for the lock button".into(),
+            ));
         }
         self.hand_over(message);
         Ok(())
@@ -119,10 +130,12 @@ impl Keyboard {
 }
 
 impl crate::keyboard::KeySender for Keyboard {
-    fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+    fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError> {
         let message = unsafe { (self.message)(usage, if down { 1 } else { 2 }) };
         if message.is_null() {
-            return Err(format!("SimulatorKit made no message for key {usage:#x}"));
+            return Err(KeyboardError::Refused(format!(
+                "SimulatorKit made no message for key {usage:#x}"
+            )));
         }
         self.hand_over(message);
         Ok(())
@@ -142,14 +155,14 @@ unsafe impl Sync for Keyboard {}
 const SET_KEYBOARD: &str = "setHardwareKeyboardEnabled:keyboardType:error:";
 
 /// CoreSimulator's per-device hardware keyboard: connected or not.
-pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), KeyboardError> {
     let device = booted_device(udid)?;
     let responds: unsafe extern "C" fn(Id, *mut c_void, *mut c_void) -> bool =
         unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
     if !unsafe { responds(device, sel("respondsToSelector:"), sel(SET_KEYBOARD)) } {
-        return Err(format!(
+        return Err(KeyboardError::Toolchain(format!(
             "this Xcode's CoreSimulator has no -[SimDevice {SET_KEYBOARD}]"
-        ));
+        )));
     }
     // BOOL enabled, unsigned char keyboardType (0 is the one measured), NSError **
     let set: unsafe extern "C" fn(Id, *mut c_void, bool, u8, *mut Id) -> bool =
@@ -166,12 +179,12 @@ pub(crate) fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> 
     } else {
         to_string(msg0(err, "localizedDescription") as CFTypeRef)
     };
-    Err(format!(
+    Err(KeyboardError::Refused(format!(
         "CoreSimulator did not {asked} the hardware keyboard of {udid}: {}",
         if said.is_empty() {
             "it gave no reason"
         } else {
             &said
         }
-    ))
+    )))
 }

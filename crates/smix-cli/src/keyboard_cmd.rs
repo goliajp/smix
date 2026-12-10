@@ -69,7 +69,7 @@ pub async fn run(simctl: &SimctlClient, args: KeyboardArgs) -> Result<(), crate:
     }
     press(&udid, &args.keys)
         .await
-        .map_err(crate::CliError::Other)?;
+        .map_err(crate::CliError::keys)?;
     let keys: Vec<&str> = args.keys.iter().map(Chord::as_str).collect();
     println!(
         "keyboard: {udid} pressed {} (full keyboard access {state})",

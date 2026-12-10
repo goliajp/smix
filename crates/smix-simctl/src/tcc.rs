@@ -193,6 +193,7 @@ mod tests {
         assert!(
             grant("U", "a'b", SimctlPermission::Camera)
                 .unwrap_err()
+                .to_string()
                 .contains("not a bundle id")
         );
     }

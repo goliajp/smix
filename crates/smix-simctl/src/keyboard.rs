@@ -17,14 +17,42 @@ pub use chord::Chord;
 /// Sets and returns; whether an app on the device sees a keyboard is read
 /// on the device.
 #[cfg(target_os = "macos")]
-pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), KeyboardError> {
     crate::keyboard_sys::set_hardware_keyboard(udid, on)
 }
 
 /// Connect or disconnect the hardware keyboard of the booted simulator `udid`.
 #[cfg(not(target_os = "macos"))]
-pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), String> {
-    Err("a simulator's hardware keyboard needs macOS".into())
+pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's hardware keyboard needs macOS".into(),
+    ))
+}
+
+/// Why a simulator's keyboard, or its lock button, was not reached or did
+/// not do as asked.
+#[derive(Debug, thiserror::Error)]
+pub enum KeyboardError {
+    /// This machine's Xcode could not be asked: a framework that did not
+    /// load, or one without the symbol the keyboard is driven through.
+    #[error("{0}")]
+    Toolchain(String),
+    /// The simulator is listed and is not booted.
+    #[error("{udid} is not booted; boot it first")]
+    NotBooted {
+        /// The simulator asked for.
+        udid: String,
+    },
+    /// CoreSimulator lists no such simulator.
+    #[error("CoreSimulator lists no simulator {udid}")]
+    NotListed {
+        /// The simulator asked for.
+        udid: String,
+    },
+    /// CoreSimulator or SimulatorKit was asked and did not do it, in the
+    /// words it gave, if any.
+    #[error("{0}")]
+    Refused(String),
 }
 
 /// How long a key stays down, and how long between chords: a focus move is
@@ -38,7 +66,7 @@ const BETWEEN: Duration = Duration::from_millis(500);
 ///
 /// Sends and returns; what the app did with them is the caller's to look at.
 #[cfg(target_os = "macos")]
-pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
+pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), KeyboardError> {
     // one client for the whole sequence; messages are sent asynchronously,
     // so the last key is given its gap before the client goes
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
@@ -52,7 +80,7 @@ pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
 /// What sends one key going down or coming up, by USB HID usage.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) trait KeySender {
-    fn send(&self, usage: u32, down: bool) -> Result<(), String>;
+    fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError>;
 }
 
 /// One chord on `keys`: its keys down in order, held, and up in reverse.
@@ -60,7 +88,11 @@ pub(crate) trait KeySender {
 /// A send that fails leaves no key held: every key that went down is let
 /// go, and the first error is the one returned.
 #[cfg(any(target_os = "macos", test))]
-async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Result<(), String> {
+async fn press_chord(
+    keys: &impl KeySender,
+    chord: &Chord,
+    held: Duration,
+) -> Result<(), KeyboardError> {
     let mut down = Vec::with_capacity(chord.usages.len());
     let mut failed = None;
     for u in &chord.usages {
@@ -85,13 +117,15 @@ async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Re
 
 /// Press `chords` one after another on the booted simulator `udid`.
 #[cfg(not(target_os = "macos"))]
-pub async fn press(_: &str, _: &[Chord]) -> Result<(), String> {
-    Err("a simulator's keyboard needs macOS".into())
+pub async fn press(_: &str, _: &[Chord]) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's keyboard needs macOS".into(),
+    ))
 }
 
 /// Press and let go of the lock button.
 #[cfg(target_os = "macos")]
-async fn press_lock(udid: &str) -> Result<(), String> {
+async fn press_lock(udid: &str) -> Result<(), KeyboardError> {
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
     keyboard.lock_button(true)?;
     tokio::time::sleep(DOWN).await;
@@ -101,8 +135,10 @@ async fn press_lock(udid: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-async fn press_lock(_: &str) -> Result<(), String> {
-    Err("a simulator's lock button needs macOS".into())
+async fn press_lock(_: &str) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's lock button needs macOS".into(),
+    ))
 }
 
 /// `notifyutil -g`'s answer: `<name> <state>`.
@@ -163,7 +199,8 @@ impl crate::SimctlClient {
     /// could not be pressed. Once it has been, what follows is a
     /// [`Locked`], not an error.
     pub async fn lock(&self, udid: &str) -> Result<Locked, crate::DeviceControlError> {
-        let failed = |e: String| crate::DeviceControlError::non_zero_exit("lock", 1, e);
+        let failed =
+            |e: KeyboardError| crate::DeviceControlError::non_zero_exit("lock", 1, e.to_string());
         if self.is_locked(udid).await? {
             return Ok(Locked::Already);
         }
@@ -225,12 +262,12 @@ mod tests {
     }
 
     impl KeySender for Sent {
-        fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+        fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError> {
             let mut log = self.log.lock().expect("log");
             let nth = log.len();
             log.push((usage, down));
             if self.fails == Some(nth) {
-                return Err(format!("send {nth} failed"));
+                return Err(KeyboardError::Refused(format!("send {nth} failed")));
             }
             Ok(())
         }
@@ -242,7 +279,9 @@ mod tests {
             fails,
         };
         let chord: Chord = spelled.parse().expect("a chord");
-        let done = press_chord(&keys, &chord, Duration::ZERO).await;
+        let done = press_chord(&keys, &chord, Duration::ZERO)
+            .await
+            .map_err(|e| e.to_string());
         (done, keys.log.into_inner().expect("log"))
     }
 

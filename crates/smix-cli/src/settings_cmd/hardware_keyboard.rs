@@ -81,9 +81,7 @@ pub(super) fn set(udid: &str, on: bool) -> Result<(), CliError> {
         return Err(CliError::said(smix_error::Cause::Flow, why));
     }
     let machine = machine().map_err(CliError::host)?;
-    // a sentence of the keyboard library's with nothing in it to tell
-    // this Xcode, the device and CoreSimulator's own words apart
-    smix_simctl::keyboard::set_hardware_keyboard(udid, on).map_err(CliError::Other)?;
+    smix_simctl::keyboard::set_hardware_keyboard(udid, on).map_err(CliError::keys)?;
     written_down(&machine, udid, on)
 }
 

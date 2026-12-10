@@ -203,26 +203,31 @@ pub(crate) fn developer_dir() -> Result<String, String> {
 }
 
 /// The booted CoreSimulator device for `udid`.
-pub(crate) fn booted_device(udid: &str) -> Result<Id, String> {
+pub(crate) fn booted_device(udid: &str) -> Result<Id, crate::keyboard::KeyboardError> {
+    use crate::keyboard::KeyboardError as E;
     let path =
         CString::new("/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator")
             .expect("no NUL");
     if unsafe { dlopen(path.as_ptr(), 2) }.is_null() {
-        return Err("CoreSimulator could not be loaded".into());
+        return Err(E::Toolchain("CoreSimulator could not be loaded".into()));
     }
     let class_name = CString::new("SimServiceContext").expect("no NUL");
     let class = unsafe { objc_getClass(class_name.as_ptr()) };
     if class.is_null() {
-        return Err("CoreSimulator has no SimServiceContext".into());
+        return Err(E::Toolchain(
+            "CoreSimulator has no SimServiceContext".into(),
+        ));
     }
-    let dir = cfstr(&developer_dir()?);
+    let dir = cfstr(&developer_dir().map_err(E::Toolchain)?);
     let ctx = msg_obj_err(class, "sharedServiceContextForDeveloperDir:error:", dir.0);
     if ctx.is_null() {
-        return Err("CoreSimulator gave no service context for this Xcode".into());
+        return Err(E::Toolchain(
+            "CoreSimulator gave no service context for this Xcode".into(),
+        ));
     }
     let set = msg_err(ctx, "defaultDeviceSetWithError:");
     if set.is_null() {
-        return Err("CoreSimulator gave no device set".into());
+        return Err(E::Toolchain("CoreSimulator gave no device set".into()));
     }
     let devices = msg0(set, "devices");
     let count = msg_u64(devices, "count");
@@ -232,12 +237,12 @@ pub(crate) fn booted_device(udid: &str) -> Result<Id, String> {
         let uuid = msg0(device, "UDID");
         if to_string(msg0(uuid, "UUIDString") as CFTypeRef) == wanted {
             if msg_u64(device, "state") != SIM_STATE_BOOTED {
-                return Err(format!("{udid} is not booted; boot it first"));
+                return Err(E::NotBooted { udid: udid.into() });
             }
             return Ok(device);
         }
     }
-    Err(format!("CoreSimulator lists no simulator {udid}"))
+    Err(E::NotListed { udid: udid.into() })
 }
 
 /// What a Device Hub control reports: the hinge slider a range in
@@ -306,7 +311,7 @@ unsafe impl Send for HidSession {}
 
 impl HidSession {
     pub fn open(udid: &str) -> Result<HidSession, String> {
-        let device = booted_device(udid)?;
+        let device = booted_device(udid).map_err(|e| e.to_string())?;
         let service = cfstr(SERVICE);
         let port = msg_port(device, "lookup:error:", service.0);
         if port == 0 {

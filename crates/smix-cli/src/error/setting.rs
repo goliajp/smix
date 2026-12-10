@@ -43,6 +43,21 @@ impl CliError {
         }
     }
 
+    /// A failure of a simulator's keyboard in its own words, judged by
+    /// what `e` is.
+    pub(crate) fn keys(e: smix_simctl::keyboard::KeyboardError) -> Self {
+        use smix_simctl::keyboard::KeyboardError as E;
+        let said = e.to_string();
+        match e {
+            E::Toolchain(_) => CliError::host(said),
+            E::NotBooted { .. } | E::NotListed { .. } => CliError::said(Cause::Device, said),
+            E::Refused(_) => CliError::unjudged(
+                "a reason CoreSimulator or SimulatorKit gives in a form that can be told apart",
+                said,
+            ),
+        }
+    }
+
     /// `said` for a record of a device smix made that was not written,
     /// read or removed, judged by what `e` is.
     pub(crate) fn record_said(
@@ -143,5 +158,31 @@ mod tests {
             judged += 1;
         }
         assert_eq!(judged, 8);
+    }
+
+    #[test]
+    fn a_keyboard_error_says_whose_failure_it_is_and_keeps_its_words() {
+        use smix_simctl::keyboard::KeyboardError as E;
+        let all = [
+            (
+                E::Toolchain("SimulatorKit could not be loaded from /x".into()),
+                Cause::Host,
+            ),
+            (E::NotBooted { udid: "U-1".into() }, Cause::Device),
+            (E::NotListed { udid: "U-1".into() }, Cause::Device),
+            (
+                E::Refused("SimulatorKit gave no keyboard for U-1".into()),
+                Cause::Unknown,
+            ),
+        ];
+        let mut judged = 0;
+        for (e, cause) in all {
+            let words = e.to_string();
+            let error = CliError::keys(e);
+            assert_eq!(error.whose(), cause, "{words}");
+            assert_eq!(error.to_string(), words);
+            judged += 1;
+        }
+        assert_eq!(judged, 4);
     }
 }

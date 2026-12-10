@@ -22,7 +22,9 @@ pub(crate) struct SimulatorKeys;
 #[async_trait::async_trait]
 impl HostKeys for SimulatorKeys {
     async fn press(&self, udid: &str, chord: &Chord) -> Result<(), String> {
-        smix_simctl::keyboard::press(udid, std::slice::from_ref(chord)).await
+        smix_simctl::keyboard::press(udid, std::slice::from_ref(chord))
+            .await
+            .map_err(|e| e.to_string())
     }
 }
 
