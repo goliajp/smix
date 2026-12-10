@@ -1453,7 +1453,15 @@ The device is an adb serial or a registered alias. An emulator's alias
 resolves to the AVD it was registered as, wherever that AVD is running now —
 a serial is a port, and an AVD can come up on a different one — and a
 checkout's book that gives the alias to another device stops the command
-(see *Which book answered*). Default port is the device's registered `runnerPort`, else 28080; `--runner-port` sets the host side, which
+(see *Which book answered*). An alias whose AVD no ready emulator answers as
+is refused with what this machine shows of it. Only an AVD with no emulator
+here is told `Start it with smix sim boot`. An emulator adb lists in a
+state other than `device` (`offline` while it starts, restarts or shuts
+down) is said with that state; an emulator process started for the AVD
+that adb does not list is said with its pid; an emulator adb lists that
+did not say which AVD it runs is said as that, since it may be this one.
+In those three cases the emulator is on the machine, and the command is to
+be run again once `adb devices` lists it as `device`. Default port is the device's registered `runnerPort`, else 28080; `--runner-port` sets the host side, which
 adb forwards to the runner's own port inside the device. Verbs given `--device` and no port dial the port the runner was brought up on. `runner down` takes the device positionally too, as `runner up` does. `runner up` is
 idempotent: if `/health` already answers on that port it says so and
 returns rather than stacking a second instrumentation onto it.

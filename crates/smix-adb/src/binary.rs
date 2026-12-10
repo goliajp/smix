@@ -100,9 +100,18 @@ pub fn device_command(serial: &str) -> std::process::Command {
 
 /// Run a blocking device shell query and keep its exit code and diagnostic.
 pub(crate) fn shell_output(serial: &str, args: &[&str]) -> Result<String, crate::AdbError> {
+    shell_said(serial, args).map(|(stdout, _)| stdout)
+}
+
+/// [`shell_output`] with what a query that exited 0 wrote to stderr too:
+/// `dumpsys` names a service it could not find there and exits 0.
+pub(crate) fn shell_said(serial: &str, args: &[&str]) -> Result<(String, String), crate::AdbError> {
     let out = device_command(serial).arg("shell").args(args).output()?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        Ok((
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
     } else {
         Err(crate::AdbError::NonZeroExit {
             subcommand: format!("shell {}", args.join(" ")),

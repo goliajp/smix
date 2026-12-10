@@ -64,7 +64,10 @@ pub use crash::{
 };
 pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes};
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
-pub use launcher::{launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
+pub use launcher::{
+    UserState, launcher_from_dumpsys, parse_resolved_activity, started_users_line, user_is_locked,
+    user_state,
+};
 pub use launcher_lookup::{Launcher, Reading, lookup_launcher};
 pub use live::{ListedDevice, ready_serials};
 pub use split_screen::{

@@ -184,9 +184,24 @@ from this table.
 - On Android, a message that says the device "is locked" means a PIN,
   pattern or password is set and has not been entered since the device
   booted: until it is, no app that is not direct-boot aware can start.
-  Unlock the device and run again. A message that the package declares no
+  Unlock the device and run again. It is said only of a device that has
+  booted (`sys.boot_completed` is 1) and whose user is `RUNNING_LOCKED`.
+  A message that the package declares no
   launcher means the app has neither a `LAUNCHER` nor a `LEANBACK_LAUNCHER`
-  entry; name one with `activity:` in the apps config.
+  entry; name one with `activity:` in the apps config. It is said only
+  when `dumpsys package` described the package; one the package manager
+  does not have is reported as not installed.
+- On Android, a message that the device "has not finished starting" means
+  the queries that say how the app is started did not answer about it: the
+  package service is not registered yet (`Can't find service: package`),
+  the answers were empty, or the user is still `BOOTING`,
+  `RUNNING_UNLOCKING`, or `RUNNING_LOCKED` before `sys.boot_completed` is
+  1. The message lists each query with what it answered. The device is
+  still booting, or its system restarted after it had booted; run the
+  command again once it is up. `smix sim boot --device <device>` waits for
+  an emulator adb lists and returns when it has booted. Until 27.0 the
+  same answers were reported as an app with no launcher activity, or as a
+  locked device.
 
 ### APP_NOT_IN_FOREGROUND
 

@@ -63,20 +63,57 @@ fn relative(activity: &str) -> String {
     }
 }
 
-/// Whether the current user is still locked, from `dumpsys user`'s
-/// `Started users state: [0=RUNNING_LOCKED]`. `None` when the line is
-/// not there to read.
+/// Where the first started user is on its way from boot to unlocked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserState {
+    /// `BOOTING`: the user is being started.
+    Booting,
+    /// `RUNNING_LOCKED`: started, its storage still locked. Every boot
+    /// passes through this; a device with a credential stays here until
+    /// it is entered.
+    Locked,
+    /// `RUNNING_UNLOCKING`: the storage is being unlocked, which no
+    /// credential is waited for.
+    Unlocking,
+    /// `RUNNING_UNLOCKED`.
+    Unlocked,
+}
+
+/// `dumpsys user`'s `Started users state: [0=RUNNING_LOCKED]` line,
+/// trimmed, when it is there.
 #[must_use]
-pub fn user_is_locked(dumpsys_user: &str) -> Option<bool> {
-    let line = dumpsys_user
+pub fn started_users_line(dumpsys_user: &str) -> Option<&str> {
+    dumpsys_user
         .lines()
-        .find_map(|l| l.trim().strip_prefix("Started users state:"))?;
+        .map(str::trim)
+        .find(|l| l.starts_with("Started users state:"))
+}
+
+/// The state of the first started user, from `dumpsys user`. `None` when
+/// the line is not there to read or names a state not listed here.
+#[must_use]
+pub fn user_state(dumpsys_user: &str) -> Option<UserState> {
+    let line = started_users_line(dumpsys_user)?.strip_prefix("Started users state:")?;
     let state = line.trim().trim_matches(['[', ']']).split(',').next()?;
     let (_, state) = state.trim().split_once('=')?;
     match state {
-        "RUNNING_LOCKED" | "RUNNING_UNLOCKING" => Some(true),
-        "RUNNING_UNLOCKED" => Some(false),
+        "BOOTING" => Some(UserState::Booting),
+        "RUNNING_LOCKED" => Some(UserState::Locked),
+        "RUNNING_UNLOCKING" => Some(UserState::Unlocking),
+        "RUNNING_UNLOCKED" => Some(UserState::Unlocked),
         _ => None,
+    }
+}
+
+/// Whether the current user is still locked, from `dumpsys user`'s
+/// `Started users state: [0=RUNNING_LOCKED]`. `None` when the line is
+/// not there to read, and for a user still being started.
+#[must_use]
+pub fn user_is_locked(dumpsys_user: &str) -> Option<bool> {
+    match user_state(dumpsys_user)? {
+        UserState::Booting => None,
+        UserState::Locked | UserState::Unlocking => Some(true),
+        UserState::Unlocked => Some(false),
     }
 }
 

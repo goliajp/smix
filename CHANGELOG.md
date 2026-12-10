@@ -837,6 +837,26 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `keyboard_did_not_close`. Each strategy watched for about a second, and
   a dismissal that finished just after the last one's look was reported
   as a keyboard that stayed.
+- Android: an emulator alias whose emulator is on the machine and not
+  answering adb is no longer told `which is not running. Start it with
+  smix sim boot`. The refusal says what is there: the state adb lists the
+  emulator in when it is not `device`, the pid of an emulator process adb
+  does not list, or an emulator adb lists that did not say which AVD it
+  runs. Only an AVD with no emulator on the machine is told to start one.
+  In Rust, `EmulatorAddress` gains the variant `NotAnswering`, and
+  `smix_target::Sources` the methods `listed_emulators` and
+  `emulator_processes`.
+- Android: starting an app on a device whose system has not finished
+  starting says so, with each query asked and what it answered. The
+  package service not being registered yet, or answering nothing, was
+  reported as `has no MAIN activity in LAUNCHER or LEANBACK_LAUNCHER`; a
+  user in `RUNNING_UNLOCKING`, or in `RUNNING_LOCKED` before
+  `sys.boot_completed` was 1, was reported as locked with a PIN that had
+  not been entered. A package the package manager does not have is
+  reported as not installed, where it was also reported as having no
+  launcher. The failure code is `APP_NOT_RUNNING` as before. In Rust,
+  `smix_adb::Launcher` gains `NotInstalled` and `NotStarted`, and
+  `DeviceControlError` gains `DeviceStarting`.
 - iOS: a text or label selector finds a UIKit element whose label has a
   line break in it. The runner's lookup missed it, so `assertVisible`,
   `tapOn` and `wait-for` failed for an element on screen and

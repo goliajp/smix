@@ -1,8 +1,16 @@
 //! Resolve an Android launcher through the package manager and its filter table.
+//!
+//! A system that is still starting answers these queries too: `cmd` exits
+//! 20 naming the service it could not find, `dumpsys` says the same on
+//! stderr and exits 0 with nothing on stdout, and the user passes through
+//! `RUNNING_LOCKED` and `RUNNING_UNLOCKING` on every boot. None of that
+//! is an app without a launcher or a credential nobody entered, so each
+//! verdict here needs an answer that says it.
 
 use std::ops::ControlFlow;
 
-use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity, user_is_locked};
+use crate::launcher::{UserState, started_users_line, user_state};
+use crate::{AdbClient, AdbError, launcher_from_dumpsys, parse_resolved_activity};
 
 /// What Android reported for the package's launch activity.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,9 +53,11 @@ impl Reading {
     }
 }
 
+#[derive(Clone, Copy)]
 enum Query {
     Resolve,
     User,
+    BootCompleted,
     Package,
 }
 
@@ -64,48 +74,147 @@ impl Query {
                 package,
             ],
             Self::User => vec!["dumpsys", "user"],
+            Self::BootCompleted => vec!["getprop", "sys.boot_completed"],
             Self::Package => vec!["dumpsys", "package", package],
         }
     }
+}
 
-    fn answer(
-        self,
-        package: &str,
-        answer: Result<String, AdbError>,
-    ) -> Result<ControlFlow<Launcher, Self>, AdbError> {
+/// What `cmd` and `dumpsys` say of a service that is not registered.
+const NO_SERVICE: &str = "Can't find service";
+
+/// The first line a query wrote, stdout before stderr, quoted; `nothing`
+/// when it wrote none.
+fn first_line(stdout: &str, stderr: &str) -> String {
+    stdout
+        .lines()
+        .chain(stderr.lines())
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map_or_else(|| "nothing".to_string(), |line| format!("{line:?}"))
+}
+
+/// The queries asked so far that did not settle the lookup.
+struct Lookup<'a> {
+    package: &'a str,
+    readings: Vec<Reading>,
+}
+
+impl Lookup<'_> {
+    fn note(&mut self, query: Query, answer: String) {
+        self.readings.push(Reading {
+            query: query.args(self.package).join(" "),
+            answer,
+        });
+    }
+
+    fn not_started(&mut self) -> ControlFlow<Launcher, Query> {
+        ControlFlow::Break(Launcher::NotStarted(std::mem::take(&mut self.readings)))
+    }
+
+    /// Take one query's answer: the verdict, or the next query.
+    ///
+    /// A non-zero exit is an answer for the resolver and the user service
+    /// (the package table can still say), and for the package table when
+    /// it is the service saying it is not there. Any other failure of the
+    /// last query, and every failure to run adb at all, is the caller's.
+    fn take(
+        &mut self,
+        query: Query,
+        answer: Result<(String, String), AdbError>,
+    ) -> Result<ControlFlow<Launcher, Query>, AdbError> {
         use ControlFlow::{Break, Continue};
-        // A failed resolver or unavailable user service can still be followed
-        // by a usable package table. Preserve the last query's failure.
-        let text = match answer {
-            Err(AdbError::NonZeroExit { .. }) if matches!(self, Self::Resolve) => {
-                return Ok(Continue(Self::User));
+        let (stdout, stderr) = match (query, answer) {
+            (Query::Resolve | Query::User, Err(AdbError::NonZeroExit { code, stderr, .. })) => {
+                self.note(
+                    query,
+                    format!("exit {code} with {}", first_line("", &stderr)),
+                );
+                return Ok(Continue(match query {
+                    Query::Resolve => Query::User,
+                    Query::User | Query::BootCompleted | Query::Package => Query::Package,
+                }));
             }
-            Err(AdbError::NonZeroExit { .. }) if matches!(self, Self::User) => {
-                return Ok(Continue(Self::Package));
+            (Query::Package, Err(AdbError::NonZeroExit { code, stderr, .. }))
+                if stderr.contains(NO_SERVICE) =>
+            {
+                self.note(
+                    query,
+                    format!("exit {code} with {}", first_line("", &stderr)),
+                );
+                return Ok(self.not_started());
             }
-            result => result?,
+            (Query::Resolve | Query::User | Query::BootCompleted | Query::Package, answer) => {
+                answer?
+            }
         };
-        Ok(match self {
-            Self::Resolve => match parse_resolved_activity(&text, package) {
+        Ok(match query {
+            Query::Resolve => match parse_resolved_activity(&stdout, self.package) {
                 Some(activity) => Break(Launcher::Activity(activity)),
-                None => Continue(Self::User),
+                None => {
+                    self.note(query, first_line(&stdout, &stderr));
+                    Continue(Query::User)
+                }
             },
-            Self::User if user_is_locked(&text) == Some(true) => Break(Launcher::UserLocked),
-            Self::User => Continue(Self::Package),
-            Self::Package => Break(
-                launcher_from_dumpsys(&text, package).map_or(Launcher::Missing, Launcher::Activity),
-            ),
+            Query::User => {
+                let line = started_users_line(&stdout)
+                    .map_or_else(|| first_line(&stdout, &stderr), |line| format!("{line:?}"));
+                self.note(query, line);
+                match user_state(&stdout) {
+                    Some(UserState::Booting | UserState::Unlocking) => self.not_started(),
+                    Some(UserState::Locked) => Continue(Query::BootCompleted),
+                    Some(UserState::Unlocked) | None => Continue(Query::Package),
+                }
+            }
+            Query::BootCompleted if stdout.trim() == "1" => Break(Launcher::UserLocked),
+            Query::BootCompleted => {
+                self.note(query, first_line(&stdout, &stderr));
+                self.not_started()
+            }
+            Query::Package => {
+                if let Some(activity) = launcher_from_dumpsys(&stdout, self.package) {
+                    Break(Launcher::Activity(activity))
+                } else if describes(&stdout, self.package) {
+                    Break(Launcher::Missing)
+                } else if lacks(&stdout, self.package) {
+                    Break(Launcher::NotInstalled)
+                } else {
+                    self.note(query, first_line(&stdout, &stderr));
+                    self.not_started()
+                }
+            }
         })
     }
+}
+
+/// Whether `dumpsys package <pkg>` described the package: its
+/// `Package [<pkg>] (<id>):` entry under `Packages:`.
+fn describes(dumpsys_package: &str, package: &str) -> bool {
+    let entry = format!("Package [{package}] ");
+    dumpsys_package
+        .lines()
+        .any(|line| line.trim_start().starts_with(&entry))
+}
+
+/// Whether `dumpsys package <pkg>` said it has no such package.
+fn lacks(dumpsys_package: &str, package: &str) -> bool {
+    let line = format!("Unable to find package: {package}");
+    dumpsys_package.lines().any(|l| l.trim() == line)
 }
 
 impl AdbClient {
     /// Resolve the launcher using this client's binary and device.
     pub async fn lookup_launcher(&self, serial: &str, package: &str) -> Result<Launcher, AdbError> {
+        let mut lookup = Lookup {
+            package,
+            readings: Vec::new(),
+        };
         let mut query = Query::Resolve;
         loop {
-            let answer = self.shell(serial, &query.args(package)).await;
-            match query.answer(package, answer)? {
+            let answer = self
+                .run_capture(Some(serial), "shell", &query.args(package))
+                .await;
+            match lookup.take(query, answer)? {
                 ControlFlow::Break(result) => return Ok(result),
                 ControlFlow::Continue(next) => query = next,
             }
@@ -115,11 +224,14 @@ impl AdbClient {
 
 /// Resolve the launcher for the synchronous Android runner lifecycle.
 pub fn lookup_launcher(serial: &str, package: &str) -> Result<Launcher, AdbError> {
+    let mut lookup = Lookup {
+        package,
+        readings: Vec::new(),
+    };
     let mut query = Query::Resolve;
     loop {
-        let args = query.args(package);
-        let answer = crate::binary::shell_output(serial, &args);
-        match query.answer(package, answer)? {
+        let answer = crate::binary::shell_said(serial, &query.args(package));
+        match lookup.take(query, answer)? {
             ControlFlow::Break(result) => return Ok(result),
             ControlFlow::Continue(next) => query = next,
         }
