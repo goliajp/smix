@@ -60,6 +60,8 @@ source "$ROOT/scripts/lib/e2e-devices.sh"
 source "$ROOT/scripts/dev/lib/read-back-checks.sh"
 # shellcheck source=lib/read-back-android-turn.sh
 source "$ROOT/scripts/dev/lib/read-back-android-turn.sh"
+# shellcheck source=lib/read-back-android-awake.sh
+source "$ROOT/scripts/dev/lib/read-back-android-awake.sh"
 
 AND="$E2E_ANDROID"
 IOS="$E2E_IOS"
@@ -85,7 +87,7 @@ WORK="$(mktemp -d)"
 : >"$WORK/verbs"
 SERIAL="" UDID="" DEV="" PORT="" POPUP="" BUTTON=""
 AND_UP=0 IOS_UP=0 AND_WE_BOOTED=0 IOS_WE_BOOTED=0 AND_INSTALLED=0 IOS_INSTALLED=0
-APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_SET=0 FULL_ACCESS_SET=0
+APPEARANCE_WAS="" APPEARANCE_ON="" AND_TURNED=0 IOS_TURNED=0 HK_WAS="" RECORDING=0 CAPSULE_UP=0 STAY_AWAKE_BACK="" FULL_ACCESS_SET=0
 # $1 what was not done, then the smix arguments; a teardown step that fails says so
 or_warn() {
   local what="$1" said
@@ -98,7 +100,7 @@ cleanup() {
     sim settings --device "$UDID" "hardware-keyboard=$HK_WAS"
   [ -z "$APPEARANCE_WAS" ] || or_warn "the appearance of $APPEARANCE_ON was not put back to $APPEARANCE_WAS" \
     sim settings --device "$APPEARANCE_ON" "appearance=$APPEARANCE_WAS"
-  [ "$STAY_AWAKE_SET" = 0 ] || or_warn "$SERIAL was left staying awake" sim stay-awake --device "$SERIAL" off
+  [ -z "$STAY_AWAKE_BACK" ] || or_warn "stay-awake on $SERIAL was not put back to $STAY_AWAKE_BACK" sim stay-awake --device "$SERIAL" "$STAY_AWAKE_BACK"
   [ "$FULL_ACCESS_SET" = 0 ] || or_warn "Full Keyboard Access on $UDID was left on" sim keyboard --device "$UDID" --full-access off
   [ "$AND_TURNED" = 0 ] || or_warn "$SERIAL was not turned back to portrait" \
     sim orientation --device "$SERIAL" portrait --runner-port "$AND_PORT"
@@ -175,13 +177,6 @@ reverse_listed() {
   out="$(with_deadline 20 adb -s "$SERIAL" reverse --list 2>&1)" || { SAW="adb reverse --list failed: $out"; return 1; }
   SAW="adb reverse --list says $(printf '%s' "$out" | tr '\n' ';')"
   case "$1:$SAW" in yes:*" tcp:$REV_PORT tcp:"*) return 0 ;; yes:*) return 1 ;; *" tcp:$REV_PORT tcp:"*) return 1 ;; *) return 0 ;; esac
-}
-# stays_on <on|off>: what the device's own setting reads
-stays_on() {
-  local v
-  v="$(and_sh settings get global stay_on_while_plugged_in)"
-  SAW="settings get global stay_on_while_plugged_in says $v"
-  case "$1:$v" in on:0 | on:null | on:) return 1 ;; on:*) return 0 ;; off:0) return 0 ;; *) return 1 ;; esac
 }
 camera_granted() {
   SAW="$(and_sh dumpsys package "$AND_APPID" | grep -m1 'android.permission.CAMERA: granted=')"
@@ -316,19 +311,7 @@ android_leg() {
   ask AND-REVERSE-REMOVE 60 sim reverse --device "$SERIAL" "$REV_PORT" --remove
   verified AND-REVERSE-REMOVE "sim reverse $REV_PORT --remove"
   witness AND-REVERSE-REMOVE-WITNESS same-source "adb reverse --list no longer has device port $REV_PORT" 10 reverse_listed no
-  if stays_on off; then
-    ask AND-STAY-AWAKE 60 sim stay-awake --device "$SERIAL" on
-    STAY_AWAKE_SET=1
-    verified AND-STAY-AWAKE "sim stay-awake on"
-    witness AND-STAY-AWAKE-WITNESS same-source "the device's setting reads on" 10 stays_on on
-    ask AND-STAY-AWAKE-BACK 60 sim stay-awake --device "$SERIAL" off
-    verified AND-STAY-AWAKE-BACK "sim stay-awake off"
-    witness AND-STAY-AWAKE-BACK-WITNESS same-source "the device's setting reads off again" 10 stays_on off
-    # only a setting read off is left to itself at the end
-    if stays_on off; then STAY_AWAKE_SET=0; fi
-  else
-    left_out AND-STAY-AWAKE "$SERIAL already stays awake ($SAW), and this check only turns on what it can turn back off"
-  fi
+  stay_awake_checks
 
   if [ "$(and_sh su 0 id -u)" = 0 ]; then
     ask AND-PERMISSION-GRANT 90 sim permission --device "$SERIAL" --app "$AND_APPID" notifications grant
