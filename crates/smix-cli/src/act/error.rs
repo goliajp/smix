@@ -93,11 +93,12 @@ impl From<ActError> for crate::CliError {
             ActError::Said { cause, .. } => {
                 Failure::said(cause, FailureCode::DriverError, said.clone())
             }
-            ActError::Timeout { .. } => Failure::said(
-                FailureCode::Timeout.usual_cause(),
-                FailureCode::Timeout,
-                said.clone(),
-            ),
+            // the element did not come in time, and nothing read here says
+            // whether the app never showed it or the selector names
+            // something that is not on this screen
+            ActError::Timeout { .. } => {
+                Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone())
+            }
         };
         crate::CliError::Failed {
             said,
