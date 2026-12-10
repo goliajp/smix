@@ -306,7 +306,7 @@ with `ok: false`, `verb`, `cause: "flow"` and `message`:
 | `runner up --platform android` | `--runner-project`, `--supervise` | an Android device |
 | `sim register` | `--runner-bundle-prefix`; `--avd` | a `--kind` other than `physical-ios`; a `--kind` other than `emulator` |
 | `sim permission <name> grant\|revoke\|reset` | a permission only the other platform has; `bluetooth`, `health`, `faceid`, `homekit` | an Android device or a simulator; a simulator |
-| `sim boot` | `--cold`, `--unlock-pin` | a simulator |
+| `sim boot` | `--cold`, `--window`, `--unlock-pin` | a simulator |
 | `sim launch` | `--child-env` | anything but a simulator |
 | `sim terminate` | `--reclaim` | an Android phone |
 | `sim locale` | `--reboot` | an emulator |
@@ -326,8 +326,8 @@ fault there, and its kind is its record's.
 `capsule down --runner-port <N>` typed with a port other than the one the
 capsule is recorded on is a usage error as well. A refusal decided from
 what the device or a record says is 1: a bundle prefix the device was
-registered with, a runner built with another team, `sim boot --cold` for an
-emulator that is already running. A value no device takes (a setting that
+registered with, a runner built with another team, `sim boot --cold` or
+`--window` for an emulator that is already running. A value no device takes (a setting that
 does not exist, `text-size=huge`) is 1 too.
 
 `smix run` over several flows exits with the largest code any of them
@@ -593,7 +593,7 @@ smix sim create --ios --profile "iPhone 16" --name <NAME>   # make a new simulat
 smix sim delete --device <UDID|AVD|ALIAS>   # remove a simulator or AVD that `smix sim create` made; refused while it is running (shut it down first), while somebody holds it, for a device smix did not make, and when any of those cannot be read
 smix sim register <ALIAS> --device emulator-<port> --kind emulator --avd <AVD>   # an Android emulator, registered while it is off; `sim boot` starts that AVD on that port (a running one is registered without --avd, its AVD read off it)
 smix sim boot --device <ALIAS>          # an Android emulator runs with no window on the desktop unless asked
-smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an emulator already running and on a phone
+smix sim boot --device <ALIAS> --window # an Android emulator with its window on the desktop; refused on an iOS simulator, whose boot opens no window (exit 2, nothing is booted), on an emulator already running and on a phone (exit 1)
 smix sim boot --device <ALIAS> --cold   # an Android emulator boots from scratch instead of its Quick Boot snapshot, which keeps whatever state the device stopped in (a system UI that died stays dead); refused on anything else, and on an emulator already running
 smix sim boot --device <ALIAS> --unlock-pin 1357   # an Android emulator with a lock-screen PIN (or a password of letters and digits) is unlocked once it is up, with no window, before `booted` is printed; SMIX_UNLOCK_PIN is the default. Unlocked means both the user unlocked and the lock screen gone: the lock screen comes back whenever the screen goes off, so an emulator already running whose lock screen is back has its PIN entered again, and one without a PIN has its lock screen dismissed. Without a PIN, a locked emulator fails the boot with "is locked" or "shows its lock screen again"; a pattern cannot be entered. Works with the runner up. The PIN is never written down
 smix sim shutdown --device <ALIAS|UDID> # shutdown; for an emulator, returns once adb no longer lists it; an emulator alias whose process is running while adb does not list it is waited for up to 30 s, then its process is ended (SIGTERM, then SIGKILL) only when this machine's ledger says smix started that very process (same pid, same start time) and no other live process holds the device; otherwise exit 1 naming the pid, nothing ended

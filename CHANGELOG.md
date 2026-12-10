@@ -57,6 +57,15 @@ All notable changes to the `smix` workspace are documented here. The format foll
   device, in the sentence `--runner-bundle-prefix` is refused with there
   (one sentence names both when both were typed). Pass `--team` only for a
   physical device registered with `--kind physical-ios`.
+- **`smix sim boot --window` is refused for an iOS simulator.** The flag
+  shows an Android emulator's window; on a simulator it was taken, did
+  nothing, and the boot went ahead with exit 0. The command now exits 2
+  before anything is booted, naming the flag and the kind of device, and
+  with `--json` prints the object every value typed for another kind of
+  device gets (`ok: false`, `verb`, `cause: "flow"`, `message`). Pass
+  `--window` only for an Android emulator. An emulator that is already
+  running refuses it with exit 1, and a phone is refused for `sim boot`
+  itself, exit 1.
 - The Rust subprocess history, flow attempt history and app-data reset
   counters now live in `smix_store::telemetry`. Callers using these APIs
   directly should update their imports. Existing telemetry data remains readable.

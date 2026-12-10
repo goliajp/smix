@@ -94,6 +94,22 @@ The fix: pass `--team` only for a physical device registered with `--kind
 physical-ios`. A script that drives simulators and phones with one
 `runner up` line needs the flag on the phone's line only.
 
+### `sim boot --window` is for an Android emulator only
+
+`smix sim boot --device <DEVICE> --window` on an iOS simulator took the
+flag and did nothing with it: `simctl boot` opens no window, and the boot
+went ahead and exited 0. In 27 it exits 2 before anything is booted, and
+the sentence names the flag and the kind of device:
+
+```text
+error: dev is an iOS simulator, and --window shows an Android emulator's window: `simctl boot` opens none. Boot it without --window.
+```
+
+The fix: pass `--window` only for an Android emulator. A script that boots
+simulators and emulators with one `sim boot` line needs the flag on the
+emulator's line only. An emulator that is already running refuses the
+flag with exit 1, and a phone is refused for `sim boot` itself, exit 1.
+
 ### `capsule down` does not act on a capsule file from before the store
 
 A workspace that still has `.smix/capsule/<UDID>.state.json` was last
@@ -616,6 +632,7 @@ script that branches on a code needs these changes:
 | the holder does not hold the scope | `smix lease renew` | 3 | 1 |
 | a value typed for a kind of device it cannot apply to, refused before anything is sent: a permission only the other platform has, or one a simulator cannot be told | `smix sim permission` | 1 (0 on Android, which sent nothing) | 2 |
 | the same, for `--cold` or `--unlock-pin` on a simulator (a phone is refused for `sim boot` itself, 1 in both) | `smix sim boot` | 1 | 2 |
+| the same, for `--window` on a simulator, which 26 took, did nothing with and booted | `smix sim boot` | 0 | 2 |
 | the same, for `--child-env` on anything but a simulator, `--reclaim` on an Android phone, `--reboot` on an emulator | `smix sim launch`, `smix sim terminate`, `smix sim locale` | 1 | 2 |
 | the same, for a setting the device's platform does not have, or a value only the other platform takes | `smix sim settings`, `smix sim accessibility`, `smix sim locale` | 1 | 2 |
 | the same, for `--runner-project` or `--supervise` with `--platform android` | `smix runner up` | 1 | 2 |
