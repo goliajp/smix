@@ -46,6 +46,8 @@ pub enum UpError {
     /// Every attempt ran out of time.
     #[error("{message}")]
     GaveUp {
+        /// What the bring-up was still waiting for.
+        waited: StillWaiting,
         /// What was tried, with the end of the runner's log.
         message: String,
     },

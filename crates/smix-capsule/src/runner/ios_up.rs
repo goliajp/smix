@@ -185,7 +185,9 @@ pub fn up_on_with(
                     timeout_secs,
                     &crate::runner_log::tail(&log, 25),
                 ) {
-                    AfterTimeout::GiveUp { message } => return Err(UpError::GaveUp { message }),
+                    AfterTimeout::GiveUp { waited, message } => {
+                        return Err(UpError::GaveUp { waited, message });
+                    }
                     AfterTimeout::RetryAsAttach { because } => {
                         println!("{because}");
                         // Bring the app to the front ourselves. `activate`

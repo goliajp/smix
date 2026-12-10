@@ -13,7 +13,7 @@
 //! Pure on purpose: every row is reachable without a device, which is
 //! what makes the table exhaustive rather than illustrative.
 
-use smix_capsule::runner::{AfterTimeout, RunnerTarget, decide_after_timeout};
+use smix_capsule::runner::{AfterTimeout, RunnerTarget, StillWaiting, decide_after_timeout};
 
 const GAP: &str = "not-running";
 const LOG: &str = "…xcodebuild transcript…";
@@ -37,7 +37,7 @@ fn decide(
 
 fn refusal(verdict: AfterTimeout) -> String {
     match verdict {
-        AfterTimeout::GiveUp { message } => message,
+        AfterTimeout::GiveUp { message, .. } => message,
         AfterTimeout::RetryAsAttach { because } => {
             panic!("expected to stop, and it went round again: {because}")
         }
@@ -177,6 +177,27 @@ fn each_attempt_starts_its_own_clock() {
         body.contains("let deadline = smix_adb::wait::Deadline::after("),
         "the attempt no longer starts its own clock: it has to, or the two \
          attempts share one"
+    );
+}
+
+/// A refusal keeps what the bring-up was still waiting for: the server, or
+/// the session behind a server that answered.
+#[test]
+fn a_refusal_says_whether_the_server_ever_answered() {
+    let stopped =
+        |gap| decide_after_timeout(RunnerTarget::Simulator, None, false, false, gap, 300, LOG);
+    let AfterTimeout::GiveUp { waited, .. } = stopped(None) else {
+        panic!("no app named stops at once");
+    };
+    assert_eq!(waited, StillWaiting::ForTheServer);
+    let AfterTimeout::GiveUp { waited, .. } = stopped(Some(GAP)) else {
+        panic!("no app named stops at once");
+    };
+    assert_eq!(
+        waited,
+        StillWaiting::ForTheSession {
+            gap: GAP.to_string()
+        }
     );
 }
 
