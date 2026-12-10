@@ -31,12 +31,12 @@ const MIXED_RUNNERS: &str = "emulator-5986";
 
 const LONG_AGO: &str = "2020-01-01T00:00:00+00:00";
 
-struct Machine {
+pub(super) struct Machine {
     root: tempfile::TempDir,
 }
 
 impl Machine {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let root = tempfile::tempdir().expect("a machine directory");
         for dir in ["machine/leases", "home", "cwd/nested"] {
             std::fs::create_dir_all(root.path().join(dir)).expect("create");
@@ -44,7 +44,7 @@ impl Machine {
         Self { root }
     }
 
-    fn ledger_path(&self, id: &str) -> PathBuf {
+    pub(super) fn ledger_path(&self, id: &str) -> PathBuf {
         self.root
             .path()
             .join("machine/leases")
@@ -66,7 +66,7 @@ impl Machine {
         .expect("write a ledger");
     }
 
-    fn smix(&self, args: &[&str]) -> Output {
+    pub(super) fn smix(&self, args: &[&str]) -> Output {
         let at = |d: &str| self.root.path().join(d);
         let log = at("spawned.log");
         let tools = quiet(self.root.path(), &log, &["xcrun", "lsof", "pgrep"]);
