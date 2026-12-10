@@ -10,12 +10,11 @@
 //! tapped. What happened is that the tap landed and focus did not follow
 //! in the time the runner looked for it.
 
+use crate::plain_runner::{Answer, Asked};
 use smix_driver::{HttpRunnerClient, SimctlDriver};
 use smix_error::FailureCode;
 use smix_screen::{A11yNode, Rect};
 use smix_selector::{Modifiers, Selector};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SAW: &str = "nothing took keyboard focus and no keyboard came up in 14 looks over 2.1 s";
 
@@ -76,54 +75,70 @@ fn field() -> Selector {
     }
 }
 
-/// A runner whose tap lands on the field and whose `/fill` answers `fill`.
-async fn runner(fill: ResponseTemplate) -> MockServer {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/tree"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(screen()))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/tap-at-norm-coord"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "ok": true,
-            "chain": [{
-                "identifier": "fixture-input",
-                "label": "",
-                "frame": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
-            }]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/fill"))
-        .respond_with(fill)
-        .expect(1)
-        .mount(&server)
-        .await;
-    server
+/// A driver on a runner whose tap lands on the field and whose `/fill`
+/// answers `fill`, and what the runner was asked.
+fn on_a_runner(fill: Answer) -> (SimctlDriver, Asked) {
+    let tapped = serde_json::json!({
+        "ok": true,
+        "chain": [{
+            "identifier": "fixture-input",
+            "label": "",
+            "frame": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+        }]
+    });
+    let tree = serde_json::to_string(&screen()).expect("a tree");
+    let (port, asked) = crate::plain_runner::runner(
+        &[
+            ("/tree", Answer::new("200 OK", tree)),
+            (
+                "/tap-at-norm-coord",
+                Answer::new("200 OK", tapped.to_string()),
+            ),
+            ("/fill", fill),
+        ],
+        Answer::new("404 Not Found", ""),
+    );
+    let driver = SimctlDriver::new(HttpRunnerClient::with_base(format!(
+        "http://127.0.0.1:{port}"
+    )));
+    (driver, asked)
 }
 
-fn not_found(saw: Option<&str>) -> ResponseTemplate {
+/// The field was tapped once and the fill was sent once.
+fn tapped_and_filled_once(asked: &Asked) {
+    let paths: Vec<String> = asked
+        .lock()
+        .expect("the request log")
+        .iter()
+        .map(|(path, _)| path.clone())
+        .collect();
+    for path in ["/tap-at-norm-coord", "/fill"] {
+        assert_eq!(
+            paths.iter().filter(|p| p.as_str() == path).count(),
+            1,
+            "{path} in {paths:?}"
+        );
+    }
+}
+
+fn not_found(saw: Option<&str>) -> Answer {
     let mut body = serde_json::json!({
         "ok": false, "error": "not_found", "selector": {"text": "_focused_"}
     });
     if let Some(saw) = saw {
         body["saw"] = saw.into();
     }
-    ResponseTemplate::new(404).set_body_json(body)
+    Answer::new("404 Not Found", body.to_string())
 }
 
 #[tokio::test]
 async fn the_failure_names_the_field_and_what_the_runner_saw() {
-    let server = runner(not_found(Some(SAW))).await;
-    let d = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let (d, asked) = on_a_runner(not_found(Some(SAW)));
     let f = d
         .fill(&field(), "hello", None, true)
         .await
         .expect_err("nothing took focus");
+    tapped_and_filled_once(&asked);
     assert_eq!(f.code, FailureCode::ElementNotFound);
     // found and tapped, so not the flow's; which of the hint's readings holds was not read
     assert_eq!(f.cause, smix_error::Cause::Unknown);
@@ -149,12 +164,12 @@ async fn the_failure_names_the_field_and_what_the_runner_saw() {
 
 #[tokio::test]
 async fn a_runner_that_says_nothing_of_what_it_saw_is_still_put_in_the_callers_words() {
-    let server = runner(not_found(None)).await;
-    let d = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let (d, asked) = on_a_runner(not_found(None));
     let f = d
         .fill(&field(), "hello", None, true)
         .await
         .expect_err("nothing took focus");
+    tapped_and_filled_once(&asked);
     assert_eq!(f.code, FailureCode::ElementNotFound);
     assert_eq!(
         f.message,
@@ -168,12 +183,15 @@ async fn a_runner_that_says_nothing_of_what_it_saw_is_still_put_in_the_callers_w
 
 #[tokio::test]
 async fn any_other_answer_to_the_fill_is_left_as_it_was() {
-    let server = runner(ResponseTemplate::new(500).set_body_string(r#"{"error":"boom"}"#)).await;
-    let d = SimctlDriver::new(HttpRunnerClient::with_base(server.uri()));
+    let (d, asked) = on_a_runner(Answer::new(
+        "500 Internal Server Error",
+        r#"{"error":"boom"}"#,
+    ));
     let f = d
         .fill(&field(), "hello", None, true)
         .await
         .expect_err("the runner failed");
+    tapped_and_filled_once(&asked);
     assert_eq!(f.code, FailureCode::DriverError);
     assert!(f.message.contains("500"), "{}", f.message);
     assert!(
