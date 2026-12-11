@@ -17,13 +17,14 @@ use super::a_changed_state_is_read_back::changes;
 
 pub(super) const APP: &str = "com.example.app";
 
-/// Stand-ins for the host tools, each a `case` over its whole argument
-/// line: `arms` are tried in order and anything else is taken and prints
-/// nothing. `adb` sits in an SDK of its own and logs every call to
-/// `adb.log`, `xcrun` beside it to `xcrun.log`.
+/// Stand-ins for the host tools, each a `case` over its whole argument line:
+/// `arms` are tried in order, anything else prints nothing. `adb` sits in an
+/// SDK of its own and logs every call to `adb.log`, `xcrun` to `xcrun.log`;
+/// the adb server asked is one nobody listens on, never the machine's.
 pub(super) struct Host {
     pub(super) dir: tempfile::TempDir,
     pub(super) machine: super::scratch::Scratch,
+    adb_server: super::nobody_listens::NobodyListens,
 }
 
 impl Host {
@@ -31,6 +32,7 @@ impl Host {
         Self {
             dir: tempfile::tempdir().expect("a temp dir is available in tests"),
             machine: machine(tag),
+            adb_server: super::nobody_listens::nobody_listens(),
         }
     }
 
@@ -89,6 +91,7 @@ impl Host {
             .env("PATH", path)
             .env("ANDROID_HOME", &sdk)
             .env("ANDROID_AVD_HOME", self.dir.path().join("avd"))
+            .env("ANDROID_ADB_SERVER_PORT", &self.adb_server)
             .env("HOME", &self.machine)
             .env("SMIX_DEVICE_BUDGET_GIB", "64")
             // other tests' stand-in emulators run in the real process table beside this one
@@ -105,11 +108,8 @@ impl Host {
     }
 
     fn calls(&self, tool: &str) -> Vec<String> {
-        std::fs::read_to_string(self.dir.path().join(format!("{tool}.log")))
-            .unwrap_or_default()
-            .lines()
-            .map(str::to_string)
-            .collect()
+        let log = std::fs::read_to_string(self.dir.path().join(format!("{tool}.log")));
+        log.unwrap_or_default().lines().map(str::to_string).collect()
     }
 
     /// Every call `adb` was given, in order.
