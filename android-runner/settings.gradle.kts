@@ -5,10 +5,23 @@
 // /fill etc. — actual route impls land in c3c when fixture parity
 // reached).
 
+// Google's groups are asked of google() only, in both blocks. Asked of
+// Maven Central first (directly or through the plugin portal's redirect),
+// a 429 there ends the resolution before google() is tried. The rest of
+// com.google (guava, protobuf, gson) lives on Maven Central, not google().
+// pluginManagement is compiled apart from the script, so the filter is
+// written twice.
 pluginManagement {
     repositories {
+        exclusiveContent {
+            forRepository { google() }
+            filter {
+                includeGroupByRegex("com\\.android(\\..*)?")
+                includeGroupByRegex("androidx\\..*")
+                includeGroupByRegex("com\\.google\\.(android|firebase|mlkit)(\\..*)?")
+            }
+        }
         gradlePluginPortal()
-        google()
         mavenCentral()
     }
 }
@@ -16,7 +29,14 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        exclusiveContent {
+            forRepository { google() }
+            filter {
+                includeGroupByRegex("com\\.android(\\..*)?")
+                includeGroupByRegex("androidx\\..*")
+                includeGroupByRegex("com\\.google\\.(android|firebase|mlkit)(\\..*)?")
+            }
+        }
         mavenCentral()
     }
 }
