@@ -12,10 +12,10 @@ use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
 /// Eight Android tablets fill the 64 GiB budget the test host is given.
-const OTHERS: u16 = 8;
+pub(super) const OTHERS: u16 = 8;
 
 /// Stand-in emulators of another run of the tests, ended when dropped.
-struct Others(Vec<Child>);
+pub(super) struct Others(Vec<Child>);
 
 impl Drop for Others {
     fn drop(&mut self) {
@@ -28,7 +28,7 @@ impl Drop for Others {
 
 /// Start `OTHERS` stand-in emulators whose AVDs are not in `host`'s AVD
 /// home, and wait until the process table shows each one's command line.
-fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
+pub(super) fn another_run_s_emulators(host: &Host, prefix: &str) -> Others {
     // read by the shell, never executed itself: its path is what makes the
     // command line an emulator's
     let stand_in = host.dir.path().join("qemu-system-stand-in");

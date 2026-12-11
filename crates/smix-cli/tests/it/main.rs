@@ -126,6 +126,7 @@ mod runner_up_or_a_capsule_up_on_a_simulator;
 mod runner_up_refuses_a_value_the_runner_was_not_built_with;
 mod scratch;
 mod settings_written_together_are_read_back_together;
+mod sim_budget_says_what_it_left_out;
 mod sim_list_writes_nothing;
 mod smix_down_with_something_to_stop;
 #[path = "../../../smix-error/tests/it/source_tree.rs"]
