@@ -164,6 +164,18 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Unknown,
         ),
         (
+            "awake, lock screen not read",
+            screen(aw, None, Some(true), None, None),
+            true,
+            Cause::Unknown,
+        ),
+        (
+            "lock screen read, display not",
+            screen(None, Some(false), Some(true), None, None),
+            true,
+            Cause::Unknown,
+        ),
+        (
             "taken back",
             E::TakenBack {
                 error: Box::new(E::Start(StartError::Spawn(io()))),
