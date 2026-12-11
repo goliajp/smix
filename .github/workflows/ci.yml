@@ -757,8 +757,10 @@ jobs:
     # 334 s and 348 s of a 600 s ceiling, and it grows with every gate
     # added (it runs each of them twice). Sharing that ceiling meant a
     # new gate anywhere could cancel the whole job with nothing red.
-    # Ceiling, not a target: measured 334–348 s.
-    timeout-minutes: 15
+    # Ceiling, not a target: the sweep step measured 334–348 s, then 481–500 s,
+    # then 726 s once the stand-in self-tests of the device measurements were
+    # added, and ran past 15 minutes on the next run; about twice that.
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
