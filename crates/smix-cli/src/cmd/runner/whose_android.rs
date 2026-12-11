@@ -26,14 +26,16 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         E::Apk(apk) => return not_had(apk, said),
         E::App(app) => return not_in_front(app, said),
         // a window of another package holds the focus on the device; the
-        // lock screen is up; the device's accessibility service gives the
-        // runner windows other than the ones the device says are in front
+        // lock screen is up
         E::Covered { .. }
         | E::Unsettled {
             keyguard_showing: Some(true),
             ..
-        }
-        | E::Behind { .. } => Cause::Device,
+        } => Cause::Device,
+        // the device says which app is in front and the runner's own
+        // accessibility connection does not see it; replacing the runner
+        // brings the view back, as with a runner that sees no app
+        E::Behind { .. } => Cause::Smix,
         E::Unsettled {
             keyguard_showing: Some(false) | None,
             ..

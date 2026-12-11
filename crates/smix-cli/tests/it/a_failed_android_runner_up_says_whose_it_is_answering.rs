@@ -172,7 +172,7 @@ const ROWS: [Row; 8] = [
     Row {
         origin: "smix-capsule runner_android.rs:runner_view_is_current (another app)",
         fails: "the runner answering sees another app than the one the device resumed",
-        cause: "device",
+        cause: "smix",
         says: "the runner does not see the app that is in front",
         drive: the_runner_sees_another_app,
     },

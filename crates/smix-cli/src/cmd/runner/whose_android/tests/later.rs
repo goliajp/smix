@@ -48,7 +48,7 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
                 view: ViewBehind::NoWindows { foreground: name() },
             },
             true,
-            Cause::Device,
+            Cause::Smix,
         ),
         (
             "another app",
@@ -61,7 +61,7 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
                 },
             },
             true,
-            Cause::Device,
+            Cause::Smix,
         ),
         (
             "replaced, adb not run",
