@@ -174,6 +174,18 @@ pub(super) fn drive(row: &Row, args: &[&str], (key, sentence): (&str, &str)) -> 
         (None, _) => (said, all),
     };
     let mut wrong = Vec::new();
+    if owner.is_some() {
+        // with --json the close's line is not printed; it is the step's words
+        let step = serde_json::json!([{
+            "step": kind_closed(row.left), "cause": row.cause, "message": line,
+        }]);
+        if result["steps"] != step {
+            wrong.push(format!(
+                "{}: steps {} is not {step}",
+                row.name, result["steps"]
+            ));
+        }
+    }
     if !all.contains(&line) {
         wrong.push(format!(
             "{}: the sentence is not said: {line}\n{all}",

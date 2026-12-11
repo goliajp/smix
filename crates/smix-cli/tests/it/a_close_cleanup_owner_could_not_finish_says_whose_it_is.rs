@@ -56,8 +56,8 @@ const ROWS: &[Row] = &[
 #[test]
 fn a_close_cleanup_owner_could_not_finish_says_whose_it_is() {
     let message = format!(
-        "{OWNER}: 1 resource(s) could not be closed; each is said on stderr (what stopped \
-         each close is not read into this object)"
+        "{OWNER}: 1 resource(s) could not be closed; each is listed in steps with its own \
+         cause and words"
     );
     let mut driven = 0;
     let mut wrong = Vec::new();

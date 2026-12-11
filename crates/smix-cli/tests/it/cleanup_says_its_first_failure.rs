@@ -20,15 +20,17 @@ fn a_ledger_cleanup_could_not_read_is_the_hosts() {
     assert_eq!(said["cause"], "host", "{said}");
     assert_eq!(
         said["message"],
-        "a-task: 1 resource(s) could not be closed; each is said on stderr \
-         (what stopped each close is not read into this object)",
+        "a-task: 1 resource(s) could not be closed; each is listed in steps \
+         with its own cause and words",
         "{said}"
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains(&format!("{UNREADABLE}: its ledger could not be read")),
-        "{stderr}"
-    );
+    let line = stderr
+        .lines()
+        .find(|l| l.starts_with(&format!("{UNREADABLE}: its ledger could not be read")))
+        .unwrap_or_else(|| panic!("the ledger's line is not on stderr: {stderr}"));
+    let step = serde_json::json!([{ "step": "ledger", "cause": "host", "message": line }]);
+    assert_eq!(said["steps"], step, "{said}");
 }
 
 #[test]
