@@ -305,18 +305,29 @@ mod tests {
             matches!(&unread, Err(IfRunning::NotRead(e)) if e.party() == Some(Cause::Host)),
             "whether it runs was not read, and simctl that did not start is the host's: {unread:?}"
         );
-        let refused = Running {
+        let unlisted = |e: DeviceControlError| Running {
             registry: SimRegistry::default(),
-            simulators: Err(ListUnread::Simulators(DeviceControlError::Malformed {
-                subcommand: "list devices".into(),
-                detail: "simctl: the device list is not available".into(),
-            })),
+            simulators: Err(ListUnread::Simulators(e)),
             emulators: Ok(Vec::new()),
         };
+        let refused = unlisted(DeviceControlError::ListExited {
+            subcommand: "list devices".into(),
+            code: Some(3),
+            stderr: "simctl: the device list is not available".into(),
+        });
         let unread = refused.has(SIMULATOR);
         assert!(
             matches!(&unread, Err(e) if e.party().is_none()),
-            "simctl exiting in failure is read as `Malformed`, which is not smix's: {unread:?}"
+            "simctl exiting in failure says only its own words: {unread:?}"
+        );
+        let unparsed = unlisted(DeviceControlError::Malformed {
+            subcommand: "list devices".into(),
+            detail: "expected value at line 1 column 1".into(),
+        });
+        let unread = unparsed.has(SIMULATOR);
+        assert!(
+            matches!(&unread, Err(e) if e.party() == Some(Cause::Smix)),
+            "a list simctl gave that smix could not read is smix's: {unread:?}"
         );
         let on = running.if_running::<_, String>("emulator-5998", Ok(Some(90)));
         assert_eq!(worded(on), Ok(Some(90)));
