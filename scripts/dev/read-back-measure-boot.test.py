@@ -36,7 +36,7 @@ case "$*" in
   *boot_id) cat "$D/boot_id" ;;
   *"dumpsys power") [ "$SERVICES" = silent ] && echo "Can't find service: power" || echo "POWER MANAGER (dumpsys power)" ;;
   *"dumpsys window") [ "$SERVICES" = silent ] && echo "Can't find service: window" || echo "WINDOW MANAGER LAST ANR (dumpsys window lastanr)" ;;
-  *"dumpsys user"*) echo RUNNING_UNLOCKED ;;
+  *"shell dumpsys user") echo "  UserInfo{0:Owner:c13} running"; echo "    State: RUNNING_UNLOCKED" ;;
   *" reboot") echo 3 > "$D/down"; echo "booted-$(date +%s%N)" > "$D/boot_id" ;;
 esac
 """
@@ -80,7 +80,7 @@ def drive(body: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, lis
         if os.path.exists(pid):
             subprocess.run(["kill", open(pid).read().strip()], check=False)
     adb = open(os.path.join(d, "adb.asked")).read().splitlines() if os.path.exists(os.path.join(d, "adb.asked")) else []
-    smix = open(os.path.join(d, "smix.asked")).read().splitlines()
+    smix = open(os.path.join(d, "smix.asked")).read().splitlines() if os.path.exists(os.path.join(d, "smix.asked")) else []
     return out, adb, smix
 
 
@@ -132,6 +132,12 @@ def main() -> int:
     un = lines(out, "MEASURE-UNJUDGED M7 round=")
     assert len(un) == 5 and all("the control: sim launch before the reboot" in l for l in un), out.stdout
     every_adb_call_names_the_serial(adb)
+
+    # the rounds above end in the window, before user 0's state is read:
+    # it is read here, the dump asked as one word per argument
+    out, adb, _ = drive('named_round; echo "user=$(user_state)"')
+    assert "user=RUNNING_UNLOCKED\n" in out.stdout and "REACHED THE END" in out.stdout, (out.returncode, out.stderr)
+    assert adb[-1] == f"-s {SERIAL} shell dumpsys user", adb
     print("read-back-measure-boot.test: ok")
     return 0
 

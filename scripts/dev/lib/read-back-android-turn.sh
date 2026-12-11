@@ -32,7 +32,7 @@ turn_adb() {
 # with it).
 # shellcheck disable=SC2120  # the turn measurement's control passes one
 turn_trace() {
-  local i shape wm wide_at=""
+  local i shape wm acc usr wide_at=""
   TRACE="" WIDE=0 TALL=0 UNREAD=0 TURN_BOUNCES=$((${TURN_BOUNCES:-0}))
   for i in $(seq 0 "$TURN_TRACE_LOOKS"); do
     MADB_AVD="$AND" madb_round "$SERIAL"
@@ -56,8 +56,13 @@ print("%dx%d" % (w, h))' "$WORK/trace.png" 2>/dev/null)" || shape=unread
         wide_at=""
       fi
     fi
-    # shellcheck disable=SC2016  # the device's shell expands these
-    wm="$(turn_adb 10 shell 'dumpsys window displays | grep -Eo "mCurrentRotation=[A-Z_0-9]+|mLastOrientation=-?[0-9]+|mUserRotation=[A-Z_0-9]+|mUserRotationMode=[A-Z_0-9]+" | tr "\n" " "; echo accelerometer_rotation=$(settings get system accelerometer_rotation) user_rotation=$(settings get system user_rotation)' 2>/dev/null | tr '\n' ' ')"
+    # three reads, each one word per argument, filtered here: the wrapper
+    # does not send a pipeline for the device's shell to run
+    wm="$(turn_adb 10 shell dumpsys window displays 2>/dev/null \
+      | grep -Eo 'mCurrentRotation=[A-Z_0-9]+|mLastOrientation=-?[0-9]+|mUserRotation=[A-Z_0-9]+|mUserRotationMode=[A-Z_0-9]+' | tr '\n' ' ')"
+    acc="$(turn_adb 10 shell settings get system accelerometer_rotation 2>/dev/null | tr -d '\r\n')"
+    usr="$(turn_adb 10 shell settings get system user_rotation 2>/dev/null | tr -d '\r\n')"
+    [ -z "$wm$acc$usr" ] || wm="${wm}accelerometer_rotation=$acc user_rotation=$usr"
     TRACE="$TRACE | +${i}s $shape ${wm:-window manager unread}"
     if [ "$i" = 0 ] && [ $# -gt 0 ]; then
       "$@"

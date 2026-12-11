@@ -46,10 +46,10 @@ elif rest == "exec-out screencap -p":
         open(d + "/orient", "w").write(orient)
     w, h = (2400, 1080) if orient == "landscape" else (1080, 2400)
     sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", w, h))
-elif rest.startswith("shell dumpsys window displays |"):
-    print("mCurrentRotation=ROTATION_0 accelerometer_rotation=0 user_rotation=0")
 elif rest == "shell dumpsys window displays":
-    print("WINDOW MANAGER DISPLAY CONTENTS")
+    print("WINDOW MANAGER DISPLAY CONTENTS\r\n  mCurrentRotation=ROTATION_0 mLastOrientation=1\r")
+elif rest in ("shell settings get system accelerometer_rotation", "shell settings get system user_rotation"):
+    print("0\r")
 elif rest == "logcat -d -t 200":
     print("I/WindowManager: rotation changed")
 elif rest == "shell su 0 id -u":

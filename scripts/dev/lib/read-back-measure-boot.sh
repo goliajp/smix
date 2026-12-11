@@ -131,7 +131,7 @@ measure_boot() {
 
 # user_state: RUNNING_LOCKED / RUNNING_UNLOCKED of user 0, as dumpsys user says
 user_state() {
-  MADB_DEADLINE=3 madb_read "$SERIAL" shell "dumpsys user | grep -o 'RUNNING_[A-Z_]*' | head -1" 2>/dev/null | tr -d '\r\n'
+  MADB_DEADLINE=3 madb_read "$SERIAL" shell dumpsys user 2>/dev/null | grep -o 'RUNNING_[A-Z_]*' | head -1 | tr -d '\r\n'
 }
 
 # m7_three <round> <when>: `sim launch`, `sim lock` and (in the window
