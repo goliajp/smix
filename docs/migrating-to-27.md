@@ -942,7 +942,8 @@ instrumentation was started is `AndroidUpError::TakenBack { error, back }`:
 `String`. In `smix_adb`, `packages::install_test_apk`,
 `forwarding::install` and `start_launcher_activity` return
 `InstallError`, `ForwardError` and `LaunchError` where they returned
-`String`; `to_string()` gives the same words. With `--json`, a failed
+`String`, each `NotRun` when adb did not run and `Refused` when it ended
+in failure; `to_string()` gives the same words. With `--json`, a failed
 `runner up` on Android says whose failure it is in `cause` where it said
 `"unknown"`; a script that read `"unknown"` there reads the cause.
 

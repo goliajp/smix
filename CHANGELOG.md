@@ -102,14 +102,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `NotReplaced`, `Install`, `Forward`, `Start` (`StartError`: `LogDir`,
   `Log`, `LogHandle`, `Spawn`, `NotRecorded`), `Ended` and `NotHealthy`
   (with `EndedBecause`: `AnotherClient`, `DidNotAttach`), `NoApp` (read
-  with `no_app_screen`, giving `NoAppScreen`), and `TakenBack { error,
+  with `no_app_screen`, giving `NoAppScreen`: `SystemUiDown`,
+  `NotResponding`, `Off`, `Locked`, `Covered`, `OnAndUnlocked`, `Unread`),
+  and `TakenBack { error,
   back }` for a failure after the instrumentation was started, `back`
   (`TakenBack`) saying what was taken back. `runner_view_is_current`
   returns `ViewBehind` where it returned `String`. In `smix_adb`,
   `packages::install_test_apk` returns `InstallError`,
   `forwarding::install` returns `ForwardError` and
   `start_launcher_activity` returns `LaunchError` (all new), each keeping
-  apart an adb that did not run from one that refused. Each error's
+  apart an adb that did not run (`NotRun`) from one that refused
+  (`Refused`). Each error's
   `Display` is the sentence the `String` held. With `--json`, a failed
   `runner up` on Android says the cause its error is judged with (it
   said `cause: "unknown"` for every failure); the message and the exit
