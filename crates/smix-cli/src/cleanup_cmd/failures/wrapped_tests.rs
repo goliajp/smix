@@ -44,7 +44,11 @@ fn read_back(why: ReadFailure) -> CloseFailure {
 fn inventory(kind: u8) -> InventoryError {
     match kind {
         0 => InventoryError::NotRun(io()),
-        1 => InventoryError::NotText(std::str::from_utf8(&[0xff]).expect_err("not text")),
+        1 => InventoryError::NotText(
+            String::from_utf8(vec![0xff])
+                .expect_err("not text")
+                .utf8_error(),
+        ),
         _ => InventoryError::Unread(smix_adb::AdbError::Malformed {
             subcommand: "devices".into(),
             detail: "no header".into(),
