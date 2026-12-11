@@ -18,6 +18,10 @@
 #
 # A refusal inside a command substitution also ends the job's own shell:
 # the subshell's exit alone would let the job go on.
+#
+# MADB_DEADLINE=<secs>, set for one call, sends it under with_deadline
+# (scripts/lib/deadline.sh): a device mid-boot or mid-reboot can hold a
+# call that never answers.
 
 MADB_AVD=sim-smix-mini2-android
 # the runner's two packages: the only ones force-stop may name
@@ -61,7 +65,7 @@ madb_do() {
     *) madb_refuse "not a call madb_do sends: $*" ;;
   esac
   madb_ours "$serial"
-  "${ADB:-adb}" -s "$serial" "$@"
+  ${MADB_DEADLINE:+with_deadline "$MADB_DEADLINE"} "${ADB:-adb}" -s "$serial" "$@"
 }
 
 madb_read() {
@@ -78,5 +82,5 @@ madb_read() {
   if [ -z "$MADB_NAMED_AT" ] || [ $((SECONDS - MADB_NAMED_AT)) -ge 10 ]; then
     madb_ours "$serial"
   fi
-  "${ADB:-adb}" -s "$serial" "$@"
+  ${MADB_DEADLINE:+with_deadline "$MADB_DEADLINE"} "${ADB:-adb}" -s "$serial" "$@"
 }

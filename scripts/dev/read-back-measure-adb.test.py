@@ -26,6 +26,7 @@ ADB = """#!/bin/sh
 echo "$*" >> "$ADB_ASKED"
 case "$*" in
   *"emu avd name") printf '%s\\r\\nOK\\r\\n' "$AVD_NAME" ;;
+  *"shell sleep 5") sleep 5 ;;
 esac
 """
 
@@ -102,6 +103,11 @@ def main() -> int:
     # inside a command substitution the refusal still ends the job
     out, calls = drive('x="$(madb_read "$S" shell pidof x)"', "sim-smix-android-01")
     refused(out, calls, f"{SERIAL} is not {OURS}")
+    # MADB_DEADLINE ends a call that does not answer, with the deadline's status
+    deadline = os.path.join(HERE, "..", "lib", "deadline.sh")
+    out, calls = drive(f'source "{deadline}"\nMADB_DEADLINE=1 madb_read "$S" shell sleep 5\necho "rc=$?"', OURS)
+    assert "rc=142" in out.stdout, (out.stdout, out.stderr)
+    assert calls == [name, f"-s {SERIAL} shell sleep 5"], calls
     print("read-back-measure-adb.test: ok")
     return 0
 
