@@ -49,6 +49,8 @@ expect("a serial in an integration test", run({"crates/a/tests/t.rs": test('"emu
        ["crates/a/tests/t.rs:3: names the serial emulator-5554"])
 expect("the top of the range", run({"crates/a/tests/t.rs": test('"emulator-5682"')}), 1,
        ["names the serial emulator-5682"])
+expect("a serial in capitals", run({"crates/a/tests/t.rs": test('"EMULATOR-5554"')}), 1,
+       ["names the serial EMULATOR-5554"])
 expect("a serial in a test module inside production code",
        run({"crates/a/src/lib.rs": LIB + "\n#[cfg(test)]\nmod tests {\n" + test('"emulator-5560"') + "}\n"}), 1,
        ["crates/a/src/lib.rs:", "names the serial emulator-5560"])
@@ -76,4 +78,4 @@ if failures:
         print(f"  - {f}")
     print("a-test-reaches-no-real-emulator-port.test: FAIL")
     sys.exit(1)
-print("a-test-reaches-no-real-emulator-port.test: every case answered as it must (11 cases)")
+print("a-test-reaches-no-real-emulator-port.test: every case answered as it must (12 cases)")

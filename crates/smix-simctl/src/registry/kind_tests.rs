@@ -31,7 +31,7 @@ fn an_emulator_serial_is_recognised_not_guessed() {
     assert!(!is_emulator_serial("emulator-abcd"));
     // Case matters: adb matches serials verbatim, and this is not a
     // device. The UDID path upper-cases; this one must not.
-    assert!(!is_emulator_serial("EMULATOR-5554"));
+    assert!(!is_emulator_serial("EMULATOR-6554"));
     assert!(!is_emulator_serial("R5CT52DF07D"));
 }
 

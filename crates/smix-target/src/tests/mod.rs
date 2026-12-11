@@ -159,7 +159,7 @@ fn every_name_of_a_device_leads_to_it() {
             "pixel",
             "PIXEL",
             "emulator-6554",
-            "EMULATOR-5554",
+            "EMULATOR-6554",
             "Pixel Test",
             "emulator-6556"
         ])

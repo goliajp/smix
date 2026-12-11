@@ -49,7 +49,7 @@ LOW, HIGH = 5554, 5682
 TEST_CFG = re.compile(r"#\[cfg\((?:test|all\([^()]*\btest\b[^()]*\))\)\]")
 MODULE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.M)
 TEST_ATTR = re.compile(r"^\s*#\[(?:tokio::)?test\b", re.M)
-SERIAL = re.compile(r"emulator-(\d+)")
+SERIAL = re.compile(r"emulator-(\d+)", re.I)
 ADDRESS = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(\d+)")
 DIAL = re.compile(r"\bconnect|TcpStream|SocketAddr")
 NUMBER = re.compile(r"(?<![\w.])(\d{4})(?![\w.])")
@@ -158,7 +158,7 @@ def production_files(crate: Path) -> set[Path]:
 
 
 def offences(line: str) -> list[str]:
-    found = [f"names the serial emulator-{m.group(1)}" for m in SERIAL.finditer(line)
+    found = [f"names the serial {m.group(0)}" for m in SERIAL.finditer(line)
              if in_range(int(m.group(1))) and int(m.group(1)) % 2 == 0]
     found += [f"dials the address {m.group(0)}" for m in ADDRESS.finditer(line) if in_range(int(m.group(1)))]
     if DIAL.search(line) and not found:

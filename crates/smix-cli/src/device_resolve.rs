@@ -389,7 +389,7 @@ mod tests {
         // The uppercase spelling is not what adb answers to, so it is
         // not an emulator serial.
         assert_eq!(
-            classify_device(&reg, "EMULATOR-5554"),
+            classify_device(&reg, "EMULATOR-6554"),
             DeviceKind::Simulator
         );
     }
