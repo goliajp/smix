@@ -112,10 +112,13 @@ m9_hwkb() {
 # m9_key <key> <i>: the field focused, the key pressed while /keyboard-state
 # is read every 50 ms for three seconds from just before it
 m9_key() {
-  local t="M9-keys-$1-r$2" poller
+  local t="M9-keys-$1-r$2" poller mark
   on "$t-focus" 120 tap id:live-input
-  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 "$M9_KEY_POLL_MS" >"$OUT/$t.poll" 2>&1 &
+  mark="$OUT/$t.first"
+  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 "$M9_KEY_POLL_MS" "$mark" >"$OUT/$t.poll" 2>&1 &
   poller=$!
+  # the first read is the focus before the key
+  until [ -e "$mark" ] || ! kill -0 "$poller" 2>/dev/null; do python3 -c 'import time; time.sleep(0.02)'; done
   on "$t" 60 press-key "$1"
   wait "$poller"
   reading "M9-keys key=$1 round=$2 exit=$RC took=$TOOK verified=$(jfield "$OUT/$t.json" 'r["verified"]') $(tail -1 "$OUT/$t.poll")"
