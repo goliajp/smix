@@ -471,6 +471,14 @@ jobs:
         run: python3 scripts/dev/read-back-measure-ios.test.py
       - name: a read-once measurement reads what a stand-in device does
         run: python3 scripts/dev/read-back-measure-once.test.py
+      - name: the boot and reboot measurements read what they say
+        run: python3 scripts/dev/read-back-measure-boot.test.py
+      - name: the made-device measurement reads the records come and go
+        run: python3 scripts/dev/read-back-measure-made.test.py
+      - name: the turn measurement reads a turn back only when there is one
+        run: python3 scripts/dev/read-back-measure-turn.test.py
+      - name: the capitals field check passes only on the settled answer
+        run: python3 scripts/dev/read-back-rewrites.test.py
       # The apk a device gate installs, and whether it is the one these
       # sources build. Device-free: it hashes the checkout. Local
       # counterpart: preflight.sh.

@@ -432,6 +432,12 @@ python3 scripts/dev/read-back-measure-routes.test.py
 python3 scripts/dev/read-back-measure-ios.test.py
 # The read-once measurements read what a stand-in device is scripted to do.
 python3 scripts/dev/read-back-measure-once.test.py
+# The boot, reboot, made-device and turn measurements read what they say, and their controls bite.
+python3 scripts/dev/read-back-measure-boot.test.py
+python3 scripts/dev/read-back-measure-made.test.py
+python3 scripts/dev/read-back-measure-turn.test.py
+# The device check's capitals field passes only on the settled answer.
+python3 scripts/dev/read-back-rewrites.test.py
 bash scripts/release/device-e2e-tier.sh --selftest
 # The release perf gates compile, and what they and the device baseline decide.
 bash scripts/dev/perf-gate-release.sh --compile-only
