@@ -191,8 +191,8 @@ const ROWS: [Row; 8] = [
         drive: the_lock_screen_over_a_runner_answering,
     },
     Row {
-        origin: "smix-capsule android_screen_state.rs:unsettled_refusal (not known locked)",
-        fails: "a runner answering, only system UI readable, no lock screen",
+        origin: "smix-capsule android_screen_state.rs:unsettled_refusal (read unlocked)",
+        fails: "a runner answering, only system UI readable, the lock screen read as not showing",
         cause: "unknown",
         says: "If no lock screen is up, the runner itself is stuck",
         drive: only_system_ui_on_a_runner_answering,

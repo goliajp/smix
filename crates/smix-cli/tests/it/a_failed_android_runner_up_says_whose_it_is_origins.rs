@@ -70,7 +70,8 @@ smix-capsule android_bring_back.rs:await_in_front | app | driven
 # a runner already answering
 smix-capsule runner_android/up.rs:judge_running_runner (covered) | device | driven
 smix-capsule android_screen_state.rs:unsettled_refusal (locked) | device | driven
-smix-capsule android_screen_state.rs:unsettled_refusal (not known locked) | unknown | driven
+smix-capsule android_screen_state.rs:unsettled_refusal (read unlocked) | unknown | driven
+smix-capsule android_screen_state.rs:unsettled_refusal (not known locked) | unknown | unit
 smix-capsule runner_android.rs:runner_view_is_current (no windows) | smix | unit
 smix-capsule runner_android.rs:runner_view_is_current (another app) | smix | driven
 smix-capsule runner_android/up.rs:up_with_options (replaced runner, adb not run) | host | unit
@@ -130,5 +131,5 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
     assert_eq!(driven.len(), 38);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
-    assert_eq!(origins.len(), 65);
+    assert_eq!(origins.len(), 66);
 }
