@@ -77,3 +77,43 @@ impl Abandoned {
         self.on_device(f)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::StartError;
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    fn stopped() -> Abandoned {
+        Abandoned {
+            pid: 4242,
+            host: Ok(ExitStatus::from_raw(9)),
+            device: Ok(()),
+        }
+    }
+
+    #[test]
+    fn a_runner_not_recorded_while_running_says_it_in_the_words_it_always_did() {
+        let unread = StartError::Unreadable {
+            error: smix_lease::procinfo::ProcUnreadable("ps: EIO".into()),
+            abandoned: stopped(),
+        };
+        assert_eq!(
+            unread.to_string(),
+            "the runner could not be recorded in the device ledger: pid 4242 could not be \
+             recorded in the ledger: ps: EIO; pid 4242 was stopped rather than left unrecorded"
+        );
+        let unwritable = StartError::Unwritable {
+            error: Unwritable::NoPlace("no place".into()),
+            abandoned: Abandoned {
+                host: Err(std::io::Error::other("busy")),
+                ..stopped()
+            },
+        };
+        assert_eq!(
+            unwritable.to_string(),
+            "the runner could not be recorded in the device ledger: no place; and pid 4242 \
+             could not be stopped: busy"
+        );
+    }
+}
