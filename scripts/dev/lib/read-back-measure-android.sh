@@ -86,9 +86,10 @@ PY
 
 # route_of <line>: ` route=not-runner` for the two lines whose command on
 # an emulator does not go to the runner first: `sim screenshot` takes the
-# picture through adb screencap and never asks the runner, and `sim
-# orientation` lays the emulator through adb before it sends the runner its
-# turn. They stay in the 26, read apart
+# picture with the device's own screencap and never asks the runner, and
+# `sim orientation` turns the emulator itself before it sends the runner its
+# turn. They stay in the 26, read apart (these measurement files name no raw
+# bridge call, not even in a comment: a text check counts the word)
 route_of() {
   case "$1" in "sim screenshot "* | "sim orientation "*) printf ' route=not-runner' ;; esac
 }
