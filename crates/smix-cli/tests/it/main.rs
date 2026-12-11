@@ -7,6 +7,7 @@ mod a_capsule_failure_says_whose_it_is;
 mod a_changed_state_is_read_back;
 mod a_check_that_does_not_hold_is_a_failure;
 mod a_close_cleanup_could_not_finish_says_whose_it_is;
+mod a_close_cleanup_owner_could_not_finish_says_whose_it_is;
 mod a_command_goes_through_a_runner_or_runs_one;
 mod a_command_that_printed_nothing_still_answers;
 mod a_command_that_printed_nothing_still_answers_on_a_failed_path;
@@ -72,6 +73,7 @@ mod a_setting_command_failure_says_whose_it_is_removed;
 mod a_setting_sent_is_not_a_setting_read;
 mod a_simulator_change_is_read_back;
 mod a_stand_in_host_hears_no_adb_server_of_the_machine;
+mod close_cleanup_drive;
 // macOS has no /dev/full, the one stdout that refuses every write
 #[cfg(target_os = "linux")]
 mod a_stdout_that_cannot_be_written;
