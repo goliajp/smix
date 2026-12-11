@@ -27,6 +27,7 @@ func screenAsked(by arguments: [String]) -> UIViewController? {
     ("-toast", { ToastController() }),
     ("-sheet-over-form", { UIHostingController(rootView: SheetOverFormView()) }),
     ("-sheet-same-ids", { SheetSameIdsController() }),
+    ("-rewriting", { RewritingFieldsController() }),
   ]
   return screens.first { arguments.contains($0.0) }.map { $0.1() }
 }
