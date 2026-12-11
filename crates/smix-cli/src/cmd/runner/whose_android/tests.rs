@@ -280,13 +280,18 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
 
 #[test]
 fn every_failed_android_bring_up_is_judged() {
+    // every wrong place is named at once, not only the first
     let mut judged = 0;
+    let mut wrong = Vec::new();
     for (place, e, registered, cause) in cases() {
         let said = e.to_string();
         let error = not_up(e, registered);
-        assert_eq!(error.whose(), cause, "{place}: {said}");
+        if error.whose() != cause {
+            wrong.push(format!("{place}: {:?}, not {cause:?}", error.whose()));
+        }
         assert_eq!(error.to_string(), said, "{place}: the sentence changed");
         judged += 1;
     }
+    assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
     assert_eq!(judged, 50);
 }
