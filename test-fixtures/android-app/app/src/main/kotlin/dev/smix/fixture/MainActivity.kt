@@ -198,30 +198,30 @@ class MainActivity : Activity() {
                 },
             )
             // Last, in one row, so nothing above moves.
-            addView(
-                LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(submitCount)
-                    addView(entry(R.id.fixture_ask_camera_again, "ask again") {
-                        requestPermissions(arrayOf(android.Manifest.permission.CAMERA), ASK_AGAIN)
-                    })
-                    addView(entry(R.id.fixture_hand_over_next_launch, "hand over") {
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(HAND_OVER, true).apply()
-                    })
-                    addView(entry(R.id.fixture_start_sticky, "sticky") {
-                        startService(Intent(this@MainActivity, StickyService::class.java))
-                    })
-                    addView(entry(R.id.fixture_open_rewriting, "rewriting") {
-                        startActivity(Intent(this@MainActivity, RewritingActivity::class.java))
-                    })
-                },
-            )
+            addView(lastRow(submitCount))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
         setContentView(root)
+    }
+
+    private fun lastRow(submitCount: TextView) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(submitCount)
+        addView(entry(R.id.fixture_ask_camera_again, "ask again") {
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), ASK_AGAIN)
+        })
+        addView(entry(R.id.fixture_hand_over_next_launch, "hand over") {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(HAND_OVER, true).apply()
+        })
+        addView(entry(R.id.fixture_start_sticky, "sticky") {
+            startService(Intent(this@MainActivity, StickyService::class.java))
+        })
+        addView(entry(R.id.fixture_open_rewriting, "rewriting") {
+            startActivity(Intent(this@MainActivity, RewritingActivity::class.java))
+        })
     }
 
     private fun entry(id: Int, words: String, action: () -> Unit) = Button(this).apply {
