@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The route measurements read a value turning back, and say when they cannot.
 
-`measure_routes_a` (scripts/dev/lib/read-back-measure-routes.sh) is driven
-for one round against stand-in `adb`, `smix` and `curl` written into a
+`measure_routes_a` (scripts/dev/lib/read-back-measure-routes.sh) and
+`measure_routes_b` (read-back-measure-routes-b.sh) are each driven for one round against stand-in `adb`, `smix` and `curl` written into a
 temporary directory; no device, emulator or network is asked. In one world
 the device turns every value back a moment after the command's answer, and
 the readings say so; in a world whose reads never change, the controls (the
@@ -20,31 +20,62 @@ import tempfile
 SCRATCH = tempfile.TemporaryDirectory(prefix="smix-read-back-measure-routes-test-")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LIB = os.path.join(HERE, "lib", "read-back-measure-routes.sh")
+LIB = os.path.join(HERE, "lib", "read-back-measure-routes-b.sh")
 # not shaped like a serial adb hands out: only the stand-in ever sees it
 SERIAL = "stand-in-serial-0733"
+
+# a field is `value at later after` in $W/f_<id>: it reads `later` from
+# `after` ms past `at`; `_` is empty
+WORLD_SH = r"""now=$(perl -MTime::HiRes=time -e 'printf "%d", time() * 1000')
+fset() { echo "$2 $now $3 $4" > "$W/f_$1"; }
+fget() {
+  read -r v at later after < "$W/f_$1"
+  if [ "$later" != - ] && [ $((now - at)) -ge "$after" ]; then v=$later; fi
+  [ "$v" != _ ] || v=
+  printf '%s' "$v"
+}
+"""
 
 # the world: files in $W. `front` is the resumed package and the time it
 # came forward, `kbd` the keyboard and the time it changed; in the bouncing
 # world a hand-over launch and a hidden keyboard turn back after 300 ms
 ADB = r"""#!/bin/sh
 echo "$*" >> "$W/adb.log"
-now=$(perl -MTime::HiRes=time -e 'printf "%d", time() * 1000')
+. "$W/world.sh"
 case "$*" in
+  *"am stack list") echo "  taskId=5: dev.smix.fixture/.Main $(fget bounds) userId=0" ;;
+  *"input text q") [ "$WORLD" = deaf ] || fset fixture_rw_upper "$(fget fixture_rw_upper)Q" - 0 ;;
   *"emu avd name") printf 'sim-smix-mini2-android\r\nOK\r\n' ;;
   *ResumedActivity*)
     read -r pkg at over < "$W/front"
     if [ "$WORLD" = bounce ] && [ "$over" = 1 ] && [ $((now - at)) -gt 300 ]; then pkg=com.android.settings; fi
     echo "  ResumedActivity: ActivityRecord{27c u0 $pkg/.Main} t9}" ;;
   *"input keyevent KEYCODE_HOME") [ "$WORLD" = deaf ] || echo "com.launcher $now 0" > "$W/front" ;;
-  *"input tap"*) [ "$WORLD" = deaf ] || echo "up $now" > "$W/kbd" ;;
+  *"input tap"*) [ "$WORLD" = deaf ] || { echo "up $now" > "$W/kbd"; fset fixture_rw_delayed zq-held - 0; } ;;
 esac
 """
 
 SMIX = r"""#!/bin/sh
 echo "$*" >> "$W/smix.log"
-now=$(perl -MTime::HiRes=time -e 'printf "%d", time() * 1000')
+. "$W/world.sh"
+verified=true
 case "$*" in
+  "tap id:fixture_rw_hold "*) fset fixture_rw_delayed zq-held - 0 ;;
+  "tap id:fixture_rw_empty "*) fset fixture_rw_delayed _ - 0 ;;
+  "tap id:fixture_rw_delay_next "*)
+    case "$(cat "$W/delay")" in 0) d=50 ;; 50) d=100 ;; 100) d=200 ;; 200) d=400 ;; 400) d=800 ;; *) d=0 ;; esac
+    echo "$d" > "$W/delay" ;;
+  "fill id:fixture_rw_upper "*)
+    t=$(printf '%s' "$4" | tr a-z A-Z)
+    if [ "$WORLD" = bounce ]; then fset fixture_rw_upper "$t" REWRITTEN 300; else fset fixture_rw_upper "$t" - 0; fi ;;
+  "fill id:fixture_rw_delayed "*)
+    t=${4:-_}; d=$(cat "$W/delay"); old=$(fget fixture_rw_delayed)
+    if [ "$WORLD" = bounce ] && [ "$t" = _ ]; then fset fixture_rw_delayed _ zq-held 300
+    elif [ "$d" = 0 ] || [ "$WORLD" = deaf ]; then fset fixture_rw_delayed "$t" - 0
+    else fset fixture_rw_delayed "${old:-_}" "$t" "$d"; fi ;;
+  "window-size "*)
+    if [ "$WORLD" = deaf ]; then echo '{"ok":false,"code":"not_a_desktop_window"}'; exit 1; fi
+    fset bounds "bounds=[0,0][${2%x*},${2#*x}]" "bounds=[0,0][1080,2400]" 300 ;;
   "tap id:fixture_hand_over_next_launch"*) touch "$W/mark" ;;
   "sim launch"* | "run "*)
     over=0; [ -e "$W/mark" ] && over=1; rm -f "$W/mark"
@@ -55,30 +86,44 @@ case "$*" in
     read -r k at < "$W/kbd"
     if [ "$k" = down ]; then echo $(( $(cat "$W/count") + 1 )) > "$W/count"; fi ;;
 esac
-echo '{"ok":true,"verb":"stand-in","verified":true,"why":null}'
+case "$WORLD $1" in "deaf fill") verified=false ;; esac
+echo "{\"ok\":true,\"verb\":\"stand-in\",\"verified\":$verified,\"why\":null}"
 """
 
 CURL = r"""#!/bin/sh
-now=$(perl -MTime::HiRes=time -e 'printf "%d", time() * 1000')
+. "$W/world.sh"
+node() { printf '{"identifier":"%s","text":"%s","bounds":{"x":0,"y":%s,"w":200,"h":50},"children":[]},' "$@"; }
 read -r k at < "$W/kbd"
 if [ "$WORLD" = bounce ] && [ "$k" = down ] && [ $((now - at)) -gt 300 ]; then k=up; fi
 [ "$WORLD" != deaf ] || k=down
 case "$*" in
   */windows) t=1; [ "$k" = up ] && t=2
     echo "{\"status\":\"ok\",\"count\":1,\"windows\":[{\"index\":0,\"type\":$t}]}" ;;
-  */tree) echo "{\"identifier\":\"root\",\"children\":[{\"identifier\":\"fixture_rw_refocus\",\"bounds\":{\"x\":0,\"y\":100,\"w\":200,\"h\":50},\"children\":[]},{\"identifier\":\"fixture_rw_covered_taps\",\"text\":\"covered taps $(cat "$W/count")\",\"bounds\":{\"x\":0,\"y\":0,\"w\":1,\"h\":1},\"children\":[]}]}" ;;
+  */tree)
+    printf '{"identifier":"root","children":['
+    node fixture_rw_refocus "" 100
+    node fixture_rw_covered_taps "covered taps $(cat "$W/count")" 0
+    node fixture_rw_delay "delay $(cat "$W/delay") ms" 200
+    node fixture_rw_delayed "$(fget fixture_rw_delayed)" 300
+    node fixture_rw_upper "$(fget fixture_rw_upper)" 400
+    node fixture_rw_hold "hold" 500
+    echo '{}]}' ;;
 esac
 """
 
 
-def drive(world: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+def drive(world: str, fn: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     w = tempfile.mkdtemp(dir=SCRATCH.name)
+    with open(os.path.join(w, "world.sh"), "w") as f:
+        f.write(WORLD_SH)
     for name, body in (("adb", ADB), ("smix", SMIX), ("curl", CURL)):
         path = os.path.join(w, name)
         with open(path, "w") as f:
             f.write(body)
         os.chmod(path, 0o755)
-    for name, body in (("front", "none 0 0"), ("kbd", "down 0"), ("count", "0")):
+    for name, body in (("front", "none 0 0"), ("kbd", "down 0"), ("count", "0"), ("delay", "0"),
+                       ("f_fixture_rw_delayed", "zq-held 0 - 0"), ("f_fixture_rw_upper", "_ 0 - 0"),
+                       ("f_bounds", "bounds=[0,0][1080,2400] 0 - 0")):
         with open(os.path.join(w, name), "w") as f:
             f.write(body + "\n")
     out_dir = os.path.join(w, "out")
@@ -86,7 +131,7 @@ def drive(world: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
                SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, MEASURE_ROUNDS="1")
     env.pop("ADB", None)
-    script = 'set -u\nsource "$1"\nmeasure_routes_a\necho REACHED THE END\n'
+    script = f'set -u\nsource "$1"\n{fn}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True,
                          env=env, timeout=300)
     calls = open(os.path.join(w, "adb.log")).read().splitlines()
@@ -98,7 +143,7 @@ def lines(out: subprocess.CompletedProcess, prefix: str) -> list[str]:
 
 
 def main() -> int:
-    out, calls = drive("bounce")
+    out, calls = drive("bounce", "measure_routes_a")
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     for rid, to in (("M3-2", "com.android.settings"), ("M3-8", "com.android.settings"), ("M3-3", "up")):
@@ -117,14 +162,42 @@ def main() -> int:
                      out.stdout, re.M), out.stdout
     bounced = calls
 
-    out, calls = drive("deaf")
+    out, calls = drive("deaf", "measure_routes_a")
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     unjudged = sorted(l.split()[1] for l in lines(out, "MEASURE-UNJUDGED"))
     assert unjudged == ["M3-2", "M3-3", "M3-8"], out.stdout
     # the runs after an unseen control are not taken
     assert [l.split()[1] for l in lines(out, "MEASURE M3-")] == ["M3-2", "M3-8", "M3-3", "M3-3"], out.stdout
 
-    every = bounced + calls
+    deaf = calls
+
+    out, calls = drive("bounce", "measure_routes_b")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
+    for rid, to in (("M3-4", "zq-held"), ("M3-5", "REWRITTEN"), ("M3-6", "bounds=[0,0][1080,2400]")):
+        runs = lines(out, f"MEASURE {rid} run=")
+        assert len(runs) == 2 and "turned_back_ms=" in runs[0], (rid, out.stdout)
+        assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
+    late = lines(out, "MEASURE M4 field=late ")
+    # one run at each of the six delays, each arriving no sooner than its delay
+    assert [re.search(r" d=(\d+) ", l)[1] for l in late] == ["0", "50", "100", "200", "400", "800"], late
+    for l in late:
+        d, arrived = re.search(r" d=(\d+) .*arrived_ms=(\d+) ", l).groups()
+        assert int(arrived) >= int(d), l
+    assert len(lines(out, "MEASURE M4 control d=0 empty exit=0 ")) == 1, out.stdout
+    assert len(lines(out, "MEASURE M4 field=capitals run=1 ")) == 1, out.stdout
+    assert len(lines(out, "MEASURE M4 text-size=3 exit=0 ")) == 1, out.stdout
+    assert re.search(r"^MEASURE routes-b rounds=1 round_secs=\d+ m4_secs=\d+ setup_secs=\d+ total_secs=\d+$",
+                     out.stdout, re.M), out.stdout
+    bounced += calls
+
+    out, calls = drive("deaf", "measure_routes_b")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    unjudged = sorted(l.split()[1] for l in lines(out, "MEASURE-UNJUDGED"))
+    assert unjudged == ["M3-4", "M3-5", "M3-6", "M4"], out.stdout
+    assert not lines(out, "MEASURE M4 field="), out.stdout
+
+    every = bounced + deaf + calls
     assert len(every) > 20, every
     without_s = [c for c in every if not c.startswith(f"-s {SERIAL} ")]
     assert without_s == [], without_s
