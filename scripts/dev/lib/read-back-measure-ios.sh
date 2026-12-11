@@ -23,6 +23,8 @@ MIOS_APP="$MIOS_LIB/../../../test-fixtures/demo-app/build/SmixFixture.app"
 MIOS_POLL="$MIOS_LIB/read-back-measure-poll.py"
 UDID="${SMIX_E2E_IOS:-}"
 PORT=""
+# how many rounds, and how long each poll reads, in milliseconds
+M2_ROUNDS=5 M3_ROUNDS=20 M3_RECORDED_ROUNDS=5 M3_POLL_MS=2000 M3_CONTROL_POLL_MS=4000
 
 # mios_up <id>: boot, install the fixture, runner up; a step that fails
 # says so as MEASURE-UNJUDGED <id> and the caller stops
@@ -212,7 +214,7 @@ m2_round() {
 measure_keyboard_ios() {
   local i
   mios_up M2 || return 0
-  for i in 1 2 3 4 5; do m2_round "$i"; done
+  for i in $(seq 1 "$M2_ROUNDS"); do m2_round "$i"; done
   mios_down M2
 }
 
@@ -241,9 +243,9 @@ m3_round() {
 m3_screen() {
   local screen="${1#-}" i
   mios_launch "M3-1-$screen" -- "$1"
-  for i in $(seq 1 "$4"); do m3_round "$screen" "$2" "$3" "$i" 2000; done
+  for i in $(seq 1 "$4"); do m3_round "$screen" "$2" "$3" "$i" "$M3_POLL_MS"; done
   [ "$5" = judged ] || return 0
-  if m3_round "$screen" "$2" "$3" control 4000 control \
+  if m3_round "$screen" "$2" "$3" control "$M3_CONTROL_POLL_MS" control \
     && tail -1 "$OUT/M3-1-$screen-rcontrol.poll" | grep -Eq "changed=[1-9]" \
     && grep -q "said=$2\$" "$OUT/M3-1-$screen-rcontrol.poll"; then
     reading "M3-1 screen=$screen control=read-the-focus-come-back judged=yes"
@@ -256,8 +258,8 @@ m3_screen() {
 # goes, five recorded on the one whose field keeps its focus
 measure_hide_ios() {
   mios_up M3-1 || return 0
-  m3_screen -live live-input live-keyboard 20 judged
-  m3_screen -uikit-signin-taps-away uks_email uks_keyboard 20 judged
-  m3_screen -hardware-keys hk_field hk_keyboard 5 recorded
+  m3_screen -live live-input live-keyboard "$M3_ROUNDS" judged
+  m3_screen -uikit-signin-taps-away uks_email uks_keyboard "$M3_ROUNDS" judged
+  m3_screen -hardware-keys hk_field hk_keyboard "$M3_RECORDED_ROUNDS" recorded
   mios_down M3-1
 }

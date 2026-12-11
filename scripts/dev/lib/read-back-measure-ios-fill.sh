@@ -17,7 +17,7 @@
 # shellcheck source=SCRIPTDIR/read-back-measure-ios.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-back-measure-ios.sh"
 
-M4_DELAYS="0 50 100 200 400 800"
+M4_DELAYS="0 50 100 200 400 800" M4_ROUNDS=5 M4_POLL_MS=1000 M3_7_ROUNDS=20 M3_7_READ_MS=2000
 
 # m4_values <poll file>: the values the reads saw, in order, each once
 m4_values() {
@@ -36,7 +36,7 @@ print("|".join(seen).replace(" ", "_"))' "$1"
 m4_fill() {
   local tag="$1" field="$2" text="$3" first typed later=no
   on "$tag" 120 fill "id:$field" --text "$text"
-  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /tree "value:$field" 100 1000 >"$OUT/$tag.poll" 2>&1
+  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /tree "value:$field" 100 "$M4_POLL_MS" >"$OUT/$tag.poll" 2>&1
   typed="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1], ensure_ascii=False))' "$text")"
   first="$(sed -n '1s/.*said=//p' "$OUT/$tag.poll")"
   ! grep -Fq "said=$typed" "$OUT/$tag.poll" || later=yes
@@ -76,11 +76,11 @@ m4_fills() {
   fi
   mios_launch M4-upper -- -rewriting
   mios_says M4-upper-up rw-delay "delay 0 ms" 30 || { unjudged "M4 the -rewriting screen did not come up: $SAW"; return 0; }
-  for i in 1 2 3 4 5; do m4_fill "M4-upper-r$i" rw-upper "m4 lower r$i" "field=upper round=$i"; done
+  for i in $(seq 1 "$M4_ROUNDS"); do m4_fill "M4-upper-r$i" rw-upper "m4 lower r$i" "field=upper round=$i"; done
   for d in $M4_DELAYS; do
     mios_launch "M4-d$d" -- -rewriting -rewriting-delay-ms "$d"
     mios_says "M4-d$d-up" rw-delay "delay $d ms" 30 || { unjudged "M4 d=$d the screen did not come up: $SAW"; continue; }
-    for i in 1 2 3 4 5; do m4_fill "M4-d$d-r$i" rw-delayed "typed m4 r$i" "field=delayed d=$d held=not-empty round=$i"; done
+    for i in $(seq 1 "$M4_ROUNDS"); do m4_fill "M4-d$d-r$i" rw-delayed "typed m4 r$i" "field=delayed d=$d held=not-empty round=$i"; done
   done
 }
 
@@ -90,7 +90,7 @@ measure_fill_ios() {
   m4_fills
   m4_text_size
   if [ -x "${SMIX_MCP:-}" ]; then
-    python3 "$MIOS_LIB/read-back-measure-mcp.py" "$SMIX_MCP" "$SMIX" "$UDID" "$PORT" "$MIOS_APP_ID" 20 "$OUT"
+    python3 "$MIOS_LIB/read-back-measure-mcp.py" "$SMIX_MCP" "$SMIX" "$UDID" "$PORT" "$MIOS_APP_ID" "$M3_7_ROUNDS" "$M3_7_READ_MS" "$OUT"
   else
     unjudged "M3-7 SMIX_MCP names no smix-mcp binary (${SMIX_MCP:-unset})"
   fi

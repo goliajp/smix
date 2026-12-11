@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """M3 ⑦: what the simulator's launchd lists after the MCP server's
-`smix_launch_app` answered, read every 100 ms for two seconds.
+`smix_launch_app` answered, read every 100 ms for <read-ms>.
 
-  read-back-measure-mcp.py <smix-mcp> <smix> <udid> <runner port> <bundle> <rounds> <out dir>
+  read-back-measure-mcp.py <smix-mcp> <smix> <udid> <runner port> <bundle> <rounds> <read-ms> <out dir>
 
 The MCP server is started once with SMIX_UDID and SMIX_RUNNER_PORT, the way
 a client's config binds it. Each round ends the app with `smix sim
 terminate`, calls `smix_launch_app`, and reads `launchctl list` on the
 simulator (what the tool's own read-back reads). One more round is the
 control: once the first read is in, the script ends the app itself, and
-the reads, four seconds of them, must see it gone. Prints `MEASURE M3-7 …` lines, and
+the reads, twice as long, must see it gone. Prints `MEASURE M3-7 …` lines, and
 `MEASURE-UNJUDGED M3-7 <why>` when the control did not read the change.
 """
 
@@ -79,7 +79,8 @@ def summary(said: list) -> str:
 
 
 def main(argv: list) -> int:
-    mcp, smix, udid, port, bundle, rounds, out = argv
+    mcp, smix, udid, port, bundle, rounds, read_ms, out = argv
+    secs = int(read_ms) / 1000
     env = dict(os.environ, SMIX_UDID=udid, SMIX_RUNNER_PORT=port)
     stop = [smix, "sim", "terminate", "--device", udid, "--app", bundle, "--json"]
     with open(os.path.join(out, "M3-7-mcp.err"), "w") as log:
@@ -98,7 +99,7 @@ def main(argv: list) -> int:
             took = int((time.monotonic() - t0) * 1000)
             then = (lambda: subprocess.run(stop, capture_output=True, stdin=subprocess.DEVNULL)) \
                 if n == "control" else None
-            said = reads(udid, bundle, 4.0 if then else 2.0, then)
+            said = reads(udid, bundle, 2 * secs if then else secs, then)
             text = " ".join(c.get("text", "") for c in (got.get("result") or {}).get("content") or [])
             verified = (re.search(r"verified: (true|false)", text) or [None, "-"])[1]
             error = "yes" if "error" in got or (got.get("result") or {}).get("isError") else "no"

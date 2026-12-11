@@ -17,6 +17,8 @@
 # shellcheck source=SCRIPTDIR/read-back-measure-ios.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/read-back-measure-ios.sh"
 
+M9_ROUNDS=5 M9_PUSHES=10 M9_PUSH_POLL_MS=5000 M9_SETTINGS=10 M9_KEY_ROUNDS=10 M9_KEY_POLL_MS=3000
+
 # m9_space <tag>: the runner's /coordinate-space for the middle of the screen
 m9_space() {
   curl -s -m 10 -H "App-Bundle-Id: $MIOS_APP_ID" "http://127.0.0.1:$PORT/coordinate-space?nx=0.5&ny=0.5" \
@@ -30,7 +32,7 @@ m9_space() {
 # m9_orientation <page> <the id that opens it>: five turns to landscapeLeft
 m9_orientation() {
   local i t space wide=0
-  for i in 1 2 3 4 5; do
+  for i in $(seq 1 "$M9_ROUNDS"); do
     t="M9-orientation-$1-r$i"
     mios_launch "$t"
     on "$t-open" 120 tap "id:$2"
@@ -49,7 +51,7 @@ m9_orientations() {
   if [ "$M9_WIDE" -gt 0 ]; then
     reading "M9-orientation control=the-page-that-turns-read-wide rounds=$M9_WIDE judged=yes"
   else
-    unjudged "M9-orientation the page that turns never read a wide app frame in 5 rounds"
+    unjudged "M9-orientation the page that turns never read a wide app frame in $M9_ROUNDS rounds"
   fi
   m9_orientation portrait-only portrait-enter
 }
@@ -57,11 +59,11 @@ m9_orientations() {
 # m9_push: ten pushes, each listed when `sim notification list` names its title
 m9_push() {
   local i t
-  for i in $(seq 1 10); do
+  for i in $(seq 1 "$M9_PUSHES"); do
     t="M9-push-r$i"
     printf '{"aps":{"alert":{"title":"m9 push r%s","body":"listed"}}}' "$i" >"$OUT/$t.apns.json"
     msmix "$t" 90 sim push --device "$UDID" --app "$MIOS_APP_ID" --payload "$OUT/$t.apns.json"
-    python3 "$MIOS_POLL" cmd "\"title\": *\"m9 push r$i\"" 100 5000 -- \
+    python3 "$MIOS_POLL" cmd "\"title\": *\"m9 push r$i\"" 100 "$M9_PUSH_POLL_MS" -- \
       "$SMIX" sim notification list --device "$UDID" --app "$MIOS_APP_ID" --json >"$OUT/$t.poll" 2>&1
     reading "M9-push round=$i exit=$RC took=$TOOK $(tail -1 "$OUT/$t.poll")"
   done
@@ -72,7 +74,7 @@ m9_settings_time() {
   local i way was
   msmix M9-settings-was 90 sim settings --device "$UDID"
   was="$(jfield "$OUT/M9-settings-was.json" 'r["settings"]["appearance"]')"
-  for i in $(seq 1 10); do
+  for i in $(seq 1 "$M9_SETTINGS"); do
     way=dark; [ $((i % 2)) = 0 ] || way=light
     msmix "M9-settings-r$i" 120 sim settings --device "$UDID" "appearance=$way"
     reading "M9-settings-time round=$i appearance=$way exit=$RC took=$TOOK verified=$(jfield "$OUT/M9-settings-r$i.json" 'r["verified"]')"
@@ -112,7 +114,7 @@ m9_hwkb() {
 m9_key() {
   local t="M9-keys-$1-r$2" poller
   on "$t-focus" 120 tap id:live-input
-  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 3000 >"$OUT/$t.poll" 2>&1 &
+  python3 "$MIOS_POLL" route "$PORT" "$MIOS_APP_ID" /keyboard-state focused 50 "$M9_KEY_POLL_MS" >"$OUT/$t.poll" 2>&1 &
   poller=$!
   on "$t" 60 press-key "$1"
   wait "$poller"
@@ -124,7 +126,7 @@ m9_keys() {
   mios_launch M9-keys -- -live
   mios_says M9-keys-up live-keyboard "keyboard hidden" 30 || reading "M9-keys the -live screen said \"$SAW\""
   for key in tab left right up down return a; do
-    for i in $(seq 1 10); do m9_key "$key" "$i"; done
+    for i in $(seq 1 "$M9_KEY_ROUNDS"); do m9_key "$key" "$i"; done
   done
 }
 
