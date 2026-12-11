@@ -24,12 +24,12 @@ pub(super) const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed t
 
 /// A stand-in's command that puts a directory where its own log is, so the
 /// log cannot be read as a file.
-fn a_directory_for_the_log() -> String {
+pub(super) fn a_directory_for_the_log() -> String {
     format!("l=.smix/runner/runner-{EMULATOR}.log; rm -f \"$l\" && mkdir \"$l\"")
 }
 
 /// What the system says reading a directory as a file.
-const A_DIRECTORY: &str = "Is a directory (os error 21)";
+pub(super) const A_DIRECTORY: &str = "Is a directory (os error 21)";
 
 /// A port of the test's own that answers 200 to every request.
 fn a_port_that_answers() -> String {

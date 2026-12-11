@@ -90,7 +90,7 @@ smix-capsule runner.rs:machine_leases (record_or_abandon) | host | unit
 smix-capsule runner_android/instrumentation.rs:record_or_abandon (exited, not attached) | device | driven
 smix-capsule runner_android/instrumentation.rs:record_or_abandon (ledger not written) | host | driven
 smix-capsule runner_android/instrumentation.rs:record_or_abandon (process table unread) | host | unit
-smix-capsule runner_android/instrumentation.rs:record_or_abandon (exited, log unread) | unknown | unit
+smix-capsule runner_android/instrumentation.rs:record_or_abandon (exited, log unread) | unknown | driven
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, another client) | host | driven
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, not attached) | device | driven
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, no cause named) | unknown | driven
@@ -135,7 +135,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 42);
+    assert_eq!(driven.len(), 43);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
     assert_eq!(origins.len(), 72);
