@@ -246,40 +246,8 @@ m3_route() {
 m3_2() { m3_launch M3-2 "$1" run; }
 m3_8() { m3_launch M3-8 "$1" sim; }
 
-# m2_round <n>: the covered button tapped with the keyboard up, then after
-# hide-keyboard; each with the /windows of that moment and the button's count
-m2_round() {
-  local before after state rc
-  route_ask "M2-$1-raise" 30 tap id:fixture_rw_upper --device "$SERIAL" --runner-port "$PORT"
-  for state in keyboard hidden; do
-    [ "$state" = keyboard ] || route_ask "M2-$1-hide" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
-    runner_get /windows >"$OUT/M2-$1-$state.windows.json"
-    before="$(node_of fixture_rw_covered_taps text)"
-    route_ask "M2-$1-$state" 30 tap id:fixture_rw_covered --device "$SERIAL" --runner-port "$PORT"
-    rc="$RC"
-    after="$(node_of fixture_rw_covered_taps text)"
-    reading "M2 round=$1 state=$state exit=$rc count_before=$before count_after=$after windows=M2-$1-$state.windows.json$(route_said verified code)"
-    M2_LINES="$M2_LINES
-$state $before $after"
-  done
-}
-
-# measure_m2_android: five rounds; the control is the tap after the
-# keyboard is hidden, which must add one to the button's count
-measure_m2_android() {
-  local i n=5
-  M2_LINES=""
-  [ "$ROUTE_RUNS" -ge 5 ] || n="$ROUTE_RUNS"
-  on_rewriting M2
-  for i in $(seq 1 "$n"); do m2_round "$i"; done
-  python3 -c 'import re, sys
-def num(s):
-    m = re.search(r"(\d+)$", s)
-    return int(m[1]) if m else None
-rows = [l.split() for l in sys.argv[1].splitlines() if l.strip()]
-ok = [r for r in rows if r[0] == "hidden" and num(r[1]) is not None and num(r[2]) == num(r[1]) + 1]
-sys.exit(0 if ok else 1)' "$M2_LINES" || unjudged "M2 no tap after hide-keyboard added one to the covered button's count"
-}
+# shellcheck source=SCRIPTDIR/read-back-measure-routes-m2.sh
+source "$ROUTES_LIB/read-back-measure-routes-m2.sh"
 
 # measure_routes_a: M3 ② ③ ⑧ and the Android half of M2
 measure_routes_a() {

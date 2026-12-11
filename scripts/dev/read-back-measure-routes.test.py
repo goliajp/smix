@@ -88,6 +88,8 @@ case "$*" in
   "hide-keyboard"*) echo "down $now" > "$W/kbd" ;;
   "tap id:fixture_rw_covered "*)
     read -r k at < "$W/kbd"
+    # COUNTS_ONCE: the button counts its first tap and no other
+    if [ -n "${COUNTS_ONCE:-}" ] && [ "$(cat "$W/count")" != 0 ]; then k=gone; fi
     if [ "$k" = down ]; then echo $(( $(cat "$W/count") + 1 )) > "$W/count"; fi ;;
 esac
 case "$WORLD $1" in "deaf fill") verified=false ;; esac
@@ -133,7 +135,7 @@ def drive(world: str, fn: str, boot_first: bool = False, **extra: str) -> tuple[
     out_dir = os.path.join(w, "out")
     os.mkdir(out_dir)
     env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
-               SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, MEASURE_ROUNDS="1", **extra)
+               SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, **{"MEASURE_ROUNDS": "1", **extra})
     env.pop("ADB", None)
     # boot_first: the job's own shape, the boot measurement sourced before
     # the routes under `set -uo pipefail`
@@ -166,8 +168,10 @@ def main() -> int:
         assert len(runs) == 2 and runs[1].startswith(f"MEASURE {rid} run=1 "), (rid, out.stdout)
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
         assert " said={" in runs[1], runs[1]
-    m2 = lines(out, "MEASURE M2 round=")
+    m2 = [l for l in lines(out, "MEASURE M2 round=") if " state=" in l]
     assert len(m2) == 2, out.stdout
+    assert lines(out, "MEASURE M2 round=1 control=") == [
+        "MEASURE M2 round=1 control=counted judged=yes counted-under-keyboard=no"], out.stdout
     assert "count_before=covered_taps_0 count_after=covered_taps_0" in m2[0], m2[0]
     assert "count_before=covered_taps_0 count_after=covered_taps_1" in m2[1], m2[1]
     assert re.search(r"^MEASURE routes-a rounds=1 round_secs=\d+ m2_secs=\d+ setup_secs=\d+ total_secs=\d+$",
@@ -195,6 +199,14 @@ def main() -> int:
         assert len(control) == 1 and " left_ms=never " in control[0], (rid, out.stdout)
         assert re.search(r" unread=[1-9]\d* ", control[0]) and "turned_back_ms=" not in control[0], control[0]
     assert len(lines(out, "MEASURE M3-3 run=")) == 2, out.stdout
+    deaf += calls
+
+    # two M2 rounds whose second control is not counted: that round alone
+    # is unjudged, the first still judged
+    out, calls = drive("bounce", "routes_up && measure_m2_android", MEASURE_ROUNDS="2", COUNTS_ONCE="1")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    assert len(lines(out, "MEASURE M2 round=1 control=counted judged=yes ")) == 1, out.stdout
+    assert [l.split()[1:3] for l in lines(out, "MEASURE-UNJUDGED")] == [["M2", "round=2"]], out.stdout
     deaf += calls
 
     out, calls = drive("bounce", "measure_routes_b", boot_first=True)
