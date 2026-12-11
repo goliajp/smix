@@ -36,10 +36,32 @@ fn reset(s: std::net::TcpStream) {
     drop(s);
 }
 
-/// The request read to its end, then closed: an ordinary close.
+/// The request read to its end, then closed: an ordinary close. The head
+/// and the body may come in separate reads, and a close with any of them
+/// unread would be a reset.
 fn read_and_closed(mut s: std::net::TcpStream) {
-    let _ = s.read(&mut [0u8; 4096]);
+    let mut got = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while !whole_request(&got) {
+        let n = s.read(&mut chunk).expect("the request");
+        assert_ne!(n, 0, "the client closed before its request was whole");
+        got.extend_from_slice(&chunk[..n]);
+    }
     drop(s);
+}
+
+/// Whether `got` holds a request's head and all of the body its
+/// `content-length` names.
+fn whole_request(got: &[u8]) -> bool {
+    let Some(end) = got.windows(4).position(|w| w == b"\r\n\r\n") else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&got[..end]).to_ascii_lowercase();
+    let length: usize = head
+        .lines()
+        .find_map(|l| l.strip_prefix("content-length:"))
+        .map_or(0, |v| v.trim().parse().expect("a length"));
+    got.len() >= end + 4 + length
 }
 
 #[tokio::test]
