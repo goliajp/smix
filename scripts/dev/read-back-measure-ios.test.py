@@ -96,7 +96,7 @@ def drive(function: str, scenario: str) -> tuple[str, dict]:
     port = server.server_address[1]
     env = dict(os.environ, PATH=f"{d}/bin:{os.environ['PATH']}", HOME_OF_STAND_INS=d,
                SMIX=f"{d}/bin/smix", OUT=f"{d}/out", SMIX_E2E_IOS=UDID, SMIX_MCP=f"{d}/bin/smix-mcp",
-               SMIX_WORKSPACE=d, STAND_INS_DIR=LIB, PYTHONDONTWRITEBYTECODE="1")
+               RUNNER_PORT=str(port), STAND_INS_DIR=LIB, PYTHONDONTWRITEBYTECODE="1")
     lib = os.path.join(LIB, "read-back-measure-ios-fill.sh" if function == "measure_fill_ios" else
                        "read-back-measure-ios-misc.sh" if function == "measure_misc_ios" else
                        "read-back-measure-ios.sh")
@@ -185,6 +185,10 @@ def main() -> int:
     assert len(tab) == 1 and " first=live-input changed=" in tab[0] and " changed=0 " not in tab[0], tab
     out, calls = drive("measure_misc_ios", "log-silent")
     assert lines(out, "MEASURE-UNJUDGED M9-hwkb one GET /keyboard-state sent by this script"), out[-3000:]
+    # the ledger names no runner log: nothing is counted, and no path is made up
+    out, calls = drive("measure_misc_ios", "no-ledger-log")
+    assert lines(out, "MEASURE-UNJUDGED M9-hwkb no runner log to count in: smix lease status names no runner"), out[-3000:]
+    assert lines(out, "MEASURE M9-hwkb was=off exit=0 verified=true log-lines-for-the-setting=unread"), out[-3000:]
     print("read-back-measure-ios.test: ok")
     return 0
 

@@ -125,6 +125,13 @@ elif a[0] == "press-key":
         out["verified"] = False
 elif a[0] == "system-popups":
     out = {"popups": []}
+elif verb == "lease status":
+    # the row `runner up` writes for its runner, with the log it writes to
+    row = {"kind": "runner", "port": int(os.environ["RUNNER_PORT"]),
+           "log": os.path.join(os.environ["HOME_OF_STAND_INS"], ".smix", "runner", "runner-%s.log" % arg("--device"))}
+    if s["scenario"] == "no-ledger-log":
+        del row["log"]
+    out = {"device": arg("--device"), "lease": {"resources": [row]}}
 save(s)
 if out is not None:
     print(json.dumps(out, indent=1))

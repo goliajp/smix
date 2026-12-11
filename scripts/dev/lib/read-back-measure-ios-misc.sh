@@ -82,6 +82,15 @@ m9_settings_time() {
   [ "$was" = - ] || msmix M9-settings-back 120 sim settings --device "$UDID" "appearance=$was"
 }
 
+# m9_runner_log: the runner's log as the device's ledger records it, the
+# row `runner up` wrote for the runner on PORT (`smix lease status`); `-`
+# when no such row names one
+m9_runner_log() {
+  msmix M9-lease 30 lease status --device "$UDID"
+  M9_RUNNER_LOG="$(jfield "$OUT/M9-lease.json" \
+    'next((x["log"] for x in r["lease"]["resources"] if x.get("kind") == "runner" and x.get("port") == '"$PORT"' and x.get("log")), None)')"
+}
+
 # m9_log_count: /keyboard-state requests in the runner log so far
 m9_log_count() {
   [ -f "$M9_RUNNER_LOG" ] || { echo 0; return; }
@@ -93,9 +102,15 @@ m9_log_count() {
 # log; leaves the keyboard on for the keys and HK_WAS set to put it back
 m9_hwkb() {
   local a b c
-  M9_RUNNER_LOG="${SMIX_WORKSPACE:-$PWD}/.smix/runner/runner-$UDID.log"
+  m9_runner_log
   msmix M9-hwkb-was 90 sim settings --device "$UDID"
   HK_WAS="$(jfield "$OUT/M9-hwkb-was.json" '{True: "on", False: "off"}[r["settings"]["hardware-keyboard"]]')"
+  if [ "$M9_RUNNER_LOG" = - ]; then
+    msmix M9-hwkb 120 sim settings --device "$UDID" hardware-keyboard=on
+    reading "M9-hwkb was=$HK_WAS exit=$RC verified=$(jfield "$OUT/M9-hwkb.json" 'r["verified"]') log-lines-for-the-setting=unread"
+    unjudged "M9-hwkb no runner log to count in: smix lease status names no runner on port $PORT with a log: $(one_line "$OUT/M9-lease.json")"
+    return
+  fi
   a="$(m9_log_count)"
   curl -s -m 10 -H "App-Bundle-Id: $MIOS_APP_ID" "http://127.0.0.1:$PORT/keyboard-state" >"$OUT/M9-hwkb-control.json"
   b="$(m9_log_count)"
