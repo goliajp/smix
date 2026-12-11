@@ -86,6 +86,7 @@ fn lacking(text: &str) -> Vec<Option<&str>> {
         ["CliError", "unjudged("],
         ["CliError", "unjudged_unless("],
         ["Failure", "unjudged("],
+        ["error", "unjudged_cause("],
     ]
     .map(|call| call.join("::"));
     let mut found: Vec<(usize, Option<&str>)> = calls
@@ -265,7 +266,14 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // timeout, which printed unknown before without naming what it lacks;
         // 13 with the two failure objects that named the unknown cause
         // without the constructor
-        ("sim", 13),
+        // hover_cmd.rs, unplaced: a size of the app's frame in the tree the
+        //   runner read (an element with no area or off the screen is the
+        //   flow's)
+        // federation/merge.rs, failed_node_cause: a cause in the report a
+        //   node gave for its first failed flow
+        // 15 with those two, which printed unknown before without naming
+        // what they lack
+        ("sim", 15),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(

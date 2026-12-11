@@ -26,7 +26,7 @@ impl NoFlowReachedAStep {
         let flow = smix_adapter_maestro::unstarted_report(
             std::path::Path::new(""),
             &format!("{why}: none of its flows reached a step"),
-            smix_error::Cause::Unknown,
+            super::merge::failed_node_cause(result),
         );
         let said = |name: &str| match &flow[name] {
             serde_json::Value::String(said) => said.clone(),

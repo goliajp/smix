@@ -238,6 +238,14 @@ pub(crate) fn party(cause: Cause) -> Option<Cause> {
     }
 }
 
+/// The unknown cause, for a field or a failure that holds a cause where
+/// nothing at the place can judge: `lacking` names the evidence that would
+/// say whose it is.
+pub(crate) fn unjudged_cause(lacking: &'static str) -> Cause {
+    debug_assert!(!lacking.is_empty(), "what is lacking is named");
+    Cause::Unknown
+}
+
 impl Failure {
     /// A failure object nothing at the place can judge, for a place that
     /// prints a code of its own or what it read: `lacking` names the

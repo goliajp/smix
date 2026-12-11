@@ -67,7 +67,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `step` one of `ledgers`, `registry`. And
   `capsule up` or `capsule down` stopped by a capture server's answer
   whose status line does not parse says `cause: "smix"` (it said
-  `"host"`).
+  `"host"`). `hover --json` that found the element and then had no point
+  on it to rest the pointer says `cause: "flow"` when the element no
+  longer matched, had no area or lay off the screen (it said
+  `"unknown"`); a tree whose root has no size stays `"unknown"`.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

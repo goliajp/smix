@@ -76,12 +76,6 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
         ("cmd/capsule/whose.rs", 1),
         // the keyboard errors that read no state
         ("error/setting.rs", 1),
-        // a node whose failed flow named no cause
-        ("federation/merge.rs", 1),
-        // a node that reached no step, in the flow report it is given
-        ("federation/unstarted.rs", 1),
-        // an element on screen with no frame to hover inside
-        ("hover_cmd.rs", 1),
         // simctl's or adb's own words for a push they refused
         ("push_cmd.rs", 1),
     ]
@@ -89,9 +83,8 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 9: the 17 the base and the scan of the whole file read, less the
-    // wait-for timeout and a command's last word (now Failure::unjudged),
-    // two arms of capsule/whose.rs, the arm of whose_ios.rs and three arms
-    // of setting.rs (now CliError::unjudged_unless)
-    assert_eq!(found.values().sum::<usize>(), 9);
+    // 6: the 9 before, less federation/merge.rs, federation/unstarted.rs
+    // and hover_cmd.rs, which now name what they lack through
+    // error::unjudged_cause or judge the element's frame as the flow's
+    assert_eq!(found.values().sum::<usize>(), 6);
 }

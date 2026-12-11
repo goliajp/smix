@@ -35,15 +35,19 @@ pub struct MergedNode {
     pub no_flow: Option<NoFlowReachedAStep>,
 }
 
-/// Whose failure a node's exit is: nobody's at 0, this machine's when
-/// ssh did not reach the node, otherwise what its first failed flow says.
-/// A flow that failed without naming a cause leaves it unknown.
+/// Whose failure a node's exit is: nobody's at 0, otherwise
+/// [`failed_node_cause`].
 fn node_cause(result: &NodeResult) -> Option<Cause> {
-    if result.exit == 0 {
-        return None;
-    }
+    (result.exit != 0).then(|| failed_node_cause(result))
+}
+
+/// Whose failure the exit of a node that failed is: this machine's when
+/// ssh did not reach the node, otherwise what its first failed flow says.
+/// A flow that failed without naming a cause, or no flow, leaves it
+/// unknown.
+pub(super) fn failed_node_cause(result: &NodeResult) -> Cause {
     if is_transport_failure(result.exit) {
-        return Some(Cause::Host);
+        return Cause::Host;
     }
     let said = result
         .reports
@@ -57,7 +61,11 @@ fn node_cause(result: &NodeResult) -> Option<Cause> {
             };
             Cause::ALL.iter().find(|c| named == c.as_str())
         });
-    Some(said.copied().unwrap_or(Cause::Unknown))
+    said.copied().unwrap_or_else(|| {
+        crate::error::unjudged_cause(
+            "a cause in the report the node gave for its first failed flow, or a report of a flow",
+        )
+    })
 }
 
 /// The merged CI report for a federation batch: every node's leaves
