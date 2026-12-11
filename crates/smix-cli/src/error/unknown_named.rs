@@ -65,6 +65,9 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     assert_eq!(defining, ["error.rs"], "where {constructor} is defined");
     found.remove("error.rs");
     let expected: BTreeMap<String, usize> = [
+        // a close cleanup --owner --json could not finish, kept as a step
+        // with its own cause; one the sheet leaves unjudged is unknown there
+        ("cleanup_cmd/failures.rs", 1),
         // the capture server's status answered in words only, the cause a
         // step of capsule down keeps in its steps list
         ("cmd/capsule/whose.rs", 1),
@@ -77,6 +80,7 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     assert_eq!(found, expected);
     // 2: the 3 before less cmd/host_read_back/left.rs, where a failed
     // Android runner up now prints the cause its error's type is judged
-    // with
-    assert_eq!(found.values().sum::<usize>(), 2);
+    // with; 3: plus cleanup_cmd/failures.rs, whose steps list keeps the
+    // unknown cause of a close nobody could judge
+    assert_eq!(found.values().sum::<usize>(), 3);
 }
