@@ -34,6 +34,9 @@ REBOOT_WATCH_S=240
 # how long the end of a reboot job waits for the emulator it booted to be
 # gone after `sim shutdown`, and again after the process is ended
 REBOOT_OFF_S=30
+# set by m7_off, cleared at each boot; read by the job's exit path
+# shellcheck disable=SC2034
+M7_OFF_DONE=""
 
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 # mfield <tag> <python expression over r>: a value of the object msmix kept, or nothing
@@ -59,11 +62,17 @@ answers() {
     | grep -qi "$1 manager\|dumpsys $1" && echo answered || echo silent
 }
 boot_id() { MADB_DEADLINE=3 madb_read "$SERIAL" shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n'; }
-# emu_pids: every process whose command line has `-avd <the AVD>` as a
-# whole word (another AVD whose name starts with this one's is not it)
-emu_pids() {
+# avd_pids: every process whose command line has `-avd <the AVD>` as a
+# whole word (another AVD whose name starts with this one's is not it):
+# the `emulator` launcher, which stays up as the parent, and its qemu
+avd_pids() {
   # the flag is spelt in two pieces so that awk's own command line never matches
   ps -axo pid=,command= | awk -v n="$SMIX_E2E_ANDROID" 'index($0 " ", " -a" "vd " n " ") {print $1}'
+}
+# emu_pids: of those, the qemu-system process, the emulator itself (the
+# launcher passes signals on to it and exits when it does)
+emu_pids() {
+  ps -axo pid=,command= | awk -v n="$SMIX_E2E_ANDROID" 'index($0 " ", " -a" "vd " n " ") && index($0, "qemu-" "system") {print $1}'
 }
 emu_pid() { emu_pids | head -1; }
 
@@ -223,9 +232,11 @@ m7_round() {
 # leaves the serial offline and the shutdown runs out its time), the
 # process read at its boot is ended by that pid, TERM then KILL. Read back:
 # no emulator process of the AVD and get-state no longer finds the serial;
-# returns 1 when either is not so
+# returns 1 when either is not so. M7_OFF_DONE=1 says it ran since the
+# last boot, so a job's exit path does not run it a second time
 m7_off() {
   local pid end
+  M7_OFF_DONE=1
   pid="$(cat "${MEASURE_REBOOT_WINDOW:?}.pid" 2>/dev/null)"
   [ -z "$(emu_pid)" ] || m6_off m7-end
   end=$((SECONDS + REBOOT_OFF_S))
@@ -235,14 +246,20 @@ m7_off() {
     kill -TERM "$pid" 2>/dev/null
     end=$((SECONDS + REBOOT_OFF_S))
     until [ -z "$(emu_pid)" ] || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
-    [ "$(emu_pid)" != "$pid" ] || kill -KILL "$pid" 2>/dev/null
+    if [ "$(emu_pid)" = "$pid" ]; then
+      reading "M7 end pid $pid is still the emulator after TERM and ${REBOOT_OFF_S} s: KILL"
+      kill -KILL "$pid" 2>/dev/null
+    fi
     end=$((SECONDS + REBOOT_OFF_S))
     until [ -z "$(emu_pid)" ] || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
   fi
   end=$((SECONDS + REBOOT_OFF_S))
   until adb_gone "$SERIAL" || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
-  reading "M7 end emulator_pid=$(emu_pid) $(adb_state)"
-  [ -z "$(emu_pid)" ] && adb_gone "$SERIAL"
+  # the launcher exits after its qemu; it is read, never ended by pattern
+  end=$((SECONDS + REBOOT_OFF_S))
+  until [ -z "$(avd_pids)" ] || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
+  reading "M7 end emulator_pid=$(emu_pid) avd_processes=$(avd_pids | tr '\n' ',') $(adb_state)"
+  [ -z "$(avd_pids)" ] && adb_gone "$SERIAL"
 }
 
 # measure_reboot <from> <to>: guest reboots <from> to <to> of the five
@@ -254,7 +271,7 @@ m7_off() {
 measure_reboot() {
   local r
   boot_pid job
-  M7_BACK=1
+  M7_BACK=1 M7_OFF_DONE=""
   for r in $(seq "$1" "$2"); do
     if [ "$M7_BACK" = 0 ] && [ -n "$(emu_pid)" ]; then
       reading "M7 round=$r the guest did not come back in the round before: turned off and booted again first"
@@ -263,6 +280,8 @@ measure_reboot() {
     if [ -z "$(emu_pid)" ]; then
       m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
       boot_pid "m7-$r"
+      # shellcheck disable=SC2034  # read by the job's exit path
+      M7_OFF_DONE=""
     fi
     m7_round "$r"
   done

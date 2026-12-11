@@ -39,6 +39,8 @@ def read(n, dflt=""):
     try: return open(d + "/" + n).read().strip()
     except OSError: return dflt
 if rest == "emu avd name":
+    # NAME_SLOW_MS: the name read before each screenshot takes this long
+    import time; time.sleep(int(os.environ.get("NAME_SLOW_MS", "0")) / 1000)
     print("sim-smix-mini2-android\r\nOK\r")
 elif rest == "exec-out screencap -p":
     orient = read("orient", "portrait")
@@ -173,6 +175,12 @@ def main() -> int:
     assert len(un) == 1, out.stdout
     assert not lines(out, "MEASURE M8-control"), out.stdout
     every_adb_call_names_the_serial(adb)
+
+    # the name read before each screenshot takes 600 ms: the first look's
+    # moment is after it, so the answer-to-first-look wait counts it
+    out, adb, _, _ = drive("measure_turn_a", NAME_SLOW_MS="600")
+    firsts = [int(m) for m in re.findall(r" answer_to_first_look_ms=(\d+) ", out.stdout)]
+    assert len(firsts) == 3 and min(firsts) >= 600, firsts
 
     # the display reads wide only from the second look: the control waits
     # for that look, then the third look reads the turn back
