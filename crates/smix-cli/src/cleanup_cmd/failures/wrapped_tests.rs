@@ -4,7 +4,7 @@
 //! the closest check for the rest.
 
 use super::*;
-use smix_target::environment::NotPutBack;
+use smix_target::environment::{NotPutBack, PutFailure, ReadFailure, StepFailure, Unparsed};
 
 fn io() -> std::io::Error {
     std::io::Error::from(std::io::ErrorKind::PermissionDenied)
