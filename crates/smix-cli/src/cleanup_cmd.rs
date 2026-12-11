@@ -102,11 +102,34 @@ fn action_kind(a: &CleanupAction) -> &'static str {
     }
 }
 
-fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, String> {
+/// The close's line, or the party of a close that did not happen with its
+/// line.
+fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, (Option<Cause>, String)> {
     use smix_capsule::reconcile::Outcome;
     match o {
         Outcome::Closed(s) | Outcome::AlreadyGone(s) => Ok(s.clone()),
-        Outcome::Skipped(s) | Outcome::Failed(s) | Outcome::Refused(s) => Err(s.clone()),
+        // another process of this machine has the recorded pid, or another
+        // run holds the device, or whose it is could not be read
+        Outcome::Skipped(s) | Outcome::Refused(s) => Err((Some(Cause::Host), s.clone())),
+        // a sentence of reconcile's, which holds a signal, a read of the
+        // process table, a teardown, adb's or simctl's words alike
+        Outcome::Failed(s) => Err((None, s.clone())),
+    }
+}
+
+/// What a cleanup could not close: how many, and the party of the first
+/// (`None` inside when nothing names one); nothing failed while `first`
+/// is `None`.
+#[derive(Default)]
+struct Failures {
+    count: usize,
+    first: Option<Option<Cause>>,
+}
+
+impl Failures {
+    fn add(&mut self, party: Option<Cause>) {
+        self.count += 1;
+        self.first.get_or_insert(party);
     }
 }
 
@@ -127,7 +150,7 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let (mut taken, mut kept, mut failed) = (0, 0, 0);
+    let (mut taken, mut kept, mut failed) = (0, 0, Failures::default());
     let ids = match crate::ledger_walk::device_ids(&leases) {
         Ok(ids) => ids,
         Err(e) => {
@@ -141,16 +164,18 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
             crate::ledger_walk::Entry::Lease(lease) => lease,
             crate::ledger_walk::Entry::Absent => continue,
+            // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
+                failed.add(Some(Cause::Host));
                 eprintln!("{said}");
                 continue;
             }
         };
         let rows = match owners::read(&leases, &id) {
             Ok(rows) => rows,
+            // the file of this machine's that says whose the rows are
             Err(e) => {
-                failed += 1;
+                failed.add(Some(Cause::Host));
                 eprintln!("{id}: whose rows these are could not be read: {e}");
                 continue;
             }
@@ -160,7 +185,10 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let sel = select(&lease, &rows, owner, held);
-        failed += usize::from(sel.unverified);
+        if sel.unverified {
+            // the process table of this machine did not answer for the holder
+            failed.add(Some(Cause::Host));
+        }
         let mine = Lease {
             resources: sel.take.iter().cloned().map(Row::Known).collect(),
             ..(*lease).clone()
@@ -183,8 +211,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
                         eprintln!("warning: {id}: {kind} closed but still in the ledger: {e}");
                     }
                 }
-                Some(Err(said)) => {
-                    failed += 1;
+                Some(Err((party, said))) => {
+                    failed.add(party);
                     println!("{id}: did not close {kind} — {said}");
                 }
                 None => {}
@@ -196,21 +224,28 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
     }
     let verb = if dry_run { "would close" } else { "closed" };
-    println!("{owner}: {verb} {taken}, left {kept}, failed {failed}");
-    if failed > 0 {
-        Failure::said(
-            Cause::Unknown,
+    let count = failed.count;
+    println!("{owner}: {verb} {taken}, left {kept}, failed {count}");
+    let Some(party) = failed.first else {
+        return ExitCode::SUCCESS;
+    };
+    let said = format!(
+        "{owner}: {count} resource(s) could not be closed; each is said on stderr \
+         (what stopped each close is not read into this object)"
+    );
+    // the first close that did not happen decides, as in every command that
+    // fails for several reasons
+    match party {
+        Some(cause) => Failure::said(cause, FailureCode::DriverError, said),
+        None => Failure::unjudged(
+            "a type for the close reconcile reports failed, whose sentence holds a signal, \
+             a read of the process table, a teardown, adb's or simctl's words alike",
             FailureCode::DriverError,
-            format!(
-                "{owner}: {failed} resource(s) could not be closed; each is said on stderr \
-                 (what stopped each close is not read into this object)"
-            ),
-        )
-        .print();
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
+            said,
+        ),
     }
+    .print();
+    ExitCode::from(1)
 }
 
 /// How long a device smix booted may sit with nobody holding it and no

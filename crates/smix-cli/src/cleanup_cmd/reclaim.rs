@@ -85,7 +85,10 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
             continue;
         }
         let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
-        let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
+        let bad: Vec<String> = outcomes
+            .iter()
+            .filter_map(|o| ok(o).err().map(|(_, said)| said))
+            .collect();
         if bad.is_empty() {
             eprintln!("reclaimed {what}");
             if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {

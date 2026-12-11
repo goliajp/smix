@@ -65,8 +65,6 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     assert_eq!(defining, ["error.rs"], "where {constructor} is defined");
     found.remove("error.rs");
     let expected: BTreeMap<String, usize> = [
-        // a count of closes that each failed for a reason said on stderr
-        ("cleanup_cmd.rs", 1),
         // runner up that failed, in the result it prints
         ("cmd/host_read_back/left.rs", 1),
         // smix cleanup --left-behind with a count of failures
@@ -81,7 +79,7 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 5: the 6 before less push_cmd.rs, whose refusals are each judged by
-    // the type of what refused, a tool's words through the constructor
-    assert_eq!(found.values().sum::<usize>(), 5);
+    // 4: the 5 before less cleanup_cmd.rs, whose first failure decides
+    // and a close reconcile reports failed names what it lacks
+    assert_eq!(found.values().sum::<usize>(), 4);
 }

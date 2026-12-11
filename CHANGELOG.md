@@ -81,7 +81,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   for a force-stopped app or a device with no root shell, and the cause
   of the tool's error for a failed adb or simctl call (it said
   `"unknown"` for all of them); a tool that exited non-zero stays
-  `"unknown"`.
+  `"unknown"`. `cleanup --owner --json` that could not close everything
+  says the cause of the first thing it could not close: `"host"` for a
+  ledger, a holder or a run of this machine, and `"unknown"` for a close
+  that was tried and failed (it said `"unknown"` for all of them).
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

@@ -279,7 +279,11 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // push_cmd.rs, failure: adb or simctl exiting non-zero for a push
         //   (an app with no receiver, held back or a device with no root
         //   shell is now named); 16 with it
-        ("sim", 16),
+        // cleanup_cmd.rs, run: a type for the close reconcile reports
+        //   failed, when that close is the first that did not happen (a
+        //   ledger, a holder or another run of this machine is the host's);
+        //   17 with it
+        ("sim", 17),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(
