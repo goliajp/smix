@@ -7,14 +7,33 @@
 # `MEASURE-ADB-REFUSED <why>` on stderr and exits 3 having sent nothing: a serial is
 # a slot, and a slot can be somebody else's emulator or a phone.
 #
-#   madb_do <serial> <args…>    a call that changes the device: forward,
+#   madb_do <serial> <args…>    a call that changes the device: forward
+#                               tcp:<n> tcp:<m>, forward --remove tcp:<n>,
 #                               am force-stop of the runner, reboot (only in
 #                               measure-reboot, at most 5), input, pm
 #   madb_read <serial> <args…>  a call that only reads; the AVD name is read
-#                               again once a round, a round at most 10 s
+#                               again once a round, a round at most 10 s.
+#                               Only these forms: shell dumpsys <service>,
+#                               shell dumpsys activity activities, shell
+#                               dumpsys window displays|windows, shell getprop
+#                               [<name>], shell pidof <name>, shell cat
+#                               /proc/<path>, shell settings get <ns> <key>,
+#                               shell uiautomator dump /dev/tty, shell wm
+#                               size, shell am stack list, exec-out screencap
+#                               -p, forward --list, logcat -d [-t <n>]
 #   madb_round <serial>         reads the AVD name in the job's own shell at
 #                               the start of a polling round, so the reads in
 #                               command substitutions after it are covered
+#
+# Each word of a call is its own argument: an argument holding a space, a
+# newline, `;`, `&`, `|`, `<`, `>`, a backtick or `$(` is refused, since
+# `adb shell` joins its arguments into one line the device's shell runs.
+#
+# Whether the serial is there at all is not read here: madb_ours would
+# refuse a serial that is gone before anything is read. Absence is read
+# only through read-back-adb-state.sh (adb_lists / adb_gone), which asks
+# `get-state` of that one serial, a pure read whose non-zero exit means
+# the serial is not there.
 #
 # A refusal inside a command substitution also ends the job's own shell:
 # the subshell's exit alone would let the job go on. The subshell leaves
@@ -60,11 +79,31 @@ madb_ours() {
 
 madb_round() { madb_ours "$1"; }
 
+# madb_words <args…>: each argument one word with nothing the device's shell acts on
+madb_words() {
+  local a
+  for a in "$@"; do
+    case "$a" in
+      *[[:space:]\;\&\|\`\<\>]* | *\$\(*) madb_refuse "an argument with a space or a shell character: '$a'" ;;
+    esac
+  done
+}
+
+madb_port() { case "$1" in tcp: | tcp:*[!0-9]*) return 1 ;; tcp:*) return 0 ;; *) return 1 ;; esac; }
+
 madb_do() {
   local serial="$1"
   shift
+  madb_words "$@"
   case "$*" in
-    "forward "*) ;;
+    "forward tcp:"*)
+      if [ $# != 3 ] || ! madb_port "$2" || ! madb_port "$3"; then
+        madb_refuse "forward is only forward tcp:<port> tcp:<port>: $*"
+      fi
+      ;;
+    "forward --remove tcp:"*)
+      if [ $# != 3 ] || ! madb_port "$3"; then madb_refuse "forward --remove names one tcp:<port>: $*"; fi
+      ;;
     "shell am force-stop "*)
       case " $MADB_RUNNER_PKGS " in *" $4 "*) ;; *) madb_refuse "force-stop of $4: only the runner's packages" ;; esac
       [ $# = 4 ] || madb_refuse "force-stop of more than one package: $*"
@@ -81,17 +120,26 @@ madb_do() {
   ${MADB_DEADLINE:+with_deadline "$MADB_DEADLINE"} "${ADB:-adb}" -s "$serial" "$@"
 }
 
+# madb_reads <args…>: the call is one of the read forms listed at the top
+madb_reads() {
+  case "$*" in
+    # `am stack list` is the one `am` form that only reads: the task list the runner's /window-size reads back
+    "shell am stack list" | "shell wm size" | "shell uiautomator dump /dev/tty" | "shell getprop") ;;
+    "shell dumpsys activity activities" | "shell dumpsys window displays" | "shell dumpsys window windows") ;;
+    "exec-out screencap -p" | "forward --list" | "logcat -d") ;;
+    "shell dumpsys "* | "shell getprop "* | "shell pidof "*) [ $# = 3 ] ;;
+    "shell settings get "*) [ $# = 5 ] ;;
+    "shell cat /proc/"*) [ $# = 3 ] && case "$3" in *..*) false ;; esac ;;
+    "logcat -d -t "*) [ $# = 4 ] && case "$4" in "" | *[!0-9]*) false ;; esac ;;
+    *) false ;;
+  esac
+}
+
 madb_read() {
   local serial="$1"
   shift
-  case "$*" in
-    # the one `am` form that only reads: the task list the runner's /window-size reads back
-    "shell am stack list") ;;
-    "shell am "* | "shell input "* | "shell pm "* | "shell reboot"* | "shell svc "* | "shell settings put "*)
-      madb_refuse "madb_read only reads: $*" ;;
-    "shell "* | "exec-out screencap"* | get-state | "forward --list" | "logcat -d"*) ;;
-    *) madb_refuse "not a call madb_read sends: $*" ;;
-  esac
+  madb_words "$@"
+  madb_reads "$@" || madb_refuse "madb_read only reads, and only the forms it lists: $*"
   if [ -z "$MADB_NAMED_AT" ] || [ $((SECONDS - MADB_NAMED_AT)) -ge 10 ]; then
     madb_ours "$serial"
   fi

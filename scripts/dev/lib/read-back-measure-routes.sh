@@ -67,7 +67,8 @@ runner_get() { curl -s -m 3 "http://127.0.0.1:$PORT$1"; }
 # the package the display has resumed: the line `smix sim frontmost` reads
 read_resumed() {
   local line
-  line="$(madb_read "$SERIAL" shell "dumpsys activity activities | grep -m1 -E '^ *ResumedActivity:'" 2>/dev/null)"
+  # the dump is filtered here: the wrapper sends no pipe to the device's shell
+  line="$(madb_read "$SERIAL" shell dumpsys activity activities 2>/dev/null | grep -m1 -E '^ *ResumedActivity:')"
   awk '{ for (i = 1; i <= NF; i++) if (index($i, "/")) { split($i, a, "/"); print a[1]; exit } }' <<<"$line" | grep . || echo none
 }
 

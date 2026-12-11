@@ -46,7 +46,7 @@ case "$*" in
   *"am stack list") echo "  taskId=5: dev.smix.fixture/.Main $(fget bounds) userId=0" ;;
   *"input text q") [ "$WORLD" = deaf ] || fset fixture_rw_upper "$(fget fixture_rw_upper)Q" - 0 ;;
   *"emu avd name") printf 'sim-smix-mini2-android\r\nOK\r\n' ;;
-  *ResumedActivity*)
+  *"dumpsys activity activities")
     read -r pkg at over < "$W/front"
     if [ "$WORLD" = bounce ] && [ "$over" = 1 ] && [ $((now - at)) -gt 300 ]; then pkg=com.android.settings; fi
     echo "  ResumedActivity: ActivityRecord{27c u0 $pkg/.Main} t9}" ;;

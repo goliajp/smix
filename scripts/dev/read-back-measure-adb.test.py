@@ -26,7 +26,8 @@ ADB = """#!/bin/sh
 echo "$*" >> "$ADB_ASKED"
 case "$*" in
   *"emu avd name") printf '%s\\r\\nOK\\r\\n' "$AVD_NAME" ;;
-  *"shell sleep 5") sleep 5 ;;
+  # a read that does not answer, as a device mid-boot can leave it
+  *"shell getprop sys.boot_completed") sleep 5 ;;
 esac
 """
 
@@ -54,6 +55,55 @@ def refused(out: subprocess.CompletedProcess, calls: list[str], why: str) -> Non
     assert f"MEASURE-ADB-REFUSED {why}" in out.stderr, out.stderr
     assert "REACHED THE END" not in out.stdout, out.stdout
     assert not [c for c in calls if not c.endswith("emu avd name")], calls
+
+
+ONLY = "madb_read only reads, and only the forms it lists:"
+# every read form the wrapper lists, one call each
+READS = ["shell dumpsys power", "shell dumpsys activity activities", "shell dumpsys window displays",
+         "shell dumpsys window windows", "shell getprop", "shell getprop ro.build.version.sdk",
+         "shell pidof dev.smix.fixture", "shell cat /proc/meminfo",
+         "shell settings get global stay_on_while_plugged_in", "shell uiautomator dump /dev/tty",
+         "shell wm size", "shell am stack list", "exec-out screencap -p", "forward --list",
+         "logcat -d", "logcat -d -t 200"]
+# a call one word past or beside a read form, or a write spelled as one argument
+NOT_READS = {
+    'madb_read "$S" shell "dumpsys power; reboot"': "an argument with a space or a shell character: 'dumpsys power; reboot'",
+    'madb_read "$S" shell "dumpsys activity activities | grep x"': "an argument with a space",
+    'madb_read "$S" shell dumpsys power "x&&reboot"': "an argument with a space or a shell character: 'x&&reboot'",
+    'madb_read "$S" shell pidof \'$(x)\'': "an argument with a space or a shell character: '$(x)'",
+    'madb_read "$S" shell pidof \'a`b`\'': "an argument with a space or a shell character: 'a`b`'",
+    'madb_read "$S" shell dumpsys power ">/sdcard/x"': "an argument with a space or a shell character: '>/sdcard/x'",
+    "madb_read \"$S\" shell $'pidof\\nreboot'": "an argument with a space or a shell character",
+    'madb_read "$S" shell settings put global stay_on_while_plugged_in 1': f"{ONLY} shell settings put",
+    'madb_read "$S" shell wm size 800x600': f"{ONLY} shell wm size 800x600",
+    'madb_read "$S" shell dumpsys battery unplug': f"{ONLY} shell dumpsys battery unplug",
+    'madb_read "$S" shell cat /proc/../data/x': f"{ONLY} shell cat /proc/../data/x",
+    'madb_read "$S" shell svc wifi disable': f"{ONLY} shell svc wifi disable",
+    'madb_read "$S" logcat -c': f"{ONLY} logcat -c",
+    'madb_read "$S" get-state': f"{ONLY} get-state",
+    'madb_do "$S" forward --remove-all': "not a call madb_do sends: forward --remove-all",
+    'madb_do "$S" forward tcp:40001 localabstract:x': "forward is only forward tcp:<port> tcp:<port>",
+    'madb_do "$S" forward tcp:40001 tcp:2808x': "forward is only forward tcp:<port> tcp:<port>",
+    'madb_do "$S" forward --remove tcp:40001 tcp:40002': "forward --remove names one tcp:<port>",
+    'madb_do "$S" shell "input tap 1 1; reboot"': "an argument with a space or a shell character",
+}
+
+
+def reads_and_refusals(name: str) -> None:
+    for form in READS:
+        out, calls = drive(f'madb_read "$S" {form}', OURS)
+        assert out.returncode == 0, (form, out.stderr)
+        assert calls == [name, f"-s {SERIAL} {form}"], (form, calls)
+    assert len(READS) == 16, len(READS)
+    out, calls = drive('madb_do "$S" forward --remove tcp:40001', OURS)
+    assert out.returncode == 0 and calls == [name, f"-s {SERIAL} forward --remove tcp:40001"], calls
+    seen = 0
+    for body, why in NOT_READS.items():
+        out, calls = drive(body, OURS)
+        refused(out, calls, why)
+        assert calls == [], (body, calls)
+        seen += 1
+    assert seen == 19, seen
 
 
 def main() -> int:
@@ -97,17 +147,18 @@ def main() -> int:
     assert out.returncode == 0, out.stderr
     assert calls == [name, f"-s {SERIAL} shell am stack list"], calls
     out, calls = drive('madb_read "$S" shell am stack move-task 5 1', OURS)
-    refused(out, calls, "madb_read only reads: shell am stack move-task 5 1")
+    refused(out, calls, f"{ONLY} shell am stack move-task 5 1")
     out, calls = drive('x="$(madb_read "$S" shell input tap 1 1)"', OURS)
-    refused(out, calls, "madb_read only reads: shell input tap 1 1")
+    refused(out, calls, f"{ONLY} shell input tap 1 1")
+    reads_and_refusals(name)
     # inside a command substitution the refusal still ends the job
     out, calls = drive('x="$(madb_read "$S" shell pidof x)"', "sim-smix-android-01")
     refused(out, calls, f"{SERIAL} is not {OURS}")
     # MADB_DEADLINE ends a call that does not answer, with the deadline's status
     deadline = os.path.join(HERE, "..", "lib", "deadline.sh")
-    out, calls = drive(f'source "{deadline}"\nMADB_DEADLINE=1 madb_read "$S" shell sleep 5\necho "rc=$?"', OURS)
+    out, calls = drive(f'source "{deadline}"\nMADB_DEADLINE=1 madb_read "$S" shell getprop sys.boot_completed\necho "rc=$?"', OURS)
     assert "rc=142" in out.stdout, (out.stdout, out.stderr)
-    assert calls == [name, f"-s {SERIAL} shell sleep 5"], calls
+    assert calls == [name, f"-s {SERIAL} shell getprop sys.boot_completed"], calls
     # a TERM that is not a refusal still ends the job as TERM does
     out, calls = drive('kill -TERM $$', OURS)
     assert out.returncode == 143 and "REACHED THE END" not in out.stdout, (out.returncode, out.stderr)
