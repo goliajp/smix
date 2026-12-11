@@ -7,8 +7,6 @@
 //! measurement path has its own coverage in the module's unit tests
 //! (the pure `compare`).
 
-use std::process::Command;
-
 fn write_json(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, body).expect("write fixture");

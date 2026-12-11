@@ -7,8 +7,6 @@
 //! execution (which the single-sim path already covers). `--parallel 1`
 //! must NOT take the parallel path, keeping the default byte-identical.
 
-use std::process::Command;
-
 fn write_flow(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, "appId: smix.parallel.test\n---\n- launchApp\n").expect("write flow");

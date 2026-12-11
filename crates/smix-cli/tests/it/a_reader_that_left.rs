@@ -12,7 +12,7 @@
 //! says how the work went.
 
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Far more than a pipe holds (64 KiB on macOS and Linux), so the write
 /// cannot land in the buffer before the reader leaves.

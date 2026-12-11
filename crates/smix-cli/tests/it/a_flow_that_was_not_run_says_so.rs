@@ -5,7 +5,7 @@
 use crate::scratch::scratch;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// `smix run <first> second.yaml third.yaml --fail-fast <format>` where
 /// `first` is not a flow, so the run stops there (exit 4) with no runner.

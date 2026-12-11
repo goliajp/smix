@@ -11,8 +11,6 @@
 //! smix workspace, so the command stopped before reaching the branch the
 //! test named. A stop is not the same as the stop you asked about.
 
-use std::process::Command;
-
 #[test]
 fn the_retry_is_a_default_rather_than_a_flag() {
     let out = super::the_smix_binary::smix()

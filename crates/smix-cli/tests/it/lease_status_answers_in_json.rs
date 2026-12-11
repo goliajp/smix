@@ -9,8 +9,6 @@
 //! that was running (2026-09-25). Where a ledger lives is smix's to know;
 //! a script asks.
 
-use std::process::Command;
-
 // Tagged per test: the two run on parallel threads of one process, and a
 // directory named by pid and time alone was shared between them.
 fn machine(tag: &str) -> super::scratch::Scratch {

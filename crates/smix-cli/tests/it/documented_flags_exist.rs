@@ -15,8 +15,6 @@
 //! "unexpected argument" — a flags-only check waves it through, which
 //! is why this also counts positionals.
 
-use std::process::Command;
-
 /// The guides that show commands a reader is meant to type.
 const GUIDES: &[(&str, &str)] = &[
     (

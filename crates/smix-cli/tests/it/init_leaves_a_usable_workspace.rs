@@ -20,7 +20,7 @@
 //! workspace does not start a second workspace inside it.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn tmp(tag: &str) -> super::scratch::Scratch {
     super::scratch::scratch(&format!("register-{tag}"))

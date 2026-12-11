@@ -8,7 +8,7 @@ use smix_lease::store::LeaseDir;
 use smix_lease::{ProcIdentity, Resource};
 use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 const LEDGER_ID: &str = "0E0E0E0E-1111-2222-3333-777777777777";
 const REGISTERED_ID: &str = "0D0D0D0D-1111-2222-3333-666666666666";

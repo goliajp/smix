@@ -5,7 +5,6 @@
 use crate::scratch::scratch;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
 
 const ROSTER: &str = "nodes:\n  - name: far\n    host: 192.0.2.1\n    repo: /repo\n    \
                       devices: [{ device: sim-1, platform: ios }]\n";

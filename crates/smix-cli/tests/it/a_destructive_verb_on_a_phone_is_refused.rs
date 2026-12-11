@@ -11,7 +11,7 @@
 //! machine directory of its own, so no ledger and no device of this host
 //! is read or touched.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 const PHONE: &str = "00000000-0000000000C6FA1E";
 

@@ -1,5 +1,5 @@
 //! Lock succeeds only after Android reports the screen and keyguard state.
-use std::{fs, process::Command};
+use std::fs;
 
 #[test]
 fn lock_waits_for_both_readbacks_and_does_not_take_an_unknown_setting_as_locked() {

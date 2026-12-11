@@ -5,7 +5,7 @@
 //! was never read and one before it was refused as unknown: a script asking
 //! for the object got the text line and exit 0.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn smix(args: &[&str]) -> Output {
     super::the_smix_binary::smix()

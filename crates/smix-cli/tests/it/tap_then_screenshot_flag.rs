@@ -9,7 +9,6 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::process::Command;
 
 /// A server that is up and refuses to describe the screen — the shape of
 /// a runner whose session is gone, which is what a failed tap looks like

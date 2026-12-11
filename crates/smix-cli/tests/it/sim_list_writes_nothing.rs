@@ -4,8 +4,6 @@
 //! seconds. Each ask used to create the machine's device registry, so a
 //! test that removed its machine directory found it written back.
 
-use std::process::Command;
-
 #[test]
 fn listing_devices_creates_no_machine_directory() {
     let root = tempfile::tempdir().unwrap();

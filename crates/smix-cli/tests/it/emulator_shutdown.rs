@@ -2,7 +2,6 @@
 
 use smix_lease::store::{self, LeaseDir};
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn shutdown_checks_the_inventory_before_releasing_the_boot_row() {

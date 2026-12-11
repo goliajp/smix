@@ -1,7 +1,7 @@
 //! `SMIX_TIMING=1` makes any command say on stderr where its time went,
 //! and without it nothing of the kind is printed.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 const DEVICE: &str = "emulator-5998";
 

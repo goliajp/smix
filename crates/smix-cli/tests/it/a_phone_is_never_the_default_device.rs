@@ -12,7 +12,7 @@
 
 use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 const SERIAL: &str = "MADEUP0DEFAULT0SERIAL";
 

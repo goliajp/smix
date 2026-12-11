@@ -8,7 +8,7 @@
 //! `SMIX_TIMING` report.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 struct Machine {
     dir: super::scratch::Scratch,

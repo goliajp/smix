@@ -7,8 +7,6 @@
 //! place, and refuses somebody else's exactly as the unforced command
 //! does. The wording is the only place a reader learns that.
 
-use std::process::Command;
-
 fn up_help() -> String {
     let out = super::the_smix_binary::smix()
         .args(["runner", "up", "--help"])

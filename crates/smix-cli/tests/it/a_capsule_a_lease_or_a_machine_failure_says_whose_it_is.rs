@@ -5,7 +5,6 @@
 
 use crate::scratch::scratch;
 use std::path::Path;
-use std::process::Command;
 
 struct Row {
     name: &'static str,
