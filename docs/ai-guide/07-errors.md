@@ -528,6 +528,21 @@ same log, with one line added: "Its process ended before it could be
 recorded in the device ledger". `cause` is the same as for the same log
 without that line.
 
+### "runner did not become healthy within …" (Android)
+
+The instrumentation is still running and its server did not answer
+`/health` in the time given (`SMIX_RUNNER_UP_TIMEOUT_SECS`, default 180 s
+on Android). The message carries the cause the log names, as above:
+another UiAutomation client (`cause: host`) or a process Android gave up
+starting (`cause: device`). A log that names neither leaves `cause:
+unknown`, because nothing smix reads tells whether the device, the runner
+or this machine held it up; the log tail is in the message.
+
+In both sections, when the log itself could not be read the message says
+"The instrumentation's log could not be read:" with the system's words,
+and `cause` is `unknown`. The log is `.smix/runner/runner-<serial>.log`
+in the workspace.
+
 ### "a window of … holds the focus" (Android)
 
 `runner up` found no application window it could read, and a window of

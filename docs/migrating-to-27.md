@@ -953,9 +953,12 @@ and `NoApp`'s screen reads with `no_app_screen` as a `NoAppScreen`.
 `runner_view_is_current` returns `ViewBehind` where it returned
 `String`. `AndroidUpError::Ended` and `NotHealthy` carry
 `because: EndedBecause`, with `EndedBecause::Unrecognised` when the
-instrumentation's log names no cause smix knows, and
-`EndedBecause::says()` returns `Option<&str>` (`None` for
-`Unrecognised`). `StartError::NotRecorded(String)` is three variants:
+instrumentation's log names no cause smix knows and
+`EndedBecause::Unread(String)` when the log could not be read (the
+system's words). `EndedBecause` is `Clone` and not `Copy`, and
+`EndedBecause::says(&self)` returns `Option<String>` (`None` for
+`Unrecognised`; for `Unread`, "The instrumentation's log could not be
+read: <words>."). `StartError::NotRecorded(String)` is three variants:
 `Exited { port, because, tail, abandoned }` when the instrumentation
 ended before it could be recorded (its log read as for `Ended`),
 `Unwritable { error, abandoned }` when the device ledger could not be
@@ -974,7 +977,10 @@ where it was `"host"`. In `smix_adb`, `packages::install_test_apk`,
 `String`, each `NotRun` when adb did not run and `Refused` when it ended
 in failure; `to_string()` gives the same words. With `--json`, a failed
 `runner up` on Android says whose failure it is in `cause` where it said
-`"unknown"`; a script that read `"unknown"` there reads the cause.
+`"unknown"`; a script that read `"unknown"` there reads the cause. It
+stays `"unknown"` for an instrumentation that ended, or whose server
+never answered `/health` in time, when its log names no cause smix
+recognises or could not be read.
 
 ## Errors of the native bindings
 

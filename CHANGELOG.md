@@ -166,7 +166,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   answer, each with `abandoned: Abandoned` saying how it was stopped),
   `Ended` and `NotHealthy`
   (with `because: EndedBecause`: `AnotherClient`, `DidNotAttach`,
-  `Unrecognised` for a log that names neither; `says()` gives `None` for
+  `Unrecognised` for a log that names neither, `Unread(String)` with the
+  system's words for a log that could not be read; `EndedBecause` is no
+  longer `Copy`, and `says(&self)` gives `Option<String>`, `None` for
   `Unrecognised`), `NoApp` (read
   with `no_app_screen`, giving `NoAppScreen`: `SystemUiDown`,
   `NotResponding`, `Off`, `Locked`, `Covered`, `OnAndUnlocked`, `Unread`),
@@ -182,7 +184,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `Display` is the sentence the `String` held. With `--json`, a failed
   `runner up` on Android says the cause its error is judged with (it
   said `cause: "unknown"` for every failure); the message and the exit
-  code are unchanged.
+  code are unchanged. A runner whose instrumentation ended, or whose server
+  never answered `/health` in the time given, is judged by the cause its
+  log names: `host` for another UiAutomation client, `device` for a
+  process Android gave up starting, and `unknown` for a log that names no
+  cause smix recognises or that could not be read. For a log that could
+  not be read the message says "The instrumentation's log could not be
+  read:" with the system's words, where it read as an empty log.
 
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
