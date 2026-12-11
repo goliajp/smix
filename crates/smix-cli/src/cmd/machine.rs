@@ -20,22 +20,31 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
             // the ledgers of this machine could not be found or listed
             Err(e) => (None, Err(CliError::host(e))),
         };
-        let (cause, why) =
-            match reclaimed.and_then(|devices| failed.map(|settings| devices + settings)) {
-                Ok(0) => {
+        // the settings are put back first, so the first of theirs that
+        // failed is the first failure
+        let (cause, why) = match reclaimed.and_then(|devices| failed.map(|s| s.then(devices))) {
+            Err(e) => {
+                eprintln!("error: {e}");
+                (e.whose(), e.to_string())
+            }
+            Ok(all) => {
+                let Some(party) = all.first() else {
                     read_back::cleanup(None, dry_run, rows.as_deref()).await;
                     return Ok(ExitCode::SUCCESS);
-                }
-                // a count of things each failed for a reason of its own
-                Ok(n) => (
-                    smix_error::Cause::Unknown,
+                };
+                let cause = party.unwrap_or_else(|| {
+                    crate::error::unjudged_cause(
+                        "a type for simctl's or adb's list of running devices, and for the \
+                         close reconcile reports failed, which smix holds as sentences",
+                    )
+                });
+                let n = all.count();
+                (
+                    cause,
                     format!("{n} thing(s) could not be closed or put back; each is said above"),
-                ),
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    (e.whose(), e.to_string())
-                }
-            };
+                )
+            }
+        };
         read_back::cleanup_failed(cause, why, rows.as_deref());
         return Ok(ExitCode::from(1));
     }

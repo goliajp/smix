@@ -85,6 +85,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   says the cause of the first thing it could not close: `"host"` for a
   ledger, a holder or a run of this machine, and `"unknown"` for a close
   that was tried and failed (it said `"unknown"` for all of them).
+  `cleanup --orphans --json` does the same, the settings it puts back
+  before the devices it reclaims: `"host"` for a ledger or a holder of
+  this machine, `"unknown"` for a list of running devices that could not
+  be read or a close that failed.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

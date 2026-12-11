@@ -67,8 +67,6 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     let expected: BTreeMap<String, usize> = [
         // runner up that failed, in the result it prints
         ("cmd/host_read_back/left.rs", 1),
-        // smix cleanup --left-behind with a count of failures
-        ("cmd/machine.rs", 1),
         // the capture server's status answered in words only, the cause a
         // step of capsule down keeps in its steps list
         ("cmd/capsule/whose.rs", 1),
@@ -79,7 +77,8 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 4: the 5 before less cleanup_cmd.rs, whose first failure decides
-    // and a close reconcile reports failed names what it lacks
-    assert_eq!(found.values().sum::<usize>(), 4);
+    // 3: the 4 before less cmd/machine.rs, whose first failure decides and
+    // a list of running devices or a close held as a sentence names what
+    // it lacks
+    assert_eq!(found.values().sum::<usize>(), 3);
 }

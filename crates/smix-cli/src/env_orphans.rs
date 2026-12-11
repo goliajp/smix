@@ -4,6 +4,7 @@
 //! more, they are put back from there — the device itself left as it is.
 
 use crate::running_devices::Runs;
+use smix_error::Cause;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::{HolderProbe, Resource};
 
@@ -40,15 +41,20 @@ pub(crate) enum Kept {
 }
 
 impl Kept {
-    /// Whether keeping the row for this reason fails the command.
-    pub(crate) fn is_a_failure(self) -> bool {
+    /// Whether keeping the row for this reason fails the command, and for
+    /// whom: nothing inside when no party is named.
+    pub(crate) fn failure(self) -> Option<Option<Cause>> {
         match self {
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::Physical
             | Kept::KindUnknown
-            | Kept::DryRun => false,
-            Kept::RunningUnread | Kept::HolderUnread | Kept::PutBackFailed => true,
+            | Kept::DryRun => None,
+            // the process table of this machine did not answer for the holder
+            Kept::HolderUnread => Some(Some(Cause::Host)),
+            // simctl's or adb's list in a sentence, or a close reconcile
+            // reports failed
+            Kept::RunningUnread | Kept::PutBackFailed => Some(None),
         }
     }
 }
@@ -56,8 +62,8 @@ impl Kept {
 /// What putting settings back came to.
 #[derive(Debug)]
 pub(crate) struct Restored {
-    /// How many could not be put back.
-    pub(crate) failed: usize,
+    /// Those that could not be put back.
+    pub(crate) failed: crate::cleanup_cmd::Failures,
     /// Every row read and kept, with why.
     pub(crate) left: Vec<LeftRow>,
 }
@@ -133,15 +139,16 @@ fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
 pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, String> {
     let leases = smix_capsule::runner::machine_leases()?;
     let running = crate::running_devices::Running::listed().await;
-    let mut failed = 0;
+    let mut failed = crate::cleanup_cmd::Failures::default();
     let mut left = Vec::new();
     for id in crate::ledger_walk::device_ids(&leases)? {
         let read = smix_lease::store::read(&leases, &id);
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
             crate::ledger_walk::Entry::Lease(lease) => lease,
             crate::ledger_walk::Entry::Absent => continue,
+            // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
+                failed.add(Some(Cause::Host));
                 eprintln!("could not check {id}'s settings: {said}");
                 continue;
             }
@@ -156,8 +163,8 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
         let Some((reason, why)) = put_back(&running, &lease, &id, changes.clone(), dry_run) else {
             continue;
         };
-        if reason.is_a_failure() {
-            failed += 1;
+        if let Some(party) = reason.failure() {
+            failed.add(party);
             eprintln!("could not put back {id}'s settings: {why}");
         } else {
             let said = format!(

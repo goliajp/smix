@@ -117,22 +117,6 @@ fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, (Option<Cause>, St
     }
 }
 
-/// What a cleanup could not close: how many, and the party of the first
-/// (`None` inside when nothing names one); nothing failed while `first`
-/// is `None`.
-#[derive(Default)]
-struct Failures {
-    count: usize,
-    first: Option<Option<Cause>>,
-}
-
-impl Failures {
-    fn add(&mut self, party: Option<Cause>) {
-        self.count += 1;
-        self.first.get_or_insert(party);
-    }
-}
-
 pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     let Some(owner) = owner else {
         say(
@@ -224,9 +208,9 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
     }
     let verb = if dry_run { "would close" } else { "closed" };
-    let count = failed.count;
+    let count = failed.count();
     println!("{owner}: {verb} {taken}, left {kept}, failed {count}");
-    let Some(party) = failed.first else {
+    let Some(party) = failed.first() else {
         return ExitCode::SUCCESS;
     };
     let said = format!(
@@ -299,7 +283,9 @@ pub(crate) fn left_behind(
     }
 }
 
+mod failures;
 mod reclaim;
+pub(crate) use failures::Failures;
 pub(crate) use reclaim::{reclaim, reclaim_left_behind};
 
 #[cfg(test)]

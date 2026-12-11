@@ -1,6 +1,7 @@
-//! `cleanup --owner` that could not close everything says the cause of
-//! the first thing it could not close, as every command that fails for
-//! several reasons does. It said `unknown` for any of them.
+//! `cleanup --owner` and `cleanup --orphans` that could not close
+//! everything say the cause of the first thing they could not close, as
+//! every command that fails for several reasons does. They said `unknown`
+//! for any of them.
 
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
@@ -27,5 +28,21 @@ fn a_ledger_cleanup_could_not_read_is_the_hosts() {
     assert!(
         stderr.contains(&format!("{UNREADABLE}: its ledger could not be read")),
         "{stderr}"
+    );
+}
+
+#[test]
+fn a_ledger_cleanup_orphans_could_not_read_is_the_hosts() {
+    let machine = Machine::new();
+    std::fs::write(machine.ledger_path(UNREADABLE), "{ not a ledger").expect("write");
+    let out = machine.smix(&["cleanup", "--orphans", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "cleanup --orphans");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+    // once for the settings, once for the devices left behind
+    assert_eq!(
+        said["why"], "2 thing(s) could not be closed or put back; each is said above",
+        "{said}"
     );
 }

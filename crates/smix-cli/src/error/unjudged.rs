@@ -239,7 +239,11 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         ("lease", 1),
         // down/sweep.rs: a typed reason from adb for the emulator it did
         //   not stop (`smix down`)
-        ("machine", 1),
+        // cmd/machine.rs, cleanup: a type for simctl's or adb's list of
+        //   running devices and for a close reconcile reports failed, when
+        //   one of those is the first that failed (`cleanup --orphans`; a
+        //   ledger or a holder of this machine is the host's)
+        ("machine", 2),
         // each is a tool that ended in failure and gave words only:
         // error/setting.rs: adb, for a command that exited non-zero
         // error/setting.rs: simctl or devicectl, for a command that exited

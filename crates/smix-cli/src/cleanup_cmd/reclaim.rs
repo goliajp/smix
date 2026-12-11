@@ -1,6 +1,6 @@
 //! Closing the devices left behind: before a boot, and at a cleanup.
 
-use super::{idle_limit, left_behind, ok};
+use super::{Failures, idle_limit, left_behind, ok};
 use crate::CliError;
 use smix_error::Cause;
 use smix_lease::owners;
@@ -36,23 +36,24 @@ impl From<NotLooked> for CliError {
 }
 
 /// Close every device left behind, as a cleanup closes an owner's: the
-/// lease's own plan, device last. Says each one, returns how many could
+/// lease's own plan, device last. Says each one, returns those that could
 /// not be closed.
-pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
+pub(crate) async fn reclaim(dry_run: bool) -> Result<Failures, NotLooked> {
     let Some(limit) = idle_limit().map_err(NotLooked::Limit)? else {
-        return Ok(0);
+        return Ok(Failures::default());
     };
     let leases = smix_capsule::runner::machine_leases().map_err(NotLooked::NoLedgers)?;
     let running = crate::running_devices::Running::listed().await;
     let now = smix_lease::store::now_rfc3339();
-    let mut failed = 0;
+    let mut failed = Failures::default();
     for id in crate::ledger_walk::device_ids(&leases).map_err(NotLooked::Unlisted)? {
         let read = smix_lease::store::read(&leases, &id);
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
             crate::ledger_walk::Entry::Lease(lease) => lease,
             crate::ledger_walk::Entry::Absent => continue,
+            // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
+                failed.add(Some(Cause::Host));
                 eprintln!("could not reclaim {id}: {said}");
                 continue;
             }
@@ -61,8 +62,10 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
         let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
             Ok(Some(idle)) => idle,
             Ok(None) => continue,
+            // simctl's or adb's list, or the process table for the holder,
+            // in one sentence
             Err(why) => {
-                failed += 1;
+                failed.add(None);
                 eprintln!("could not reclaim {id}: {why}");
                 continue;
             }
@@ -85,25 +88,24 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<usize, NotLooked> {
             continue;
         }
         let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
-        let bad: Vec<String> = outcomes
-            .iter()
-            .filter_map(|o| ok(o).err().map(|(_, said)| said))
-            .collect();
-        if bad.is_empty() {
+        let bad: Vec<(Option<Cause>, String)> =
+            outcomes.iter().filter_map(|o| ok(o).err()).collect();
+        if let Some((party, _)) = bad.first() {
+            failed.add(*party);
+            let said: Vec<&str> = bad.iter().map(|(_, said)| said.as_str()).collect();
+            eprintln!("could not reclaim {what}: {}", said.join("; "));
+        } else {
             eprintln!("reclaimed {what}");
             if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
                 eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
             }
-        } else {
-            failed += 1;
-            eprintln!("could not reclaim {what}: {}", bad.join("; "));
         }
     }
     Ok(failed)
 }
 
 /// The same, with what stopped the look judged.
-pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, CliError> {
+pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<Failures, CliError> {
     reclaim(dry_run).await.map_err(CliError::from)
 }
 
