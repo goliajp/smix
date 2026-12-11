@@ -8,9 +8,9 @@ use std::io::{Read, Write};
 use std::process::Output;
 
 use super::a_failed_android_runner_up_says_whose_it_is::{
-    a_current_apk, an_apk_older_than_its_sources, claimed, driven, up_with,
+    a_current_apk, an_apk_older_than_its_sources, claimed, up_with,
 };
-use super::a_runner_failure_says_whose_it_is::Row;
+use super::a_failed_android_runner_up_sentences::{self as sentence, Row, Said, driven};
 use super::every_command_answers_in_json::EMULATOR;
 
 /// A line the platform writes when another UiAutomation client holds the
@@ -59,15 +59,16 @@ fn once_recorded(then: &str) -> String {
 }
 
 /// A bring-up whose stand-in `am instrument` runs `instrument`, waiting
-/// `seconds` for a runner nobody answers for.
-fn started(tag: &str, instrument: &str, seconds: &str) -> Output {
+/// `seconds` for a runner nobody answers for: what it printed, and the port.
+fn started(tag: &str, instrument: &str, seconds: &str) -> (Output, String) {
     let host = claimed(tag, &format!("*am\\ instrument*) {instrument};;"));
     a_current_apk(&host);
     let port = super::nobody_listens::nobody_listens();
-    up_with(&host, &port, &[("SMIX_RUNNER_UP_TIMEOUT_SECS", seconds)])
+    let out = up_with(&host, &port, &[("SMIX_RUNNER_UP_TIMEOUT_SECS", seconds)]);
+    (out, port.to_string())
 }
 
-fn the_runner_answering_is_not_stopped() -> Output {
+fn the_runner_answering_is_not_stopped() -> Said {
     let host = claimed(
         "up-replace-not-stopped",
         "*force-stop*) echo 'error: device offline' >&2; exit 1;;",
@@ -80,59 +81,94 @@ fn the_runner_answering_is_not_stopped() -> Output {
         ),
     );
     let port = a_port_that_answers();
-    up_with(&host, &port, &[])
+    let says = format!(
+        "the runner being replaced was not stopped: `adb -s {EMULATOR} shell am force-stop \
+         dev.smix.runner.test` exited exit status: 1: error: device offline\nStill on \
+         {EMULATOR}: the runner that answered on host port {port} before this command, which \
+         installed, forwarded and recorded nothing. `smix runner down --device {EMULATOR}` \
+         stops that runner."
+    );
+    Said {
+        out: up_with(&host, &port, &[]),
+        says,
+    }
 }
 
-fn the_log_directory_cannot_be_made() -> Output {
+fn the_log_directory_cannot_be_made() -> Said {
     let host = claimed("up-no-log-dir", "");
     a_current_apk(&host);
     std::fs::write(host.dir.path().join(".smix/runner"), "a file").expect("a file in the way");
     let port = super::nobody_listens::nobody_listens();
-    up_with(&host, &port, &[])
+    let dir = host
+        .dir
+        .path()
+        .canonicalize()
+        .expect("the temp dir resolves");
+    let says = format!(
+        "create {:?}: File exists (os error 17){}",
+        dir.join(".smix/runner"),
+        sentence::taken_back(&port)
+    );
+    Said {
+        out: up_with(&host, &port, &[]),
+        says,
+    }
 }
 
-fn ended_with_another_client() -> Output {
-    started(
+fn ended_with_another_client() -> Said {
+    let (out, port) = started(
         "up-ended-taken",
         &once_recorded(&format!("echo '{TAKEN}'; exit 1")),
         "30",
-    )
+    );
+    let says = sentence::ended(&port, sentence::ANOTHER_CLIENT, TAKEN);
+    Said { out, says }
 }
 
-fn ended_unattached() -> Output {
-    started(
+fn ended_unattached() -> Said {
+    let (out, port) = started(
         "up-ended-attach",
         &once_recorded(&format!("echo '{NOT_ATTACHED}'; exit 1")),
         "30",
-    )
+    );
+    let says = sentence::ended(&port, sentence::NOT_ATTACHED, NOT_ATTACHED);
+    Said { out, says }
 }
 
-fn ended_saying_nothing_known() -> Output {
-    started(
+fn ended_saying_nothing_known() -> Said {
+    let (out, port) = started(
         "up-ended",
         &once_recorded("echo 'INSTRUMENTATION_FAILED'; exit 1"),
         "30",
-    )
+    );
+    let says = sentence::ended(&port, "", "INSTRUMENTATION_FAILED");
+    Said { out, says }
 }
 
-fn never_answered() -> Output {
-    started("up-timed-out", "exec sleep 30", "1")
+fn never_answered() -> Said {
+    let (out, port) = started("up-timed-out", "exec sleep 30", "1");
+    let says = sentence::not_healthy(&port, "", "");
+    Said { out, says }
 }
 
-fn never_answered_with_another_client() -> Output {
-    started(
+fn never_answered_with_another_client() -> Said {
+    let (out, port) = started(
         "up-timed-out-taken",
         &format!("echo '{TAKEN}'; exec sleep 30"),
         "1",
-    )
+    );
+    let says = sentence::not_healthy(&port, sentence::ANOTHER_CLIENT, TAKEN);
+    Said { out, says }
 }
 
-fn never_answered_unattached() -> Output {
-    started(
+fn never_answered_unattached() -> Said {
+    let (out, port) = started(
         "up-timed-out-attach",
         &format!("echo '{NOT_ATTACHED}'; exec sleep 30"),
         "1",
-    )
+    );
+    let says = sentence::not_healthy(&port, sentence::NOT_ATTACHED, NOT_ATTACHED);
+    Said { out, says }
 }
 
 const ROWS: [Row; 8] = [
@@ -140,56 +176,48 @@ const ROWS: [Row; 8] = [
         origin: "smix-capsule runner_android/up.rs:up_with_options (replaced runner, adb exited)",
         fails: "adb ends `am force-stop` of the runner being replaced in failure",
         cause: "unknown",
-        says: "the runner being replaced was not stopped: ",
         drive: the_runner_answering_is_not_stopped,
     },
     Row {
         origin: "smix-capsule runner_android/up.rs:spawn_instrumentation (log directory)",
         fails: "the runner's log directory under the workspace cannot be made",
         cause: "host",
-        says: "create ",
         drive: the_log_directory_cannot_be_made,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (ended, another client)",
         fails: "the instrumentation ended: another UiAutomation client holds the device",
         cause: "host",
-        says: "Another UiAutomation client holds the device's accessibility connection",
         drive: ended_with_another_client,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (ended, not attached)",
         fails: "the instrumentation ended: Android gave up starting its process",
         cause: "device",
-        says: "Android gave up starting the runner's process",
         drive: ended_unattached,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (ended, no cause named)",
         fails: "the instrumentation ended and its log names no cause smix knows",
         cause: "unknown",
-        says: "the runner's instrumentation ended (exit status: 1) before it answered",
         drive: ended_saying_nothing_known,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out)",
         fails: "the runner's server did not answer /health in the time given",
         cause: "host",
-        says: "runner did not become healthy within 1s.",
         drive: never_answered,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out, another client)",
         fails: "no answer in time, and another UiAutomation client holds the device",
         cause: "host",
-        says: "runner did not become healthy within 1s. Another UiAutomation client",
         drive: never_answered_with_another_client,
     },
     Row {
         origin: "smix-capsule runner_android/unfinished.rs:wait_for_health (timed out, not attached)",
         fails: "no answer in time, and Android gave up starting the runner's process",
         cause: "device",
-        says: "runner did not become healthy within 1s. Android gave up",
         drive: never_answered_unattached,
     },
 ];

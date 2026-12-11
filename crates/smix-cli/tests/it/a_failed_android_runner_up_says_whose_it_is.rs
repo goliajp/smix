@@ -10,18 +10,16 @@
 //! place, driven or not, is listed in the `_origins` file.
 #![cfg(unix)]
 
-use std::path::PathBuf;
 use std::process::Output;
 
 use super::a_device_change_is_read_back::{Host, listed};
-use super::a_json_answer_is_one_object::object;
-use super::a_runner_failure_says_whose_it_is::{Row, host, leases, registered, smix_on};
-use super::a_scope_is_taken_in_turn::text;
+pub(super) use super::a_failed_android_runner_up_sentences::{
+    APK, a_current_apk, an_apk_older_than_its_sources,
+};
+use super::a_failed_android_runner_up_sentences::{Row, Said, driven, not_listed};
+use super::a_runner_failure_says_whose_it_is::{host, leases, registered, smix_on};
 use super::every_command_answers_in_json::{EMULATOR, executable};
 use smix_simctl::registry::DeviceKind;
-
-const APK: &str =
-    "android-runner/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk";
 
 /// `runner up` on the made-up emulator, on a port nobody answers on, with
 /// `env` set for the command.
@@ -44,9 +42,20 @@ pub(super) fn up_with(host: &Host, port: &str, env: &[(&str, &str)]) -> Output {
     command.output().expect("smix runs")
 }
 
-fn up(host: &Host) -> Output {
+/// `runner up` on a port nobody answers on: what it printed, and the port.
+fn up(host: &Host) -> (Output, String) {
     let port = super::nobody_listens::nobody_listens();
-    up_with(host, &port, &[])
+    (up_with(host, &port, &[]), port.to_string())
+}
+
+/// The temporary directory of `host` as smix names it once resolved.
+fn resolved(host: &Host) -> String {
+    let dir = host
+        .dir
+        .path()
+        .canonicalize()
+        .expect("the temp dir resolves");
+    dir.display().to_string()
 }
 
 /// A machine whose adb lists the emulator, which this machine claimed, and
@@ -59,79 +68,30 @@ pub(super) fn claimed(tag: &str, arms: &str) -> Host {
     host
 }
 
-/// An APK in the checkout's runner tree no older than its sources.
-pub(super) fn a_current_apk(host: &Host) -> PathBuf {
-    let apk = host.dir.path().join(APK);
-    std::fs::create_dir_all(apk.parent().expect("a directory")).expect("the APK's directory");
-    std::fs::write(&apk, "an apk").expect("an APK");
-    apk
-}
-
-/// An APK an hour older than the Kotlin beside it, so gradle is run, with
-/// a `gradlew` that runs `script` when one is given.
-pub(super) fn an_apk_older_than_its_sources(host: &Host, gradlew: Option<&str>) -> PathBuf {
-    let apk = a_current_apk(host);
-    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-    std::fs::File::options()
-        .write(true)
-        .open(&apk)
-        .and_then(|f| f.set_modified(hour_ago))
-        .expect("age the APK");
-    let tree = host.dir.path().join("android-runner");
-    let src = tree.join("app/src/androidTest");
-    std::fs::create_dir_all(&src).expect("the sources' directory");
-    std::fs::write(src.join("RunnerTest.kt"), "class RunnerTest").expect("a source");
-    if let Some(script) = gradlew {
-        executable(&tree.join("gradlew"), &format!("#!/bin/sh\n{script}\n"));
-    }
-    apk
-}
-
-/// Drive every row: exit 1, one JSON object that is not ok, the row's
-/// cause, and the sentence in `why` the same as on stderr. The count of
-/// rows driven.
-pub(super) fn driven(rows: &[Row]) -> usize {
-    let mut driven = 0;
-    let mut wrong = Vec::new();
-    for row in rows {
-        let out = (row.drive)();
-        let what = row.origin;
-        assert_eq!(out.status.code(), Some(1), "{what}: {}", text(&out));
-        let said = object(&out, what);
-        assert_eq!(said["ok"], false, "{what}: {said}");
-        assert_eq!(said["verb"], "runner up", "{what}: {said}");
-        let why = said["why"].as_str().expect("a sentence");
-        assert!(why.contains(row.says), "{what}: {said}");
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            stderr.contains(&format!("error: {why}")),
-            "{what}: the reason is not the sentence on stderr: {stderr}"
-        );
-        if said["cause"] != row.cause {
-            wrong.push(format!(
-                "{what} ({}) is the {}'s and printed {}",
-                row.fails, row.cause, said["cause"]
-            ));
-        }
-        driven += 1;
-    }
-    assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    driven
-}
-
-fn adb_does_not_start() -> Output {
+fn adb_does_not_start() -> Said {
     use std::os::unix::fs::PermissionsExt;
     let host = claimed("up-no-adb", "");
     let adb = host.dir.path().join("sdk/platform-tools/adb");
-    std::fs::set_permissions(adb, std::fs::Permissions::from_mode(0o644)).expect("chmod");
-    up(&host)
+    std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+    let says = format!(
+        "adb at {} (from $ANDROID_HOME) could not be started: Permission denied (os error 13)",
+        adb.display()
+    );
+    Said {
+        out: up(&host).0,
+        says,
+    }
 }
 
-fn an_emulator_nobody_registered_is_not_listed() -> Output {
-    up(&host("up-not-listed"))
+fn an_emulator_nobody_registered_is_not_listed() -> Said {
+    let out = up(&host("up-not-listed")).0;
+    Said {
+        out,
+        says: not_listed(),
+    }
 }
 
-fn a_registered_emulator_is_not_listed() -> Output {
+fn a_registered_emulator_is_not_listed() -> Said {
     let host = host("up-registered-not-listed");
     registered(
         &host,
@@ -140,22 +100,41 @@ fn a_registered_emulator_is_not_listed() -> Output {
         DeviceKind::Emulator,
         Some("emu_a"),
     );
-    up(&host)
+    Said {
+        out: up(&host).0,
+        says: not_listed(),
+    }
 }
 
-fn gradle_is_not_there() -> Output {
+fn gradle_is_not_there() -> Said {
     let host = claimed("up-no-gradlew", "");
     an_apk_older_than_its_sources(&host, None);
-    up(&host)
+    let says = format!(
+        "the Android runner needs a build and ./gradlew could not start: No such file or \
+         directory (os error 2)\nIts project is at {}/android-runner — an Android SDK is \
+         required, the same way the iOS runner requires Xcode.",
+        resolved(&host)
+    );
+    Said {
+        out: up(&host).0,
+        says,
+    }
 }
 
-fn gradle_fails() -> Output {
+fn gradle_fails() -> Said {
     let host = claimed("up-gradle-fails", "");
     an_apk_older_than_its_sources(&host, Some("echo 'BUILD FAILED in 1s'; exit 1"));
-    up(&host)
+    let says = format!(
+        "building the Android runner failed in {}/android-runner:\nBUILD FAILED in 1s\n",
+        resolved(&host)
+    );
+    Said {
+        out: up(&host).0,
+        says,
+    }
 }
 
-fn gradle_builds_no_apk() -> Output {
+fn gradle_builds_no_apk() -> Said {
     let host = claimed("up-gradle-no-apk", "");
     let apk = an_apk_older_than_its_sources(&host, None);
     let gradlew = host.dir.path().join("android-runner/gradlew");
@@ -163,10 +142,17 @@ fn gradle_builds_no_apk() -> Output {
         &gradlew,
         &format!("#!/bin/sh\nrm -f '{}'\nexit 0\n", apk.display()),
     );
-    up(&host)
+    let says = format!(
+        "the gradle build reported success but produced no APK at {}/{APK}",
+        resolved(&host)
+    );
+    Said {
+        out: up(&host).0,
+        says,
+    }
 }
 
-fn no_android_sdk() -> Output {
+fn no_android_sdk() -> Said {
     let host = claimed("up-no-sdk", "");
     let port = super::nobody_listens::nobody_listens();
     let line = [
@@ -181,28 +167,49 @@ fn no_android_sdk() -> Output {
         "--json",
     ];
     // adb from PATH, and no SDK in any place looked in
-    smix_on(&host, &line)
+    let out = smix_on(&host, &line)
         .env_remove("ANDROID_HOME")
         .output()
-        .expect("smix runs")
+        .expect("smix runs");
+    let default = if cfg!(target_os = "macos") {
+        "Library/Android/sdk"
+    } else {
+        "Android/Sdk"
+    };
+    let says = format!(
+        "the Android runner is built on this machine and needs the Android SDK, which is not \
+         in any place smix looks: {}/{default} (from the SDK's default location). Set \
+         ANDROID_HOME to the SDK.",
+        host.machine.display()
+    );
+    Said { out, says }
 }
 
-fn adb_refuses_the_install() -> Output {
+fn adb_refuses_the_install() -> Said {
     let host = claimed(
         "up-install-refused",
         "*\\ install\\ *) echo 'Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]' >&2; exit 1;;",
     );
     a_current_apk(&host);
-    up(&host)
+    let says = "adb install failed: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]".to_string();
+    Said {
+        out: up(&host).0,
+        says,
+    }
 }
 
-fn adb_refuses_the_forward() -> Output {
+fn adb_refuses_the_forward() -> Said {
     let host = claimed(
         "up-forward-refused",
         "*forward\\ tcp*) echo 'error: cannot bind listener' >&2; exit 1;;",
     );
     a_current_apk(&host);
-    up(&host)
+    let (out, port) = up(&host);
+    let says = format!(
+        "adb forward tcp:{port} tcp:28080 failed: error: cannot bind listener\nNothing was \
+         started on {EMULATOR}. The runner's package this command installed stays there."
+    );
+    Said { out, says }
 }
 
 const ROWS: [Row; 9] = [
@@ -210,63 +217,54 @@ const ROWS: [Row; 9] = [
         origin: "smix-adb binary.rs:check_starts",
         fails: "the adb of this machine cannot be started",
         cause: "host",
-        says: "could not be started",
         drive: adb_does_not_start,
     },
     Row {
         origin: "smix-capsule runner_android/up.rs:up_with_options (not listed, unregistered)",
         fails: "the emulator the caller named is registered nowhere and adb does not list it",
         cause: "flow",
-        says: "adb has no ready device \"emulator-5998\"",
         drive: an_emulator_nobody_registered_is_not_listed,
     },
     Row {
         origin: "smix-capsule runner_android/up.rs:up_with_options (not listed, registered)",
         fails: "a registered emulator that adb does not list as ready",
         cause: "device",
-        says: "adb has no ready device \"emulator-5998\"",
         drive: a_registered_emulator_is_not_listed,
     },
     Row {
         origin: "smix-capsule runner_android/apk.rs:build_apk_in (not started)",
         fails: "./gradlew of the checkout's runner tree cannot be started",
         cause: "host",
-        says: "./gradlew could not start",
         drive: gradle_is_not_there,
     },
     Row {
         origin: "smix-capsule runner_android/apk.rs:build_apk_in (failed)",
         fails: "gradle ends the build in failure, in its own words",
         cause: "unknown",
-        says: "building the Android runner failed in",
         drive: gradle_fails,
     },
     Row {
         origin: "smix-capsule runner_android/apk.rs:build_apk_in (no APK)",
         fails: "gradle says the build succeeded and wrote no APK",
         cause: "host",
-        says: "the gradle build reported success but produced no APK",
         drive: gradle_builds_no_apk,
     },
     Row {
         origin: "smix-capsule runner_android/apk.rs:no_sdk",
         fails: "the runner has to be built and this machine has no Android SDK",
         cause: "host",
-        says: "needs the Android SDK, which is not in any place smix looks",
         drive: no_android_sdk,
     },
     Row {
         origin: "smix-adb packages.rs:install_test_apk (adb exited)",
         fails: "adb ends `adb install` in failure, in its own words",
         cause: "unknown",
-        says: "adb install failed: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]",
         drive: adb_refuses_the_install,
     },
     Row {
         origin: "smix-adb forwarding.rs:install (adb exited)",
         fails: "adb ends `adb forward` in failure, in its own words",
         cause: "unknown",
-        says: "failed: error: cannot bind listener\nNothing was started on emulator-5998",
         drive: adb_refuses_the_forward,
     },
 ];
