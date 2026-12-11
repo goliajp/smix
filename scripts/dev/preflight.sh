@@ -428,6 +428,8 @@ python3 scripts/dev/read-back-adb-state.test.py
 python3 scripts/dev/read-back-measure-adb.test.py
 # The runner-death measurement reads the fixture's count only with no runner up.
 python3 scripts/dev/read-back-measure-android.test.py
+# The stay-awake check changes the setting only on the AVD it booted.
+python3 scripts/dev/read-back-android-awake.test.py
 # The route measurements see a value turn back, and say when they cannot.
 python3 scripts/dev/read-back-measure-routes.test.py
 # The iOS measurements print their readings, and unjudged when a control cannot read.

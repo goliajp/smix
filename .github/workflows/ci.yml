@@ -467,6 +467,8 @@ jobs:
         run: python3 scripts/dev/read-back-measure-adb.test.py
       - name: the runner-death measurement reads the fixture's count with no runner up
         run: python3 scripts/dev/read-back-measure-android.test.py
+      - name: the stay-awake check changes the setting only on the avd it booted
+        run: python3 scripts/dev/read-back-android-awake.test.py
       - name: a route measurement sees a value turn back
         run: python3 scripts/dev/read-back-measure-routes.test.py
       - name: an ios measurement says unjudged when its control cannot read
