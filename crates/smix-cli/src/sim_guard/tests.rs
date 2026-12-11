@@ -256,3 +256,29 @@ fn arranging_verbs_take_their_refusal_from_the_table() {
         );
     }
 }
+
+fn log() -> SimAction {
+    SimAction::Log(crate::sim_log::LogArgs {
+        device: String::new(),
+        app: None,
+        since: None,
+        grep: None,
+        level: None,
+        follow: false,
+        timeout_ms: None,
+    })
+}
+
+/// `sim log` judges the device's kind after it has resolved the device,
+/// from the platform table, so the guard that runs before resolution says
+/// nothing about it: that guard calls an unregistered phone a simulator.
+#[test]
+fn a_log_is_judged_after_the_device_is_resolved() {
+    assert_eq!(sim_verb_supports(&log()), None);
+    assert!(!is_destructive(&log()), "reading a log takes nothing away");
+    let source = include_str!("../sim_guard.rs");
+    assert!(
+        !source.contains("SimAction::Log(_) => &[Emulator]"),
+        "the guard still keeps its own list of where `sim log` works"
+    );
+}

@@ -7,6 +7,8 @@ use chrono::{DateTime, Local, NaiveTime, TimeZone};
 
 use crate::CliError;
 use smix_error::Cause;
+use smix_sdk::device_control::{Availability, command_availability};
+use smix_simctl::registry::DeviceKind;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -89,6 +91,23 @@ pub(crate) fn since_epoch(text: &str, now: DateTime<Local>) -> Result<String, St
 fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
     let text = String::from_utf8_lossy(raw);
     crate::outcome::fields!({ "line": text.trim_end_matches(['\n', '\r']) })
+}
+
+/// The sentence for a kind of device this command has no path to, or
+/// `None` for a kind it reads; the words are the platform table's.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "run reads it once the guard leaves `log` to it")
+)]
+pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
+    match command_availability("log", kind)
+        .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
+    {
+        Availability::Works => None,
+        Availability::RefusedByName { why, instead } => {
+            Some(crate::sim_guard::refused_by_name(device, why, instead))
+        }
+    }
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
@@ -225,6 +244,21 @@ mod tests {
         );
         // a byte that is not UTF-8 does not end the stream
         assert_eq!(line_fields(b"a\xffb\n")["line"], "a\u{fffd}b");
+    }
+
+    #[test]
+    fn a_simulator_is_refused_in_the_table_s_words() {
+        let cell = command_availability("log", DeviceKind::Simulator);
+        let Some(Availability::RefusedByName { why, instead }) = cell else {
+            panic!("the table does not refuse a simulator's log by name: {cell:?}");
+        };
+        assert_eq!(
+            refusal("MADE-UP-SIM", DeviceKind::Simulator),
+            Some(format!(
+                "MADE-UP-SIM cannot do this: {why}\nInstead: {instead}"
+            ))
+        );
+        assert_eq!(refusal("emulator-5998", DeviceKind::Emulator), None);
     }
 
     #[test]

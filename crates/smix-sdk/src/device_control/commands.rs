@@ -15,3 +15,6 @@ pub fn command_availability(command: &str, kind: DeviceKind) -> Option<Availabil
         .find(|(name, _)| *name == command)
         .map(|(_, row)| row[idx])
 }
+
+#[cfg(test)]
+mod tests;

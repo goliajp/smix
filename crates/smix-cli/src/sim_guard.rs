@@ -205,7 +205,7 @@ pub(crate) fn refusal_for(
         && let Some(smix_sdk::device_control::Availability::RefusedByName { why, instead }) =
             smix_sdk::device_control::availability(table_action, kind)
     {
-        return format!("{device} cannot do this: {why}\nInstead: {instead}");
+        return refused_by_name(device, why, instead);
     }
     // What is left has no row, so the sentence is built from the verb's
     // own support list rather than asserting a tool.
@@ -232,6 +232,11 @@ pub(crate) fn refusal_for(
         "{device} is {}, and this command has no path to it.\nIt works on: {works_on}.",
         name_of(kind)
     )
+}
+
+/// A table cell's refusal as the caller reads it.
+pub(crate) fn refused_by_name(device: &str, why: &str, instead: &str) -> String {
+    format!("{device} cannot do this: {why}\nInstead: {instead}")
 }
 
 /// Refuse a destructive action on a physical device that has not opted in.

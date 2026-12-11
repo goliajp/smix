@@ -46,6 +46,17 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
 };
 """
 
+# The table of commands outside the device-control trait, in a file of its
+# own beside the action table; every tree here has it.
+COMMANDS = """
+pub const COMMAND_PLATFORMS: &[(&str, [Availability; 4])] = {
+    use Availability::{RefusedByName as No, Works as Yes};
+    &[
+        ("log", [No { why: "simctl spawn only", instead: "x" }, Yes, No { why: "devicectl has no verb that reads a device's log", instead: "x" }, Yes]),
+    ]
+};
+"""
+
 EMPTY_TABLE = """
 pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
     use Availability::{RefusedByName as No, Works as Yes};
@@ -61,11 +72,13 @@ pub const ACTION_PLATFORMS: &[(&str, [Availability; 4])] = {
 # `with_media` decides whether `device` lists a media subcommand. The row
 # this varies has to be one the gate still checks: it was `screenshot` until
 # 10.2 drove that verb and its refusal left the table.
-def fake_xcrun(path: str, with_media: bool) -> None:
+def fake_xcrun(path: str, with_media: bool, with_log: bool = False) -> None:
     d = os.path.dirname(path)
     top = "OVERVIEW: x\n\nSUBCOMMANDS:\n  capture                 Capture the device's screen.\n  pasteboard  x\n  settings  x\n  simulate  x\n"
     if with_media:
         top += "  media                   Add media to the device.\n"
+    if with_log:
+        top += "  logstream               Stream the device's log.\n"
     top += "\n  See help.\n"
     canned = {
         "device_pasteboard": "SUBCOMMANDS:\n  copy  x\n  paste  x\n  info  x\n\n",
@@ -96,7 +109,7 @@ f="{d}/help_$key.txt"
     os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
 
 
-def build(root: str, table: str, with_media: bool, split: bool = False) -> str:
+def build(root: str, table: str, with_media: bool, split: bool = False, with_log: bool = False) -> str:
     """`split` puts the table in `device_control/table.rs` and its consts in `device_control.rs`."""
     src = os.path.join(root, "crates", "smix-sdk", "src")
     os.makedirs(os.path.join(src, "device_control"))
@@ -109,8 +122,10 @@ def build(root: str, table: str, with_media: bool, split: bool = False) -> str:
     if sub_text is not None:
         with open(os.path.join(src, "device_control", "table.rs"), "w") as fh:
             fh.write(sub_text)
+    with open(os.path.join(src, "device_control", "commands.rs"), "w") as fh:
+        fh.write(COMMANDS)
     xcrun = os.path.join(root, "xcrun")
-    fake_xcrun(xcrun, with_media)
+    fake_xcrun(xcrun, with_media, with_log)
     return xcrun
 
 
@@ -173,9 +188,16 @@ def main() -> int:
             print(f"⑦ a refusal in device_control/table.rs turned into Yes: expected red naming it, exit {r.returncode}\n{r.stdout}")
             fail = 1
 
+    with tempfile.TemporaryDirectory() as tmp:
+        x = build(tmp, TABLE % {"media_why": "devicectl has no verb for it"}, with_media=False, split=True, with_log=True)
+        r = run(tmp, x)
+        if r.returncode != 1 or "log on PhysicalIos" not in r.stdout or "device logstream" not in r.stdout:
+            print(f"⑧ devicectl grew a log verb and the `log` command's refusal does not name it: expected red naming `log`, exit {r.returncode}\n{r.stdout}")
+            fail = 1
+
     if fail:
         return 1
-    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, an empty column, and a table split into device_control/ are each judged as they should be")
+    print("a-refusal-devicectl-outgrew.test: absent verb, outgrown refusal, named verb, no devicectl, an empty column, a table split into device_control/, and a log verb the command table denies are each judged as they should be")
     return 0
 
 
