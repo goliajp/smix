@@ -49,7 +49,8 @@ does), and each at least once when it does the third:
   the adb client. That list is read from smix-adb's source: every function
   whose body calls `host_query`, `std_command`, `device_command`, or starts
   `adb_path()`'s binary, or calls a function that does. A call that
-  reaches adb through another crate's code is not seen here.
+  reaches adb through another crate's code is not seen here;
+* it calls `adb_path()` itself, to run the adb smix resolves.
 
 Count: every `#[test]` / `#[tokio::test]` attribute under `crates/` is read
 a second time with a plain search over all `.rs` files; the number found
@@ -84,6 +85,8 @@ FN = re.compile(r"\b(pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*(?:<[^>{]*>
 VARIABLES = ("ANDROID_ADB_SERVER_PORT", "ANDROID_HOME")
 # a body that asks the server, or runs the adb client, which starts one where the server is missing
 SEEDS = re.compile(r"\b(?:host_query|std_command|device_command)\s*\(|Command::new\(&(?:crate::)?adb_path\b|adb_path\(\)\.0")
+# a test that runs the adb smix resolves itself, as `Command::new(&smix_adb::adb_path().0)`
+RESOLVED = re.compile(r"\badb_path\s*\(\s*\)")
 # every binary of the workspace: smix, smix-mcp and smix-maestro all reach smix-adb
 BINARY = re.compile(r'CARGO_BIN_EXE_(smix[\w-]*)"')
 # test files that may hold a number in the range: they are about the range itself
@@ -270,6 +273,7 @@ def unsteered(text: str, asking: tuple[dict[str, tuple[str, str]], dict[str, tup
     # a function the test defines itself shadows the one of smix-adb with its name
     calls = [name for name, found in asking[every_with_binary].items()
              if re.search(found[inside], text) and not re.search(rf"\bfn\s+{name}\b", text)]
+    calls += ["adb_path"] * bool(RESOLVED.search(text))
     out = []
     for variable in VARIABLES:
         named = text.count(variable)

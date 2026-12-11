@@ -424,41 +424,6 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn adb_knows_answers_from_adbs_own_list() {
-        // A serial of a shape nothing answers to. This half runs
-        // everywhere, including machines with no adb at all — a missing
-        // binary is truthfully "no such device".
-        assert!(!adb_knows("NOSUCHSERIAL0001"));
-
-        // The other half needs hardware, so it asserts only when there
-        // is some: every serial adb reports as `device` must come back
-        // true. Skipping quietly would leave a function that returns
-        // `false` for everything looking exactly as healthy as one that
-        // works.
-        let Ok(out) = std::process::Command::new(&smix_adb::adb_path().0)
-            .arg("devices")
-            .output()
-        else {
-            return;
-        };
-        if !out.status.success() {
-            return;
-        }
-        let listed: Vec<String> = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| l.split_once('\t'))
-            .filter(|(_, state)| state.trim() == "device")
-            .map(|(serial, _)| serial.to_string())
-            .collect();
-        for serial in listed {
-            assert!(
-                adb_knows(&serial),
-                "adb lists {serial} as a device but adb_knows says no"
-            );
-        }
-    }
-
     fn emulator() -> RegisteredSim {
         RegisteredSim {
             device_name: "sim-smix-android-01".into(),

@@ -174,6 +174,9 @@ expect("a client built with its own adb runs only that one",
 expect("a client built with the adb smix resolves",
        run(adb_crate(WITH_BINARY, 'AdbClient::with_binary("adb").shell(); AdbClient::new().shell()')), 1,
        ["does not name ANDROID_HOME: calls shell, which reaches adb"])
+expect("a test that runs the adb smix resolves",
+       run({"crates/a/tests/t.rs": test('Command::new(&smix_adb::adb_path().0).arg("devices").output()')}), 1,
+       ["crates/a/tests/t.rs: does not name ANDROID_HOME: calls adb_path, which reaches adb"])
 expect("a call that does not ask the server",
        run(adb_crate(ASKS, "smix_adb::install()")), 0, ["clean"])
 expect("a smix-adb whose source names no server question",
