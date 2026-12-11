@@ -155,3 +155,69 @@ fn wait_for_health(
         tail: log_tail(log),
     })
 }
+
+fn spawn_instrumentation(
+    root: &Path,
+    serial: &str,
+    port: u16,
+    opts: &UpOptions,
+) -> Result<(std::process::Child, PathBuf), StartError> {
+    let log_dir = root.join(".smix/runner");
+    std::fs::create_dir_all(&log_dir).map_err(|error| StartError::LogDir {
+        dir: log_dir.clone(),
+        error,
+    })?;
+    let log = log_dir.join(format!("runner-{serial}.log"));
+    let log_file = std::fs::File::create(&log).map_err(|error| StartError::Log {
+        path: log.clone(),
+        error,
+    })?;
+
+    // `am instrument -w` blocks for the life of the server, so it is
+    // spawned rather than awaited. Its stdout is the JUnit stream; the
+    // useful signal is /health, not this log.
+    let mut child =
+        smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
+            .stdout(Stdio::from(
+                log_file.try_clone().map_err(StartError::LogHandle)?,
+            ))
+            .stderr(Stdio::from(log_file))
+            .spawn()
+            .map_err(StartError::Spawn)?;
+    let pid = child.id();
+    record_or_abandon(serial, port, &mut child, opts.app.clone())
+        .map_err(StartError::NotRecorded)?;
+
+    println!(
+        "runner starting: device={serial} port={port} pid={pid} — log: {}",
+        log.display()
+    );
+    Ok((child, log))
+}
+
+fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<(), AndroidUpError> {
+    match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
+        // Judged below, with the device's own account of the screen.
+        Ok(())
+        | Err(
+            crate::android_bring_back::Unsettled::Screen(_)
+            | crate::android_bring_back::Unsettled::Covered(_),
+        ) => {}
+        Err(crate::android_bring_back::Unsettled::App(why)) => {
+            return Err(AndroidUpError::App(why));
+        }
+    }
+    if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
+        return Err(AndroidUpError::NoApp {
+            port,
+            serial: serial.to_string(),
+            why,
+            screen: crate::android_screen_state::ScreenState {
+                in_front,
+                ..crate::android_screen_state::read(serial)
+            },
+        });
+    }
+    println!("runner up: http://localhost:{port}/health = 200");
+    Ok(())
+}
