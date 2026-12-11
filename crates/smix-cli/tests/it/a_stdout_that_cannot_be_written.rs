@@ -10,7 +10,7 @@
 use super::a_device_change_is_read_back::{Host, listed};
 use super::every_command_answers_in_json::EMULATOR;
 use std::io::Write;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 /// A stdout every write to fails.
 pub(super) fn unwritable() -> Stdio {
