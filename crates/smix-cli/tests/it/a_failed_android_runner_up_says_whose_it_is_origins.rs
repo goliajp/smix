@@ -9,8 +9,8 @@
 /// value each builds, by
 /// `cmd::runner::whose_android::tests::every_failed_android_bring_up_is_judged`.
 const UNIT: &str = "unit";
-/// A row of the first file, of `_started`, of `_answering` or of `_app`
-/// drives it.
+/// A row of the first file, of `_started`, of `_answering`, of `_app` or
+/// of `_held` drives it.
 const DRIVEN: &str = "driven";
 
 /// (place, cause, how it is tested), one per line of [`ORIGINS`].
@@ -38,7 +38,7 @@ smix-capsule device_fence.rs:check (NoLedgerHome) | host | unit
 smix-capsule device_fence.rs:refused (LedgerUnread) | host | driven
 smix-capsule device_fence.rs:refused (Unanswered) | flow | driven
 smix-capsule runner.rs:machine_leases (up_with_options) | host | unit
-smix-capsule holder_gate.rs:android_gate (Foreign) | host | unit
+smix-capsule holder_gate.rs:android_gate (Foreign) | host | driven
 smix-capsule holder_gate.rs:android_gate (Unreadable) | host | unit
 # which APK: the checkout's, rebuilt, or the machine's
 smix-capsule test_apk.rs:find_test_apk (not marked) | host | unit
@@ -111,6 +111,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         .chain(super::a_failed_android_runner_up_says_whose_it_is_started::origins())
         .chain(super::a_failed_android_runner_up_says_whose_it_is_answering::origins())
         .chain(super::a_failed_android_runner_up_says_whose_it_is_app::origins())
+        .chain(super::a_failed_android_runner_up_says_whose_it_is_held::origins())
         .collect();
     let origins = origins();
     let driven: Vec<(&str, &str)> = origins
@@ -126,7 +127,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 35);
+    assert_eq!(driven.len(), 36);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
     assert_eq!(origins.len(), 65);

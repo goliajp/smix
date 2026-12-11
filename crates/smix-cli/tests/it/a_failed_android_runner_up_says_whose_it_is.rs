@@ -5,7 +5,8 @@
 //! is first built, driven through the real binary with a stand-in `adb`
 //! (and `gradlew` where the row needs one), a machine directory of its own
 //! and a made-up emulator nothing else takes. The rows of what happens
-//! after the instrumentation is started are in the `_started` file; every
+//! after the instrumentation is started are in the `_started` file, those
+//! of an emulator that is not this command's to drive in `_held`; every
 //! place, driven or not, is listed in the `_origins` file.
 #![cfg(unix)]
 
@@ -142,21 +143,6 @@ fn a_registered_emulator_is_not_listed() -> Output {
     up(&host)
 }
 
-fn an_emulator_nobody_claimed() -> Output {
-    let host = host("up-unclaimed");
-    host.adb(&listed());
-    up(&host)
-}
-
-fn an_emulator_whose_ledger_does_not_read() -> Output {
-    let host = host("up-ledger-unread");
-    host.adb(&listed());
-    let ledger = leases(&host).path().join(format!("{EMULATOR}.json"));
-    std::fs::create_dir_all(ledger.parent().expect("a directory")).expect("the ledgers' place");
-    std::fs::write(ledger, "{ not a ledger").expect("write");
-    up(&host)
-}
-
 fn gradle_is_not_there() -> Output {
     let host = claimed("up-no-gradlew", "");
     an_apk_older_than_its_sources(&host, None);
@@ -219,7 +205,7 @@ fn adb_refuses_the_forward() -> Output {
     up(&host)
 }
 
-const ROWS: [Row; 11] = [
+const ROWS: [Row; 9] = [
     Row {
         origin: "smix-adb binary.rs:check_starts",
         fails: "the adb of this machine cannot be started",
@@ -240,20 +226,6 @@ const ROWS: [Row; 11] = [
         cause: "device",
         says: "adb has no ready device \"emulator-5998\"",
         drive: a_registered_emulator_is_not_listed,
-    },
-    Row {
-        origin: "smix-capsule device_fence.rs:refused (Unanswered)",
-        fails: "an emulator nothing of smix booted and nobody claimed",
-        cause: "flow",
-        says: "was not started by smix and nobody has claimed it",
-        drive: an_emulator_nobody_claimed,
-    },
-    Row {
-        origin: "smix-capsule device_fence.rs:refused (LedgerUnread)",
-        fails: "the emulator's ledger on this machine does not parse",
-        cause: "host",
-        says: "the device ledger could not be read",
-        drive: an_emulator_whose_ledger_does_not_read,
     },
     Row {
         origin: "smix-capsule runner_android/apk.rs:build_apk_in (not started)",
@@ -302,7 +274,7 @@ const ROWS: [Row; 11] = [
 #[test]
 fn a_failed_android_runner_up_says_whose_failure_it_is_before_it_starts_anything() {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 11);
+    assert_eq!(ROWS.len(), 9);
 }
 
 /// The place and cause of each row, for the list of every place.
