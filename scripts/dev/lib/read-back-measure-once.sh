@@ -90,7 +90,9 @@ look_after() {
   if [ $# -gt 0 ]; then
     local at="$1"
     shift
-    (wait_until $((T0 + at)) && "$@") >"$OUT/$id-r$round-act.out" 2>&1 &
+    # the act's own clock is kept: when the setup before the first look
+    # runs past <at-ms>, the act fires late and the reading says so
+    (wait_until $((T0 + at)) && echo "act-ran-ms $(($(now_ms) - T0))" >"$OUT/$id-r$round-act.at" && "$@") >"$OUT/$id-r$round-act.out" 2>&1 &
     act_pid=$!
   fi
   next="$T0"
@@ -110,7 +112,7 @@ look_after() {
   if [ -n "$act_pid" ]; then
     act_rc=0
     wait "$act_pid" || act_rc=$?
-    reading "$id round=$round act_at_ms=$at act=\"$*\" act_exit=$act_rc act_said=$(tail -c 300 "$OUT/$id-r$round-act.out" | tr '\n' ' ')"
+    reading "$id round=$round act_at_ms=$at act_ran_ms=$(sed -n 's/^act-ran-ms //p' "$OUT/$id-r$round-act.at" 2>/dev/null) act=\"$*\" act_exit=$act_rc act_said=$(tail -c 300 "$OUT/$id-r$round-act.out" | tr '\n' ' ')"
   fi
   reading "$id round=$round back=$([ -n "$BACK_MS" ] && echo yes || echo no) back_ms=${BACK_MS:--} looks=$looks"
 }

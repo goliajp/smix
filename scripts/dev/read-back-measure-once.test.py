@@ -205,12 +205,18 @@ def android_a() -> None:
     assert summary(out, "M10-android")["rounds"] == "2", out
     assert [r[0] for r in rounds(out, "M11-android")] == ["control", "1", "2"], out
     assert summary(out, "M11-android")["back"] == "2", out
-    assert re.search(r"^MEASURE M11-android round=1 act_at_ms=200 act=\"and_push\" act_exit=0", out, re.M), out
+    assert re.search(r"^MEASURE M11-android round=1 act_at_ms=200 act_ran_ms=\d+ act=\"and_push\" act_exit=0", out, re.M), out
     assert [r[1] for r in rounds(out, "M12-idle")] == ["no", "yes"], out
     s = summary(out, "M12")
     assert s["rounds"] == "2" and s["back"] == "2" and int(s["longest_back_ms"]) < 600, s
-    answered = re.findall(r"^MEASURE M12-sticky round=\d+ counted-from=answer answered_ms=(\d+)$", out, re.M)
-    assert len(answered) == 2 and all(int(ms) >= 600 for ms in answered), out
+    answered = re.findall(r"^MEASURE M12-sticky round=\d+ counted-from=answer answered_ms=(\d+) t0_from_ask=(\d+)$", out, re.M)
+    assert len(answered) == 2 and all(int(ms) >= 600 for ms, _ in answered), out
+    # the lower side: the count starts right after the answer, not after the
+    # look's setup; an origin taken late opens a gap between the two numbers
+    assert all(0 <= int(t0) - int(ms) < 100 for ms, t0 in answered), answered
+    # the control's act runs at its offset, and the reading carries when it ran
+    ran = re.findall(r"^MEASURE M1[12]-\S+ round=control act_at_ms=300 act_ran_ms=(\d+) ", out, re.M)
+    assert len(ran) == 2 and all(300 <= int(t) < 2000 for t in ran), out
     every_adb_call_names_the_serial(logs)
 
 

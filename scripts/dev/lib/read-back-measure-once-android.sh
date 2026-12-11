@@ -134,7 +134,7 @@ m11_android() {
 # m12_round <round> <sticky|idle> [<at> <act…>]: the app launched, the
 # sticky service started or not, sent home, ended with --reclaim
 m12_round() {
-  local r="$1" how="$2" before
+  local r="$1" how="$2" before ask
   shift 2
   msmix "M12-r$r-launch" 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
   [ "$how" != sticky ] || msmix "M12-r$r-sticky" 60 tap id:fixture_start_sticky --device "$SERIAL" --runner-port "$PORT"
@@ -145,9 +145,12 @@ m12_round() {
   # counted from the answer: --reclaim answers only after it read the
   # process gone, at least 300 ms after it ended it, so a count from the
   # ask would add that wait to every round
+  ask="$(now_ms)"
   msmix "M12-r$r" 90 sim terminate --reclaim --device "$SERIAL" --app "$FIXTURE_PKG"
   T0="$(now_ms)"
-  reading "M12-$how round=$r counted-from=answer answered_ms=$TOOK"
+  # t0_from_ask beside answered_ms shows where the count starts: an origin
+  # taken late (after the look's own setup) would leave a gap between them
+  reading "M12-$how round=$r counted-from=answer answered_ms=$TOOK t0_from_ask=$((T0 - ask))"
   case "$before" in back*) ;; *)
     reading "M12-$how round=$r not-counted before=\"$before\" exit=$RC said=$(answer "M12-r$r")"
     return 1 ;;
