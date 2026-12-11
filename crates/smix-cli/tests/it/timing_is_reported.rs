@@ -8,7 +8,7 @@ const DEVICE: &str = "emulator-5998";
 fn lease_status(timing: Option<&str>, tag: &str) -> Output {
     let machine = super::scratch::scratch(&format!("timing-{tag}"));
     std::fs::create_dir_all(machine.join("leases")).unwrap();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_smix"));
+    let mut cmd = super::the_smix_binary::smix();
     cmd.args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &machine)
         .env_remove("SMIX_TIMING");

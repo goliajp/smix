@@ -63,6 +63,8 @@ esac"#,
             .args(["--exact", "simulator_admission", "--nocapture"])
             .current_dir(root)
             .env_clear()
+            // nothing listens on port 1: the machine's adb server is not asked
+            .env("ANDROID_ADB_SERVER_PORT", "1")
             .env("HOME", root)
             .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
             .env("SMIX_MACHINE_DIR", root)
@@ -221,6 +223,9 @@ esac"#,
         ])
         .current_dir(dir.path())
         .env_clear()
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", dir.path())
         .env("TMPDIR", dir.path())

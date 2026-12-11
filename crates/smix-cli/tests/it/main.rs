@@ -133,6 +133,7 @@ mod status_spawns_nothing_per_process;
 mod swipe_cli;
 mod tap_then_screenshot_flag;
 mod the_no_runner_sentence_is_written_once;
+mod the_smix_binary;
 mod timing_is_reported;
 mod up_force_says_what_it_does;
 mod up_retries_as_attach;

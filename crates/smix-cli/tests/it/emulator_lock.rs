@@ -25,7 +25,7 @@ esac
     for setting in ["false", "unavailable"] {
         let work = dir.path().join(setting);
         fs::create_dir(&work).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        let out = super::the_smix_binary::smix()
             .args(["sim", "lock", "--device", "emulator-5998"])
             .env("ANDROID_HOME", dir.path())
             .env("SMIX_MACHINE_DIR", work.join("machine"))

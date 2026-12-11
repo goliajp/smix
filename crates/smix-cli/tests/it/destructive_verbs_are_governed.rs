@@ -167,7 +167,7 @@ fn variants() -> Vec<String> {
 /// The `sim` subcommands the built binary lists in its help, as variant
 /// names: a second reader that does not parse the source.
 fn subcommands() -> BTreeSet<String> {
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["sim", "--help"])
         .output()
         .expect("run smix sim --help");

@@ -26,7 +26,7 @@ esac
         ("refused", "permission denied"),
         ("malformed", "pidof did not return process IDs"),
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        let out = super::the_smix_binary::smix()
             .args([
                 "sim",
                 "terminate",

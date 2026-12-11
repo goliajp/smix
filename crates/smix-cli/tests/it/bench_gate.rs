@@ -16,7 +16,7 @@ fn write_json(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathB
 }
 
 fn run_bench(baseline: &std::path::Path, current: &std::path::Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_smix"))
+    super::the_smix_binary::smix()
         .args(["bench", "--baseline-file"])
         .arg(baseline)
         .arg("--current-file")

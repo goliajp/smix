@@ -15,7 +15,7 @@ use std::process::Command;
 
 #[test]
 fn the_retry_is_a_default_rather_than_a_flag() {
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["runner", "up", "--help"])
         .output()
         .expect("run smix runner up --help");

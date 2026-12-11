@@ -31,7 +31,7 @@ impl Machine {
     }
 
     fn smix(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_smix"))
+        super::the_smix_binary::smix()
             .args(args)
             .current_dir(self.dir.join("work"))
             .env("SMIX_MACHINE_DIR", self.dir.join("machine"))

@@ -11,10 +11,6 @@
 
 use std::process::Command;
 
-fn smix() -> &'static str {
-    env!("CARGO_BIN_EXE_smix")
-}
-
 // Tagged per test: the two run on parallel threads of one process, and a
 // directory named by pid and time alone was shared between them.
 fn machine(tag: &str) -> super::scratch::Scratch {
@@ -47,7 +43,7 @@ fn the_ledger_comes_back_as_written() {
     )
     .unwrap();
 
-    let out = Command::new(smix())
+    let out = super::the_smix_binary::smix()
         .args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &m)
         .output()
@@ -73,7 +69,7 @@ fn the_ledger_comes_back_as_written() {
 #[test]
 fn a_device_with_no_ledger_answers_null_rather_than_nothing() {
     let m = machine("none");
-    let out = Command::new(smix())
+    let out = super::the_smix_binary::smix()
         .args(["lease", "status", "--device", DEVICE, "--json"])
         .env("SMIX_MACHINE_DIR", &m)
         .output()

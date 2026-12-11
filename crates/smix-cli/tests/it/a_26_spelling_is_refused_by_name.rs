@@ -64,9 +64,13 @@ fn smix_with(args: &[&str], env: &[(&str, &OsStr)]) -> Said {
         std::fs::create_dir(dir).expect("create");
     }
     let stderr_path = out.path().join("stderr");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let mut child = super::the_smix_binary::smix()
         .args(args)
         .env_clear()
+        .env(
+            "ANDROID_ADB_SERVER_PORT",
+            super::the_smix_binary::adb_server(),
+        )
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env("HOME", &home)
         .env("SMIX_MACHINE_DIR", &machine)

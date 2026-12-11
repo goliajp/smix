@@ -8,7 +8,7 @@
 use std::process::{Command, Output};
 
 fn smix(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_smix"))
+    super::the_smix_binary::smix()
         .args(args)
         .output()
         .expect("the binary runs")

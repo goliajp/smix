@@ -235,7 +235,7 @@ fn failed(row: &Row) -> serde_json::Value {
     let dir = scratch("small-whose");
     let m = dir.join("machine");
     std::fs::create_dir(&m).expect("a machine directory");
-    let mut smix = Command::new(env!("CARGO_BIN_EXE_smix"));
+    let mut smix = super::the_smix_binary::smix();
     smix.args((row.arrange)(&m))
         .arg("--json")
         .env_remove("SMIX_LEASE_HOLDER")

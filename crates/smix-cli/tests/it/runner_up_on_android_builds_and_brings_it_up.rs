@@ -123,6 +123,10 @@ fn runner_up_on_android_builds_the_apk_and_brings_the_runner_up() {
     ];
     let out = smix(&machine, &line)
         .env_clear()
+        .env(
+            "ANDROID_ADB_SERVER_PORT",
+            super::the_smix_binary::adb_server(),
+        )
         .env("SMIX_MACHINE_DIR", &machine)
         .env("SMIX_WORKSPACE", root)
         .env("HOME", root)

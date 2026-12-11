@@ -34,7 +34,7 @@ pub(super) fn says_so(out: &Output, what: &str) {
 #[test]
 fn a_plain_print_exits_1() {
     let dir = tempfile::tempdir().expect("a temp dir is available in tests");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let mut child = super::the_smix_binary::smix()
         .arg("migrate")
         .env("SMIX_MACHINE_DIR", dir.path())
         .stdin(Stdio::piped())
@@ -74,7 +74,7 @@ fn a_relayed_parallel_line_exits_1() {
         std::fs::write(&at, "appId: smix.parallel.test\n---\n- launchApp\n").expect("write flow");
         flows.push(at);
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .arg("run")
         .args(&flows)
         .args([

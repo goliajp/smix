@@ -48,7 +48,7 @@ fn healthy_but_blind() -> u16 {
 
 #[test]
 fn the_flag_is_on_the_command() {
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["tap", "--help"])
         .output()
         .expect("run smix tap --help");
@@ -69,7 +69,7 @@ fn a_tap_that_fails_writes_no_frame() {
     let port = healthy_but_blind();
     let dir = tempfile::tempdir().expect("tempdir");
     let out_png = dir.path().join("evidence.png");
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args([
             "tap",
             "id:nothing-here",

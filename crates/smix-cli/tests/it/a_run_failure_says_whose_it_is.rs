@@ -113,7 +113,7 @@ fn failed(row: &Row) -> serde_json::Value {
     let dir = scratch("run-whose");
     let words = (row.arrange)(&dir);
     let registry = write(&dir, "sims.json", "not a registry");
-    let mut smix = Command::new(env!("CARGO_BIN_EXE_smix"));
+    let mut smix = super::the_smix_binary::smix();
     smix.arg("run")
         .args(&words)
         .arg("--json")

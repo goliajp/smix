@@ -16,7 +16,7 @@
 use std::process::Command;
 
 fn smix() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_smix"))
+    super::the_smix_binary::smix()
 }
 
 #[test]

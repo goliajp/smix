@@ -74,6 +74,9 @@ pub fn bring_up_in(root: &Path, name: &str, case: &str, env: &[(&str, &str)]) ->
         .args(["--exact", name, "--nocapture"])
         .current_dir(root)
         .env_clear()
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("HOME", root)
         .env(
             "PATH",

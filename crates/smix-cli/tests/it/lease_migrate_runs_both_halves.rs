@@ -53,7 +53,7 @@ fn a_checkout(root: &Path) -> PathBuf {
 }
 
 fn migrate(root: &Path, machine: &Path, from: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_smix"))
+    super::the_smix_binary::smix()
         .args(["lease", "migrate", "--from"])
         .arg(from)
         .current_dir(root)
@@ -159,7 +159,7 @@ fn both_halves_that_failed_each_keep_their_cause() {
     // a file where the machine's registry keeps its directory
     std::fs::write(machine.join("devices"), "").expect("a file in the way");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["lease", "migrate", "--json", "--from"])
         .arg(&checkout)
         .current_dir(root.path())

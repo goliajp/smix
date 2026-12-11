@@ -21,7 +21,7 @@ fn stopped_at_the_first(dir: &Path, format: &[&str]) -> (Output, [String; 3]) {
         path("second.yaml", flow),
         path("third.yaml", flow),
     ];
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .arg("run")
         .args(&flows)
         .args(["--fail-fast", "--platform", "ios", "--runner-port", "1"])

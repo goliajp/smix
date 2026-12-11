@@ -22,16 +22,12 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn smix() -> &'static str {
-    env!("CARGO_BIN_EXE_smix")
-}
-
 fn tmp(tag: &str) -> super::scratch::Scratch {
     super::scratch::scratch(&format!("register-{tag}"))
 }
 
 fn register(cwd: &Path, machine: &Path, args: &[&str]) -> Output {
-    Command::new(smix())
+    super::the_smix_binary::smix()
         .args(["sim", "register"])
         .args(args)
         .current_dir(cwd)

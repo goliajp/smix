@@ -230,7 +230,7 @@ fn a_runner_port_of_zero_is_refused_typed_or_exported() {
         (&["find", "id:x"], Some("0")),
     ];
     for (args, exported) in cases {
-        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_smix"));
+        let mut cmd = super::the_smix_binary::smix();
         cmd.args(args)
             .current_dir(home.path())
             .env("SMIX_MACHINE_DIR", home.path())

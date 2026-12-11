@@ -108,6 +108,10 @@ pub(super) fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) 
         ],
     )
     .env_clear()
+    .env(
+        "ANDROID_ADB_SERVER_PORT",
+        super::the_smix_binary::adb_server(),
+    )
     .env("SMIX_MACHINE_DIR", &machine)
     .env("SMIX_WORKSPACE", root)
     .env("HOME", root)

@@ -51,7 +51,7 @@ esac
         lease.holder.started_at = "previous holder of this pid".into();
         store::write(&dir, &lease).unwrap();
         let marker = machine.join("kill-requested");
-        let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        let out = super::the_smix_binary::smix()
             .args(["sim", "shutdown", "--device", serial])
             .env("ANDROID_HOME", root)
             .env("SMIX_MACHINE_DIR", &machine)

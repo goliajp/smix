@@ -187,7 +187,7 @@ fn run(args: &[&str], tag: &str, simulators: usize, on_path: &[&str], host_path:
     };
     // the machine's own adb server would list its emulators beside the stand-in's
     let nobody = super::nobody_listens::nobody_listens();
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(args)
         .current_dir(&work)
         .env("PATH", path)

@@ -122,6 +122,9 @@ esac
         ])
         .current_dir(tmp.path())
         .env("ANDROID_HOME", tmp.path())
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators and their forwards, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env(CASE, "1")
         .output()
         .unwrap();

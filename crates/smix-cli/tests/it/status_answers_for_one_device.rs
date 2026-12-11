@@ -76,7 +76,7 @@ impl Machine {
             tools.display(),
             std::env::var("PATH").expect("a PATH")
         );
-        Command::new(env!("CARGO_BIN_EXE_smix"))
+        super::the_smix_binary::smix()
             .args(args)
             .current_dir(at("cwd/nested"))
             .env("HOME", at("home"))
