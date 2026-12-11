@@ -70,16 +70,26 @@ fn code_for_unavailable(category: Option<&str>) -> FailureCode {
 const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
 
 /// Whose failure a runner call that did not come back is, as far as the
-/// error itself says. Nothing answering the port and a wait this side
-/// gave up on are the machine's; a step too long for one request is the
-/// flow's; a runner that hung up or named a refusal does not say whose.
+/// error itself says. Nothing answering the port, a runner that refused or
+/// reset the connection, one found gone after it had answered, and a wait
+/// this side gave up on are the machine's; a step too long for one request
+/// is the flow's; a runner that closed the connection with no answer or
+/// named a refusal does not say whose.
 pub fn transport_cause(e: &RunnerTransportError) -> Cause {
     match e {
-        RunnerTransportError::Unreachable { .. } => Cause::Host,
-        RunnerTransportError::FetchFailed { source, .. } if source.is_connect() => Cause::Host,
+        RunnerTransportError::Unreachable { .. } | RunnerTransportError::RunnerDied { .. } => {
+            Cause::Host
+        }
+        RunnerTransportError::FetchFailed { source, .. }
+            if source.is_connect() || e.the_runner_reset_the_connection() =>
+        {
+            Cause::Host
+        }
         RunnerTransportError::OutlastsTheRunner { .. } => Cause::Flow,
         RunnerTransportError::SentWithoutAnswer { .. } => {
-            if e.unanswered_because_the_host_stopped_waiting() == Some(true) {
+            if e.unanswered_because_the_host_stopped_waiting() == Some(true)
+                || e.the_runner_reset_the_connection()
+            {
                 Cause::Host
             } else {
                 Cause::Unknown

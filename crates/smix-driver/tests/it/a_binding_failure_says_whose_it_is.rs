@@ -165,7 +165,7 @@ async fn one_of_each() -> Vec<(RunnerTransportError, FailureCode, Cause)> {
                 last_error: "connection refused".to_string(),
             },
             FailureCode::DriverError,
-            Cause::Smix,
+            Cause::Host,
         ),
         (
             RunnerTransportError::RefusedNaming {
