@@ -1,8 +1,8 @@
 //! The rows of a failed Android `runner up` where the app named with
-//! `--app` cannot be brought in front of a runner already answering. The
-//! runner sees another app, the device resumes that same app, and the
-//! stand-in `adb` answers the package manager, the user service and
-//! `am start` as each row says.
+//! `--app` cannot be brought in front: of a runner already answering, which
+//! sees the app the device resumes, or of one just started, which relaunches
+//! it. The stand-in `adb` answers the package manager, the user service,
+//! `am force-stop` and `am start` as each row says.
 #![cfg(unix)]
 
 use std::process::Output;
@@ -29,6 +29,50 @@ fn bring_forward(tag: &str, arms: &[&str]) -> Output {
     a_current_apk(&host);
     let port = a_runner(ANOTHER_APP, None);
     up_more(&host, &port, &["--app", "com.example.app"])
+}
+
+/// The runner's windows when the app named is the one in front.
+const THE_APP: &str =
+    r#"[{"package":"com.example.app","type":1,"rootReadable":true,"focused":true}]"#;
+
+/// `runner up --app com.example.app` whose runner, once started, sees
+/// `windows` while the device resumes `resumed`, so the app is relaunched;
+/// the stand-in adb answers `arms` first.
+fn relaunched(tag: &str, windows: &'static str, resumed: &str, arms: &[&str]) -> Output {
+    let arms = format!(
+        "*dumpsys\\ activity\\ activities*) echo '  ResumedActivity: ActivityRecord{{1 u0 {resumed}/.Main t1}}';;\n{}\n\
+         *am\\ instrument*) echo $$ >> \"$0.pids\"; exec sleep 300;;\n{}",
+        arms.join("\n"),
+        screen("  mWakefulness=Awake", "  isKeyguardShowing=false")
+    );
+    let host = claimed(tag, &arms);
+    a_current_apk(&host);
+    let started = host.dir.path().join("sdk/platform-tools/adb.pids");
+    let port = a_runner(windows, Some(started));
+    up_more(&host, &port, &["--app", "com.example.app"])
+}
+
+fn the_app_is_not_stopped_for_the_relaunch() -> Output {
+    let arms = [
+        INSTALLED,
+        RESOLVED,
+        "*am\\ force-stop\\ com.example.app*) echo 'force-stop refused here' >&2; exit 1;;",
+    ];
+    relaunched(
+        "up-app-not-stopped",
+        ANOTHER_APP,
+        "com.example.other",
+        &arms,
+    )
+}
+
+fn the_stopped_app_s_window_stays() -> Output {
+    let arms = [
+        INSTALLED,
+        RESOLVED,
+        "*am\\ force-stop\\ com.example.app*) ;;",
+    ];
+    relaunched("up-app-window-stays", THE_APP, "com.example.app", &arms)
 }
 
 fn the_package_list_does_not_answer() -> Output {
@@ -100,7 +144,7 @@ fn the_app_never_comes_in_front() -> Output {
     bring_forward("up-app-not-in-front", &arms)
 }
 
-const ROWS: [Row; 8] = [
+const ROWS: [Row; 10] = [
     Row {
         origin: "smix-capsule android_bring_back.rs:start_app (installed, adb exited)",
         fails: "pm list packages ends in failure",
@@ -157,13 +201,27 @@ const ROWS: [Row; 8] = [
         says: "com.example.app was started and is not the resumed activity 20s later — com.example.other is",
         drive: the_app_never_comes_in_front,
     },
+    Row {
+        origin: "smix-capsule android_bring_back.rs:start_app (force-stop, adb exited)",
+        fails: "am force-stop of the app before its relaunch ends in failure",
+        cause: "unknown",
+        says: "force-stop refused here",
+        drive: the_app_is_not_stopped_for_the_relaunch,
+    },
+    Row {
+        origin: "smix-capsule android_bring_back.rs:start_app (window still listed)",
+        fails: "the app was stopped for its relaunch and the runner still lists its window",
+        cause: "app",
+        says: "com.example.app was stopped and its window was still listed 20s later",
+        drive: the_stopped_app_s_window_stays,
+    },
 ];
 
 #[test]
 fn a_failed_android_runner_up_says_whose_failure_it_is_where_the_app_named_is_not_brought_in_front()
 {
     assert_eq!(driven(&ROWS), ROWS.len());
-    assert_eq!(ROWS.len(), 8);
+    assert_eq!(ROWS.len(), 10);
 }
 
 /// The place and cause of each row, for the list of every place.

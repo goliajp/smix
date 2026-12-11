@@ -61,8 +61,8 @@ smix-capsule android_bring_back.rs:start_app (no launcher activity) | app | driv
 smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flow | driven
 smix-capsule android_bring_back.rs:start_app (device starting) | device | driven
 smix-capsule android_bring_back.rs:start_app (force-stop, adb not run) | host | unit
-smix-capsule android_bring_back.rs:start_app (force-stop, adb exited) | unknown | unit
-smix-capsule android_bring_back.rs:start_app (window still listed) | app | unit
+smix-capsule android_bring_back.rs:start_app (force-stop, adb exited) | unknown | driven
+smix-capsule android_bring_back.rs:start_app (window still listed) | app | driven
 smix-adb launch.rs:start_launcher_activity (adb not run) | host | unit
 smix-adb launch.rs:start_launcher_activity (am start refused) | unknown | driven
 smix-capsule android_bring_back.rs:settle (another app in front) | app | unit
@@ -127,7 +127,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 36);
+    assert_eq!(driven.len(), 38);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
     assert_eq!(origins.len(), 65);
