@@ -131,6 +131,7 @@ crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 's')) => span(&t[..i],
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'm')) => span(&t[..i], 60),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'h')) => span(&t[..i], 3600),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
 crates/smix-cli/src/sim_log.rs	run	expect	relayed.await.expect("the relay does not panic");	the relay task only reads lines and calls print_line, whose write exits the process instead of panicking
+crates/smix-cli/src/sim_log.rs	refusal	expect	.expect("COMMAND_PLATFORMS has a log row, which its own test holds")	the table's own test asserts a log row with a cell for every kind, so the lookup is never None
 crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.width()) / f64::from(screen.width())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
 crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.height()) / f64::from(screen.height())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
 crates/smix-cli/src/sim_split.rs	Dp::size	division	let dp = |px: i32| i64::from(px) * 160 / i64::from(self.0);	Dp is built only by Dp::of from smix_adb's parse_density, which filters out a density of 0

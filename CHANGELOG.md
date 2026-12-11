@@ -1301,6 +1301,19 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- **`smix sim log` reads a registered physical Android device's logcat.**
+  A phone registered with `smix sim register --kind physical-android` is
+  read through adb with the same arguments as an emulator; an unregistered
+  phone is refused with the sentence `sim resolve` gives, where it was
+  called an iOS Simulator. A physical iPhone or iPad and an iOS Simulator
+  are refused by name (exit 1, `cause: "flow"`): the message says why and
+  where to read that log instead (`xcrun simctl spawn <udid> log stream`
+  for a simulator, Console.app for a phone), where it said only that the
+  command works on an Android emulator. Not yet measured on a real phone.
+  For the library crates: `smix_sdk::device_control::COMMAND_PLATFORMS`
+  (the platform cells of CLI commands that are not `DeviceControl`
+  methods, `log` its one row) and
+  `smix_sdk::device_control::command_availability` are new.
 - `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1`: the device budget that `smix sim
   boot` weighs a boot against counts only the emulators whose AVD this AVD
   home holds (an `<avd>.ini` in `ANDROID_AVD_HOME`, else `~/.android/avd`).

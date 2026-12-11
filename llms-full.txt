@@ -4267,7 +4267,7 @@ smix sim permission --device <DEVICE> --app <BUNDLE> camera              # what 
 smix sim lock --device <DEVICE>                                    # screen off, locked when it has a lock screen
 smix sim frontmost --device <DEVICE>                               # which app is in front
 smix sim crashes --device <DEVICE> --app <BUNDLE>                  # what the device recorded
-smix sim log --device <EMULATOR> --app <PKG> --since 10m --level W  # logcat, narrowed; --grep <regex>; --follow --timeout-ms <ms>
+smix sim log --device <ANDROID> --app <PKG> --since 10m --level W   # logcat of an emulator or a registered Android phone, narrowed; --grep <regex>; --follow --timeout-ms <ms>
 smix sim split --device <EMULATOR> --primary <PKG> --secondary <PKG> --ratio 0.33  # two apps side by side; --exit [--keep <PKG>] ends it
 ```
 
@@ -4313,8 +4313,22 @@ Things worth knowing before you rely on them:
   release older than Android 17) — so the result is `verified: false` with
   the device's own line when the state did not change, and the command
   exits 0. `local-network` is `ACCESS_LOCAL_NETWORK`, Android only.
-- **`log` reads an emulator's logcat**, never a phone's. `--app` matches the
-  app's uid, so it isolates an installed app but not a system app that shares
+- **`log` reads the logcat of an Android emulator or of a physical Android
+  device registered with `smix sim register --kind physical-android`.** A
+  phone that is plugged in and not registered is refused, as `sim resolve`
+  refuses it. The two Apple kinds are refused by name (exit 1, `cause:
+  "flow"`), with the reason and where to read that log instead:
+
+  | Device | `sim log` |
+  |---|---|
+  | iOS Simulator | refused |
+  | Android emulator | reads |
+  | physical iPhone or iPad | refused |
+  | registered physical Android device | reads |
+
+  A registered phone is asked through adb with the same arguments as an
+  emulator; only the serial differs. This path has not been measured on a
+  real phone yet. `--app` matches the app's uid, so it isolates an installed app but not a system app that shares
   uid 1000. `--since` takes a span back from now (`90s`, `10m`, `2h`) or a time
   today (`14:05`); `--follow` needs `--timeout-ms` and exits 0 when it runs out.
 - **`split` puts two apps side by side on an emulator** (Android 12L or
@@ -9209,7 +9223,9 @@ other in silence.
 - `fillAtCoord` — typing is never aimed by coordinates; a flow gives
   coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read
-  on its own terms
+  on its own terms. Outside a flow, `smix sim log` reads the logcat of an Android
+  emulator or a registered physical Android device, and refuses an iOS
+  Simulator and a physical iPhone or iPad by name
 
 
 <!-- ===== docs/migrating-to-4.md ===== -->

@@ -568,6 +568,22 @@ the emulator process stays and adb stops listing its serial for a while.
   and a later `sim shutdown` by 27 refuses as for any emulator without the
   record.
 
+### `sim log` on a phone
+
+- `smix sim log --device <alias>` for a physical Android device registered
+  with `--kind physical-android` exited 1 in 26 (`… is a physical Android
+  device, and this command has no path to it`). In 27 it prints that
+  device's logcat, as for an emulator.
+- An unregistered reference that is not an emulator serial was refused in
+  26 as `<ref> is an iOS Simulator, and this command has no path to it`.
+  In 27 it is refused with the sentence `smix sim resolve --device <ref>`
+  gives for it, which says how to register a phone. The exit code (1) and
+  `cause: "flow"` are unchanged.
+- A physical iPhone or iPad, and an iOS Simulator, are still refused with
+  exit 1 and `cause: "flow"`; the message is now `<device> cannot do this:
+  <why>` followed by `Instead: <what to do>`. A script that matched the 26
+  sentence has to match the new one.
+
 ### Tab, escape and the arrows on an iPhone or iPad are hardware keys
 
 In 26 `pressKey: TAB` (and `smix press-key tab`, `smix_press_key`) on an

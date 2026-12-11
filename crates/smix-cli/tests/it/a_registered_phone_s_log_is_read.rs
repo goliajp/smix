@@ -167,7 +167,12 @@ fn a_phone_s_log_is_asked_of_adb_as_an_emulator_s_is() {
             line.extend_from_slice(extra);
             let (out, calls) = asked_during(&host, &line);
             assert_eq!(out.status.code(), Some(0), "{line:?}: {}", text(&out));
+            // whether adb starts is asked once and remembered on this
+            // machine, by whichever command comes first
             calls
+                .into_iter()
+                .filter(|c| c != "version")
+                .collect::<Vec<_>>()
         };
         let emulator = on(EMULATOR);
         let phone: Vec<String> = on("made-up-android")

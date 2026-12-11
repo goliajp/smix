@@ -1,5 +1,7 @@
-//! `smix sim log`: an emulator's logcat, narrowed by app, time, text and
-//! priority, printed once or followed for a set time.
+//! `smix sim log`: the logcat of an Android emulator or a registered
+//! physical Android device, narrowed by app, time, text and priority,
+//! printed once or followed for a set time. An iPhone, an iPad and an iOS
+//! Simulator are refused by name.
 
 use std::time::Duration;
 
@@ -13,7 +15,9 @@ use smix_simctl::registry::DeviceKind;
 /// What the command line said.
 #[derive(clap::Args, Debug)]
 pub struct LogArgs {
-    /// Which emulator, by serial or registry alias.
+    /// Which Android device: an emulator by serial or alias, or a physical
+    /// Android device registered with `smix sim register`, by its alias or
+    /// serial.
     #[arg(long)]
     pub device: String,
     /// Only lines the app logged: the package name, matched by the uid it
@@ -95,10 +99,6 @@ fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
 
 /// The sentence for a kind of device this command has no path to, or
 /// `None` for a kind it reads; the words are the platform table's.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "run reads it once the guard leaves `log` to it")
-)]
 pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
     match command_availability("log", kind)
         .expect("COMMAND_PLATFORMS has a log row, which its own test holds")
@@ -111,7 +111,14 @@ pub(crate) fn refusal(device: &str, kind: DeviceKind) -> Option<String> {
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
-    let serial = crate::resolve_android_serial(&args.device)?;
+    // resolved first: an unregistered phone is refused here, as `sim resolve`
+    // refuses it, before its kind is read
+    let addressed = crate::device_resolve::address(&args.device)?;
+    if let Some(why) = refusal(&args.device, addressed.kind) {
+        // the caller named a kind of device this command has no path to
+        return Err(CliError::said(Cause::Flow, why));
+    }
+    let serial = addressed.id;
     let since = args
         .since
         .as_deref()

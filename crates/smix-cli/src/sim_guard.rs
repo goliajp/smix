@@ -63,6 +63,10 @@ pub(crate) fn sim_verb_supports(
             | SimAction::AllowDestructive { .. }
             | SimAction::Unregister { .. }
             | SimAction::Resolve { .. } => return None,
+            // judged by `sim log` itself once the device is resolved, from
+            // the platform table: this guard runs first, and takes an
+            // unregistered phone for a simulator
+            SimAction::Log(_) => return None,
 
             SimAction::Boot { .. } | SimAction::Shutdown { .. } | SimAction::Delete { .. } => {
                 POWERABLE
@@ -75,8 +79,6 @@ pub(crate) fn sim_verb_supports(
             SimAction::Push(_) | SimAction::Notification(_) | SimAction::Lock(_) => POWERABLE,
             // the navbar overlays; a phone's own navigation is its owner's
             SimAction::Navigation(_) => &[Emulator],
-            // logcat; a phone's log is its owner's
-            SimAction::Log(_) => &[Emulator],
             // a phone's windows are its owner's
             SimAction::Split(_) => &[Emulator],
 

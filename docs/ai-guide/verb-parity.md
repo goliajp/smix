@@ -201,4 +201,6 @@ other in silence.
 - `fillAtCoord` — typing is never aimed by coordinates; a flow gives
   coordinates only as a `point:` target and `pinch: { at: }`
 - One log-signal syntax across platforms — each platform's log tail is read
-  on its own terms
+  on its own terms. Outside a flow, `smix sim log` reads the logcat of an Android
+  emulator or a registered physical Android device, and refuses an iOS
+  Simulator and a physical iPhone or iPad by name
