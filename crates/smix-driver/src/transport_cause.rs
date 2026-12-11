@@ -1,0 +1,92 @@
+//! Whose failure a runner call that did not come back is, and whether it is
+//! the one failure a command exits 6 for.
+//!
+//! `RunnerTransportError` is `#[non_exhaustive]` and defined in another
+//! crate, so a match over it needs a wildcard arm whatever it names. Each
+//! match here names every variant there is today; the wildcard arm only
+//! catches a variant added later, and says what that one is taken for.
+
+use crate::*;
+use smix_error::Cause;
+
+/// The code for a runner that could not snapshot the app, by the cause it
+/// read from `XCUIApplication.state`: the app gone, or not in front, is a
+/// fact about the app; any other category, known or not, is the reading
+/// failing.
+pub(crate) fn code_for_unavailable(category: Option<&str>) -> FailureCode {
+    match category {
+        Some("not-running" | "crashed-during-init") => FailureCode::AppNotRunning,
+        Some("in-background") => FailureCode::AppNotInForeground,
+        _ => FailureCode::DriverError,
+    }
+}
+
+/// Whose failure a runner call that did not come back is, as far as the
+/// error itself says. Nothing answering the port, a runner that refused or
+/// reset the connection, one found gone after it had answered, and a wait
+/// this side gave up on are the machine's; a step too long for one request
+/// is the flow's; a runner that closed the connection with no answer or
+/// named a refusal does not say whose.
+pub fn transport_cause(e: &RunnerTransportError) -> Cause {
+    match e {
+        RunnerTransportError::Unreachable { .. } | RunnerTransportError::RunnerDied { .. } => {
+            Cause::Host
+        }
+        RunnerTransportError::FetchFailed { source, .. } => {
+            if source.is_connect() || e.the_runner_reset_the_connection() {
+                Cause::Host
+            } else {
+                FailureCode::DriverError.usual_cause()
+            }
+        }
+        RunnerTransportError::OutlastsTheRunner { .. } => Cause::Flow,
+        RunnerTransportError::SentWithoutAnswer { .. } => {
+            if e.unanswered_because_the_host_stopped_waiting() == Some(true)
+                || e.the_runner_reset_the_connection()
+            {
+                Cause::Host
+            } else {
+                Cause::Unknown
+            }
+        }
+        RunnerTransportError::RefusedNaming { .. } => Cause::Unknown,
+        RunnerTransportError::AppUnavailable { category, .. } => {
+            code_for_unavailable(category.as_deref()).usual_cause()
+        }
+        // a body that could not be read and a status nobody named are smix
+        // not understanding its own runner
+        RunnerTransportError::NonSuccessStatus { .. }
+        | RunnerTransportError::NonJsonBody { .. }
+        | RunnerTransportError::MalformedBody { .. }
+        | RunnerTransportError::Preflight { .. }
+        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::RunnerDegraded { .. } => FailureCode::DriverError.usual_cause(),
+        // a variant added after this match was written: smix not
+        // understanding its own runner, until it is named above
+        _ => FailureCode::DriverError.usual_cause(),
+    }
+}
+
+/// Whether `e` is the runner client saying no runner ever answered on the
+/// port: the one error a command exits 6 for.
+pub fn no_runner_answered(e: &RunnerTransportError) -> bool {
+    match e {
+        RunnerTransportError::Unreachable { .. } => true,
+        // a runner that answered, or a request not sent: exit 1
+        RunnerTransportError::FetchFailed { .. }
+        | RunnerTransportError::SentWithoutAnswer { .. }
+        | RunnerTransportError::OutlastsTheRunner { .. }
+        | RunnerTransportError::NonSuccessStatus { .. }
+        | RunnerTransportError::NonJsonBody { .. }
+        | RunnerTransportError::MalformedBody { .. }
+        | RunnerTransportError::Preflight { .. }
+        | RunnerTransportError::Refused { .. }
+        | RunnerTransportError::AppUnavailable { .. }
+        | RunnerTransportError::RunnerDegraded { .. }
+        | RunnerTransportError::RunnerDied { .. }
+        | RunnerTransportError::RefusedNaming { .. } => false,
+        // a variant added after this match was written exits 1 until it is
+        // named above
+        _ => false,
+    }
+}
