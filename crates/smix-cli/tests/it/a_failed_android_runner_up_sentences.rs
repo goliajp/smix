@@ -140,7 +140,7 @@ pub(super) fn no_app(port: &str, screen: &str) -> String {
     )
 }
 
-/// A runner answering on `port` whose readable windows are system UI only.
+/// The windows a runner answering serves when they are system UI only.
 pub(super) fn only_system_ui() -> String {
     format!(
         "only system UI is on the screen, and it is still there after putting the notification \
@@ -179,4 +179,10 @@ pub(super) fn an_apk_older_than_its_sources(host: &Host, gradlew: Option<&str>) 
         executable(&tree.join("gradlew"), &format!("#!/bin/sh\n{script}\n"));
     }
     apk
+}
+
+/// What adb says when `am force-stop` of `package` exits 1 with `said` on
+/// its stderr.
+pub(super) fn not_stopped(package: &str, said: &str) -> String {
+    format!("`adb -s {EMULATOR} shell am force-stop {package}` exited exit status: 1: {said}")
 }

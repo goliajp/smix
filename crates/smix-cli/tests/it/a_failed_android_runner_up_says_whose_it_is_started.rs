@@ -82,11 +82,11 @@ fn the_runner_answering_is_not_stopped() -> Said {
     );
     let port = a_port_that_answers();
     let says = format!(
-        "the runner being replaced was not stopped: `adb -s {EMULATOR} shell am force-stop \
-         dev.smix.runner.test` exited exit status: 1: error: device offline\nStill on \
+        "the runner being replaced was not stopped: {}\nStill on \
          {EMULATOR}: the runner that answered on host port {port} before this command, which \
          installed, forwarded and recorded nothing. `smix runner down --device {EMULATOR}` \
-         stops that runner."
+         stops that runner.",
+        sentence::not_stopped("dev.smix.runner.test", "error: device offline")
     );
     Said {
         out: up_with(&host, &port, &[]),

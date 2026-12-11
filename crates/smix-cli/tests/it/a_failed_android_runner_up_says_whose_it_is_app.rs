@@ -67,10 +67,7 @@ fn the_app_is_not_stopped_for_the_relaunch() -> Said {
         ANOTHER_APP,
         "com.example.other",
         &arms,
-        &format!(
-            "`adb -s {EMULATOR} shell am force-stop com.example.app` exited exit status: 1: \
-             force-stop refused here"
-        ),
+        &sentence::not_stopped("com.example.app", "force-stop refused here"),
     )
 }
 
