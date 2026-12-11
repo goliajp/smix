@@ -30,7 +30,7 @@ pub(super) struct Host {
 impl Host {
     pub(super) fn new(tag: &str) -> Self {
         Self {
-            dir: tempfile::tempdir().expect("a temp dir is available in tests"),
+            dir: super::no_adb_sdk::dir_with_failing_adb(),
             machine: machine(tag),
             adb_server: super::nobody_listens::nobody_listens(),
         }

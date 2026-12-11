@@ -30,3 +30,18 @@ pub(crate) fn no_adb_sdk() -> &'static Path {
         sdk
     })
 }
+
+/// A temporary directory whose `sdk/platform-tools/adb` fails, for a test
+/// that points `ANDROID_HOME` at `sdk` and may never write an adb there:
+/// without one smix would go on to the adb on `PATH`, the machine's.
+pub(crate) fn dir_with_failing_adb() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("a temp dir is available in tests");
+    let tools = dir.path().join("sdk").join("platform-tools");
+    std::fs::create_dir_all(&tools).expect("the temp dir is writable");
+    let adb = tools.join("adb");
+    std::fs::write(&adb, "#!/bin/sh\nexit 1\n").expect("the temp dir is writable");
+    let mut perm = std::fs::metadata(&adb).expect("just written").permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perm, 0o755);
+    std::fs::set_permissions(&adb, perm).expect("the temp dir is writable");
+    dir
+}
