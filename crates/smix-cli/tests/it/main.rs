@@ -86,6 +86,7 @@ mod android_up_refuses_ios_flags;
 mod bench_gate;
 mod cleanup_orphans_names_the_rows_it_left;
 mod cleanup_orphans_says_what_it_read;
+mod cleanup_says_its_first_failure;
 mod config_json_hints;
 mod cycle_softcycle_dispatch;
 mod destructive_verbs_are_governed;

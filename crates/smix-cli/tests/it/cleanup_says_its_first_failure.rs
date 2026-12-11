@@ -1,0 +1,31 @@
+//! `cleanup --owner` that could not close everything says the cause of
+//! the first thing it could not close, as every command that fails for
+//! several reasons does. It said `unknown` for any of them.
+
+use super::a_json_answer_is_one_object::object;
+use super::a_scope_is_taken_in_turn::text;
+use super::status_answers_for_one_device::Machine;
+
+const UNREADABLE: &str = "00000000-0000-4000-8000-00000000C1E5";
+
+#[test]
+fn a_ledger_cleanup_could_not_read_is_the_hosts() {
+    let machine = Machine::new();
+    std::fs::write(machine.ledger_path(UNREADABLE), "{ not a ledger").expect("write");
+    let out = machine.smix(&["cleanup", "--owner", "a-task", "--json"]);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    let said = object(&out, "cleanup");
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+    assert_eq!(
+        said["message"],
+        "a-task: 1 resource(s) could not be closed; each is said on stderr \
+         (what stopped each close is not read into this object)",
+        "{said}"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(&format!("{UNREADABLE}: its ledger could not be read")),
+        "{stderr}"
+    );
+}
