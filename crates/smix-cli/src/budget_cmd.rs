@@ -115,12 +115,14 @@ pub(crate) async fn budget(args: BudgetArgs) -> Result<(), CliError> {
     if let Some(device) = &args.device {
         let fits =
             crate::budget::check_boot(device, std::time::Duration::from_millis(args.wait_ms)).await;
+        let w = weighed().await?;
+        let only = w.avd_home_only.as_ref();
         if crate::outcome::json() {
-            let w = weighed().await?;
             let used: u64 = w.running.iter().map(|r| r.class.weight()).sum();
             let short: &[&str] = if fits.is_ok() { &[] } else { &[device] };
-            let only = w.avd_home_only.as_ref();
             answer(&fits, &fields(l.budget_gib, used, short, only));
+        } else if let Some(only) = only {
+            println!("{}", avd_home_only_line(only));
         }
         fits?;
         println!("room for: {device}");

@@ -1044,6 +1044,22 @@ place of `AdbError`. `smix_simctl::keyboard::KeyboardError::Refused` is
 split into `NotSet`, `NoClient`, `NoKeyMessage` and `NoLockMessage`; match
 the four where `Refused` was matched.
 
+## The device budget in Rust and in `sim budget --json`
+
+`smix_capsule::budget::RoomError` has two variants more, `BadAvdHomeOnly`
+(`SMIX_DEVICE_BUDGET_AVD_HOME_ONLY` set to a value other than `0` or `1`)
+and `NoAvdHome` (set to `1` while neither `ANDROID_AVD_HOME` nor `HOME` is
+set); a `match` over `RoomError` adds the two. To learn which emulators the
+count left out, call `smix_capsule::budget::weighed` in place of `running`:
+it returns `smix_capsule::budget::Weighed`, whose `running` is what
+`running` returns and whose `avd_home_only` is
+`Option<smix_capsule::budget::AvdHomeOnly>`: `home`, the AVD home counted
+by, and `not_counted`, a list of `smix_capsule::budget::NotCounted`
+(`serial`, `avd`). `smix sim budget --json`, with or without `--device`,
+prints three fields more: `avdHomeOnly` (`true` or `false`), `avdHome`
+(`null` when the variable is not in effect) and `notCounted` (a list of
+`serial` and `avd`, empty when the variable is not in effect).
+
 ## Flow files: a key smix does not read stops the flow
 
 Until 27 a flow could carry keys the parser walked past: a maestro header

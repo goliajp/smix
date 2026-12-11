@@ -77,6 +77,40 @@ fn sim_budget_names_the_emulators_another_avd_home_runs() {
     }
 }
 
+/// `--device` asks for room for one device and says the same: which AVD
+/// home was counted and which running emulators were not.
+#[test]
+fn sim_budget_for_one_device_names_the_emulators_another_avd_home_runs() {
+    let host = Host::new("budget-device-left-out");
+    let prefix = format!("device-left-out-{}-avd", std::process::id());
+    let _others = another_run_s_emulators(&host, &prefix);
+    let serials = serials_of(&prefix);
+    assert_eq!(serials.len(), usize::from(OTHERS), "{serials:?}");
+    let avd_home = host.dir.path().join("avd");
+    let device = "emulator-5998";
+
+    let out = host.run(&["sim", "budget", "--device", device, "--json"]);
+    let said = object(&out, "sim budget --device --json");
+    assert_eq!(said["avdHomeOnly"], true, "{said}");
+    assert_eq!(said["avdHome"], avd_home.display().to_string(), "{said}");
+    let left: Vec<String> = not_counted_of(&said, &prefix)
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect();
+    assert_eq!(left, serials, "{said}");
+
+    let out = host.run(&["sim", "budget", "--device", device]);
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let line = printed
+        .lines()
+        .find(|l| l.starts_with("SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1: "))
+        .unwrap_or_else(|| panic!("no line says the variable is in effect: {}", text(&out)));
+    assert!(line.contains(&avd_home.display().to_string()), "{line}");
+    for serial in &serials {
+        assert!(line.contains(&format!("{serial} ({prefix}-")), "{line}");
+    }
+}
+
 #[test]
 fn sim_budget_with_every_emulator_counted_leaves_none_out() {
     let host = Host::new("budget-all-counted");

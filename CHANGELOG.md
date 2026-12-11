@@ -1212,8 +1212,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   `smix_capsule::budget::RoomError::NoAvdHome` and
   `smix_capsule::budget::avd_home_only` are new. `smix sim budget` says
   when the variable is in effect and names the running emulators it left
-  out of the count: a line of its own in text, and `avdHomeOnly`,
-  `avdHome` and `notCounted` (each with `serial` and `avd`) with `--json`.
+  out of the count: a line of its own in text, also with `--device`, and
+  `avdHomeOnly`, `avdHome` and `notCounted` (each with `serial` and `avd`)
+  with `--json`.
   For the library crates: `smix_capsule::budget::weighed`, which returns
   `smix_capsule::budget::Weighed` (what `running` returns, with
   `avd_home_only: Option<AvdHomeOnly>`), and the structs
