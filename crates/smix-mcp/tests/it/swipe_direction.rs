@@ -9,6 +9,8 @@ use std::process::{Command, Stdio};
 /// (tool description, its `direction` argument's description).
 fn advertised(tool: &str) -> (String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
+        // nothing listens on port 1: the machine's adb server is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("SMIX_RUNNER_PORT", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

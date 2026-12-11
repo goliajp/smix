@@ -34,6 +34,8 @@ fn runner_downs_line_goes_to_stderr_and_the_next_stdout_line_is_the_answer() {
         .expect("register");
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
+        // nothing listens on port 1: the machine's adb server is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("SMIX_RUNNER_PORT", port.to_string())
         .env("SMIX_UDID", UDID)
         .env("SMIX_MACHINE_DIR", machine)

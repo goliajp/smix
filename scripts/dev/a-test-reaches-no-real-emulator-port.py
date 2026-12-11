@@ -30,8 +30,9 @@ Red, per line of test code:
 
 Red, per file of test code that does not name `ANDROID_ADB_SERVER_PORT`:
 
-* it starts the smix binary (`CARGO_BIN_EXE_smix`) itself instead of
-  through the shared helper that sets the variable;
+* it starts a binary of the workspace (`CARGO_BIN_EXE_smix`,
+  `CARGO_BIN_EXE_smix-mcp`, `CARGO_BIN_EXE_smix-maestro`; each reaches
+  smix-adb) itself, not through the shared helper that sets the variable;
 * it clears the environment of a command it starts (`env_clear`), which
   drops the variable the helper set;
 * it calls a public function of smix-adb that asks the adb server. That
@@ -67,6 +68,8 @@ ADDRESS = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(\d+)")
 NUMBER = re.compile(r"(?<![\w.-])(\d{4})(?:_?(?:u16|u32|u64|i32|i64|usize))?(?![\w.-])")
 FN = re.compile(r"\b(pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*(?:<[^>{]*>)?\s*\(")
 VARIABLE = "ANDROID_ADB_SERVER_PORT"
+# every binary of the workspace: smix, smix-mcp and smix-maestro all reach smix-adb
+BINARY = re.compile(r'CARGO_BIN_EXE_(smix[\w-]*)"')
 # test files that may hold a number in the range: they are about the range itself
 ALLOWED = {
     "crates/smix-adb/src/console_port_tests.rs":
@@ -209,7 +212,7 @@ def unsteered(text: str, asking: set[str]) -> list[str]:
     """Why a file of test code must name the adb server's port, when it does not."""
     if VARIABLE in text:
         return []
-    why = ["starts the smix binary without the helper that sets it"] if 'CARGO_BIN_EXE_smix"' in text else []
+    why = [f"starts {m.group(1)} without the helper that sets it" for m in BINARY.finditer(text)][:1]
     why += ["clears the environment of a command"] if "env_clear(" in text else []
     why += [f"calls {name}, which asks the adb server" for name in sorted(asking)
             if re.search(rf"(?:\.|::){name}\s*\(", text)]

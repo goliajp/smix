@@ -289,6 +289,8 @@ fn call(
 #[test]
 fn a_release_with_nothing_bound_is_not_verified_and_says_so() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
+        // nothing listens on port 1: the machine's adb server is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("SMIX_RUNNER_PORT", "1")
         .env_remove("SMIX_UDID")
         .stdin(Stdio::piped())

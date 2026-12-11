@@ -5,6 +5,8 @@ use std::process::Command;
 #[test]
 fn version_names_its_commit() {
     let out = Command::new(env!("CARGO_BIN_EXE_smix-mcp"))
+        // nothing listens on port 1: the machine's adb server is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .arg("--version")
         .output()
         .expect("the binary runs");

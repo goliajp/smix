@@ -9,6 +9,8 @@ use std::process::Command;
 
 fn smix_maestro(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_smix-maestro"))
+        // nothing listens on port 1: the machine's adb server is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .args(args)
         .current_dir(dir)
         .env("SMIX_MACHINE_DIR", dir.join("machine"))

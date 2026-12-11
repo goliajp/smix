@@ -84,12 +84,15 @@ expect("production code and near misses are not tests",
        ["clean", "1 of 1 tests read"])
 expect("the smix binary started without the variable",
        run({"crates/a/tests/t.rs": test('Command::new(env!("CARGO_BIN_EXE_smix"))')}), 1,
-       ["crates/a/tests/t.rs: does not name ANDROID_ADB_SERVER_PORT: starts the smix binary without the helper"])
+       ["crates/a/tests/t.rs: does not name ANDROID_ADB_SERVER_PORT: starts smix without the helper"])
 expect("the smix binary started with the variable",
        run({"crates/a/tests/t.rs": test('Command::new(env!("CARGO_BIN_EXE_smix")).env("ANDROID_ADB_SERVER_PORT", "1")')}), 0,
        ["clean"])
-expect("another binary of the workspace",
-       run({"crates/a/tests/t.rs": test('Command::new(env!("CARGO_BIN_EXE_smix-mcp"))')}), 0, ["clean"])
+expect("another binary of the workspace started without the variable",
+       run({"crates/a/tests/t.rs": test('Command::new(env!("CARGO_BIN_EXE_smix-mcp"))')}), 1,
+       ["does not name ANDROID_ADB_SERVER_PORT: starts smix-mcp without the helper"])
+expect("a binary outside the workspace's smix family",
+       run({"crates/a/tests/t.rs": test('Command::new(env!("CARGO_BIN_EXE_other"))')}), 0, ["clean"])
 expect("an environment cleared",
        run({"crates/a/tests/t.rs": test("helper().env_clear()")}), 1,
        ["does not name ANDROID_ADB_SERVER_PORT: clears the environment of a command"])
