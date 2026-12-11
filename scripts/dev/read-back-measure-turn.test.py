@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The turn measurement reads a turn back when there is one, and only then.
 
-`measure_turn` and `measure_turn_again` from
+`measure_turn_a`, `measure_turn_b`, `measure_turn_again_a` and
+`measure_turn_again_b` from
 scripts/dev/lib/read-back-measure-turn.sh, driven against stand-in `adb`
 and `smix` written into a temporary directory. The stand-in display is a
 file: `sim orientation` writes it, `screencap` reads it, and a scripted
@@ -93,7 +94,7 @@ def drive(fn: str, **env_extra: str) -> tuple[subprocess.CompletedProcess, list[
                SMIX=os.path.join(d, "smix"), OUT=d, SMIX_E2E_ANDROID="sim-smix-mini2-android", **env_extra)
     for k in ("ADB", "SMIX_E2E_EVIDENCE"):
         env.pop(k, None)
-    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=1 TURN_ROUNDS=3 PUSH_ROUNDS=2\n'
+    script = (f'set -uo pipefail\nsource "$1"\nTURN_TRACE_LOOKS=1 TURN_ROUNDS=4 PUSH_ROUNDS=2\n'
               f'{fn}\necho REACHED THE END\n')
     out = subprocess.run(["bash", "-c", script, "drive", LIB], capture_output=True, text=True, env=env,
                          timeout=240)
@@ -112,40 +113,67 @@ def every_adb_call_names_the_serial(adb: list[str]) -> None:
 
 
 def main() -> int:
-    # the display stays wide: no round bounces, the control does
-    out, adb, smix, d = drive("measure_turn")
+    # the display stays wide: no round bounces, the control does; the first
+    # job turns 1 and 2 of four after the control
+    out, adb, smix, d = drive("measure_turn_a")
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
     rounds = [l for l in lines(out, "MEASURE M8 round=") if " exit=" in l]
-    assert [l.split()[2] for l in rounds] == ["round=control", "round=1", "round=2", "round=3"], rounds
+    assert [l.split()[2] for l in rounds] == ["round=control", "round=1", "round=2"], rounds
     assert all(" bounced=0 " in l for l in rounds[1:]) and " bounced=1 " in rounds[0], rounds
     assert lines(out, "MEASURE M8-control turned back 300 ms"), out.stdout
-    assert lines(out, "MEASURE M8 rounds=3 bounced=0 "), out.stdout
+    assert lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=0 "), out.stdout
+    assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
+    assert not lines(out, "MEASURE M9-push"), out.stdout
+    assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 1, adb
+    every_adb_call_names_the_serial(adb)
+
+    # the second job puts the state back, turns 3 and 4 with no control of
+    # its own, then the pushes
+    out, adb, smix, d = drive("measure_turn_b")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
+    assert len(lines(out, "MEASURE M8 turns-from=3 re-established the state turn 2 left in the other job: ")) == 1, out.stdout
+    verbs = [" ".join(c.split()[:3]) for c in smix]
+    assert verbs[:3] == ["runner up --device", "sim launch --device", "sim orientation portrait"], verbs[:3]
+    rounds = [l for l in lines(out, "MEASURE M8 round=") if " exit=" in l]
+    assert [l.split()[2] for l in rounds] == ["round=3", "round=4"], rounds
+    assert lines(out, "MEASURE M8 rounds=3-4 of=4 bounced=0 "), out.stdout
     assert not lines(out, "MEASURE-UNJUDGED"), out.stdout
     pushes = lines(out, "MEASURE M9-push round=")
     assert len(pushes) == 2 and all("push_exit=0 listed_after_ms=" in l and "=none" not in l for l in pushes), pushes
     assert all(re.search(r" reads=1 interval_ms_median=- interval_ms_max=-$| interval_ms_median=\d+ interval_ms_max=\d+$", l)
                for l in pushes), pushes
-    assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 1, adb
+    assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 0, adb
     every_adb_call_names_the_serial(adb)
 
-    # every turn falls back after one screenshot: each round is a bounce with its evidence
-    out, adb, _, d = drive("measure_turn", BOUNCE_AFTER="1")
-    assert lines(out, "MEASURE M8 rounds=3 bounced=3 "), out.stdout
-    assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 4, adb
-    for n in range(1, 5):
+    # every turn falls back after one screenshot: each round is a bounce
+    # with its evidence, and each job prints its own count
+    out, adb, _, d = drive("measure_turn_a", BOUNCE_AFTER="1")
+    assert lines(out, "MEASURE M8 rounds=1-2 of=4 bounced=2 "), out.stdout
+    assert sum(c == f"-s {SERIAL} logcat -d -t 200" for c in adb) == 3, adb
+    for n in range(1, 4):
         assert "rotation changed" in open(os.path.join(d, f"turn-bounce-{n}-logcat.txt")).read()
         assert "WINDOW MANAGER" in open(os.path.join(d, f"turn-bounce-{n}-window.txt")).read()
     every_adb_call_names_the_serial(adb)
+    out, adb, _, _ = drive("measure_turn_b", BOUNCE_AFTER="1")
+    assert lines(out, "MEASURE M8 rounds=3-4 of=4 bounced=2 "), out.stdout
 
     # the control's turn back does not happen: the instrument is not judged
-    out, adb, _, _ = drive("measure_turn", IGNORE_FIRST_PORTRAIT="1")
+    out, adb, _, _ = drive("measure_turn_a", IGNORE_FIRST_PORTRAIT="1")
     un = lines(out, "MEASURE-UNJUDGED M8 the control turned the display back")
     assert len(un) == 1, out.stdout
     assert not lines(out, "MEASURE M8-control"), out.stdout
     every_adb_call_names_the_serial(adb)
 
-    # M8-again: the device check's steps in its order, then the same series
-    out, adb, smix, _ = drive("measure_turn_again")
+    # M8-again: the device check's steps in its order, then the same
+    # series, in two jobs that each take the steps the same way
+    for fn, turns in (("measure_turn_again_a", "1-2"), ("measure_turn_again_b", "3-4")):
+        m8_again(fn, turns)
+    print("read-back-measure-turn.test: ok")
+    return 0
+
+
+def m8_again(fn: str, turns: str) -> None:
+    out, adb, smix, _ = drive(fn)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stderr[-800:])
     verbs = [" ".join(c.split()[:2]) for c in smix]
     first = verbs.index("sim orientation")
@@ -156,10 +184,10 @@ def main() -> int:
                            "tap label:open-scroll", "tap id:scroll_row_0", "scroll id:scroll_row_30",
                            "tap id:scroll_row_30", "swipe --direction", "press-key back"], before[-9:]
     assert len(lines(out, "MEASURE M8-again step=EARLIER-")) == 3 + 80 + 9, out.stdout
-    assert lines(out, "MEASURE M8-again rounds=3 bounced=0 "), out.stdout
+    assert lines(out, f"MEASURE M8-again rounds={turns} of=4 bounced=0 "), out.stdout
+    rounds = [l.split()[2] for l in lines(out, "MEASURE M8-again round=") if " exit=" in l]
+    assert rounds == (["round=control", "round=1", "round=2"] if turns == "1-2" else ["round=3", "round=4"]), rounds
     every_adb_call_names_the_serial(adb)
-    print("read-back-measure-turn.test: ok")
-    return 0
 
 
 if __name__ == "__main__":

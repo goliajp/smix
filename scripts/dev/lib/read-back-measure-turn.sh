@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The emulator turned to landscape forty times, each answer held against
+# The emulator turned to landscape forty times over two jobs of twenty
+# (measure_turn_a and measure_turn_b), each answer held against
 # what adb sees for five seconds after it (M8), the same again after the
 # app was taken through the steps of the device check that came before a
 # turn once seen to bounce back (M8-again), and how long a pushed
@@ -68,21 +69,25 @@ turn_once() {
   turn_tall_within 15 || reading "$id round=$r back_exit=$RC no screenshot within 15 s is taller than wide"
 }
 
-# turn_series <id>: the control, then TURN_ROUNDS turns, then their count
+# turn_series <id> <from> <to> [control]: the control when asked for, then
+# turns <from> to <to>, then how many of them bounced. The forty turns run
+# in two jobs of twenty; the executor adds the two counts
 turn_series() {
-  local id="$1" r bounced=0 unread=0
-  turn_once "$id" control turn_back_control "$id"
-  if [ "$TURN_BOUNCED" -ge 1 ]; then
-    reading "$id-control turned back ${TURN_BACK_MS} ms after the answer: the trace read $TURN_BOUNCED turn(s) back"
-  else
-    unjudged "$id the control turned the display back ${TURN_BACK_MS} ms after the landscape answer and the trace did not read a turn back: $TRACE"
+  local id="$1" from="$2" to="$3" r bounced=0 unread=0
+  if [ "${4:-}" = control ]; then
+    turn_once "$id" control turn_back_control "$id"
+    if [ "$TURN_BOUNCED" -ge 1 ]; then
+      reading "$id-control turned back ${TURN_BACK_MS} ms after the answer: the trace read $TURN_BOUNCED turn(s) back"
+    else
+      unjudged "$id the control turned the display back ${TURN_BACK_MS} ms after the landscape answer and the trace did not read a turn back: $TRACE"
+    fi
   fi
-  for r in $(seq 1 "$TURN_ROUNDS"); do
+  for r in $(seq "$from" "$to"); do
     turn_once "$id" "$r"
     [ "$TURN_BOUNCED" = 0 ] || bounced=$((bounced + 1))
     [ "$UNREAD" = 0 ] || unread=$((unread + 1))
   done
-  reading "$id rounds=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread"
+  reading "$id rounds=$from-$to of=$TURN_ROUNDS bounced=$bounced rounds_with_unread_screenshots=$unread"
 }
 
 # turn_runner_up: the runner on a free port of this machine, as TURN_PORT
@@ -91,13 +96,38 @@ turn_runner_up() {
   runner_up_on "$TURN_PORT" || { unjudged "$1 runner up exit $RC on port $TURN_PORT"; return 1; }
 }
 
-# measure_turn: M8 on the fixture's first screen, then the push readings
-measure_turn() {
-  WORK="$OUT" AND="$MADB_AVD" DEV="$SERIAL"
-  reading "M8 load1_start=$(load1)"
-  turn_runner_up M8 || return 0
-  msmix M8-launch 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
-  turn_series M8
+# turn_start <id>: the runner up and the fixture launched on its first
+# screen, the state a series of turns starts from
+turn_start() {
+  # the first job turns 1 to TURN_HALF, the second the rest
+  WORK="$OUT" AND="$MADB_AVD" DEV="$SERIAL" TURN_HALF=$((TURN_ROUNDS / 2))
+  reading "$1 load1_start=$(load1)"
+  turn_runner_up "$1" || return 1
+  msmix "$1-launch" 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
+}
+
+# turn_b_start <id>: the second job's emulator put in the state the first
+# job's twentieth turn left: the runner up, the fixture on its first
+# screen, the display turned back to portrait
+turn_b_start() {
+  local launched
+  turn_start "$1" || return 1
+  launched="$RC"
+  msmix "$1-portrait" 120 sim orientation portrait --device "$SERIAL" --runner-port "$TURN_PORT"
+  reading "$1 turns-from=$((TURN_HALF + 1)) re-established the state turn $TURN_HALF left in the other job: runner up on $TURN_PORT, launch_exit=$launched, portrait_exit=$RC; judged by that job's control"
+}
+
+# measure_turn_a: M8's control and turns 1 to 20 on the fixture's first screen
+measure_turn_a() {
+  turn_start M8 || return 0
+  turn_series M8 1 "$TURN_HALF" control
+  reading "M8 load1_end=$(load1)"
+}
+
+# measure_turn_b: M8's turns 21 to 40, then the push readings
+measure_turn_b() {
+  turn_b_start M8 || return 0
+  turn_series M8 $((TURN_HALF + 1)) "$TURN_ROUNDS"
   reading "M8 load1_end=$(load1)"
   measure_push
 }
@@ -131,16 +161,30 @@ turn_again_steps() {
   msmix EARLIER-BACK 90 press-key back --device "$SERIAL" --runner-port "$TURN_PORT"
 }
 
-# measure_turn_again: M8-again, the forty turns after the steps above
-measure_turn_again() {
+# turn_again_start: the steps above, then each step's answer
+turn_again_start() {
   local f
-  WORK="$OUT" AND="$MADB_AVD" DEV="$SERIAL"
+  WORK="$OUT" AND="$MADB_AVD" DEV="$SERIAL" TURN_HALF=$((TURN_ROUNDS / 2))
   reading "M8-again load1_start=$(load1)"
-  turn_again_steps || return 0
+  turn_again_steps || return 1
   for f in "$OUT"/EARLIER-*.json; do
     reading "M8-again step=$(basename "$f" .json) said=$(one_line "$f")"
   done
-  turn_series M8-again
+}
+
+# measure_turn_again_a: M8-again, the steps, the control and turns 1 to 20
+measure_turn_again_a() {
+  turn_again_start || return 0
+  turn_series M8-again 1 "$TURN_HALF" control
+  reading "M8-again load1_end=$(load1)"
+}
+
+# measure_turn_again_b: the same steps taken the same way on the second
+# job's emulator, then turns 21 to 40
+measure_turn_again_b() {
+  turn_again_start || return 0
+  reading "M8-again turns-from=$((TURN_HALF + 1)) re-established by the same steps; judged by the other job's control"
+  turn_series M8-again $((TURN_HALF + 1)) "$TURN_ROUNDS"
   reading "M8-again load1_end=$(load1)"
 }
 
