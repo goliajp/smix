@@ -34,9 +34,9 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
                 };
                 let cause = party.unwrap_or_else(|| {
                     crate::error::unjudged_cause(
-                        "a type for simctl's or adb's list of running devices, a typed reason \
-                         from simctl for a shutdown it refused, or a type for adb's words on a \
-                         route or an emulator and for a setting not put back",
+                        "a typed reason from simctl or adb for what it refused, where the \
+                         first thing not closed or put back failed on a tool that exited in \
+                         failure and only its words say why",
                     )
                 });
                 let n = all.count();

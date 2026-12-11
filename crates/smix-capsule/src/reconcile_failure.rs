@@ -87,12 +87,12 @@ pub enum CloseFailure {
         /// Why the ledger was not cleared.
         error: String,
     },
-    /// One or more settings were not put back, each in its own words.
-    SettingsNotRestored(Vec<String>),
+    /// One or more settings were not put back, newest first.
+    SettingsNotRestored(Vec<smix_target::environment::NotPutBack>),
     /// `adb reverse --remove` did not remove the route.
-    ReverseNotRemoved(String),
+    ReverseNotRemoved(smix_adb::forwarding::ReverseError),
     /// An emulator smix booted was not stopped.
-    EmulatorNotStopped(String),
+    EmulatorNotStopped(smix_adb::shutdown::StopError),
     /// The host-side process of an Android runner could not be read.
     AndroidRunnerUnread {
         /// The device.
@@ -172,10 +172,12 @@ impl std::fmt::Display for CloseFailure {
                 f,
                 "{device_id}: settings put back, but the ledger still lists them: {error}"
             ),
-            Self::SettingsNotRestored(each) => write!(f, "{}", each.join("; ")),
-            Self::ReverseNotRemoved(said) | Self::EmulatorNotStopped(said) => {
-                write!(f, "{said}")
+            Self::SettingsNotRestored(each) => {
+                let each: Vec<String> = each.iter().map(ToString::to_string).collect();
+                write!(f, "{}", each.join("; "))
             }
+            Self::ReverseNotRemoved(error) => write!(f, "{error}"),
+            Self::EmulatorNotStopped(error) => write!(f, "{error}"),
             Self::AndroidRunnerUnread {
                 serial,
                 port,

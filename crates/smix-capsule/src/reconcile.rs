@@ -304,22 +304,22 @@ fn close(action: &CleanupAction) -> Outcome {
             device_port,
         } => crate::reconcile_android::remove_reverse_port(serial, *device_port),
         CleanupAction::RestoreEnvironment { device_id, changes } => {
-            match smix_target::environment::restore(device_id, changes, &smix_adb::std_command)
-                .as_slice()
-            {
-                [] => match crate::runner::machine_leases().and_then(|leases| {
-                    smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
-                }) {
-                    Ok(()) => Outcome::Closed(format!(
-                        "{device_id}: {} setting(s) put back",
-                        changes.len()
-                    )),
-                    Err(e) => Outcome::Failed(CloseFailure::SettingsStillListed {
-                        device_id: device_id.clone(),
-                        error: e,
-                    }),
-                },
-                failed => Outcome::Failed(CloseFailure::SettingsNotRestored(failed.to_vec())),
+            let failed =
+                smix_target::environment::restore(device_id, changes, &smix_adb::std_command);
+            if !failed.is_empty() {
+                return Outcome::Failed(CloseFailure::SettingsNotRestored(failed));
+            }
+            match crate::runner::machine_leases().and_then(|leases| {
+                smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
+            }) {
+                Ok(()) => Outcome::Closed(format!(
+                    "{device_id}: {} setting(s) put back",
+                    changes.len()
+                )),
+                Err(e) => Outcome::Failed(CloseFailure::SettingsStillListed {
+                    device_id: device_id.clone(),
+                    error: e,
+                }),
             }
         }
         CleanupAction::ShutdownSim { udid } => shutdown_sim(udid),

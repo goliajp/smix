@@ -256,7 +256,12 @@ impl<A: AppLike + ?Sized> Adapter<'_, A> {
         let failed: Vec<Refusal> =
             tokio::task::spawn_blocking(move || environment::restore(&d, &changes, &*adb))
                 .await
-                .map(|lines| lines.into_iter().map(|l| (Cause::Host, l)).collect())
+                .map(|lines| {
+                    lines
+                        .into_iter()
+                        .map(|l| (Cause::Host, l.to_string()))
+                        .collect()
+                })
                 .unwrap_or_else(|e| {
                     vec![(
                         Cause::Smix,

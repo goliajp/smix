@@ -984,6 +984,35 @@ reads its variant (`ProcessUnread`, `RecordingNotInterrupted`,
 `String` held. `Outcome::line()` returns a `String` where it returned
 `&str`, and `Outcome` no longer derives `Clone`, `PartialEq` or `Eq`.
 
+The errors these variants wrap are typed too. `SettingsNotRestored` holds
+`Vec<smix_target::environment::NotPutBack>` where it held `Vec<String>`,
+`ReverseNotRemoved` holds `smix_adb::forwarding::ReverseError` and
+`EmulatorNotStopped` holds `smix_adb::shutdown::StopError`, each where it
+held a `String`. The functions behind them changed the same way:
+
+| function | returned | returns |
+|---|---|---|
+| `smix_adb::shutdown::stop_if_listed` | `Result<Stop, String>` | `Result<Stop, StopError>` |
+| `smix_adb::forwarding::remove_reverse` | `Result<ReverseRemoval, String>` | `Result<ReverseRemoval, ReverseError>` |
+| `smix_target::environment::restore` | `Vec<String>` | `Vec<NotPutBack>` |
+
+`StopError` is `NoAdb`, `NotListed { serial, why: InventoryError }`,
+`KillNotRun`, `KillRefused { serial, stderr }`,
+`NotListedAfterKill { serial, why }` or `StillListed { serial }`;
+`InventoryError` is `NotRun`, `Exited { status, stderr }`, `NotText` or
+`Unread(AdbError)`. `ReverseError` is `NoAdb`,
+`NotRun { serial, device_port, error }` or
+`Refused { serial, device_port, stderr }`. `NotPutBack` has `setting`,
+`before` and `why: PutFailure`; `PutFailure` is `NoCommand`,
+`Step(StepFailure)`, `ReadsBack { setting, value, now }` or
+`NotReadBack { setting, value, why: ReadFailure }`; `ReadFailure` is
+`NoCommand`, `Step(StepFailure)` or `Unparsed(Unparsed)`; `StepFailure` is
+`NoAdb`, `NotStarted { args, error }` or `Answered { args, stdout, stderr }`;
+`Unparsed` is `Answer { setting, answer }` or `NetworkSetElsewhere`.
+`to_string()` on each gives the sentence the `String` held.
+`environment::run`, `current`, `parse`, `set_and_read` and `put` keep
+their `String` errors.
+
 ## Rust errors of a push
 
 `smix_sdk::android_fcm::PushRefused::Device(String)` is gone. A `match`

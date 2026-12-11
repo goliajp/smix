@@ -220,8 +220,8 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
     match party {
         Some(cause) => Failure::said(cause, FailureCode::DriverError, said),
         None => Failure::unjudged(
-            "a typed reason from simctl for a shutdown it refused, or a type for adb's \
-             words on a route or an emulator and for a setting not put back",
+            "a typed reason from simctl or adb for what it refused, where the first close \
+             failed on a tool that exited in failure and only its words say why",
             FailureCode::DriverError,
             said,
         ),
@@ -283,7 +283,7 @@ pub(crate) fn left_behind(
 
 mod failures;
 mod reclaim;
-pub(crate) use failures::Failures;
+pub(crate) use failures::{Failures, party_of};
 pub(crate) use reclaim::{reclaim, reclaim_left_behind};
 
 #[cfg(test)]

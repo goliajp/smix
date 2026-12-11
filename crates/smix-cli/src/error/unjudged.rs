@@ -249,10 +249,11 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         ("lease", 1),
         // down/sweep.rs: a typed reason from adb for the emulator it did
         //   not stop (`smix down`)
-        // cmd/machine.rs, cleanup: a type for simctl's or adb's list of
-        //   running devices and for a close reconcile reports failed, when
-        //   one of those is the first that failed (`cleanup --orphans`; a
-        //   ledger or a holder of this machine is the host's)
+        // cmd/machine.rs, cleanup: a typed reason from simctl or adb for
+        //   what it refused, when the first thing `cleanup --orphans` did
+        //   not close or put back failed on a tool that exited in failure
+        //   (the lists of running devices, each close and each setting not
+        //   put back are typed and judged; only those exits stay unknown)
         ("machine", 2),
         // each is a tool that ended in failure and gave words only:
         // error/setting.rs: adb, for a command that exited non-zero
@@ -293,10 +294,10 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // push_cmd.rs, failure: adb or simctl exiting non-zero for a push
         //   (an app with no receiver, held back or a device with no root
         //   shell is now named); 16 with it
-        // cleanup_cmd.rs, run: a type for the close reconcile reports
-        //   failed, when that close is the first that did not happen (a
-        //   ledger, a holder or another run of this machine is the host's);
-        //   17 with it
+        // cleanup_cmd.rs, run: a typed reason from simctl or adb for what
+        //   it refused, when the first close that did not happen failed on
+        //   a tool that exited in failure (every close is typed and judged;
+        //   only those exits stay unknown); 17 with it
         ("sim", 17),
     ]);
     assert_eq!(counted.unjudged, expected);

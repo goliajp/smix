@@ -62,10 +62,12 @@ pub(crate) async fn reclaim(dry_run: bool) -> Result<Failures, NotLooked> {
         let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
             Ok(Some(idle)) => idle,
             Ok(None) => continue,
-            // simctl's or adb's list, or the process table for the holder,
-            // in one sentence
             Err(why) => {
-                failed.add(None);
+                failed.add(match &why {
+                    // the process table of this machine did not answer for the holder
+                    crate::running_devices::IfRunning::Would(_) => Some(Cause::Host),
+                    crate::running_devices::IfRunning::NotRead(list) => list.party(),
+                });
                 eprintln!("could not reclaim {id}: {why}");
                 continue;
             }

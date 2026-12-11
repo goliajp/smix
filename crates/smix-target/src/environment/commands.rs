@@ -160,8 +160,20 @@ pub fn read(device_id: &str, setting: &str, app: Option<&str>) -> Result<Vec<Com
 /// An answer this does not recognise, or network conditions it would not
 /// know how to put back.
 pub fn parse(device_id: &str, setting: &str, answers: &[String]) -> Result<String, String> {
+    parsed(device_id, setting, answers).map_err(|e| e.to_string())
+}
+
+/// [`parse`], with why an answer names no value as a type.
+pub(crate) fn parsed(
+    device_id: &str,
+    setting: &str,
+    answers: &[String],
+) -> Result<String, super::Unparsed> {
     let first = answers.first().map(|a| a.trim()).unwrap_or_default();
-    let bad = || format!("{setting}: could not read {first:?}");
+    let bad = || super::Unparsed::Answer {
+        setting: setting.to_string(),
+        answer: first.to_string(),
+    };
     match setting {
         "appearance" if !is_ios(device_id) => first
             .strip_prefix("Night mode: ")
@@ -183,9 +195,7 @@ pub fn parse(device_id: &str, setting: &str, answers: &[String]) -> Result<Strin
                 ("enabled", _) => Ok("offline".into()),
                 ("disabled", ["0", "0", "0", "0"]) => Ok("online".into()),
                 ("disabled", SLOW) => Ok("slow".into()),
-                ("disabled", _) => Err("network: the emulator's speed or latency is already \
-                     set by something else; smix will not change what it could not put back"
-                    .into()),
+                ("disabled", _) => Err(super::Unparsed::NetworkSetElsewhere),
                 _ => Err(bad()),
             }
         }

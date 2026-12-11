@@ -54,7 +54,8 @@ fn devices_left_behind(running: &Running) -> Result<usize, String> {
     for (id, lease) in ledgers(&leases)? {
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let would = left_behind(&lease, true, held, &now, limit);
-        left += usize::from(running.if_running(&id, would)?.is_some());
+        let runs = running.if_running(&id, would).map_err(|e| e.to_string())?;
+        left += usize::from(runs.is_some());
     }
     Ok(left)
 }
@@ -105,7 +106,8 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<
     let (after, verified) = if orphans.is_some() {
         let running = Running::listed().await;
         let devices = devices_left_behind(&running);
-        let settings = crate::env_orphans::left_changed(|id| running.runs(id));
+        let settings =
+            crate::env_orphans::left_changed(|id| running.runs(id).map_err(|e| e.to_string()));
         let counted = devices.and_then(|devices| {
             settings.map(|settings| fields!({ "devices": devices, "settings": settings }))
         });

@@ -2456,8 +2456,10 @@ A row kept for a reason that does not fail the command is also a `left
 put back <id>'s settings: …` line on stderr. `kind` is `null` for a device
 of no known kind. The list is in every `cleanup --orphans` result,
 `--dry-run` included and exit 1 included (`ok` is then `false`, `why`
-says what failed and `cause` is `unknown`: the things that failed are a
-count, each with its own reason on stderr), and is `[]` when no row was kept; it is `null` only
+says what failed and `cause` is the cause of the first thing that
+failed, `unknown` only where simctl or adb exited in failure and gave
+words only: the things that failed are a count, each with its own reason
+on stderr), and is `[]` when no row was kept; it is `null` only
 when the ledgers could not be walked at all. The rows stay in the ledger
 until the settings are put back; `smix status` lists them.
 

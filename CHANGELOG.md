@@ -87,17 +87,37 @@ All notable changes to the `smix` workspace are documented here. The format foll
   tried and failed because the process table did not answer, a signal was
   not sent, a process outlived its signal, a runner's teardown did not
   finish or a ledger row was written by a newer smix; simctl's cause for a
-  refused shutdown; and `"unknown"` for a setting not put back or adb's
-  words on a route or an emulator (it said `"unknown"` for all of them).
-  `cleanup --orphans --json` does the same, the settings it puts back
-  before the devices it reclaims: `"host"` for a ledger or a holder of
-  this machine and the closes above, `"unknown"` for a list of running
-  devices that could not be read and the closes above that stay unknown.
+  refused shutdown; for a setting not put back, `"host"` when adb could
+  not be started or the ledger names a setting this smix has no command
+  for, `"device"` when the device reads it back as another value or its
+  network is set by something else, `"smix"` when its answer could not be
+  read; for a route or an emulator, `"host"` when adb could not be started,
+  `"smix"` when its device list could not be read, `"device"` when the
+  emulator was still listed 60 s after `emu kill`; and `"unknown"` only
+  where simctl or adb exited in failure and gave words only (it said
+  `"unknown"` for all of them). `cleanup --orphans --json` does the same,
+  the settings it puts back before the devices it reclaims: `"host"` for a
+  ledger or a holder of this machine and the closes above; for a list of
+  running devices that could not be read, the cause of simctl's or adb's
+  error (`"host"` for a tool that could not be started); `"unknown"` for
+  the exits above. The messages and exit codes are the same.
   For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
   a `CloseFailure` (new, public, one variant a place a close gives up, with
   the fields its sentence names) where it held a `String`;
   `Outcome::line()` returns a `String`; `Outcome` no longer derives
-  `Clone`, `PartialEq` or `Eq`.
+  `Clone`, `PartialEq` or `Eq`. `smix_adb::shutdown::stop_if_listed`
+  returns `StopError` (new: `NoAdb`, `NotListed`, `KillNotRun`,
+  `KillRefused`, `NotListedAfterKill`, `StillListed`) and the inventory it
+  reads fails with `InventoryError` (new: `NotRun`, `Exited`, `NotText`,
+  `Unread`); `smix_adb::forwarding::remove_reverse` returns `ReverseError`
+  (new: `NoAdb`, `NotRun`, `Refused`); each where it returned a `String`.
+  `smix_target::environment::restore` returns `Vec<NotPutBack>` where it
+  returned `Vec<String>`; `NotPutBack` (new: setting, value before, and a
+  `PutFailure`), `PutFailure` (new: `NoCommand`, `Step`, `ReadsBack`,
+  `NotReadBack`), `ReadFailure` (new: `NoCommand`, `Step`, `Unparsed`),
+  `StepFailure` (new: `NoAdb`, `NotStarted`, `Answered`) and `Unparsed`
+  (new: `Answer`, `NetworkSetElsewhere`) are public. Each prints the
+  sentence the `String` held.
 - **For the library crates: the Android runner bring-up fails with types,
   not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
   return `AndroidUpError` (new) where they returned `String`, and
