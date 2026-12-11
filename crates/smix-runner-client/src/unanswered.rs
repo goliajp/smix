@@ -98,6 +98,46 @@ impl crate::RunnerTransportError {
     }
 }
 
+impl crate::RunnerTransportError {
+    /// Whether the runner reset the connection under this error
+    /// (`ECONNRESET`, read from the error's kind, not its words). A runner
+    /// that resets a connection had taken it: something was there, and
+    /// what was sent may have arrived.
+    pub fn the_runner_reset_the_connection(&self) -> bool {
+        match self {
+            Self::FetchFailed { source, .. } | Self::SentWithoutAnswer { source, .. } => {
+                reset_under(source)
+            }
+            Self::OutlastsTheRunner { .. }
+            | Self::NonSuccessStatus { .. }
+            | Self::NonJsonBody { .. }
+            | Self::MalformedBody { .. }
+            | Self::Unreachable { .. }
+            | Self::Preflight { .. }
+            | Self::Refused { .. }
+            | Self::AppUnavailable { .. }
+            | Self::RunnerDegraded { .. }
+            | Self::RunnerDied { .. }
+            | Self::RefusedNaming { .. } => false,
+        }
+    }
+}
+
+/// Whether an `io::Error` of kind `ConnectionReset` is among `e`'s causes.
+fn reset_under(e: &reqwest::Error) -> bool {
+    let mut next = e.source();
+    while let Some(cause) = next {
+        if cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionReset)
+        {
+            return true;
+        }
+        next = cause.source();
+    }
+    false
+}
+
 /// The reason, in words, for a request that was sent and not answered.
 pub(crate) fn why(e: &reqwest::Error) -> String {
     let causes = causes(e);
