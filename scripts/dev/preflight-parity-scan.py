@@ -216,6 +216,18 @@ LOCAL = {
     "the devicectl-refusal gate can still go red": "a-refusal-devicectl-outgrew.test",
     "llms.txt freshness": "gen-llms.py --check",
     "smix-server wiring suite": "cargo test",
+    # device-free: the device measurement scripts against stand-in adb, smix and xcrun
+    "a serial adb no longer has reads as not there": "read-back-adb-state.test.py",
+    "a measurement's adb call goes out only to its own emulator": "read-back-measure-adb.test.py",
+    "the runner-death measurement reads the fixture's count with no runner up": "read-back-measure-android.test.py",
+    "the stay-awake check changes the setting only on the avd it booted": "read-back-android-awake.test.py",
+    "a route measurement sees a value turn back": "read-back-measure-routes.test.py",
+    "an ios measurement says unjudged when its control cannot read": "read-back-measure-ios.test.py",
+    "a read-once measurement reads what a stand-in device does": "read-back-measure-once.test.py",
+    "the boot and reboot measurements read what they say": "read-back-measure-boot.test.py",
+    "the made-device measurement reads the records come and go": "read-back-measure-made.test.py",
+    "the turn measurement reads a turn back only when there is one": "read-back-measure-turn.test.py",
+    "the capitals field check passes only on the settled answer": "read-back-rewrites.test.py",
 }
 
 # CI step -> why preflight does not run it. Each of these is a real
