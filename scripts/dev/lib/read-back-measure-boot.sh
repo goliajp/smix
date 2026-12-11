@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Measurements of the emulator's own life, sourced by the device job:
+# the system services right after `sim boot` returns (M6), and what three
+# commands say while the guest reboots under them (M7).
+#
+# Readings are `MEASURE <id> …` lines; a control that did not read the
+# other outcome prints `MEASURE-UNJUDGED <id> <why>`. Raw adb goes only
+# through read-back-measure-adb.sh, and only while adb has the serial as
+# a device: whether it has it at all is asked of the serial alone with
+# `get-state` (read-back-adb-state.sh), and "not there" is a reading.
+#
+# The job sets SMIX, OUT, SMIX_E2E_ANDROID (the AVD) and, for the kinds
+# that boot before they call in here, SERIAL from smix's own answer.
+# shellcheck disable=SC2153  # SERIAL, SMIX, OUT are the job's
+
+BOOT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=SCRIPTDIR/read-back-measure-android.sh
+source "$BOOT_LIB/read-back-measure-android.sh"
+# shellcheck source=SCRIPTDIR/read-back-adb-state.sh
+source "$BOOT_LIB/read-back-adb-state.sh"
+
+# how long after `sim boot` returned the services are polled, how often,
+# and when the control asks them once more
+BOOT_WATCH_MS=10000
+BOOT_POLL_S=0.2
+BOOT_CONTROL_MS=30000
+REBOOT_ROUNDS=5
+REBOOT_WATCH_S=150
+
+now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
+# mfield <tag> <python expression over r>: a value of the object msmix kept, or nothing
+mfield() {
+  python3 -c 'import json, sys
+try:
+    r = json.load(open(sys.argv[1])); v = eval(sys.argv[2]); print("" if v is None else v)
+except Exception:
+    pass' "$OUT/$1.json" "$2"
+}
+# adb_state: what get-state says of SERIAL, `device` only when adb has it as one
+adb_state() {
+  if adb_lists "$SERIAL"; then echo "${SAW##* says }"; else printf 'absent:%s\n' "${SAW##* says }" | tr ' ' '_'; fi
+}
+# named_round: the AVD name read again when the last read is 9 s old, so
+# every read in a command substitution after it is inside a 10 s round
+named_round() {
+  if [ -z "$MADB_NAMED_AT" ] || [ $((SECONDS - MADB_NAMED_AT)) -ge 9 ]; then madb_round "$SERIAL"; fi
+}
+# answers <service>: the service's dump has its own header (it answered)
+answers() {
+  MADB_DEADLINE=3 madb_read "$SERIAL" shell dumpsys "$1" 2>/dev/null | head -3 \
+    | grep -qi "$1 manager\|dumpsys $1" && echo answered || echo silent
+}
+boot_id() { MADB_DEADLINE=3 madb_read "$SERIAL" shell cat /proc/sys/kernel/random/boot_id 2>/dev/null | tr -d '\r\n'; }
+# shellcheck disable=SC2009  # a fixed-string match on the AVD's name, which pgrep reads as a pattern
+emu_pid() { ps -axo pid=,command= | grep -F -- "-avd $SMIX_E2E_ANDROID" | grep -v grep | awk '{print $1}' | head -1; }
+
+# measure_boot_services_once <label>: called the moment `sim boot` returned;
+# every 200 ms for 10 s, adb's state of SERIAL, the boot id, and whether
+# `dumpsys power` and `dumpsys window` answer. Rows in $OUT/M6-<label>.tsv
+measure_boot_services_once() {
+  local label="$1" t0 t state id power window first_p=none first_w=none n=0
+  t0="$(now_ms)"
+  echo "$t0" >"$OUT/M6-$label.t0"
+  : >"$OUT/M6-$label.tsv"
+  while t=$(($(now_ms) - t0)) && [ "$t" -lt "$BOOT_WATCH_MS" ]; do
+    n=$((n + 1))
+    state="$(adb_state)" id=unread power=unasked window=unasked
+    if [ "$state" = device ]; then
+      named_round
+      id="$(boot_id)"
+      power="$(answers power)"
+      window="$(answers window)"
+      [ "$first_p" != none ] || [ "$power" != answered ] || first_p=$t
+      [ "$first_w" != none ] || [ "$window" != answered ] || first_w=$t
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "$t" "$state" "${id:-unread}" "$power" "$window" >>"$OUT/M6-$label.tsv"
+    sleep "$BOOT_POLL_S"
+  done
+  reading "M6 boot=$label polls=$n power_first_ms=$first_p window_first_ms=$first_w states=$(cut -f2 "$OUT/M6-$label.tsv" | sort -u | tr '\n' ',') boot_ids_read=$(cut -f3 "$OUT/M6-$label.tsv" | grep -vc unread) boot_ids_distinct=$(cut -f3 "$OUT/M6-$label.tsv" | grep -v unread | sort -u | grep -c .) raw=$OUT/M6-$label.tsv"
+}
+
+# measure_boot_services_control <label>: 30 s after that boot returned, both
+# services must answer, or the readings of that boot are not judged
+measure_boot_services_control() {
+  local label="$1" t0 wait_ms state power=unasked window=unasked
+  t0="$(cat "$OUT/M6-$label.t0")"
+  wait_ms=$((t0 + BOOT_CONTROL_MS - $(now_ms)))
+  [ "$wait_ms" -le 0 ] || sleep "$(printf '%d.%03d' $((wait_ms / 1000)) $((wait_ms % 1000)))"
+  state="$(adb_state)"
+  if [ "$state" = device ]; then
+    named_round
+    power="$(answers power)" window="$(answers window)"
+  fi
+  if [ "$power" = answered ] && [ "$window" = answered ]; then
+    reading "M6-control boot=$label at_ms=$(($(now_ms) - t0)) state=$state power=$power window=$window"
+  else
+    unjudged "M6 boot=$label the control 30 s after the boot did not read both services answering: state=$state power=$power window=$window"
+  fi
+}
+
+# m6_boot <label>: `sim boot` of the AVD; SERIAL from its answer
+m6_boot() {
+  msmix "boot-$1" 900 sim boot --device "$SMIX_E2E_ANDROID" --wait-ms 600000
+  SERIAL="$(mfield "boot-$1" 'r["device"]["id"]')"
+  MADB_NAMED_AT=""
+  [ "$RC" = 0 ] && [ -n "$SERIAL" ]
+}
+
+# m6_off <label>: `sim shutdown`, then until get-state no longer finds the serial (60 s)
+m6_off() {
+  local end=$((SECONDS + 60))
+  msmix "shutdown-$1" 240 sim shutdown --device "$SMIX_E2E_ANDROID"
+  until adb_gone "$SERIAL" || [ "$SECONDS" -ge "$end" ]; do sleep 1; done
+  reading "M6-off boot=$1 shutdown_exit=$RC $SAW emulator_pid=$(emu_pid)"
+}
+
+# measure_boot: six boots in a row of the same AVD, the services read after each
+measure_boot() {
+  local k
+  for k in 1 2 3 4 5 6; do
+    if ! m6_boot "m6-$k"; then
+      unjudged "M6 boot=m6-$k sim boot exit $RC named '${SERIAL}': $(one_line "$OUT/boot-m6-$k.json")"
+      m6_off "m6-$k"
+      continue
+    fi
+    measure_boot_services_once "m6-$k"
+    measure_boot_services_control "m6-$k"
+    m6_off "m6-$k"
+  done
+}
+
+# user_state: RUNNING_LOCKED / RUNNING_UNLOCKED of user 0, as dumpsys user says
+user_state() {
+  MADB_DEADLINE=3 madb_read "$SERIAL" shell "dumpsys user | grep -o 'RUNNING_[A-Z_]*' | head -1" 2>/dev/null | tr -d '\r\n'
+}
+
+# m7_three <round> <when>: `sim launch`, `sim lock` and (in the window
+# only) `sim shutdown`, each with the emulator process and adb's state
+# at the moment it returned
+m7_three() {
+  local r="$1" when="$2" c
+  for c in launch lock shutdown; do
+    [ "$c" != shutdown ] || [ "$when" = absent ] || continue
+    case "$c" in
+      launch) msmix "M7-$r-$when-$c" 60 sim launch --device "$SMIX_E2E_ANDROID" --app "$FIXTURE_PKG" ;;
+      lock) msmix "M7-$r-$when-$c" 60 sim lock --device "$SMIX_E2E_ANDROID" ;;
+      shutdown) msmix "M7-$r-$when-$c" 120 sim shutdown --device "$SMIX_E2E_ANDROID" ;;
+    esac
+    reading "M7 round=$r when=$when command=$c exit=$RC emulator_pid=$(emu_pid) adb=$(adb_state) said=$(one_line "$OUT/M7-$r-$when-$c.json")"
+  done
+}
+
+# m7_round <round>: one guest reboot under the three commands, read once a second
+m7_round() {
+  local r="$1" id0 id t0 state user sent=0 end
+  named_round
+  id0="$(boot_id)"
+  m7_three "$r" before
+  if [ "$(mfield "M7-$r-before-launch" 'r["ok"]')" != True ]; then
+    unjudged "M7 round=$r the control: sim launch before the reboot did not answer ok: $(one_line "$OUT/M7-$r-before-launch.json")"
+  fi
+  MADB_DEADLINE=30 madb_do "$SERIAL" reboot
+  t0=$SECONDS end=$((SECONDS + REBOOT_WATCH_S))
+  : >"$OUT/M7-$r.tsv"
+  while [ "$SECONDS" -lt "$end" ]; do
+    state="$(adb_state)" id=unread user=unread
+    if [ "$state" = device ]; then
+      named_round
+      id="$(boot_id)" user="$(user_state)"
+    elif [ "$sent" = 0 ] && [ -n "$(emu_pid)" ]; then
+      sent=1
+      m7_three "$r" absent
+    fi
+    printf '%s\t%s\t%s\t%s\t%s\n' $((SECONDS - t0)) "$state" "${id:-unread}" "${user:-unread}" "$(emu_pid)" >>"$OUT/M7-$r.tsv"
+    [ -n "$(emu_pid)" ] || break
+    [ "$state" != device ] || [ -z "$id" ] || [ "$id" = "$id0" ] || [ "$user" != RUNNING_UNLOCKED ] || break
+    sleep 1
+  done
+  reading "M7 round=$r boot_id_before=$id0 seconds=$((SECONDS - t0)) window_seen=$sent emulator_pid=$(emu_pid) last=$(tail -1 "$OUT/M7-$r.tsv" | tr '\t' ',') raw=$OUT/M7-$r.tsv"
+}
+
+# measure_reboot: five guest reboots of the AVD the job booted (SERIAL);
+# a round whose `sim shutdown` in the window turned it off boots it again
+# for the next, and the last one leaves it off
+measure_reboot() {
+  local r
+  for r in $(seq 1 "$REBOOT_ROUNDS"); do
+    if [ -z "$(emu_pid)" ]; then
+      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 0; }
+    fi
+    m7_round "$r"
+  done
+  [ -z "$(emu_pid)" ] || m6_off m7-end
+  reading "M7 end emulator_pid=$(emu_pid) $(adb_state)"
+}
