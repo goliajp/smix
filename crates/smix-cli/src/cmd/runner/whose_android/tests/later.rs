@@ -3,6 +3,7 @@
 
 use super::*;
 use smix_adb::screen_state::ScreenState;
+use smix_capsule::runner_android::{Abandoned, Unwritable};
 
 pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
     use AndroidUpError as E;
@@ -121,8 +122,34 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Host,
         ),
         (
-            "record_or_abandon",
-            E::Start(StartError::NotRecorded("not recorded".into())),
+            "record_or_abandon (exited, not attached)",
+            E::Start(StartError::Exited {
+                port: 28080,
+                because: EndedBecause::DidNotAttach,
+                tail: String::new(),
+                abandoned: abandoned(),
+            }),
+            true,
+            Cause::Device,
+        ),
+        (
+            "record_or_abandon (ledger not written)",
+            E::Start(StartError::Unwritable {
+                error: Unwritable::Ledger(smix_lease::store::LeaseError::Io {
+                    path: "l".into(),
+                    source: io(),
+                }),
+                abandoned: abandoned(),
+            }),
+            true,
+            Cause::Host,
+        ),
+        (
+            "record_or_abandon (process table unread)",
+            E::Start(StartError::Unreadable {
+                error: smix_lease::procinfo::ProcUnreadable("ps: EIO".into()),
+                abandoned: abandoned(),
+            }),
             true,
             Cause::Host,
         ),
@@ -230,6 +257,15 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Device,
         ),
     ]
+}
+
+/// A runner that was running when it was stopped.
+pub(super) fn abandoned() -> Abandoned {
+    Abandoned {
+        pid: 4242,
+        host: Ok(std::process::ExitStatus::from_raw(9)),
+        device: Ok(()),
+    }
 }
 
 fn screen(

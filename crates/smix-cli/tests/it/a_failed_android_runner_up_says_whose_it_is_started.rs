@@ -20,7 +20,7 @@ const TAKEN: &str = "java.lang.IllegalStateException: UiAutomationService \
                      already registered!";
 /// The line the activity manager writes when a starting process did not
 /// attach in time.
-const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed to attach";
+pub(super) const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed to attach";
 
 /// A port of the test's own that answers 200 to every request.
 fn a_port_that_answers() -> String {
@@ -60,7 +60,7 @@ fn once_recorded(then: &str) -> String {
 
 /// A bring-up whose stand-in `am instrument` runs `instrument`, waiting
 /// `seconds` for a runner nobody answers for: what it printed, and the port.
-fn started(tag: &str, instrument: &str, seconds: &str) -> (Output, String) {
+pub(super) fn started(tag: &str, instrument: &str, seconds: &str) -> (Output, String) {
     let host = claimed(tag, &format!("*am\\ instrument*) {instrument};;"));
     a_current_apk(&host);
     let port = super::nobody_listens::nobody_listens();

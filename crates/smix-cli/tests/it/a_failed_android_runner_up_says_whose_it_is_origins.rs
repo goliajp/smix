@@ -9,8 +9,8 @@
 /// value each builds, by
 /// `cmd::runner::whose_android::tests::every_failed_android_bring_up_is_judged`.
 const UNIT: &str = "unit";
-/// A row of the first file, of `_started`, of `_answering`, of `_app` or
-/// of `_held` drives it.
+/// A row of the first file, of `_started`, of `_answering`, of `_app`, of
+/// `_held` or of `_unrecorded` drives it.
 const DRIVEN: &str = "driven";
 
 /// (place, cause, how it is tested), one per line of [`ORIGINS`].
@@ -86,7 +86,10 @@ smix-capsule runner_android/up.rs:spawn_instrumentation (log directory) | host |
 smix-capsule runner_android/up.rs:spawn_instrumentation (log file) | host | unit
 smix-capsule runner_android/up.rs:spawn_instrumentation (log handle) | host | unit
 smix-capsule runner_android/up.rs:spawn_instrumentation (adb not run) | host | unit
-smix-capsule runner_android/instrumentation.rs:record_or_abandon | host | unit
+smix-capsule runner.rs:machine_leases (record_or_abandon) | host | unit
+smix-capsule runner_android/instrumentation.rs:record_or_abandon (exited, not attached) | device | driven
+smix-capsule runner_android/instrumentation.rs:record_or_abandon (ledger not written) | host | driven
+smix-capsule runner_android/instrumentation.rs:record_or_abandon (process table unread) | host | unit
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, another client) | host | driven
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, not attached) | device | driven
 smix-capsule runner_android/unfinished.rs:wait_for_health (ended, no cause named) | unknown | driven
@@ -113,6 +116,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         .chain(super::a_failed_android_runner_up_says_whose_it_is_answering::origins())
         .chain(super::a_failed_android_runner_up_says_whose_it_is_app::origins())
         .chain(super::a_failed_android_runner_up_says_whose_it_is_held::origins())
+        .chain(super::a_failed_android_runner_up_says_whose_it_is_unrecorded::origins())
         .collect();
     let origins = origins();
     let driven: Vec<(&str, &str)> = origins
@@ -128,8 +132,8 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 38);
+    assert_eq!(driven.len(), 40);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
-    assert_eq!(origins.len(), 66);
+    assert_eq!(origins.len(), 69);
 }

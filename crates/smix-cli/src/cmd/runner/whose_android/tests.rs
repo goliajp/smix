@@ -7,6 +7,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 
 mod later;
+mod not_recorded;
 
 fn io() -> std::io::Error {
     std::io::Error::other("no such file")
@@ -293,5 +294,5 @@ fn every_failed_android_bring_up_is_judged() {
         judged += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(judged, 53);
+    assert_eq!(judged, 55);
 }
