@@ -379,7 +379,14 @@ file fails, the result's own keys (`device`, `verb`, `before`, `after`,
 --json` gains `unreadable`. `capsule down --json` that did not finish
 says the first failed step's `cause` and gains `steps`, one `{step, cause,
 message}` for each step that failed, in order, each with its own cause and
-its own sentence. `run --check --json` over a flow that is not
+its own sentence. `cleanup --owner --json` that could not close everything
+gains `steps` of the same shape, one for each thing it could not close
+(`step` is the kind of close, or `ledger`, `owners` or `holder`; `message`
+is the line text mode prints, which `--json` did not print), and its
+`message` changes from `<owner>: <n> resource(s) could not be closed; each
+is said on stderr (what stopped each close is not read into this object)`
+to `<owner>: <n> resource(s) could not be closed; each is listed in steps
+with its own cause and words`. `run --check --json` over a flow that is not
 there or does not parse prints the failure object with `cause: "flow"`
 and the stderr line of the first flow that failed as `message`.
 

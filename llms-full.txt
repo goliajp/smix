@@ -3137,7 +3137,8 @@ protocol on stdin and its exit code).
   and `bench` with a metric past its baseline `cause: "unknown"` (the code
   measured, or the load on the machine that measured it).
   Where one result reports several things that failed (`migrate`'s
-  `failed`, `status`'s `unreadable`), each item has its own `cause` and
+  `failed`, `status`'s `unreadable`, the `steps` of `capsule down` and
+  `cleanup --owner`), each item has its own `cause` and
   `message`, in the order they happened, and the result's `cause` is the
   first item's: an item further down can be someone else's failure.
   `cause` is `unknown` where smix has only a tool's sentence, or a count
@@ -3466,7 +3467,7 @@ nothing, so there is nothing to read back`.
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
 | `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
-| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
+| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`; when something could not be closed (exit 1), `steps`: one `{ "step", "cause", "message" }` for each, in the order they failed, `step` the kind of close (`booted`, `runner`, `reversePort`, …), `ledger` or `owners` for a file of this machine that could not be read, `holder` for a holder whose process could not be read, and `message` the line text mode prints for it; `message` of the result is `<owner>: <n> resource(s) could not be closed; each is listed in steps with its own cause and words`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
 
 These never read back. `why` is word for word:
 

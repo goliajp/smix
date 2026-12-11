@@ -102,7 +102,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   running devices that could not be read, the cause of simctl's or adb's
   error (`"host"` for a tool that could not be started, `"smix"` for a
   list smix could not read, `"unknown"` when simctl or adb exited in
-  failure); `"unknown"` for the exits above. The messages and exit codes are the same.
+  failure); `"unknown"` for the exits above. The exit codes are the same.
+  `cleanup --owner --json` that could not close everything gains `steps`,
+  one `{step, cause, message}` for each thing it could not close, holding
+  the line text mode prints for it (with `--json` those lines were not
+  printed anywhere), and its `message` reads `<owner>: <n> resource(s)
+  could not be closed; each is listed in steps with its own cause and
+  words` where it said each was said on stderr.
   For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
   a `CloseFailure` (new, public, one variant a place a close gives up, with
   the fields its sentence names) where it held a `String`;
