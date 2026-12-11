@@ -40,8 +40,9 @@ fn one_failure_of(
     // cause in the steps list
     match failed.first() {
         None => Ok(()),
-        Some(first) => Err(crate::CliError::said(
-            first.cause,
+        Some(first) => Err(crate::CliError::unjudged_unless(
+            "a typed reason in the first failed half's error, which gave words only",
+            crate::error::party(first.cause),
             failed
                 .iter()
                 .map(|s| s.message.as_str())
@@ -259,5 +260,16 @@ mod tests {
             "the ledgers: no such book\nthe registry: devices.json: not JSON"
         );
         assert!(one_failure_of(Ok(()), Ok(())).is_ok());
+        // a first half that named no party is said through the constructor
+        // that names what it lacks; a later named half does not lend it one
+        let words = || crate::CliError::unjudged("a tool's reason", "exited 1");
+        let first = one_failure_of(Err(words()), Err(unread())).expect_err("both failed");
+        assert_eq!(first.whose(), Cause::Unknown, "{first:?}");
+        assert_eq!(
+            first.to_string(),
+            "the ledgers: exited 1\nthe registry: devices.json: not JSON"
+        );
+        let later = one_failure_of(Err(typo()), Err(words())).expect_err("both failed");
+        assert_eq!(later.whose(), Cause::Flow);
     }
 }

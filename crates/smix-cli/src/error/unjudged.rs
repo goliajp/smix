@@ -234,6 +234,9 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         // Truncated: whether the runner closed the connection or this
         //   machine stopped waiting for the body
         ("runner", 8),
+        // lease_cmd/upkeep.rs, one_failure_of: a typed reason in the first
+        //   failed half of `lease migrate`, when that half named no party
+        ("lease", 1),
         // down/sweep.rs: a typed reason from adb for the emulator it did
         //   not stop (`smix down`)
         ("machine", 1),
