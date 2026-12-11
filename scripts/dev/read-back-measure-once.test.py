@@ -214,13 +214,30 @@ def android_b() -> None:
     every_adb_call_names_the_serial(logs)
 
 
+def runner_calls_name_the_simulator_and_a_port(logs: dict) -> None:
+    # never a runner down that would end every runner on the machine
+    calls = [c.split() for c in logs["smix"] if c.split()[:1] == ["runner"]]
+    assert calls, logs["smix"]
+    for c in calls:
+        assert c[c.index("--device") + 1] == UDID and "--runner-port" in c, c
+
+
 def ios() -> None:
-    run, logs = drive("measure_once_ios", PUSH_REVIVES="1")
+    run, logs = drive("measure_once_ios_popup")
     out = run.stdout
     assert "MEASURE-UNJUDGED" not in out, out
     assert "MEASURE M10-ios round=control after revoke, reset and a new start: back" in out, out
     assert summary(out, "M10-ios")["back"] == "0", out
     assert re.search(r'^MEASURE M10-ios-again round=1 tap_exit=0 asks_before="asks 3" asks_after="asks 4" popup_back=no', out, re.M), out
+    assert "M11-ios" not in out and "M13-ios" not in out and "M14-ios" not in out, out
+    runner_calls_name_the_simulator_and_a_port(logs)
+    assert not logs["adb"], logs["adb"]
+
+    run, logs = drive("measure_once_ios", PUSH_REVIVES="1")
+    out = run.stdout
+    assert "MEASURE-UNJUDGED" not in out, out
+    assert "M10-ios" not in out, out
+    runner_calls_name_the_simulator_and_a_port(logs)
     assert summary(out, "M11-ios")["back"] == "2", out
     assert summary(out, "M13-ios")["back"] == "0", out
     assert summary(out, "M14-ios")["rounds"] == "2", out

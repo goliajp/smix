@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M10, M11, M13 and M14 on the simulator; sourced by
+# M10 (measure_once_ios_popup), M11, M13 and M14 on the simulator; sourced by
 # read-back-measure-once.sh, which has the helpers. The process and the
 # lock are read with the same simctl commands the product reads them with
 # (read-back-ios.sh's ios_running and ios_locked).

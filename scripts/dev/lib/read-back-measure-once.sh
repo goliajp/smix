@@ -5,7 +5,8 @@
 #
 #   measure_once_android_a   M10, M11 and M12 on the emulator
 #   measure_once_android_b   M13 and M14 on the emulator
-#   measure_once_ios         M10, M11, M13 and M14 on the simulator
+#   measure_once_ios_popup   M10 on the simulator
+#   measure_once_ios         M11, M13 and M14 on the simulator
 #
 # Every look after an answer prints
 # `MEASURE <id> round=<n> t=<ms> <as-asked|back|unread> <what was read>`,
@@ -203,12 +204,18 @@ measure_once_android_b() {
 }
 
 # the simulator's runner comes up inside M10's first round: the permission
-# it resets is refused while one is up
+# it resets is refused while one is up. Every bring-up and take-down names
+# the job's simulator and the port this job chose
+measure_once_ios_popup() {
+  WORK="$OUT" DEV="$UDID" PORT="$(free_port)"
+  m10_ios
+  msmix once-runner-down 120 runner down --device "$UDID" --runner-port "$PORT"
+  reading "once-ios-popup runner-down exit=$RC"
+}
+
 measure_once_ios() {
   WORK="$OUT" DEV="$UDID" PORT="$(free_port)"
   printf '%s' '{"aps":{"alert":{"title":"Read once","body":"a push after a read-back"}}}' >"$OUT/apns.json"
-  m10_ios
-  # M13 and M14 ask through the runner, whether or not M10 left one up
   msmix once-ios-up 900 runner up --device "$UDID" --app "$IOS_APPID" --runner-port "$PORT"
   reading "once-ios runner-up exit=$RC"
   m11_ios
