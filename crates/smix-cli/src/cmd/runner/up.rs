@@ -179,11 +179,18 @@ pub(crate) async fn up(
         )
         .await;
         if let Err(e) = brought {
+            use smix_capsule::bring_up::BringUpError as B;
             let error = match e {
-                smix_capsule::bring_up::BringUpError::Android(up) => {
-                    super::whose_android::not_up(up, row.is_some())
-                }
-                other => super::whose_ios::not_brought_up(other, None),
+                B::Android(up) => super::whose_android::not_up(up, row.is_some()),
+                other @ (B::NoLedgers(_)
+                | B::Held { .. }
+                | B::HolderUnread(_)
+                | B::NoRoom { .. }
+                | B::Boot(_)
+                | B::Fenced(_)
+                | B::NotPrepared(_)
+                | B::Runner(_)
+                | B::Left { .. }) => super::whose_ios::not_brought_up(other, None),
             };
             let why = error.to_string();
             let left =
