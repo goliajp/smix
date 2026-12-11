@@ -44,7 +44,8 @@ m4_fill() {
   reading "M4 $4 exit=$RC ok=$(jfield "$OUT/$tag.json" 'r["ok"]') verified=$M4_LAST_VERIFIED" \
     "why=\"$(jfield "$OUT/$tag.json" 'r.get("why") or r.get("error", {}).get("message")' | tr ' ' '_' | cut -c1-200)\"" \
     "took=$TOOK first-read=$(printf '%s' "$first" | tr ' ' '_') first-is-typed=$([ "$first" = "$typed" ] && echo yes || echo no)" \
-    "typed-read-later=$later values=$(m4_values "$OUT/$tag.poll") $(tail -1 "$OUT/$tag.poll")"
+    "typed-read-later=$later values=$(m4_values "$OUT/$tag.poll") $(tail -1 "$OUT/$tag.poll")" \
+    "source=runner-tree"
 }
 
 # m4_text_size: a text size past the largest the simulator has, recorded;

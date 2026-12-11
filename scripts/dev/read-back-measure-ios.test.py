@@ -178,6 +178,7 @@ def main() -> int:
         "MEASURE M9-keys key=tab round=1 exit=0 took=": 1,
         "MEASURE M9-keys key=left round=1 exit=0": 1,
         "MEASURE M9-keys key=": 7,
+        "MEASURE M9-keys control round=1 exit=0 reads=": 1,
     }, "never-wide MEASURE-UNJUDGED M9-orientation the page that turns never read a wide app frame")
     # the read before tab is the field the key leaves, and a read after it is another
     out, _ = drive("measure_misc_ios", "device")
@@ -185,6 +186,15 @@ def main() -> int:
     assert len(tab) == 1 and " first=live-input changed=" in tab[0] and " changed=0 " not in tab[0], tab
     out, calls = drive("measure_misc_ios", "log-silent")
     assert lines(out, "MEASURE-UNJUDGED M9-hwkb one GET /keyboard-state sent by this script"), out[-3000:]
+    # every M4 reading says the field was read from the runner's /tree
+    out, _ = drive("measure_fill_ios", "device")
+    m4 = [l for l in lines(out, "MEASURE M4 field=")]
+    assert m4 and all(l.endswith(" source=runner-tree") for l in m4), m4
+    # the focus is never read: the keys' control does not see its own tap,
+    # and no key is judged
+    out, _ = drive("measure_misc_ios", "blind")
+    assert lines(out, "MEASURE-UNJUDGED M9-keys the control tapped the second field"), out[-3000:]
+    assert not lines(out, "MEASURE M9-keys key="), out[-3000:]
     # the ledger names no runner log: nothing is counted, and no path is made up
     out, calls = drive("measure_misc_ios", "no-ledger-log")
     assert lines(out, "MEASURE-UNJUDGED M9-hwkb no runner log to count in: smix lease status names no runner"), out[-3000:]
