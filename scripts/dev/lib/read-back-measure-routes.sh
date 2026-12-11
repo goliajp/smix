@@ -29,8 +29,8 @@ ASKS=0
 now_ms() { perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'; }
 pause_ms() { [ "$1" -le 0 ] || perl -MTime::HiRes=sleep -e 'sleep($ARGV[0] / 1000)' "$1"; }
 
-# ask <tag> <secs> <args…>: msmix under a tag no other call uses
-ask() {
+# route_ask <tag> <secs> <args…>: msmix under a tag no other call uses
+route_ask() {
   local tag="$1"
   shift
   ASKS=$((ASKS + 1))
@@ -38,9 +38,9 @@ ask() {
   msmix "$ASKED" "$@"
 }
 
-# said <keys…>: `key=value` for each key's first appearance in the last
+# route_said <keys…>: `key=value` for each key's first appearance in the last
 # answer, anywhere in the object; then the whole object
-said() {
+route_said() {
   python3 -c 'import json, sys
 try:
     o = json.load(open(sys.argv[1]))
@@ -150,30 +150,30 @@ press_home() { madb_do "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null; }
 
 # fixture_fresh <tag>: the fixture stopped and started cold on its first screen
 fixture_fresh() {
-  ask "$1-stop" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
-  ask "$1-launch" 60 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
+  route_ask "$1-stop" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
+  route_ask "$1-launch" 60 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
 }
 
 # arm_hand_over <tag>: the fixture's next cold start opens the system
 # settings; ARMED is the exit of the tap that set the mark
 arm_hand_over() {
   fixture_fresh "$1"
-  ask "$1-mark" 30 tap id:fixture_hand_over_next_launch --device "$SERIAL" --runner-port "$PORT"
+  route_ask "$1-mark" 30 tap id:fixture_hand_over_next_launch --device "$SERIAL" --runner-port "$PORT"
   ARMED="$RC"
-  ask "$1-cold" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
+  route_ask "$1-cold" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
 }
 
 # routes_up: the fixture installed and the runner up on a port of its own
 routes_up() {
-  ask install 240 sim install --device "$SERIAL" "$FIXTURE_APK"
+  route_ask install 240 sim install --device "$SERIAL" "$FIXTURE_APK"
   reading "routes install exit=$RC"
   PORT="$(free_port)"
-  ask runner-up 600 runner up --device "$SERIAL" --platform android --app "$FIXTURE_PKG" --runner-port "$PORT"
+  route_ask runner-up 600 runner up --device "$SERIAL" --platform android --app "$FIXTURE_PKG" --runner-port "$PORT"
   [ "$RC" = 0 ] || { unjudged "routes the runner did not come up on $PORT: exit $RC $(one_line "$OUT/$ASKED.json")"; return 1; }
   reading "routes runner port=$PORT"
 }
 
-routes_down() { ask runner-down 60 runner down --device "$SERIAL" --platform android --runner-port "$PORT"; }
+routes_down() { route_ask runner-down 60 runner down --device "$SERIAL" --platform android --runner-port "$PORT"; }
 
 # m3_launch <id> <armed|plain> <how>: one launch read after its answer, by
 # `run` (a flow's launchApp that keeps the process: the runner's
@@ -186,28 +186,28 @@ m3_launch() {
     arm_hand_over "$id-$n"
   else
     fixture_fresh "$id-$n"
-    ask "$id-$n-cold" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
+    route_ask "$id-$n-cold" 30 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
   fi
   if [ "$how" = run ]; then
     printf 'appId: %s\n---\n- launchApp:\n    appId: %s\n    stopApp: false\n' "$FIXTURE_PKG" "$FIXTURE_PKG" >"$flow"
-    ask "$id-$n" 60 run "$flow" --device "$SERIAL" --runner-port "$PORT" --app "$FIXTURE_PKG"
+    route_ask "$id-$n" 60 run "$flow" --device "$SERIAL" --runner-port "$PORT" --app "$FIXTURE_PKG"
   else
     every=100
-    ask "$id-$n" 60 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
+    route_ask "$id-$n" 60 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
   fi
   local rc="$RC"
   watch_after "$ASKED" 2000 "$every" "$FIXTURE_PKG" read_resumed
-  reading "$id run=$n armed=$ARMED exit=$rc $WATCHED$(said ok verified)"
+  reading "$id run=$n armed=$ARMED exit=$rc $WATCHED$(route_said ok verified)"
 }
 
 # m3_hide <n>: the keyboard raised on the field that asks for the focus back
 # whenever it loses it, then /hide-keyboard, then the input-method window
 m3_hide() {
-  ask "M3-3-$1-raise" 30 tap id:fixture_rw_refocus --device "$SERIAL" --runner-port "$PORT"
-  ask "M3-3-$1" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-3-$1-raise" 30 tap id:fixture_rw_refocus --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-3-$1" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
   watch_after "$ASKED" 2000 50 down read_ime
-  reading "M3-3 run=$1 exit=$rc $WATCHED$(said ok verified)"
+  reading "M3-3 run=$1 exit=$rc $WATCHED$(route_said ok verified)"
 }
 
 tap_refocus() { madb_do "$SERIAL" shell input tap "${REFOCUS_AT% *}" "${REFOCUS_AT#* }" >/dev/null; }
@@ -215,7 +215,7 @@ tap_refocus() { madb_do "$SERIAL" shell input tap "${REFOCUS_AT% *}" "${REFOCUS_
 # on_rewriting <tag>: the fixture cold on the screen of rewriting fields
 on_rewriting() {
   fixture_fresh "$1"
-  ask "$1-open" 30 tap id:fixture_open_rewriting --device "$SERIAL" --runner-port "$PORT"
+  route_ask "$1-open" 30 tap id:fixture_open_rewriting --device "$SERIAL" --runner-port "$PORT"
 }
 
 # m3_route <id> <one-run…>: the control, then ROUTE_RUNS runs; the control
@@ -239,15 +239,15 @@ m3_8() { m3_launch M3-8 "$1" sim; }
 # hide-keyboard; each with the /windows of that moment and the button's count
 m2_round() {
   local before after state rc
-  ask "M2-$1-raise" 30 tap id:fixture_rw_upper --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M2-$1-raise" 30 tap id:fixture_rw_upper --device "$SERIAL" --runner-port "$PORT"
   for state in keyboard hidden; do
-    [ "$state" = keyboard ] || ask "M2-$1-hide" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
+    [ "$state" = keyboard ] || route_ask "M2-$1-hide" 30 hide-keyboard --device "$SERIAL" --runner-port "$PORT"
     runner_get /windows >"$OUT/M2-$1-$state.windows.json"
     before="$(node_of fixture_rw_covered_taps text)"
-    ask "M2-$1-$state" 30 tap id:fixture_rw_covered --device "$SERIAL" --runner-port "$PORT"
+    route_ask "M2-$1-$state" 30 tap id:fixture_rw_covered --device "$SERIAL" --runner-port "$PORT"
     rc="$RC"
     after="$(node_of fixture_rw_covered_taps text)"
-    reading "M2 round=$1 state=$state exit=$rc count_before=$before count_after=$after windows=M2-$1-$state.windows.json$(said verified code)"
+    reading "M2 round=$1 state=$state exit=$rc count_before=$before count_after=$after windows=M2-$1-$state.windows.json$(route_said verified code)"
     M2_LINES="$M2_LINES
 $state $before $after"
   done

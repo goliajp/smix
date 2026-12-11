@@ -18,14 +18,14 @@ tap_at() {
 
 hold_now() { tap_at fixture_rw_hold; }
 type_q() { madb_do "$SERIAL" shell input text q >/dev/null; }
-resize_back() { ask M3-6-back 30 window-size 900x700 --device "$SERIAL" --runner-port "$PORT"; }
+resize_back() { route_ask M3-6-back 30 window-size 900x700 --device "$SERIAL" --runner-port "$PORT"; }
 
 # set_delay <ms>: the late field's delay stepped until its label names it
 set_delay() {
   local i
   for i in 1 2 3 4 5 6; do
     [ "$(node_of fixture_rw_delay text)" != "delay_$1_ms" ] || return 0
-    ask "delay-$1-$i" 30 tap id:fixture_rw_delay_next --device "$SERIAL" --runner-port "$PORT"
+    route_ask "delay-$1-$i" 30 tap id:fixture_rw_delay_next --device "$SERIAL" --runner-port "$PORT"
   done
   [ "$(node_of fixture_rw_delay text)" = "delay_$1_ms" ]
 }
@@ -39,20 +39,20 @@ read_bounds() {
 # m3_clear <n>: the late field (200 ms) holding text, emptied by `fill`,
 # whose first request is /clear-text; its text every 50 ms for 1 s
 m3_clear() {
-  ask "M3-4-$1-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
-  ask "M3-4-$1" 30 fill id:fixture_rw_delayed --text "" --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-4-$1-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-4-$1" 30 fill id:fixture_rw_delayed --text "" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
   watch_after "$ASKED" 1000 50 @first node_of fixture_rw_delayed text
-  reading "M3-4 run=$1 exit=$rc $WATCHED$(said ok verified why)"
+  reading "M3-4 run=$1 exit=$rc $WATCHED$(route_said ok verified why)"
 }
 
 # m3_input <n>: lower-case text typed into the field that turns it into
 # capitals; its text every 50 ms for 1 s
 m3_input() {
-  ask "M3-5-$1" 30 fill id:fixture_rw_upper --text "abc$1" --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-5-$1" 30 fill id:fixture_rw_upper --text "abc$1" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
   watch_after "$ASKED" 1000 50 @first node_of fixture_rw_upper text
-  reading "M3-5 run=$1 exit=$rc $WATCHED$(said ok verified why)"
+  reading "M3-5 run=$1 exit=$rc $WATCHED$(route_said ok verified why)"
 }
 
 # m3_size <n>: the fixture's window resized; its task bounds every 100 ms for 2 s
@@ -63,12 +63,12 @@ m3_size() {
     control) span=4000 ;;
     *[13579]) size=700x500 ;;
   esac
-  ask "M3-6-$1" 30 window-size "$size" --device "$SERIAL" --runner-port "$PORT"
+  route_ask "M3-6-$1" 30 window-size "$size" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC" tag="$ASKED"
   watch_after "$ASKED" "$span" 100 @first read_bounds
-  # the control's own resize is an ask of its own
+  # the control's own resize is an route_ask of its own
   ASKED="$tag"
-  reading "M3-6 run=$1 size=$size exit=$rc $WATCHED$(said ok verified why)"
+  reading "M3-6 run=$1 size=$size exit=$rc $WATCHED$(route_said ok verified why)"
 }
 
 # m4_fill <tag> <field> <text>: fill timed, then the field's text every
@@ -77,7 +77,7 @@ m3_size() {
 m4_fill() {
   local t0 ms arrived rc
   t0="$(now_ms)"
-  ask "$1" 30 fill "id:$2" --text "$3" --device "$SERIAL" --runner-port "$PORT"
+  route_ask "$1" 30 fill "id:$2" --text "$3" --device "$SERIAL" --runner-port "$PORT"
   ms=$(($(now_ms) - t0))
   rc="$RC"
   watch_after "$ASKED" 1500 100 @first node_of "$2" text
@@ -93,25 +93,25 @@ measure_m4_android() {
   [ "$ROUTE_RUNS" -ge 5 ] || n="$ROUTE_RUNS"
   on_rewriting M4
   set_delay 0 || { unjudged "M4 the late field's delay does not read 0: $(node_of fixture_rw_delay text)"; return; }
-  ask M4-empty 30 tap id:fixture_rw_empty --device "$SERIAL" --runner-port "$PORT"
+  route_ask M4-empty 30 tap id:fixture_rw_empty --device "$SERIAL" --runner-port "$PORT"
   m4_fill M4-control fixture_rw_delayed typed
-  reading "M4 control d=0 empty $FILLED$(said verified why)"
-  [[ "$FILLED" == "exit=0 "* ]] && [[ "$(said verified)" == " verified=true "* ]] \
+  reading "M4 control d=0 empty $FILLED$(route_said verified why)"
+  [[ "$FILLED" == "exit=0 "* ]] && [[ "$(route_said verified)" == " verified=true "* ]] \
     || { unjudged "M4 d=0 into an empty field did not answer verified: true"; return; }
   for i in $(seq 1 "$n"); do
     m4_fill "M4-upper-$i" fixture_rw_upper "lower$i"
-    reading "M4 field=capitals run=$i $FILLED$(said verified why)"
+    reading "M4 field=capitals run=$i $FILLED$(route_said verified why)"
   done
   for d in 0 50 100 200 400 800; do
     set_delay "$d" || { reading "M4 field=late d=$d delay-not-set label=$(node_of fixture_rw_delay text)"; continue; }
     for i in $(seq 1 "$n"); do
-      ask "M4-late-$d-$i-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
+      route_ask "M4-late-$d-$i-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
       m4_fill "M4-late-$d-$i" fixture_rw_delayed "late$i"
-      reading "M4 field=late d=$d run=$i $FILLED$(said verified why)"
+      reading "M4 field=late d=$d run=$i $FILLED$(route_said verified why)"
     done
   done
-  ask M4-text-size 60 sim settings --device "$SERIAL" text-size=3
-  reading "M4 text-size=3 exit=$RC$(said ok verified why)"
+  route_ask M4-text-size 60 sim settings --device "$SERIAL" text-size=3
+  reading "M4 text-size=3 exit=$RC$(route_said ok verified why)"
 }
 
 # measure_routes_b: M3 ④ ⑤ ⑥ and the Android half of M4
@@ -131,12 +131,12 @@ measure_routes_b() {
   fi
   m3_route M3-5 type_q m3_input
   fixture_fresh M3-6
-  ask M3-6-first 30 window-size 800x600 --device "$SERIAL" --runner-port "$PORT"
+  route_ask M3-6-first 30 window-size 800x600 --device "$SERIAL" --runner-port "$PORT"
   if [ "$RC" = 0 ]; then
     m3_route M3-6 resize_back m3_size
   else
     # a window that fills the display has no size to set: there is no answer to read after
-    reading "M3-6 first exit=$RC$(said ok code)"
+    reading "M3-6 first exit=$RC$(route_said ok code)"
     unjudged "M3-6 window-size did not answer success on this device, so nothing follows an answer: exit $RC"
   fi
   t2="$(now_ms)"
