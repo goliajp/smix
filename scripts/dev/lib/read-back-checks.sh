@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# DEV, PORT, POPUP, BUTTON and APPEARANCE_WAS belong to the script that sources this
-# shellcheck disable=SC2034,SC2153
+# shellcheck disable=SC2034,SC2153  # DEV, PORT, POPUP, BUTTON and APPEARANCE_WAS are the sourcing script's
 # Sourced by the script that holds what a command says about its change
 # against the device: how one check is run, judged and printed.
 #
@@ -13,8 +12,7 @@
 # A failed check does not end the run: the next command is still asked,
 # and the script's last line counts the failures.
 #
-# Needs $SMIX, $WORK (with an empty $WORK/verbs) and `with_deadline`
-# (scripts/lib/deadline.sh).
+# Needs $SMIX, $WORK (with an empty $WORK/verbs) and `with_deadline` (scripts/lib/deadline.sh).
 
 PASSES=0 FAILS=0 SKIPS=0 RC=0 SAW=""
 
@@ -29,6 +27,7 @@ left_out() { SKIPS=$((SKIPS + 1)); line "$1" SKIP "$2"; keep "$1" >/dev/null; }
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-evidence.sh"
 # shellcheck source=read-back-popups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-popups.sh"
+# shellcheck source=read-back-rewrites.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-rewrites.sh"
 
 # timed <file> <seconds> <command…>: run it with a deadline, its status
