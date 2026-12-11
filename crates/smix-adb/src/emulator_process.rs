@@ -66,27 +66,27 @@ mod tests {
 
     #[test]
     fn an_emulator_is_read_from_its_own_command_line() {
-        let qemu = "/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless -avd phone -no-boot-anim -port 5610";
+        let qemu = "/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless -avd phone -no-boot-anim -port 6610";
         let read = emulator_process(&row(4242, qemu)).expect("an emulator");
         assert_eq!(
             read,
             EmulatorProcess {
                 pid: 4242,
                 avd: "phone".into(),
-                port: Some("5610".into()),
+                port: Some("6610".into()),
             }
         );
-        assert_eq!(read.serial().as_deref(), Some("emulator-5610"));
+        assert_eq!(read.serial().as_deref(), Some("emulator-6610"));
         // started by hand without a port: still that AVD's emulator
         let bare = emulator_process(&row(7, "qemu-system-aarch64 -avd tab")).expect("an emulator");
         assert_eq!((bare.avd.as_str(), bare.serial()), ("tab", None));
         // the launcher that spawned qemu, and a qemu that names no AVD
         assert_eq!(
-            emulator_process(&row(8, "emulator -avd phone -port 5610")),
+            emulator_process(&row(8, "emulator -avd phone -port 6610")),
             None
         );
         assert_eq!(
-            emulator_process(&row(9, "qemu-system-x86_64 -port 5610")),
+            emulator_process(&row(9, "qemu-system-x86_64 -port 6610")),
             None
         );
     }

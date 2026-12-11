@@ -17,14 +17,73 @@ pub use chord::Chord;
 /// Sets and returns; whether an app on the device sees a keyboard is read
 /// on the device.
 #[cfg(target_os = "macos")]
-pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), String> {
+pub fn set_hardware_keyboard(udid: &str, on: bool) -> Result<(), KeyboardError> {
     crate::keyboard_sys::set_hardware_keyboard(udid, on)
 }
 
 /// Connect or disconnect the hardware keyboard of the booted simulator `udid`.
 #[cfg(not(target_os = "macos"))]
-pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), String> {
-    Err("a simulator's hardware keyboard needs macOS".into())
+pub fn set_hardware_keyboard(_: &str, _: bool) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's hardware keyboard needs macOS".into(),
+    ))
+}
+
+/// Why a simulator's keyboard, or its lock button, was not reached or did
+/// not do as asked.
+#[derive(Debug, thiserror::Error)]
+pub enum KeyboardError {
+    /// This machine's Xcode could not be asked: a framework that did not
+    /// load, or one without the symbol the keyboard is driven through.
+    #[error("{0}")]
+    Toolchain(String),
+    /// The simulator is listed and is not booted.
+    #[error("{udid} is not booted; boot it first")]
+    NotBooted {
+        /// The simulator asked for.
+        udid: String,
+    },
+    /// CoreSimulator lists no such simulator.
+    #[error("CoreSimulator lists no simulator {udid}")]
+    NotListed {
+        /// The simulator asked for.
+        udid: String,
+    },
+    /// CoreSimulator was asked to connect or disconnect the hardware
+    /// keyboard and answered NO, in the words of the error it gave, if any.
+    #[error(
+        "CoreSimulator did not {} the hardware keyboard of {udid}: {}",
+        if *.on { "connect" } else { "disconnect" },
+        .said.as_deref().filter(|s| !s.is_empty()).unwrap_or("it gave no reason")
+    )]
+    NotSet {
+        /// The simulator asked for.
+        udid: String,
+        /// Whether it was asked to connect.
+        on: bool,
+        /// The error's localized description; `None` when it gave none.
+        said: Option<String>,
+    },
+    /// SimulatorKit's HID client was not made for the simulator. The words
+    /// of the error it gave are kept, and are not in the sentence.
+    #[error("SimulatorKit gave no keyboard for {udid}")]
+    NoClient {
+        /// The simulator asked for.
+        udid: String,
+        /// The error's localized description; `None` when it gave none.
+        said: Option<String>,
+    },
+    /// SimulatorKit's message function, called in this process, gave no
+    /// message for a key.
+    #[error("SimulatorKit made no message for key {usage:#x}")]
+    NoKeyMessage {
+        /// The key's HID usage.
+        usage: u32,
+    },
+    /// SimulatorKit's message function, called in this process, gave no
+    /// message for the lock button.
+    #[error("SimulatorKit made no message for the lock button")]
+    NoLockMessage,
 }
 
 /// How long a key stays down, and how long between chords: a focus move is
@@ -38,7 +97,7 @@ const BETWEEN: Duration = Duration::from_millis(500);
 ///
 /// Sends and returns; what the app did with them is the caller's to look at.
 #[cfg(target_os = "macos")]
-pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
+pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), KeyboardError> {
     // one client for the whole sequence; messages are sent asynchronously,
     // so the last key is given its gap before the client goes
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
@@ -52,7 +111,7 @@ pub async fn press(udid: &str, chords: &[Chord]) -> Result<(), String> {
 /// What sends one key going down or coming up, by USB HID usage.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) trait KeySender {
-    fn send(&self, usage: u32, down: bool) -> Result<(), String>;
+    fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError>;
 }
 
 /// One chord on `keys`: its keys down in order, held, and up in reverse.
@@ -60,7 +119,11 @@ pub(crate) trait KeySender {
 /// A send that fails leaves no key held: every key that went down is let
 /// go, and the first error is the one returned.
 #[cfg(any(target_os = "macos", test))]
-async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Result<(), String> {
+async fn press_chord(
+    keys: &impl KeySender,
+    chord: &Chord,
+    held: Duration,
+) -> Result<(), KeyboardError> {
     let mut down = Vec::with_capacity(chord.usages.len());
     let mut failed = None;
     for u in &chord.usages {
@@ -85,13 +148,15 @@ async fn press_chord(keys: &impl KeySender, chord: &Chord, held: Duration) -> Re
 
 /// Press `chords` one after another on the booted simulator `udid`.
 #[cfg(not(target_os = "macos"))]
-pub async fn press(_: &str, _: &[Chord]) -> Result<(), String> {
-    Err("a simulator's keyboard needs macOS".into())
+pub async fn press(_: &str, _: &[Chord]) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's keyboard needs macOS".into(),
+    ))
 }
 
 /// Press and let go of the lock button.
 #[cfg(target_os = "macos")]
-async fn press_lock(udid: &str) -> Result<(), String> {
+async fn press_lock(udid: &str) -> Result<(), KeyboardError> {
     let keyboard = crate::keyboard_sys::Keyboard::open(udid)?;
     keyboard.lock_button(true)?;
     tokio::time::sleep(DOWN).await;
@@ -101,8 +166,10 @@ async fn press_lock(udid: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-async fn press_lock(_: &str) -> Result<(), String> {
-    Err("a simulator's lock button needs macOS".into())
+async fn press_lock(_: &str) -> Result<(), KeyboardError> {
+    Err(KeyboardError::Toolchain(
+        "a simulator's lock button needs macOS".into(),
+    ))
 }
 
 /// `notifyutil -g`'s answer: `<name> <state>`.
@@ -163,7 +230,7 @@ impl crate::SimctlClient {
     /// could not be pressed. Once it has been, what follows is a
     /// [`Locked`], not an error.
     pub async fn lock(&self, udid: &str) -> Result<Locked, crate::DeviceControlError> {
-        let failed = |e: String| crate::DeviceControlError::non_zero_exit("lock", 1, e);
+        let failed = |source| crate::DeviceControlError::LockButton { source };
         if self.is_locked(udid).await? {
             return Ok(Locked::Already);
         }
@@ -225,12 +292,14 @@ mod tests {
     }
 
     impl KeySender for Sent {
-        fn send(&self, usage: u32, down: bool) -> Result<(), String> {
+        fn send(&self, usage: u32, down: bool) -> Result<(), KeyboardError> {
             let mut log = self.log.lock().expect("log");
             let nth = log.len();
             log.push((usage, down));
             if self.fails == Some(nth) {
-                return Err(format!("send {nth} failed"));
+                return Err(KeyboardError::NoKeyMessage {
+                    usage: u32::try_from(nth).expect("few sends"),
+                });
             }
             Ok(())
         }
@@ -242,7 +311,9 @@ mod tests {
             fails,
         };
         let chord: Chord = spelled.parse().expect("a chord");
-        let done = press_chord(&keys, &chord, Duration::ZERO).await;
+        let done = press_chord(&keys, &chord, Duration::ZERO)
+            .await
+            .map_err(|e| e.to_string());
         (done, keys.log.into_inner().expect("log"))
     }
 
@@ -271,7 +342,10 @@ mod tests {
     async fn a_key_that_does_not_go_down_leaves_no_modifier_held() {
         // the main key's send fails: it never went down, both modifiers come up
         let (done, log) = sends("cmd+shift+a", Some(2)).await;
-        assert_eq!(done, Err("send 2 failed".to_string()));
+        assert_eq!(
+            done,
+            Err("SimulatorKit made no message for key 0x2".to_string())
+        );
         assert_eq!(
             log,
             [
@@ -287,7 +361,10 @@ mod tests {
     #[tokio::test]
     async fn a_key_that_does_not_come_up_does_not_keep_the_others_down() {
         let (done, log) = sends("cmd+shift+a", Some(3)).await;
-        assert_eq!(done, Err("send 3 failed".to_string()));
+        assert_eq!(
+            done,
+            Err("SimulatorKit made no message for key 0x3".to_string())
+        );
         assert_eq!(
             log[3..],
             [(A, false), (SHIFT, false), (CMD, false)],

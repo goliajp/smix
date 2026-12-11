@@ -4,6 +4,7 @@ use smix_simctl::{DeviceControlError, SimctlDevice};
 
 use crate::outcome::{device_kind_word, print_read};
 use crate::{CliError, android_devices, load_registry, may_ask_release};
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 
 mod form_factor;
@@ -31,7 +32,7 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
             eprintln!("no Xcode on this host (xcrun not found), so no iOS simulators are listed");
             &[]
         }
-        Err(e) => return Err(CliError::Other(e.to_string())),
+        Err(e) => return Err(CliError::tool_said(e, e.to_string())),
     };
     let android = android_devices();
     let outside = crate::fence::unanswered::unanswered(
@@ -50,8 +51,8 @@ async fn cmd_sim_list(json: bool) -> Result<(), CliError> {
     if json {
         let mut all: Vec<serde_json::Value> = Vec::new();
         for d in devices {
-            let mut v =
-                serde_json::to_value(d).map_err(|e| CliError::Other(format!("serialize: {e}")))?;
+            let mut v = serde_json::to_value(d)
+                .map_err(|e| CliError::said(Cause::Smix, format!("serialize: {e}")))?;
             if let Some(obj) = v.as_object_mut() {
                 obj.insert("id".into(), d.udid.as_str().into());
                 obj.insert(
@@ -178,7 +179,8 @@ fn cmd_sim_list_registered(json: bool) -> Result<(), CliError> {
                 Ok(row)
             })
             .collect::<Result<Vec<serde_json::Value>, String>>()
-            .map_err(CliError::Other)?;
+            // a file under this machine's directory that does not read as a prefix
+            .map_err(CliError::host)?;
         print_read(true, &crate::outcome::fields!({ "devices": rows }));
         return Ok(());
     }

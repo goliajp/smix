@@ -54,7 +54,8 @@ fn devices_left_behind(running: &Running) -> Result<usize, String> {
     for (id, lease) in ledgers(&leases)? {
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let would = left_behind(&lease, true, held, &now, limit);
-        left += usize::from(running.if_running(&id, would)?.is_some());
+        let runs = running.if_running(&id, would).map_err(|e| e.to_string())?;
+        left += usize::from(runs.is_some());
     }
     Ok(left)
 }
@@ -105,7 +106,8 @@ pub(super) async fn cleanup(owner: Option<&str>, dry_run: bool, orphans: Option<
     let (after, verified) = if orphans.is_some() {
         let running = Running::listed().await;
         let devices = devices_left_behind(&running);
-        let settings = crate::env_orphans::left_changed(|id| running.runs(id));
+        let settings =
+            crate::env_orphans::left_changed(|id| running.runs(id).map_err(|e| e.to_string()));
         let counted = devices.and_then(|devices| {
             settings.map(|settings| fields!({ "devices": devices, "settings": settings }))
         });
@@ -133,12 +135,10 @@ fn listing(left: &[LeftRow]) -> Object {
 /// `smix cleanup --orphans` exited 1: the result says why, and lists the
 /// settings rows kept; `rows` is `None` when the ledgers could not be
 /// walked, and the list is then `null`.
-pub(super) fn cleanup_failed(why: String, rows: Option<&[LeftRow]>) {
+pub(super) fn cleanup_failed(cause: Cause, why: String, rows: Option<&[LeftRow]>) {
     changes::CLEANUP
         .done(None, Verified::No(why.clone()))
-        // a count of things each failed for a reason of its own, or a
-        // sentence that does not say which read failed
-        .failed(Cause::Unknown, why)
+        .failed(cause, why)
         .noted()
         .with(&fields!({ "settingsLeft": rows }))
         .print();

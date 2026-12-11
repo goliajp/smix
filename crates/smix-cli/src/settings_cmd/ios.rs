@@ -7,6 +7,8 @@ use smix_simctl::SimctlClient;
 use smix_simctl::accessibility::Switch;
 
 use super::key::{Key, Value, language, region, weekday_number, weekday_word};
+use crate::CliError;
+use smix_error::Cause;
 
 fn switch(k: Key) -> Option<Switch> {
     Some(match k {
@@ -60,12 +62,9 @@ fn in_the_preferences_file(k: Key) -> bool {
 pub(crate) async fn read(
     simctl: &SimctlClient,
     udid: &str,
-) -> Result<BTreeMap<Key, Value>, String> {
-    if simctl.is_shut_down(udid).await.map_err(|e| e.to_string())? {
-        let (lang, locale) = simctl
-            .locale_on_disk(udid)
-            .await
-            .map_err(|e| e.to_string())?;
+) -> Result<BTreeMap<Key, Value>, CliError> {
+    if simctl.is_shut_down(udid).await? {
+        let (lang, locale) = simctl.locale_on_disk(udid).await.map_err(CliError::from)?;
         let mut m = BTreeMap::new();
         if let Some(lang) = lang.as_deref().and_then(language) {
             m.insert(Key::Language, lang);
@@ -82,7 +81,7 @@ pub(crate) async fn read(
     let snap = simctl
         .settings_snapshot(udid)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(CliError::from)?;
     let regional = snap.regional;
     let mut m = BTreeMap::new();
     for k in Key::ALL {
@@ -134,8 +133,8 @@ pub(crate) async fn set(
     udid: &str,
     asked: &[(Key, Value)],
     now: &BTreeMap<Key, Value>,
-) -> Result<(), String> {
-    let e = |e: smix_simctl::DeviceControlError| e.to_string();
+) -> Result<(), CliError> {
+    let e = |e: smix_simctl::DeviceControlError| CliError::from(e);
     let get = |k: Key| asked.iter().find(|(a, _)| *a == k).map(|(_, v)| v);
     if simctl.is_shut_down(udid).await.map_err(e)? {
         let off: Vec<&str> = asked
@@ -145,10 +144,14 @@ pub(crate) async fn set(
             .map(Key::name)
             .collect();
         if !off.is_empty() {
-            return Err(format!(
-                "{udid} is shut down, and only its language and region can be written while \
-                 it is off; boot it to set {}",
-                off.join(", ")
+            // the simulator's state: it is off
+            return Err(CliError::said(
+                Cause::Device,
+                format!(
+                    "{udid} is shut down, and only its language and region can be written \
+                     while it is off; boot it to set {}",
+                    off.join(", ")
+                ),
             ));
         }
     }
@@ -193,10 +196,13 @@ pub(crate) async fn set(
             }
             (Key::Language | Key::Region, _) => {}
             (k, v) => {
-                return Err(format!(
-                    "{}: {} is not a value a simulator takes",
-                    k.name(),
-                    v.words()
+                return Err(CliError::said(
+                    Cause::Flow,
+                    format!(
+                        "{}: {} is not a value a simulator takes",
+                        k.name(),
+                        v.words()
+                    ),
                 ));
             }
         }
@@ -205,7 +211,13 @@ pub(crate) async fn set(
         let lang = get(Key::Language)
             .or_else(|| now.get(&Key::Language))
             .map(Value::words)
-            .ok_or("the simulator's language could not be read, so a region alone cannot be set")?;
+            // the device's settings were read and have no language
+            .ok_or_else(|| {
+                CliError::said(
+                    Cause::Device,
+                    "the simulator's language could not be read, so a region alone cannot be set",
+                )
+            })?;
         let region = match get(Key::Region).or_else(|| now.get(&Key::Region)) {
             Some(Value::Text(r)) => Some(r.clone()),
             _ => None,

@@ -3,9 +3,10 @@
 use smix_adb::{AdbClient, StackTask, Stacks, split_pair};
 
 use super::result::{self, Said};
-use super::{fail, settle, share, stacks};
+use super::{settle, share, stacks};
 use crate::CliError;
 use crate::outcome::Verified;
+use smix_error::Cause;
 
 pub(super) async fn leave(
     adb: &AdbClient,
@@ -13,8 +14,8 @@ pub(super) async fn leave(
     keep: Option<&str>,
 ) -> Result<Said, CliError> {
     let split = stacks(adb, serial).await?;
-    let (a, b) =
-        split_pair(&split).ok_or_else(|| fail(format!("{serial} is not in split screen")))?;
+    let (a, b) = split_pair(&split)
+        .ok_or_else(|| CliError::said(Cause::Device, format!("{serial} is not in split screen")))?;
     let before = result::split(
         &a.package,
         &b.package,
@@ -25,15 +26,19 @@ pub(super) async fn leave(
         Some(pkg) if a.package == pkg => a,
         Some(pkg) if b.package == pkg => b,
         Some(pkg) => {
-            return Err(fail(format!(
-                "{pkg} is not one of the two apps split on {serial} ({} | {})",
-                a.package, b.package
-            )));
+            // the caller named an app to keep that is not one of the two
+            return Err(CliError::said(
+                Cause::Flow,
+                format!(
+                    "{pkg} is not one of the two apps split on {serial} ({} | {})",
+                    a.package, b.package
+                ),
+            ));
         }
     };
     adb.exit_split_screen(serial, kept.task_id)
         .await
-        .map_err(|e| fail(e.to_string()))?;
+        .map_err(CliError::adb)?;
     let filled = |s: &Stacks| {
         split_pair(s).is_none()
             && s.tasks

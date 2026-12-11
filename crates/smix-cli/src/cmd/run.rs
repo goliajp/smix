@@ -1,8 +1,10 @@
 //! The run family: run flow files.
 
 mod attempt;
+mod attribution;
 mod batch;
 mod fanout;
+mod not_run;
 
 use crate::CliError;
 use crate::RunArgs;
@@ -111,6 +113,7 @@ pub(crate) async fn run(
             activate,
             fail_fast,
             retry,
+            junit,
             nodes_path,
         )
         .await;
@@ -130,10 +133,12 @@ pub(crate) async fn run(
         .collect();
     let sim_count = parallel::effective_sim_count(parallel, all_devices.len());
     if sim_count > 1 && junit {
-        eprintln!(
+        // unreachable with --json while clap refuses it beside --junit
+        crate::outcome::failure::say(
+            smix_error::Cause::Flow,
             "error: smix run --parallel --junit: each device's run would print an XML \
              document of its own; use --json, which prints one object a flow, or run \
-             without --parallel"
+             without --parallel",
         );
         return Ok(ExitCode::from(2));
     }
@@ -244,6 +249,7 @@ async fn run_check(
     // alias; render prefix neutrally so the output reads
     // correctly for both.
     let mut fail = 0u8;
+    let mut first: Option<String> = None;
     let mut step_total: usize = 0;
     for flow_path in &flows {
         match std::fs::read_to_string(flow_path) {
@@ -258,15 +264,28 @@ async fn run_check(
                     );
                 }
                 Err(e) => {
-                    eprintln!("smix run: parse FAIL {}: {e}", flow_path.display());
+                    let said = format!("smix run: parse FAIL {}: {e}", flow_path.display());
+                    eprintln!("{said}");
+                    first.get_or_insert(said);
                     fail = fail.max(smix_adapter_maestro::parse_error_exit(&e));
                 }
             },
             Err(e) => {
-                eprintln!("smix run: parse FAIL {}: read: {e}", flow_path.display());
+                let said = format!("smix run: parse FAIL {}: read: {e}", flow_path.display());
+                eprintln!("{said}");
+                first.get_or_insert(said);
                 fail = fail.max(1);
             }
         }
+    }
+    // a flow the caller named that is not there or does not parse
+    if let Some(said) = first {
+        crate::outcome::Failure::said(
+            smix_error::Cause::Flow,
+            smix_error::FailureCode::DriverError,
+            said,
+        )
+        .print();
     }
     if fail == 0 {
         eprintln!(

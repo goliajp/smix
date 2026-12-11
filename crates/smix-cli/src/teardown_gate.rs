@@ -199,10 +199,10 @@ mod tests {
             "expected Err when adb could not list devices, got {r:?}"
         );
         let r = running_emulators(Ok(vec![
-            adb_device("emulator-5554", "device"),
-            adb_device("emulator-5556", "offline"),
+            adb_device("emulator-6554", "device"),
+            adb_device("emulator-6556", "offline"),
         ]));
-        assert_eq!(r, Ok(HashSet::from(["emulator-5554".to_string()])));
+        assert_eq!(r, Ok(HashSet::from(["emulator-6554".to_string()])));
     }
     use smix_lease::{Held, HolderProbe, Lease, ProcIdentity, Resource, Row};
 
@@ -218,7 +218,7 @@ mod tests {
         Facts {
             existing: Some(Held {
                 lease: Lease {
-                    device_id: "emulator-5560".into(),
+                    device_id: "emulator-6560".into(),
                     holder: proc(holder_pid),
                     acquired_at: String::new(),
                     heartbeat_at: String::new(),

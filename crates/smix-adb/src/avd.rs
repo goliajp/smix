@@ -4,6 +4,43 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
+/// Why an AVD was not deleted, or its deletion not confirmed.
+#[derive(Debug, thiserror::Error)]
+pub enum AvdDeleteError {
+    /// avdmanager could not be started.
+    #[error("could not run avdmanager: {0}")]
+    CannotRun(#[source] io::Error),
+    /// avdmanager ended in failure.
+    #[error("avdmanager did not delete {name:?} ({status}):\n{stderr}{stdout}")]
+    Refused {
+        /// The AVD's name.
+        name: String,
+        /// How avdmanager ended.
+        status: ExitStatus,
+        /// What it wrote to stderr.
+        stderr: String,
+        /// What it wrote to stdout.
+        stdout: String,
+    },
+    /// Whether one of the AVD's entries is gone could not be read.
+    #[error("cannot verify deletion of {}: {source}", path.display())]
+    Unverified {
+        /// The entry.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: io::Error,
+    },
+    /// avdmanager ended in success and one of the AVD's entries is there.
+    #[error("avdmanager left {} after deleting {name:?}", path.display())]
+    Left {
+        /// The entry.
+        path: PathBuf,
+        /// The AVD's name.
+        name: String,
+    },
+}
+
 /// The avdmanager installation paired with the emulator SDK.
 pub struct AvdManager {
     binary: PathBuf,
@@ -49,30 +86,30 @@ impl AvdManager {
     }
 
     /// Delete a known AVD and check that its index and device directory are gone.
-    pub fn delete(&self, name: &str, home: &Path) -> Result<(), String> {
+    pub fn delete(&self, name: &str, home: &Path) -> Result<(), AvdDeleteError> {
         let out = self
             .command()
             .args(["delete", "avd", "-n", name])
             .output()
-            .map_err(|e| format!("could not run avdmanager: {e}"))?;
+            .map_err(AvdDeleteError::CannotRun)?;
         if !out.status.success() {
-            return Err(format!(
-                "avdmanager did not delete {name:?} ({}):\n{}{}",
-                out.status,
-                String::from_utf8_lossy(&out.stderr),
-                String::from_utf8_lossy(&out.stdout)
-            ));
+            return Err(AvdDeleteError::Refused {
+                name: name.to_string(),
+                status: out.status,
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            });
         }
         for extension in ["ini", "avd"] {
             let path = home.join(format!("{name}.{extension}"));
             match path.symlink_metadata() {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("cannot verify deletion of {}: {e}", path.display())),
+                Err(source) => return Err(AvdDeleteError::Unverified { path, source }),
                 Ok(_) => {
-                    return Err(format!(
-                        "avdmanager left {} after deleting {name:?}",
-                        path.display()
-                    ));
+                    return Err(AvdDeleteError::Left {
+                        path,
+                        name: name.to_string(),
+                    });
                 }
             }
         }
@@ -141,6 +178,7 @@ mod tests {
             manager
                 .delete("sample", home.path())
                 .unwrap_err()
+                .to_string()
                 .contains("sample.avd")
         );
         std::fs::remove_dir(&directory).unwrap();
@@ -149,6 +187,7 @@ mod tests {
             manager
                 .delete("sample", home.path())
                 .unwrap_err()
+                .to_string()
                 .contains("sample.ini")
         );
         std::fs::remove_file(index).unwrap();

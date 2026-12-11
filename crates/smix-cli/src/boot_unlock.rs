@@ -30,17 +30,24 @@ pub(crate) fn credential(
     }
     let given = flag.or_else(|| std::env::var(ENV).ok().filter(|v| !v.is_empty()));
     match given {
-        Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::Other(format!(
-            "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
-             digits; what was given is not, and is not shown here"
-        ))),
+        // the caller's own flag or environment variable
+        Some(c) if !smix_adb::typeable_credential(&c) => Err(CliError::said(
+            smix_error::Cause::Flow,
+            format!(
+                "the unlock credential (--unlock-pin or {ENV}) must be 1–16 ASCII letters or \
+                 digits; what was given is not, and is not shown here"
+            ),
+        )),
         given => Ok(given),
     }
 }
 
 /// Leaves `serial` unlocked — its user unlocked and its lock screen gone —
 /// entering `credential` if it is locked behind one.
-pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Result<(), String> {
+pub(crate) async fn leave_unlocked(
+    serial: &str,
+    credential: Option<&str>,
+) -> Result<(), smix_adb::UnlockError> {
     match smix_adb::AdbClient::new()
         .unlock_user(serial, credential)
         .await
@@ -63,7 +70,28 @@ pub(crate) async fn leave_unlocked(serial: &str, credential: Option<&str>) -> Re
             );
             Ok(())
         }
-        Err(e) => Err(e.to_string()),
+        Err(e) => Err(e),
+    }
+}
+
+/// `said` for a lock screen left in the way, judged by what `e` is.
+pub(crate) fn still_locked(e: &smix_adb::UnlockError, said: String) -> CliError {
+    use smix_adb::UnlockError as E;
+    match e {
+        // the device is locked and stays so, as a simulator that is
+        // locked is the device's
+        E::NeedsCredential { .. }
+        | E::NeedsCredentialAgain { .. }
+        | E::Pattern { .. }
+        | E::NoBouncer { .. }
+        | E::StillLocked { .. }
+        | E::DidNotUnlockItself { .. }
+        | E::LockScreenStayed { .. } => CliError::said(smix_error::Cause::Device, said),
+        E::Typing { .. } => CliError::unjudged(
+            "a typed reason from adb for the input command that exited non-zero",
+            said,
+        ),
+        E::Adb(e) => CliError::adb_said(e, said),
     }
 }
 
@@ -80,17 +108,17 @@ mod tests {
         assert_eq!(refused.typed, Typed::BootUnlockPin);
         assert!(refused.why.contains("not an Android emulator"));
         assert_eq!(
-            credential("emulator-5554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
+            credential("emulator-6554", DeviceKind::Emulator, Some("1357".into())).unwrap(),
             Some("1357".into())
         );
         let bad = credential(
-            "emulator-5554",
+            "emulator-6554",
             DeviceKind::Emulator,
             Some("13 57;x".into()),
         );
-        let CliError::Other(why) = bad.unwrap_err() else {
-            panic!("a credential that cannot be typed is not about the kind of device");
-        };
+        let bad = bad.unwrap_err();
+        assert_eq!(bad.whose(), smix_error::Cause::Flow);
+        let why = bad.to_string();
         assert!(why.contains("1–16 ASCII letters"), "{why}");
         assert!(!why.contains("13 57"), "{why}");
     }

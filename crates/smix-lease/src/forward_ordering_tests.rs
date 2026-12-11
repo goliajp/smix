@@ -22,7 +22,7 @@ fn reverse_row(device_port: u16, host_port: u16) -> Resource {
     Resource::ReversePort {
         device_port,
         host_port,
-        serial: "emulator-5554".into(),
+        serial: "emulator-6554".into(),
     }
 }
 
@@ -34,7 +34,7 @@ fn a_reverse_route_is_closed_after_the_runner_it_served() {
         reverse_row(8080, 8080),
         Resource::AndroidRunner {
             port: 22087,
-            serial: "emulator-5554".into(),
+            serial: "emulator-6554".into(),
             proc: proc(5150, "am instrument"),
             bundle: None,
         },

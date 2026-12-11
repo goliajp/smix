@@ -18,6 +18,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use smix_error::Cause;
+
+use crate::CliError;
 
 /// Slowdown, in percent, tolerated before a metric is a regression.
 pub const TOLERANCE_PCT: f64 = 5.0;
@@ -188,17 +191,23 @@ appId: smix.bench.corpus
     BenchSet { metrics }
 }
 
+/// A file of metrics the caller named or the build put in place, as the
+/// sentence of its failure: the cause is decided by the caller.
 fn load(path: &Path) -> Result<BenchSet, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     serde_json::from_slice(&bytes).map_err(|e| format!("parse {}: {e}", path.display()))
 }
 
-fn write(path: &Path, set: &BenchSet) -> Result<(), String> {
+fn write(path: &Path, set: &BenchSet) -> Result<(), CliError> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+        std::fs::create_dir_all(dir)
+            .map_err(|e| CliError::host(format!("mkdir {}: {e}", dir.display())))?;
     }
-    let json = serde_json::to_string_pretty(set).map_err(|e| format!("serialize baseline: {e}"))?;
-    std::fs::write(path, json + "\n").map_err(|e| format!("write {}: {e}", path.display()))
+    // smix's own struct of numbers and names
+    let json = serde_json::to_string_pretty(set)
+        .map_err(|e| CliError::said(Cause::Smix, format!("serialize baseline: {e}")))?;
+    std::fs::write(path, json + "\n")
+        .map_err(|e| CliError::host(format!("write {}: {e}", path.display())))
 }
 
 /// Run the gate: measure (or load a supplied current), compare against
@@ -208,9 +217,11 @@ pub fn run(
     update_baseline: bool,
     current_file: Option<&Path>,
     baseline_path: &Path,
-) -> Result<(), String> {
+    baseline_named: bool,
+) -> Result<(), CliError> {
     let current = match current_file {
-        Some(p) => load(p)?,
+        // a file the caller named as input
+        Some(p) => load(p).map_err(|e| CliError::said(Cause::Flow, e))?,
         None => measure_corpus(),
     };
 
@@ -224,8 +235,18 @@ pub fn run(
         return Ok(());
     }
 
+    // a baseline the caller named is input of theirs; the built-in one is
+    // a path of the machine the binary was built on
+    let unread = if baseline_named {
+        Cause::Flow
+    } else {
+        Cause::Host
+    };
     let baseline = load(baseline_path).map_err(|e| {
-        format!("{e} — no committed baseline; run `smix bench --update-baseline` first")
+        CliError::said(
+            unread,
+            format!("{e} — no committed baseline; run `smix bench --update-baseline` first"),
+        )
     })?;
     let findings = compare(&baseline, &current, TOLERANCE_PCT);
 
@@ -253,8 +274,8 @@ pub fn run(
         let said = fields(&current, failures > 0);
         match failures {
             0 => crate::outcome::print_read(true, &said),
-            // the code measured or the load on the machine that measured it
-            _ => crate::outcome::print_failed_read(smix_error::Cause::Unknown, &said),
+            // smix's own code measured slower, or a metric it measured is gone
+            _ => crate::outcome::print_failed_read(Cause::Smix, &said),
         }
     }
     if failures == 0 {
@@ -264,8 +285,9 @@ pub fn run(
         );
         Ok(())
     } else {
-        Err(format!(
-            "smix bench: {failures} metric(s) regressed beyond {TOLERANCE_PCT:.0}%"
+        Err(CliError::said(
+            Cause::Smix,
+            format!("smix bench: {failures} metric(s) regressed beyond {TOLERANCE_PCT:.0}%"),
         ))
     }
 }

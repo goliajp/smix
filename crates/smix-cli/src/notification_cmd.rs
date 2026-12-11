@@ -91,10 +91,6 @@ struct Row {
     unfold: Option<(f64, f64)>,
 }
 
-fn other(e: impl std::fmt::Display) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
-}
-
 fn walk<'a>(n: &'a A11yNode, path: &mut Vec<&'a A11yNode>, see: &mut dyn FnMut(&[&'a A11yNode])) {
     path.push(n);
     see(path);
@@ -176,6 +172,11 @@ fn which(
             have()
         )),
     }
+}
+
+/// The caller named a notification the app does not have.
+fn not_among(why: String) -> crate::CliError {
+    crate::CliError::said(smix_error::Cause::Flow, why)
 }
 
 /// Where notification `i` shows on the screen, when a runner looked.
@@ -274,9 +275,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
             // does not answer leaves where each shows unread
             let (rows, unread) = match (looked, up) {
                 (Some(Ok(rows)), _) => (Some(rows), None),
-                (Some(Err(e)), Some(p))
-                    if crate::runner_target::unanswered::said_by(&e.to_string()) =>
-                {
+                (Some(Err(crate::CliError::NoRunnerAnswered { .. })), Some(p)) => {
                     let what = "where each notification shows on the screen";
                     (
                         None,
@@ -318,7 +317,7 @@ pub async fn run(simctl: &SimctlClient, args: NotificationArgs) -> Result<(), cr
                 .await?
             } else {
                 let all = android::posted(&device, bundle).await?;
-                let i = which(&all, title, index, bundle).map_err(other)?;
+                let i = which(&all, title, index, bundle).map_err(not_among)?;
                 android::tap(
                     &android::Screen::on(port, &device),
                     &device,

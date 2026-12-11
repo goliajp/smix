@@ -2,6 +2,7 @@
 //! emulator the way the flow step `setOrientation` does, through the
 //! device's runner.
 
+use crate::CliError;
 use crate::outcome::Verified;
 use crate::outcome::looked::{self, Stayed};
 use smix_driver::{Orientation, Platform, Turn};
@@ -56,11 +57,7 @@ pub async fn run(simctl: &SimctlClient, args: OrientationArgs) -> Result<(), cra
         id: id.clone(),
         kind,
     };
-    let turn = async {
-        cmd_orientation(simctl, args, udid, port, platform, device)
-            .await
-            .map_err(crate::CliError::Other)
-    };
+    let turn = async { cmd_orientation(simctl, args, udid, port, platform, device).await };
     crate::device_for::holding(kind, &id, turn).await
 }
 
@@ -71,7 +68,7 @@ async fn cmd_orientation(
     port: u16,
     platform: Platform,
     device: crate::outcome::Device,
-) -> Result<(), String> {
+) -> Result<(), CliError> {
     // a foldable simulator ignores the runner's turn; the flow step goes
     // through Device Hub for it, and so does this
     let mut may_fold = false;
@@ -84,10 +81,12 @@ async fn cmd_orientation(
         };
         match simctl.turn_foldable(udid, facing).await {
             Ok(Turned::Done) => return done(&args, device, Read::Devicectl),
-            Ok(Turned::NotRead(why)) => return done(&args, device, Read::DevicectlNot(why)),
+            Ok(Turned::NotRead(why)) => {
+                return done(&args, device, Read::DevicectlNot(why));
+            }
             Ok(Turned::NotFoldable) => {}
             Ok(Turned::CannotTell) => may_fold = true,
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(e.into()),
         }
     }
     if udid.is_none() {
@@ -99,14 +98,14 @@ async fn cmd_orientation(
             let turn = smix_driver::AndroidDriver::new(runner)
                 .turn(args.orientation)
                 .await
-                .map_err(|e| e.to_prompt())?;
+                .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
             Read::AndroidRunner(turn)
         }
         Platform::Ios => {
             crate::act::driver_for(platform, port)
                 .set_orientation(args.orientation)
                 .await
-                .map_err(|e| e.to_prompt())?;
+                .map_err(|e| CliError::driver(&e, e.to_prompt()))?;
             if may_fold {
                 Read::MayFold
             } else {
@@ -138,12 +137,12 @@ async fn cmd_orientation(
 /// asked for as down, so an activity that follows the sensor and ignores
 /// the user's rotation (`sensorLandscape`) turns as well. The runner's
 /// turn then reads back the same way for every kind of activity.
-async fn lay_emulator(args: &OrientationArgs) -> Result<(), String> {
-    let serial = crate::resolve_android_serial(&args.device).map_err(|e| e.to_string())?;
+async fn lay_emulator(args: &OrientationArgs) -> Result<(), CliError> {
+    let serial = crate::resolve_android_serial(&args.device)?;
     smix_adb::AdbClient::new()
         .lay_for_turn(&serial, args.orientation.quarter_turns())
         .await
-        .map_err(|e| e.to_string())
+        .map_err(CliError::adb)
 }
 
 /// What was read of the device after the turn was sent.
@@ -239,7 +238,11 @@ fn reads(device_orientation: &str) -> String {
     }
 }
 
-fn done(args: &OrientationArgs, device: crate::outcome::Device, read: Read) -> Result<(), String> {
+fn done(
+    args: &OrientationArgs,
+    device: crate::outcome::Device,
+    read: Read,
+) -> Result<(), CliError> {
     let asked = args.orientation.as_wire();
     let (now, verified) = verdict(args.orientation, read);
     if matches!(verified, Verified::Yes(_)) {

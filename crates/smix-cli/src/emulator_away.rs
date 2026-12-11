@@ -101,13 +101,17 @@ pub(crate) async fn returned_for_boot(
 ) -> Result<EmulatorAddress, CliError> {
     match after_the_wait(sim, first).await {
         EmulatorAddress::NotAnswering { avd, seen } if is_here(&seen) => {
-            Err(CliError::Other(format!(
-                "{} smix waited {}s for it and did not start a second emulator for `{avd}`. \
-                 `smix sim shutdown --device {device}` ends one smix started that stays \
-                 this way.",
-                not_answering(device, &avd, seen),
-                RETURN_WAIT.as_secs()
-            )))
+            // the emulator is here and does not answer adb
+            Err(CliError::said(
+                smix_error::Cause::Device,
+                format!(
+                    "{} smix waited {}s for it and did not start a second emulator for `{avd}`. \
+                     `smix sim shutdown --device {device}` ends one smix started that stays \
+                     this way.",
+                    not_answering(device, &avd, seen),
+                    RETURN_WAIT.as_secs()
+                ),
+            ))
         }
         addr => Ok(addr),
     }
@@ -154,7 +158,8 @@ pub(crate) async fn shutdown(device: &str) -> Result<Option<Ended>, CliError> {
          adb lists no device for it {}s after smix began waiting",
         RETURN_WAIT.as_secs()
     );
-    let refuse = |why: String| CliError::Other(format!("{named}. {why}"));
+    // each refusal below is a ledger, a holder or a process of this machine's
+    let refuse = |why: String| CliError::host(format!("{named}. {why}"));
     let leases = smix_capsule::runner::machine_leases().map_err(CliError::host)?;
     let lease = smix_lease::store::read(&leases, &serial).map_err(|e| {
         refuse(format!(
@@ -276,7 +281,7 @@ mod tests {
             serial: None,
         };
         let unnamed = |pid| Unanswering::Unnamed {
-            serial: "emulator-5556".into(),
+            serial: "emulator-6556".into(),
             state: "device".into(),
             pid,
         };
@@ -294,23 +299,23 @@ mod tests {
     fn gone_is_verified_only_when_the_process_and_the_serial_are_both_read_absent() {
         let adb = |listed: bool| Ok::<bool, String>(listed);
         assert_eq!(
-            gone(7, "emulator-5556", Ok(false), adb(false)),
+            gone(7, "emulator-6556", Ok(false), adb(false)),
             Verified::read_in_a_test()
         );
         assert_eq!(
-            gone(7, "emulator-5556", Ok(true), adb(false)),
+            gone(7, "emulator-6556", Ok(true), adb(false)),
             Verified::No("pid 7 is still running".into())
         );
         assert_eq!(
-            gone(7, "emulator-5556", Ok(false), adb(true)),
-            Verified::No("adb lists emulator-5556".into())
+            gone(7, "emulator-6556", Ok(false), adb(true)),
+            Verified::No("adb lists emulator-6556".into())
         );
         assert_eq!(
-            gone(7, "emulator-5556", Err("no table".into()), adb(false)),
+            gone(7, "emulator-6556", Err("no table".into()), adb(false)),
             Verified::No("no table".into())
         );
         assert_eq!(
-            gone(7, "emulator-5556", Ok(false), Err::<bool, _>("no adb")),
+            gone(7, "emulator-6556", Ok(false), Err::<bool, _>("no adb")),
             Verified::No("adb's device list was not read: no adb".into())
         );
     }
@@ -325,17 +330,17 @@ mod tests {
 
     #[test]
     fn a_holder_that_is_alive_or_was_not_read_stops_the_ending() {
-        assert_eq!(holder_allows("emulator-5556", Ok(None)), Ok(()));
-        let held = holder_allows("emulator-5556", Ok(Some(somebody(4242)))).expect_err("held");
+        assert_eq!(holder_allows("emulator-6556", Ok(None)), Ok(()));
+        let held = holder_allows("emulator-6556", Ok(Some(somebody(4242)))).expect_err("held");
         assert!(
-            held.contains("emulator-5556 is held by pid 4242 (`smix run flow.yaml`)")
+            held.contains("emulator-6556 is held by pid 4242 (`smix run flow.yaml`)")
                 && held.contains("nothing was ended"),
             "{held}"
         );
         let unread = holder_allows(
-            "emulator-5556",
+            "emulator-6556",
             Err(holder::HolderUnreadable {
-                device: "emulator-5556".into(),
+                device: "emulator-6556".into(),
                 why: "the process table did not answer".into(),
                 ledger: None,
                 pid: Some(4242),
@@ -343,7 +348,7 @@ mod tests {
         )
         .expect_err("a holder that was not read is not nobody");
         assert!(
-            unread.contains("sim shutdown stopped: cannot tell who holds emulator-5556")
+            unread.contains("sim shutdown stopped: cannot tell who holds emulator-6556")
                 && unread.contains("the process table did not answer")
                 && unread.contains("nothing was ended"),
             "{unread}"
@@ -352,7 +357,7 @@ mod tests {
 
     fn ledger(rows: Vec<Resource>) -> Lease {
         Lease {
-            device_id: "emulator-5556".into(),
+            device_id: "emulator-6556".into(),
             holder: somebody(1),
             acquired_at: String::new(),
             heartbeat_at: String::new(),

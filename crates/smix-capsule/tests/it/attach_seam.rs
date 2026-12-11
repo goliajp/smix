@@ -8,7 +8,9 @@
 
 use std::path::Path;
 
-use smix_capsule::runner::{Attempt, BringUpAttempter, RunnerTarget, UpOptions, up_on_with};
+use smix_capsule::runner::{
+    Attempt, AttemptError, BringUpAttempter, RunnerTarget, UpError, UpOptions, up_on_with,
+};
 
 struct FakeUp {
     attach_flags: Vec<bool>,
@@ -29,7 +31,7 @@ impl BringUpAttempter for FakeUp {
         _supervise: bool,
         attach: bool,
         _timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         self.attach_flags.push(attach);
         Ok(Attempt::Up)
     }
@@ -57,7 +59,10 @@ fn up_on_with_drives_the_attempter_and_returns_on_up() {
         UpOptions::default(),
         RunnerTarget::Simulator,
     );
-    assert_eq!(result, Ok(()), "up_on_with returns on the attempter's Up");
+    assert!(
+        result.is_ok(),
+        "up_on_with returns on the attempter's Up: {result:?}"
+    );
     assert_eq!(
         fake.attach_flags,
         vec![false],
@@ -93,7 +98,8 @@ fn no_bundle_is_refused_before_any_attempt() {
         RunnerTarget::Simulator,
     );
     let err = result.expect_err("no bundle is refused");
-    assert!(err.contains("no --app passed"), "{err}");
+    assert!(matches!(err, UpError::NoApp), "{err}");
+    assert!(err.to_string().contains("no --app passed"), "{err}");
     assert!(
         fake.attach_flags.is_empty(),
         "no bring-up was attempted: {:?}",

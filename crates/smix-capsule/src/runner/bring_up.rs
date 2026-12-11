@@ -1,6 +1,8 @@
 use super::*;
 
+mod attempt_error;
 mod forwarder;
+pub use attempt_error::AttemptError;
 
 /// One bring-up: on a phone the port forwarder first, then `xcodebuild`,
 /// and a wait for a runner that can actually be driven.
@@ -31,12 +33,13 @@ pub(crate) fn attempt_with_its_pipe(
     attach_without_relaunch: bool,
     timeout_secs: u64,
     forwarder: Option<&Path>,
-) -> Result<Attempt, String> {
+) -> Result<Attempt, AttemptError> {
     let forward = match target {
         RunnerTarget::Simulator => None,
-        RunnerTarget::Physical { .. } => {
-            Some(forwarder::spawn(ledger, root, udid, port, forwarder)?)
-        }
+        RunnerTarget::Physical { .. } => Some(
+            forwarder::spawn(ledger, root, udid, port, forwarder)
+                .map_err(AttemptError::Forwarder)?,
+        ),
     };
     let attempt = one_bring_up(
         ledger,
@@ -75,7 +78,7 @@ fn one_bring_up(
     supervise: bool,
     attach_without_relaunch: bool,
     timeout_secs: u64,
-) -> Result<Attempt, String> {
+) -> Result<Attempt, AttemptError> {
     let (mut child, pid, log, is_cold) = spawn_xcodebuild(
         ledger,
         root,
@@ -115,15 +118,14 @@ fn one_bring_up(
         }
         if let Ok(Some(status)) = child.try_wait() {
             forget_runner_row(ledger, udid);
-            let app = bundle
+            let crash = bundle
                 .zip(crate::launch_crash::reports_dir())
-                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after))
-                .map(|why| format!("{why}\n\n"))
-                .unwrap_or_default();
-            return Err(format!(
-                "{app}xcodebuild exited early ({status}) — {}",
-                crate::runner_log::early_exit(&log, 25, udid)
-            ));
+                .and_then(|(b, dir)| crate::launch_crash::explain(&dir, b, launched_after));
+            return Err(AttemptError::ExitedEarly {
+                crash,
+                status,
+                log: crate::runner_log::early_exit(&log, 25, udid),
+            });
         }
         // health-decider: whether the bring-up is finished — which has to
         // mean a flow can run, not that a socket answers. The Android
@@ -155,11 +157,10 @@ fn one_bring_up(
     // whose log ends in "Unlock panda's iphone to Continue" is not a
     // timeout anyone needs 25 lines of build transcript to understand.
     if let Some(blocked) = device_preflight_block(&log) {
-        return Err(format!(
-            "the device never became ready, so the runner never started: {blocked}\n\
-             xcodebuild waits for this rather than failing, so it sat for \
-             {timeout_secs}s — sent SIGINT. Clear it and run the same command again."
-        ));
+        return Err(AttemptError::DeviceNotReady {
+            blocked,
+            timeout_secs,
+        });
     }
     Ok(Attempt::TimedOut { last_session_gap })
 }
@@ -179,16 +180,16 @@ fn spawn_xcodebuild(
     record_enabled: bool,
     attach_without_relaunch: bool,
     timeout_secs: u64,
-) -> Result<(std::process::Child, u32, PathBuf, bool), String> {
+) -> Result<(std::process::Child, u32, PathBuf, bool), AttemptError> {
     let project = resolve_runner_project(root, runner_project)?;
     let runner_dir = root.join(".smix/runner");
-    std::fs::create_dir_all(&runner_dir).map_err(|e| format!("mkdir .smix/runner: {e}"))?;
+    std::fs::create_dir_all(&runner_dir).map_err(AttemptError::RunnerDir)?;
     let log = runner_dir.join(format!("runner-{udid}.log"));
-    let log_file =
-        std::fs::File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
-    let log_err = log_file
-        .try_clone()
-        .map_err(|e| format!("clone log handle: {e}"))?;
+    let log_file = std::fs::File::create(&log).map_err(|error| AttemptError::Log {
+        path: log.clone(),
+        error,
+    })?;
+    let log_err = log_file.try_clone().map_err(AttemptError::LogHandle)?;
 
     let mut cmd = std::process::Command::new("xcodebuild");
     cmd.args(xcodebuild_argv_for(&project, udid, target))
@@ -207,11 +208,13 @@ fn spawn_xcodebuild(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    let mut child = cmd.spawn().map_err(|e| format!("spawn xcodebuild: {e}"))?;
+    let mut child = cmd.spawn().map_err(AttemptError::Spawn)?;
     let pid = child.id();
 
     if let Err(e) = record_runner_lease(ledger, udid, port, pid, bundle, &log, target) {
-        return Err(crate::runner_rows::abandon(&mut child, &e));
+        return Err(AttemptError::Ledger(crate::runner_rows::abandon(
+            &mut child, &e,
+        )));
     }
 
     // Detect cold vs warm rebuild by inspecting whether the per-udid
@@ -253,7 +256,7 @@ fn confirm_ready(
     pid: u32,
     runner_project: Option<&Path>,
     supervise: bool,
-) -> Result<Attempt, String> {
+) -> Result<Attempt, AttemptError> {
     // Version-mismatch gate. Ask the runner what version it
     // thinks it is; if it disagrees with the CLI, refuse boot
     // with an actionable message. This is the last line of
@@ -294,16 +297,12 @@ fn confirm_ready(
                 wire_reported = true;
             }
             None => {
-                crate::runner_stop::stop_recorded(udid, port, pid)?;
+                crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
                 forget_runner_row(ledger, udid);
-                let ours = smix_runner_wire::WIRE_SCHEMA_SUPPORTED;
-                return Err(format!(
-                    "no wire schema in common: this CLI speaks {ours:?} and the \
-                     running SmixRunner speaks {theirs:?}. Nothing they could say \
-                     to each other would mean the same thing. Fix: \
-                     `smix runner install --force` to re-extract the runner \
-                     sources this CLI ships with, then retry `smix runner up`."
-                ));
+                return Err(AttemptError::NoCommonWire {
+                    ours: smix_runner_wire::WIRE_SCHEMA_SUPPORTED,
+                    theirs,
+                });
             }
         }
     }
@@ -314,19 +313,12 @@ fn confirm_ready(
             }
         }
         Some(v) => {
-            crate::runner_stop::stop_recorded(udid, port, pid)?;
+            crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
             forget_runner_row(ledger, udid);
-            return Err(format!(
-                "runner version mismatch: CLI is v{cli_version} but the \
-                 running SmixRunner reports v{v}. This means the on-disk \
-                 runner project used by xcodebuild is out of sync with the \
-                 installed CLI — the v1.0.4-v1.0.9 distribution gap the \
-                 v1.0.10 auto-sync closes. Fix: `smix runner install --force` \
-                 to re-extract the embedded runner sources, then retry \
-                 `smix runner up`. If you're using an explicit \
-                 --runner-project / $SMIX_RUNNER_PROJECT, either update \
-                 that path to a v{cli_version} runner or drop the override."
-            ));
+            return Err(AttemptError::VersionMismatch {
+                cli: cli_version,
+                runner: v,
+            });
         }
         None => {
             // Older runner (legacy `{\"ok\":true}` body).
@@ -351,7 +343,16 @@ fn confirm_ready(
                 // The supervisor row sits beside the runner row in
                 // this device's lease; `runner down` reads it from
                 // there and stops the sidecar first.
-                record_supervisor_lease(ledger, udid, sup_pid)?;
+                record_supervisor_lease(ledger, udid, sup_pid).map_err(|why| {
+                    AttemptError::Left {
+                        error: Box::new(AttemptError::Ledger(why)),
+                        left: crate::left::Left::SupervisorUnrecorded {
+                            udid: udid.to_string(),
+                            port,
+                            sup_pid,
+                        },
+                    }
+                })?;
                 println!(
                     "runner supervise: spawned pid={sup_pid} \
                      (log: .smix/runner/supervise-{udid}.log)"
@@ -402,15 +403,14 @@ fn stop_unhealthy(
     port: u16,
     child: &mut std::process::Child,
     timeout_secs: u64,
-) -> Result<(), String> {
+) -> Result<(), AttemptError> {
     let pid = child.id();
-    crate::runner_stop::stop_recorded(udid, port, pid)?;
+    crate::runner_stop::stop_recorded(udid, port, pid).map_err(AttemptError::Stop)?;
     let reaped = child.try_wait();
     forget_runner_row(ledger, udid);
-    reaped.map(drop).map_err(|e| {
-        format!(
-            "the runner (pid {pid}) never became healthy within {timeout_secs}s and \
-             was stopped, but reaping it failed: {e}"
-        )
+    reaped.map(drop).map_err(|error| AttemptError::NotReaped {
+        pid,
+        timeout_secs,
+        error,
     })
 }

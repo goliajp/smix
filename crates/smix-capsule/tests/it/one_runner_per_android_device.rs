@@ -68,10 +68,10 @@ fn a_live_holder_that_is_not_us_stops_the_verb() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path());
     let (mut child, stranger) = a_live_stranger();
-    lease_for(&leases, "emulator-5554", stranger.clone());
+    lease_for(&leases, "emulator-6554", stranger.clone());
 
-    let refused = android_gate(&leases, "emulator-5554", false, "down");
-    let taken = android_gate(&leases, "emulator-5554", true, "down");
+    let refused = android_gate(&leases, "emulator-6554", false, "down");
+    let taken = android_gate(&leases, "emulator-6554", true, "down");
     let _ = child.kill();
     let _ = child.wait();
     let Err(DownError::Refused(text)) = refused else {
@@ -93,14 +93,14 @@ fn a_holder_that_has_exited_does_not() {
     let (mut child, stranger) = a_live_stranger();
     let _ = child.kill();
     let _ = child.wait();
-    lease_for(&leases, "emulator-5554", stranger);
+    lease_for(&leases, "emulator-6554", stranger);
 
     // The ordinary case: a flow exits when it is done, and tearing down
     // after one is what every gate does. A check that refused here would
     // refuse the caller its own device, which is worse than the accident
     // it prevents -- it would be hit every run instead of rarely.
     assert!(
-        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
+        android_gate(&leases, "emulator-6554", false, "down").is_ok(),
         "a holder whose process has ended is not a holder"
     );
 }
@@ -109,10 +109,10 @@ fn a_holder_that_has_exited_does_not() {
 fn our_own_pid_is_not_a_stranger() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path());
-    lease_for(&leases, "emulator-5554", smix_lease::store::identify_self());
+    lease_for(&leases, "emulator-6554", smix_lease::store::identify_self());
 
     assert!(
-        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
+        android_gate(&leases, "emulator-6554", false, "down").is_ok(),
         "this process holding the device is not a reason to refuse this process"
     );
 }
@@ -138,10 +138,10 @@ fn a_reused_pid_is_not_the_holder() {
     // would stay "held" by whatever unrelated process inherited the
     // number, and the refusal would be permanent and about nothing.
     stranger.started_at = "Thu Jan  1 00:00:00 1970".to_string();
-    lease_for(&leases, "emulator-5554", stranger);
+    lease_for(&leases, "emulator-6554", stranger);
 
     assert!(
-        android_gate(&leases, "emulator-5554", false, "down").is_ok(),
+        android_gate(&leases, "emulator-6554", false, "down").is_ok(),
         "a pid that now belongs to something else is not the recorded holder"
     );
 
@@ -153,16 +153,16 @@ fn a_reused_pid_is_not_the_holder() {
 fn a_ledger_that_cannot_be_read_stops_the_verb_even_with_take_over() {
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path());
-    let ledger = dir.path().join("emulator-5554.json");
+    let ledger = dir.path().join("emulator-6554.json");
     std::fs::write(&ledger, "{not json").expect("write");
 
     for (verb, take_over) in [("up", false), ("up", true), ("down", false), ("down", true)] {
-        let gate = android_gate(&leases, "emulator-5554", take_over, verb);
+        let gate = android_gate(&leases, "emulator-6554", take_over, verb);
         let Err(DownError::Refused(text)) = gate else {
             panic!("expected refusal for `runner {verb}` take_over={take_over}, got {gate:?}");
         };
         for needle in [
-            "emulator-5554",
+            "emulator-6554",
             "smix status --device",
             &format!("cat {}", ledger.display()),
             "--take-over",
@@ -186,7 +186,7 @@ fn a_down_that_did_not_finish_keeps_the_runner_row() {
     use smix_capsule::runner_android::{ForwardReceipt, down_verdict, settle_android_rows};
     let dir = tempfile::tempdir().expect("tempdir");
     let leases = LeaseDir::at(dir.path());
-    let serial = "emulator-5554";
+    let serial = "emulator-6554";
     smix_lease::store::add_resource(
         &leases,
         serial,
@@ -205,7 +205,13 @@ fn a_down_that_did_not_finish_keeps_the_runner_row() {
 
     let left_open = ForwardReceipt {
         closed: vec![],
-        failed: vec![(22093, "device offline".into())],
+        failed: vec![(
+            22093,
+            smix_adb::NoAnswer::not_run(
+                "adb forward --remove tcp:22093",
+                &std::io::Error::other("device offline"),
+            ),
+        )],
         unread: None,
     };
     let failed = down_verdict(serial, Ok(()), &left_open);

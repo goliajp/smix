@@ -14,14 +14,7 @@ use smix_lease::store::{self, LeaseDir};
 /// cannot be read refuses too: saying yes there would make the fence as
 /// good as absent on any machine whose ledger is broken.
 pub fn refusal(ledger: &LeaseDir, device: &str) -> Option<String> {
-    let lease = match store::read(ledger, device) {
-        Ok(lease) => lease,
-        Err(e) => return Some(format!("the device ledger could not be read: {e}")),
-    };
-    if smix_lease::may_drive(lease.as_ref()) {
-        return None;
-    }
-    Some(unanswered_message(device))
+    refused(ledger, device).map(String::from)
 }
 
 /// The refusal for a running device nothing here booted or claimed.
@@ -39,9 +32,63 @@ pub fn unanswered_message(device: &str) -> String {
     )
 }
 
+/// Why [`check`] refused a device, each reason apart.
+#[derive(Debug)]
+pub enum Refused {
+    /// This machine has no place for device ledgers.
+    NoLedgerHome(String),
+    /// The device's ledger is there and does not read.
+    LedgerUnread(smix_lease::store::LeaseError),
+    /// Nothing smix answers for started the device, and nobody claimed it.
+    Unanswered {
+        /// The device as the caller named it.
+        device: String,
+    },
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::NoLedgerHome(said) => f.write_str(said),
+            Refused::LedgerUnread(e) => write!(f, "the device ledger could not be read: {e}"),
+            Refused::Unanswered { device } => f.write_str(&unanswered_message(device)),
+        }
+    }
+}
+
+impl std::error::Error for Refused {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Refused::LedgerUnread(e) => Some(e),
+            Refused::NoLedgerHome(_) | Refused::Unanswered { .. } => None,
+        }
+    }
+}
+
+impl From<Refused> for String {
+    fn from(refused: Refused) -> Self {
+        refused.to_string()
+    }
+}
+
+/// [`refusal`], as the type it was built from.
+pub fn refused(ledger: &LeaseDir, device: &str) -> Option<Refused> {
+    let lease = match store::read(ledger, device) {
+        Ok(lease) => lease,
+        Err(e) => return Some(Refused::LedgerUnread(e)),
+    };
+    if smix_lease::may_drive(lease.as_ref()) {
+        return None;
+    }
+    Some(Refused::Unanswered {
+        device: device.to_string(),
+    })
+}
+
 /// [`refusal`] against this machine's ledger.
-pub fn check(device: &str) -> Result<(), String> {
-    match refusal(&crate::runner::machine_leases()?, device) {
+pub fn check(device: &str) -> Result<(), Refused> {
+    let ledger = crate::runner::machine_leases().map_err(Refused::NoLedgerHome)?;
+    match refused(&ledger, device) {
         Some(why) => Err(why),
         None => Ok(()),
     }
@@ -60,13 +107,13 @@ mod tests {
     #[test]
     fn a_device_with_no_ledger_is_refused_and_told_the_way_out() {
         let (_t, d) = ledger();
-        let why = refusal(&d, "emulator-5560").expect("refused");
+        let why = refusal(&d, "emulator-6560").expect("refused");
         assert!(
-            why.contains("smix lease claim --device emulator-5560 --reason"),
+            why.contains("smix lease claim --device emulator-6560 --reason"),
             "{why}"
         );
         assert!(
-            why.contains("smix sim boot --device emulator-5560"),
+            why.contains("smix sim boot --device emulator-6560"),
             "{why}"
         );
     }
@@ -74,16 +121,16 @@ mod tests {
     #[test]
     fn a_device_found_already_up_is_refused() {
         let (_t, d) = ledger();
-        store::record_boot(&d, "emulator-5560", false).expect("record");
-        assert!(refusal(&d, "emulator-5560").is_some());
+        store::record_boot(&d, "emulator-6560", false).expect("record");
+        assert!(refusal(&d, "emulator-6560").is_some());
     }
 
     #[test]
     fn a_device_smix_booted_or_someone_claimed_is_driven() {
         let (_t, d) = ledger();
-        store::record_boot(&d, "emulator-5554", true).expect("record");
-        assert_eq!(refusal(&d, "emulator-5554"), None);
-        store::record_claim(&d, "emulator-5556", "taken on by hand").expect("claim");
-        assert_eq!(refusal(&d, "emulator-5556"), None);
+        store::record_boot(&d, "emulator-6554", true).expect("record");
+        assert_eq!(refusal(&d, "emulator-6554"), None);
+        store::record_claim(&d, "emulator-6556", "taken on by hand").expect("claim");
+        assert_eq!(refusal(&d, "emulator-6556"), None);
     }
 }

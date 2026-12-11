@@ -53,7 +53,7 @@ impl AdbClient {
         avd: &str,
         serial: &str,
         console: &std::path::Path,
-    ) -> Result<(), AdbError> {
+    ) -> Result<(), EmulatorStartError> {
         let port = console_port(serial)?;
         self.spawn_emulator(avd, Some(port), Some(console), BootFrom::Snapshot)
     }
@@ -70,7 +70,7 @@ impl AdbClient {
         serial: &str,
         console: &std::path::Path,
         boot: BootFrom,
-    ) -> Result<(), AdbError> {
+    ) -> Result<(), EmulatorStartError> {
         let port = console_port(serial)?;
         self.spawn_emulator(avd, Some(port), Some(console), boot)
     }
@@ -84,12 +84,12 @@ impl AdbClient {
         serial: &str,
         console: &std::path::Path,
         boot: BootFrom,
-    ) -> Result<(), AdbError> {
+    ) -> Result<(), EmulatorStartError> {
         let port = console_port(serial)?;
         self.spawn(avd, Some(port), Some(console), boot, false)
     }
 
-    pub fn start_emulator(&self, avd: &str) -> Result<(), AdbError> {
+    pub fn start_emulator(&self, avd: &str) -> Result<(), EmulatorStartError> {
         self.spawn_emulator(avd, None, None, BootFrom::Snapshot)
     }
 
@@ -99,7 +99,7 @@ impl AdbClient {
         port: Option<u16>,
         console: Option<&std::path::Path>,
         boot: BootFrom,
-    ) -> Result<(), AdbError> {
+    ) -> Result<(), EmulatorStartError> {
         self.spawn(avd, port, console, boot, true)
     }
 
@@ -110,8 +110,8 @@ impl AdbClient {
         console: Option<&std::path::Path>,
         boot: BootFrom,
         window: bool,
-    ) -> Result<(), AdbError> {
-        let home = sdk_root().ok_or(AdbError::NoSdk)?;
+    ) -> Result<(), EmulatorStartError> {
+        let home = sdk_root().ok_or(EmulatorStartError::NoSdk)?;
         let mut cmd = std::process::Command::new(home.join("emulator").join("emulator"));
         cmd.args(emulator_args(avd, port, boot));
         if !window {
@@ -120,10 +120,10 @@ impl AdbClient {
         let (out, err) = match console {
             Some(path) => {
                 if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir).map_err(AdbError::from)?;
+                    std::fs::create_dir_all(dir).map_err(EmulatorStartError::from)?;
                 }
-                let file = std::fs::File::create(path).map_err(AdbError::from)?;
-                let err = file.try_clone().map_err(AdbError::from)?;
+                let file = std::fs::File::create(path).map_err(EmulatorStartError::from)?;
+                let err = file.try_clone().map_err(EmulatorStartError::from)?;
                 (
                     std::process::Stdio::from(file),
                     std::process::Stdio::from(err),
@@ -144,7 +144,7 @@ impl AdbClient {
             .stdout(out)
             .stderr(err)
             .spawn()
-            .map_err(AdbError::from)?;
+            .map_err(EmulatorStartError::from)?;
         Ok(())
     }
 

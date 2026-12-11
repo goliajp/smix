@@ -18,7 +18,7 @@ use std::process::Output;
 /// The UDID the stand-in `simctl create` answers with.
 const MADE: &str = "5A5A5A5A-0000-4000-8000-00000000C4EA";
 const RUNTIME: &str = "com.apple.CoreSimulator.SimRuntime.iOS-26-5";
-const AVD: &str = "made-up-avd";
+pub(super) const AVD: &str = "made-up-avd";
 const IMAGE: &str = "system-images;android-37.0;default;arm64-v8a";
 
 /// The arms of a host whose one simulator is there while the file `made`
@@ -163,7 +163,9 @@ fn a_deleted_simulator_is_read_back_from_the_device_list() {
             "the device list was not read after the delete: {asked:?}"
         );
         assert_eq!(
-            created(&host.machine, MADE).map(|r| r.is_some()),
+            created(&host.machine, MADE)
+                .map(|r| r.is_some())
+                .map_err(|e| e.to_string()),
             Ok(false),
             "the record that smix made {MADE} outlived it"
         );
@@ -214,7 +216,7 @@ fn an_erase_simctl_took_says_the_table_s_reason() {
 /// A host with an SDK that has the image, an `avdmanager` whose `create`
 /// and `delete` each run a line of shell and exit 0, and an `adb` that
 /// lists no device.
-fn a_host_with_avdmanager(tag: &str, on_create: &str, on_delete: &str) -> Host {
+pub(super) fn a_host_with_avdmanager(tag: &str, on_create: &str, on_delete: &str) -> Host {
     let host = Host::with_adb(tag, "devices*) echo 'List of devices attached'; exit 0;;");
     let sdk = host.dir.path().join("sdk");
     std::fs::create_dir_all(sdk.join("system-images/android-37.0/default/arm64-v8a"))
@@ -259,7 +261,7 @@ fn asked_avdmanager(host: &Host) -> Vec<String> {
         .collect()
 }
 
-const CREATE_AVD: [&str; 10] = [
+pub(super) const CREATE_AVD: [&str; 10] = [
     "sim",
     "create",
     "--android",
@@ -303,7 +305,12 @@ fn an_avd_made_and_deleted_is_read_from_its_own_file() {
     assert!(!std::path::Path::new(&ini).exists(), "{ini} is still there");
     assert_eq!(asked_avdmanager(&host).len(), 2);
     assert_eq!(asked_avdmanager(&host)[1], format!("delete avd -n {AVD}"));
-    assert_eq!(created(&host.machine, AVD).map(|r| r.is_some()), Ok(false));
+    assert_eq!(
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -314,7 +321,12 @@ fn an_avdmanager_that_exits_0_having_done_nothing_is_not_believed() {
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(said.contains("avdmanager did not create"), "{said}");
     assert!(!said.contains("\"verified\""), "{said}");
-    assert_eq!(created(&host.machine, AVD).map(|r| r.is_some()), Ok(false));
+    assert_eq!(
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
+        Ok(false)
+    );
 
     let host = a_host_with_avdmanager("avd-nothing-removed", "touch '{ini}'", ":");
     let out = with_no_adb_server(&host, &CREATE_AVD);
@@ -325,7 +337,9 @@ fn an_avdmanager_that_exits_0_having_done_nothing_is_not_believed() {
     assert!(said.contains("avdmanager left"), "{said}");
     assert!(!said.contains("\"verified\""), "{said}");
     assert_eq!(
-        created(&host.machine, AVD).map(|r| r.is_some()),
+        created(&host.machine, AVD)
+            .map(|r| r.is_some())
+            .map_err(|e| e.to_string()),
         Ok(true),
         "the record that smix made {AVD} was dropped though the AVD is still there"
     );

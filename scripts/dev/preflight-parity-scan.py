@@ -145,6 +145,12 @@ LOCAL = {
     "the all-gates runner can still go red": "all-gates.test",
     "every status read is the judged command's": "a-status-is-read-from-the-command.py",
     "the status gate can still go red": "a-status-is-read-from-the-command.test",
+    "every place that can panic on a result path says why it cannot": "a-result-path-does-not-panic.py",
+    "the panic gate can still go red": "a-result-path-does-not-panic.test",
+    "google's groups are asked of google() only": "google-groups-are-asked-of-google-only.py",
+    "the google-groups gate can still go red": "google-groups-are-asked-of-google-only.test",
+    "no test reaches a port a real emulator can hold": "a-test-reaches-no-real-emulator-port.py",
+    "the emulator-port gate can still go red": "a-test-reaches-no-real-emulator-port.test",
     "every script drives this tree's smix": "a-script-drives-this-tree.py",
     "the this-tree gate can still go red": "a-script-drives-this-tree.test",
     "a test leaves nothing in the temp directory": "a-test-leaves-nothing-in-the-temp-directory.py",
@@ -215,6 +221,10 @@ LOCAL = {
 # CI step -> why preflight does not run it. Each of these is a real
 # downgrade; naming it is the point.
 NOT_LOCAL = {
+    "a stdout that cannot be written ends smix with exit 1": (
+        "the tests need /dev/full, which only Linux has; preflight runs on a Mac, "
+        "where they are not compiled"
+    ),
     "what each repository answered (after a red only)": "runs only after a step of the android job is red on a hosted runner, to print what that runner's network was answered; it checks nothing",
     "SmixRunner UITest build": "xcodebuild build-for-testing is minutes, not seconds, and preflight runs dozens of times a day",
     "install (workspace)": "bun install is CI setup, not a check",

@@ -23,22 +23,16 @@ fn machine_dir() -> Option<PathBuf> {
 /// something smix can produce rather than something to complain about —
 /// exactly what the iOS path does with `xcodebuild`. First run pays a
 /// gradle build; later runs find the APK where this left it.
-pub(crate) fn ensure_installed_apk() -> Result<(PathBuf, bool), String> {
-    let machine = machine_dir().ok_or_else(|| {
-        "no HOME or XDG_DATA_HOME, so there is nowhere to install the \
-                        Android runner project"
-            .to_string()
-    })?;
+pub(crate) fn ensure_installed_apk() -> Result<(PathBuf, bool), ApkError> {
+    let machine = machine_dir().ok_or(ApkError::NoMachineDir)?;
     // A tree of its own for these sources: another smix on this machine
     // syncing its sources cannot pull it out from under the gradle build
     // below (AD2).
     let ensured =
         smix_runner_sources::ensure_tree(&machine, smix_runner_sources::RunnerPlatform::Android)
-            .map_err(|e| {
-                format!(
-                    "extracting the Android runner project under {}: {e}",
-                    machine.display()
-                )
+            .map_err(|error| ApkError::Sources {
+                machine: machine.clone(),
+                error,
             })?;
     let dir = ensured.dir;
     if ensured.extracted {
@@ -64,22 +58,27 @@ pub(crate) fn ensure_installed_apk() -> Result<(PathBuf, bool), String> {
 pub(crate) fn ensure_built(
     dir: &Path,
     want: &str,
-    build: impl FnOnce(&Path) -> Result<PathBuf, String>,
-) -> Result<(PathBuf, bool), String> {
+    build: impl FnOnce(&Path) -> Result<PathBuf, BuildError>,
+) -> Result<(PathBuf, bool), ApkError> {
     let lock_path = dir.join(".smix-build.lock");
     let lock = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&lock_path)
-        .map_err(|e| format!("opening {}: {e}", lock_path.display()))?;
+        .map_err(|error| ApkError::LockNotOpened {
+            path: lock_path.clone(),
+            error,
+        })?;
     if lock.try_lock().is_err() {
         println!(
             "[runner] another smix is building the Android runner in {} — waiting for it",
             dir.display()
         );
-        lock.lock()
-            .map_err(|e| format!("waiting for {}: {e}", lock_path.display()))?;
+        lock.lock().map_err(|error| ApkError::LockNotWaited {
+            path: lock_path.clone(),
+            error,
+        })?;
     }
     let apk = dir.join("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk");
     // The invariant is "was this APK built from these sources", and the
@@ -105,7 +104,7 @@ pub(crate) fn ensure_built(
             "[runner] building the instrumentation APK (first run of these sources on this machine)"
         );
     }
-    let built = build(dir)?;
+    let built = build(dir).map_err(ApkError::Build)?;
     debug_assert_eq!(built, apk);
     // Written only after the APK exists: a stamp for a build that did
     // not produce one would claim the artifact is current forever.
@@ -120,42 +119,35 @@ pub(crate) fn ensure_built(
 ///
 /// Shared by both trees, because both have the same obligation: the
 /// artifact must be no older than the sources beside it.
-pub(crate) fn build_apk_in(tree: &Path) -> Result<PathBuf, String> {
+pub(crate) fn build_apk_in(tree: &Path) -> Result<PathBuf, BuildError> {
     // Gradle finds the SDK through ANDROID_HOME or a local.properties, and
     // a shell started over ssh has neither: the build then failed with
     // "SDK location not found", and a caller saw only that `runner up` had.
-    let sdk = smix_adb::sdk_root()
-        .ok_or_else(|| no_sdk(&smix_adb::sdk_candidates(&|k| std::env::var(k).ok())))?;
+    let sdk = smix_adb::sdk_root().ok_or_else(|| BuildError::NoSdk {
+        looked: smix_adb::sdk_candidates(&|k| std::env::var(k).ok()),
+    })?;
     let out = Command::new("./gradlew")
         .args([":app:assembleDebugAndroidTest", "--console=plain"])
         .env("ANDROID_HOME", &sdk)
         .current_dir(tree)
         .output()
-        .map_err(|e| {
-            format!(
-                "the Android runner needs a build and ./gradlew could not start: {e}\n\
-                 Its project is at {} — an Android SDK is required, the same way the \
-                 iOS runner requires Xcode.",
-                tree.display()
-            )
+        .map_err(|error| BuildError::NotStarted {
+            tree: tree.to_path_buf(),
+            error,
         })?;
     if !out.status.success() {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let all: Vec<&str> = stdout.lines().collect();
         let tail = all[all.len().saturating_sub(15)..].join("\n");
-        return Err(format!(
-            "building the Android runner failed in {}:\n{}\n{}",
-            tree.display(),
+        return Err(BuildError::Failed {
+            tree: tree.to_path_buf(),
             tail,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
     }
     let apk = tree.join("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk");
     if !apk.is_file() {
-        return Err(format!(
-            "the gradle build reported success but produced no APK at {}",
-            apk.display()
-        ));
+        return Err(BuildError::NoApk { apk });
     }
     Ok(apk)
 }

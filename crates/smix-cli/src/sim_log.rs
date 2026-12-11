@@ -6,6 +6,7 @@ use std::time::Duration;
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 
 use crate::CliError;
+use smix_error::Cause;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -91,25 +92,25 @@ fn line_fields(raw: &[u8]) -> serde_json::Map<String, serde_json::Value> {
 }
 
 pub async fn run(args: LogArgs) -> Result<(), CliError> {
-    let fail = |s: String| CliError::Other(s);
     let serial = crate::resolve_android_serial(&args.device)?;
     let since = args
         .since
         .as_deref()
         .map(|t| since_epoch(t, Local::now()))
         .transpose()
-        .map_err(fail)?;
+        // the caller's own --since is not a time
+        .map_err(|why| CliError::said(Cause::Flow, why))?;
     let uid = match &args.app {
         None => None,
         Some(pkg) => {
             let uid = smix_adb::AdbClient::new()
                 .package_uid(&serial, pkg)
                 .await
-                .map_err(|e| fail(e.to_string()))?;
+                .map_err(CliError::adb)?;
+            // the caller named an app this device does not have
             Some(uid.ok_or_else(|| {
-                fail(format!(
-                    "{pkg} is not installed on {serial}, so it has no log lines"
-                ))
+                let why = format!("{pkg} is not installed on {serial}, so it has no log lines");
+                CliError::said(Cause::Flow, why)
             })?)
         }
     };
@@ -121,14 +122,18 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         follow: args.follow,
         ..Default::default()
     };
-    let mut cmd: tokio::process::Command = log.command(&serial).map_err(fail)?.into();
+    let mut cmd: tokio::process::Command = log
+        .command(&serial)
+        // the one way it fails: this machine's adb does not start
+        .map_err(CliError::host)?
+        .into();
     cmd.kill_on_drop(true);
     if crate::outcome::json() {
         cmd.stdout(std::process::Stdio::piped());
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| fail(format!("could not run adb: {e}")))?;
+        .map_err(|e| CliError::host(format!("could not run adb: {e}")))?;
     // with --json each line adb prints becomes an object on a line of its own
     let relayed = child.stdout.take().map(|out| {
         tokio::spawn(async move {
@@ -150,7 +155,10 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         Some(ms) => match tokio::time::timeout(Duration::from_millis(ms), child.wait()).await {
             Ok(status) => status,
             Err(_) => {
-                child.kill().await.map_err(|e| fail(e.to_string()))?;
+                child
+                    .kill()
+                    .await
+                    .map_err(|e| CliError::host(e.to_string()))?;
                 relayed.await;
                 eprintln!("log: stopped following after {ms} ms");
                 return Ok(());
@@ -158,15 +166,15 @@ pub async fn run(args: LogArgs) -> Result<(), CliError> {
         },
         None => child.wait().await,
     }
-    .map_err(|e| fail(e.to_string()))?;
+    .map_err(|e| CliError::host(e.to_string()))?;
     relayed.await;
     if status.success() {
         Ok(())
     } else {
-        Err(fail(format!(
-            "adb {} exited {status}",
-            log.args(&serial).join(" ")
-        )))
+        Err(CliError::unjudged(
+            "a typed reason from adb for the log command that exited non-zero",
+            format!("adb {} exited {status}", log.args(&serial).join(" ")),
+        ))
     }
 }
 

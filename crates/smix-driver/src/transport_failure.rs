@@ -1,5 +1,5 @@
+use crate::transport_cause::code_for_unavailable;
 use crate::*;
-use smix_error::Cause;
 
 /// The /tap, /double-tap and /long-press routes decode ONLY a plain
 /// literal `selector.text` — the Swift side has no resolver for id /
@@ -55,46 +55,7 @@ pub fn require_runner_resolvable_selector(
     }))
 }
 
-/// The code for a runner that could not snapshot the app, by the cause it
-/// read from `XCUIApplication.state`: the app gone, or not in front, is a
-/// fact about the app; any other category, known or not, is the reading
-/// failing.
-fn code_for_unavailable(category: Option<&str>) -> FailureCode {
-    match category {
-        Some("not-running" | "crashed-during-init") => FailureCode::AppNotRunning,
-        Some("in-background") => FailureCode::AppNotInForeground,
-        _ => FailureCode::DriverError,
-    }
-}
-
 const NO_RUNNER_ON_THE_PORT: &str = "start one with `smix runner up --device <device>`; if one is up on another port, set SMIX_RUNNER_PORT to that port";
-
-/// Whose failure a runner call that did not come back is, as far as the
-/// error itself says. Nothing answering the port and a wait this side
-/// gave up on are the machine's; a step too long for one request is the
-/// flow's; a runner that hung up or named a refusal does not say whose.
-pub fn transport_cause(e: &RunnerTransportError) -> Cause {
-    match e {
-        RunnerTransportError::Unreachable { .. } => Cause::Host,
-        RunnerTransportError::FetchFailed { source, .. } if source.is_connect() => Cause::Host,
-        RunnerTransportError::OutlastsTheRunner { .. } => Cause::Flow,
-        RunnerTransportError::SentWithoutAnswer { .. } => {
-            if e.unanswered_because_the_host_stopped_waiting() == Some(true) {
-                Cause::Host
-            } else {
-                Cause::Unknown
-            }
-        }
-        RunnerTransportError::RefusedNaming { .. } => Cause::Unknown,
-        RunnerTransportError::AppUnavailable { category, .. } => {
-            code_for_unavailable(category.as_deref()).usual_cause()
-        }
-        // the enum is non_exhaustive: a body that could not be read, a
-        // status nobody named and whatever comes later are smix not
-        // understanding its own runner
-        _ => FailureCode::DriverError.usual_cause(),
-    }
-}
 
 /// What a transport error means to a caller, in one place.
 ///
@@ -102,6 +63,7 @@ pub fn transport_cause(e: &RunnerTransportError) -> Cause {
 /// drifts from this one, and the thing that drifts first is the hint —
 /// which is the half a reader acts on.
 pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
+    let never = no_runner_answered(&e);
     let (code, hint) = match &e {
         RunnerTransportError::Unreachable { .. } => (
             FailureCode::DriverError,
@@ -256,6 +218,7 @@ pub fn transport_to_failure(e: RunnerTransportError) -> ExpectationFailure {
         code: Some(code),
         message,
         hint,
+        no_runner_answered: never,
         ..FailureInit::caused_by(cause)
     })
 }

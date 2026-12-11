@@ -59,6 +59,23 @@ impl ActError {
         }
     }
 
+    /// This failure for a command that prints its sentence and nothing
+    /// else of it: whose it is and whether a runner ever answered are
+    /// read from the failure, never from the sentence.
+    pub(crate) fn sentence_only(self) -> crate::CliError {
+        let said = self.to_string();
+        match &self {
+            ActError::Failed { failure, .. } => crate::CliError::driver(failure, said),
+            ActError::BadSelector(..) => crate::CliError::said(Cause::Flow, said),
+            ActError::Said { cause, .. } => crate::CliError::said(*cause, said),
+            ActError::Timeout { .. } => crate::CliError::unjudged(
+                "whether the app never showed the element or the selector names \
+                 something not on this screen",
+                said,
+            ),
+        }
+    }
+
     pub(crate) fn prompt(failure: ExpectationFailure) -> Self {
         ActError::Failed {
             said: format!("runner transport: {}", failure.to_prompt()),
@@ -89,6 +106,10 @@ impl ActError {
 impl From<ActError> for crate::CliError {
     fn from(e: ActError) -> Self {
         let said = e.to_string();
+        // read from the driver's mark, set where the runner client's error
+        // was still a type
+        let no_runner =
+            matches!(&e, ActError::Failed { failure, .. } if failure.no_runner_answered);
         let failure = match e {
             // what was typed does not parse: nothing was sent
             ActError::BadSelector(..) => {
@@ -101,13 +122,41 @@ impl From<ActError> for crate::CliError {
             // the element did not come in time, and nothing read here says
             // whether the app never showed it or the selector names
             // something that is not on this screen
-            ActError::Timeout { read, .. } => {
-                Failure::said(Cause::Unknown, FailureCode::Timeout, said.clone()).with(read)
-            }
+            ActError::Timeout { read, .. } => Failure::unjudged(
+                "whether the app never showed the element or the selector names \
+                     something not on this screen",
+                FailureCode::Timeout,
+                said.clone(),
+            )
+            .with(read),
         };
-        crate::CliError::Failed {
-            said,
-            failure: Box::new(failure),
+        let failure = Box::new(failure);
+        if no_runner {
+            crate::CliError::NoRunnerAnswered { said, failure }
+        } else {
+            crate::CliError::Failed { said, failure }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A wait that ran out of time, said as a sentence only, is judged at
+    /// the one constructor that names what is lacking.
+    #[test]
+    fn a_timeout_said_alone_names_what_is_lacking() {
+        let timeout = ActError::Timeout {
+            selector: "id=go".into(),
+            timeout_ms: 5,
+            read: Object::new(),
+        };
+        let said = timeout.to_string();
+        let judged = timeout.sentence_only();
+        assert!(
+            matches!(&judged, crate::CliError::Unjudged(s) if *s == said),
+            "{judged:?}"
+        );
     }
 }

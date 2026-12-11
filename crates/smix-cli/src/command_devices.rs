@@ -236,8 +236,8 @@ mod tests {
             );
         }
         touches(
-            &["sim", "screenshot", "--device", "emulator-5560", "x.png"],
-            &Touches::Devices(vec!["emulator-5560"]),
+            &["sim", "screenshot", "--device", "emulator-6560", "x.png"],
+            &Touches::Devices(vec!["emulator-6560"]),
         );
         touches(
             &[

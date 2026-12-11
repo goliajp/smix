@@ -47,11 +47,14 @@ impl Forward {
     /// finish: the result carries what was read afterwards, and the
     /// command fails with the same sentence.
     pub(crate) fn not_stopped(self, runner: Runner, why: String) -> crate::CliError {
+        // every part of an unfinished stop is this machine's: a process
+        // not ended, a forward still recorded, a ledger row not dropped,
+        // a port still answering
         self.read_after(runner)
-            .failed(Cause::Unknown, why.clone())
+            .failed(Cause::Host, why.clone())
             .noted()
             .print();
-        crate::CliError::Other(why)
+        crate::CliError::host(why)
     }
 
     fn read_after(self, runner: Runner) -> crate::outcome::Outcome {

@@ -17,20 +17,36 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
         // the rows kept are listed whichever half failed
         let (rows, failed) = match settings {
             Ok(s) => (Some(s.left), Ok(s.failed)),
-            Err(e) => (None, Err(e)),
+            // the ledgers of this machine could not be found or listed
+            Err(e) => (None, Err(CliError::host(e))),
         };
-        let why = match reclaimed.and_then(|devices| failed.map(|settings| devices + settings)) {
-            Ok(0) => {
-                read_back::cleanup(None, dry_run, rows.as_deref()).await;
-                return Ok(ExitCode::SUCCESS);
-            }
-            Ok(n) => format!("{n} thing(s) could not be closed or put back; each is said above"),
+        // the settings are put back first, so the first of theirs that
+        // failed is the first failure
+        let (cause, why) = match reclaimed.and_then(|devices| failed.map(|s| s.then(devices))) {
             Err(e) => {
                 eprintln!("error: {e}");
-                e
+                (e.whose(), e.to_string())
+            }
+            Ok(all) => {
+                let Some(party) = all.first() else {
+                    read_back::cleanup(None, dry_run, rows.as_deref()).await;
+                    return Ok(ExitCode::SUCCESS);
+                };
+                let cause = party.unwrap_or_else(|| {
+                    crate::error::unjudged_cause(
+                        "a typed reason from simctl or adb for what it refused, where the \
+                         first thing not closed or put back failed on a tool that exited in \
+                         failure and only its words say why",
+                    )
+                });
+                let n = all.count();
+                (
+                    cause,
+                    format!("{n} thing(s) could not be closed or put back; each is said above"),
+                )
             }
         };
-        read_back::cleanup_failed(why, rows.as_deref());
+        read_back::cleanup_failed(cause, why, rows.as_deref());
         return Ok(ExitCode::from(1));
     }
     let owner = smix_lease::owners::current();
@@ -43,9 +59,7 @@ pub(crate) async fn cleanup(dry_run: bool, orphans: bool) -> Result<ExitCode, Cl
 
 pub(crate) async fn down(port: Option<u16>) -> Result<ExitCode, CliError> {
     let root = smix_workspace_root()?;
-    down::run(&root, act::runner_port(port)?)
-        .await
-        .map_err(CliError::Other)?;
+    down::run(&root, act::runner_port(port)?).await?;
     let (after, verified) = crate::cmd::host_read_back::swept(down::left_open());
     changes::DOWN
         .done(None, verified)

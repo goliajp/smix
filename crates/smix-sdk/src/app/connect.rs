@@ -211,6 +211,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("open_session wire: {e}"),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
@@ -275,6 +276,7 @@ impl App {
                 code: Some(FailureCode::DriverError),
                 message: probe_said("runner", &e),
                 hint: Some(format!("check SmixRunner started on port {port}")),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
@@ -341,6 +343,7 @@ impl App {
                 hint: Some(format!(
                     "check smix-android-runner instrument is up on port {port}"
                 )),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_error::Cause::Host)
             })
         })?;
@@ -477,11 +480,10 @@ impl App {
 /// answered is unreachable, and one that answered with an error is said in
 /// the error's own words.
 fn probe_said(runner: &str, e: &smix_driver::RunnerTransportError) -> String {
-    let said = e.to_string();
-    if said.contains(smix_driver::NEVER_ANSWERED) {
-        format!("{runner} unreachable: {said}")
+    if smix_driver::no_runner_answered(e) {
+        format!("{runner} unreachable: {e}")
     } else {
-        said
+        e.to_string()
     }
 }
 

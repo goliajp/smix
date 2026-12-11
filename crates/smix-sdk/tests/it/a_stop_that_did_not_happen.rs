@@ -150,7 +150,7 @@ fn launch_app(stop: Stop) -> (App, Arc<Mutex<bool>>) {
     };
     let runner = HttpRunnerClient::with_base("http://127.0.0.1:1");
     let app = App::new_with(Box::new(SimctlDriver::new(runner)), Box::new(device))
-        .with_udid("emulator-5554");
+        .with_udid("emulator-6554");
     (app, launched)
 }
 

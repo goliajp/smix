@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use smix_capsule::runner::{
-    AlreadyServing, RunnerState, SessionProbe, decide_already_serving, probe_session,
+    AlreadyServing, RunnerState, ServedBy, SessionProbe, decide_already_serving, probe_session,
     probe_session_for,
 };
 
@@ -95,7 +95,7 @@ fn serve_recording(status: u16, body: &'static str) -> (u16, Arc<Mutex<String>>)
     (port, heard)
 }
 
-fn state(udid: &str, bundle: Option<&str>) -> RunnerState {
+pub(super) fn state(udid: &str, bundle: Option<&str>) -> RunnerState {
     RunnerState {
         pid: 4242,
         udid: udid.to_string(),
@@ -176,59 +176,6 @@ fn ours_and_working_is_reported_up() {
 }
 
 #[test]
-fn ours_and_dead_refuses_with_both_facts_and_the_way_out() {
-    let st = state("UDID-1", Some("com.example.app"));
-    let probe = SessionProbe::Gone {
-        reason: "not-running".into(),
-        hint: "reinstalled out from under the runner".into(),
-    };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
-        Some(&st),
-        22087,
-        "UDID-1",
-        Some("com.example.app"),
-        &probe,
-        false,
-        None,
-    ) else {
-        panic!("a dead session must not be reported as up");
-    };
-    assert!(
-        message.contains("/health"),
-        "say what did answer: {message}"
-    );
-    assert!(
-        message.contains("session"),
-        "say what did not answer: {message}"
-    );
-    assert!(
-        message.contains("not-running"),
-        "the runner's own reason belongs in the sentence: {message}"
-    );
-    assert!(
-        message.contains("smix runner cycle"),
-        "name the command that recovers it: {message}"
-    );
-    assert!(
-        message.contains("--force"),
-        "name the flag that recovers it in place: {message}"
-    );
-}
-
-#[test]
-fn ours_and_silent_is_the_same_refusal() {
-    let st = state("UDID-1", None);
-    let probe = SessionProbe::Silent {
-        detail: "connected, then nothing before the deadline".into(),
-    };
-    let verdict = decide_already_serving(Some(&st), 22087, "UDID-1", None, &probe, false, None);
-    assert!(
-        matches!(&verdict, AlreadyServing::Refuse { message } if message.contains("smix runner cycle")),
-        "silence is not usability either: {verdict:?}"
-    );
-}
-
-#[test]
 fn ours_and_dead_with_force_recovers() {
     let st = state("UDID-1", Some("com.example.app"));
     let probe = SessionProbe::Gone {
@@ -257,7 +204,10 @@ fn force_does_not_unlock_the_ownership_judgement() {
         reason: "not-running".into(),
         hint: "…".into(),
     };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse {
+        by: ServedBy::Another,
+        message,
+    } = decide_already_serving(
         Some(&theirs),
         22087,
         "UDID-1",
@@ -265,7 +215,8 @@ fn force_does_not_unlock_the_ownership_judgement() {
         &probe,
         true,
         None,
-    ) else {
+    )
+    else {
         panic!("--force must not reach across to somebody else's runner");
     };
     assert!(
@@ -284,7 +235,10 @@ fn force_does_not_unlock_an_unrecorded_runner_either() {
         reason: "not-running".into(),
         hint: "…".into(),
     };
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse {
+        by: ServedBy::Unrecorded,
+        message,
+    } = decide_already_serving(
         None,
         22087,
         "UDID-1",
@@ -292,7 +246,8 @@ fn force_does_not_unlock_an_unrecorded_runner_either() {
         &probe,
         true,
         None,
-    ) else {
+    )
+    else {
         panic!("--force must not kill a runner the store has never heard of");
     };
     assert!(
@@ -343,7 +298,10 @@ fn not_naming_an_app_sends_no_name_rather_than_an_empty_one() {
 fn an_unrecorded_runner_refusal_cites_the_checkouts_old_record() {
     let probe = SessionProbe::Usable;
     let evidence = "/w/.smix/kv `runner-ios` names udid=UDID-1 port=22087 pid=4242";
-    let AlreadyServing::Refuse { message } = decide_already_serving(
+    let AlreadyServing::Refuse {
+        by: ServedBy::Unrecorded,
+        message,
+    } = decide_already_serving(
         None,
         22087,
         "UDID-1",
@@ -351,7 +309,8 @@ fn an_unrecorded_runner_refusal_cites_the_checkouts_old_record() {
         &probe,
         false,
         Some(evidence),
-    ) else {
+    )
+    else {
         panic!("a runner the ledger does not record must still be refused");
     };
     assert!(

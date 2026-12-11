@@ -28,7 +28,7 @@ fn a_relay_on_the_port_is_asked_about_rather_than_refused() {
     // exactly that, and refusing it stopped a dry run.
     let v = decide(
         28090,
-        Some("emulator-5554"),
+        Some("emulator-6554"),
         &Authority::Unavailable {
             why: "1 process(es) serve the port and none of them names a device".into(),
         },
@@ -41,15 +41,15 @@ fn a_relay_on_the_port_is_asked_about_rather_than_refused() {
 
 #[test]
 fn adb_forwards_are_read_by_local_port_not_remote() {
-    // Verbatim from `adb forward --list` on the machine where this
-    // was found. Every row's remote is 28080, so a parser reading
+    // The shape of `adb forward --list` on the machine where this was
+    // found, the serials moved to ports no emulator takes. Every row's remote is 28080, so a parser reading
     // the wrong column agrees with everything.
-    let text = "emulator-5556 tcp:28080 tcp:28080\n\
-                    emulator-5556 tcp:22089 tcp:28080\n\
-                    emulator-5554 tcp:28090 tcp:28080\n";
-    assert_eq!(parse_adb_forwards(text, 28090), vec!["emulator-5554"]);
-    assert_eq!(parse_adb_forwards(text, 28080), vec!["emulator-5556"]);
-    assert_eq!(parse_adb_forwards(text, 22089), vec!["emulator-5556"]);
+    let text = "emulator-6556 tcp:28080 tcp:28080\n\
+                    emulator-6556 tcp:22089 tcp:28080\n\
+                    emulator-6554 tcp:28090 tcp:28080\n";
+    assert_eq!(parse_adb_forwards(text, 28090), vec!["emulator-6554"]);
+    assert_eq!(parse_adb_forwards(text, 28080), vec!["emulator-6556"]);
+    assert_eq!(parse_adb_forwards(text, 22089), vec!["emulator-6556"]);
     assert!(parse_adb_forwards(text, 22087).is_empty());
 }
 
@@ -126,9 +126,9 @@ fn only_processes_listening_on_the_port_are_asked_about() {
 #[test]
 fn agreeing_port_proceeds() {
     assert_eq!(
-        decide(28090, Some("emulator-5554"), &owners(&["emulator-5554"])),
+        decide(28090, Some("emulator-6554"), &owners(&["emulator-6554"])),
         Verdict::Proceed {
-            device: Some("emulator-5554".into()),
+            device: Some("emulator-6554".into()),
             unchecked: None
         }
     );
@@ -136,13 +136,13 @@ fn agreeing_port_proceeds() {
 
 #[test]
 fn disagreeing_port_refuses_and_names_both_sides() {
-    let v = decide(28080, Some("emulator-5554"), &owners(&["emulator-5556"]));
+    let v = decide(28080, Some("emulator-6554"), &owners(&["emulator-6556"]));
     let Verdict::Refuse { reason } = v else {
         panic!("a port reaching another device must not proceed");
     };
     // Both halves, or the reader cannot tell which way round it is.
-    assert!(reason.contains("emulator-5554"), "reason: {reason}");
-    assert!(reason.contains("emulator-5556"), "reason: {reason}");
+    assert!(reason.contains("emulator-6554"), "reason: {reason}");
+    assert!(reason.contains("emulator-6556"), "reason: {reason}");
     assert!(reason.contains("28080"), "reason: {reason}");
 }
 
@@ -157,9 +157,9 @@ fn a_port_that_reaches_nobody_is_the_connections_story() {
     // reaches SOMEONE ELSE; a port that reaches nobody carries no
     // action to any device, so there is nothing to protect.
     assert_eq!(
-        decide(28080, Some("emulator-5554"), &NONE),
+        decide(28080, Some("emulator-6554"), &NONE),
         Verdict::Proceed {
-            device: Some("emulator-5554".into()),
+            device: Some("emulator-6554".into()),
             unchecked: None
         }
     );
@@ -169,8 +169,8 @@ fn a_port_that_reaches_nobody_is_the_connections_story() {
 fn two_claimants_refuse() {
     let v = decide(
         28080,
-        Some("emulator-5554"),
-        &owners(&["emulator-5554", "emulator-5556"]),
+        Some("emulator-6554"),
+        &owners(&["emulator-6554", "emulator-6556"]),
     );
     assert!(
         matches!(v, Verdict::Refuse { .. }),
@@ -181,9 +181,9 @@ fn two_claimants_refuse() {
 #[test]
 fn unnamed_adopts_the_single_owner_and_says_so() {
     assert_eq!(
-        decide(28080, None, &owners(&["emulator-5556"])),
+        decide(28080, None, &owners(&["emulator-6556"])),
         Verdict::Proceed {
-            device: Some("emulator-5556".into()),
+            device: Some("emulator-6556".into()),
             unchecked: None
         },
         "with no device named, the port's owner is the answer — stated, not assumed"

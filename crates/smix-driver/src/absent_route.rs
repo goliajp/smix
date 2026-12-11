@@ -129,7 +129,7 @@ pub(crate) fn hint_unasked(e: &RunnerTransportError) -> Option<String> {
 /// nothing asked, when `e` is not a runner saying it has no such route.
 pub(crate) async fn hint(
     runner: &HttpRunnerClient,
-    driving: Platform,
+    driving: Option<Platform>,
     e: &RunnerTransportError,
 ) -> Option<String> {
     let route = route(e)?;
@@ -137,14 +137,16 @@ pub(crate) async fn hint(
         Ok(id) => Said::Read(id),
         Err(unread) => Said::Unread(unread.to_string()),
     };
-    Some(words(route, Some(driving), &said, OURS))
+    Some(words(route, driving, &said, OURS))
 }
 
 /// The failure `to_failure` gives for `e`; when `e` is a runner saying it
 /// has no such route, with the hint from asking the runner what it is.
-async fn asked(
+/// `driving` is `None` for a caller that does not say which platform it
+/// drives.
+pub(crate) async fn asked(
     runner: &HttpRunnerClient,
-    driving: Platform,
+    driving: Option<Platform>,
     e: RunnerTransportError,
     to_failure: impl FnOnce(RunnerTransportError) -> ExpectationFailure,
 ) -> ExpectationFailure {
@@ -160,7 +162,7 @@ impl crate::IosDriver {
         e: RunnerTransportError,
         to_failure: impl FnOnce(RunnerTransportError) -> ExpectationFailure,
     ) -> ExpectationFailure {
-        asked(self.runner(), Platform::Ios, e, to_failure).await
+        asked(self.runner(), Some(Platform::Ios), e, to_failure).await
     }
 
     pub(crate) async fn failed(&self, e: RunnerTransportError) -> ExpectationFailure {
@@ -196,7 +198,7 @@ impl crate::AndroidDriver {
         e: RunnerTransportError,
         to_failure: impl FnOnce(RunnerTransportError) -> ExpectationFailure,
     ) -> ExpectationFailure {
-        asked(self.runner(), Platform::Android, e, to_failure).await
+        asked(self.runner(), Some(Platform::Android), e, to_failure).await
     }
 
     /// The failure of the runner call `method` made.

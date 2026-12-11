@@ -8,6 +8,7 @@
 use super::key::{Key, Platform, Value};
 use crate::CliError;
 use crate::not_for_this_kind::Typed;
+use smix_error::Cause;
 
 /// The settings asked for, as names and values.
 pub(crate) type Settings = Vec<(Key, Value)>;
@@ -39,10 +40,14 @@ fn parse(words: &[String], platform: Platform) -> Result<Vec<(Key, Value)>, CliE
     let pair = |w: &String| {
         let (name, value) = w
             .split_once('=')
-            .ok_or_else(|| CliError::Other(format!("{w:?}: expected name=value")))?;
+            // each of the three is a word the caller typed
+            .ok_or_else(|| CliError::said(Cause::Flow, format!("{w:?}: expected name=value")))?;
         let key = Key::named(name).ok_or_else(|| {
             let there = Key::ALL.map(Key::name).join(", ");
-            CliError::Other(format!("no setting named {name:?}; there are {there}"))
+            CliError::said(
+                Cause::Flow,
+                format!("no setting named {name:?}; there are {there}"),
+            )
         })?;
         if let Some(why) = key.missing_on(platform) {
             let why = format!("{name} on {}: {why}", platform.name());
@@ -56,7 +61,7 @@ fn parse(words: &[String], platform: Platform) -> Result<Vec<(Key, Value)>, CliE
             key.parse(value, platform)
                 .map_err(|why| match key.parse(value, other(platform)) {
                     Ok(_) => CliError::not_for_this_kind(Typed::SettingValueOfAnotherPlatform, why),
-                    Err(_) => CliError::Other(why),
+                    Err(_) => CliError::said(Cause::Flow, why),
                 })?;
         Ok((key, value))
     };

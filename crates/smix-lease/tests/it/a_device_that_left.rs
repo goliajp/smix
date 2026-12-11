@@ -62,17 +62,17 @@ fn live(emulators: &[(&str, &str)], simulators: Option<&[(&str, bool)]>) -> Live
 fn an_emulator_off_adbs_list_whose_console_answers_is_still_here() {
     // restoring a boot snapshot, adb lists nothing on the serial for about
     // a second while the emulator's console keeps answering
-    let l = lease("emulator-5610", vec![emulator("sim-smix-mini2-android")]);
+    let l = lease("emulator-6610", vec![emulator("sim-smix-mini2-android")]);
     let mut restoring = live(&[], None);
-    restoring.consoles = vec![("emulator-5610".into(), "sim-smix-mini2-android".into())];
+    restoring.consoles = vec![("emulator-6610".into(), "sim-smix-mini2-android".into())];
     assert_eq!(vanish::presence(&l, &restoring), Presence::Present);
 }
 
 #[test]
 fn a_console_answering_as_another_avd_is_not_the_device() {
-    let l = lease("emulator-5610", vec![emulator("sim-smix-mini2-android")]);
+    let l = lease("emulator-6610", vec![emulator("sim-smix-mini2-android")]);
     let mut other = live(&[], None);
-    other.consoles = vec![("emulator-5610".into(), "qip-insight-01".into())];
+    other.consoles = vec![("emulator-6610".into(), "qip-insight-01".into())];
     assert_eq!(
         vanish::presence(&l, &other),
         Presence::Gone {
@@ -83,7 +83,7 @@ fn a_console_answering_as_another_avd_is_not_the_device() {
 
 #[test]
 fn an_emulator_adb_no_longer_lists_is_gone() {
-    let l = lease("emulator-5560", vec![emulator("sim-smix-android-01")]);
+    let l = lease("emulator-6560", vec![emulator("sim-smix-android-01")]);
     assert_eq!(
         vanish::presence(&l, &live(&[], None)),
         Presence::Gone { slot_now: None }
@@ -94,9 +94,9 @@ fn an_emulator_adb_no_longer_lists_is_gone() {
 fn a_slot_now_answering_for_another_avd_is_gone_and_names_it() {
     // The serial is a port. The same port answering for a different AVD
     // is not the device this ledger was written about.
-    let l = lease("emulator-5554", vec![emulator("sim-smix-android-01")]);
+    let l = lease("emulator-6554", vec![emulator("sim-smix-android-01")]);
     assert_eq!(
-        vanish::presence(&l, &live(&[("emulator-5554", "qip-consumer-36")], None)),
+        vanish::presence(&l, &live(&[("emulator-6554", "qip-consumer-36")], None)),
         Presence::Gone {
             slot_now: Some("qip-consumer-36".into())
         }
@@ -105,9 +105,9 @@ fn a_slot_now_answering_for_another_avd_is_gone_and_names_it() {
 
 #[test]
 fn the_same_avd_on_the_same_slot_is_present() {
-    let l = lease("emulator-5560", vec![emulator("sim-smix-android-01")]);
+    let l = lease("emulator-6560", vec![emulator("sim-smix-android-01")]);
     assert_eq!(
-        vanish::presence(&l, &live(&[("emulator-5560", "sim-smix-android-01")], None)),
+        vanish::presence(&l, &live(&[("emulator-6560", "sim-smix-android-01")], None)),
         Presence::Present
     );
 }
@@ -117,7 +117,7 @@ fn an_emulator_when_adb_could_not_be_asked_cannot_be_judged() {
     // Not "gone". A machine where adb is missing, or its server would not
     // start, would otherwise record every emulator it ever had as having
     // left — a history of things that did not happen.
-    let l = lease("emulator-5560", vec![emulator("sim-smix-android-01")]);
+    let l = lease("emulator-6560", vec![emulator("sim-smix-android-01")]);
     let nobody_asked = LiveDevices {
         adb: None,
         simulators: None,
@@ -170,7 +170,7 @@ fn dir() -> (tempfile::TempDir, LeaseDir) {
 fn a_departure_is_kept_once_and_read_back_whole() {
     let (_t, d) = dir();
     let h = held(lease(
-        "emulator-5560",
+        "emulator-6560",
         vec![
             Resource::Booted { by_us: true },
             emulator("sim-smix-android-01"),
@@ -206,9 +206,9 @@ fn a_departure_is_kept_once_and_read_back_whole() {
 #[test]
 fn the_record_of_departures_is_not_mistaken_for_a_device() {
     let (_t, d) = dir();
-    store::add_resource(&d, "emulator-5560", Resource::Booted { by_us: true }).expect("ledger");
+    store::add_resource(&d, "emulator-6560", Resource::Booted { by_us: true }).expect("ledger");
     let h = held(lease(
-        "emulator-5560",
+        "emulator-6560",
         vec![Resource::Booted { by_us: true }],
     ));
     let v = vanish::vanished_from(&h, None, "2026-09-24T01:00:00Z", "smix status", vec![]);
@@ -217,7 +217,7 @@ fn the_record_of_departures_is_not_mistaken_for_a_device() {
     // the history file appearing as a second device is red.
     assert_eq!(
         d.device_ids().expect("listed"),
-        vec!["emulator-5560".to_string()]
+        vec!["emulator-6560".to_string()]
     );
 }
 
@@ -233,9 +233,9 @@ fn a_shutdown_leaves_no_husk_to_be_mistaken_for_a_departure() {
     // ledger alive, the next command would find an emulator ledger whose
     // device is gone and record smix's own shutdown as a disappearance.
     let (_t, d) = dir();
-    store::record_boot(&d, "emulator-5560", true).expect("boot");
-    store::add_resource(&d, "emulator-5560", emulator("sim-smix-android-01")).expect("identity");
-    store::drop_resource_kind(&d, "emulator-5560", &Resource::Booted { by_us: true })
+    store::record_boot(&d, "emulator-6560", true).expect("boot");
+    store::add_resource(&d, "emulator-6560", emulator("sim-smix-android-01")).expect("identity");
+    store::drop_resource_kind(&d, "emulator-6560", &Resource::Booted { by_us: true })
         .expect("shutdown");
     assert_eq!(d.device_ids().expect("listed"), Vec::<String>::new());
 }

@@ -14,7 +14,7 @@ fn what_android_refuses_is_what_the_table_says_it_refuses() {
         for (action, row) in ACTION_PLATFORMS {
             if let Availability::RefusedByName { why, instead } = row[idx] {
                 let serial = if kind == DeviceKind::Emulator {
-                    "emulator-5554"
+                    "emulator-6554"
                 } else {
                     "R5CT52DF07D"
                 };
@@ -101,7 +101,7 @@ fn a_leg_of_no_length_takes_no_time() {
 async fn a_route_needs_somewhere_to_go() {
     let device = AndroidDeviceControl::new();
     let err = device
-        .location_start("emulator-5554", &[(35.0, 139.0)], None)
+        .location_start("emulator-6554", &[(35.0, 139.0)], None)
         .await
         .expect_err("one waypoint is not a route");
     assert!(err.to_string().contains("≥2 waypoints"), "{err}");
@@ -111,7 +111,7 @@ async fn a_route_needs_somewhere_to_go() {
 async fn a_route_walked_at_zero_speed_never_arrives() {
     let device = AndroidDeviceControl::new();
     let err = device
-        .location_start("emulator-5554", &[(35.0, 139.0), (36.0, 140.0)], Some(0.0))
+        .location_start("emulator-6554", &[(35.0, 139.0), (36.0, 140.0)], Some(0.0))
         .await
         .expect_err("zero speed would divide by zero and tick forever");
     assert!(err.to_string().contains("positive"), "{err}");
@@ -124,7 +124,7 @@ async fn a_route_walked_at_zero_speed_never_arrives() {
 async fn a_keychain_reset_is_refused_on_both_kinds_of_android_device() {
     let device = AndroidDeviceControl::new();
     for (serial, kind) in [
-        ("emulator-5554", smix_simctl::registry::DeviceKind::Emulator),
+        ("emulator-6554", smix_simctl::registry::DeviceKind::Emulator),
         (
             "R5CT52DF07D",
             smix_simctl::registry::DeviceKind::PhysicalAndroid,

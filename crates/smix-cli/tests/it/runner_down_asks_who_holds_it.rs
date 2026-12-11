@@ -32,7 +32,7 @@ fn a_live_stranger() -> (std::process::Child, ProcIdentity) {
 }
 
 fn down(machine: &std::path::Path, port: u16) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_smix"))
+    super::the_smix_binary::smix()
         .args(["runner", "down", "--runner-port", &port.to_string()])
         .current_dir(machine)
         .env("SMIX_MACHINE_DIR", machine)
@@ -135,7 +135,7 @@ fn a_bare_down_under_the_port_variable_says_so_and_still_asks_who_holds_it() {
     let (mut child, stranger) = a_live_stranger();
     smix_lease::store::set_holder(&leases, UDID, stranger.clone()).expect("record the holder");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["runner", "down"])
         .current_dir(machine.path())
         .env("SMIX_MACHINE_DIR", machine.path())
@@ -186,7 +186,7 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
     // nothing listens here and nothing is recorded: there is no runner to end
     let nobody = super::nobody_listens::nobody_listens();
     let port = nobody.port();
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args([
             "runner",
             "down",
@@ -218,7 +218,7 @@ fn a_port_typed_beside_a_device_counts_when_the_variable_holds_the_same_one() {
 #[test]
 fn down_with_neither_a_device_nor_a_port_stops_nothing() {
     let machine = a_machine_to_run_in();
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["runner", "down"])
         .current_dir(machine.path())
         .env("SMIX_MACHINE_DIR", machine.path())

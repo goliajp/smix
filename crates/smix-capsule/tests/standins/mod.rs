@@ -70,10 +70,21 @@ pub fn gone_within(pid: u32, limit: Duration) -> bool {
 /// Run the test `name` again in `root` as the process that brings a
 /// runner up, and give back everything it said.
 pub fn bring_up_in(root: &Path, name: &str, case: &str, env: &[(&str, &str)]) -> String {
+    // a case with no adb of its own gets one that fails, so a /usr/bin/adb
+    // on the PATH below does not start a server that finds the machine's
+    // emulators
+    let tools = root.join("sdk/platform-tools");
+    if !tools.join("adb").exists() {
+        std::fs::create_dir_all(&tools).expect("the test's directory is writable");
+        executable(&tools.join("adb"), "exit 1");
+    }
     let out: Output = Command::new(std::env::current_exe().expect("this test's binary"))
         .args(["--exact", name, "--nocapture"])
         .current_dir(root)
         .env_clear()
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("HOME", root)
         .env(
             "PATH",

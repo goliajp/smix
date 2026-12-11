@@ -1,3 +1,4 @@
+mod a_device_list_simctl_refused_says_it_exited;
 mod a_keyboard_setting_is_read;
 mod a_recording_needs_a_device_that_is_on;
 mod app_is_installed;

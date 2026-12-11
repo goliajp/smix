@@ -163,6 +163,24 @@ fn unsaid(udid: &str, phone_because: &str) -> String {
     )
 }
 
+/// How a runner is built for the physical device `udid`: signed by `team`,
+/// or by the one team this machine's identities name.
+///
+/// # Errors
+///
+/// No team was said and the identities here name none, or several.
+pub fn build_signed(
+    udid: &str,
+    team: Option<&str>,
+    bundle_prefix: Option<&str>,
+) -> Result<RunnerBuild, crate::signing::SigningError> {
+    let team = crate::signing::team_for(team, || crate::signing::collect_facts(udid))?;
+    Ok(RunnerBuild::Physical {
+        team,
+        bundle_prefix: bundle_prefix.map(str::to_string),
+    })
+}
+
 /// How the runner for `udid` is built.
 pub fn build_for(
     leases: &LeaseDir,
@@ -177,14 +195,7 @@ pub fn build_for(
             physical: true,
             team,
             bundle_prefix,
-        } => {
-            let team = crate::signing::team_for(team, || crate::signing::collect_facts(udid))
-                .map_err(|e| e.to_string())?;
-            Ok(RunnerBuild::Physical {
-                team,
-                bundle_prefix: bundle_prefix.map(str::to_string),
-            })
-        }
+        } => build_signed(udid, team, bundle_prefix).map_err(|e| e.to_string()),
         BuildAsked::Recorded => match record(leases, udid)? {
             Record::Build(build) => Ok(build),
             Record::Simulator => Ok(RunnerBuild::Simulator),

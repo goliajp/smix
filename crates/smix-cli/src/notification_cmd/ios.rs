@@ -3,7 +3,9 @@
 //! background or gone keeps the runner waiting half a minute.
 
 use super::opened::{Opened, Read};
-use super::{Notice, Row, is_row, middle, other, row_of, until, walk, which, words};
+use super::{Notice, Row, is_row, middle, not_among, row_of, until, walk, which, words};
+use crate::CliError;
+use smix_error::Cause;
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
 use smix_simctl::SimctlClient;
@@ -86,7 +88,11 @@ impl Screen {
     }
 
     pub(super) async fn look(&self) -> Result<Looked, crate::CliError> {
-        let tree = self.0.get_tree(None).await.map_err(other)?;
+        let tree = self
+            .0
+            .get_tree(None)
+            .await
+            .map_err(|e| CliError::runner(&e, e.to_string()))?;
         Ok(looked(&tree.root))
     }
 
@@ -95,11 +101,14 @@ impl Screen {
             .tap_at_norm_coord(at.0, at.1)
             .await
             .map(drop)
-            .map_err(other)
+            .map_err(|e| CliError::runner(&e, e.to_string()))
     }
 
     async fn drag(&self, from: (f64, f64), to: (f64, f64)) -> Result<(), crate::CliError> {
-        self.0.swipe_at_norm_coord(from, to).await.map_err(other)?;
+        self.0
+            .swipe_at_norm_coord(from, to)
+            .await
+            .map_err(|e| CliError::runner(&e, e.to_string()))?;
         // what it moved comes to rest
         tokio::time::sleep(Duration::from_millis(1200)).await;
         Ok(())
@@ -109,7 +118,7 @@ impl Screen {
         self.0
             .press_key(smix_input::KeyName::Home)
             .await
-            .map_err(other)?;
+            .map_err(|e| CliError::runner(&e, e.to_string()))?;
         tokio::time::sleep(Duration::from_millis(1200)).await;
         Ok(())
     }
@@ -195,11 +204,15 @@ pub(super) async fn tap(
             screen.drag((0.5, 0.75), (0.5, 0.35)).await?;
         }
     }
-    Err(crate::CliError::Other(format!(
-        "{bundle}'s notification {:?} is delivered, but it was not found on the screen of {udid} \
-         to open; `smix sim screenshot --device {udid} <file>` shows what is in front",
-        all[i].title
-    )))
+    // the device has it and its screen never showed it
+    Err(CliError::said(
+        Cause::Device,
+        format!(
+            "{bundle}'s notification {:?} is delivered, but it was not found on the screen of \
+             {udid} to open; `smix sim screenshot --device {udid} <file>` shows what is in front",
+            all[i].title
+        ),
+    ))
 }
 
 /// A notification shown as a banner and kept nowhere else, as an app in
@@ -210,11 +223,11 @@ async fn banner_only(
     why: String,
 ) -> Result<Opened, crate::CliError> {
     let Some(title) = title else {
-        return Err(crate::CliError::Other(why));
+        return Err(not_among(why));
     };
     let shown = |rows: &[Row]| rows.iter().find(|r| r.banner && r.title == title).cloned();
     let Some(row) = shown(&screen.look().await?.rows) else {
-        return Err(crate::CliError::Other(why));
+        return Err(not_among(why));
     };
     screen.open(&row).await?;
     let gone = until(Duration::from_secs(3), || async {
@@ -227,9 +240,11 @@ async fn banner_only(
             read: Read::BannerLeft,
         });
     }
-    Err(crate::CliError::Other(format!(
-        "the banner {title:?} was touched and is still there"
-    )))
+    // the touch went out and the device's screen reads as before
+    Err(CliError::said(
+        Cause::Device,
+        format!("the banner {title:?} was touched and is still there"),
+    ))
 }
 
 #[cfg(test)]

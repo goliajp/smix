@@ -2,7 +2,8 @@
 //! every window.
 
 use super::opened::{Opened, Read};
-use super::{Notice, Row, middle, other, row_of, until, walk, words};
+use super::{Notice, Row, middle, row_of, until, walk, words};
+use crate::CliError;
 use crate::outcome::looked;
 use smix_runner_client::HttpRunnerClient;
 use smix_screen::A11yNode;
@@ -18,7 +19,7 @@ pub(super) async fn posted(serial: &str, bundle: &str) -> Result<Vec<Notice>, cr
     let mut all: Vec<_> =
         smix_sdk::android_notifications::read(&smix_adb::AdbClient::new(), serial)
             .await
-            .map_err(other)?
+            .map_err(CliError::adb)?
             .into_iter()
             .filter(|n| n.package == bundle && !n.group_summary)
             .collect();
@@ -103,7 +104,7 @@ impl Screen {
         smix_adb::AdbClient::new()
             .notification_shade_focused(&self.serial)
             .await
-            .map_err(other)
+            .map_err(CliError::adb)
     }
 
     pub(super) async fn rows(&self) -> Result<Vec<Row>, crate::CliError> {
@@ -112,7 +113,7 @@ impl Screen {
             .client
             .accessibility_tree_only(None)
             .await
-            .map_err(other)?;
+            .map_err(|e| CliError::runner(&e, e.to_string()))?;
         Ok(rows_in(&tree.root, shade))
     }
 
@@ -121,7 +122,7 @@ impl Screen {
             .tap_at_norm_coord(at.0, at.1)
             .await
             .map(drop)
-            .map_err(other)
+            .map_err(|e| CliError::runner(&e, e.to_string()))
     }
 }
 
@@ -146,14 +147,14 @@ pub(super) async fn tap(
                 smix_adb::AdbClient::new()
                     .expand_notifications(serial)
                     .await
-                    .map_err(other)?;
+                    .map_err(CliError::adb)?;
             } else if scrolls < 4 {
                 scrolls += 1;
                 screen
                     .client
                     .swipe_at_norm_coord((0.5, 0.75), (0.5, 0.35))
                     .await
-                    .map_err(other)?;
+                    .map_err(|e| CliError::runner(&e, e.to_string()))?;
             } else {
                 break;
             }
@@ -201,18 +202,22 @@ pub(super) async fn tap(
     let locked = smix_adb::AdbClient::new()
         .keyguard_showing(serial)
         .await
-        .map_err(other)?
+        .map_err(CliError::adb)?
         == Some(true);
     let why = if locked {
         "the screen is locked, and one that asks for a PIN has to be unlocked first"
     } else {
         "it was not found in the shade, or touching it did not open it"
     };
-    Err(crate::CliError::Other(format!(
-        "{bundle}'s notification {:?} was not opened on {serial}: {why}; `smix sim screenshot \
-         {serial} <file>` shows what is in front",
-        n.title
-    )))
+    // the device's screen is locked, or never showed it or took the touch
+    Err(CliError::said(
+        smix_error::Cause::Device,
+        format!(
+            "{bundle}'s notification {:?} was not opened on {serial}: {why}; `smix sim \
+             screenshot {serial} <file>` shows what is in front",
+            n.title
+        ),
+    ))
 }
 
 #[cfg(test)]

@@ -17,7 +17,7 @@ pub fn up(
     bundle: Option<&str>,
     runner_project: Option<&Path>,
     opts: UpOptions,
-) -> Result<(), String> {
+) -> Result<(), UpError> {
     up_on(
         root,
         udid,
@@ -44,8 +44,8 @@ pub fn up_on(
     runner_project: Option<&Path>,
     opts: UpOptions,
     target: RunnerTarget<'_>,
-) -> Result<(), String> {
-    let leases = machine_leases()?;
+) -> Result<(), UpError> {
+    let leases = machine_leases().map_err(UpError::NoLedgers)?;
     up_admitted(
         &mut RealBringUp,
         &leases,
@@ -79,7 +79,7 @@ pub fn up_on_with(
     runner_project: Option<&Path>,
     opts: UpOptions,
     target: RunnerTarget<'_>,
-) -> Result<(), String> {
+) -> Result<(), UpError> {
     let UpOptions {
         record_enabled,
         supervise,
@@ -101,17 +101,7 @@ pub fn up_on_with(
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false);
             if !bypass {
-                return Err("no --app passed; the runner would latch to the \
-                     built-in default (com.apple.Preferences) and every \
-                     subsequent /tree call would report Preferences as the \
-                     app.\n\n\
-                     fix: pass --app <your-app-bundle-id>, e.g.\n\
-                       smix runner up --device <device> --app com.example.app\n\n\
-                     to keep the legacy default (v1.0.3 behavior), export\n\
-                       SMIX_RUNNER_UP_ALLOW_DEFAULT_BUNDLE=1\n\
-                     — but expect empty a11y trees until you re-attach a \
-                     real target."
-                    .to_string());
+                return Err(UpError::NoApp);
             }
             eprintln!(
                 "[runner] warning: no --app passed and \
@@ -123,7 +113,8 @@ pub fn up_on_with(
     // health-decider: whether this port is already serving, and what to
     // do about it when it is answering without serving.
     if health_ok(port) {
-        let record = crate::runner_state::find(ledger, crate::runner_state::Lookup::Port(port))?;
+        let record = crate::runner_state::find(ledger, crate::runner_state::Lookup::Port(port))
+            .map_err(UpError::RunnerUnread)?;
         let evidence = match record {
             Some(_) => None,
             None => crate::runner_state::legacy_evidence(root),
@@ -151,13 +142,16 @@ pub fn up_on_with(
                     *runner,
                     runner_project,
                     Some(target),
-                );
+                )
+                .map_err(|e| UpError::Cycle(Box::new(e)));
             }
-            AlreadyServing::Refuse { message } => return Err(message),
+            AlreadyServing::Refuse { by, message } => {
+                return Err(UpError::Serving { by, message });
+            }
         }
     }
 
-    let timeout_secs = up_timeout_secs(IOS_UP_TIMEOUT_SECS)?;
+    let timeout_secs = up_timeout_secs(IOS_UP_TIMEOUT_SECS).map_err(UpError::NotSeconds)?;
     let log = root.join(format!(".smix/runner/runner-{udid}.log"));
 
     // At most twice: launch-then-wait, and if that never finishes,
@@ -191,7 +185,9 @@ pub fn up_on_with(
                     timeout_secs,
                     &crate::runner_log::tail(&log, 25),
                 ) {
-                    AfterTimeout::GiveUp { message } => return Err(message),
+                    AfterTimeout::GiveUp { waited, message } => {
+                        return Err(UpError::GaveUp { waited, message });
+                    }
                     AfterTimeout::RetryAsAttach { because } => {
                         println!("{because}");
                         // Bring the app to the front ourselves. `activate`
@@ -201,13 +197,10 @@ pub fn up_on_with(
                         // here, where a failure is visible, rather than
                         // ask the runner to try the same thing again.
                         smix_simctl::blocking::launch_app(udid, bundle.unwrap_or_default())
-                            .map_err(|error| match error {
-                                smix_simctl::DeviceControlError::NonZeroExit { stderr, .. } => format!(
-                                    "the first attempt timed out and the second one could not start {} on {udid}: {stderr}",
-                                    bundle.unwrap_or("<id>")
-                                ),
-                                smix_simctl::DeviceControlError::Spawn(error) => format!("run simctl launch: {error}"),
-                                other => other.to_string(),
+                            .map_err(|error| UpError::Relaunch {
+                                udid: udid.to_string(),
+                                bundle: bundle.map(str::to_string),
+                                error,
                             })?;
                         attach = true;
                         attach_already_tried = true;
@@ -240,7 +233,7 @@ pub trait BringUpAttempter {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String>;
+    ) -> Result<Attempt, AttemptError>;
 }
 
 /// The production attempter: one real `xcodebuild` bring-up.
@@ -264,7 +257,7 @@ impl BringUpAttempter for RealBringUp {
         supervise: bool,
         attach: bool,
         timeout_secs: u64,
-    ) -> Result<Attempt, String> {
+    ) -> Result<Attempt, AttemptError> {
         attempt_with_its_pipe(
             ledger,
             root,

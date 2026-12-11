@@ -26,7 +26,7 @@ use super::*;
 pub fn resolve_runner_project(
     root: &Path,
     override_path: Option<&Path>,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, ProjectMissing> {
     // Explicit override (either --runner-project or $SMIX_RUNNER_PROJECT)
     // is a *strict* override: if set, that path MUST exist; we do NOT
     // silently fall back. This matches unix `--config` conventions —
@@ -37,14 +37,7 @@ pub fn resolve_runner_project(
         if p.exists() {
             return Ok(p);
         }
-        return Err(format!(
-            "runner project missing: {}\n\
-             explicit override (--runner-project or $SMIX_RUNNER_PROJECT) \
-             does not point to an existing SmixRunner.xcodeproj — \
-             fix the path, or unset the override to fall back to \
-             install-shipped / repo-local defaults.",
-            p.display()
-        ));
+        return Err(ProjectMissing::Named(p));
     }
 
     // Auto-sync install-shipped sources on version drift. Runs before
@@ -92,19 +85,51 @@ pub fn resolve_runner_project(
         .last()
         .cloned()
         .unwrap_or_else(|| PathBuf::from("<no candidates — this should not happen>"));
-    let attempted = candidates
-        .iter()
-        .map(|p| format!("  - {}", p.display()))
-        .collect::<Vec<_>>()
-        .join("\n");
-    Err(format!(
+    Err(ProjectMissing::Installed {
+        last,
+        tried: candidates,
+    })
+}
+
+/// Why no runner project was found.
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectMissing {
+    /// The path `--runner-project` or `$SMIX_RUNNER_PROJECT` named does
+    /// not exist.
+    #[error(
         "runner project missing: {}\n\
-         tried:\n{attempted}\n\
+         explicit override (--runner-project or $SMIX_RUNNER_PROJECT) \
+         does not point to an existing SmixRunner.xcodeproj — \
+         fix the path, or unset the override to fall back to \
+         install-shipped / repo-local defaults.",
+        .0.display()
+    )]
+    Named(PathBuf),
+    /// Nothing was named and none of the places this machine keeps one
+    /// has it.
+    #[error(
+        "runner project missing: {}\n\
+         tried:\n{}\n\
          fix: (a) `smix runner install` to populate ~/.local/share/smix/runner-sources/ios/, \
          or (b) pass `--runner-project <path>` on `smix runner up`, \
          or (c) set $SMIX_RUNNER_PROJECT",
-        last.display()
-    ))
+        .last.display(),
+        listed(.tried)
+    )]
+    Installed {
+        /// The last place looked, the one most likely intended.
+        last: PathBuf,
+        /// Every place looked, in order.
+        tried: Vec<PathBuf>,
+    },
+}
+
+fn listed(paths: &[PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|p| format!("  - {}", p.display()))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Install-shipped runner *project* path — the SmixRunner.xcodeproj
@@ -163,4 +188,32 @@ pub fn ensure_installed_runner_synced(
     } else {
         SyncOutcome::AlreadyCurrent
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_project_keeps_its_words_whichever_way_it_was_looked_for() {
+        let named = ProjectMissing::Named(PathBuf::from("/x/SmixRunner.xcodeproj"));
+        assert_eq!(
+            named.to_string(),
+            "runner project missing: /x/SmixRunner.xcodeproj\n\
+             explicit override (--runner-project or $SMIX_RUNNER_PROJECT) does not point to \
+             an existing SmixRunner.xcodeproj — fix the path, or unset the override to fall \
+             back to install-shipped / repo-local defaults."
+        );
+        let installed = ProjectMissing::Installed {
+            last: PathBuf::from("made-up-r"),
+            tried: vec![PathBuf::from("made-up-i"), PathBuf::from("made-up-r")],
+        };
+        assert_eq!(
+            installed.to_string(),
+            "runner project missing: made-up-r\ntried:\n  - made-up-i\n  - made-up-r\n\
+             fix: (a) `smix runner install` to populate ~/.local/share/smix/runner-sources/ios/, \
+             or (b) pass `--runner-project <path>` on `smix runner up`, \
+             or (c) set $SMIX_RUNNER_PROJECT"
+        );
+    }
 }

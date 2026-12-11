@@ -94,6 +94,13 @@ impl Place {
             .expect("name its holder");
     }
 
+    /// A ledger for `id` whose holder is this test, which still runs.
+    pub(super) fn a_setting_held_by_this_test(&self, id: &str) {
+        self.a_setting_left_changed(id);
+        smix_lease::store::set_holder(&self.leases(), id, smix_lease::holder::identify_self())
+            .expect("name its holder");
+    }
+
     pub(super) fn changed(&self, id: &str) -> usize {
         smix_lease::environment::recorded(&self.leases(), id)
             .expect("the ledger reads")

@@ -1,7 +1,9 @@
 //! `smix sim navigation --device <device> [three-button|gesture]` — switch an
 //! emulator's system navigation, or print the one in use.
 
-use smix_adb::{AdbClient, system_ui::Navigation};
+use smix_adb::AdbClient;
+use smix_adb::system_ui::{Navigation, NavigationError};
+use smix_error::Cause;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -25,24 +27,30 @@ pub fn parse_mode(s: &str) -> Result<Navigation, String> {
     }
 }
 
+/// Whose failure an unread or unsent navigation mode is.
+fn failed(e: NavigationError) -> crate::CliError {
+    let said = e.to_string();
+    match e {
+        NavigationError::Adb(e) => crate::CliError::adb_said(&e, said),
+        // the device answered, and not with a mode
+        NavigationError::NotAMode { .. } => crate::CliError::said(Cause::Device, said),
+        // the caller asked for a mode that is only ever read
+        NavigationError::TwoButtonIsReadOnly => crate::CliError::said(Cause::Flow, said),
+    }
+}
+
 pub async fn run(args: NavigationArgs) -> Result<(), crate::CliError> {
     let serial = crate::resolve_android_serial(&args.device)?;
     let adb = AdbClient::new();
     let Some(mode) = args.mode else {
-        let now = adb
-            .navigation_mode(&serial)
-            .await
-            .map_err(crate::CliError::Other)?;
+        let now = adb.navigation_mode(&serial).await.map_err(failed)?;
         println!("navigation: {serial} {}", now.as_str());
         return Ok(());
     };
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
     let s = serial.clone();
     let switched = crate::with_device_lease(&control, &serial, |leased| async move {
-        let switched = adb
-            .set_navigation_mode(&s, mode)
-            .await
-            .map_err(crate::CliError::Other)?;
+        let switched = adb.set_navigation_mode(&s, mode).await.map_err(failed)?;
         Ok((switched, leased))
     })
     .await?;

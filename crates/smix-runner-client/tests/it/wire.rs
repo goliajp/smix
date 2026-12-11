@@ -907,7 +907,7 @@ async fn a_relay_that_cannot_name_its_device_is_driven_and_said_out_loud() {
         .await;
 
     let client = HttpRunnerClient::with_base(server.uri())
-        .with_port_owner_check(Some("emulator-5554".into()), OwnerProbe::Android.checker());
+        .with_port_owner_check(Some("emulator-6554".into()), OwnerProbe::Android.checker());
 
     client
         .get_tree(None)

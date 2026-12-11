@@ -9,6 +9,7 @@ use smix_sdk::device_control::DeviceControl;
 use crate::CliError;
 use crate::outcome::Verified;
 use result::Said;
+use smix_error::Cause;
 
 mod leave;
 mod result;
@@ -51,10 +52,6 @@ fn parse_ratio(s: &str) -> Result<f64, String> {
 /// How far from the asked share the divider may stop.
 const RATIO_SLACK: f64 = 0.05;
 
-fn fail(s: impl Into<String>) -> CliError {
-    CliError::Other(s.into())
-}
-
 /// Arranging the screen moves every app on it, so it holds the lease.
 pub async fn run(args: SplitArgs) -> Result<(), CliError> {
     let serial = crate::resolve_android_serial(&args.device)?;
@@ -73,10 +70,13 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
     let primary = args.primary.as_deref().unwrap_or_default();
     let before = stacks(&adb, serial).await?;
     if let Some((a, b)) = split_pair(&before) {
-        return Err(fail(format!(
-            "{serial} is already split ({} | {}); `smix sim split --device {} --exit` first",
-            a.package, b.package, args.device
-        )));
+        let (a, b, device) = (a.package, b.package, &args.device);
+        return Err(CliError::said(
+            Cause::Device,
+            format!(
+                "{serial} is already split ({a} | {b}); `smix sim split --device {device} --exit` first"
+            ),
+        ));
     }
     let control = smix_sdk::android_device::AndroidDeviceControl::new();
     let launch = |pkg: String| {
@@ -85,7 +85,7 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
             control
                 .launch(serial, &pkg)
                 .await
-                .map_err(|e| fail(format!("could not launch {pkg}: {e}")))
+                .map_err(|e| CliError::tool_said(&e, format!("could not launch {pkg}: {e}")))
         }
     };
     let other = match &args.secondary {
@@ -93,11 +93,13 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
             launch(pkg.clone()).await?;
             pkg.clone()
         }
+        // the caller left out the second app and nothing in front stands in
         None => front_app(&before, primary).ok_or_else(|| {
-            fail(format!(
+            let why = format!(
                 "nothing in front of {serial} to share the screen with {primary}: \
                  name it with --secondary"
-            ))
+            );
+            CliError::said(Cause::Flow, why)
         })?,
     };
     launch(primary.to_string()).await?;
@@ -106,10 +108,10 @@ async fn split(args: &SplitArgs, serial: &str) -> Result<Said, CliError> {
         .tasks
         .into_iter()
         .find(|t| t.package == primary && !t.home)
-        .ok_or_else(|| fail(format!("{primary} has no task on {serial}")))?;
+        .ok_or_else(|| CliError::said(Cause::App, format!("{primary} has no task on {serial}")))?;
     adb.move_to_side_stage(serial, task.task_id, true)
         .await
-        .map_err(|e| fail(e.to_string()))?;
+        .map_err(CliError::adb)?;
     let wanted =
         |s: &Stacks| split_pair(s).filter(|(a, b)| a.package == primary && b.package == other);
     // sent from here on: what does not read as asked is said, not failed
@@ -224,22 +226,23 @@ async fn drag_divider(
 ) -> Result<Result<Stacks, String>, CliError> {
     let ((a, b), screen) = split_pair(now)
         .zip(now.screen)
-        .ok_or_else(|| fail(format!("{serial} is no longer split")))?;
+        .ok_or_else(|| CliError::said(Cause::Device, format!("{serial} is no longer split")))?;
     let started = Instant::now();
     loop {
         let ready = adb
             .divider_takes_touch(serial)
             .await
-            .map_err(|e| fail(e.to_string()))?;
+            .map_err(CliError::adb)?;
         if ready {
             break;
         }
         if started.elapsed() >= SETTLE_WITHIN {
-            return Err(fail(format!(
+            let why = format!(
                 "the divider on {serial} took no touch within {}s of the split \
                  (`dumpsys input` lists no touchable region for it)",
                 SETTLE_WITHIN.as_secs()
-            )));
+            );
+            return Err(CliError::said(Cause::Device, why));
         }
         tokio::time::sleep(POLL).await;
     }
@@ -247,7 +250,7 @@ async fn drag_divider(
     // slow enough that the divider follows the finger rather than a fling
     adb.drag_touch(serial, from, to, 1200)
         .await
-        .map_err(|e| fail(e.to_string()))?;
+        .map_err(CliError::adb)?;
     let mut last = stacks(adb, serial).await?;
     let started = Instant::now();
     while started.elapsed() < SETTLE_WITHIN {
@@ -288,11 +291,12 @@ async fn settle(
 }
 
 async fn stacks(adb: &AdbClient, serial: &str) -> Result<Stacks, CliError> {
-    let s = adb.stacks(serial).await.map_err(|e| fail(e.to_string()))?;
+    let s = adb.stacks(serial).await.map_err(CliError::adb)?;
     if s.screen.is_none() {
-        return Err(fail(format!(
+        let why = format!(
             "`am stack list` on {serial} names no launcher task, so the screen's size is unknown"
-        )));
+        );
+        return Err(CliError::said(Cause::Device, why));
     }
     Ok(s)
 }
@@ -304,9 +308,15 @@ impl Dp {
     async fn of(adb: &AdbClient, serial: &str) -> Result<Self, CliError> {
         adb.density(serial)
             .await
-            .map_err(|e| fail(e.to_string()))?
+            .map_err(CliError::adb)?
             .map(Dp)
-            .ok_or_else(|| fail(format!("`wm density` on {serial} names no density")))
+            .ok_or_else(|| {
+                // adb answered and the answer has no density smix can read
+                CliError::said(
+                    Cause::Smix,
+                    format!("`wm density` on {serial} names no density"),
+                )
+            })
     }
 
     fn size(&self, b: &Bounds) -> String {

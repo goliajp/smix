@@ -14,6 +14,20 @@ pub fn ready_serials() -> Option<Vec<String>> {
     Some(ready.into_iter().map(|device| device.serial).collect())
 }
 
+/// Why it could not be said whether an AVD is running.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum AvdUnknown {
+    /// adb gave no list of devices.
+    #[error("adb could not be asked which emulators are running")]
+    AdbNotAsked,
+    /// An emulator is listed and does not say which AVD it is.
+    #[error("adb lists {serial} but its AVD name is unknown")]
+    Unnamed {
+        /// The emulator's serial.
+        serial: String,
+    },
+}
+
 impl AdbClient {
     /// Every running emulator paired with the AVD it is running.
     ///
@@ -53,10 +67,8 @@ impl AdbClient {
 
     /// Whether a particular AVD is present, including offline emulators.
     /// An unidentified emulator may be the requested AVD.
-    pub fn avd_is_running(&self, name: &str) -> Result<bool, String> {
-        let live = self
-            .live_devices()
-            .ok_or("adb could not be asked which emulators are running")?;
+    pub fn avd_is_running(&self, name: &str) -> Result<bool, AvdUnknown> {
+        let live = self.live_devices().ok_or(AvdUnknown::AdbNotAsked)?;
         if live.iter().any(|(_, avd)| avd.as_deref() == Some(name)) {
             return Ok(true);
         }
@@ -64,7 +76,9 @@ impl AdbClient {
             .iter()
             .find(|(serial, avd)| serial.starts_with("emulator-") && avd.is_none())
         {
-            return Err(format!("adb lists {serial} but its AVD name is unknown"));
+            return Err(AvdUnknown::Unnamed {
+                serial: serial.clone(),
+            });
         }
         Ok(false)
     }
@@ -187,7 +201,7 @@ fn avd_name_of(bin: &std::path::Path, serial: &str, port: &str) -> Option<String
 mod tests {
     use super::*;
 
-    const LISTED: &str = "List of devices attached\nemulator-5610\toffline\nemulator-5554\tdevice\nR5CT\tunauthorized\n";
+    const LISTED: &str = "List of devices attached\nemulator-6610\toffline\nemulator-6554\tdevice\nR5CT\tunauthorized\n";
 
     fn serials(keep: fn(&str) -> bool) -> Vec<String> {
         kept(LISTED, keep)
@@ -199,11 +213,11 @@ mod tests {
 
     #[test]
     fn an_emulator_restoring_its_snapshot_is_still_here() {
-        assert_eq!(serials(HERE), ["emulator-5610", "emulator-5554", "R5CT"]);
+        assert_eq!(serials(HERE), ["emulator-6610", "emulator-6554", "R5CT"]);
     }
 
     #[test]
     fn only_a_device_in_the_device_state_takes_commands() {
-        assert_eq!(serials(READY), ["emulator-5554"]);
+        assert_eq!(serials(READY), ["emulator-6554"]);
     }
 }

@@ -1,7 +1,7 @@
-//! Exit 6 is read from a failure's sentence: it is 6 when the sentence
-//! holds the words the runner client says a runner never answered in. The
-//! words are a constant, and a sentence typed out again beside it would
-//! read the same until the day one of the two was reworded.
+//! The words the runner client says a runner never answered in are a
+//! constant: a sentence typed out again beside it would read the same
+//! until the day one of the two was reworded. The exit code is read from
+//! the error's type, so the constant only ever builds a sentence.
 
 use super::source_tree;
 use std::path::Path;
@@ -43,7 +43,7 @@ fn the_words_for_a_runner_that_never_answered_are_typed_in_one_place() {
         typed,
         [("smix-runner-client/src/unanswered.rs", 1)],
         "`{words}` is typed out somewhere other than the constant: build the sentence \
-         from `smix_runner_client::NEVER_ANSWERED`, which the exit code is read from"
+         from `smix_runner_client::NEVER_ANSWERED`"
     );
     // and the constant is what the sentences are built from
     let built: Vec<&str> = source
@@ -54,15 +54,14 @@ fn the_words_for_a_runner_that_never_answered_are_typed_in_one_place() {
     assert_eq!(
         built,
         [
-            "smix-adapter-maestro/src/entry/prepare.rs",
-            "smix-cli/src/runner_target/unanswered.rs",
+            // a phone's screen asked of a port nothing answers on starts
+            // its sentence with the same words
+            "smix-capsule/src/runner/screenshot.rs",
             "smix-driver/src/lib.rs",
-            "smix-runner-client/src/client/transport.rs",
             "smix-runner-client/src/lib.rs",
             "smix-runner-client/src/unanswered.rs",
-            // a health probe that failed is said as unreachable only when
-            // the runner never answered
-            "smix-sdk/src/app/connect.rs",
-        ]
+        ],
+        "the constant is used to build a sentence and nowhere to read one: the exit \
+         code is read from the error's type"
     );
 }

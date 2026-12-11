@@ -32,27 +32,32 @@ pub(crate) async fn run(
     runtime: Option<&str>,
     name: &str,
 ) -> Result<(), CliError> {
-    let fail = CliError::Other;
     if name.trim().is_empty() {
-        return Err(fail(
-            "--name is empty; give the new simulator a name".into(),
+        return Err(CliError::said(
+            smix_error::Cause::Flow,
+            "--name is empty; give the new simulator a name",
         ));
     }
     let machine = smix_lease::store::machine_root()
-        .ok_or_else(|| fail("no machine directory: set HOME or SMIX_MACHINE_DIR".into()))?;
+        .ok_or_else(|| CliError::host("no machine directory: set HOME or SMIX_MACHINE_DIR"))?;
     let runtime = match runtime {
         Some(r) => r.to_string(),
         None => {
             let all = simctl.list_runtimes().await?;
-            pick_runtime(&all).map_err(fail)?.identifier.clone()
+            // this Mac has no iOS runtime installed that is available
+            pick_runtime(&all)
+                .map_err(CliError::host)?
+                .identifier
+                .clone()
         }
     };
     let udid = simctl.create_device(name, device_type, &runtime).await?;
     smix_lease::owners::created::record_created(&machine, &udid, "ios").map_err(|e| {
-        fail(format!(
+        let said = format!(
             "created {udid}, but could not record that smix made it ({e}), so \
              smix sim delete will refuse it; remove it with xcrun simctl delete {udid}"
-        ))
+        );
+        CliError::record_said(&e, said)
     })?;
     let verified = crate::sim_read_back::simulator_exists(simctl, &udid, true).await;
     // before the text, whose last line is the UDID a script reads

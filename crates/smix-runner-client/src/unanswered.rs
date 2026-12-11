@@ -38,6 +38,9 @@ impl crate::HttpRunnerClient {
         }
         let answered = self.client.get(self.url("/health", None)).send().await;
         let ok = matches!(&answered, Ok(res) if res.status().is_success());
+        if answered.is_ok() {
+            self.answered.store(true, Ordering::Release);
+        }
         if let Some(monitor) = &self.sim_health {
             if ok {
                 monitor.record_health_ok();
@@ -55,14 +58,31 @@ impl crate::HttpRunnerClient {
                 let body = self.body_of("/health", res).await?;
                 Err(crate::classify_error_body("/health", status, &body))
             }
-            Err(_) => Err(crate::RunnerTransportError::Unreachable {
-                endpoint: "/health".into(),
-                message: format!(
-                    "{} {} — start it with `smix runner up`",
-                    NEVER_ANSWERED, self.base
-                ),
-            }),
+            Err(_) => Err(self.never_answered("/health", None)),
         }
+    }
+
+    /// The error of a request to `endpoint` on a port nothing has ever
+    /// answered on; `under` is the error the request itself ended with.
+    pub(crate) fn never_answered(
+        &self,
+        endpoint: &str,
+        under: Option<&str>,
+    ) -> crate::RunnerTransportError {
+        let under = under.map(|e| format!(" ({e})")).unwrap_or_default();
+        crate::RunnerTransportError::Unreachable {
+            endpoint: endpoint.to_string(),
+            message: format!(
+                "{NEVER_ANSWERED} {} — start it with `smix runner up`{under}",
+                self.base
+            ),
+        }
+    }
+
+    /// Whether any answer was ever read on this client. A request that
+    /// gets none after that is of a runner that was there.
+    pub(crate) fn has_answered(&self) -> bool {
+        self.answered.load(std::sync::atomic::Ordering::Acquire)
     }
 }
 
@@ -76,6 +96,46 @@ impl crate::RunnerTransportError {
             _ => None,
         }
     }
+}
+
+impl crate::RunnerTransportError {
+    /// Whether the runner reset the connection under this error
+    /// (`ECONNRESET`, read from the error's kind, not its words). A runner
+    /// that resets a connection had taken it: something was there, and
+    /// what was sent may have arrived.
+    pub fn the_runner_reset_the_connection(&self) -> bool {
+        match self {
+            Self::FetchFailed { source, .. } | Self::SentWithoutAnswer { source, .. } => {
+                reset_under(source)
+            }
+            Self::OutlastsTheRunner { .. }
+            | Self::NonSuccessStatus { .. }
+            | Self::NonJsonBody { .. }
+            | Self::MalformedBody { .. }
+            | Self::Unreachable { .. }
+            | Self::Preflight { .. }
+            | Self::Refused { .. }
+            | Self::AppUnavailable { .. }
+            | Self::RunnerDegraded { .. }
+            | Self::RunnerDied { .. }
+            | Self::RefusedNaming { .. } => false,
+        }
+    }
+}
+
+/// Whether an `io::Error` of kind `ConnectionReset` is among `e`'s causes.
+fn reset_under(e: &reqwest::Error) -> bool {
+    let mut next = e.source();
+    while let Some(cause) = next {
+        if cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionReset)
+        {
+            return true;
+        }
+        next = cause.source();
+    }
+    false
 }
 
 /// The reason, in words, for a request that was sent and not answered.

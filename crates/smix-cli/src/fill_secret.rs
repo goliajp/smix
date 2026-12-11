@@ -88,13 +88,13 @@ pub(crate) fn parse_or_exit() -> Cli {
             let said = e.render().to_string();
             let masked = mask_fill_values(&said, &argv[2..]);
             eprint!("{masked}");
-            unparsed::refused_by_clap(&argv, &masked);
+            unparsed::refused(&argv, &masked);
             std::process::exit(e.exit_code());
         }
         Err(e) => {
             // help and the version are answers, not refusals
             if e.use_stderr() {
-                unparsed::refused_by_clap(&argv, &e.render().to_string());
+                unparsed::refused(&argv, &e.render().to_string());
             }
             e.exit()
         }
@@ -172,11 +172,11 @@ mod tests {
 
     #[test]
     fn a_stray_value_is_masked_and_the_selector_and_device_are_not() {
-        let said = "error: unexpected argument 'hunter2' found (device emulator-5554, id:pw)";
-        let a = args(&["id:pw", "hunter2", "--device", "emulator-5554"]);
+        let said = "error: unexpected argument 'hunter2' found (device emulator-6554, id:pw)";
+        let a = args(&["id:pw", "hunter2", "--device", "emulator-6554"]);
         assert_eq!(
             mask_fill_values(said, &a),
-            "error: unexpected argument '***' found (device emulator-5554, id:pw)"
+            "error: unexpected argument '***' found (device emulator-6554, id:pw)"
         );
         let a = args(&["id:pw", "--text=hunter2", "--bogus"]);
         assert!(!mask_fill_values("x hunter2 y", &a).contains("hunter2"));

@@ -117,7 +117,7 @@ A command that checks the screen against something the caller supplied fails whe
 | `host` | the machine running the device: load, disk, adb or ssh stuck, a file that could not be read or written | `CAPTURE_BACKPRESSURE` |
 | `device` | the simulator or emulator itself: locked, SystemUI dead, a system popup or keyboard over the app, not booted | `APP_NOT_IN_FOREGROUND` `SIMULATOR_NOT_BOOTED` |
 | `flow` | the flow is written wrong: a selector that never exists, steps in an order the app does not allow | `ELEMENT_NOT_FOUND` `AMBIGUOUS` |
-| `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which | `TIMEOUT` |
+| `unknown` | smix did not establish which of the above it is. It does not mean nobody is at fault: one of them is, and neither the error nor the command that raised it says which. Outside a step, a command says `unknown` only where another program or the system ended in failure and gave words with nothing to branch on (a tool that exited non-zero, a runner's status with no reason) | `TIMEOUT` |
 
 ## Error codes
 
@@ -438,6 +438,31 @@ iPhone lists the capability — smix asks it directly and no runner is
 needed. Under Xcode <= 26, or for a phone `devicectl` cannot reach, the
 picture comes from the runner (`XCUIScreen`), and this is what you see
 when it is not up. Bring it up first: `smix runner up --device <alias> --app <id>`.
+The whole line begins `SmixRunner never answered at http://127.0.0.1:<port>: `,
+the sentence every command says for a runner that never answered, and
+`smix sim screenshot` exits 6 for it with `cause: "host"`.
+
+### A runner that never answered, and one that answered and went away
+
+Exit 6 with `cause: "host"` means the command read nothing from the runner
+port, ever: nothing listens there, or something took the connection and
+closed it. Start a runner. When the command was an action that is not
+sent twice (a tap, typed text), its message ends `the request was sent
+once and not sent again`: no answer was read, and that does not show the
+action did not happen. A runner that answered once (its `/health`
+included) and then refused the connection, reset it, or closed it before
+answering is exit 1 with `cause: "host"`: the message says the runner died
+mid-session, or that the request was sent and no answer came back, and an
+action it names may have happened on the device. Whether the connection
+was refused or reset is read from the error the system gave, not from the
+words: a step of any command whose connection the runner refused or reset,
+or which found the runner gone after it had answered, is `cause: "host"`. The code comes from what
+was read from the port, not from the words of the message: a selector
+that holds the no-runner sentence does not turn a `TIMEOUT` into exit 6.
+
+`wait-for` whose look at the screen the runner answered with an error
+fails with that `DRIVER_ERROR` at once; it does not wait out its timeout
+and report `TIMEOUT`.
 
 ### "device … is in use by pid …"
 
@@ -496,6 +521,27 @@ When the log says the process *failed to attach*, Android gave up starting
 it: the system allows a starting process a fixed time, and a heavily
 loaded machine or device can exceed it. Nothing is wrong with the runner;
 bring it up again once the load has come down.
+
+An instrumentation can end so soon that smix finds it gone when it goes to
+record it in the device ledger. The message is then the same, from the
+same log, with one line added: "Its process ended before it could be
+recorded in the device ledger". `cause` is the same as for the same log
+without that line.
+
+### "runner did not become healthy within …" (Android)
+
+The instrumentation is still running and its server did not answer
+`/health` in the time given (`SMIX_RUNNER_UP_TIMEOUT_SECS`, default 180 s
+on Android). The message carries the cause the log names, as above:
+another UiAutomation client (`cause: host`) or a process Android gave up
+starting (`cause: device`). A log that names neither leaves `cause:
+unknown`, because nothing smix reads tells whether the device, the runner
+or this machine held it up; the log tail is in the message.
+
+In both sections, when the log itself could not be read the message says
+"The instrumentation's log could not be read:" with the system's words,
+and `cause` is `unknown`. The log is `.smix/runner/runner-<serial>.log`
+in the workspace.
 
 ### "a window of … holds the focus" (Android)
 

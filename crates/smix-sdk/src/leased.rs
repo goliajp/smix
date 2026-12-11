@@ -306,18 +306,13 @@ impl<'a> Leased<'a> {
             let row = smix_lease::Resource::Recording { path, proc };
             self.record(row).map_err(|e| e.to_string())
         });
-        if let Err(e) = recorded {
-            let lost = format!("recording started but could not be written to the ledger ({e})");
-            let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
-            let said = match self.inner.stop_recording().await {
-                Ok(()) => format!("{lost}; stopped it again rather than leave one nobody finds"),
-                Err(stop) => format!("{lost}; stopping it failed: {stop}; pid {pid} still writes"),
-            };
-            return Err(DeviceControlError::non_zero_exit(
-                "io recordVideo",
-                -1,
-                said,
-            ));
+        if let Err(why) = recorded {
+            let stopped = self
+                .inner
+                .stop_recording()
+                .await
+                .map_err(|stop| stop.to_string());
+            return Err(DeviceControlError::RecordingNotInLedger { why, pid, stopped });
         }
         Ok(())
     }

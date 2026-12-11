@@ -119,7 +119,7 @@ jobs:
         working-directory: crates/smix-node
         run: bunx napi build --platform --release
       - name: test native binding operations
-        run: node --test crates/smix-node/__test__/{resolve,act,load,port,sense,session}.test.mjs
+        run: node --test crates/smix-node/__test__/{resolve,act,load,port,sense,session,failure}.test.mjs
       # The loader the release publishes. It is generated from this
       # commit's `#[napi]` annotations, so taking it from here rather than
       # rebuilding it at ship time means the loader and the three .node
@@ -192,10 +192,11 @@ jobs:
     # The release selftests, the discard ledger, the size gate, the
     # wiremock gate, the scheduled-run gate and the two perf selftests
     # added there take about 6 s together, the size gate's 4 s the
-    # longest, so the ceiling stays where it was.
+    # longest. The stdout tests build two test binaries of smix-cli, not
+    # yet measured here, so the ceiling went from 10 to 15 minutes.
     # Without one a hung job holds a runner for GitHub's default
     # six hours and blocks everything behind it.
-    timeout-minutes: 10
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -358,6 +359,12 @@ jobs:
         run: python3 scripts/dev/runner-commands-match-the-cli.py
       - name: the runner-commands gate can still go red
         run: python3 scripts/dev/runner-commands-match-the-cli.test.py
+      # Only Linux has /dev/full, a stdout every write to fails, and the
+      # rust-and-swift job that runs the workspace tests is macOS. Not
+      # measured on a hosted runner yet; it builds the two test binaries
+      # of smix-cli beside the build above.
+      - name: a stdout that cannot be written ends smix with exit 1
+        run: cargo test -p smix-cli --bins --test it a_stdout_that_cannot_be_written
       # The release path's own self-tests, run on every push rather than
       # only when somebody runs preflight or ships.
       - name: the three-readers gate can still go red
@@ -543,6 +550,25 @@ jobs:
         run: python3 scripts/dev/a-status-is-read-from-the-command.py
       - name: the status gate can still go red
         run: python3 scripts/dev/a-status-is-read-from-the-command.test.py
+      # A panic answers nothing: no JSON object, no cause. A command once
+      # changed a permission and then panicked on its own result.
+      - name: every place that can panic on a result path says why it cannot
+        run: python3 scripts/dev/a-result-path-does-not-panic.py
+      - name: the panic gate can still go red
+        run: python3 scripts/dev/a-result-path-does-not-panic.test.py
+      # Gradle asks the next repository only after a 404. Maven Central
+      # answered 429 for the Android plugin marker and the build stopped
+      # before google() was asked.
+      - name: google's groups are asked of google() only
+        run: python3 scripts/dev/google-groups-are-asked-of-google-only.py
+      - name: the google-groups gate can still go red
+        run: python3 scripts/dev/google-groups-are-asked-of-google-only.test.py
+      # An emulator's console is reached by its port, and the emulator on
+      # 5554 can be another team's on a shared machine.
+      - name: no test reaches a port a real emulator can hold
+        run: python3 scripts/dev/a-test-reaches-no-real-emulator-port.py
+      - name: the emulator-port gate can still go red
+        run: python3 scripts/dev/a-test-reaches-no-real-emulator-port.test.py
       # A script drives the smix this tree builds. Six release gates took
       # the PATH's -- the last release installed -- when run by hand.
       - name: every script drives this tree's smix

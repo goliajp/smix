@@ -301,10 +301,20 @@ fn a_key_is_asked_for_by_name_or_as_a_combination() {
 }
 
 #[test]
-fn every_way_a_key_is_sent_has_its_own_words() {
-    let words: std::collections::BTreeSet<&str> = SentAs::ALL.iter().map(|s| s.as_str()).collect();
-    assert_eq!(words.len(), 4);
-    assert_eq!(SentAs::HardwareKey.as_str(), "hardware key");
-    assert_eq!(SentAs::SoftwareKeyboard.as_str(), "software keyboard");
-    assert_eq!(SentAs::DeviceButton.as_str(), "device button");
+fn every_way_a_key_is_sent_is_in_all_with_its_own_words() {
+    // a way added to the enum stops this compiling until it is named here,
+    // and then this fails until ALL holds it at that place
+    let named = |s: SentAs| match s {
+        SentAs::HardwareKey => (0, "hardware key"),
+        SentAs::SoftwareKeyboard => (1, "software keyboard"),
+        SentAs::DeviceButton => (2, "device button"),
+        SentAs::RunnerKey => (3, "runner key"),
+    };
+    let got = SentAs::ALL.map(|s| (named(s), s.as_str()));
+    assert_eq!(
+        got.map(|((at, _), _)| at).as_slice(),
+        [0, 1, 2, 3],
+        "{got:?}"
+    );
+    assert!(got.iter().all(|((_, want), said)| want == said), "{got:?}");
 }

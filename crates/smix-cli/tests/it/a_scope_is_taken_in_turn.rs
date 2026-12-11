@@ -18,7 +18,7 @@ pub(super) fn machine(tag: &str) -> super::scratch::Scratch {
 }
 
 pub(super) fn smix(m: &std::path::Path, args: &[&str]) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_smix"));
+    let mut c = super::the_smix_binary::smix();
     c.args(args)
         .env("SMIX_MACHINE_DIR", m)
         .env_remove("SMIX_LEASE_HOLDER");

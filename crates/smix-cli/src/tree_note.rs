@@ -152,15 +152,15 @@ mod tests {
                 serde_json::json!([button("While using the app"), button("Don\u{2019}t allow")]),
             ),
         ]));
-        let note = system_in_front(&root, Some("emulator-5554")).expect("a note");
+        let note = system_in_front(&root, Some("emulator-6554")).expect("a note");
         assert!(note.contains("system's permission dialog"), "{note}");
         assert!(note.contains("\"Don\u{2019}t allow\""), "{note}");
         assert!(
-            note.contains("smix tap \"text:While using the app\" --device emulator-5554"),
+            note.contains("smix tap \"text:While using the app\" --device emulator-6554"),
             "{note}"
         );
         assert!(
-            note.contains("smix system-popups --device emulator-5554"),
+            note.contains("smix system-popups --device emulator-6554"),
             "{note}"
         );
     }

@@ -8,11 +8,11 @@ fn denied(text: &str) -> bool {
 fn every_lifecycle_step_outside_smix_is_refused() {
     let refused = [
         // the command that started this
-        "emulator -avd qip-insight-01 -port 5560 -no-snapshot-save -no-audio -no-boot-anim",
+        "emulator -avd qip-insight-01 -port 6560 -no-snapshot-save -no-audio -no-boot-anim",
         "$ANDROID_HOME/emulator/emulator @sim-android-01 -no-window",
         "\"$SDK/emulator/emulator\" -avd tab &",
         "/opt/sdk/emulator/qemu/darwin-aarch64/qemu-system-aarch64 -avd phone",
-        "adb -s emulator-5554 emu kill",
+        "adb -s emulator-6554 emu kill",
         "avdmanager create avd -n x -k 'system-images;android-35;google_apis;arm64-v8a'",
         "avdmanager delete avd -n x",
         "xcrun simctl boot 0A1B2C3D-0000-4000-8000-00000000000A",
@@ -25,7 +25,7 @@ fn every_lifecycle_step_outside_smix_is_refused() {
         "simctl boot 0A1B2C3D-0000-4000-8000-00000000000A",
         // behind wrappers, assignments and chains
         "cd /x && nohup emulator -avd a > /dev/null 2>&1 &",
-        "ANDROID_SERIAL=emulator-5554 nice -n 19 emulator -avd a",
+        "ANDROID_SERIAL=emulator-6554 nice -n 19 emulator -avd a",
         "sudo xcrun simctl shutdown 0A1B2C3D-0000-4000-8000-00000000000A",
         "timeout 30 xcrun simctl boot 0A1B2C3D-0000-4000-8000-00000000000A",
         "true; xcrun simctl boot X",
@@ -47,7 +47,7 @@ fn reading_and_naming_are_not_refused() {
         "xcrun simctl bootstatus 0A1B2C3D-0000-4000-8000-00000000000A -b",
         "xcrun simctl io 0A1B2C3D-0000-4000-8000-00000000000A screenshot a.png",
         "adb devices",
-        "adb -s emulator-5554 shell getprop sys.boot_completed",
+        "adb -s emulator-6554 shell getprop sys.boot_completed",
         "emulator -list-avds",
         "emulator -version",
         "avdmanager list avd",

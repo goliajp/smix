@@ -23,6 +23,11 @@ async fn real_sim_cli_bin_device_detail_runs_and_exits_zero_or_three() {
     let bundle_id =
         std::env::var("SMIX_BUNDLE_ID").unwrap_or_else(|_| "com.example.app".to_string());
     let output = std::process::Command::new(bin)
+        // nothing listens on port 1 and the only adb fails: no adb server
+        // of the machine is asked, and none is started
+        .env("ANDROID_ADB_SERVER_PORT", "1")
+        .env("ANDROID_HOME", super::no_adb_sdk::no_adb_sdk())
+        .env_remove("ANDROID_SDK_ROOT")
         .args([
             "test",
             &flow,

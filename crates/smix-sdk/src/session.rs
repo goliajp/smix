@@ -124,6 +124,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("session still_valid: {e}"),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
@@ -185,6 +186,7 @@ impl Session {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("session relaunch_app: {e}"),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;
@@ -232,6 +234,7 @@ impl Session {
                 ExpectationFailure::new(FailureInit {
                     code: Some(FailureCode::DriverError),
                     message: format!("session renew_activation: {e}"),
+                    no_runner_answered: smix_driver::no_runner_answered(&e),
                     ..FailureInit::caused_by(smix_driver::transport_cause(&e))
                 })
             })

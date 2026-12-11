@@ -44,16 +44,18 @@ pub(crate) fn runner_left(id: &str, left: &Left) -> Object {
         Left::Runner { port, pid } => {
             serde_json::json!({ "device": id, "port": port, "pid": pid })
         }
-        Left::Nothing | Left::AsBefore | Left::Unread(_) => serde_json::Value::Null,
+        // the ledger did not read: not known, which is not the same as none
+        Left::Unread(why) => serde_json::json!({ "device": id, "unread": why }),
+        Left::Nothing | Left::AsBefore => serde_json::Value::Null,
     };
     fields!({ "runnerLeft": named })
 }
 
 /// The result of a `runner up` on `id` that failed with `why`.
-pub(crate) fn runner_up_failed(id: &str, why: String, left: &Left) -> Outcome {
+pub(crate) fn runner_up_failed(id: &str, why: String, cause: Cause, left: &Left) -> Outcome {
     changes::RUNNER_UP
         .done(device(id), Verified::No(why.clone()))
-        .failed(Cause::Unknown, why)
+        .failed(cause, why)
         .noted()
         .with(&runner_left(id, left))
 }
@@ -128,12 +130,54 @@ mod tests {
             serde_json::Value::Object(named),
             json!({ "runnerLeft": { "device": "emulator-5998", "port": 28080, "pid": 7 } })
         );
-        for none in [Left::Nothing, Left::AsBefore, Left::Unread("x".into())] {
+        assert_eq!(
+            serde_json::Value::Object(runner_left("emulator-5998", &Left::Unread("x".into()))),
+            json!({ "runnerLeft": { "device": "emulator-5998", "unread": "x" } })
+        );
+        for none in [Left::Nothing, Left::AsBefore] {
             assert_eq!(
                 serde_json::Value::Object(runner_left("emulator-5998", &none)),
                 json!({ "runnerLeft": null }),
                 "{none:?}"
             );
         }
+    }
+
+    /// A failed bring-up's result for every thing the ledger can say it
+    /// left: one object, not ok, not verified, with its reason and cause.
+    #[test]
+    fn every_failed_bring_up_ends_in_one_failure_object_whatever_it_left() {
+        let lefts = [
+            Left::Nothing,
+            Left::AsBefore,
+            Left::Runner { port: 0, pid: 0 },
+            Left::Unread(String::new()),
+        ];
+        let mut built = 0;
+        for left in &lefts {
+            match left {
+                Left::Nothing | Left::AsBefore | Left::Runner { .. } | Left::Unread(_) => {}
+            }
+            for id in ["emulator-5998", ""] {
+                for why in ["adb: device offline", ""] {
+                    let at = format!("{left:?} {id:?} {why:?}");
+                    let result = std::panic::catch_unwind(|| {
+                        runner_up_failed(id, why.into(), Cause::Host, left)
+                    });
+                    let json =
+                        serde_json::to_value(result.expect(&at)).expect("a result serializes");
+                    let object = json.as_object().unwrap_or_else(|| panic!("{at}: {json}"));
+                    assert_eq!(object["ok"], false, "{at}: {json}");
+                    assert_eq!(object["verb"], "runner up", "{at}: {json}");
+                    assert_eq!(object["verified"], false, "{at}: {json}");
+                    assert!(object["cause"].is_string(), "{at}: {json}");
+                    let reason = object["why"].as_str().unwrap_or_default();
+                    assert!(!reason.trim().is_empty(), "{at}: {json}");
+                    assert!(object.contains_key("runnerLeft"), "{at}: {json}");
+                    built += 1;
+                }
+            }
+        }
+        assert_eq!(built, 4 * 2 * 2);
     }
 }

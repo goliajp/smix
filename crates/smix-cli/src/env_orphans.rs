@@ -4,6 +4,7 @@
 //! more, they are put back from there — the device itself left as it is.
 
 use crate::running_devices::Runs;
+use smix_error::Cause;
 use smix_lease::procinfo::ProcUnreadable;
 use smix_lease::{HolderProbe, Resource};
 
@@ -40,15 +41,21 @@ pub(crate) enum Kept {
 }
 
 impl Kept {
-    /// Whether keeping the row for this reason fails the command.
-    pub(crate) fn is_a_failure(self) -> bool {
+    /// Whether keeping the row for this reason fails the command, and for
+    /// whom: nothing inside when no party is named. `judged` is the party
+    /// of the error a failed read or put-back carries.
+    pub(crate) fn failure(self, judged: Option<Cause>) -> Option<Option<Cause>> {
         match self {
             Kept::HolderRunning
             | Kept::NotRunning
             | Kept::Physical
             | Kept::KindUnknown
-            | Kept::DryRun => false,
-            Kept::RunningUnread | Kept::HolderUnread | Kept::PutBackFailed => true,
+            | Kept::DryRun => None,
+            // the process table of this machine did not answer for the holder
+            Kept::HolderUnread => Some(Some(Cause::Host)),
+            // simctl's or adb's list, or a close reconcile reports failed,
+            // judged by their errors
+            Kept::RunningUnread | Kept::PutBackFailed => Some(judged),
         }
     }
 }
@@ -56,8 +63,8 @@ impl Kept {
 /// What putting settings back came to.
 #[derive(Debug)]
 pub(crate) struct Restored {
-    /// How many could not be put back.
-    pub(crate) failed: usize,
+    /// Those that could not be put back.
+    pub(crate) failed: crate::cleanup_cmd::Failures,
     /// Every row read and kept, with why.
     pub(crate) left: Vec<LeftRow>,
 }
@@ -133,15 +140,16 @@ fn before(changes: &[smix_lease::environment::EnvChange]) -> String {
 pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, String> {
     let leases = smix_capsule::runner::machine_leases()?;
     let running = crate::running_devices::Running::listed().await;
-    let mut failed = 0;
+    let mut failed = crate::cleanup_cmd::Failures::default();
     let mut left = Vec::new();
     for id in crate::ledger_walk::device_ids(&leases)? {
         let read = smix_lease::store::read(&leases, &id);
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
             crate::ledger_walk::Entry::Lease(lease) => lease,
             crate::ledger_walk::Entry::Absent => continue,
+            // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
+                failed.add(Some(Cause::Host));
                 eprintln!("could not check {id}'s settings: {said}");
                 continue;
             }
@@ -153,11 +161,12 @@ pub(crate) async fn restore_left_changed(dry_run: bool) -> Result<Restored, Stri
             continue;
         };
         let kind = running.kind(&id).map(crate::outcome::device_kind_word);
-        let Some((reason, why)) = put_back(&running, &lease, &id, changes.clone(), dry_run) else {
+        let Some((reason, why, judged)) = put_back(&running, &lease, &id, changes.clone(), dry_run)
+        else {
             continue;
         };
-        if reason.is_a_failure() {
-            failed += 1;
+        if let Some(party) = reason.failure(judged) {
+            failed.add(party);
             eprintln!("could not put back {id}'s settings: {why}");
         } else {
             let said = format!(
@@ -188,7 +197,7 @@ fn put_back(
     id: &str,
     changes: Vec<smix_lease::environment::EnvChange>,
     dry_run: bool,
-) -> Option<(Kept, String)> {
+) -> Option<(Kept, String, Option<Cause>)> {
     let held = smix_lease::holder::probe_checked(&lease.holder);
     let pid = lease.holder.pid;
     // whether it runs is asked only of a device that would be put back
@@ -197,6 +206,7 @@ fn put_back(
         return Some((
             Kept::HolderRunning,
             format!("its holder pid {pid} still runs, and the settings are that run's"),
+            None,
         ));
     }
     match running.has(id) {
@@ -205,12 +215,13 @@ fn put_back(
             return Some((
                 Kept::NotRunning,
                 format!("{id} is not running, and a setting is put back on a running device"),
+                None,
             ));
         }
         // nothing was read, so nothing failed either
-        Ok(Runs::NotAsked(Some(_), why)) => return Some((Kept::Physical, why)),
-        Ok(Runs::NotAsked(None, why)) => return Some((Kept::KindUnknown, why)),
-        Err(why) => return Some((Kept::RunningUnread, why)),
+        Ok(Runs::NotAsked(Some(_), why)) => return Some((Kept::Physical, why, None)),
+        Ok(Runs::NotAsked(None, why)) => return Some((Kept::KindUnknown, why, None)),
+        Err(why) => return Some((Kept::RunningUnread, why.to_string(), why.party())),
     }
     match verdict {
         Restore::PutBack | Restore::Leave => {}
@@ -221,6 +232,7 @@ fn put_back(
                     "whether its holder pid {pid} still runs could not be read ({why}); \
                      `ps -o pid,lstart,command -p {pid}` checks it"
                 ),
+                None,
             ));
         }
     }
@@ -234,6 +246,7 @@ fn put_back(
         return Some((
             Kept::DryRun,
             "a dry run puts nothing back; without --dry-run they would be".to_string(),
+            None,
         ));
     }
     let action = smix_lease::CleanupAction::RestoreEnvironment {
@@ -245,32 +258,36 @@ fn put_back(
             eprintln!("put back {line}");
             None
         }
-        other => Some((Kept::PutBackFailed, format!("{what}: {other:?}"))),
+        other => Some((
+            Kept::PutBackFailed,
+            format!("{what}: {}", as_before(other)),
+            other.map_or(Some(Cause::Smix), close_party),
+        )),
+    }
+}
+
+/// Whose failure a put-back that did not close is.
+fn close_party(outcome: &smix_capsule::reconcile::Outcome) -> Option<Cause> {
+    use smix_capsule::reconcile::Outcome;
+    match outcome {
+        Outcome::Failed(why) => crate::cleanup_cmd::party_of(why),
+        // a put-back answers closed or failed; another answer is smix's
+        Outcome::Closed(_)
+        | Outcome::AlreadyGone(_)
+        | Outcome::Skipped(_)
+        | Outcome::Refused(_) => Some(Cause::Smix),
+    }
+}
+
+/// The outcome as it was printed when a failed close held its sentence.
+fn as_before(outcome: Option<&smix_capsule::reconcile::Outcome>) -> String {
+    match outcome {
+        Some(smix_capsule::reconcile::Outcome::Failed(why)) => {
+            format!("Some(Failed({:?}))", why.to_string())
+        }
+        other => format!("{other:?}"),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn settings_are_put_back_only_when_the_holder_is_known_to_be_gone() {
-        let probe = |alive| {
-            Ok(HolderProbe {
-                pid_exists: alive,
-                identity_matches: alive,
-            })
-        };
-        match restore_verdict(Err(ProcUnreadable("read /proc/7/stat: EIO".into())), true) {
-            Restore::Unverifiable(why) => assert!(why.contains("EIO"), "{why}"),
-            other => panic!("a holder that could not be read was judged {other:?}"),
-        }
-        assert_eq!(restore_verdict(probe(false), true), Restore::PutBack);
-        assert_eq!(restore_verdict(probe(true), true), Restore::Leave);
-        assert_eq!(
-            restore_verdict(probe(false), false),
-            Restore::Leave,
-            "it is off"
-        );
-    }
-}
+mod tests;

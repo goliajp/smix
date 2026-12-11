@@ -95,23 +95,29 @@ impl Supervisor {
         false
     }
 
-    fn may_cycle(&mut self, now: std::time::Instant, trigger: &str) -> Result<bool, String> {
+    fn may_cycle(
+        &mut self,
+        now: std::time::Instant,
+        trigger: &CycleTrigger,
+    ) -> Result<bool, SuperviseError> {
         if self
             .last_cycle
             .is_some_and(|last| now.duration_since(last) < COOLDOWN)
         {
             eprintln!(
-                "supervise: {trigger} within {COOLDOWN:?} of last cycle — skipping (cooldown)"
+                "supervise: {} within {COOLDOWN:?} of last cycle — skipping (cooldown)",
+                trigger.words()
             );
             return Ok(false);
         }
         self.recent_cycles
             .retain(|t| now.duration_since(*t) < STORM_WINDOW);
         if self.recent_cycles.len() >= 5 {
-            return Err(format!(
-                "supervise: {} cycles inside {STORM_WINDOW:?} — bailing so a monitoring layer can escalate",
-                self.recent_cycles.len()
-            ));
+            return Err(SuperviseError::Storm {
+                cycles: self.recent_cycles.len(),
+                window: STORM_WINDOW,
+                trigger: trigger.clone(),
+            });
         }
         Ok(true)
     }
@@ -177,7 +183,11 @@ impl Supervisor {
 /// Runs foreground; SIGINT / SIGTERM to the supervisor cleanly shuts
 /// it down. `smix runner down` invoked separately still tears the
 /// runner itself down.
-pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Result<(), String> {
+pub fn supervise(
+    root: &Path,
+    port: u16,
+    runner_project: Option<&Path>,
+) -> Result<(), SuperviseError> {
     let (st, log_path) = supervise_attach(port)?;
     let port = st.port;
 
@@ -189,19 +199,20 @@ pub fn supervise(root: &Path, port: u16, runner_project: Option<&Path>) -> Resul
         std::thread::sleep(std::time::Duration::from_millis(500));
         if state.probe_due() && state.health_trigger(probe_health(port)) {
             let now = std::time::Instant::now();
-            if state.may_cycle(now, "health trigger")? {
+            if state.may_cycle(now, &CycleTrigger::Health)? {
                 print_cycled_event(&format!("health-unreachable x{HEALTH_FAILURE_LIMIT}"), &[]);
-                cycle(root, port, runner_project)
-                    .map_err(|e| format!("supervise: cycle failed: {e}"))?;
+                cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
                 state.cycled(now);
             }
         }
         for marker in state.markers(&log_path) {
             let now = std::time::Instant::now();
-            if state.may_cycle(now, "interrupt hit")? {
+            let hit = CycleTrigger::XcodebuildLog {
+                line: marker.clone(),
+            };
+            if state.may_cycle(now, &hit)? {
                 print_cycled_event(&marker, &collect_log_context(&log_path, &marker, 5));
-                cycle(root, port, runner_project)
-                    .map_err(|e| format!("supervise: cycle failed: {e}"))?;
+                cycle(root, port, runner_project).map_err(SuperviseError::Cycle)?;
                 state.cycled(now);
                 break;
             }
@@ -241,16 +252,12 @@ fn probe_health(port: u16) -> bool {
     }
 }
 
-fn supervise_attach(port: u16) -> Result<(RunnerState, PathBuf), String> {
-    let st =
-        crate::runner_state::find(&machine_leases()?, crate::runner_state::Lookup::Port(port))?
-            .ok_or_else(|| {
-                format!(
-                    "no runner recorded on port {port} — supervise attaches to a known runner; \
-             run `smix runner up --device <device> --app <id>` first"
-                )
-            })?;
-    let log_path = crate::runner_log::runner_output(&st)?;
+fn supervise_attach(port: u16) -> Result<(RunnerState, PathBuf), SuperviseError> {
+    let leases = machine_leases().map_err(SuperviseError::NoLedgers)?;
+    let st = crate::runner_state::find(&leases, crate::runner_state::Lookup::Port(port))
+        .map_err(SuperviseError::RunnerUnread)?
+        .ok_or(SuperviseError::NotRecorded(port))?;
+    let log_path = crate::runner_log::runner_output(&st).map_err(SuperviseError::NoLog)?;
     println!(
         "smix runner supervise: attached\n  udid={} port={} log={}",
         st.udid,
@@ -319,25 +326,39 @@ mod c9_supervise {
     fn both_triggers_share_cooldown_and_five_cycles_inside_the_window_stop_the_supervisor() {
         let mut state = Supervisor::default();
         let start = Instant::now();
+        let hit = CycleTrigger::XcodebuildLog {
+            line: "** TEST INTERRUPTED **".into(),
+        };
+        let health = CycleTrigger::Health;
         for n in 0..5 {
             let now = start + COOLDOWN * n;
-            assert_eq!(state.may_cycle(now, "interrupt hit"), Ok(true));
+            assert!(matches!(state.may_cycle(now, &hit), Ok(true)));
             state.carry.extend(b"stale");
             state.position = 5;
             state.cycled(now);
             assert!(state.carry.is_empty());
             assert_eq!(state.position, 0);
-            assert_eq!(state.may_cycle(now, "health trigger"), Ok(false));
+            assert!(matches!(state.may_cycle(now, &health), Ok(false)));
         }
-        assert!(
-            state
-                .may_cycle(start + COOLDOWN * 5, "health trigger")
-                .unwrap_err()
-                .contains("5 cycles")
-        );
+        // the storm keeps the trigger that asked for the cycle it refused
+        for trigger in [&health, &hit] {
+            let storm = state.may_cycle(start + COOLDOWN * 5, trigger).unwrap_err();
+            let SuperviseError::Storm { trigger: kept, .. } = &storm else {
+                panic!("not a storm: {storm}");
+            };
+            assert_eq!(kept, trigger);
+        }
+        let storm = state.may_cycle(start + COOLDOWN * 5, &health).unwrap_err();
+        assert!(matches!(storm, SuperviseError::Storm { cycles: 5, .. }));
         assert_eq!(
-            state.may_cycle(start + STORM_WINDOW, "interrupt hit"),
-            Ok(true)
+            storm.to_string(),
+            format!(
+                "supervise: 5 cycles inside {STORM_WINDOW:?} — bailing so a monitoring layer can escalate"
+            )
         );
+        assert!(matches!(
+            state.may_cycle(start + STORM_WINDOW, &hit),
+            Ok(true)
+        ));
     }
 }

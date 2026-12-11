@@ -16,12 +16,12 @@
 
 use std::path::{Path, PathBuf};
 
-pub use crate::capsule_down::down;
+pub(crate) use crate::capsule_down::down;
 
 mod up;
-pub use up::*;
+pub(crate) use up::*;
 mod capture_http;
-pub(crate) use capture_http::post_json;
+pub(crate) use capture_http::{CaptureError, post_json};
 mod state;
 pub(crate) use state::*;
 

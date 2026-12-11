@@ -10,6 +10,7 @@ use crate::cmd::host_read_back::{Forward, Runner};
 use crate::platform::resolve_run_platform;
 use crate::{CliError, RunPlatform};
 use smix_capsule::holder_gate::DownError;
+use smix_error::Cause;
 use smix_simctl::registry::DeviceKind;
 
 /// Which platform's runner to stop: the one said, else the device's,
@@ -110,12 +111,14 @@ pub(crate) fn recorded_port(device: &str) -> Result<Option<Recorded>, CliError> 
         &leases,
         smix_capsule::runner_state::Lookup::Device(&udid),
     )
-    .map_err(CliError::Other)?;
+    // a ledger that does not list or read, a process that cannot be
+    // asked whether it runs, several runners recorded on one port
+    .map_err(CliError::host)?;
     if let Some(st) = found {
         return Ok(Some(Recorded::Runner(st.port)));
     }
     let forward =
-        smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::Other)?;
+        smix_capsule::runner_rows::recorded_forward(&leases, &udid).map_err(CliError::host)?;
     Ok(forward.map(|(port, _)| Recorded::ForwardOnly(port)))
 }
 
@@ -179,19 +182,21 @@ pub(crate) async fn run(
     port: PortSaid,
 ) -> Result<(), CliError> {
     let kind = device.as_deref().map(crate::device_kind_of);
-    let platform = down_platform(platform, kind).map_err(CliError::Other)?;
+    // a kind that is known always has a platform: the refusal is for none
+    let platform =
+        down_platform(platform, kind).map_err(|said| CliError::said(Cause::Smix, said))?;
     if platform == RunPlatform::Android {
         let serial = device.ok_or_else(|| {
-            CliError::Other(
+            CliError::said(
+                Cause::Flow,
                 "runner down --platform android needs --device <adb-serial>: \
-                 an adb command without one acts on whichever device is attached"
-                    .to_string(),
+                 an adb command without one acts on whichever device is attached",
             )
         })?;
         let serial = crate::resolve_android_serial(&serial)?;
         let runner = Runner::before(Some(&serial), None);
         smix_capsule::runner_android::down_with(&serial, take_over)
-            .map_err(|e| CliError::Other(e.to_string()))?;
+            .map_err(crate::cmd::runner::whose::android_not_down)?;
         runner.stopped_on_android(&serial).await;
         return Ok(());
     }
@@ -199,10 +204,11 @@ pub(crate) async fn run(
         Some(d) => (
             Some(crate::resolve_device(&d)?),
             ios_down_port(&d, recorded_port(&d)?, port.typed(), include_unrecorded)
-                .map_err(CliError::Other)?,
+                .map_err(|named| CliError::said(Cause::Flow, named))?,
         ),
         None => {
-            let (port, from_the_variable) = unnamed_down_port(port).map_err(CliError::Other)?;
+            let (port, from_the_variable) =
+                unnamed_down_port(port).map_err(|unnamed| CliError::said(Cause::Flow, unnamed))?;
             if let Some(note) = from_the_variable {
                 eprintln!("{note}");
             }
@@ -225,7 +231,9 @@ pub(crate) async fn run(
         }
         // attempted and not finished: what is there now is still read
         Err(DownError::Failed(why)) => Err(forward.not_stopped(runner, why)),
-        Err(DownError::Refused(why)) => Err(CliError::Other(why)),
+        // another run holds the device, whose it is did not read, or a
+        // process nothing recorded holds the port
+        Err(DownError::Refused(why)) => Err(CliError::host(why)),
     }
 }
 

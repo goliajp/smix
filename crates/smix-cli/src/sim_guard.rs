@@ -179,7 +179,11 @@ pub(crate) fn guard_sim_verb(action: &SimAction, device: &str) -> Result<(), Cli
     if kinds.contains(&kind) {
         return Ok(());
     }
-    Err(CliError::Other(refusal_for(action, device, kind)))
+    // the caller asked for what this kind of device cannot do
+    Err(CliError::said(
+        smix_error::Cause::Flow,
+        refusal_for(action, device, kind),
+    ))
 }
 
 /// What to say when a verb has no path on this kind of device.
@@ -354,7 +358,8 @@ pub(crate) fn guard_destructive(device_ref: &str) -> Result<(), CliError> {
             destructive_opt_in: sim.destructive_opt_in,
         },
     )
-    .map_err(|e| CliError::Other(e.to_string()))
+    // the one refusal: a physical device nobody opted in, named by the caller
+    .map_err(|e| CliError::said(smix_error::Cause::Flow, e.to_string()))
 }
 
 #[cfg(test)]

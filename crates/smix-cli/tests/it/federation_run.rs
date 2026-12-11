@@ -12,7 +12,7 @@
 use std::process::Command;
 
 fn smix(dir: &std::path::Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_smix"));
+    let mut cmd = super::the_smix_binary::smix();
     cmd.env("SMIX_MACHINE_DIR", dir.join("machine"))
         .env_remove("SMIX_DEVICE")
         .env_remove("SMIX_RUNNER_PORT");

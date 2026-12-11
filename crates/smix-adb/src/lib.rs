@@ -26,6 +26,7 @@ pub mod broadcast;
 mod crash;
 pub mod device_state;
 mod emulator_process;
+mod emulator_start;
 pub mod environment;
 pub mod forwarding;
 mod launch;
@@ -34,6 +35,8 @@ mod launcher_lookup;
 pub mod listing;
 mod live;
 pub mod logcat;
+mod no_answer;
+mod one_shot;
 pub mod packages;
 mod parse;
 pub mod recording;
@@ -63,13 +66,16 @@ pub use crash::{
     CrashLoop, CrashReport, ENDED_AT_SHUTDOWN, crash_loops, crash_loops_at, crash_time,
 };
 pub use emulator_process::{EmulatorProcess, emulator_process, emulator_processes};
+pub use emulator_start::EmulatorStartError;
 pub use launch::{LAUNCH_DRAWS_WITHIN, Launched, start_launcher_activity};
 pub use launcher::{
     UserState, launcher_from_dumpsys, parse_resolved_activity, started_users_line, user_is_locked,
     user_state,
 };
 pub use launcher_lookup::{Launcher, Reading, lookup_launcher};
-pub use live::{ListedDevice, ready_serials};
+pub use live::{AvdUnknown, ListedDevice, ready_serials};
+pub use no_answer::NoAnswer;
+pub use one_shot::{ForwardError, InstallError, LaunchError};
 pub use split_screen::{
     Bounds, StackTask, Stacks, divider_takes_touch, parse_density, parse_stack_list, split_pair,
 };
@@ -217,17 +223,13 @@ pub fn emulator_args(avd: &str, port: Option<u16>, boot: BootFrom) -> Vec<String
     args
 }
 
-fn console_port(serial: &str) -> Result<u16, AdbError> {
+fn console_port(serial: &str) -> Result<u16, EmulatorStartError> {
     serial
         .rsplit('-')
         .next()
         .and_then(|p| p.parse::<u16>().ok())
-        .ok_or_else(|| AdbError::Malformed {
-            subcommand: "start_emulator_on".to_string(),
-            detail: format!(
-                "{serial} does not end in a console port, so there is \
-                 no way to start the emulator that would answer to it"
-            ),
+        .ok_or_else(|| EmulatorStartError::NotAConsoleSerial {
+            serial: serial.to_string(),
         })
 }
 

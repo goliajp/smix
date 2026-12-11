@@ -104,6 +104,20 @@ pub enum DeviceControlError {
         /// Parser-side detail.
         detail: String,
     },
+    /// `xcrun simctl list devices` exited non-zero, so there is no list to
+    /// read. Its message keeps the words this failure printed when it was
+    /// reported as [`Self::Malformed`], since scripts match on them.
+    ///
+    /// Since smix 27.0.0.
+    #[error("{subcommand} returned malformed output: {stderr}")]
+    ListExited {
+        /// Subcommand name.
+        subcommand: String,
+        /// The exit code, or `None` when a signal ended the process.
+        code: Option<i32>,
+        /// What the tool wrote to stderr, trimmed.
+        stderr: String,
+    },
     /// The command exited 0, and reading the device back shows it did not
     /// do what it was asked to.
     #[error("{subcommand} exited 0, but {detail}")]
@@ -122,6 +136,34 @@ pub enum DeviceControlError {
         /// The refusal, naming what was asked and why this device has
         /// nothing to take it.
         why: String,
+    },
+    /// The lock button was not pressed: the simulator's keyboard, which
+    /// SimulatorKit gives this process, was not reached or did not take it.
+    ///
+    /// Since smix 27.0.0.
+    #[error("lock exited 1 (0ms): {source}")]
+    LockButton {
+        /// Why, as the keyboard said.
+        source: crate::keyboard::KeyboardError,
+    },
+    /// A recording started and its recorder, a process of this machine,
+    /// could not be written into the device's ledger: it ended first, the
+    /// process table did not answer, or the ledger was not written. The
+    /// recording was then stopped again, or stopping it failed.
+    ///
+    /// Since smix 27.0.0.
+    #[error(
+        "io recordVideo exited -1 (0ms): recording started but could not be written to the \
+         ledger ({why}); {}",
+        recording_left(.stopped, *.pid)
+    )]
+    RecordingNotInLedger {
+        /// Why the ledger does not name the recorder.
+        why: String,
+        /// The recorder's pid, when the handle named one.
+        pid: Option<u32>,
+        /// Whether stopping the recording again worked; why not when not.
+        stopped: Result<(), String>,
     },
     /// `xcrun simctl <sub>` did not complete within the deadline.
     #[error("{subcommand} timed out after {ms}ms")]
@@ -174,6 +216,17 @@ pub enum DeviceControlError {
     },
 }
 
+/// What became of a recording the ledger does not name.
+fn recording_left(stopped: &Result<(), String>, pid: Option<u32>) -> String {
+    match stopped {
+        Ok(()) => "stopped it again rather than leave one nobody finds".into(),
+        Err(stop) => {
+            let pid = pid.map_or_else(|| "(unknown)".into(), |p| p.to_string());
+            format!("stopping it failed: {stop}; pid {pid} still writes")
+        }
+    }
+}
+
 impl DeviceControlError {
     /// Synthetic `NonZeroExit` for callers translating a foreign
     /// subprocess error into `DeviceControlError` (e.g.
@@ -193,5 +246,48 @@ impl DeviceControlError {
             stderr: stderr.into(),
             wall_ms: 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The typed error says the words the exit it replaced said, for a
+    /// recording stopped again and for one whose stop failed.
+    #[test]
+    fn a_recording_the_ledger_does_not_name_keeps_its_words() {
+        let lost = "recording started but could not be written to the ledger (pid 7 exited)";
+        let cases = [
+            (
+                Ok(()),
+                Some(7),
+                format!("{lost}; stopped it again rather than leave one nobody finds"),
+            ),
+            (
+                Err("it would not stop".to_string()),
+                Some(7),
+                format!("{lost}; stopping it failed: it would not stop; pid 7 still writes"),
+            ),
+            (
+                Err("it would not stop".to_string()),
+                None,
+                format!(
+                    "{lost}; stopping it failed: it would not stop; pid (unknown) still writes"
+                ),
+            ),
+        ];
+        let mut judged = 0;
+        for (stopped, pid, said) in cases {
+            let typed = DeviceControlError::RecordingNotInLedger {
+                why: "pid 7 exited".into(),
+                pid,
+                stopped,
+            };
+            let before = DeviceControlError::non_zero_exit("io recordVideo", -1, said);
+            assert_eq!(typed.to_string(), before.to_string());
+            judged += 1;
+        }
+        assert_eq!(judged, 3);
     }
 }

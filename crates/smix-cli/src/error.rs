@@ -19,9 +19,17 @@ pub(crate) enum CliError {
     },
     /// A typed value that cannot apply to this kind of device.
     NotForThisKind(NotForThisKind),
-    /// A sentence with nobody named: printed as `unknown`. The places that
-    /// build one are counted in `unjudged`.
-    Other(String),
+    /// No runner answered on the port the command dialled: the one error a
+    /// command exits 6 for. Built from the runner client's typed error and
+    /// never from a sentence, which carries what the caller typed.
+    NoRunnerAnswered {
+        said: String,
+        failure: Box<Failure>,
+    },
+    /// A sentence of another program or of the system with nothing in it
+    /// to branch on: printed as `unknown`. Only [`CliError::unjudged`]
+    /// builds one.
+    Unjudged(String),
 }
 
 impl CliError {
@@ -47,6 +55,94 @@ impl CliError {
         Self::said(Cause::Host, said)
     }
 
+    /// A runner client's error, said as `said`: the one of a runner that
+    /// never answered when the error is that type, and otherwise a failure
+    /// of whoever the one translation of a transport error names.
+    pub(crate) fn runner(e: &smix_driver::RunnerTransportError, said: impl Into<String>) -> Self {
+        if smix_driver::no_runner_answered(e) {
+            Self::no_runner_answered(said)
+        } else {
+            Self::said(smix_driver::transport_cause(e), said)
+        }
+    }
+
+    /// A driver's failure, said as `said` with nothing else of it printed:
+    /// the one of a runner that never answered when the driver marked it so.
+    pub(crate) fn driver(
+        failure: &smix_selector_resolver::failure::ExpectationFailure,
+        said: impl Into<String>,
+    ) -> Self {
+        if failure.no_runner_answered {
+            Self::no_runner_answered(said)
+        } else {
+            Self::said(failure.cause, said)
+        }
+    }
+
+    /// No runner answered on the port, said as `said`.
+    pub(crate) fn no_runner_answered(said: impl Into<String>) -> Self {
+        let said = said.into();
+        CliError::NoRunnerAnswered {
+            failure: Box::new(Failure::said(
+                crate::runner_target::unanswered::CAUSE,
+                FailureCode::DriverError,
+                said.clone(),
+            )),
+            said,
+        }
+    }
+
+    /// A failure nothing at the place can judge: `lacking` names the
+    /// evidence that would say whose it is.
+    pub(crate) fn unjudged(lacking: &'static str, said: impl Into<String>) -> Self {
+        debug_assert!(!lacking.is_empty(), "what is lacking is named");
+        CliError::Unjudged(said.into())
+    }
+
+    /// This failure with `steps` beside it: a failure built from several
+    /// failed steps is the first one's, and each keeps its own cause there.
+    ///
+    /// # Panics
+    ///
+    /// On an error that is not a failure a command names itself or leaves
+    /// unjudged: a mistake in the command.
+    pub(crate) fn with_steps(self, steps: &[FailedStep]) -> Self {
+        let own = steps::listed(steps);
+        match self {
+            CliError::Failed { said, failure } => CliError::Failed {
+                said,
+                failure: Box::new(failure.with(own)),
+            },
+            // still unknown: printed as the unjudged error is, with the steps
+            CliError::Unjudged(said) => CliError::Failed {
+                failure: Box::new(
+                    Failure::said(Cause::Unknown, FailureCode::DriverError, said.clone()).with(own),
+                ),
+                said,
+            },
+            other @ (CliError::Simctl(_)
+            | CliError::Registry(_)
+            | CliError::DeviceInUse(_)
+            | CliError::NotForThisKind(_)
+            | CliError::NoRunnerAnswered { .. }) => {
+                panic!("steps are listed only beside a failure the command names: {other}")
+            }
+        }
+    }
+
+    /// `said` as the failure of `party`, or, when no party is named, a
+    /// failure nothing at the place can judge for want of `lacking`.
+    pub(crate) fn unjudged_unless(
+        lacking: &'static str,
+        party: Option<Cause>,
+        said: impl Into<String>,
+    ) -> Self {
+        match party {
+            Some(cause) => Self::said(cause, said),
+            None => Self::unjudged(lacking, said),
+        }
+    }
+
     /// Whose failure this error is: the one judgement, wherever it is asked.
     pub(crate) fn whose(&self) -> Cause {
         match self {
@@ -54,15 +150,12 @@ impl CliError {
             CliError::DeviceInUse(_) => Cause::Host,
             // the caller's own writing
             CliError::NotForThisKind(_) => Cause::Flow,
-            CliError::Failed { failure, .. } => failure.cause(),
+            CliError::Failed { failure, .. } | CliError::NoRunnerAnswered { failure, .. } => {
+                failure.cause()
+            }
             CliError::Simctl(e) => simctl_cause(e),
             CliError::Registry(e) => registry_cause(e),
-            // no runner answering is the one bare sentence whose party is
-            // known: the exit code is read from the same words
-            CliError::Other(said) if crate::runner_target::unanswered::said_by(said) => {
-                crate::runner_target::unanswered::CAUSE
-            }
-            CliError::Other(_) => Cause::Unknown,
+            CliError::Unjudged(_) => Cause::Unknown,
         }
     }
 
@@ -84,6 +177,9 @@ impl CliError {
                 (refused.exit(), Some(Box::new(refused.failure())))
             }
             CliError::Failed { said, failure } => (fail(&said), Some(failure)),
+            CliError::NoRunnerAnswered { said, failure } => {
+                (crate::runner_target::unanswered::exit(&said), Some(failure))
+            }
             CliError::Simctl(e) => {
                 let said = e.to_string();
                 let failure = Failure::said(cause, simctl_code(&e), said.clone());
@@ -94,7 +190,7 @@ impl CliError {
                 let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
             }
-            CliError::Other(said) => {
+            CliError::Unjudged(said) => {
                 // the message is the error's own words: a script matches on it
                 let failure = Failure::said(cause, FailureCode::DriverError, said.clone());
                 (fail(&said), Some(Box::new(failure)))
@@ -104,7 +200,7 @@ impl CliError {
 }
 
 /// Whose failure a device tool's error is, as far as the error itself says.
-fn simctl_cause(e: &DeviceControlError) -> Cause {
+pub(crate) fn simctl_cause(e: &DeviceControlError) -> Cause {
     use DeviceControlError as E;
     match e {
         // the tool could not be started, did not come back, or a file of
@@ -112,6 +208,11 @@ fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::Spawn(_) | E::Timeout { .. } | E::CaptureBackpressure { .. } | E::PosterStore { .. } => {
             Cause::Host
         }
+        // the recorder, a process of this machine, ended or could not be
+        // read in its table, or the machine's ledger was not written
+        E::RecordingNotInLedger { pid: Some(_), .. } => Cause::Host,
+        // the handle of the recorder smix started names no pid
+        E::RecordingNotInLedger { pid: None, .. } => Cause::Smix,
         // the caller named an app or a value this device does not have
         E::AppNotInstalled { .. } | E::NotForThisKind { .. } => Cause::Flow,
         E::DeviceLocked { .. }
@@ -121,8 +222,37 @@ fn simctl_cause(e: &DeviceControlError) -> Cause {
         E::NoLauncher { .. } => Cause::App,
         // the tool answered and smix could not read the answer
         E::Malformed { .. } => Cause::Smix,
+        E::LockButton { source } => setting::keyboard_cause(source),
         // the enum is open: a variant added later is not judged here
         E::NonZeroExit { .. } | _ => Cause::Unknown,
+    }
+}
+
+/// The party `cause` names, and nothing for the unknown cause.
+pub(crate) fn party(cause: Cause) -> Option<Cause> {
+    match cause {
+        Cause::Unknown => None,
+        Cause::Flow | Cause::App | Cause::Device | Cause::Host | Cause::Smix | Cause::Server => {
+            Some(cause)
+        }
+    }
+}
+
+/// The unknown cause, for a field or a failure that holds a cause where
+/// nothing at the place can judge: `lacking` names the evidence that would
+/// say whose it is.
+pub(crate) fn unjudged_cause(lacking: &'static str) -> Cause {
+    debug_assert!(!lacking.is_empty(), "what is lacking is named");
+    Cause::Unknown
+}
+
+impl Failure {
+    /// A failure object nothing at the place can judge, for a place that
+    /// prints a code of its own or what it read: `lacking` names the
+    /// evidence that would say whose it is.
+    pub(crate) fn unjudged(lacking: &'static str, code: FailureCode, said: String) -> Self {
+        debug_assert!(!lacking.is_empty(), "what is lacking is named");
+        Failure::said(Cause::Unknown, code, said)
     }
 }
 
@@ -162,8 +292,12 @@ impl std::fmt::Display for CliError {
         match self {
             CliError::Simctl(e) => write!(f, "{e}"),
             CliError::Registry(e) => write!(f, "{e}"),
-            CliError::DeviceInUse(s) | CliError::Other(s) => write!(f, "{s}"),
-            CliError::Failed { said, .. } => write!(f, "{said}"),
+            CliError::DeviceInUse(s) | CliError::Unjudged(s) => {
+                write!(f, "{s}")
+            }
+            CliError::Failed { said, .. } | CliError::NoRunnerAnswered { said, .. } => {
+                write!(f, "{said}")
+            }
             CliError::NotForThisKind(refused) => write!(f, "{}", refused.why),
         }
     }
@@ -171,8 +305,18 @@ impl std::fmt::Display for CliError {
 
 impl std::error::Error for CliError {}
 
+mod device;
+mod setting;
+mod steps;
+pub(crate) use device::adb_whose;
+pub(crate) use steps::{FailedStep, listed as steps_listed};
+
+#[cfg(test)]
+mod shipped;
 #[cfg(test)]
 mod unjudged;
+#[cfg(test)]
+mod unknown_named;
 
 #[cfg(test)]
 mod tests {
@@ -199,7 +343,8 @@ mod tests {
                 )),
             },
             CliError::not_for_this_kind(Typed::BootFlag, "not here"),
-            CliError::Other("a sentence".into()),
+            CliError::no_runner_answered("nothing answered"),
+            CliError::unjudged("anything in the tool's words", "a sentence"),
         ]
     }
 
@@ -207,14 +352,16 @@ mod tests {
     fn every_error_ends_in_a_failure_and_only_a_bare_sentence_is_not_judged() {
         let mut judged = 0;
         let all = one_of_each();
-        assert_eq!(all.len(), 6);
+        assert_eq!(all.len(), 7);
         for e in all {
             // one arm a variant, so a new variant is a compile error here
             let cause = match &e {
-                CliError::Simctl(_) | CliError::DeviceInUse(_) => Cause::Host,
+                CliError::Simctl(_)
+                | CliError::DeviceInUse(_)
+                | CliError::NoRunnerAnswered { .. } => Cause::Host,
                 CliError::Registry(_) | CliError::NotForThisKind(_) => Cause::Flow,
                 CliError::Failed { .. } => Cause::App,
-                CliError::Other(_) => Cause::Unknown,
+                CliError::Unjudged(_) => Cause::Unknown,
             };
             let whose = e.whose();
             let (_, failure) = e.exit();
@@ -227,7 +374,7 @@ mod tests {
             }
             judged += usize::from(cause != Cause::Unknown);
         }
-        assert_eq!(judged, 5);
+        assert_eq!(judged, 6);
     }
 
     #[test]
@@ -257,6 +404,15 @@ mod tests {
         };
         assert_eq!(simctl_cause(&paced), Cause::Host);
         assert_eq!(simctl_code(&paced), FailureCode::CaptureBackpressure);
+        // the recorder's handle named no pid: smix's own; it named one that
+        // ended or that the process table did not answer for: the machine's
+        let not_in_ledger = |pid| DeviceControlError::RecordingNotInLedger {
+            why: "it ended".into(),
+            pid,
+            stopped: Ok(()),
+        };
+        assert_eq!(simctl_cause(&not_in_ledger(None)), Cause::Smix);
+        assert_eq!(simctl_cause(&not_in_ledger(Some(7))), Cause::Host);
         let exited = DeviceControlError::non_zero_exit("simctl terminate", 3, "refused");
         assert_eq!(simctl_cause(&exited), Cause::Unknown);
         assert_eq!(simctl_code(&exited), FailureCode::DriverError);

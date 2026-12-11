@@ -12,7 +12,7 @@
 //! says how the work went.
 
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Far more than a pipe holds (64 KiB on macOS and Linux), so the write
 /// cannot land in the buffer before the reader leaves.
@@ -27,7 +27,7 @@ fn a_long_flow() -> String {
 #[test]
 fn a_closed_stdout_leaves_the_exit_code_to_the_work() {
     let machine = tempfile::tempdir().expect("a temp dir is available in tests");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let mut child = super::the_smix_binary::smix()
         .arg("migrate")
         .env("SMIX_MACHINE_DIR", machine.path())
         .stdin(Stdio::piped())

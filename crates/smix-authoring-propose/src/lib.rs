@@ -341,9 +341,15 @@ pub enum AmendError {
     /// well-shaped [`Proposal`]). Boxed: an `ExpectationFailure` is ~10× the
     /// size of the other arms, so an unboxed variant bloats every `AmendError`.
     Propose(Box<ExpectationFailure>),
+    /// The flow's own steps, as read from the file, cannot be emitted back
+    /// to maestro yaml, so no amend of them can be written. Checked before
+    /// the local `claude` is asked.
+    EmitFlow(smix_adapter_maestro::EmitError),
     /// The proposal could not be applied to the flow's steps.
     Apply(ApplyError),
-    /// The amended steps could not be emitted back to maestro yaml.
+    /// The amended steps could not be emitted back to maestro yaml while
+    /// the flow's own steps could: the proposal brought in what maestro
+    /// yaml cannot write.
     Emit(smix_adapter_maestro::EmitError),
 }
 
@@ -363,6 +369,8 @@ pub async fn propose_and_amend(
     let yaml = std::fs::read_to_string(flow_path).map_err(AmendError::ReadFlow)?;
     let flow = smix_adapter_maestro::parse_flow_yaml(&yaml)
         .map_err(|e| AmendError::ParseFlow(e.to_string()))?;
+    smix_adapter_maestro::emit_flow_yaml(&flow.steps, &flow.app_id)
+        .map_err(AmendError::EmitFlow)?;
 
     let proposal = propose_from_bundle(flow_path, bundle_dir, cfg)
         .await

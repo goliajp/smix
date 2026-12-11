@@ -2,7 +2,6 @@
 
 use smix_lease::store::{self, LeaseDir};
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn shutdown_checks_the_inventory_before_releasing_the_boot_row() {
@@ -51,7 +50,7 @@ esac
         lease.holder.started_at = "previous holder of this pid".into();
         store::write(&dir, &lease).unwrap();
         let marker = machine.join("kill-requested");
-        let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        let out = super::the_smix_binary::smix()
             .args(["sim", "shutdown", "--device", serial])
             .env("ANDROID_HOME", root)
             .env("SMIX_MACHINE_DIR", &machine)

@@ -232,6 +232,7 @@ impl IosDriver {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("webview_eval: {e}"),
+                no_runner_answered: crate::no_runner_answered(&e),
                 ..FailureInit::caused_by(crate::transport_cause(&e))
             })
         })

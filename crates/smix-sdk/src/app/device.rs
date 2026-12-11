@@ -271,6 +271,7 @@ impl App {
             ExpectationFailure::new(FailureInit {
                 code: Some(FailureCode::DriverError),
                 message: format!("stop_record failed: {e}"),
+                no_runner_answered: smix_driver::no_runner_answered(&e),
                 ..FailureInit::caused_by(smix_driver::transport_cause(&e))
             })
         })?;

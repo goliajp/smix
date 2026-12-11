@@ -23,8 +23,9 @@ use smix_lease::{CleanupAction, HolderProbe, Lease, Resource, Row, owners};
 pub(crate) struct Selection {
     pub take: Vec<Resource>,
     pub keep: Vec<(String, String)>,
-    /// The owner's resources were kept because the holder could not be read.
-    pub unverified: bool,
+    /// The owner's resources were kept because the holder could not be
+    /// read: why, as their lines say it.
+    pub unverified: Option<String>,
 }
 
 /// Whether the holder is still running, or why that could not be read.
@@ -72,7 +73,7 @@ pub(crate) fn select(
         }
     }
     // the caller asks only about a device where the owner has something
-    let unverified = holder_alive.is_err();
+    let unverified = holder_alive.err().map(|why| unreadable_holder(lease, &why));
     Selection {
         take,
         keep,
@@ -102,11 +103,16 @@ fn action_kind(a: &CleanupAction) -> &'static str {
     }
 }
 
-fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, String> {
+/// The close's line, or the party of a close that did not happen with its
+/// line.
+fn ok(o: &smix_capsule::reconcile::Outcome) -> Result<String, (Option<Cause>, String)> {
     use smix_capsule::reconcile::Outcome;
     match o {
         Outcome::Closed(s) | Outcome::AlreadyGone(s) => Ok(s.clone()),
-        Outcome::Skipped(s) | Outcome::Failed(s) | Outcome::Refused(s) => Err(s.clone()),
+        // another process of this machine has the recorded pid, or another
+        // run holds the device, or whose it is could not be read
+        Outcome::Skipped(s) | Outcome::Refused(s) => Err((Some(Cause::Host), s.clone())),
+        Outcome::Failed(why) => Err((failures::party_of(why), why.to_string())),
     }
 }
 
@@ -127,7 +133,7 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let (mut taken, mut kept, mut failed) = (0, 0, 0);
+    let (mut taken, mut kept, mut failed) = (0, 0, Failures::default());
     let ids = match crate::ledger_walk::device_ids(&leases) {
         Ok(ids) => ids,
         Err(e) => {
@@ -141,17 +147,20 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         let lease = match crate::ledger_walk::entry(&leases, &id, read) {
             crate::ledger_walk::Entry::Lease(lease) => lease,
             crate::ledger_walk::Entry::Absent => continue,
+            // a ledger file of this machine's
             crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
                 eprintln!("{said}");
+                failed.said("ledger", Some(Cause::Host), said);
                 continue;
             }
         };
         let rows = match owners::read(&leases, &id) {
             Ok(rows) => rows,
+            // the file of this machine's that says whose the rows are
             Err(e) => {
-                failed += 1;
-                eprintln!("{id}: whose rows these are could not be read: {e}");
+                let said = format!("{id}: whose rows these are could not be read: {e}");
+                eprintln!("{said}");
+                failed.said("owners", Some(Cause::Host), said);
                 continue;
             }
         };
@@ -160,7 +169,10 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
         let held = smix_lease::holder::probe_checked(&lease.holder);
         let sel = select(&lease, &rows, owner, held);
-        failed += usize::from(sel.unverified);
+        if let Some(why) = &sel.unverified {
+            // the process table of this machine did not answer for the holder
+            failed.said("holder", Some(Cause::Host), format!("{id}: {why}"));
+        }
         let mine = Lease {
             resources: sel.take.iter().cloned().map(Row::Known).collect(),
             ..(*lease).clone()
@@ -183,9 +195,10 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
                         eprintln!("warning: {id}: {kind} closed but still in the ledger: {e}");
                     }
                 }
-                Some(Err(said)) => {
-                    failed += 1;
-                    println!("{id}: did not close {kind} — {said}");
+                Some(Err((party, said))) => {
+                    let said = format!("{id}: did not close {kind} — {said}");
+                    println!("{said}");
+                    failed.said(kind, party, said);
                 }
                 None => {}
             }
@@ -196,21 +209,30 @@ pub(crate) async fn run(owner: Option<&str>, dry_run: bool) -> ExitCode {
         }
     }
     let verb = if dry_run { "would close" } else { "closed" };
-    println!("{owner}: {verb} {taken}, left {kept}, failed {failed}");
-    if failed > 0 {
-        Failure::said(
-            Cause::Unknown,
+    let count = failed.count();
+    println!("{owner}: {verb} {taken}, left {kept}, failed {count}");
+    let Some(party) = failed.first() else {
+        return ExitCode::SUCCESS;
+    };
+    // with --json the lines above are not printed; the steps carry them
+    let said = format!(
+        "{owner}: {count} resource(s) could not be closed; each is listed in steps \
+         with its own cause and words"
+    );
+    // the first close that did not happen decides, as in every command that
+    // fails for several reasons
+    match party {
+        Some(cause) => Failure::said(cause, FailureCode::DriverError, said),
+        None => Failure::unjudged(
+            "a typed reason from simctl or adb for what it refused, where the first close \
+             failed on a tool that exited in failure and only its words say why",
             FailureCode::DriverError,
-            format!(
-                "{owner}: {failed} resource(s) could not be closed; each is said on stderr \
-                 (what stopped each close is not read into this object)"
-            ),
-        )
-        .print();
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
+            said,
+        ),
     }
+    .with(crate::error::steps_listed(failed.steps()))
+    .print();
+    ExitCode::from(1)
 }
 
 /// How long a device smix booted may sit with nobody holding it and no
@@ -264,69 +286,10 @@ pub(crate) fn left_behind(
     }
 }
 
-/// Close every device left behind, as a cleanup closes an owner's: the
-/// lease's own plan, device last. Says each one, returns how many could
-/// not be closed.
-pub(crate) async fn reclaim_left_behind(dry_run: bool) -> Result<usize, String> {
-    let Some(limit) = idle_limit()? else {
-        return Ok(0);
-    };
-    let leases = smix_capsule::runner::machine_leases()?;
-    let running = crate::running_devices::Running::listed().await;
-    let now = smix_lease::store::now_rfc3339();
-    let mut failed = 0;
-    for id in crate::ledger_walk::device_ids(&leases)? {
-        let read = smix_lease::store::read(&leases, &id);
-        let lease = match crate::ledger_walk::entry(&leases, &id, read) {
-            crate::ledger_walk::Entry::Lease(lease) => lease,
-            crate::ledger_walk::Entry::Absent => continue,
-            crate::ledger_walk::Entry::Unreadable(said) => {
-                failed += 1;
-                eprintln!("could not reclaim {id}: {said}");
-                continue;
-            }
-        };
-        let held = smix_lease::holder::probe_checked(&lease.holder);
-        let idle = match running.if_running(&id, left_behind(&lease, true, held, &now, limit)) {
-            Ok(Some(idle)) => idle,
-            Ok(None) => continue,
-            Err(why) => {
-                failed += 1;
-                eprintln!("could not reclaim {id}: {why}");
-                continue;
-            }
-        };
-        let whose = match owners::read(&leases, &id) {
-            Ok(o) => o
-                .names()
-                .first()
-                .map_or("no owner".into(), |n| (*n).to_string()),
-            Err(e) => format!("owner unreadable ({e})"),
-        };
-        let idle = if idle < 120 {
-            format!("{idle} s")
-        } else {
-            format!("{} min", idle / 60)
-        };
-        let what = format!("{id} ({whose}), idle {idle} with nobody holding it");
-        if dry_run {
-            println!("would reclaim {what}");
-            continue;
-        }
-        let outcomes = smix_capsule::reconcile::execute(&smix_lease::plan_cleanup(&lease));
-        let bad: Vec<String> = outcomes.iter().filter_map(|o| ok(o).err()).collect();
-        if bad.is_empty() {
-            eprintln!("reclaimed {what}");
-            if let Err(e) = smix_capsule::runner::forget_device(&leases, &id) {
-                eprintln!("warning: {id} was reclaimed and its ledger stays: {e}");
-            }
-        } else {
-            failed += 1;
-            eprintln!("could not reclaim {what}: {}", bad.join("; "));
-        }
-    }
-    Ok(failed)
-}
+mod failures;
+mod reclaim;
+pub(crate) use failures::{Failures, party_of};
+pub(crate) use reclaim::{reclaim, reclaim_left_behind};
 
 #[cfg(test)]
 mod tests {
@@ -478,7 +441,10 @@ mod tests {
             "resources were taken while the holder could not be read: {:?}",
             sel.take
         );
-        assert!(sel.unverified, "kept without counting as a failure");
+        assert!(
+            sel.unverified.is_some(),
+            "kept without counting as a failure"
+        );
         assert!(
             sel.keep
                 .iter()

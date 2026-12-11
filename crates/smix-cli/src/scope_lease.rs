@@ -15,7 +15,7 @@ pub(crate) use gate::{gate, refusal};
 use crate::outcome::failure::say;
 use crate::scope_text::{describe_holder, describe_queue};
 use smix_error::Cause;
-use smix_lease::scope::{DEFAULT_IDLE_SECS, Granted, Request, ScopeDir};
+use smix_lease::scope::{DEFAULT_IDLE_SECS, Granted, Request, ScopeDir, ScopeError};
 use std::time::{Duration, Instant};
 
 // a held scope exits with the code of a held device, so a script that
@@ -56,9 +56,10 @@ pub struct AcquireArgs {
     pid: Option<u32>,
 }
 
-fn scopes() -> Result<ScopeDir, String> {
-    ScopeDir::machine()
-        .ok_or_else(|| "no home for this machine's scopes: set XDG_DATA_HOME or HOME".to_string())
+fn scopes() -> Result<ScopeDir, crate::CliError> {
+    ScopeDir::machine().ok_or_else(|| {
+        crate::CliError::host("no home for this machine's scopes: set XDG_DATA_HOME or HOME")
+    })
 }
 
 use smix_lease::scope::holder_alive as alive;
@@ -67,8 +68,30 @@ fn now() -> chrono::DateTime<chrono::Utc> {
     chrono::Utc::now()
 }
 
-fn fail(e: String) -> crate::CliError {
-    crate::CliError::Other(e)
+fn fail(e: ScopeError) -> crate::CliError {
+    let cause = match &e {
+        // a name the caller typed that is not one, or names no scope
+        ScopeError::BadName { .. } | ScopeError::Undeclared { .. } | ScopeError::Absent { .. } => {
+            Cause::Flow
+        }
+        // the scopes' files of this machine
+        ScopeError::Io { .. } | ScopeError::Malformed { .. } | ScopeError::Unsettled { .. } => {
+            Cause::Host
+        }
+        ScopeError::Unwritable(_) => Cause::Smix,
+    };
+    crate::CliError::said(cause, e.to_string())
+}
+
+/// A scope's file holds a waiter's `until` that the command that queued
+/// it checked and that no longer counts: the file was changed by hand.
+fn unsettled(why: String) -> crate::CliError {
+    crate::CliError::host(why)
+}
+
+/// The caller's `--until`, checked before the scope was read.
+fn uncounted(why: String) -> crate::CliError {
+    crate::CliError::said(Cause::Flow, why)
 }
 
 /// Answer the scope verbs of `smix lease`; anything else comes back for
@@ -111,12 +134,20 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     if let Some(code) = until_arg::refused(args.until.as_deref(), now()) {
         return Ok(code);
     }
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     let pid = match args.pid {
         Some(p) => Some(
             smix_lease::holder::identify_checked(p)
-                .map_err(|e| fail(format!("--pid {p}: cannot tell whether it is running: {e}")))?
-                .ok_or_else(|| fail(format!("--pid {p}: no such process")))?,
+                .map_err(|e| {
+                    // the process table of this machine did not answer
+                    crate::CliError::host(format!(
+                        "--pid {p}: cannot tell whether it is running: {e}"
+                    ))
+                })?
+                // a process the caller named that is not running
+                .ok_or_else(|| {
+                    crate::CliError::said(Cause::Flow, format!("--pid {p}: no such process"))
+                })?,
         ),
         None => None,
     };
@@ -133,11 +164,10 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
     loop {
         let (granted, scope) = dir
             .update_declared(&args.scope, |s| {
-                s.settle(now(), &alive)?;
-                Ok::<_, String>((s.acquire(&req, now())?, s.clone()))
+                s.settle(now(), &alive).map_err(unsettled)?;
+                Ok::<_, crate::CliError>((s.acquire(&req, now()).map_err(uncounted)?, s.clone()))
             })
-            .map_err(fail)?
-            .map_err(fail)?;
+            .map_err(fail)??;
         match granted {
             Granted::Held => {
                 println!("lease: {} held by {}", args.scope, args.holder);
@@ -200,14 +230,13 @@ async fn acquire(args: AcquireArgs) -> Result<u8, crate::CliError> {
 }
 
 fn release(name: &str, holder: &str) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     let was = dir
         .update_declared(name, |s| {
             let was = s.release(holder);
-            s.settle(now(), &alive).map(|_| was)
+            s.settle(now(), &alive).map(|_| was).map_err(unsettled)
         })
-        .map_err(fail)?
-        .map_err(fail)?;
+        .map_err(fail)??;
     if was {
         println!("lease: {holder} let go of {name}");
     } else {
@@ -221,14 +250,13 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
     if let Some(code) = until_arg::refused(until, now()) {
         return Ok(code);
     }
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     let (held, scope) = dir
         .update_declared(name, |s| {
-            s.settle(now(), &alive)?;
-            Ok::<_, String>((s.renew(holder, until, now())?, s.clone()))
+            s.settle(now(), &alive).map_err(unsettled)?;
+            Ok::<_, crate::CliError>((s.renew(holder, until, now()).map_err(uncounted)?, s.clone()))
         })
-        .map_err(fail)?
-        .map_err(fail)?;
+        .map_err(fail)??;
     match scope.holder.as_ref().filter(|_| held) {
         Some(wrote) => {
             println!("lease: {holder} renewed {name}");
@@ -246,5 +274,28 @@ fn renew(name: &str, holder: &str, until: Option<&str>) -> Result<u8, crate::Cli
             );
             Ok(1)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fail, uncounted, unsettled};
+    use smix_error::Cause;
+    use smix_lease::scope::ScopeError;
+
+    /// The failures no command line reaches: a scope that does not turn
+    /// into text, a waiter's `until` changed by hand, a `--until` that
+    /// passed its check and then did not count.
+    #[test]
+    fn a_scope_failure_no_command_reaches_is_judged() {
+        let text = serde_json::from_str::<serde_json::Value>("{").expect_err("not JSON");
+        let said = text.to_string();
+        let unwritable = fail(ScopeError::Unwritable(text));
+        assert_eq!(
+            (unwritable.whose(), unwritable.to_string()),
+            (Cause::Smix, said)
+        );
+        assert_eq!(unsettled("too far ahead".into()).whose(), Cause::Host);
+        assert_eq!(uncounted("too far ahead".into()).whose(), Cause::Flow);
     }
 }

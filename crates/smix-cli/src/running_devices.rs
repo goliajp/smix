@@ -1,6 +1,9 @@
 //! The devices running now, for a cleanup that acts only on a device that
 //! runs and for the look it takes afterwards.
 
+use smix_adb::AdbError;
+use smix_error::Cause;
+use smix_simctl::DeviceControlError;
 use smix_simctl::registry::{DeviceKind, SimRegistry};
 
 /// What the lists say of one device.
@@ -26,12 +29,73 @@ fn kind_known(registry: &SimRegistry, id: &str) -> Option<DeviceKind> {
     smix_simctl::registry::is_udid(id).then_some(DeviceKind::Simulator)
 }
 
+/// A list of running devices that could not be read, with the tool's error.
+#[derive(Debug)]
+pub(crate) enum ListUnread {
+    Simulators(DeviceControlError),
+    Emulators(AdbError),
+}
+
+impl std::fmt::Display for ListUnread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ListUnread::Simulators(e) => write!(f, "simctl could not list the simulators: {e}"),
+            ListUnread::Emulators(e) => write!(f, "adb could not list its devices: {e}"),
+        }
+    }
+}
+
+/// Whether a device runs, not read because its list was not.
+#[derive(Debug)]
+pub(crate) struct NotRead<'a> {
+    id: String,
+    list: &'a ListUnread,
+}
+
+impl std::fmt::Display for NotRead<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "whether {} is running was not read: {}",
+            self.id, self.list
+        )
+    }
+}
+
+impl NotRead<'_> {
+    /// Whose failure it is, as the tool's error says; nothing where the
+    /// tool exited in failure and only its words say why.
+    pub(crate) fn party(&self) -> Option<Cause> {
+        match self.list {
+            ListUnread::Simulators(e) => crate::error::party(crate::error::simctl_cause(e)),
+            ListUnread::Emulators(e) => crate::error::adb_whose(e),
+        }
+    }
+}
+
+/// Why [`Running::if_running`] did not answer: what was judged of the
+/// device failed, or whether it runs was not read.
+#[derive(Debug)]
+pub(crate) enum IfRunning<'a, E> {
+    Would(E),
+    NotRead(NotRead<'a>),
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for IfRunning<'_, E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            IfRunning::Would(e) => write!(f, "{e}"),
+            IfRunning::NotRead(e) => write!(f, "{e}"),
+        }
+    }
+}
+
 /// The simulators simctl calls booted and the emulators adb calls ready,
 /// each list kept apart with the reason when it could not be read.
 pub(crate) struct Running {
     registry: SimRegistry,
-    simulators: Result<Vec<String>, String>,
-    emulators: Result<Vec<String>, String>,
+    simulators: Result<Vec<String>, ListUnread>,
+    emulators: Result<Vec<String>, ListUnread>,
 }
 
 impl Running {
@@ -44,7 +108,7 @@ impl Running {
                     .map(|d| d.udid)
                     .collect()
             })
-            .map_err(|e| format!("simctl could not list the simulators: {e}"));
+            .map_err(ListUnread::Simulators);
         let emulators = smix_adb::AdbClient::new()
             .devices()
             .await
@@ -55,7 +119,7 @@ impl Running {
                     .map(|d| d.serial)
                     .collect()
             })
-            .map_err(|e| format!("adb could not list its devices: {e}"));
+            .map_err(ListUnread::Emulators);
         Self {
             registry: crate::load_registry().registry,
             simulators,
@@ -69,14 +133,14 @@ impl Running {
     }
 
     /// [`Self::has`] as a yes or no, for a caller that only counts.
-    pub(crate) fn runs(&self, id: &str) -> Result<bool, String> {
+    pub(crate) fn runs(&self, id: &str) -> Result<bool, NotRead<'_>> {
         Ok(self.has(id)? == Runs::Yes)
     }
 
     /// Whether `id` is running, asked of the list its kind of device is
     /// in. A list that could not be read answers for none of its devices;
     /// a physical device is in neither list and is not asked about.
-    pub(crate) fn has(&self, id: &str) -> Result<Runs, String> {
+    pub(crate) fn has(&self, id: &str) -> Result<Runs, NotRead<'_>> {
         let list = match kind_known(&self.registry, id) {
             Some(DeviceKind::Simulator) => &self.simulators,
             Some(DeviceKind::Emulator) => &self.emulators,
@@ -103,7 +167,10 @@ impl Running {
         match list {
             Ok(ids) if ids.iter().any(|running| running == id) => Ok(Runs::Yes),
             Ok(_) => Ok(Runs::No),
-            Err(why) => Err(format!("whether {id} is running was not read: {why}")),
+            Err(list) => Err(NotRead {
+                id: id.to_string(),
+                list,
+            }),
         }
     }
 
@@ -111,126 +178,20 @@ impl Running {
     /// is: nothing holds of one that is off. Whether it runs is asked
     /// only when something would hold, so a list that could not be read
     /// fails the devices it matters for and no others.
-    pub(crate) fn if_running<T>(
+    pub(crate) fn if_running<T, E>(
         &self,
         id: &str,
-        would: Result<Option<T>, String>,
-    ) -> Result<Option<T>, String> {
+        would: Result<Option<T>, E>,
+    ) -> Result<Option<T>, IfRunning<'_, E>> {
+        let runs = |id| self.runs(id).map_err(IfRunning::NotRead);
         match would {
             Ok(None) => Ok(None),
-            Ok(Some(held)) => Ok(self.runs(id)?.then_some(held)),
-            Err(why) if self.runs(id)? => Err(why),
+            Ok(Some(held)) => Ok(runs(id)?.then_some(held)),
+            Err(why) if runs(id)? => Err(IfRunning::Would(why)),
             Err(_) => Ok(None),
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use smix_simctl::registry::RegisteredSim;
-
-    const SIMULATOR: &str = "0F0F0F0F-1111-2222-3333-444444444444";
-    const PHONE: &str = "MADEUPSERIAL07";
-    const UNKNOWN: &str = "00000000-MADEUPMADEUP0000";
-
-    fn registered(kind: DeviceKind, id: &str) -> SimRegistry {
-        let mut registry = SimRegistry::default();
-        let sim: RegisteredSim = serde_json::from_value(serde_json::json!({
-            "deviceName": "made up", "kind": kind, "udid": id, "runtime": "", "deviceType": "",
-        }))
-        .expect("a registry row");
-        registry.insert("made-up", sim);
-        registry
-    }
-
-    fn simctl_unread(registry: SimRegistry) -> Running {
-        Running {
-            registry,
-            simulators: Err("simctl could not list the simulators: xcrun exited 1".into()),
-            emulators: Ok(vec!["emulator-5998".into(), PHONE.into()]),
-        }
-    }
-
-    #[test]
-    fn a_list_that_was_not_read_answers_for_none_of_its_devices() {
-        let running = simctl_unread(SimRegistry::default());
-        assert_eq!(running.has("emulator-5998"), Ok(Runs::Yes));
-        assert_eq!(running.has("emulator-5996"), Ok(Runs::No));
-        let unread = running
-            .has(SIMULATOR)
-            .expect_err("simctl's list was not read");
-        assert!(
-            unread.contains(SIMULATOR) && unread.contains("simctl could not list"),
-            "{unread}"
-        );
-    }
-
-    /// The registry says which list a device is in. A phone is in neither,
-    /// whatever adb lists and whatever simctl could not: it is not asked
-    /// about, and that is said, not failed.
-    #[test]
-    fn a_device_is_asked_of_the_list_its_registered_kind_is_in() {
-        let mut said = 0;
-        for kind in [DeviceKind::PhysicalAndroid, DeviceKind::PhysicalIos] {
-            let running = simctl_unread(registered(kind, PHONE));
-            match running.has(PHONE) {
-                Ok(Runs::NotAsked(of, why)) => {
-                    assert_eq!(of, Some(kind));
-                    assert!(
-                        why.contains(PHONE)
-                            && why.contains("physical device")
-                            && why.contains("was not read"),
-                        "{why}"
-                    );
-                    said += 1;
-                }
-                other => panic!("{kind:?}: a phone was asked about: {other:?}"),
-            }
-            assert_eq!(running.runs(PHONE), Ok(false));
-            assert_eq!(running.if_running(PHONE, Ok(Some(90))), Ok(None));
-        }
-        assert_eq!(said, 2);
-
-        // registered as an emulator under a serial of no emulator's shape
-        let running = simctl_unread(registered(DeviceKind::Emulator, PHONE));
-        assert_eq!(running.has(PHONE), Ok(Runs::Yes));
-        // registered as a simulator under an id of no simulator's shape
-        let running = simctl_unread(registered(DeviceKind::Simulator, PHONE));
-        let unread = running.has(PHONE).expect_err("simctl's list was not read");
-        assert!(unread.contains("simctl could not list"), "{unread}");
-
-        let running = simctl_unread(SimRegistry::default());
-        match running.has(UNKNOWN) {
-            Ok(Runs::NotAsked(None, why)) => assert!(
-                why.contains(UNKNOWN) && why.contains("what kind of device"),
-                "{why}"
-            ),
-            other => panic!("a device of no known kind was asked about: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn whether_a_device_runs_is_asked_only_when_something_would_hold_of_it() {
-        let running = simctl_unread(SimRegistry::default());
-        // nothing would hold: the list that was not read is not asked
-        assert_eq!(running.if_running::<u64>(SIMULATOR, Ok(None)), Ok(None));
-        let unread = running
-            .if_running(SIMULATOR, Ok(Some(90)))
-            .expect_err("it would be reclaimed if it ran, and that was not read");
-        assert!(unread.contains("simctl could not list"), "{unread}");
-        let unread = running
-            .if_running::<u64>(SIMULATOR, Err("its holder could not be read".into()))
-            .expect_err("whether it runs was not read");
-        assert!(unread.contains("simctl could not list"), "{unread}");
-        assert_eq!(
-            running.if_running("emulator-5998", Ok(Some(90))),
-            Ok(Some(90))
-        );
-        assert_eq!(running.if_running("emulator-5996", Ok(Some(90))), Ok(None));
-        let off = running.if_running::<u64>("emulator-5996", Err("unreadable".into()));
-        assert_eq!(off, Ok(None));
-        let on = running.if_running::<u64>("emulator-5998", Err("unreadable".into()));
-        assert_eq!(on, Err("unreadable".into()));
-    }
-}
+mod tests;

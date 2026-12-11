@@ -9,7 +9,7 @@ pub(super) fn declare(
     devices: Vec<String>,
     require_holder: bool,
 ) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     dir.update(name, |s| {
         s.devices.clone_from(&devices);
         s.require_holder = require_holder;
@@ -29,7 +29,7 @@ pub(super) fn declare(
 }
 
 pub(super) fn remove(name: &str) -> Result<u8, crate::CliError> {
-    let dir = scopes().map_err(fail)?;
+    let dir = scopes()?;
     if let Err(scope) = dir.remove(name, now(), &alive).map_err(fail)? {
         crate::outcome::failure::say(
             smix_error::Cause::Host,

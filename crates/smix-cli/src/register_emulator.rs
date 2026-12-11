@@ -10,6 +10,7 @@
 pub(crate) use smix_capsule::budget::avd_home;
 
 use crate::CliError;
+use smix_error::Cause;
 
 /// What is known about the serial when it is registered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,9 +72,14 @@ pub(crate) async fn register(
             .avd_name(serial)
             .await
             .map_err(|e| {
-                CliError::Other(format!(
-                    "{serial} is running and would not say which AVD it is: {e}"
-                ))
+                let said = format!("{serial} is running and would not say which AVD it is: {e}");
+                match crate::error::adb_whose(&e) {
+                    Some(cause) => CliError::said(cause, said),
+                    None => CliError::unjudged(
+                        "a typed reason from adb for the refused `emu avd name`",
+                        said,
+                    ),
+                }
             })?;
         Seen::Running(Some(avd).filter(|a| !a.is_empty()))
     } else {
@@ -81,7 +87,9 @@ pub(crate) async fn register(
     };
     let exists = asked_avd
         .is_some_and(|a| avd_home().is_some_and(|home| home.join(format!("{a}.ini")).is_file()));
-    let avd = avd_to_record(serial, &seen, asked_avd, exists).map_err(CliError::Other)?;
+    // each of the three refusals is of what the caller named or left out
+    let avd = avd_to_record(serial, &seen, asked_avd, exists)
+        .map_err(|said| CliError::said(Cause::Flow, said))?;
     let path = crate::registry_path()?;
     let outcome = smix_simctl::registry::SimRegistry::register(
         &path,
@@ -123,20 +131,20 @@ mod tests {
 
     #[test]
     fn an_emulator_that_is_off_is_registered_by_the_avd_named() {
-        let got = avd_to_record("emulator-5574", &Seen::Off, Some("qip-chromeos-01"), true);
+        let got = avd_to_record("emulator-6574", &Seen::Off, Some("qip-chromeos-01"), true);
         assert_eq!(got, Ok(Some("qip-chromeos-01".into())));
     }
 
     #[test]
     fn an_emulator_that_is_off_and_unnamed_is_refused_with_the_way_in() {
-        let why = avd_to_record("emulator-5574", &Seen::Off, None, false).unwrap_err();
+        let why = avd_to_record("emulator-6574", &Seen::Off, None, false).unwrap_err();
         assert!(why.contains("--avd"), "{why}");
-        assert!(why.contains("emulator-5574"), "{why}");
+        assert!(why.contains("emulator-6574"), "{why}");
     }
 
     #[test]
     fn an_avd_that_is_not_on_this_machine_is_refused() {
-        let why = avd_to_record("emulator-5574", &Seen::Off, Some("nope"), false).unwrap_err();
+        let why = avd_to_record("emulator-6574", &Seen::Off, Some("nope"), false).unwrap_err();
         assert!(why.contains("no AVD named \"nope\""), "{why}");
     }
 
@@ -144,14 +152,14 @@ mod tests {
     fn a_running_emulator_is_recorded_as_what_it_runs() {
         let running = Seen::Running(Some("sim-a".into()));
         assert_eq!(
-            avd_to_record("emulator-5554", &running, None, false),
+            avd_to_record("emulator-6554", &running, None, false),
             Ok(Some("sim-a".into()))
         );
         assert_eq!(
-            avd_to_record("emulator-5554", &running, Some("sim-a"), true),
+            avd_to_record("emulator-6554", &running, Some("sim-a"), true),
             Ok(Some("sim-a".into()))
         );
-        let why = avd_to_record("emulator-5554", &running, Some("sim-b"), true).unwrap_err();
+        let why = avd_to_record("emulator-6554", &running, Some("sim-b"), true).unwrap_err();
         assert!(why.contains("running the AVD \"sim-a\""), "{why}");
     }
 }

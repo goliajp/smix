@@ -25,10 +25,13 @@ pub async fn cmd_migrate(paths: Vec<PathBuf>, in_place: bool) -> Result<ExitCode
         }
         let mut buf = String::new();
         if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
-            say(
-                Cause::Host,
-                &format!("smix migrate: failed to read stdin: {e}"),
-            );
+            // bytes that are not UTF-8 are the caller's input; any other
+            // read error is this machine's
+            let cause = match e.kind() {
+                std::io::ErrorKind::InvalidData => Cause::Flow,
+                _ => Cause::Host,
+            };
+            say(cause, &format!("smix migrate: failed to read stdin: {e}"));
             return Ok(ExitCode::from(1));
         }
         match migrator.migrate(&buf) {
@@ -286,7 +289,30 @@ fn warnings(report: &smix_migrate::MigrateReport, out: &str, src: &str) -> Vec<S
 
 #[cfg(test)]
 mod tests {
-    use super::{fields, warnings};
+    use super::{fields, warnings, whose};
+    use smix_error::Cause;
+
+    /// No input reaches `Serialize`: the codemod rewrites lines and never
+    /// serializes; the variant is judged here with a value of its type.
+    #[test]
+    fn a_codemod_error_is_the_flow_s_unless_smix_could_not_write_its_own_yaml() {
+        use smix_migrate::MigrateError;
+        let yaml_error = || serde_norway::from_str::<u8>("[").expect_err("not a number");
+        let cases = [
+            (MigrateError::Parse(yaml_error()), Cause::Flow),
+            (MigrateError::Shape, Cause::Flow),
+            (
+                MigrateError::Serialize {
+                    source: yaml_error(),
+                },
+                Cause::Smix,
+            ),
+        ];
+        assert_eq!(cases.len(), 3);
+        for (e, cause) in &cases {
+            assert_eq!(whose(e), *cause, "{e}");
+        }
+    }
 
     #[test]
     fn the_object_carries_the_migrated_text_unless_it_went_to_the_files() {

@@ -53,14 +53,14 @@ pub fn generate_maestro_yaml(actions: &[IRAction], app_id: &str) -> Result<Strin
     let header_str =
         serde_norway::to_string(&serde_norway::Value::Mapping(header)).map_err(|e| {
             RecorderError::new(
-                RecorderErrorReason::MalformedAction,
+                RecorderErrorReason::SerializeFailed,
                 format!("yaml header serialize failed: {e}"),
             )
         })?;
     let header_str = header_str.trim_end();
     let body = serde_norway::to_string(&steps).map_err(|e| {
         RecorderError::new(
-            RecorderErrorReason::MalformedAction,
+            RecorderErrorReason::SerializeFailed,
             format!("yaml steps serialize failed: {e}"),
         )
     })?;

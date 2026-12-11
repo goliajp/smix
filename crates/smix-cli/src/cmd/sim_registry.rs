@@ -15,6 +15,7 @@ use crate::resolve_device;
 use crate::runner_target::project_key;
 use crate::sim_list;
 use crate::stored_prefix;
+use smix_error::Cause;
 use smix_simctl::SimctlClient;
 use smix_simctl::registry;
 use smix_simctl::registry::SimRegistry;
@@ -27,13 +28,13 @@ use std::process::ExitCode;
 /// later command run there.
 fn make_workspace_if_none() -> Result<(), CliError> {
     let cwd = std::env::current_dir()
-        .map_err(|e| CliError::Other(format!("cannot determine cwd: {e}")))?;
+        .map_err(|e| CliError::host(format!("cannot determine cwd: {e}")))?;
     if smix_capsule::runner::workspace_root(&cwd).is_some() {
         return Ok(());
     }
     let workspace = cwd.join(".smix");
     std::fs::create_dir(&workspace)
-        .map_err(|e| CliError::Other(format!("create {}: {e}", workspace.display())))
+        .map_err(|e| CliError::host(format!("create {}: {e}", workspace.display())))
 }
 
 /// What follows a registration that stood: the workspace, and the
@@ -58,11 +59,11 @@ fn default_here_if_none(alias: &str) -> Result<(), CliError> {
     let path = registry_path()?;
     let project = project_key();
     let has_one = SimRegistry::project_alias(&path, &project)
-        .map_err(|e| CliError::Other(format!("read project device: {e}")))?
+        .map_err(|e| CliError::registry_said(&e, format!("read project device: {e}")))?
         .is_some();
     if !has_one {
         SimRegistry::set_project_alias(&path, &project, alias)
-            .map_err(|e| CliError::Other(format!("record project device: {e}")))?;
+            .map_err(|e| CliError::registry_said(&e, format!("record project device: {e}")))?;
         println!("{alias} is this project's default device");
     }
     Ok(())
@@ -94,7 +95,8 @@ async fn register(
         return Err(CliError::not_for_this_kind(Typed::RegisterValue, why));
     }
     let udid = registry::canonical_identifier(kind, &udid);
-    registry::identifier_fits(kind, &udid).map_err(|e| CliError::Other(e.to_string()))?;
+    registry::identifier_fits(kind, &udid)
+        .map_err(|e| CliError::said(Cause::Flow, e.to_string()))?;
     if kind == smix_simctl::registry::DeviceKind::Emulator {
         register_emulator::register(
             &alias,
@@ -132,8 +134,7 @@ async fn register(
             &udid,
             runner_bundle_prefix.as_deref(),
             load_registry().registry.all(),
-        )
-        .map_err(CliError::Other)?;
+        )?;
         let outcome = SimRegistry::register(
             &path,
             &alias,
@@ -153,7 +154,7 @@ async fn register(
             },
         )?;
         host::forget();
-        if let Some(shared) = prefix.apply().map_err(CliError::Other)? {
+        if let Some(shared) = prefix.apply()? {
             println!("{shared}");
         }
         let verb = match outcome {
@@ -177,9 +178,8 @@ async fn register(
         .iter()
         .find(|d| d.udid.eq_ignore_ascii_case(&udid))
         .ok_or_else(|| {
-            CliError::Other(format!(
-                "simctl knows no device {udid} — check `smix sim list`"
-            ))
+            let said = format!("simctl knows no device {udid} — check `smix sim list`");
+            CliError::said(Cause::Flow, said)
         })?;
     // The machine registry, which `open_store` creates on
     // first write — register is the one verb that has to
@@ -232,8 +232,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
         SimAction::List { json, registered } => sim_list::run(json, registered).await?,
         SimAction::Unregister { alias } => {
             let path = registry_path()?;
-            let sim = SimRegistry::unregister(&path, &alias)
-                .map_err(|e| CliError::Other(e.to_string()))?;
+            let sim = SimRegistry::unregister(&path, &alias)?;
             host::forget();
             println!("forgot `{alias}` -> {} in {}", sim.udid, path.display());
             // what is kept by the device's id goes with its last alias
@@ -242,11 +241,12 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
             };
             if !load_registry().registry.all().any(named) {
                 stored_prefix::forget_device(sim.kind, &sim.udid).map_err(|e| {
-                    CliError::Other(format!(
+                    let said = format!(
                         "{alias} is gone from the registry, and not everything this machine \
-                         kept for {}: {e}",
-                        sim.udid
-                    ))
+                         kept for {}: {}",
+                        sim.udid, e.said
+                    );
+                    CliError::said(e.cause, said)
                 })?;
             }
             let was = Device {
@@ -290,7 +290,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                         );
                     }
                 }
-                Err(e) => return Err(CliError::Other(e.to_string())),
+                Err(e) => return Err(e.into()),
             }
         }
         _ => unreachable!("cmd::sim routes only this family's verbs here"),

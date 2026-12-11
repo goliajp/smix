@@ -65,10 +65,14 @@ pub(crate) fn platform_of(device: &str) -> Result<Platform, crate::CliError> {
         DeviceKind::Simulator => Ok(Platform::Ios),
         DeviceKind::Emulator => Ok(Platform::Android),
         DeviceKind::PhysicalIos | DeviceKind::PhysicalAndroid => {
-            Err(crate::CliError::Other(format!(
-                "{device} is a physical device; its settings are its owner's, and smix changes them \
+            // the caller named a kind of device smix sets nothing on
+            Err(crate::CliError::said(
+                smix_error::Cause::Flow,
+                format!(
+                    "{device} is a physical device; its settings are its owner's, and smix changes them \
              only on simulators and emulators"
-            )))
+                ),
+            ))
         }
     }
 }
@@ -80,7 +84,7 @@ pub(crate) async fn read(
     simctl: &SimctlClient,
     platform: Platform,
     id: &str,
-) -> Result<(BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead), String> {
+) -> Result<(BTreeMap<Key, Value>, hardware_keyboard::KeyboardRead), crate::CliError> {
     match platform {
         Platform::Ios => {
             let mut read = ios::read(simctl, id).await?;
@@ -111,7 +115,7 @@ pub(crate) async fn apply(
     platform: Platform,
     id: &str,
     asked: &[(Key, Value)],
-) -> Result<Applied, String> {
+) -> Result<Applied, crate::CliError> {
     let (now, keyboard) = read(simctl, platform, id).await?;
     if asked.is_empty() {
         return Ok(Applied {
@@ -144,11 +148,7 @@ pub(crate) async fn applied(
     id: &str,
     asked: &[(Key, Value)],
 ) -> Result<Applied, crate::CliError> {
-    let work = async {
-        apply(simctl, platform, id, asked)
-            .await
-            .map_err(crate::CliError::Other)
-    };
+    let work = apply(simctl, platform, id, asked);
     if asked.is_empty() {
         return work.await;
     }
@@ -156,17 +156,20 @@ pub(crate) async fn applied(
 }
 
 pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(), crate::CliError> {
-    let err = crate::CliError::Other;
     if args.list {
         list();
         return Ok(());
     }
     if args.default {
-        return defaults::run(&args.set, args.json).map_err(err);
+        return defaults::run(&args.set, args.json);
     }
-    let device = args
-        .device
-        .ok_or_else(|| err("name a device with --device, or pass --default or --list".into()))?;
+    // the command line names none of the three
+    let device = args.device.ok_or_else(|| {
+        crate::CliError::said(
+            smix_error::Cause::Flow,
+            "name a device with --device, or pass --default or --list",
+        )
+    })?;
     let (platform, id, asked) = asked(&device, &args.set)?;
     let Applied {
         before,
@@ -175,11 +178,9 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         keyboard,
     } = applied(simctl, &device, platform, &id, &asked).await?;
     let app = match &args.app {
-        Some(app) => Some(
-            app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed)
-                .await
-                .map_err(err)?,
-        ),
+        Some(app) => {
+            Some(app::app_view(simctl, platform, &id, app, &read, &asked, &mut missed).await?)
+        }
         None => None,
     };
     if args.relaunch
@@ -203,7 +204,11 @@ pub(crate) async fn run(simctl: &SimctlClient, args: SettingsArgs) -> Result<(),
         return if missed.is_empty() {
             Ok(())
         } else {
-            Err(err(format!("{id}: {}", missed.join("; "))))
+            // nothing was asked, so nothing can have missed: smix's own state
+            Err(crate::CliError::said(
+                smix_error::Cause::Smix,
+                format!("{id}: {}", missed.join("; ")),
+            ))
         };
     }
     // the text is the same listing; with --json the result stands in for it

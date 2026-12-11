@@ -9,6 +9,9 @@
 //! alias `emulator-5554` sorted ahead of ours. A serial names the AVD to
 //! start only when every row at that port agrees on it.
 
+use crate::CliError;
+use smix_error::Cause;
+
 /// The AVD to start, or why the reference does not say which.
 ///
 /// `alias` is the row an alias named, checked by identity, with the AVD it
@@ -20,17 +23,19 @@ pub(crate) fn avd_to_start(
     serial: &str,
     alias: Option<Option<&str>>,
     at_port: &[(&str, &str)],
-) -> Result<String, String> {
+) -> Result<String, CliError> {
     if let Some(avd) = alias {
+        // the row this machine keeps for the alias has no name to start
         return avd
             .map(str::to_string)
-            .ok_or_else(|| no_avd_on_record(serial));
+            .ok_or_else(|| CliError::host(no_avd_on_record(serial)));
     }
     let mut avds: Vec<&str> = at_port.iter().map(|(_, avd)| *avd).collect();
     avds.sort_unstable();
     avds.dedup();
     match avds.as_slice() {
-        [] => Err(no_avd_on_record(serial)),
+        // the caller named a port nothing was registered on
+        [] => Err(CliError::said(Cause::Flow, no_avd_on_record(serial))),
         [one] => Ok((*one).to_string()),
         _ => {
             let mut rows: Vec<String> = at_port
@@ -38,13 +43,15 @@ pub(crate) fn avd_to_start(
                 .map(|(alias, avd)| format!("  {alias} → {avd}"))
                 .collect();
             rows.sort();
-            Err(format!(
+            // the caller's reference does not say which of them
+            let said = format!(
                 "{device_ref} is a console port, not a device, and {} AVDs are registered \
                  on it:\n{}\nBoot the one you mean by its alias — `smix sim boot --device <alias>` — \
                  so smix starts that AVD and not whichever row it reaches first.",
                 avds.len(),
                 rows.join("\n")
-            ))
+            );
+            Err(CliError::said(Cause::Flow, said))
         }
     }
 }
@@ -61,19 +68,22 @@ fn no_avd_on_record(serial: &str) -> String {
 mod tests {
     use super::*;
 
-    // The rows at emulator-5554 on the day this went wrong.
-    const AT_5554: &[(&str, &str)] = &[
+    // The shape of the rows at one emulator serial on the day this went
+    // wrong, the serial moved to a port no emulator takes.
+    const AT_ONE_SERIAL: &[(&str, &str)] = &[
         ("android", "sim-smix-android-01"),
         ("emu5554", "sim-smix-android-01"),
-        ("emulator-5554", "qip-consumer-36"),
+        ("emulator-6554", "qip-consumer-36"),
         ("sim-smix-android-01", "sim-smix-android-01"),
     ];
 
     #[test]
     fn a_serial_several_avds_have_run_on_names_none_of_them() {
-        let err = avd_to_start("emulator-5554", "emulator-5554", None, AT_5554).unwrap_err();
+        let err = avd_to_start("emulator-6554", "emulator-6554", None, AT_ONE_SERIAL).unwrap_err();
+        assert_eq!(err.whose(), Cause::Flow);
+        let err = err.to_string();
         assert!(err.contains("2 AVDs"), "{err}");
-        assert!(err.contains("emulator-5554 → qip-consumer-36"), "{err}");
+        assert!(err.contains("emulator-6554 → qip-consumer-36"), "{err}");
         assert!(
             err.contains("sim-smix-android-01 → sim-smix-android-01"),
             "{err}"
@@ -87,7 +97,7 @@ mod tests {
             ("emu5554", "sim-smix-android-01"),
         ];
         assert_eq!(
-            avd_to_start("emulator-5554", "emulator-5554", None, rows).unwrap(),
+            avd_to_start("emulator-6554", "emulator-6554", None, rows).unwrap(),
             "sim-smix-android-01"
         );
     }
@@ -97,9 +107,9 @@ mod tests {
         assert_eq!(
             avd_to_start(
                 "sim-smix-android-01",
-                "emulator-5554",
+                "emulator-6554",
                 Some(Some("sim-smix-android-01")),
-                AT_5554
+                AT_ONE_SERIAL
             )
             .unwrap(),
             "sim-smix-android-01"
@@ -108,9 +118,12 @@ mod tests {
 
     #[test]
     fn nothing_on_record_says_so() {
-        let err = avd_to_start("emulator-5570", "emulator-5570", None, &[]).unwrap_err();
-        assert!(err.contains("no AVD name on record"), "{err}");
-        let err = avd_to_start("x", "emulator-5570", Some(None), AT_5554).unwrap_err();
-        assert!(err.contains("no AVD name on record"), "{err}");
+        let err = avd_to_start("emulator-6570", "emulator-6570", None, &[]).unwrap_err();
+        assert_eq!(err.whose(), Cause::Flow);
+        assert!(err.to_string().contains("no AVD name on record"), "{err}");
+        // a row with no name is this machine's record, not the caller's writing
+        let err = avd_to_start("x", "emulator-6570", Some(None), AT_ONE_SERIAL).unwrap_err();
+        assert_eq!(err.whose(), Cause::Host);
+        assert!(err.to_string().contains("no AVD name on record"), "{err}");
     }
 }

@@ -90,6 +90,10 @@ mod tests {
             for before in screens() {
                 for after in screens().into_iter().map(Some).chain([None]) {
                     for verified in &verdicts {
+                        // a verdict added to the enum stops this compiling
+                        match verified {
+                            Verified::Yes(_) | Verified::No(_) => {}
+                        }
                         let yes = matches!(verified, Verified::Yes(_));
                         let at = format!("{device:?} {before:?} {after:?} {verified:?}");
                         let said = Said {

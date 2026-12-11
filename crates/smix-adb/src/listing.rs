@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn adb_devices_output_parses_to_serial_state_and_model() {
         let out = "List of devices attached\n\
-                   emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n\
+                   emulator-6554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:1\n\
                    R5CT10ABCDE            unauthorized usb:337641472X transport_id:2\n\
                    \n";
         let got = parse_adb_devices(out);
@@ -176,7 +176,7 @@ mod tests {
             got,
             vec![
                 (
-                    "emulator-5554".to_string(),
+                    "emulator-6554".to_string(),
                     "device".to_string(),
                     "sdk_gphone64_arm64".to_string()
                 ),

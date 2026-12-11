@@ -59,10 +59,18 @@ esac"#,
             "memory_pressure",
             "echo 'System-wide memory free percentage: 90%'",
         );
+        // the only adb is one that fails, so a /usr/bin/adb on the PATH
+        // below does not start a server that finds the machine's emulators
+        let tools = root.join("no-adb-sdk/platform-tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        executable(&tools, "adb", "exit 1");
         let run = Command::new(env::current_exe().unwrap())
             .args(["--exact", "simulator_admission", "--nocapture"])
             .current_dir(root)
             .env_clear()
+            // nothing listens on port 1: the machine's adb server is not asked
+            .env("ANDROID_ADB_SERVER_PORT", "1")
+            .env("ANDROID_HOME", root.join("no-adb-sdk"))
             .env("HOME", root)
             .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
             .env("SMIX_MACHINE_DIR", root)
@@ -136,7 +144,8 @@ async fn check(case: &str) {
         },
     )
     .await
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     if let Some(mut child) = foreign {
         child.kill().unwrap();
         child.wait().unwrap();
@@ -180,16 +189,18 @@ async fn check(case: &str) {
 
 #[test]
 fn android_admission_requires_the_exact_ready_serial() {
-    const SERIAL: &str = "emulator-5554";
+    const SERIAL: &str = "emulator-6554";
     if env::var_os("C9_ANDROID_ADMISSION").is_some() {
         for (rows, ready) in [
-            ("emulator-55540 device", false),
-            ("emulator-5554 offline\nemulator-55540 device", false),
-            ("emulator-5554 unauthorized", false),
-            ("emulator-5554 device", true),
+            ("emulator-65540 device", false),
+            ("emulator-6554 offline\nemulator-65540 device", false),
+            ("emulator-6554 unauthorized", false),
+            ("emulator-6554 device", true),
         ] {
             fs::write("devices", rows).unwrap();
-            let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1).unwrap_err();
+            let error = smix_capsule::runner_android::up(Path::new("."), SERIAL, 0, 1)
+                .unwrap_err()
+                .to_string();
             // A ready, unclaimed emulator reaches the ownership check.
             let expected = if ready {
                 "nobody has claimed it"
@@ -220,6 +231,9 @@ esac"#,
         ])
         .current_dir(dir.path())
         .env_clear()
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", dir.path())
         .env("TMPDIR", dir.path())

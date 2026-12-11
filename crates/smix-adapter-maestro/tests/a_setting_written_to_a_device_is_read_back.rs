@@ -103,14 +103,14 @@ async fn read_back_of_extra_large(serial: &str, on_set: &str, on_get: &str) -> s
 
 #[tokio::test]
 async fn a_setting_the_device_took_is_verified() {
-    let entry = read_back_of_extra_large("emulator-5554", "echo 1.15 > value", "cat value").await;
+    let entry = read_back_of_extra_large("emulator-6554", "echo 1.15 > value", "cat value").await;
     assert_eq!(entry["verified"], true, "{entry}");
     assert!(entry["why"].is_null(), "{entry}");
 }
 
 #[tokio::test]
 async fn a_setting_the_device_did_not_take_passes_and_says_what_was_read() {
-    let entry = read_back_of_extra_large("emulator-5556", "true", "cat value").await;
+    let entry = read_back_of_extra_large("emulator-6556", "true", "cat value").await;
     assert_eq!(
         entry["verified"], false,
         "1.15 was asked for, 1.0 read back, and the step said verified: {entry}"
@@ -127,7 +127,7 @@ async fn a_setting_that_cannot_be_read_after_it_was_set_passes_and_says_so() {
     // the read after the set fails once; the reads before it and after the
     // value is put back answer
     let entry = read_back_of_extra_large(
-        "emulator-5558",
+        "emulator-6558",
         "echo 1.15 > value; touch unreadable",
         "if [ -e unreadable ]; then rm unreadable; exit 1; fi; cat value",
     )
@@ -169,7 +169,7 @@ async fn a_set_command_that_fails_is_the_hosts_failure() {
     let dir = tempfile::tempdir().expect("tempdir");
     let app = SilentMockApp::default();
     let adapter = Adapter::new(&app, dir.path().to_path_buf())
-        .with_device_id("emulator-5560")
+        .with_device_id("emulator-6560")
         .with_settings_adb(device(dir.path(), "exit 1", "cat value"));
     let failure = refusal_of_extra_large(dir.path(), adapter).await;
     assert!(
@@ -186,7 +186,7 @@ async fn an_answer_that_is_no_value_of_the_setting_is_the_devices_failure() {
     let dir = tempfile::tempdir().expect("tempdir");
     let app = SilentMockApp::default();
     let adapter = Adapter::new(&app, dir.path().to_path_buf())
-        .with_device_id("emulator-5562")
+        .with_device_id("emulator-6562")
         .with_settings_adb(device(dir.path(), "echo 1.15 > value", "echo null"));
     let failure = refusal_of_extra_large(dir.path(), adapter).await;
     assert!(

@@ -27,13 +27,13 @@ fn holder() -> ProcIdentity {
     ProcIdentity {
         pid: 4_294_967_293,
         started_at: "Mon Aug 24 00:00:00 2026".into(),
-        cmd: "smix lease claim --device emulator-5554".into(),
+        cmd: "smix lease claim --device emulator-6554".into(),
     }
 }
 
 fn lease_with(resources: Vec<Resource>) -> Lease {
     Lease {
-        device_id: "emulator-5554".into(),
+        device_id: "emulator-6554".into(),
         holder: holder(),
         acquired_at: "2026-08-24T00:00:00Z".into(),
         heartbeat_at: "2026-08-24T00:00:00Z".into(),
@@ -129,9 +129,9 @@ fn a_claim_never_blocks_the_next_caller() {
 #[test]
 fn claiming_twice_restates_when_rather_than_stacking_rows() {
     let (_t, d) = dir();
-    store::record_claim(&d, "emulator-5554", "a test claims it").expect("first claim");
-    store::record_claim(&d, "emulator-5554", "a test claims it").expect("second claim");
-    let l = store::read(&d, "emulator-5554")
+    store::record_claim(&d, "emulator-6554", "a test claims it").expect("first claim");
+    store::record_claim(&d, "emulator-6554", "a test claims it").expect("second claim");
+    let l = store::read(&d, "emulator-6554")
         .expect("read")
         .expect("ledger");
     let claims = l
@@ -179,10 +179,10 @@ fn a_lone_claim_is_worth_a_ledger() {
     // has to survive the process that wrote it, or the next run is back
     // to having nowhere to put the answer.
     let (_t, d) = dir();
-    store::record_claim(&d, "emulator-5554", "a test claims it").expect("claim");
-    store::drop_process_rows(&d, "emulator-5554").expect("teardown");
+    store::record_claim(&d, "emulator-6554", "a test claims it").expect("claim");
+    store::drop_process_rows(&d, "emulator-6554").expect("teardown");
     assert!(
-        store::read(&d, "emulator-5554")
+        store::read(&d, "emulator-6554")
             .expect("read")
             .is_some_and(|l| l
                 .known_resources()

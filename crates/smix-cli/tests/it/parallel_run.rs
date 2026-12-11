@@ -7,8 +7,6 @@
 //! execution (which the single-sim path already covers). `--parallel 1`
 //! must NOT take the parallel path, keeping the default byte-identical.
 
-use std::process::Command;
-
 fn write_flow(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let p = dir.join(name);
     std::fs::write(&p, "appId: smix.parallel.test\n---\n- launchApp\n").expect("write flow");
@@ -21,7 +19,7 @@ fn parallel_two_shards_across_two_sims_and_a_failed_shard_fails_the_run() {
     let f1 = write_flow(dir.path(), "a.yaml");
     let f2 = write_flow(dir.path(), "b.yaml");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["run"])
         .arg(&f1)
         .arg(&f2)
@@ -61,7 +59,7 @@ fn parallel_one_does_not_take_the_parallel_path() {
     let dir = tempfile::tempdir().expect("tempdir");
     let f1 = write_flow(dir.path(), "a.yaml");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .args(["run"])
         .arg(&f1)
         .args(["--parallel", "1", "--device", "FAKE-UDID-1", "--retry", "1"])

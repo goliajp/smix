@@ -209,7 +209,7 @@ async fn a_swipe_direction_is_sent_as_the_fingers_path() {
         .await
         .unwrap_err();
     assert!(
-        matches!(invalid, DriveError::Transport { detail } if detail == r#"unknown direction: "UP""#)
+        matches!(invalid, DriveError::Transport { detail, .. } if detail == r#"unknown direction: "UP""#)
     );
 
     for direction in smix_input::SwipeDirection::ALL {
@@ -259,7 +259,7 @@ async fn an_unknown_key_is_refused_locally() {
         .press_key("banana".to_string(), None)
         .await
         .expect_err("no such key");
-    let DriveError::Transport { detail } = &err else {
+    let DriveError::Transport { detail, .. } = &err else {
         panic!("expected Transport, got {err:?}");
     };
     assert!(
@@ -310,7 +310,7 @@ async fn an_apple_tv_refuses_a_swipe_and_names_the_key_press() {
             .swipe_once(direction.as_str().to_string(), None)
             .await
             .expect_err("a television takes no swipe");
-        let DriveError::Transport { detail } = &err else {
+        let DriveError::Transport { detail, .. } = &err else {
             panic!("expected Transport, got {err:?}");
         };
         assert!(

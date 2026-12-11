@@ -33,28 +33,10 @@ fn verb_in(cli: &clap::Command, argv: &[String]) -> String {
     path.join(" ")
 }
 
-/// Whether the words stop at a command of its own, not at a group or at
-/// nothing: only a command takes `--json`.
-fn names_a_command(cli: &clap::Command, argv: &[String]) -> bool {
-    let mut at = cli;
-    for word in words(argv) {
-        if let Some(below) = at.find_subcommand(word) {
-            at = below;
-        }
-    }
-    !at.has_subcommands()
-}
-
-/// [`refused`] for a line clap refused: where the words name no command,
-/// `--json` is itself the word clap refuses, and nothing is printed.
-pub(crate) fn refused_by_clap(argv: &[String], message: &str) {
-    if names_a_command(&<crate::Cli as clap::CommandFactory>::command(), argv) {
-        refused(argv, message);
-    }
-}
-
 /// Print the failure of a line refused with `message`, when the line
-/// asked for an object and names no command that cannot give one.
+/// asked for an object and names no command that cannot give one. A line
+/// that stops at a group has the group for its `verb`; one whose words
+/// reach no command has none, and no command is made up for it.
 pub(crate) fn refused(argv: &[String], message: &str) {
     if !asked_in(argv) {
         return;
@@ -73,7 +55,7 @@ pub(crate) fn refused(argv: &[String], message: &str) {
     super::ANSWERED.store(true, Ordering::Relaxed);
     super::put(
         &Printed {
-            verb: &verb,
+            verb: (!verb.is_empty()).then_some(verb.as_str()),
             device: None,
             failure: &failure,
         },
@@ -114,14 +96,5 @@ mod tests {
         );
         assert_eq!(verb_in(&cli, &argv("sim no-such-command")), "sim");
         assert_eq!(verb_in(&cli, &argv("--no-such")), "");
-    }
-
-    #[test]
-    fn a_group_and_a_bare_line_name_no_command() {
-        let cli = crate::Cli::command();
-        assert!(names_a_command(&cli, &argv("sim boot --version --json")));
-        assert!(names_a_command(&cli, &argv("status --json --no-such")));
-        assert!(!names_a_command(&cli, &argv("sim --json")));
-        assert!(!names_a_command(&cli, &argv("--json")));
     }
 }

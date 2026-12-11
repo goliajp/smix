@@ -1,6 +1,6 @@
 //! Android system navigation.
 
-use crate::AdbClient;
+use crate::{AdbClient, AdbError};
 use std::time::{Duration, Instant};
 
 /// A system navigation mode, as `Settings.Secure.NAVIGATION_MODE` numbers it.
@@ -34,6 +34,27 @@ impl Navigation {
     }
 }
 
+/// Why the navigation mode was not read, or a switch not sent.
+#[derive(Debug, thiserror::Error)]
+pub enum NavigationError {
+    /// `adb` failed.
+    #[error("{0}")]
+    Adb(#[from] AdbError),
+    /// The device answered with something that is not a mode.
+    #[error(
+        "{serial}: navigation_mode reads {read:?}, not 0, 1 or 2 — Android 10 and later keep one"
+    )]
+    NotAMode {
+        /// The device asked.
+        serial: String,
+        /// What the setting read, trimmed.
+        read: String,
+    },
+    /// The mode asked for is one smix only reads.
+    #[error("two-button navigation is read-only")]
+    TwoButtonIsReadOnly,
+}
+
 /// What [`AdbClient::set_navigation_mode`] found and left.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Switched {
@@ -46,16 +67,13 @@ pub struct Switched {
 
 impl AdbClient {
     /// Read the system navigation mode.
-    pub async fn navigation_mode(&self, serial: &str) -> Result<Navigation, String> {
+    pub async fn navigation_mode(&self, serial: &str) -> Result<Navigation, NavigationError> {
         let out = self
             .shell(serial, &["settings", "get", "secure", "navigation_mode"])
-            .await
-            .map_err(|e| e.to_string())?;
-        mode_of_setting(&out).ok_or_else(|| {
-            format!(
-                "{serial}: navigation_mode reads {:?}, not 0, 1 or 2 — Android 10 and later keep one",
-                out.trim()
-            )
+            .await?;
+        mode_of_setting(&out).ok_or_else(|| NavigationError::NotAMode {
+            serial: serial.to_string(),
+            read: out.trim().to_string(),
         })
     }
 
@@ -72,9 +90,9 @@ impl AdbClient {
         &self,
         serial: &str,
         mode: Navigation,
-    ) -> Result<Switched, String> {
+    ) -> Result<Switched, NavigationError> {
         if mode == Navigation::TwoButton {
-            return Err("two-button navigation is read-only".into());
+            return Err(NavigationError::TwoButtonIsReadOnly);
         }
         let was = self.navigation_mode(serial).await?;
         if was == mode {
@@ -91,8 +109,7 @@ impl AdbClient {
                 mode.overlay(),
             ],
         )
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
         let unread = |why: String| {
             Ok(Switched {
                 was,
@@ -133,11 +150,10 @@ impl AdbClient {
         ))
     }
 
-    async fn navigation_bar_height(&self, serial: &str) -> Result<Option<i32>, String> {
+    async fn navigation_bar_height(&self, serial: &str) -> Result<Option<i32>, AdbError> {
         self.shell(serial, &["dumpsys", "window"])
             .await
             .map(|dump| bar_height(&dump))
-            .map_err(|e| e.to_string())
     }
 }
 

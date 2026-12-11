@@ -940,49 +940,49 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_cancel_token() and 0xFFFF) != 16304) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() and 0xFFFF) != 63941) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_list_sessions() and 0xFFFF) != 61576) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 23424) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_open_session() and 0xFFFF) != 37650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 61335) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixdriver_tree() and 0xFFFF) != 59557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 53742) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_close() and 0xFFFF) != 50364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_method_smixsession_id() and 0xFFFF) != 21990) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 36663) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_input_text() and 0xFFFF) != 30584) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 48091) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_launch_app() and 0xFFFF) != 33092) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_press_key() and 0xFFFF) != 51944) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_press_key() and 0xFFFF) != 24348) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() and 0xFFFF) != 12169) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_relaunch_app() and 0xFFFF) != 29419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 14563) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_renew_activation() and 0xFFFF) != 35530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 30740) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_swipe_once() and 0xFFFF) != 8004) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 28542) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_system_popups() and 0xFFFF) != 55897) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 39489) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_at_norm_coord() and 0xFFFF) != 54376) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 37546) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_tap_by_id() and 0xFFFF) != 30230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 13641) {
+    if ((lib.uniffi_smix_ffi_checksum_method_smixsession_terminate_app() and 0xFFFF) != 14976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_smix_ffi_checksum_constructor_smixdriver_new() and 0xFFFF) != 12059) {
@@ -2695,10 +2695,29 @@ sealed class DriveException: kotlin.Exception() {
         /**
          * What the transport reported, verbatim.
          */
-        val `detail`: kotlin.String
+        val `detail`: kotlin.String, 
+        
+        /**
+         * The failure code the CLI gives the same error (`DRIVER_ERROR`,
+         * `ELEMENT_NOT_FOUND`, …); `None` for a value refused before any
+         * request.
+         */
+        val `code`: kotlin.String?, 
+        
+        /**
+         * Whose failure it is: `smix`, `app`, `server`, `host`, `device`,
+         * `flow` or `unknown`: the CLI's `cause`, under another name
+         * because Kotlin's `Throwable.cause` takes that one.
+         */
+        val `whose`: kotlin.String, 
+        
+        /**
+         * What to do next, when the error says.
+         */
+        val `hint`: kotlin.String?
         ) : DriveException() {
         override val message
-            get() = "detail=${ `detail` }"
+            get() = "detail=${ `detail` }, code=${ `code` }, whose=${ `whose` }, hint=${ `hint` }"
     }
     
     /**
@@ -2731,6 +2750,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
         return when(buf.getInt()) {
             1 -> DriveException.Transport(
                 FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
             2 -> DriveException.Cancelled()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -2743,6 +2765,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
+                + FfiConverterOptionalString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`whose`)
+                + FfiConverterOptionalString.allocationSize(value.`hint`)
             )
             is DriveException.Cancelled -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -2756,6 +2781,9 @@ public object FfiConverterTypeDriveError : FfiConverterRustBuffer<DriveException
             is DriveException.Transport -> {
                 buf.putInt(1)
                 FfiConverterString.write(value.`detail`, buf)
+                FfiConverterOptionalString.write(value.`code`, buf)
+                FfiConverterString.write(value.`whose`, buf)
+                FfiConverterOptionalString.write(value.`hint`, buf)
                 Unit
             }
             is DriveException.Cancelled -> {
@@ -2814,6 +2842,38 @@ public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
 }
 
 

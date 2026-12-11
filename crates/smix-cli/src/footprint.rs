@@ -77,8 +77,8 @@ mod tests {
             (102, 101, "child"),
             (200, 1, "launchd_sim /Users/u/Library/Developer/CoreSimulator/Devices/BBBB-2/data/var/run/launchd_bootstrap.plist"),
             (201, 200, "SpringBoard"),
-            (300, 1, "qemu-system-aarch64-headless -avd phone -port 5554 -no-window"),
-            (301, 1, "qemu-system-aarch64-headless -avd tab -port 5584 -no-window"),
+            (300, 1, "qemu-system-aarch64-headless -avd phone -port 6554 -no-window"),
+            (301, 1, "qemu-system-aarch64-headless -avd tab -port 6584 -no-window"),
         ]
         .into_iter()
         .map(|(pid, ppid, cmd)| ProcRow { pid, ppid, cmd: cmd.to_owned() })
@@ -97,8 +97,8 @@ mod tests {
     #[test]
     fn an_emulator_is_the_qemu_on_its_port() {
         let rows = rows();
-        assert_eq!(emulator_pid(&rows, "emulator-5584"), Some(301));
-        assert_eq!(emulator_pid(&rows, "emulator-555"), None);
+        assert_eq!(emulator_pid(&rows, "emulator-6584"), Some(301));
+        assert_eq!(emulator_pid(&rows, "emulator-655"), None);
         assert_eq!(emulator_pid(&rows, "R5CT0000000"), None);
     }
 }

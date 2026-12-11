@@ -9,11 +9,12 @@
 //! uniform.
 
 use crate::holder_gate::DownError;
+pub use crate::reconcile_failure::CloseFailure;
 use smix_lease::{CleanupAction, ProcIdentity};
 use std::time::Duration;
 
 /// What became of one owed close.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Outcome {
     /// Closed gracefully.
     Closed(String),
@@ -26,7 +27,7 @@ pub enum Outcome {
     Skipped(String),
     /// The close was attempted and failed. Reported, never swallowed:
     /// the next holder needs to know the device is not clean.
-    Failed(String),
+    Failed(CloseFailure),
     /// The close was not attempted: somebody else's run is on the device,
     /// or whose it is could not be read. Nothing after it in the plan runs.
     Refused(String),
@@ -34,13 +35,13 @@ pub enum Outcome {
 
 impl Outcome {
     /// One line, for the report a person reads.
-    pub fn line(&self) -> &str {
+    pub fn line(&self) -> String {
         match self {
             Outcome::Closed(s)
             | Outcome::AlreadyGone(s)
             | Outcome::Skipped(s)
-            | Outcome::Failed(s)
-            | Outcome::Refused(s) => s,
+            | Outcome::Refused(s) => s.clone(),
+            Outcome::Failed(why) => why.to_string(),
         }
     }
 
@@ -57,10 +58,10 @@ impl Outcome {
 fn still_the_same(recorded: &ProcIdentity) -> Result<bool, Outcome> {
     // unreadable is a failure, not a skip: a skip counts as clean
     let probe = smix_lease::holder::probe_checked(recorded).map_err(|e| {
-        Outcome::Failed(format!(
-            "pid {} could not be read, not signalled: {e}",
-            recorded.pid
-        ))
+        Outcome::Failed(CloseFailure::ProcessUnread {
+            pid: recorded.pid,
+            error: e,
+        })
     })?;
     if !probe.pid_exists {
         return Err(Outcome::AlreadyGone(format!(
@@ -116,16 +117,16 @@ fn stop_recording(path: &str, proc: &ProcIdentity) -> Outcome {
         return Outcome::Closed(format!("recording stopped, {path} kept its trailer"));
     }
     if let Err(e) = sent {
-        return Outcome::Failed(format!(
-            "recording pid {} could not be interrupted: {e} — {path} is still being written",
-            proc.pid
-        ));
+        return Outcome::Failed(CloseFailure::RecordingNotInterrupted {
+            pid: proc.pid,
+            path: path.to_string(),
+            error: e,
+        });
     }
-    Outcome::Failed(format!(
-        "recording pid {} ignored SIGINT for 10s — {path} may be truncated; \
-         left running rather than hard-killed",
-        proc.pid
-    ))
+    Outcome::Failed(CloseFailure::RecordingIgnoredInterrupt {
+        pid: proc.pid,
+        path: path.to_string(),
+    })
 }
 
 /// Hand the runner to the teardown that already knows how to end an
@@ -150,7 +151,7 @@ fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
     let probe = match smix_lease::holder::probe_checked(proc) {
         Ok(p) => p,
         Err(e) => {
-            return Outcome::Failed(format!("runner on port {port}: launcher unreadable: {e}"));
+            return Outcome::Failed(CloseFailure::RunnerLauncherUnread { port, error: e });
         }
     };
     let how = if !probe.pid_exists {
@@ -167,7 +168,7 @@ fn stop_runner(port: u16, proc: &ProcIdentity) -> Outcome {
         Ok(()) => Outcome::Closed(format!("runner on port {port}: {how}")),
         Err(DownError::Refused(e)) => Outcome::Refused(format!("runner on port {port}: {e}")),
         Err(DownError::Failed(e)) => {
-            Outcome::Failed(format!("runner on port {port} did not stop: {e}"))
+            Outcome::Failed(CloseFailure::RunnerNotStopped { port, error: e })
         }
     }
 }
@@ -191,11 +192,11 @@ fn stop_supervisor(proc: &ProcIdentity) -> Outcome {
         return Outcome::Closed(format!("supervisor pid {} stopped", proc.pid));
     }
     if let Err(e) = crate::runner::signal(proc.pid, "-9") {
-        let term = term.err().map_or_else(String::new, |t| format!(" ({t})"));
-        return Outcome::Failed(format!(
-            "supervisor pid {} outlived SIGTERM{term} and SIGKILL could not be sent: {e}",
-            proc.pid
-        ));
+        return Outcome::Failed(CloseFailure::SupervisorNotKilled {
+            pid: proc.pid,
+            term: term.err(),
+            error: e,
+        });
     }
     Outcome::Closed(format!(
         "supervisor pid {} ignored SIGTERM for 5s — escalated to SIGKILL",
@@ -218,14 +219,15 @@ pub(crate) fn stop_port_forward(local_port: u16, proc: &ProcIdentity) -> Outcome
         return Outcome::Closed(format!("port forward on {local_port} stopped"));
     }
     if let Err(e) = sent {
-        return Outcome::Failed(format!(
-            "port forward on {local_port} could not be stopped: {e}"
-        ));
+        return Outcome::Failed(CloseFailure::ForwardNotSignalled {
+            local_port,
+            error: e,
+        });
     }
-    Outcome::Failed(format!(
-        "port forward on {local_port} (pid {}) ignored SIGTERM for 5s",
-        proc.pid
-    ))
+    Outcome::Failed(CloseFailure::ForwardIgnoredTerm {
+        local_port,
+        pid: proc.pid,
+    })
 }
 
 fn shutdown_sim(udid: &str) -> Outcome {
@@ -238,13 +240,10 @@ fn shutdown_sim(udid: &str) -> Outcome {
         Ok(ShutdownOutcome::AlreadyOff) => {
             Outcome::AlreadyGone(format!("simulator {udid} was already shut down"))
         }
-        Err(smix_simctl::DeviceControlError::NonZeroExit { stderr, .. }) => {
-            Outcome::Failed(format!("simctl shutdown {udid} failed: {stderr}"))
-        }
-        Err(smix_simctl::DeviceControlError::Spawn(error)) => {
-            Outcome::Failed(format!("could not run simctl shutdown {udid}: {error}"))
-        }
-        Err(error) => Outcome::Failed(error.to_string()),
+        Err(error) => Outcome::Failed(CloseFailure::Shutdown {
+            udid: udid.to_string(),
+            error,
+        }),
     }
 }
 
@@ -297,30 +296,30 @@ fn close(action: &CleanupAction) -> Outcome {
         // something nothing here can close has not finished. The
         // sentence names the kind so the answer — run the smix that
         // wrote it — is in the message rather than in someone's head.
-        CleanupAction::CannotClose { kind } => Outcome::Failed(format!(
-            "a ledger row of kind `{kind}` was written by a newer smix than this \
-                 one; it cannot be closed from here, so this teardown is incomplete"
-        )),
+        CleanupAction::CannotClose { kind } => {
+            Outcome::Failed(CloseFailure::NewerRow { kind: kind.clone() })
+        }
         CleanupAction::RemoveReversePort {
             serial,
             device_port,
         } => crate::reconcile_android::remove_reverse_port(serial, *device_port),
         CleanupAction::RestoreEnvironment { device_id, changes } => {
-            match smix_target::environment::restore(device_id, changes, &smix_adb::std_command)
-                .as_slice()
-            {
-                [] => match crate::runner::machine_leases().and_then(|leases| {
-                    smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
-                }) {
-                    Ok(()) => Outcome::Closed(format!(
-                        "{device_id}: {} setting(s) put back",
-                        changes.len()
-                    )),
-                    Err(e) => Outcome::Failed(format!(
-                        "{device_id}: settings put back, but the ledger still lists them: {e}"
-                    )),
-                },
-                failed => Outcome::Failed(failed.join("; ")),
+            let failed =
+                smix_target::environment::restore(device_id, changes, &smix_adb::std_command);
+            if !failed.is_empty() {
+                return Outcome::Failed(CloseFailure::SettingsNotRestored(failed));
+            }
+            match crate::runner::machine_leases().and_then(|leases| {
+                smix_lease::environment::forget(&leases, device_id).map_err(|e| e.to_string())
+            }) {
+                Ok(()) => Outcome::Closed(format!(
+                    "{device_id}: {} setting(s) put back",
+                    changes.len()
+                )),
+                Err(e) => Outcome::Failed(CloseFailure::SettingsStillListed {
+                    device_id: device_id.clone(),
+                    error: e,
+                }),
             }
         }
         CleanupAction::ShutdownSim { udid } => shutdown_sim(udid),
@@ -430,7 +429,9 @@ mod tests {
     #[test]
     fn a_failed_close_does_not_stop_the_closes_after_it() {
         let outcomes = execute_with(&plan(), |a| match a {
-            CleanupAction::StopRecording { .. } => Outcome::Failed("ignored SIGINT".into()),
+            CleanupAction::StopRecording { .. } => Outcome::Failed(CloseFailure::NewerRow {
+                kind: "a later kind".into(),
+            }),
             _ => Outcome::Closed("closed".into()),
         });
         assert_eq!(outcomes.len(), 3, "{outcomes:?}");

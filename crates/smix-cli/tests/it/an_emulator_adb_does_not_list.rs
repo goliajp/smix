@@ -173,6 +173,8 @@ impl Away {
         assert_eq!(out.status.code(), Some(1), "{}", text(out));
         let said = object(out, "smix sim shutdown --json");
         assert_eq!(said["ok"], false, "{said}");
+        // a ledger, a holder or a process table of this machine's
+        assert_eq!(said["cause"], "host", "{said}");
         assert!(
             self.emulator_runs(),
             "the process was ended by a shutdown that refused: {}",
@@ -377,6 +379,8 @@ fn a_boot_does_not_start_a_second_emulator_and_fails_naming_the_process() {
     let said = object(&out, "smix sim boot --json");
     assert_eq!(said["ok"], false, "{said}");
     assert_eq!(said["verb"], "sim boot", "{said}");
+    // the emulator is here and does not answer adb
+    assert_eq!(said["cause"], "device", "{said}");
     let why = &stderr;
     assert!(
         why.contains(&away.avd)

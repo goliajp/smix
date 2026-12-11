@@ -23,6 +23,175 @@ All notable changes to the `smix` workspace are documented here. The format foll
   that exits non-zero having built no object prints the failure object
   with `cause: "unknown"`, where it printed `{ok: false, verb}`.
 
+- **For the library crates: the iOS runner bring-up fails with types, not
+  sentences.** In `smix_capsule::runner`, `up`, `up_on` and `up_on_with`
+  return `UpError`, `cycle` and `cycle_with` return `CycleError`,
+  `supervise` returns `SuperviseError`, `resolve_runner_project` returns
+  `ProjectMissing`, and `BringUpAttempter::attempt` returns `AttemptError`
+  (an implementation of the trait changes its signature).
+  `AlreadyServing::Refuse` has a new field `by: ServedBy` (`Another`,
+  `Unrecorded`, `ThisUnusable`). In `smix_capsule::bring_up`,
+  `BringUpError::Fenced` holds `device_fence::Fence` (`Unread`,
+  `Unanswered`) and `BringUpError::Runner` holds `UpError`, where both
+  held a `String`; `device_fence::refused` is new. Each error's `Display`
+  is the sentence the `String` held. `BringUpError`, `AttemptError` and
+  `CycleError` have a variant `Left { error, left }` for a failure after
+  the step started something: `error` is the failure, `left` a
+  `smix_capsule::left::Left` (new) naming what stays on the device, and
+  its `Display` is the failure's sentence followed by a line for `left`.
+  `UpError::GaveUp` and `AfterTimeout::GiveUp` have a field `waited:
+  StillWaiting` (new): `ForTheServer` when the runner's server never
+  answered `/health` in the time given, `ForTheSession { gap }` when it
+  answered and the app session never bound. With `--json`, `runner up`
+  that gave up says `cause: "host"` for the first and `"device"` for the
+  second (it said `"device"` for both). `SuperviseError::Storm` has a
+  field `trigger: CycleTrigger` (new): `Health` for the supervisor's own
+  `/health` probe of the runner's port, `XcodebuildLog { line }` for a
+  line of xcodebuild's log. With `--json`, `runner supervise` that stopped
+  on too many cycles says `cause: "host"` (it said `"device"`), and
+  `runner cycle` or `runner supervise` whose teardown failed says
+  `cause: "host"` (it said `"unknown"`), as `runner down` does.
+  `ServedBy::ThisUnusable` is a variant with a field, `probe:
+  SessionProbe`, the read of the session the refusal was decided on, and
+  `ServedBy` is no longer `Copy`. With `--json`, `runner up` refused
+  because this runner's session did not answer `/tree` at all says
+  `cause: "unknown"` (it said `"app"`); a session the runner said is gone
+  stays `"app"`. `capsule down --json` that did not finish says the cause
+  of its first failed step (it said `"unknown"` when any step's was), and
+  lists every failed step in a new `steps` array, in the order the steps
+  ran: one `{step, cause, message}` each, `step` one of `runner`,
+  `ledger`, `capture`, `shutdown`, `cause` that step's own and `message`
+  that step's own sentence, the part of the top-level `message` it
+  wrote; the top-level `message` is unchanged. `lease migrate --json`
+  whose ledgers or registry half failed gains the same `steps` array,
+  `step` one of `ledgers`, `registry`. And
+  `capsule up` or `capsule down` stopped by a capture server's answer
+  whose status line does not parse says `cause: "smix"` (it said
+  `"host"`). `hover --json` that found the element and then had no point
+  on it to rest the pointer says `cause: "flow"` when the element no
+  longer matched, had no area or lay off the screen (it said
+  `"unknown"`); a tree whose root has no size stays `"unknown"`.
+  `smix_sdk::android_fcm::PushRefused` has no `Device(String)`: an app
+  with no receiver for the FCM broadcast is `NoReceiver`, a force-stopped
+  app `Stopped`, a device with no root shell `NoRoot`, a failed adb call
+  `Adb { error, hint }` and a failed simctl call `Simctl` (both keep the
+  tool's typed error); it no longer derives `Clone`, `PartialEq` or `Eq`,
+  and its `Display` is the sentence the `String` held. With `--json`,
+  `sim push` says `cause: "app"` for an app with no receiver, `"device"`
+  for a force-stopped app or a device with no root shell, and the cause
+  of the tool's error for a failed adb or simctl call (it said
+  `"unknown"` for all of them); a tool that exited non-zero stays
+  `"unknown"`. `cleanup --owner --json` that could not close everything
+  says the cause of the first thing it could not close: `"host"` for a
+  ledger, a holder or a run of this machine, and for a close that was
+  tried and failed because the process table did not answer, a signal was
+  not sent, a process outlived its signal, a runner's teardown did not
+  finish or a ledger row was written by a newer smix; simctl's cause for a
+  refused shutdown; for a setting not put back, `"host"` when adb could
+  not be started or the ledger names a setting this smix has no command
+  for, `"device"` when the device reads it back as another value or its
+  network is set by something else, `"smix"` when its answer could not be
+  read; for a route, `"host"` when adb could not be started; for an
+  emulator, `"host"` when adb could not be started, `"smix"` when its
+  device list could not be read, `"device"` when the emulator was still
+  listed 60 s after `emu kill`; and `"unknown"` only
+  where simctl or adb exited in failure and gave words only (it said
+  `"unknown"` for all of them). `cleanup --orphans --json` does the same,
+  the settings it puts back before the devices it reclaims: `"host"` for a
+  ledger or a holder of this machine and the closes above; for a list of
+  running devices that could not be read, the cause of simctl's or adb's
+  error (`"host"` for a tool that could not be started, `"smix"` for a
+  list smix could not read, `"unknown"` when simctl or adb exited in
+  failure); `"unknown"` for the exits above. The exit codes are the same.
+  `cleanup --owner --json` that could not close everything gains `steps`,
+  one `{step, cause, message}` for each thing it could not close, holding
+  the line text mode prints for it (with `--json` those lines were not
+  printed anywhere), and its `message` reads `<owner>: <n> resource(s)
+  could not be closed; each is listed in steps with its own cause and
+  words` where it said each was said on stderr.
+  For the library crates: `smix_capsule::reconcile::Outcome::Failed` holds
+  a `CloseFailure` (new, public, one variant a place a close gives up, with
+  the fields its sentence names) where it held a `String`;
+  `Outcome::line()` returns a `String`; `Outcome` no longer derives
+  `Clone`, `PartialEq` or `Eq`. `smix_adb::shutdown::stop_if_listed`
+  returns `StopError` (new: `NoAdb`, `NotListed`, `KillNotRun`,
+  `KillRefused`, `NotListedAfterKill`, `StillListed`) and the inventory it
+  reads fails with `InventoryError` (new: `NotRun`, `Exited`, `NotText`,
+  `Unread`); `smix_adb::forwarding::remove_reverse` returns `ReverseError`
+  (new: `NoAdb`, `NotRun`, `Refused`); each where it returned a `String`.
+  `smix_target::environment::restore` returns `Vec<NotPutBack>` where it
+  returned `Vec<String>`; `NotPutBack` (new: setting, value before, and a
+  `PutFailure`), `PutFailure` (new: `NoCommand`, `Step`, `ReadsBack`,
+  `NotReadBack`), `ReadFailure` (new: `NoCommand`, `Step`, `Unparsed`),
+  `StepFailure` (new: `NoAdb`, `NotStarted`, `Answered`) and `Unparsed`
+  (new: `Answer`, `NetworkSetElsewhere`) are public. Each prints the
+  sentence the `String` held, and each has a `cause()` that says whose
+  failure it is, `Cause::Unknown` where adb or simctl answered in failure
+  with words only.
+- **A run whose settings could not be put back says whose failure that
+  is.** A `smix run` (and a library run through `smix-adapter-maestro`)
+  whose steps passed and whose `setEnvironment` setting could not be put
+  back when it ended said `cause: "host"` for every such setting. It says
+  the cause `cleanup` gives the same setting: `"host"` when adb could not
+  be had or started or no command puts it back on this device, `"device"`
+  when it reads back as another value, `"smix"` when the read after it
+  answers no value, `"unknown"` when adb answered in failure. The message
+  and the exit code are the same.
+- **`DeviceControlError` has a `ListExited` variant** (the enum is
+  `#[non_exhaustive]`): `smix_simctl::devices::list_blocking` and
+  `runtime_for_device` return `ListExited { subcommand, code, stderr }`
+  when `xcrun simctl list devices` exits non-zero, where they returned
+  `Malformed`. It prints the words the `Malformed` printed
+  (`list devices returned malformed output: <stderr>`); `Malformed` is
+  left for an answer that is not the device list. `cleanup --orphans
+  --json` now says `"unknown"` for the first and `"smix"` for the second,
+  where it said `"unknown"` for both; `sim settings hardware-keyboard=…
+  --json` on a simulator says `"unknown"` for the first, where it said
+  `"smix"`.
+- **For the library crates: the Android runner bring-up fails with types,
+  not sentences.** `smix_capsule::runner_android::up` and `up_with_options`
+  return `AndroidUpError` (new) where they returned `String`, and
+  `smix_capsule::bring_up::BringUpError::Android` holds it. Its variants
+  are the step that stopped the bring-up: `Adb`, `NotListed`, `Fenced`,
+  `NoLedgers`, `Held`, `Apk` (`ApkError`: `NotMarked`, `NoMachineDir`,
+  `Sources`, `LockNotOpened`, `LockNotWaited`, `Build` with `BuildError`:
+  `NoSdk`, `NotStarted`, `Failed`, `NoApk`), `App`
+  (`smix_capsule::app_unsettled::AppUnsettled`, new), `Covered`,
+  `Unsettled`, `Behind` (`ViewBehind`: `NoWindows`, `Elsewhere`),
+  `NotReplaced`, `Install`, `Forward`, `Start` (`StartError`: `LogDir`,
+  `Log`, `LogHandle`, `Spawn`, and, for a runner that was started and
+  not recorded in the device ledger, `Exited` when it ended first,
+  `Unwritable` with `Unwritable`: `NoPlace`, `Ledger` when the ledger
+  could not be written, `Unreadable` when the process table did not
+  answer, each with `abandoned: Abandoned` saying how it was stopped),
+  `Ended` and `NotHealthy`
+  (with `because: EndedBecause`: `AnotherClient`, `DidNotAttach`,
+  `Unrecognised` for a log that names neither, `Unread(String)` with the
+  system's words for a log that could not be read; `EndedBecause` is
+  `Clone`, not `Copy`, and `says(&self)` gives `Option<String>`, `None` for
+  `Unrecognised`), `NoApp` (read
+  with `no_app_screen`, giving `NoAppScreen`: `SystemUiDown`,
+  `NotResponding`, `Off`, `Locked`, `Covered`, `OnAndUnlocked`, `Unread`),
+  and `TakenBack { error,
+  back }` for a failure after the instrumentation was started, `back`
+  (`TakenBack`) saying what was taken back. `runner_view_is_current`
+  returns `ViewBehind` where it returned `String`. In `smix_adb`,
+  `packages::install_test_apk` returns `InstallError`,
+  `forwarding::install` returns `ForwardError` and
+  `start_launcher_activity` returns `LaunchError` (all new), each keeping
+  apart an adb that did not run (`NotRun`) from one that refused
+  (`Refused`). Each error's
+  `Display` is the sentence the `String` held. With `--json`, a failed
+  `runner up` on Android says the cause its error is judged with (it
+  said `cause: "unknown"` for every failure); the message and the exit
+  code are unchanged. A runner whose instrumentation ended, or whose server
+  never answered `/health` in the time given, is judged by the cause its
+  log names: `host` for another UiAutomation client, `device` for a
+  process Android gave up starting, and `unknown` for a log that names no
+  cause smix recognises or that could not be read. For a log that could
+  not be read the message says "The instrumentation's log could not be
+  read:" with the system's words, where it read as an empty log.
+
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned
@@ -31,6 +200,64 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (the one sentence for a recorded runner that did not answer),
   `smix_adapter_maestro::StoppedAt` and `FlowOutcome::stopped` (where a run
   that reached no step stopped).
+- **For the Swift, Kotlin and TypeScript SDKs' native bindings: a failed
+  call says its code and whose failure it is.** The UniFFI
+  `DriveError.Transport` has three new fields beside `detail`: `code` (the
+  failure code the CLI gives the same error, such as `DRIVER_ERROR`; none
+  for a key name or swipe direction refused before any request), `whose`
+  (the CLI's `cause`: `smix`, `app`, `server`, `host`, `device`, `flow` or
+  `unknown`; Kotlin's `Throwable.cause` holds the other name) and `hint`.
+  A Swift `case let .Transport(detail)` or a Kotlin
+  `DriveException.Transport(detail)` constructor call needs the new fields.
+  The napi addon (`@goliapkg/smix-node`) rejects with an `Error` that has
+  `code`, `cause` and `hint` properties; its `message` is the words it had.
+  A runner that answers it has no such route is asked its `/health` on
+  every call of either binding, and the hint names the runner's version,
+  as the iOS driver's does; the binding's `pressKey` said only that the
+  route was absent and gave two possible reasons. For the library crates:
+  `smix_driver::binding::BindingFailure` is new (`message`, `code`,
+  `cause`, `hint`), with `BindingDriver::failure`, `BindingDriver::told`
+  and `BindingFailure::unencoded` (an answer the binding could not write
+  out again as JSON: `DRIVER_ERROR`, `smix`);
+  `smix_ffi::driving::DriveError` no longer converts from
+  `RunnerTransportError` and converts from `BindingFailure` instead.
+  `smix_runner_client::RunnerTransportError::variant()` is new, hidden
+  from the docs and not supported: it names the variant, for tests.
+
+- **Exit 6 is read from the type of the error, and a runner that answered
+  once is not said never to have answered.** No sentence can ask for exit
+  6: a selector, an app's text or a runner's own answer that holds the
+  words `SmixRunner never answered at` does not change the code. A runner
+  that answered `/health` and then refused the connection, reset it, or
+  closed it before answering is exit 1 with `cause: "host"` (`smix run`
+  exited 6 for the first of these in 26); the message says the runner died
+  mid-session, or that the request was sent and no answer came back. In
+  every command, a step whose connection the runner refused or reset after
+  it had answered, or which found it gone, says `cause: "host"`; a reset
+  is read from the error's kind, not its words. A
+  port that takes the connection and closes it with nothing ever read
+  from it has no runner behind it: exit 6 from every command that does its
+  work through a runner, where the 26 commands other than `smix run`
+  exited 1. When the request was an action, the message ends `the request
+  was sent once and not sent again`. For the library crates:
+  `smix_selector_resolver::failure::ExpectationFailure` and `FailureInit`
+  each gain the public field `no_runner_answered: bool` (not serialized),
+  set where a failure is built from `RunnerTransportError::Unreachable`;
+  `smix_driver::no_runner_answered(&RunnerTransportError) -> bool` is new;
+  `HttpRunnerClient` returns `Unreachable` for a first request a port took
+  and closed without any answer ever read by that client (it returned
+  `SentWithoutAnswer` or `FetchFailed`), and `RunnerDied` for a refused
+  connection after any answer, `/health` included (it returned
+  `Unreachable` when only `/health` had answered);
+  `RunnerTransportError::the_runner_reset_the_connection()` is new, and
+  `smix_driver::transport_cause` returns `Cause::Host` for `RunnerDied`
+  (it returned `Cause::Smix`) and for a `FetchFailed` or
+  `SentWithoutAnswer` whose connection was reset (`Cause::Smix` and
+  `Cause::Unknown`);
+  `smix_capsule::runner::ScreenshotError::NoRunner` begins its sentence
+  with `SmixRunner never answered at http://127.0.0.1:<port>: `. No public
+  error type gained a variant. `smix_adapter_maestro::StoppedAt` stays
+  exhaustive: a variant added to it is a major change.
 
 - **Exit 6 means no runner answered, from every command that does its work
   through one (those that start, stop or probe a runner keep their own
@@ -81,7 +308,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   as `RUNNER_UNREACHABLE`). `FLOW_IO_ERROR` is now only a file that
   could not be read or written; a `runFlow` cycle, recorded under it in 26,
   is `PARSE_ERROR`, the class of every invalid flow. `UNKNOWN_VERB` is no
-  longer written: it is `PARSE_ERROR` too. `status` is unchanged.
+  longer written: it is `PARSE_ERROR` too. `PREPARE_FAILED` is new: the
+  device could not be made ready before the first step (26 recorded such a
+  run as `EXPECTATION_FAILURE`, though no step had run); the run's exit code
+  is unchanged. `status` is unchanged.
 
 - **A value typed for a kind of device it cannot apply to is a usage
   error, exit 2, from every command.** 26 exited 1 for these, except a permission only
@@ -105,6 +335,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   for `bluetooth`, `health`, `faceid` and `homekit` instead of asking
   `simctl privacy`. `simctl_to_failure` gives it `cause: flow`.
   `smix_sdk::not_settable_on_a_simulator` is the table.
+- **`DeviceControlError` has `LockButton` and `RecordingNotInLedger`
+  variants.** `SimctlClient::lock` returns `LockButton { source }` with
+  the `smix_simctl::keyboard::KeyboardError` that kept the lock button
+  from being pressed, where it returned a `NonZeroExit` holding that
+  error's sentence. `Leased::start_recording` returns
+  `RecordingNotInLedger { why, pid, stopped }` when the recorder could not
+  be written into the device's ledger, where it returned a `NonZeroExit`.
+  Both say the words the `NonZeroExit` said. With `--json`, `sim lock` on
+  a simulator whose lock button was not pressed prints the keyboard
+  error's cause (`host` for a machine whose Xcode does not have it,
+  `device` for a simulator that is not booted or not listed, `smix` for
+  a SimulatorKit call that gave nothing back), where it printed
+  `unknown`; CoreSimulator's and SimulatorKit's refusals stay `unknown`.
+  `record start` whose recorder ended before the ledger named it prints
+  `cause: "host"`, and `cause: "smix"` when the recorder's handle named no
+  pid, where it printed `unknown`.
 - **Every structured failure says whose it is.** `ExpectationFailure`
   has a `cause` field, serialized as `"cause"`: one of `smix`, `app`,
   `server`, `host`, `device`, `flow`, `unknown` (`smix_error::Cause`). It
@@ -141,6 +387,21 @@ All notable changes to the `smix` workspace are documented here. The format foll
   several items the result's `cause` is the first item's. `sim budget
   --json` with no room has `cause: "host"`, and `bench --json` past its
   baseline `cause: "unknown"`.
+- **`runner up` on iOS, `runner cycle`, `runner supervise` and `capsule up`
+  say whose failure it is from the step that stopped them**, where they
+  printed `cause: "unknown"` for all of them. A runner project named by
+  `--runner-project` that does not exist, no `--app`, a port no runner is
+  recorded on and a running simulator smix neither booted nor was told to
+  claim are `flow`; no runner project installed, runner sources that do
+  not match this CLI, a port another runner or an unrecorded process
+  answers on, a full machine, a ledger, log or process of this machine
+  that failed are `host`; a device that waits to be unlocked and a runner
+  that never became usable in its time are `device`; a session whose app
+  went away and an app that wrote a crash report at launch are `app`. An
+  `xcodebuild` that exited early with no crash report, a teardown that did
+  not finish inside `runner cycle`, a `simctl launch` that exited non-zero
+  and a capture server that answered a failure status stay `unknown`.
+  Messages, stderr and exit codes are unchanged.
 - **Every error a command ends with prints the failure shape with
   `--json`.** A command line refused before anything ran (clap's refusals,
   a 26 spelling, a selector named twice, an `--owner` that is not a name)
@@ -160,10 +421,22 @@ All notable changes to the `smix` workspace are documented here. The format foll
   port are `flow`; `annotate` tells a file it could not read or write
   (`host`) from a file that is no image and words that are no annotation
   (`flow`).
-  A tool that exited non-zero is `unknown`, and so is an error the command
-  has only a sentence for: smix did not establish whose failure it is.
+  A lease scope name that is not one, a scope nobody declared and a
+  `--pid` that is not running are `flow`, a scope's file that does not
+  read or write is `host`; a running device nobody booted or claimed is
+  `flow`; `bench` tells a measurement file the caller named (`flow`) from
+  a baseline it could not write (`host`) and a metric that got slower
+  (`smix`); `down` and a `runner down` that did not finish are `host`.
+  Only another program's or the system's failure that gave words and
+  nothing to branch on (a tool that exited non-zero) is `unknown`: smix did
+  not establish whose failure it is. No error smix builds itself is left
+  unjudged.
   `message` is the sentence on stderr with nothing added. `code` is `DRIVER_ERROR` (`CAPTURE_BACKPRESSURE` for the
   screenshot pacer). Exit codes and the text on stderr are unchanged.
+  A line that stops before any command, or goes wrong there (`smix
+  --json`, `smix sim --json`, `smix sim no-such --json`), prints the
+  same object and exits 2 as before; its `verb` is the group of commands
+  the words reached, or JSON `null` where they reached none.
   The refusals that end by an exit code of their own print the shape too:
   a held lease scope (`lease acquire`, `lease scope --remove`, a device
   command on a device in the scope; `host`, exit 7), `lease renew` without
@@ -172,6 +445,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   screenshot - --json`, `capsule down --runner-port` naming another port
   (`flow`, exit 2), and a `--host` that cannot send a file (`flow`, exit
   2) or reach the machine before the command started (`host`, exit 255).
+  After the command over there started, an ssh that ends with 255 or is
+  stopped by a signal prints the shape too (`host`, exit 255 or 1): with
+  `--json` the command's stdout is held until ssh has ended, and what it
+  printed before the connection went is said on stderr instead, so stdout
+  is one object and not part of one followed by another. A signal that
+  stopped ssh was exit 1 with nothing said; it now says `--host: ssh to
+  <machine> was stopped by signal <n>`.
 - **`smix runner up --team <TEAM_ID>` is refused for a device whose runner
   is not signed.** On a simulator, an emulator or an Android phone the team
   was taken and dropped. The command now exits 2 before anything is built,
@@ -383,9 +663,70 @@ All notable changes to the `smix` workspace are documented here. The format foll
   error for a `+N` span too large to count from now. `Scope::settle`,
   `Scope::acquire` and `Scope::renew` return `Result` for the same reason;
   `Scope::touch` still returns `bool`.
+- **`smix_lease::scope::ScopeDir` fails with `smix_lease::scope::ScopeError`**
+  in place of a `String`: `update`, `update_declared`, `remove`, `names`
+  and `peek`, and `scope::valid_name`, which moved beside `ScopeDir` and
+  keeps its path. The variants are `BadName`, `Undeclared`, `Absent`, `Io`,
+  `Malformed`, `Unwritable` and `Unsettled`; displaying one gives the
+  sentence the `String` held.
+- **`smix_capsule::device_fence::check` fails with
+  `smix_capsule::device_fence::Refused`** (`NoLedgerHome`, `LedgerUnread`,
+  `Unanswered`) in place of a `String`; it converts into the same `String`.
+- **`smix_simctl::keyboard::KeyboardError::Refused` is gone**: in its place
+  `NotSet` and `NoClient` (the words CoreSimulator or SimulatorKit said, when
+  it said any), `NoKeyMessage` and `NoLockMessage` (a message smix's own call
+  did not make). Each keeps the fields its sentence is built from; the
+  sentences are unchanged.
+- **`smix_adb::AdbClient::start_emulator`, `start_emulator_on`,
+  `start_emulator_on_with` and `start_emulator_on_without_window` fail with
+  `smix_adb::EmulatorStartError`** (`NotAConsoleSerial`, `NoSdk`, `Spawn`) in
+  place of `AdbError`.
+- **`smix_lease::owners::runner_bundle_prefix`'s `path`, `record`,
+  `recorded` and `forget` fail with `PrefixError`** (`BadId`, `DotId`,
+  `NotAPrefix`, `Io`, `NotHeld`, `StillThere`) in place of a `String`;
+  displaying one gives the sentence the `String` held.
+- **`RecorderErrorReason::SerializeFailed` (`"serialize-failed"`)** in
+  smix-authoring-ir. The maestro generator gives it when the YAML writer
+  fails on a flow built from valid actions; it gave `MalformedAction`
+  before, the same reason as a selector maestro YAML cannot express. With
+  `--json`, `authoring generate` and `capture-taps` report it as
+  `cause: "smix"`.
+- **`AmendError::EmitFlow`** in smix-authoring-propose. `propose_and_amend`
+  emits the flow's own steps before it asks the local `claude`; a step the
+  flow file holds that maestro YAML cannot write back (a selector with
+  `index`, for one) fails there, without a `claude` run. `AmendError::Emit`
+  is left for steps the proposal changed. With `--json`, `authoring
+  propose` reports the first as `cause: "flow"` and a selector the proposal
+  brought in as `cause: "host"`; the message is the same `propose:
+  Emit(…)` sentence for both.
 
 ### Changed
 
+- A failed `runner up` on iOS, `capsule up` or `runner cycle` that
+  started something adds a line after its own words naming what it
+  leaves: the simulator it booted (`Left on <udid>: the simulator this
+  command booted stays booted`), the runner up and recorded on its port,
+  a supervisor no row records, a capture with no rollback token, a runner
+  and capture with no capsule state for `capsule down` to find, or that
+  the runner a cycle stopped was not replaced. Exit codes are unchanged.
+
+- **`smix run --fail-fast` answers for the flows it did not run.** With
+  `--json` each flow after the one that stopped the run prints `flow`,
+  `runOutcome: "notRun"` and `because` (the path of the flow that stopped
+  the run); it has no `ok` and no `cause`, because it did not fail. With
+  `--junit` it is a `<testsuite>` with `skipped="1"`, `failures="0"` and a
+  `<skipped>` case. In every format stderr says once how many flows were
+  not run and where the run stopped. 26 printed nothing for them. For the
+  library crates: `smix_adapter_maestro::junit_not_run` is new.
+- **`smix run --nodes --junit` prints one JUnit document.** Each node
+  prints its own and this machine merges them into one `<testsuites>`,
+  each `<testsuite>` naming its node in `hostname`; a node's device that
+  exited non-zero and printed no suite is a suite holding `<error>`. 26
+  ignored `--junit` here and printed the JSON document.
+- **In the `run --nodes` document, a node that failed and answered for no
+  flow says so.** Beside `cause` and `flows: []` it has `runOutcome:
+  "failure"` and `error`, the names a flow stopped before its first step
+  uses; the sentence ends `none of its flows reached a step`.
 - **A command sent with `--host` names its kind to the machine's lock.**
   Where the other machine has `bench-lock`, the lock is taken with `--key
   smix:<project>:<command>`: the project is the owner (`--owner` /
@@ -714,6 +1055,13 @@ All notable changes to the `smix` workspace are documented here. The format foll
   stopped. `SMIX_RUNNER_PORT` naming another port does not refuse: the
   recorded port is worked on, the result carries `environmentRunnerPort`
   (the port that was not used), and a `note:` line on stderr names both.
+  With no capsule recorded at all, a typed port has nothing to be
+  compared against: nothing on it is asked or stopped, and a `note:` line
+  on stderr says the port was not used.
+  An old file that does not read stops the command before anything is
+  asked or stopped (exit 1, `cause: host`, the file named), and an old
+  file whose path is not UTF-8 is named in `oldRecord` as the text line
+  shows it.
 - **On iOS, `runner down` no longer drops a runner's ledger row or sends
   SIGKILL when the process table cannot say whether the runner exited.**
 - **A scope directory that cannot be read refuses device commands.** It
@@ -774,7 +1122,9 @@ All notable changes to the `smix` workspace are documented here. The format foll
   port <port>, recorded as pid <pid>`, the row is kept for `runner
   down`, and the `--json` result of the failed command carries
   `runnerLeft: { "device", "port", "pid" }` (`null` when nothing was
-  left). A failed Android `runner up --json` prints a result with `ok:
+  left, `{ "device", "unread" }` when the ledger did not read after the
+  failure, so an unread ledger is not said as nothing left). A failed
+  Android `runner up --json` prints a result with `ok:
   false` where it printed `{ "ok": false, "verb" }`; the exit code is 1
   as before. The refusal no longer ends with `smix runner down`: the
   runner it is about has been stopped, so it says `nothing of it is
@@ -951,6 +1301,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Added
 
+- `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1`: the device budget that `smix sim
+  boot` weighs a boot against counts only the emulators whose AVD this AVD
+  home holds (an `<avd>.ini` in `ANDROID_AVD_HOME`, else `~/.android/avd`).
+  Memory is shared by every emulator on the machine, and emulators of other
+  AVD homes still use it while they are left out of the count: the variable
+  exists so that a run can weigh only the emulators it started itself.
+  Unset or `0`, every emulator process on the machine counts, as before;
+  any other value is refused with exit 1 and the variable named. Set to `1`
+  while neither `ANDROID_AVD_HOME` nor `HOME` is set, the budget is refused
+  with exit 1 (`cause: "flow"`) instead of counting no emulator at all. For
+  the library crates: `smix_capsule::budget::RoomError::BadAvdHomeOnly`,
+  `smix_capsule::budget::RoomError::NoAvdHome` and
+  `smix_capsule::budget::avd_home_only` are new. `smix sim budget` says
+  when the variable is in effect and names the running emulators it left
+  out of the count: a line of its own in text, also with `--device`, and
+  `avdHomeOnly`, `avdHome` and `notCounted` (each with `serial` and `avd`)
+  with `--json`.
+  For the library crates: `smix_capsule::budget::weighed`, which returns
+  `smix_capsule::budget::Weighed` (what `running` returns, with
+  `avd_home_only: Option<AvdHomeOnly>`), and the structs
+  `smix_capsule::budget::AvdHomeOnly` (`home`, `not_counted`) and
+  `smix_capsule::budget::NotCounted` (`serial`, `avd`) are new.
+
 - `smix --version --json` prints one object and exits 0: `ok`, `version`,
   `commit` (`null` where the build does not know it), `wireSchema.supports`
   (the wire schemas this smix speaks to a runner) and `runnerSources.ios` /
@@ -1048,6 +1421,29 @@ All notable changes to the `smix` workspace are documented here. The format foll
 
 ### Fixed
 
+- **A stdout that cannot be written ends smix with exit 1 and a sentence.**
+  A write to stdout that fails for a reason other than a reader that
+  stopped reading (a full disk, `/dev/full`) panicked, exit 101 with a
+  Rust message; `sim log --json` and `run --parallel --json`, which hand
+  on lines from another process, panicked a second time on the first.
+  smix now prints `error: stdout could not be written: <the system's
+  words>` on stderr and exits 1. `--host` dropped the lines it could not
+  write and went on, and `sim screenshot -` ended as a failure of the host
+  saying `write stdout: …`; both now end the same way. `--host` first
+  stops the command on the other machine and its ssh, and
+  `run --parallel --json` first stops the runs it started and waits for
+  them, so none of them goes on after smix has ended. A reader that
+  stopped reading is unchanged: smix stops writing and the work decides
+  the exit code.
+- **`run --check` and `cleanup --orphans` say whose failure ended them.**
+  `run --check --json` over a flow that is not there or does not parse
+  prints the failure object with `cause: "flow"` and, as `message`, the
+  stderr line of the first flow that failed, where it printed the object
+  of a command that said nothing (`cause: "unknown"`); the exit code is
+  unchanged. `cleanup --orphans --json` whose machine ledgers could not be
+  found or listed says `cause: "host"`, and an `SMIX_IDLE_DEVICE_SECS`
+  that is no number of seconds `cause: "flow"`, where both said
+  `"unknown"`.
 - **`sim launch`, `sim notification tap` and `fill` do not answer
   `verified: true` on one read of a state the device can take back.** `sim
   launch` on a simulator (the app's process) and on Android without a

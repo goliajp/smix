@@ -12,6 +12,7 @@ use smix_adb::wait::Deadline;
 use std::time::{Duration, Instant};
 
 use crate::android_foreground::{Screen, Step, describe, next_step, parse_windows};
+use crate::app_unsettled::AppUnsettled;
 use crate::runner_android::{get_body, resumed_package};
 
 /// Why the screen could not be put right, split by what the caller can
@@ -25,7 +26,7 @@ pub(crate) enum Unsettled {
     /// The named app could not be put in front: not installed, no
     /// launcher entry, or it did not come up. Cycling the runner fixes
     /// none of these.
-    App(String),
+    App(AppUnsettled),
     /// A window of another package is in front of the app. Neither
     /// cycling the runner nor bringing the app forward moves it.
     Covered(String),
@@ -110,10 +111,7 @@ pub(crate) fn settle(
             }
             Step::BringForward { app: name, was } => {
                 if started {
-                    return Err(Unsettled::App(format!(
-                        "{name} was started and {} is in front instead",
-                        was.as_deref().unwrap_or("nothing")
-                    )));
+                    return Err(Unsettled::App(AppUnsettled::OtherInFront { name, was }));
                 }
                 start_app(serial, port, &name, false)?;
                 started = true;
@@ -197,11 +195,11 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
     }) {
         return Ok(());
     }
-    Err(Unsettled::App(format!(
-        "{name} was started and is not the resumed activity {}s later — {} is",
-        SETTLE.as_secs(),
-        resumed_package(serial).unwrap_or_else(|| "nothing".to_string())
-    )))
+    Err(Unsettled::App(AppUnsettled::NotInFront {
+        name: name.to_string(),
+        secs: SETTLE.as_secs(),
+        now: resumed_package(serial),
+    }))
 }
 
 /// Start `name` from its launcher entry, restarting it first when
@@ -210,44 +208,47 @@ fn await_in_front(serial: &str, name: &str, deadline: Deadline) -> Result<(), Un
 /// the app's icon does.
 fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), Unsettled> {
     let not_installed = || {
-        Unsettled::App(format!(
-            "{name} is not installed on {serial}. Install it first: smix sim install \
-             --device {serial} <path-to.apk>"
-        ))
+        Unsettled::App(AppUnsettled::NotInstalled {
+            name: name.to_string(),
+            serial: serial.to_string(),
+        })
     };
-    let installed = smix_adb::packages::installed(serial, name).map_err(Unsettled::App)?;
+    let installed = smix_adb::packages::installed(serial, name)
+        .map_err(|e| Unsettled::App(AppUnsettled::InstalledUnread(e)))?;
     if !installed {
         return Err(not_installed());
     }
     let activity = match smix_adb::lookup_launcher(serial, name)
-        .map_err(|error| Unsettled::App(error.to_string()))?
+        .map_err(|error| Unsettled::App(AppUnsettled::LauncherUnread(error)))?
     {
         smix_adb::Launcher::Activity(activity) => activity,
         smix_adb::Launcher::UserLocked => {
-            return Err(Unsettled::App(format!(
-                "{serial} is locked — its PIN has not been entered since it booted, and {name} cannot start until it is"
-            )));
+            return Err(Unsettled::App(AppUnsettled::UserLocked {
+                serial: serial.to_string(),
+                name: name.to_string(),
+            }));
         }
         smix_adb::Launcher::Missing => {
-            return Err(Unsettled::App(format!(
-                "{name} is installed on {serial} and has no launcher activity to start"
-            )));
+            return Err(Unsettled::App(AppUnsettled::NoLauncher {
+                name: name.to_string(),
+                serial: serial.to_string(),
+            }));
         }
         // uninstalled between the check above and the lookup
         smix_adb::Launcher::NotInstalled => return Err(not_installed()),
         smix_adb::Launcher::NotStarted(readings) => {
-            return Err(Unsettled::App(
+            return Err(Unsettled::App(AppUnsettled::Starting(
                 smix_simctl::DeviceControlError::DeviceStarting {
                     bundle_id: name.to_string(),
                     udid: serial.to_string(),
                     readings: smix_adb::Reading::said(&readings),
-                }
-                .to_string(),
-            ));
+                },
+            )));
         }
     };
     if relaunch {
-        smix_adb::packages::force_stop(serial, name).map_err(Unsettled::App)?;
+        smix_adb::packages::force_stop(serial, name)
+            .map_err(|e| Unsettled::App(AppUnsettled::NotStopped(e)))?;
         // Until the stopped instance's window has left the runner's list,
         // that window is what "in front" would be read from. Measured: a
         // relaunch answered while the old window was still listed, and the
@@ -256,11 +257,12 @@ fn start_app(serial: &str, port: u16, name: &str, relaunch: bool) -> Result<(), 
             read_screen(serial, port).is_some_and(|s| !s.windows.iter().any(|w| w.package == name))
         });
         if !gone {
-            return Err(Unsettled::App(format!(
-                "{name} was stopped and its window was still listed {}s later",
-                SETTLE.as_secs()
-            )));
+            return Err(Unsettled::App(AppUnsettled::WindowStayed {
+                name: name.to_string(),
+                secs: SETTLE.as_secs(),
+            }));
         }
     }
-    smix_adb::start_launcher_activity(serial, name, &activity).map_err(Unsettled::App)
+    smix_adb::start_launcher_activity(serial, name, &activity)
+        .map_err(|e| Unsettled::App(AppUnsettled::NotStarted(e)))
 }

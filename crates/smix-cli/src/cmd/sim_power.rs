@@ -73,7 +73,7 @@ pub(crate) async fn sim(simctl: SimctlClient, action: SimAction) -> Result<ExitC
                 .print();
         }
         SimAction::Budget(args) => {
-            budget_cmd::budget(args).await.map_err(CliError::Other)?;
+            budget_cmd::budget(args).await?;
         }
         SimAction::Repair { device } => {
             let udid = resolve_device(&device)?;
@@ -111,13 +111,9 @@ pub(crate) async fn boot_sim(
         return Err(refused);
     }
     let unlock_pin = boot_unlock::credential(&device, kind, unlock_pin)?;
-    cleanup_cmd::reclaim_left_behind(false)
-        .await
-        .map_err(CliError::Other)?;
-    budget::check_boot(&device, wait)
-        .await
-        .map_err(CliError::Other)?;
-    if let Some(code) = boot_lock::boot_under_lock(&device).map_err(CliError::Other)? {
+    cleanup_cmd::reclaim(false).await?;
+    budget::check_boot(&device, wait).await?;
+    if let Some(code) = boot_lock::boot_under_lock(&device)? {
         return Ok(code);
     }
     // "where should this start", not "where is it": the port
@@ -182,8 +178,7 @@ pub(crate) async fn boot_sim(
             let named = booting_emulator
                 .then(|| registered.as_ref().map(|s| s.avd_name()))
                 .flatten();
-            let avd =
-                boot_avd::avd_to_start(&device, &udid, named, &at_port).map_err(CliError::Other)?;
+            let avd = boot_avd::avd_to_start(&device, &udid, named, &at_port)?;
             let adb = smix_adb::AdbClient::new();
             let console = emulator_console_path(&avd)?;
             let from = if cold {
@@ -196,7 +191,17 @@ pub(crate) async fn boot_sim(
             } else {
                 adb.start_emulator_on_without_window(&avd, &udid, &console, from)
             };
-            started.map_err(|e| CliError::Other(format!("{e}")))?;
+            started.map_err(|e| {
+                use smix_adb::EmulatorStartError as E;
+                let cause = match &e {
+                    // the serial passed the address checks above; one with no
+                    // console port left is smix's own reading gone wrong
+                    E::NotAConsoleSerial { .. } => smix_error::Cause::Smix,
+                    // no SDK, or the console log or the program could not be made
+                    E::NoSdk | E::Spawn(_) => smix_error::Cause::Host,
+                };
+                CliError::said(cause, e.to_string())
+            })?;
             // recorded before the wait, which a Ctrl-C the emulator
             // outlives may cut; withdrawn below if it never comes up
             boot_record::record_emulator_boot(
@@ -230,12 +235,15 @@ pub(crate) async fn boot_sim(
                              once it answers"
                         ),
                     };
-                    return Err(CliError::Other(format!(
+                    // the wait fails one way: the emulator smix started
+                    // did not report a boot that held before its time ran out
+                    let said = format!(
                         "{avd} was started and {udid} did not come up \
                          within 180s: {e}\n\
                          {stopped}. What the emulator printed is in {}",
                         console.display()
-                    )));
+                    );
+                    return Err(CliError::said(smix_error::Cause::Device, said));
                 }
             }
         } else {
@@ -268,6 +276,6 @@ pub(crate) async fn boot_sim(
         std::time::Duration::from_secs(120),
     )
     .await
-    .map_err(CliError::Other)?;
+    .map_err(CliError::not_booted)?;
     boot_said::finish_simulator(&simctl, &device, &udid).await
 }

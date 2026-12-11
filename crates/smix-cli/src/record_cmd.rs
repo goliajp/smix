@@ -16,6 +16,8 @@ use smix_lease::{Resource, store};
 use smix_sdk::device_control::DeviceControl;
 
 mod read_back;
+pub(crate) mod whose;
+use whose::NotPlayable;
 
 /// What the ledger and the process table say of a device's recording.
 enum Recording<'a> {
@@ -91,12 +93,16 @@ pub fn describe_status(device_id: &str, lease: Option<&smix_lease::Lease>) -> St
 
 /// Stop a recording this command could not hand the holder role to: the
 /// next smix command would read it as an orphan and stop it anyway.
-async fn stop_unhanded(leased: &smix_sdk::leased::Leased<'_>, why: &str) -> crate::CliError {
+async fn stop_unhanded(
+    leased: &smix_sdk::leased::Leased<'_>,
+    (whose, why): (smix_error::Cause, String),
+) -> crate::CliError {
     let lost = format!("the recording could not be made the device's holder ({why})");
-    crate::CliError::Other(match leased.stop_recording().await {
+    let said = match leased.stop_recording().await {
         Ok(()) => format!("{lost}; it was stopped again"),
         Err(e) => format!("{lost}; stopping it failed: {e}"),
-    })
+    };
+    crate::CliError::said(whose, said)
 }
 
 /// Run the subcommand.
@@ -112,7 +118,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
                 &udid,
                 &smix_capsule::reconcile::Reconciler,
             )
-            .map_err(|e| crate::CliError::Other(e.to_string()))?;
+            .map_err(whose::not_admitted)?;
             for report in leased.settled() {
                 println!("settled first: {}", report.line);
             }
@@ -127,12 +133,16 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // busy for exactly as long as that process runs.
             let pid = control.recording_pid().await;
             let named = match pid {
-                None => Err("its pid is not known".to_string()),
-                Some(p) => store::proc_row(p, smix_lease::holder::identify_checked(p)),
+                // the handle of the recorder this command started names no pid
+                None => Err((smix_error::Cause::Smix, "its pid is not known".to_string())),
+                // the recorder ended at once or the process table did not
+                // answer: either way a process of this machine's
+                Some(p) => store::proc_row(p, smix_lease::holder::identify_checked(p))
+                    .map_err(|why| (smix_error::Cause::Host, why)),
             };
             let proc = match named {
                 Ok(proc) => proc,
-                Err(why) => return Err(stop_unhanded(&leased, &why).await),
+                Err(why) => return Err(stop_unhanded(&leased, why).await),
             };
             if let Err(e) = store::set_holder(&leases, &udid, proc) {
                 eprintln!(
@@ -156,7 +166,7 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             // process from the one that started it. The ledger row is the
             // only handle across a process boundary, so this closes it the
             // same way an abandoned one is closed.
-            let Some(lease) = store::read(&leases, &udid).map_err(to_cli_error)? else {
+            let Some(lease) = store::read(&leases, &udid).map_err(whose::ledger)? else {
                 println!("{udid}: not recording");
                 read_back::stopped(&leases, &udid, None);
                 return Ok(());
@@ -178,20 +188,9 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
             for o in &outcomes {
                 println!("  {}", o.line());
             }
-            if !outcomes
-                .iter()
-                .all(smix_capsule::reconcile::Outcome::is_clean)
-            {
-                // said here too: with `--json` the lines above are not printed
-                let why: Vec<&str> = outcomes
-                    .iter()
-                    .filter(|o| !o.is_clean())
-                    .map(smix_capsule::reconcile::Outcome::line)
-                    .collect();
-                return Err(crate::CliError::Other(format!(
-                    "{udid}: the recording to {path} was not stopped cleanly: {}",
-                    why.join("; ")
-                )));
+            // said here too: with `--json` the lines above are not printed
+            if let Some(failed) = whose::not_stopped(&udid, &path, &outcomes) {
+                return Err(failed);
             }
             store::drop_resource_kind(
                 &leases,
@@ -201,14 +200,14 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
                     proc: store::identify_self(),
                 },
             )
-            .map_err(to_cli_error)?;
-            playable(std::path::Path::new(&path)).map_err(crate::CliError::Other)?;
+            .map_err(whose::ledger)?;
+            playable(std::path::Path::new(&path))?;
             println!("stopped: {path}");
             read_back::stopped(&leases, &udid, Some(&proc));
         }
         RecordAction::Status { device } => {
             let udid = crate::resolve_device(&device)?;
-            let lease = store::read(&leases, &udid).map_err(to_cli_error)?;
+            let lease = store::read(&leases, &udid).map_err(whose::ledger)?;
             if crate::outcome::json() {
                 crate::outcome::print_read(true, &status_fields(lease.as_ref()));
             }
@@ -224,22 +223,22 @@ pub async fn run(action: RecordAction) -> Result<(), crate::CliError> {
 /// on a device that is not booted and leaves zero bytes, and a stop that
 /// only checked the process had ended said "stopped:" about that file.
 /// Reads the top-level box headers and nothing else.
-fn playable(path: &std::path::Path) -> Result<(), String> {
+fn playable(path: &std::path::Path) -> Result<(), NotPlayable> {
     use std::io::{Read, Seek, SeekFrom};
-    let mut f = std::fs::File::open(path)
-        .map_err(|e| format!("the recording is not at {}: {e}", path.display()))?;
-    let len = f.metadata().map_err(|e| e.to_string())?.len();
+    let path = path.to_path_buf();
+    let mut f = match std::fs::File::open(&path) {
+        Ok(f) => f,
+        Err(source) => return Err(NotPlayable::NotThere { path, source }),
+    };
+    let len = f.metadata().map_err(NotPlayable::Unread)?.len();
     if len == 0 {
-        return Err(format!(
-            "{} is empty — nothing was recorded",
-            path.display()
-        ));
+        return Err(NotPlayable::Empty { path });
     }
     let mut at = 0u64;
     while at + 8 <= len {
         let mut head = [0u8; 8];
-        f.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
-        f.read_exact(&mut head).map_err(|e| e.to_string())?;
+        f.seek(SeekFrom::Start(at)).map_err(NotPlayable::Unread)?;
+        f.read_exact(&mut head).map_err(NotPlayable::Unread)?;
         if &head[4..8] == b"moov" {
             return Ok(());
         }
@@ -247,7 +246,7 @@ fn playable(path: &std::path::Path) -> Result<(), String> {
             0 => break,
             1 => {
                 let mut wide = [0u8; 8];
-                f.read_exact(&mut wide).map_err(|e| e.to_string())?;
+                f.read_exact(&mut wide).map_err(NotPlayable::Unread)?;
                 u64::from_be_bytes(wide)
             }
             n => u64::from(n),
@@ -257,14 +256,7 @@ fn playable(path: &std::path::Path) -> Result<(), String> {
         }
         at += size;
     }
-    Err(format!(
-        "{} has no `moov` box ({len} bytes) — the recorder did not finish it, and players will not open it",
-        path.display()
-    ))
-}
-
-fn to_cli_error(e: store::LeaseError) -> crate::CliError {
-    crate::CliError::Other(e.to_string())
+    Err(NotPlayable::Unfinished { path, len })
 }
 
 #[cfg(test)]
@@ -294,7 +286,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let p = dir.path().join("empty.mp4");
         std::fs::write(&p, b"").expect("write");
-        assert!(playable(&p).expect_err("empty").contains("empty"));
+        assert!(
+            playable(&p)
+                .expect_err("empty")
+                .to_string()
+                .contains("empty")
+        );
     }
 
     #[test]
@@ -302,7 +299,12 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let p = dir.path().join("cut.mp4");
         std::fs::write(&p, boxes(&[(b"ftyp", 12), (b"mdat", 100)])).expect("write");
-        assert!(playable(&p).expect_err("no moov").contains("moov"));
+        assert!(
+            playable(&p)
+                .expect_err("no moov")
+                .to_string()
+                .contains("moov")
+        );
     }
 
     #[test]

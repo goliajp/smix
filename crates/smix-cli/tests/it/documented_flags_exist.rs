@@ -15,8 +15,6 @@
 //! "unexpected argument" — a flags-only check waves it through, which
 //! is why this also counts positionals.
 
-use std::process::Command;
-
 /// The guides that show commands a reader is meant to type.
 const GUIDES: &[(&str, &str)] = &[
     (
@@ -41,8 +39,11 @@ const GUIDES: &[(&str, &str)] = &[
 /// The binary's own help IS the surface a reader is copying from, so
 /// asking it is asking the same source they would.
 pub(super) fn help_for(path: &[&str]) -> Option<String> {
-    let exe = env!("CARGO_BIN_EXE_smix");
-    let out = Command::new(exe).args(path).arg("--help").output().ok()?;
+    let out = super::the_smix_binary::smix()
+        .args(path)
+        .arg("--help")
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -332,8 +333,7 @@ fn every_repo_path_the_guides_name_exists() {
 fn every_command_the_cli_offers_is_in_the_reference() {
     const CLI_GUIDE: &str = include_str!("../../../../docs/ai-guide/05-cli.md");
 
-    let exe = env!("CARGO_BIN_EXE_smix");
-    let out = Command::new(exe)
+    let out = super::the_smix_binary::smix()
         .arg("--help")
         .output()
         .expect("smix --help runs");

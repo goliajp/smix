@@ -24,7 +24,7 @@ pub(super) async fn read_back(
         hardware_keyboard::KeyboardRead,
         Vec<String>,
     ),
-    String,
+    crate::CliError,
 > {
     // a setting the device takes a moment to show is read until it shows;
     // one the device rounds comes to rest on another value, and two looks
@@ -91,5 +91,118 @@ pub(super) fn missed_words(
         )),
         (None, Some(why), _) => Some(format!("{asked} and was not read back: {why}")),
         (None, None, _) => Some(format!("{asked} and reads nothing")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::looked::Ended;
+
+    /// A keyboard asked on that came to rest off, with what the device
+    /// said beside it: the note and the two looks both in the sentence.
+    /// Judged here, not driven end to end: the command connects the
+    /// keyboard through CoreSimulator itself, which no stand-in reaches.
+    /// The guide: "Two reads in a row of the same other value are the
+    /// answer, and `why` says `<setting> was set to <value> and reads
+    /// <read>, and read the same at two looks in a row`".
+    #[test]
+    fn a_keyboard_that_came_to_rest_otherwise_says_its_note_and_the_two_looks() {
+        let (off, noted) = hardware_keyboard::said("U", Ok(false), Ok(true));
+        let note = noted
+            .note
+            .clone()
+            .expect("the device reports a keyboard smix did not set");
+        let on = Value::Bool(true);
+        assert_eq!(
+            missed_words(
+                Key::HardwareKeyboard,
+                &on,
+                off.map(Value::Bool).as_ref(),
+                &noted,
+                Ended::Settled
+            ),
+            Some(format!(
+                "hardware-keyboard was set to on, and {note}, and read the same at two looks \
+                 in a row"
+            ))
+        );
+    }
+
+    /// "A change (… `sim settings hardware-keyboard=on` …) is `verified:
+    /// false` and its `why` carries the sentence": the keyboard set on
+    /// through smix, its recorded runner refusing the connection, and the
+    /// result built from what that read came to. Judged on the functions
+    /// the command runs, not driven end to end, for the reason above.
+    #[tokio::test]
+    async fn a_keyboard_set_on_beside_a_runner_that_does_not_answer_is_unverified() {
+        use hardware_keyboard::{Asked, connected, said};
+        use smix_runner_client::{Focus, HttpRunnerClient};
+        let (_held, port) = nobody_listens();
+        let e = HttpRunnerClient::with_base(format!("http://127.0.0.1:{port}"))
+            .keyboard_state(Focus::Skip)
+            .await
+            .expect_err("nothing listens there");
+        let (on, keyboard) = said("U", Ok(true), connected("U", Asked::Runner(port, Err(e))));
+        let on = on.map(Value::Bool);
+        let want = Value::Bool(true);
+        let missed: Vec<String> = missed_words(
+            Key::HardwareKeyboard,
+            &want,
+            on.as_ref(),
+            &keyboard,
+            Ended::Bound,
+        )
+        .into_iter()
+        .collect();
+        let after: BTreeMap<Key, Value> =
+            on.map(|v| (Key::HardwareKeyboard, v)).into_iter().collect();
+        let device = crate::outcome::Device {
+            id: "U".into(),
+            kind: smix_simctl::registry::DeviceKind::Simulator,
+        };
+        let result = super::super::result::changed(device, &BTreeMap::new(), &after, None, &missed);
+        let said = serde_json::to_value(&result).expect("a result serializes");
+        assert_eq!(said["ok"], true, "{said}");
+        assert_eq!(said["verified"], false, "{said}");
+        assert_eq!(
+            said["why"],
+            format!(
+                "hardware-keyboard was set to on and was not read back: the runner recorded on \
+                 port {port} did not answer, so whether a hardware keyboard is connected was not \
+                 read"
+            ),
+            "{said}"
+        );
+    }
+
+    /// A loopback port bound by a socket that never listens. A port bound
+    /// to 0 and given back goes to the next `bind` to port 0, which is how
+    /// the fake runners of the tests beside this one bind; Linux refuses a
+    /// connection to a bound socket that does not listen, so there the
+    /// socket is kept for as long as the returned value lives. A Mac lets
+    /// such a connection time out, so there the port is given back
+    fn nobody_listens() -> (Option<std::os::fd::OwnedFd>, u16) {
+        use std::os::fd::{FromRawFd, OwnedFd};
+        let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        // SAFETY: `sockaddr_in` is plain data, valid when zeroed, and the calls
+        // read or fill exactly `size` bytes of it
+        unsafe {
+            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
+            assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
+            let bound = OwnedFd::from_raw_fd(fd);
+            let mut addr: libc::sockaddr_in = std::mem::zeroed();
+            addr.sin_family = libc::AF_INET as libc::sa_family_t;
+            addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
+            let at = std::ptr::addr_of_mut!(addr).cast::<libc::sockaddr>();
+            let bind = libc::bind(fd, at, size);
+            assert_eq!(bind, 0, "bind: {}", std::io::Error::last_os_error());
+            let mut len = size;
+            let named = libc::getsockname(fd, at, &mut len);
+            assert_eq!(named, 0, "getsockname: {}", std::io::Error::last_os_error());
+            let port = u16::from_be(addr.sin_port);
+            let held = cfg!(target_os = "linux").then_some(bound);
+            (held, port)
+        }
     }
 }

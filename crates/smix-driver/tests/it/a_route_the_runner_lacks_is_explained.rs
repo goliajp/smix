@@ -26,7 +26,7 @@ fn android_no_such_route(route: &str) -> Answer {
     )
 }
 
-fn apple_health(version: &str) -> Answer {
+pub(crate) fn apple_health(version: &str) -> Answer {
     Answer::new(
         "200 OK",
         format!(

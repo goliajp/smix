@@ -2,6 +2,8 @@
 //! element, or off the app.
 
 use smix_driver::Platform;
+use smix_error::Cause;
+use smix_host_coord_resolver::HostResolveError;
 use smix_input::Mouse;
 
 use crate::act::{ActError, driver_for, parse_selector};
@@ -49,10 +51,8 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
     let tree = d.tree(None).await.map_err(ActError::prompt)?;
     let at = smix_host_coord_resolver::resolve_to_norm_point_in_box(&tree, &selector, (0.5, 0.5))
         .map_err(|e| {
-        // found, and the tree gave it no frame to aim inside: nothing read
-        // here says whether the app or the reader left it out
         ActError::said(
-            smix_error::Cause::Unknown,
+            unplaced(&e),
             format!("{raw} is on screen but has no centre to hover: {e:?}"),
         )
     })?;
@@ -68,4 +68,41 @@ pub async fn cmd_hover(args: HoverArgs, port: u16, platform: Platform) -> Result
     );
     changes::HOVER.done(acted_on()).print();
     Ok(())
+}
+
+/// Whose failure an element found and then given no point to hover is.
+/// One the selector no longer matches, with no area, or off the screen is
+/// the flow's, as the drivers judge an element they cannot place; a tree
+/// whose root has no size leaves no evidence of where anything is.
+fn unplaced(e: &HostResolveError) -> Cause {
+    match e {
+        HostResolveError::NotFound
+        | HostResolveError::EmptyMatchedFrame
+        | HostResolveError::CentroidOutOfFrame { .. } => Cause::Flow,
+        HostResolveError::UnknownAppFrame => crate::error::unjudged_cause(
+            "a size of the app's frame in the tree the runner read, or the reason it gave none",
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_element_with_no_point_to_hover_is_the_flows_unless_the_tree_has_no_size() {
+        let rows = [
+            (HostResolveError::NotFound, Cause::Flow),
+            (HostResolveError::EmptyMatchedFrame, Cause::Flow),
+            (
+                HostResolveError::CentroidOutOfFrame { nx: 1.4, ny: 0.5 },
+                Cause::Flow,
+            ),
+            (HostResolveError::UnknownAppFrame, Cause::Unknown),
+        ];
+        for (e, cause) in &rows {
+            assert_eq!(unplaced(e), *cause, "{e:?}");
+        }
+        assert_eq!(rows.len(), 4);
+    }
 }

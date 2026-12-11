@@ -290,6 +290,16 @@ python3 scripts/dev/all-gates.test.py
 # A status read after a pipeline is the last stage's, not the command's.
 python3 scripts/dev/a-status-is-read-from-the-command.py
 python3 scripts/dev/a-status-is-read-from-the-command.test.py
+# Every place a result path could panic has a reason it cannot.
+python3 scripts/dev/a-result-path-does-not-panic.py
+python3 scripts/dev/a-result-path-does-not-panic.test.py
+# Google's groups are asked of google() only, in every settings file and
+# the packaged runner's.
+python3 scripts/dev/google-groups-are-asked-of-google-only.py
+python3 scripts/dev/google-groups-are-asked-of-google-only.test.py
+# No test names a serial or dials a port a real emulator can hold.
+python3 scripts/dev/a-test-reaches-no-real-emulator-port.py
+python3 scripts/dev/a-test-reaches-no-real-emulator-port.test.py
 # A script drives the smix this tree builds, never the PATH's.
 python3 scripts/dev/a-script-drives-this-tree.py
 python3 scripts/dev/a-script-drives-this-tree.test.py

@@ -21,7 +21,7 @@ const FOUND_BOOTING: std::time::Duration = std::time::Duration::from_secs(180);
 /// call of its own on it. One that has not finished booting (another
 /// session started it a moment ago) is waited for like one smix started:
 /// an unlock or a settings write on a system still coming up is lost.
-pub(crate) async fn boot_id_now(serial: &str) -> Result<String, String> {
+pub(crate) async fn boot_id_now(serial: &str) -> Result<String, CliError> {
     let adb = smix_adb::AdbClient::new();
     match adb.boot_reading(serial).await {
         Ok(smix_adb::BootReading::Answer {
@@ -29,19 +29,27 @@ pub(crate) async fn boot_id_now(serial: &str) -> Result<String, String> {
             boot_id,
         }) => Ok(boot_id),
         Ok(smix_adb::BootReading::Answer { booted: false, .. }) => {
+            // the wait fails one way: the device never held a finished boot
             adb.wait_for_boot(serial, FOUND_BOOTING).await.map_err(|e| {
-                format!(
-                    "{serial} is listed by adb and had not finished booting {}s later: {e}",
-                    FOUND_BOOTING.as_secs()
+                CliError::said(
+                    Cause::Device,
+                    format!(
+                        "{serial} is listed by adb and had not finished booting {}s later: {e}",
+                        FOUND_BOOTING.as_secs()
+                    ),
                 )
             })
         }
-        Ok(smix_adb::BootReading::NoAnswer) => Err(format!(
-            "{serial} is listed by adb and gave no boot id when asked"
+        Ok(smix_adb::BootReading::NoAnswer) => Err(CliError::said(
+            Cause::Device,
+            format!("{serial} is listed by adb and gave no boot id when asked"),
         )),
-        Err(e) => Err(format!(
-            "{serial} is listed by adb and did not answer when asked for its boot id: {e}"
-        )),
+        Err(e) => {
+            let said = format!(
+                "{serial} is listed by adb and did not answer when asked for its boot id: {e}"
+            );
+            Err(CliError::adb_said(&e, said))
+        }
     }
 }
 
@@ -60,25 +68,42 @@ pub(crate) async fn finish_emulator(
     simctl: &smix_simctl::SimctlClient,
     device: &str,
     serial: &str,
-    seen: Result<String, String>,
+    seen: Result<String, CliError>,
     unlock_pin: Option<&str>,
 ) -> Result<ExitCode, CliError> {
     let acted_on = crate::sim_read_back::device(device, serial);
     let seen = match seen {
         Ok(id) => id,
-        Err(why) => return Err(not_said(acted_on, why)),
+        Err(e) => return Err(not_said(acted_on, e)),
     };
     if let Err(e) = crate::boot_unlock::leave_unlocked(serial, unlock_pin).await {
         let why = own_call_failed(serial, "its lock screen is still in the way", &e);
-        return Err(not_said(acted_on, why));
+        return Err(not_said(
+            acted_on,
+            crate::boot_unlock::still_locked(&e, why),
+        ));
     }
     if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, serial).await {
-        return Err(not_said(acted_on, own_call_failed(serial, SETTINGS, &e)));
+        let why = own_call_failed(serial, SETTINGS, &e);
+        return Err(not_said(acted_on, CliError::said_of(&e, why)));
     }
+    let again = |why: String| {
+        format!(
+            "{serial} answered as booted and, read once more after smix's own calls \
+             on it, {why}. It is not reported as booted; \
+             `smix sim boot --device {device}` reads it again"
+        )
+    };
     let read = smix_adb::AdbClient::new().boot_reading(serial).await;
     let held = match &read {
-        Ok(reading) => smix_adb::same_boot(&seen, reading).map(|()| reading),
-        Err(e) => Err(format!("it did not answer: {e}")),
+        // the device reads as another boot, or as none
+        Ok(reading) => smix_adb::same_boot(&seen, reading)
+            .map(|()| reading)
+            .map_err(|why| CliError::said(Cause::Device, again(why))),
+        Err(e) => Err(CliError::adb_said(
+            e,
+            again(format!("it did not answer: {e}")),
+        )),
     };
     match held {
         Ok(reading) => {
@@ -89,14 +114,7 @@ pub(crate) async fn finish_emulator(
                 .print();
             Ok(ExitCode::SUCCESS)
         }
-        Err(why) => Err(not_said(
-            acted_on,
-            format!(
-                "{serial} answered as booted and, read once more after smix's own calls \
-                 on it, {why}. It is not reported as booted; \
-                 `smix sim boot --device {device}` reads it again"
-            ),
-        )),
+        Err(e) => Err(not_said(acted_on, e)),
     }
 }
 
@@ -112,10 +130,11 @@ pub(crate) async fn finish_simulator(
     let acted_on = crate::sim_read_back::device(device, udid);
     if let Err(e) = crate::boot_record::enforce_registered_locale(simctl, device, udid).await {
         let why = own_call_failed(udid, "its registered locale was not put in place", &e);
-        return Err(not_said(acted_on, why));
+        return Err(not_said(acted_on, CliError::said_of(&e, why)));
     }
     if let Err(e) = crate::settings_cmd::defaults::apply_at_boot(simctl, device, udid).await {
-        return Err(not_said(acted_on, own_call_failed(udid, SETTINGS, &e)));
+        let why = own_call_failed(udid, SETTINGS, &e);
+        return Err(not_said(acted_on, CliError::said_of(&e, why)));
     }
     let verified = crate::sim_read_back::simulator_booted(simctl, udid).await;
     println!("booted: {udid}");
@@ -123,13 +142,14 @@ pub(crate) async fn finish_simulator(
     Ok(ExitCode::SUCCESS)
 }
 
-/// The boot is not said: the result carries why, and the command fails
-/// with the same sentence.
-fn not_said(device: Option<Device>, why: String) -> CliError {
+/// The boot is not said: the result carries why and whose failure
+/// `error` is, and the command fails with the same sentence.
+fn not_said(device: Option<Device>, error: CliError) -> CliError {
+    let why = error.to_string();
     changes::SIM_BOOT
         .done(device, Verified::No(why.clone()))
-        .failed(Cause::Unknown, why.clone())
+        .failed(error.whose(), why)
         .noted()
         .print();
-    CliError::Other(why)
+    error
 }

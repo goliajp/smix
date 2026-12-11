@@ -409,7 +409,7 @@ mod tests {
                 "F",
                 Resource::AndroidRunner {
                     port: 7100,
-                    serial: "emulator-5554".into(),
+                    serial: "emulator-6554".into(),
                     proc: proc(4242),
                     bundle: None,
                 },
@@ -455,7 +455,7 @@ mod android_liveness {
         ProcIdentity {
             pid,
             started_at: "Mon Aug 25 00:00:00 2026".into(),
-            cmd: "smix runner up --device emulator-5554".into(),
+            cmd: "smix runner up --device emulator-6554".into(),
         }
     }
 
@@ -480,7 +480,7 @@ mod android_liveness {
     #[test]
     fn an_android_runner_whose_process_is_gone_reads_as_gone() {
         let rows = attribute(
-            &[android_ledger("emulator-5554", 28080, 63329)],
+            &[android_ledger("emulator-6554", 28080, 63329)],
             &[],
             &[],
             &HashSet::new(),
@@ -496,7 +496,7 @@ mod android_liveness {
     #[test]
     fn an_android_runner_still_running_says_so() {
         let rows = attribute(
-            &[android_ledger("emulator-5556", 28080, 4242)],
+            &[android_ledger("emulator-6556", 28080, 4242)],
             &[],
             &[],
             &HashSet::from([4242u32]),
@@ -515,7 +515,7 @@ mod android_liveness {
         // report somebody else's process as the runner, which is the
         // failure `ProcIdentity` exists to prevent.
         let rows = attribute(
-            &[android_ledger("emulator-5558", 28080, 999)],
+            &[android_ledger("emulator-6558", 28080, 999)],
             &[],
             &[],
             &HashSet::from([1000u32]),

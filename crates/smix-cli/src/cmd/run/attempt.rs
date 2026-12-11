@@ -8,13 +8,30 @@ pub(super) fn status(code: u8, stopped: Option<StoppedAt>) -> (String, Option<St
     let class = match code {
         0 => return ("ok".to_string(), None),
         1 => class_of_exit_1(stopped).to_string(),
-        3 => "EXPECTATION_FAILURE".to_string(),
+        3 => class_of_exit_3(stopped).to_string(),
         4 => "PARSE_ERROR".to_string(),
         6 => "RUNNER_UNREACHABLE".to_string(),
         130 | 143 => return ("interrupted".to_string(), Some("SIGNAL".to_string())),
         n => format!("EXIT_{n}"),
     };
     ("error".to_string(), Some(class))
+}
+
+/// What a run stopped preparing the device is recorded as, whichever code
+/// it exited with: no step ran, so no expectation failed.
+const PREPARE_FAILED: &str = "PREPARE_FAILED";
+
+/// Exit 3 is the code of a step whose expectation failed and of a device
+/// that could not be made ready before the first step.
+fn class_of_exit_3(stopped: Option<StoppedAt>) -> &'static str {
+    match stopped {
+        Some(StoppedAt::PreparingTheDevice) => PREPARE_FAILED,
+        // nothing before the device is prepared exits 3: a step did
+        Some(
+            StoppedAt::ReadingTheFlow | StoppedAt::ReachingTheRunner | StoppedAt::OpeningTheSession,
+        )
+        | None => "EXPECTATION_FAILURE",
+    }
 }
 
 /// Exit 1 is the code of a file that could not be read and of a runner
@@ -26,7 +43,30 @@ fn class_of_exit_1(stopped: Option<StoppedAt>) -> &'static str {
         Some(StoppedAt::ReadingTheFlow) | None => "FLOW_IO_ERROR",
         // the port reaches another device, or the runner opened no session
         Some(StoppedAt::ReachingTheRunner | StoppedAt::OpeningTheSession) => "RUNNER_REFUSED",
-        // nothing there exits 1: the number alone is all that is known
-        Some(StoppedAt::PreparingTheDevice) => "EXIT_1",
+        Some(StoppedAt::PreparingTheDevice) => PREPARE_FAILED,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn class(code: u8, stopped: Option<StoppedAt>) -> Option<String> {
+        status(code, stopped).1
+    }
+
+    #[test]
+    fn a_run_stopped_preparing_the_device_with_3_is_not_a_failed_expectation() {
+        let prepared = class(3, Some(StoppedAt::PreparingTheDevice));
+        assert_eq!(prepared.as_deref(), Some("PREPARE_FAILED"));
+        // a step that failed its expectation stopped nowhere before the steps
+        assert_eq!(class(3, None).as_deref(), Some("EXPECTATION_FAILURE"));
+    }
+
+    #[test]
+    fn a_run_stopped_preparing_the_device_with_1_has_the_same_name() {
+        let prepared = class(1, Some(StoppedAt::PreparingTheDevice));
+        assert_eq!(prepared.as_deref(), Some("PREPARE_FAILED"));
+        assert_eq!(class(1, None).as_deref(), Some("FLOW_IO_ERROR"));
     }
 }

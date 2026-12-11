@@ -25,8 +25,7 @@ pub struct RunnerTarget {
 /// picks which book says what a port reaches (adb's forwards, or the
 /// process on the port).
 fn is_android(device: &str) -> Result<bool, crate::CliError> {
-    android_from(device, known_device_kind(device))
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+    android_from(device, known_device_kind(device)).map_err(crate::cmd::runner::whose::no_platform)
 }
 
 /// A device nothing classifies is not guessed from its name: a serial
@@ -49,7 +48,7 @@ pub(crate) fn runner_dial_port(
     name_the_device(device, device.map(is_android).transpose()?.unwrap_or(false))?;
     let (port, _) = crate::host::host()
         .port(&ask)
-        .map_err(|e| crate::CliError::Other(e.to_string()))?;
+        .map_err(crate::cmd::runner::whose::not_dialled)?;
     Ok(port)
 }
 
@@ -61,7 +60,7 @@ pub(crate) fn unnamed_port(
     crate::host::host()
         .port(&ask(flag, None, platform)?)
         .map(|(port, _)| port)
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+        .map_err(crate::cmd::runner::whose::not_dialled)
 }
 
 fn ask(
@@ -79,7 +78,7 @@ fn ask(
         }),
     }
     .with_process_env()
-    .map_err(|e| crate::CliError::Other(e.to_string()))
+    .map_err(|e| crate::CliError::said(smix_error::Cause::Flow, e.to_string()))
 }
 
 /// Dial both the port and the platform a CLI verb should drive, so
@@ -98,7 +97,7 @@ pub(crate) fn runner_dial_target(
 ) -> Result<(u16, smix_driver::Platform), crate::CliError> {
     let target = crate::host::host()
         .target(&ask(flag, device, platform)?)
-        .map_err(|e| crate::CliError::Other(e.to_string()))?;
+        .map_err(crate::cmd::runner::whose::not_dialled)?;
     let android = target.platform == smix_target::Platform::Android;
     name_the_device(device, android)?;
     let plat = if android {
@@ -141,14 +140,15 @@ pub(crate) fn known_device_kind(device: &str) -> Option<smix_simctl::registry::D
 pub(crate) fn recorded_runner_port(device: &str) -> Result<Option<u16>, crate::CliError> {
     crate::host::host()
         .recorded_runner_port(device)
-        .map_err(|e| crate::CliError::Other(e.to_string()))
+        .map_err(crate::cmd::runner::whose::not_dialled)
 }
 
 /// Refuse what a runner on this simulator would spoil or be ended by.
 pub(crate) fn refuse_beside_a_runner(udid: &str, what: &str) -> Result<(), crate::CliError> {
     match crate::runner_target::recorded_runner_port(udid)? {
         None => Ok(()),
-        Some(port) => Err(crate::CliError::Other(format!(
+        // a runner of this machine's holds the simulator
+        Some(port) => Err(crate::CliError::host(format!(
             "{udid} has a runner up on port {port}, and {what}. Stop it first:\n  \
              smix runner down --device {udid}\n\
              `smix sim screenshot` works without one."
@@ -265,8 +265,8 @@ mod bring_up_tests {
     #[test]
     fn the_command_names_the_device_the_platform_and_the_app() {
         assert_eq!(
-            command_to_bring_up("emulator-5560", true, Some("com.example.app")),
-            "smix runner up --device emulator-5560 --platform android --app com.example.app"
+            command_to_bring_up("emulator-6560", true, Some("com.example.app")),
+            "smix runner up --device emulator-6560 --platform android --app com.example.app"
         );
         assert_eq!(
             command_to_bring_up("sim-a", false, None),
@@ -298,7 +298,7 @@ fn name_the_device(device: Option<&str>, android: bool) -> Result<(), crate::Cli
                 if sim.kind == smix_simctl::registry::DeviceKind::Emulator && sim.udid != d =>
             {
                 host.address(d)
-                    .map_err(|e| crate::CliError::Other(e.to_string()))?
+                    .map_err(crate::cmd::runner::whose::not_dialled)?
                     .id
             }
             Some(sim) => sim.udid.clone(),
@@ -313,22 +313,17 @@ mod acted_on;
 pub(crate) mod unanswered;
 pub(crate) use acted_on::acted_on;
 
-/// Print a command's failure and give its exit code: 6, with how to start
-/// the runner, when no runner answered on the port it dialled; 1 otherwise.
+/// Print a command's failure and give its exit code, 1.
 pub(crate) fn fail(error: &str) -> std::process::ExitCode {
-    let unanswered = unanswered::said_by(error);
-    let start = match NAMED_DEVICE.get() {
-        Some((device, probe)) if unanswered => format!(
-            "\n  start it with: {}",
-            runner_up_command(
-                device,
-                matches!(probe, smix_target::port_owner::OwnerProbe::Android)
-            )
-        ),
-        _ => String::new(),
-    };
-    eprintln!("error: {error}{start}");
-    std::process::ExitCode::from(if unanswered { 6 } else { 1 })
+    eprintln!("error: {error}");
+    std::process::ExitCode::from(1)
+}
+
+/// The command that starts a runner on the device the command line named.
+fn start_for_the_named_device() -> Option<String> {
+    let (device, probe) = NAMED_DEVICE.get()?;
+    let android = matches!(probe, smix_target::port_owner::OwnerProbe::Android);
+    Some(runner_up_command(device, android))
 }
 
 /// A runner client on `port` that checks, before its first request, that

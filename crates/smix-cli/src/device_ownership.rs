@@ -90,10 +90,10 @@ mod tests {
     /// sentence applied in another place.
     #[test]
     fn an_emulator_we_did_not_boot_is_not_ours_to_stop() {
-        match shutdown_verdict(Ownership::NoLedgerRow, "emulator-5560") {
+        match shutdown_verdict(Ownership::NoLedgerRow, "emulator-6560") {
             ShutdownVerdict::Refuse { message } => {
                 assert!(
-                    message.contains("emulator-5560"),
+                    message.contains("emulator-6560"),
                     "a refusal that does not name the device cannot be acted on: {message}"
                 );
                 assert!(
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn an_emulator_we_booted_is_ours_to_stop() {
         assert!(matches!(
-            shutdown_verdict(Ownership::BootedByUs, "emulator-5560"),
+            shutdown_verdict(Ownership::BootedByUs, "emulator-6560"),
             ShutdownVerdict::Proceed
         ));
     }
@@ -120,7 +120,7 @@ mod tests {
     /// something did and may still be using it.
     #[test]
     fn an_emulator_held_by_someone_else_names_the_holder() {
-        match shutdown_verdict(Ownership::HeldByOther { pid: 4242 }, "emulator-5560") {
+        match shutdown_verdict(Ownership::HeldByOther { pid: 4242 }, "emulator-6560") {
             ShutdownVerdict::Refuse { message } => assert!(
                 message.contains("4242"),
                 "the refusal must name who is holding it, or the reader has nothing \

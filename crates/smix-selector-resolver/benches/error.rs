@@ -90,6 +90,7 @@ fn bench_to_prompt(c: &mut Criterion) {
             touchable_rects: Vec::new(),
         }],
         unreadable_windows: Some(1),
+        no_runner_answered: false,
     });
     c.bench_function("to_prompt full failure", |b| {
         b.iter(|| black_box(&f).to_prompt())

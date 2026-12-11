@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::runner_android::build_apk_in;
+use crate::runner_android::{ApkError, build_apk_in};
 
 /// Locate the instrumentation APK. Built by
 /// `./gradlew :app:assembleDebugAndroidTest` in `android-runner/`.
@@ -23,7 +23,7 @@ use crate::runner_android::build_apk_in;
 /// the installed one, so `runner up` said "building it", started the
 /// runner that shipped, and a developer measured a change that was not
 /// running (2026-10-13, a Kotlin edit that did not compile).
-pub(crate) fn find_test_apk(root: &Path) -> Result<Option<(PathBuf, bool)>, String> {
+pub(crate) fn find_test_apk(root: &Path) -> Result<Option<(PathBuf, bool)>, ApkError> {
     let tree = root.join("android-runner");
     let candidate = tree.join("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk");
     let Some(built) = candidate.metadata().ok().and_then(|m| m.modified().ok()) else {
@@ -36,9 +36,11 @@ pub(crate) fn find_test_apk(root: &Path) -> Result<Option<(PathBuf, bool)>, Stri
             "[runner] {} is older than the Kotlin in this tree — building it",
             candidate.display()
         );
-        let apk = build_apk_in(&tree)?;
-        let rebuilt = rewritten_since(&apk, built)
-            .map_err(|e| format!("could not read or mark {}: {e}", apk.display()))?;
+        let apk = build_apk_in(&tree).map_err(ApkError::Build)?;
+        let rebuilt = rewritten_since(&apk, built).map_err(|error| ApkError::NotMarked {
+            apk: apk.clone(),
+            error,
+        })?;
         if !rebuilt {
             println!("[runner] gradle found it current — the sources were only touched");
         }

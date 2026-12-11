@@ -455,7 +455,7 @@ mod tests {
             );
             let said = refusal_for(
                 &action,
-                "emulator-5554",
+                "emulator-6554",
                 smix_simctl::registry::DeviceKind::Emulator,
             );
             assert!(

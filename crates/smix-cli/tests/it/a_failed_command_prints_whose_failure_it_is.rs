@@ -10,11 +10,12 @@
 //! Each family of failures is driven here through every exit a host with
 //! no device can reach, and counted.
 
-use super::a_device_change_is_read_back::Host;
+use super::a_device_change_is_read_back::{Host, listed};
 use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::text;
 use super::a_simulator_change_is_read_back::simulator;
 use super::a_value_typed_for_another_kind_of_device_is_a_usage_error::{a_host, lines};
+use super::every_command_answers_in_json::EMULATOR;
 
 const SIM: &str = "made-up-sim";
 
@@ -206,25 +207,22 @@ fn a_command_line_refused_before_anything_ran() {
 fn a_failure_with_only_a_sentence_is_unknown_in_its_own_words() {
     let host = a_host("whose-failure-sentence");
     host.xcrun(&simulator(&host));
-    let line = [
-        "sim",
-        "permission",
-        "--device",
-        SIM,
-        "--app",
-        "a.b",
-        "no-such-permission",
-        "grant",
-    ];
+    // adb lists the emulator and refuses every shell command, in words
+    // with no typed reason beside them
+    host.adb(&format!(
+        "{}\n*shell*) echo 'stand-in refuses' >&2; exit 1;;",
+        listed()
+    ));
+    let line = ["sim", "settings", "--device", EMULATOR];
     let cases = [Case {
         line: line.to_vec(),
         exit: 1,
         cause: "unknown",
         code: "DRIVER_ERROR",
-        verb: "sim permission".into(),
+        verb: "sim settings".into(),
     }];
     drive(&host, "sentence", &cases);
-    let said = object(&host.run(&[&line[..], &["--json"]].concat()), "permission");
+    let said = object(&host.run(&[&line[..], &["--json"]].concat()), "settings");
     let message = said["message"].as_str().expect("a message");
     // the error's own words and nothing after them: a script matches on it
     let stderr = text(&host.run(&line));
@@ -232,7 +230,7 @@ fn a_failure_with_only_a_sentence_is_unknown_in_its_own_words() {
         stderr.contains(&format!("error: {message}")),
         "the message is not the sentence on stderr: {message:?} / {stderr}"
     );
-    assert!(message.contains("no-such-permission"), "{message}");
+    assert!(message.contains("stand-in refuses"), "{message}");
 }
 
 /// A command that says its failure on stderr and ends by an exit code of

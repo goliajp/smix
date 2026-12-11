@@ -9,10 +9,10 @@ pub(super) fn runner_or_nothing(
     serial: &str,
     port: u16,
     opts: &UpOptions,
-) -> Result<(), String> {
+) -> Result<(), AndroidUpError> {
     let (mut child, log) = match spawn_instrumentation(root, serial, port, opts) {
         Ok(started) => started,
-        Err(why) => return Err(take_back(serial, port, None, &why)),
+        Err(why) => return Err(take_back(serial, port, None, AndroidUpError::Start(why))),
     };
     match wait_for_health(&mut child, &log, port, opts.timeout_secs) {
         // `/health` says the HTTP server is alive, not that the automation
@@ -23,8 +23,8 @@ pub(super) fn runner_or_nothing(
         // like one that never answered: whatever answered on the port
         // before was stopped ahead of the instrumentation started above.
         Ok(()) => confirm_android_ready(serial, port, opts)
-            .map_err(|why| take_back(serial, port, Some(&mut child), &why)),
-        Err(why) => Err(take_back(serial, port, Some(&mut child), &why)),
+            .map_err(|why| take_back(serial, port, Some(&mut child), why)),
+        Err(why) => Err(take_back(serial, port, Some(&mut child), why)),
     }
 }
 
@@ -38,8 +38,8 @@ fn take_back(
     serial: &str,
     port: u16,
     child: Option<&mut std::process::Child>,
-    why: &str,
-) -> String {
+    why: AndroidUpError,
+) -> AndroidUpError {
     let mut left = Vec::new();
     let recorded = child.as_ref().map(|child| child.id());
     let (mut runner_stays, mut forward_stays) = (false, false);
@@ -56,6 +56,7 @@ fn take_back(
     }
     // a stop that adb accepted is read back from the device's process list
     match forwards::force_stop(serial)
+        .map_err(String::from)
         .and_then(|()| smix_adb::packages::running(serial, TEST_PACKAGE))
     {
         Ok(false) => {}
@@ -72,7 +73,7 @@ fn take_back(
     }
     if let Err(e) = smix_adb::forwarding::remove(serial, port) {
         forward_stays = true;
-        left.push(e);
+        left.push(e.to_string());
     }
     let pid = match recorded {
         Some(pid) => format!(", recorded as pid {pid}"),
@@ -104,13 +105,13 @@ fn take_back(
     let rows = crate::runner::machine_leases().and_then(|leases| {
         settle_android_rows(&leases, serial, &verdict).map_err(|e| e.to_string())
     });
-    let said = match verdict {
-        Ok(said) => said,
-        Err(e) => e.to_string(),
-    };
-    match rows {
-        Ok(()) => format!("{why}\n{said}"),
-        Err(e) => format!("{why}\n{said}\nThe ledger row for {serial} was not dropped: {e}"),
+    AndroidUpError::TakenBack {
+        error: Box::new(why),
+        back: TakenBack {
+            serial: serial.to_string(),
+            verdict,
+            rows,
+        },
     }
 }
 
@@ -119,7 +120,7 @@ fn wait_for_health(
     log: &Path,
     port: u16,
     timeout_secs: u64,
-) -> Result<(), String> {
+) -> Result<(), AndroidUpError> {
     let deadline = smix_adb::wait::Deadline::after(std::time::Duration::from_secs(timeout_secs));
     loop {
         let look = deadline.look();
@@ -127,14 +128,12 @@ fn wait_for_health(
         // exit before /health ever answered is the runner having ended —
         // waiting out the rest of the timeout cannot change that.
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!(
-                "the runner's instrumentation ended ({status}) before it answered /health \
-                 on {port}.{}\nLog tail:\n{}",
-                instrumentation_ended_because(&std::fs::read_to_string(log).unwrap_or_default())
-                    .map(|why| format!(" {why}"))
-                    .unwrap_or_default(),
-                log_tail(log)
-            ));
+            return Err(AndroidUpError::Ended {
+                port,
+                status,
+                because: instrumentation_ended_because(log),
+                tail: log_tail(log),
+            });
         }
         // health-not-a-decider: waits for the server to answer. That the
         // server answers is all this returns; whether the bring-up is
@@ -148,11 +147,74 @@ fn wait_for_health(
         std::thread::sleep(std::time::Duration::from_secs(2));
     }
 
-    Err(format!(
-        "runner did not become healthy within {timeout_secs}s.{}\nLog tail:\n{}",
-        instrumentation_ended_because(&std::fs::read_to_string(log).unwrap_or_default())
-            .map(|why| format!(" {why}"))
-            .unwrap_or_default(),
-        log_tail(log)
-    ))
+    Err(AndroidUpError::NotHealthy {
+        secs: timeout_secs,
+        because: instrumentation_ended_because(log),
+        tail: log_tail(log),
+    })
+}
+
+fn spawn_instrumentation(
+    root: &Path,
+    serial: &str,
+    port: u16,
+    opts: &UpOptions,
+) -> Result<(std::process::Child, PathBuf), StartError> {
+    let log_dir = root.join(".smix/runner");
+    std::fs::create_dir_all(&log_dir).map_err(|error| StartError::LogDir {
+        dir: log_dir.clone(),
+        error,
+    })?;
+    let log = log_dir.join(format!("runner-{serial}.log"));
+    let log_file = std::fs::File::create(&log).map_err(|error| StartError::Log {
+        path: log.clone(),
+        error,
+    })?;
+
+    // `am instrument -w` blocks for the life of the server, so it is
+    // spawned rather than awaited. Its stdout is the JUnit stream; the
+    // useful signal is /health, not this log.
+    let mut child =
+        smix_adb::packages::instrumentation(serial, TEST_PACKAGE, TEST_RUNNER, SERVER_ENTRY)
+            .stdout(Stdio::from(
+                log_file.try_clone().map_err(StartError::LogHandle)?,
+            ))
+            .stderr(Stdio::from(log_file))
+            .spawn()
+            .map_err(StartError::Spawn)?;
+    let pid = child.id();
+    record_or_abandon(serial, port, &mut child, opts.app.clone(), &log)?;
+
+    println!(
+        "runner starting: device={serial} port={port} pid={pid} — log: {}",
+        log.display()
+    );
+    Ok((child, log))
+}
+
+fn confirm_android_ready(serial: &str, port: u16, opts: &UpOptions) -> Result<(), AndroidUpError> {
+    match crate::android_bring_back::settle(serial, port, opts.app.as_deref(), opts.relaunch) {
+        // Judged below, with the device's own account of the screen.
+        Ok(())
+        | Err(
+            crate::android_bring_back::Unsettled::Screen(_)
+            | crate::android_bring_back::Unsettled::Covered(_),
+        ) => {}
+        Err(crate::android_bring_back::Unsettled::App(why)) => {
+            return Err(AndroidUpError::App(why));
+        }
+    }
+    if let Err(NoApp { why, in_front }) = automation_sees_an_app(port) {
+        return Err(AndroidUpError::NoApp {
+            port,
+            serial: serial.to_string(),
+            why,
+            screen: crate::android_screen_state::ScreenState {
+                in_front,
+                ..crate::android_screen_state::read(serial)
+            },
+        });
+    }
+    println!("runner up: http://localhost:{port}/health = 200");
+    Ok(())
 }

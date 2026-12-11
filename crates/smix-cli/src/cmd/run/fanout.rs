@@ -4,6 +4,7 @@ use crate::CliError;
 use crate::federation;
 use crate::parallel;
 use crate::platform::RunPlatform;
+use smix_error::Cause;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,22 +26,28 @@ pub(crate) async fn run_nodes(
     activate: bool,
     fail_fast: bool,
     retry: u32,
+    junit: bool,
     nodes_path: &Path,
 ) -> Result<ExitCode, CliError> {
     let yaml = std::fs::read_to_string(nodes_path)
-        .map_err(|e| CliError::Other(format!("read {}: {e}", nodes_path.display())))?;
-    let node_specs = federation::parse_nodes(&yaml).map_err(|e| CliError::Other(e.to_string()))?;
+        .map_err(|e| said(Cause::Flow, format!("read {}: {e}", nodes_path.display())))?;
+    // every way a roster does not parse is in the caller's file
+    let node_specs =
+        federation::parse_nodes(&yaml).map_err(|e| said(Cause::Flow, e.to_string()))?;
     // Flow paths are repo-relative and must exist on every
     // node at the same path; the scheduler repo is the
     // authority, so a flow missing here fails fast before
     // any ssh is dialed.
     for flow in &flows {
         if !flow.is_file() {
-            return Err(CliError::Other(format!(
-                "flow not found locally: {} — flow paths are repo-relative \
+            return Err(said(
+                Cause::Flow,
+                format!(
+                    "flow not found locally: {} — flow paths are repo-relative \
                  and must exist on every node (scheduler repo is the authority)",
-                flow.display()
-            )));
+                    flow.display()
+                ),
+            ));
         }
     }
     // Same CLI-sourced passthrough set as the parallel lane,
@@ -106,6 +113,18 @@ pub(crate) async fn run_nodes(
     let flow_strs: Vec<String> = flows.iter().map(|p| p.display().to_string()).collect();
     let slots = federation::expand_slots(&node_specs);
     let assignments = federation::assign_flows(flow_strs.len(), &slots);
+    if junit {
+        let merged = federation::run_federation_junit(
+            &node_specs,
+            &assignments,
+            &flow_strs,
+            &passthrough,
+            debug_output.as_deref(),
+        )
+        .map_err(not_merged)?;
+        print!("{}", merged.document);
+        return Ok(ExitCode::from(merged.aggregate_exit));
+    }
     let merged = federation::run_federation(
         &node_specs,
         &assignments,
@@ -113,7 +132,7 @@ pub(crate) async fn run_nodes(
         &passthrough,
         debug_output.as_deref(),
     )
-    .map_err(|e| CliError::Other(e.to_string()))?;
+    .map_err(not_merged)?;
     if crate::outcome::json() {
         match merged.cause() {
             None => crate::outcome::print_read(true, &merged),
@@ -121,7 +140,7 @@ pub(crate) async fn run_nodes(
         }
     }
     let doc = serde_json::to_string(&merged)
-        .map_err(|e| CliError::Other(format!("serialize merged report: {e}")))?;
+        .map_err(|e| said(Cause::Smix, format!("serialize merged report: {e}")))?;
     println!("{doc}");
     Ok(std::process::ExitCode::from(merged.aggregate_exit))
 }
@@ -223,7 +242,24 @@ pub(crate) async fn run_parallel(
         crate::outcome::answered();
     }
     let exe = std::env::current_exe()
-        .map_err(|e| CliError::Other(format!("cannot find smix binary: {e}")))?;
+        .map_err(|e| CliError::host(format!("cannot find smix binary: {e}")))?;
     let code = parallel::run_parallel(&exe, &shards, &passthrough, json);
     Ok(std::process::ExitCode::from(code))
+}
+
+fn said(cause: Cause, said: String) -> CliError {
+    CliError::said(cause, said)
+}
+
+/// Whose failure a run across machines that gave no merged report is.
+fn not_merged(e: federation::FederationRunError) -> CliError {
+    use federation::FederationRunError as E;
+    let cause = match &e {
+        // a machine that did not pass its check or could not be reached,
+        // an ssh that did not start, a copy from a node that failed
+        E::Gate { .. } | E::Spawn { .. } | E::ArtifactPull { .. } => Cause::Host,
+        // a node's smix printed what this one is written to read and cannot
+        E::Report(_) => Cause::Smix,
+    };
+    CliError::said(cause, e.to_string())
 }

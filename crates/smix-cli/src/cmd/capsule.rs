@@ -11,6 +11,9 @@ use crate::outcome::changes;
 use crate::resolve_device;
 use smix_error::Cause;
 use std::process::ExitCode;
+
+mod whose;
+
 pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError> {
     let root = smix_workspace_root()?;
     let port = match &action {
@@ -31,7 +34,8 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             ..
         } => {
             let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
+            capsule::capsule_supports(device_kind_of(&device), &device)
+                .map_err(whose::not_a_simulator)?;
             capsule::up(capsule::UpOptions {
                 root: &root,
                 udid: &udid,
@@ -44,7 +48,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 no_launch,
             })
             .await
-            .map_err(CliError::Other)?;
+            .map_err(whose::not_up)?;
             let (after, verified) = read_back::capsule(
                 true,
                 Ok(Some(port)),
@@ -62,9 +66,9 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
             runner_port_from_env,
         } => {
             let udid = resolve_device(&device)?;
-            capsule::capsule_supports(device_kind_of(&device), &device).map_err(CliError::Other)?;
-            let old =
-                capsule::old_record(&root, &udid).map_err(|e| CliError::Other(e.to_string()))?;
+            capsule::capsule_supports(device_kind_of(&device), &device)
+                .map_err(whose::not_a_simulator)?;
+            let old = capsule::old_record(&root, &udid).map_err(|e| whose::record(&e))?;
             // the record names the runner's port, and `down` deletes it
             let was = read_back::capsule_port(&root, &udid);
             // the port the record names is the one worked on; one given that
@@ -89,6 +93,17 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 );
                 return Ok(ExitCode::from(2));
             }
+            if let (Some(given), None, Ok(None), false) =
+                (given, recorded, &was, runner_port_from_env)
+            {
+                eprintln!(
+                    "note: --runner-port {given} was not used: no capsule is recorded for \
+                     {udid}, in the store or in a file an earlier smix wrote, so there is no \
+                     record to compare the port against and nothing on port {given} was asked \
+                     or stopped. Stop a runner by its port with `smix runner down \
+                     --runner-port {given}`"
+                );
+            }
             let from_environment = other.map(|(given, recorded)| {
                 eprintln!(
                     "note: SMIX_RUNNER_PORT is {given} and {device}'s capsule is recorded \
@@ -96,7 +111,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 );
                 crate::outcome::fields!({ "environmentRunnerPort": given })
             });
-            capsule::down(&root, &udid).await.map_err(CliError::Other)?;
+            capsule::down(&root, &udid).await.map_err(whose::not_down)?;
             let unrecorded = matches!(was, Ok(None));
             // with no record, the port an old file names is still asked
             let asked = was.map(|port| port.or(old.as_ref().map(|old| old.runner_port)));
@@ -145,7 +160,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                 result
                     .failed(Cause::Host, why)
                     .noted()
-                    .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                    .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                     .print();
                 return Ok(ExitCode::from(1));
             }
@@ -170,7 +185,7 @@ pub(crate) async fn capsule(action: CapsuleAction) -> Result<ExitCode, CliError>
                         old.path.display()
                     );
                     result
-                        .with(&crate::outcome::fields!({ "oldRecord": old.path }))
+                        .with(&crate::outcome::fields!({ "oldRecord": old.path.display().to_string() }))
                         .print();
                 }
                 None => result.print(),

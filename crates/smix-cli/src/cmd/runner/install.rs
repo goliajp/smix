@@ -1,5 +1,6 @@
 //! `smix runner install`: put the runner's sources where a build reads them.
 
+use super::whose;
 use crate::CliError;
 use crate::cmd::host_read_back as read_back;
 use std::path::Path;
@@ -12,7 +13,7 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
     if !force
         && smix_runner_sources::stamp_is_current(
             smix_runner_sources::read_installed_version(target)
-                .map_err(|e| CliError::Other(format!("runner install: {e}")))?
+                .map_err(|e| whose::sources(&e, format!("runner install: {e}")))?
                 .as_deref(),
         )
     {
@@ -25,7 +26,7 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
         return Ok(());
     }
     let report = smix_runner_sources::extract_to(target, true)
-        .map_err(|e| CliError::Other(format!("runner install: {e}")))?;
+        .map_err(|e| whose::sources(&e, format!("runner install: {e}")))?;
     let backup_note = report
         .backup
         .as_ref()
@@ -62,14 +63,12 @@ pub(super) fn runner_install_into(target: &Path, force: bool) -> Result<(), CliE
 /// sources' trees, and a build running in one of them, are not touched.
 pub(super) fn runner_install_default(force: bool) -> Result<(), CliError> {
     let machine = smix_lease::store::machine_root().ok_or_else(|| {
-        CliError::Other(
-            "runner install: no HOME or XDG_DATA_HOME, so there is no machine directory".into(),
-        )
+        CliError::host("runner install: no HOME or XDG_DATA_HOME, so there is no machine directory")
     })?;
     let dir = smix_runner_sources::tree_dir(&machine, smix_runner_sources::RunnerPlatform::Ios);
     if force && dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| {
-            CliError::Other(format!(
+            CliError::host(format!(
                 "runner install --force: removing {}: {e}",
                 dir.display()
             ))
@@ -77,7 +76,7 @@ pub(super) fn runner_install_default(force: bool) -> Result<(), CliError> {
     }
     let ensured =
         smix_runner_sources::ensure_tree(&machine, smix_runner_sources::RunnerPlatform::Ios)
-            .map_err(|e| CliError::Other(format!("runner install: {e}")))?;
+            .map_err(|e| whose::sources(&e, format!("runner install: {e}")))?;
     let pruned_note = if ensured.pruned.is_empty() {
         String::new()
     } else {

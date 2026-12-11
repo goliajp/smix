@@ -16,55 +16,127 @@ pub enum Stop {
     AlreadyStopped,
 }
 
+/// Why `adb devices` could not say whether an emulator is listed.
+#[derive(Debug, thiserror::Error)]
+pub enum InventoryError {
+    /// adb could not be had or started.
+    #[error("could not run `adb devices`: {0}")]
+    NotRun(io::Error),
+    /// adb exited in failure, with its words.
+    #[error("`adb devices` exited {status}: {stderr}")]
+    Exited {
+        /// How it exited.
+        status: std::process::ExitStatus,
+        /// Its standard error, trimmed.
+        stderr: String,
+    },
+    /// The answer is not text.
+    #[error("invalid adb inventory: {0}")]
+    NotText(std::str::Utf8Error),
+    /// The answer is not a device list.
+    #[error("{0}")]
+    Unread(AdbError),
+}
+
+/// Why an emulator was not stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum StopError {
+    /// This adb does not start, in the words of the check that says so.
+    #[error("{0}")]
+    NoAdb(String),
+    /// Whether it runs could not be read before anything was sent.
+    #[error("whether {serial} is running is unknown: {why}")]
+    NotListed {
+        /// The emulator.
+        serial: String,
+        /// Why the list was not read.
+        why: InventoryError,
+    },
+    /// `adb emu kill` could not be started.
+    #[error("could not run adb emu kill: {0}")]
+    KillNotRun(io::Error),
+    /// `adb emu kill` exited in failure, with adb's words.
+    #[error("adb -s {serial} emu kill failed: {stderr}")]
+    KillRefused {
+        /// The emulator.
+        serial: String,
+        /// adb's standard error, trimmed.
+        stderr: String,
+    },
+    /// The kill was sent and whether it stopped could not be read.
+    #[error("`emu kill` was sent to {serial}, and whether it stopped is unknown: {why}")]
+    NotListedAfterKill {
+        /// The emulator.
+        serial: String,
+        /// Why the list was not read.
+        why: InventoryError,
+    },
+    /// adb still listed it when the wait ran out.
+    #[error("{serial} was still listed by adb 60 s after `emu kill`")]
+    StillListed {
+        /// The emulator.
+        serial: String,
+    },
+}
+
 /// Stop an emulator if present and wait for it to leave the server inventory.
-pub fn stop_if_listed(serial: &str) -> Result<Stop, String> {
-    if !listed(serial).map_err(|why| format!("whether {serial} is running is unknown: {why}"))? {
+///
+/// # Errors
+///
+/// Each place that gives up is its own [`StopError`].
+pub fn stop_if_listed(serial: &str) -> Result<Stop, StopError> {
+    if !listed(serial).map_err(|why| StopError::NotListed {
+        serial: serial.to_string(),
+        why,
+    })? {
         return Ok(Stop::AlreadyStopped);
     }
-    let out = crate::std_command()?
+    let out = crate::std_command()
+        .map_err(StopError::NoAdb)?
         .args(["-s", serial, "emu", "kill"])
         .output()
-        .map_err(|e| format!("could not run adb emu kill: {e}"))?;
+        .map_err(StopError::KillNotRun)?;
     if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("adb -s {serial} emu kill failed: {}", said.trim()));
+        return Err(StopError::KillRefused {
+            serial: serial.to_string(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
     }
     let deadline = Deadline::after(Duration::from_secs(60));
     loop {
         let look = deadline.look();
-        if !listed(serial).map_err(|why| {
-            format!("`emu kill` was sent to {serial}, and whether it stopped is unknown: {why}")
+        if !listed(serial).map_err(|why| StopError::NotListedAfterKill {
+            serial: serial.to_string(),
+            why,
         })? {
             return Ok(Stop::Stopped);
         }
         if deadline.passed_by(look) {
-            return Err(format!(
-                "{serial} was still listed by adb 60 s after `emu kill`"
-            ));
+            return Err(StopError::StillListed {
+                serial: serial.to_string(),
+            });
         }
         std::thread::sleep(Duration::from_millis(500));
     }
 }
 
-fn listed(serial: &str) -> Result<bool, String> {
+fn listed(serial: &str) -> Result<bool, InventoryError> {
     let out = crate::std_command()
         .map_err(io::Error::other)
         .and_then(|mut cmd| cmd.arg("devices").output());
     emulator_listed(serial, out)
 }
 
-fn emulator_listed(serial: &str, out: io::Result<Output>) -> Result<bool, String> {
-    let out = out.map_err(|e| format!("could not run `adb devices`: {e}"))?;
+fn emulator_listed(serial: &str, out: io::Result<Output>) -> Result<bool, InventoryError> {
+    let out = out.map_err(InventoryError::NotRun)?;
     if !out.status.success() {
-        return Err(format!(
-            "`adb devices` exited {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(InventoryError::Exited {
+            status: out.status,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
     }
-    let text =
-        std::str::from_utf8(&out.stdout).map_err(|e| format!("invalid adb inventory: {e}"))?;
-    inventory_contains(serial, text).map_err(|e| e.to_string())
+    let text = std::str::from_utf8(&out.stdout).map_err(InventoryError::NotText)?;
+    inventory_contains(serial, text).map_err(InventoryError::Unread)
 }
 
 fn inventory_contains(serial: &str, text: &str) -> Result<bool, AdbError> {
@@ -118,22 +190,27 @@ mod tests {
 
     #[test]
     fn an_adb_that_did_not_answer_is_not_a_stopped_emulator() {
-        let unrun = emulator_listed("emulator-5554", Err(std::io::Error::other("no adb")));
+        let unrun = emulator_listed("emulator-6554", Err(std::io::Error::other("no adb")));
         assert!(
-            unrun.as_ref().is_err_and(|e| e.contains("no adb")),
+            matches!(&unrun, Err(e @ InventoryError::NotRun(_)) if e.to_string()
+                == "could not run `adb devices`: no adb"),
             "expected Err for an adb that did not start, got {unrun:?}"
         );
-        let failed = emulator_listed("emulator-5554", devices(1, ""));
+        let failed = emulator_listed("emulator-6554", devices(1, ""));
         assert!(
-            failed.as_ref().is_err_and(|e| e.contains("cannot connect")),
+            matches!(&failed, Err(e @ InventoryError::Exited { .. }) if e.to_string()
+                == "`adb devices` exited exit status: 1: adb: cannot connect to daemon"),
             "expected Err for a non-zero, empty adb devices, got {failed:?}"
         );
-        let list = "List of devices attached\nemulator-5556\tdevice\n";
-        assert_eq!(
-            emulator_listed("emulator-5554", devices(0, list)),
+        let list = "List of devices attached\nemulator-6556\tdevice\n";
+        assert!(matches!(
+            emulator_listed("emulator-6554", devices(0, list)),
             Ok(false)
-        );
-        assert_eq!(emulator_listed("emulator-5556", devices(0, list)), Ok(true));
+        ));
+        assert!(matches!(
+            emulator_listed("emulator-6556", devices(0, list)),
+            Ok(true)
+        ));
     }
 
     #[test]
@@ -143,7 +220,7 @@ mod tests {
             devices(0, ""),
             devices(0, "List of devices attached\nbroken\n"),
         ] {
-            assert!(emulator_listed("emulator-5554", answer).is_err());
+            assert!(emulator_listed("emulator-6554", answer).is_err());
         }
     }
 }

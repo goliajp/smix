@@ -46,6 +46,39 @@ const TAKEN_LOG: &str = "dev.smix.runner.RunnerTest:\n\
     \tat android.os.Parcel.createExceptionOrNull(Parcel.java:3381)\n\
     INSTRUMENTATION_RESULT: shortMsg=Process crashed.\n";
 
+/// What a log holding `text` says, read from a file as the bring-up reads
+/// the instrumentation's.
+fn ended_because_of(text: &str) -> EndedBecause {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let log = dir.path().join("runner.log");
+    std::fs::write(&log, text).expect("a log");
+    instrumentation_ended_because(&log)
+}
+
+#[test]
+fn a_log_that_could_not_be_read_is_unread_with_the_systems_words() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // a directory where the log is, and no file at all
+    let cases = [
+        (dir.path().to_path_buf(), "Is a directory (os error 21)"),
+        (
+            dir.path().join("none.log"),
+            "No such file or directory (os error 2)",
+        ),
+    ];
+    let mut read = 0;
+    for (log, words) in cases {
+        let because = instrumentation_ended_because(&log);
+        assert_eq!(because, EndedBecause::Unread(words.into()), "{log:?}");
+        assert_eq!(
+            because.says().as_deref(),
+            Some(format!("The instrumentation's log could not be read: {words}.").as_str())
+        );
+        read += 1;
+    }
+    assert_eq!(read, 2);
+}
+
 #[test]
 fn a_machine_with_no_sdk_is_told_where_smix_looked() {
     let said = no_sdk(&[(
@@ -59,7 +92,8 @@ fn a_machine_with_no_sdk_is_told_where_smix_looked() {
 
 #[test]
 fn a_taken_uiautomation_connection_is_named() {
-    let why = instrumentation_ended_because(TAKEN_LOG).expect("named");
+    assert_eq!(ended_because_of(TAKEN_LOG), EndedBecause::AnotherClient);
+    let why = EndedBecause::AnotherClient.says().expect("in words");
     assert!(why.contains("Another UiAutomation client"), "{why}");
 }
 
@@ -70,29 +104,28 @@ const ATTACH_LOG: &str = "INSTRUMENTATION_RESULT: longMsg=Process ProcessRecord{
 
 #[test]
 fn a_process_that_did_not_attach_is_named() {
-    let why = instrumentation_ended_because(ATTACH_LOG).expect("named");
+    assert_eq!(ended_because_of(ATTACH_LOG), EndedBecause::DidNotAttach);
+    let why = EndedBecause::DidNotAttach.says().expect("in words");
     assert!(why.contains("did not attach"), "{why}");
-    assert!(
-        !instrumentation_ended_because(TAKEN_LOG)
-            .expect("named")
-            .contains("attach"),
-        "each log is named for its own cause"
-    );
 }
 
 #[test]
-fn a_crash_for_another_reason_is_not_called_a_taken_connection() {
+fn a_log_naming_no_known_cause_is_unrecognised() {
+    // the words of both causes, but not the lines Android writes
     let other = "java.lang.IllegalStateException: already registered!\n\
-        UiAutomationService started\n";
-    assert_eq!(instrumentation_ended_because(other), None);
-    assert_eq!(instrumentation_ended_because(""), None);
+        UiAutomationService started\n\
+        longMsg=failed to attach soon\n";
+    for log in [other, ""] {
+        assert_eq!(ended_because_of(log), EndedBecause::Unrecognised, "{log:?}");
+    }
+    assert_eq!(EndedBecause::Unrecognised.says(), None);
 }
 use super::*;
 
 #[test]
 fn forward_maps_the_host_port_onto_the_device_side_28080() {
     const CASE: &str = "SMIX_TEST_ANDROID_FORWARD";
-    let serial = "emulator-5554";
+    let serial = "emulator-6554";
     if std::env::var_os(CASE).is_some() {
         up::install_and_forward(serial, Path::new("sample.apk"), 22093).unwrap();
         let receipt = forwards::remove_our_forwards(serial);
@@ -109,8 +142,8 @@ fn forward_maps_the_host_port_onto_the_device_side_28080() {
     std::fs::write(&adb, r#"#!/bin/sh
 echo "$*" >> calls
 case "$*" in
-  '-s emulator-5554 install -r -t sample.apk'|'-s emulator-5554 forward tcp:22093 tcp:28080'|'-s emulator-5554 forward --remove tcp:22093') exit 0 ;;
-  '-s emulator-5554 forward --list') printf '%s\n' 'emulator-5554 tcp:22093 tcp:28080' 'emulator-55540 tcp:22094 tcp:28080' ;;
+  '-s emulator-6554 install -r -t sample.apk'|'-s emulator-6554 forward tcp:22093 tcp:28080'|'-s emulator-6554 forward --remove tcp:22093') exit 0 ;;
+  '-s emulator-6554 forward --list') printf '%s\n' 'emulator-6554 tcp:22093 tcp:28080' 'emulator-65540 tcp:22094 tcp:28080' ;;
   *) exit 1 ;;
 esac
 "#).unwrap();
@@ -122,6 +155,9 @@ esac
         ])
         .current_dir(tmp.path())
         .env("ANDROID_HOME", tmp.path())
+        // nothing listens on port 1: the machine's adb server, which lists
+        // its real emulators and their forwards, is not asked
+        .env("ANDROID_ADB_SERVER_PORT", "1")
         .env(CASE, "1")
         .output()
         .unwrap();

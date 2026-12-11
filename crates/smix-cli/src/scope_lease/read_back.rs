@@ -144,8 +144,13 @@ fn undeclared(listed: Result<Vec<String>, String>, name: &str) -> (Option<Object
     }
 }
 
+/// A read-back is said, not judged: its words go into `verified`.
+fn said<T>(read: Result<T, smix_lease::scope::ScopeError>) -> Result<T, String> {
+    read.map_err(|e| e.to_string())
+}
+
 pub(super) fn acquired(dir: &ScopeDir, name: &str, holder: &str) {
-    let (after, verified) = held(dir.peek(name), holder);
+    let (after, verified) = held(said(dir.peek(name)), holder);
     changes::LEASE_ACQUIRE
         .done(None, verified)
         .after_read(after.as_ref())
@@ -153,7 +158,7 @@ pub(super) fn acquired(dir: &ScopeDir, name: &str, holder: &str) {
 }
 
 pub(super) fn renewed(dir: &ScopeDir, name: &str, wrote: &Hold, with_until: bool) {
-    let (after, verified) = renewal(dir.peek(name), wrote, with_until);
+    let (after, verified) = renewal(said(dir.peek(name)), wrote, with_until);
     changes::LEASE_RENEW
         .done(None, verified)
         .after_read(after.as_ref())
@@ -161,7 +166,7 @@ pub(super) fn renewed(dir: &ScopeDir, name: &str, wrote: &Hold, with_until: bool
 }
 
 pub(super) fn released(dir: &ScopeDir, name: &str, holder: &str) {
-    let (after, verified) = let_go(dir.peek(name), holder);
+    let (after, verified) = let_go(said(dir.peek(name)), holder);
     changes::LEASE_RELEASE
         .done(None, verified)
         .after_read(after.as_ref())
@@ -169,7 +174,7 @@ pub(super) fn released(dir: &ScopeDir, name: &str, holder: &str) {
 }
 
 pub(super) fn declared(dir: &ScopeDir, name: &str, devices: &[String], require_holder: bool) {
-    let (after, verified) = covers(dir.peek(name), devices, require_holder);
+    let (after, verified) = covers(said(dir.peek(name)), devices, require_holder);
     changes::LEASE_SCOPE
         .done(None, verified)
         .after_read(after.as_ref())
@@ -177,7 +182,7 @@ pub(super) fn declared(dir: &ScopeDir, name: &str, devices: &[String], require_h
 }
 
 pub(super) fn removed(dir: &ScopeDir, name: &str) {
-    let (after, verified) = undeclared(dir.names(), name);
+    let (after, verified) = undeclared(said(dir.names()), name);
     changes::LEASE_SCOPE
         .done(None, verified)
         .after_read(after.as_ref())

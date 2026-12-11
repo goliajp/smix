@@ -33,6 +33,12 @@ fn screenshot_failure_names_a_different_fix_each() {
     let no_runner = ScreenshotError::NoRunner { port: 22087 }.to_string();
     assert!(no_runner.contains("smix runner up"), "{no_runner}");
     assert!(no_runner.contains("22087"), "{no_runner}");
+    // the words every other call to a runner says it in, from the constant
+    let start = format!(
+        "{} http://127.0.0.1:22087: no runner is answering on port 22087, ",
+        smix_runner_client::NEVER_ANSWERED
+    );
+    assert!(no_runner.starts_with(&start), "{no_runner}");
 
     let refused = ScreenshotError::Refused {
         status: 503,
@@ -104,7 +110,6 @@ fn consent_takes_it_down() {
 }
 
 use super::*;
-use std::fs;
 use std::sync::Mutex;
 
 const UDID: &str = "5D087114-ECB3-443C-8DDB-40EEF9CFB90C";
@@ -349,22 +354,6 @@ fn resolve_switch_default_when_neither() {
     let r = resolve_switch(None, name);
     assert!(!r.value);
     assert_eq!(r.source, SwitchSource::Default);
-}
-
-#[test]
-fn workspace_root_walks_up_to_smix_dir() {
-    let scratch = tempfile::Builder::new()
-        .prefix("smix-runner-ws-")
-        .tempdir()
-        .unwrap();
-    let root = scratch.path().join("in");
-    fs::create_dir_all(root.join(".smix")).unwrap();
-    let nested = root.join("crates/smix-cli");
-    fs::create_dir_all(&nested).unwrap();
-    assert_eq!(workspace_root(&nested).unwrap(), root);
-    let outside = scratch.path().join("out");
-    fs::create_dir_all(&outside).unwrap();
-    assert!(workspace_root(&outside).is_none());
 }
 
 // --- port-scoped sweep -------------------------------------------

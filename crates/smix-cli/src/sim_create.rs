@@ -11,6 +11,7 @@ use smix_adb::avd::AvdManager;
 use std::path::PathBuf;
 
 use crate::CliError;
+use smix_error::Cause;
 
 /// What the command line said.
 #[derive(clap::Args, Debug)]
@@ -83,22 +84,24 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
         )
         .await;
     }
-    let fail = |s: String| CliError::Other(s);
+    // what the caller typed, and what this machine has or lacks
+    let flow = |s: String| CliError::said(Cause::Flow, s);
+    let host = |s: String| CliError::host(s);
     let package = args.image.ok_or_else(|| {
-        fail("--android needs --image, the system image to make the AVD from".into())
+        flow("--android needs --image, the system image to make the AVD from".into())
     })?;
-    check_name(&args.name).map_err(fail)?;
+    check_name(&args.name).map_err(flow)?;
     let machine = smix_lease::store::machine_root()
-        .ok_or_else(|| fail("no machine directory: set HOME or SMIX_MACHINE_DIR".into()))?;
-    let image = image_dir(&package).map_err(fail)?;
+        .ok_or_else(|| host("no machine directory: set HOME or SMIX_MACHINE_DIR".into()))?;
+    let image = image_dir(&package).map_err(flow)?;
     let sdk = smix_adb::sdk_root().ok_or_else(|| {
-        fail("no Android SDK found: set ANDROID_HOME, or install it at its default location".into())
+        host("no Android SDK found: set ANDROID_HOME, or install it at its default location".into())
     })?;
     let home = crate::register_emulator::avd_home()
-        .ok_or_else(|| fail("neither ANDROID_AVD_HOME nor HOME is set".into()))?;
+        .ok_or_else(|| host("neither ANDROID_AVD_HOME nor HOME is set".into()))?;
     let ini = home.join(format!("{}.ini", args.name));
     if ini.exists() || home.join(format!("{}.avd", args.name)).exists() {
-        return Err(fail(format!(
+        return Err(flow(format!(
             "an AVD named {:?} already exists in {}; smix does not replace it. \
              Pick another --name.",
             args.name,
@@ -106,7 +109,9 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
         )));
     }
     if !sdk.join(&image).is_dir() {
-        return Err(fail(format!(
+        // the caller named an image this SDK does not have, as an app a
+        // device does not have is the caller's
+        return Err(flow(format!(
             "the image {} is not installed in {} (looked for {}), the SDK whose \
              emulator smix starts. Install it there with \
              sdkmanager --sdk_root=\"{}\" \"{}\" and run this again.",
@@ -118,7 +123,7 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
         )));
     }
     let manager = AvdManager::in_sdk(&sdk).ok_or_else(|| {
-        fail(format!(
+        host(format!(
             "this SDK has no avdmanager (looked in {}/cmdline-tools/*/bin). Install \
              the command-line tools with sdkmanager \"cmdline-tools;latest\".",
             sdk.display()
@@ -130,24 +135,35 @@ pub async fn run(simctl: &smix_simctl::SimctlClient, args: CreateArgs) -> Result
     let (status, said) =
         tokio::task::spawn_blocking(move || manager.create(&name, &image_package, &profile))
             .await
-            .map_err(|e| fail(e.to_string()))?
-            .map_err(|e| fail(format!("could not run avdmanager: {e}")))?;
+            // the task smix started for it did not come back
+            .map_err(|e| CliError::said(Cause::Smix, e.to_string()))?
+            .map_err(|e| host(format!("could not run avdmanager: {e}")))?;
     // the AVD's own file is checked as well as the exit status, so an exit
     // of 0 with nothing written is not reported as made
     let written = ini.is_file();
-    if !status.success() || !written {
-        return Err(fail(format!(
-            "avdmanager did not create {:?} ({status}):\n{}",
-            args.name,
-            said.trim_end()
-        )));
+    let not_created = format!(
+        "avdmanager did not create {:?} ({status}):\n{}",
+        args.name,
+        said.trim_end()
+    );
+    if !status.success() {
+        return Err(CliError::unjudged(
+            "a typed reason from avdmanager for the AVD it did not create",
+            not_created,
+        ));
+    }
+    if !written {
+        // avdmanager said it made the AVD and this machine has no file of it,
+        // as an AVD it said it removed and left is the machine's
+        return Err(host(not_created));
     }
     smix_lease::owners::created::record_created(&machine, &args.name, "android").map_err(|e| {
-        fail(format!(
+        let said = format!(
             "created AVD {}, but could not record that smix made it ({e}), so smix sim \
              delete will refuse it",
             args.name
-        ))
+        );
+        CliError::record_said(&e, said)
     })?;
     println!(
         "created: AVD {} ({}, {}) in {}\nregister it, then boot it: \

@@ -52,6 +52,26 @@ pub(crate) fn testsuite(
     out
 }
 
+/// The `<testsuite>` of a flow that was not run because the run stopped
+/// at `stopped_at`: one `<testcase>` holding `<skipped>`, counted as
+/// skipped and not as a failure.
+pub fn junit_not_run(flow: &Path, stopped_at: &Path) -> String {
+    let flow_name = flow
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("smix-flow");
+    let flow_esc = xml_escape(flow_name);
+    let why = xml_escape(&format!(
+        "not run: the run stopped at {}",
+        stopped_at.display()
+    ));
+    format!(
+        "<testsuite name=\"smix\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"1\" time=\"0.000\">\n  \
+         <testcase name=\"{flow_esc}\" classname=\"smix.flow\" time=\"0.000\">\n      \
+         <skipped message=\"{why}\"/>\n  </testcase>\n</testsuite>\n"
+    )
+}
+
 /// A JUnit document holding `suites`: the one suite as the root when
 /// there is one, as a single flow's run always printed, and a
 /// `<testsuites>` around them when there are several — a run of several
@@ -107,6 +127,26 @@ mod tests {
         );
         assert!(x.contains(r#"time="12.345">"#), "{x}");
         assert_eq!(seconds(7), "0.007");
+    }
+
+    #[test]
+    fn a_flow_not_run_is_a_skipped_case_and_no_failure() {
+        let x = junit_not_run(Path::new("flows/b.yaml"), Path::new("flows/a<1>.yaml"));
+        assert!(
+            x.starts_with(
+                r#"<testsuite name="smix" tests="1" failures="0" errors="0" skipped="1""#
+            ),
+            "{x}"
+        );
+        assert!(
+            x.contains(r#"<testcase name="b" classname="smix.flow""#),
+            "{x}"
+        );
+        assert!(
+            x.contains(r#"<skipped message="not run: the run stopped at flows/a&lt;1&gt;.yaml"/>"#),
+            "{x}"
+        );
+        assert_eq!(x.matches("<failure").count(), 0, "{x}");
     }
 
     #[test]

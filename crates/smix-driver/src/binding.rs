@@ -1,7 +1,8 @@
 //! Driver operations shared by the Node and UniFFI language bindings.
 use crate::ios_driver::keys::{HostKeys, KeyFailure, KeyPath, not_pressed};
 use crate::key_route::KeyAsked;
-use crate::{ScreenAtTouch, point_tap, settle::Settle, transport_to_failure};
+use crate::{ScreenAtTouch, absent_route, point_tap, settle::Settle, transport_to_failure};
+use smix_error::{Cause, FailureCode};
 use smix_input::{KeyName, SwipeDirection};
 pub use smix_runner_client::RunnerTransportError;
 use smix_runner_client::{HttpRunnerClient, PerceivedTree};
@@ -11,6 +12,47 @@ use smix_runner_wire::{
 };
 use smix_selector_resolver::failure::ExpectationFailure;
 use std::sync::Arc;
+
+/// A failed call as the language SDKs hand it to their caller: the words
+/// it always had, and whose failure it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BindingFailure {
+    /// The error's own words: a runner error's sentence, or a failure's
+    /// rendering.
+    pub message: String,
+    /// The code the CLI and the drivers give the same error.
+    pub code: FailureCode,
+    /// Whose failure it is, read from the error's type.
+    pub cause: Cause,
+    /// What to do next, when the error says.
+    pub hint: Option<String>,
+}
+
+impl From<ExpectationFailure> for BindingFailure {
+    fn from(failure: ExpectationFailure) -> Self {
+        Self {
+            message: failure.to_string(),
+            code: failure.code,
+            cause: failure.cause,
+            hint: failure.hint,
+        }
+    }
+}
+
+impl BindingFailure {
+    /// An answer of the runner's that the binding could not write out
+    /// again as JSON: smix's own, with the code the CLI gives a failure of
+    /// smix's own.
+    #[must_use]
+    pub fn unencoded(message: String) -> Self {
+        Self {
+            message,
+            code: FailureCode::DriverError,
+            cause: Cause::Smix,
+            hint: None,
+        }
+    }
+}
 
 /// A runner connection for the operations exposed by the language SDKs.
 pub struct BindingDriver {
@@ -41,6 +83,33 @@ impl BindingDriver {
     pub fn with_keyboard_record(mut self, record: Arc<dyn crate::KeyboardRecord>) -> Self {
         self.keys.record = record;
         self
+    }
+
+    /// The failure `e` is, as the drivers read it: a runner that answered it
+    /// has no such route is asked what it is. The binding does not say which
+    /// platform it drives, so the hint names both.
+    async fn failed(&self, e: RunnerTransportError) -> ExpectationFailure {
+        absent_route::asked(&self.runner, None, e, transport_to_failure).await
+    }
+
+    /// The failure `e` is, in the words of `e` itself.
+    pub async fn failure(&self, e: RunnerTransportError) -> BindingFailure {
+        let message = e.to_string();
+        BindingFailure {
+            message,
+            ..self.failed(e).await.into()
+        }
+    }
+
+    /// `sent`, or the failure its error is.
+    pub async fn told<T: Send>(
+        &self,
+        sent: Result<T, RunnerTransportError>,
+    ) -> Result<T, BindingFailure> {
+        match sent {
+            Ok(done) => Ok(done),
+            Err(e) => Err(self.failure(e).await),
+        }
     }
 
     /// Open a session without activating its app. Give the returned handle its own
@@ -91,13 +160,13 @@ impl BindingDriver {
             &self.runner,
             (nx, ny),
             || async {
-                self.tree()
-                    .await
-                    .map(|t| t.root)
-                    .map_err(transport_to_failure)
+                match self.tree().await {
+                    Ok(tree) => Ok(tree.root),
+                    Err(e) => Err(self.failed(e).await),
+                }
             },
             Settle::default(),
-            |e| std::future::ready(transport_to_failure(e)),
+            |e| self.failed(e),
         )
         .await
     }
@@ -122,7 +191,7 @@ impl BindingDriver {
             .await
         {
             Ok(_) => Ok(()),
-            Err(KeyFailure::Runner(e)) => Err(transport_to_failure(e)),
+            Err(KeyFailure::Runner(e)) => Err(self.failed(e).await),
             Err(KeyFailure::NotPressed(cause, message)) => Err(not_pressed(cause, message)),
         }
     }

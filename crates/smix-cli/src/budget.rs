@@ -1,12 +1,13 @@
 //! CLI waiting and host snapshot refresh for device admission.
+use crate::CliError;
 use std::time::{Duration, Instant};
 
 pub(crate) use smix_capsule::budget::{Class, Running, Verdict, decide, limits, machine};
 #[cfg(test)]
 pub(crate) use smix_capsule::budget::{Limits, Machine};
 
-pub(crate) async fn running() -> Result<Vec<Running>, String> {
-    smix_capsule::budget::running(crate::host::host())
+pub(crate) async fn weighed() -> Result<smix_capsule::budget::Weighed, CliError> {
+    smix_capsule::budget::weighed(crate::host::host()).map_err(CliError::room_uncounted)
 }
 
 /// How often a wait for room looks again.
@@ -14,7 +15,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(10);
 /// A wait whose reason has not changed says it again this often.
 const SAY_AGAIN_EVERY: Duration = Duration::from_secs(60);
 
-pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), String> {
+pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), CliError> {
     let mut looked = false;
     wait_for_room(
         device_ref,
@@ -26,6 +27,7 @@ pub(crate) async fn check_boot(device_ref: &str, wait: Duration) -> Result<(), S
                 crate::host::forget();
             }
             smix_capsule::budget::check_boot(crate::host::host(), device_ref)
+                .map_err(CliError::room_uncounted)
         },
         |line| eprintln!("{line}"),
     )
@@ -76,9 +78,9 @@ async fn wait_for_room(
     device_ref: &str,
     wait: Duration,
     look_every: Duration,
-    mut look: impl FnMut() -> Result<Verdict, String>,
+    mut look: impl FnMut() -> Result<Verdict, CliError>,
     mut say: impl FnMut(&str),
-) -> Result<(), String> {
+) -> Result<(), CliError> {
     let began = Instant::now();
     let mut said = None;
     loop {
@@ -86,7 +88,8 @@ async fn wait_for_room(
         match look()? {
             Verdict::Boot => return Ok(()),
             Verdict::Refuse(why) if waited >= wait => {
-                return Err(smix_capsule::budget::refusal(&why));
+                // no room is this machine's doing, whatever holds it
+                return Err(CliError::host(smix_capsule::budget::refusal(&why)));
             }
             Verdict::Refuse(why) => {
                 if let Some(line) =
@@ -106,7 +109,7 @@ mod tests {
 
     const MS: Duration = Duration::from_millis(1);
 
-    fn refuse(why: &str) -> Result<Verdict, String> {
+    fn refuse(why: &str) -> Result<Verdict, CliError> {
         Ok(Verdict::Refuse(why.to_string()))
     }
 
@@ -121,7 +124,7 @@ mod tests {
             || {
                 looks += 1;
                 if looks == 1 {
-                    refuse("an Android phone emulator-5610 (owner smix:results) holds the room")
+                    refuse("an Android phone emulator-6610 (owner smix:results) holds the room")
                 } else {
                     Ok(Verdict::Boot)
                 }
@@ -129,13 +132,13 @@ mod tests {
             |l| lines.push(l.to_string()),
         )
         .await;
-        assert_eq!(got, Ok(()));
+        assert!(got.is_ok(), "{got:?}");
         assert_eq!(lines.len(), 1, "one line for one refused look: {lines:?}");
         let line = &lines[0];
         for part in [
             "waiting up to 600 s",
             "sim-a",
-            "emulator-5610",
+            "emulator-6610",
             "owner smix:results",
         ] {
             assert!(line.contains(part), "`{part}` is not in: {line}");
@@ -154,6 +157,8 @@ mod tests {
         )
         .await;
         let refusal = got.expect_err("no room ever came");
+        assert_eq!(refusal.whose(), smix_error::Cause::Host);
+        let refusal = refusal.to_string();
         assert!(refusal.contains("iPhone X holds the room"), "{refusal}");
         assert_eq!(
             lines.len(),

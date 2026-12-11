@@ -1,18 +1,16 @@
 //! `smix runner up`: which runner a device gets, and how it is built.
 
-use super::built_as;
-use super::read_back;
 use super::signed_as::{Refused, Typed, bundle_prefix_for};
+use super::{built_as, read_back, whose_android};
 use crate::CliError;
-use crate::device_ownership::BootClaim;
 use crate::lookup_registered;
 use crate::not_for_this_kind::Typed as Kind;
 use crate::platform::RunPlatform;
 use crate::resolve_android_serial;
 use crate::resolve_device;
-use crate::settings_cmd;
 use smix_capsule::bring_up::{RunnerRequest, bring_up};
-use smix_simctl::SimctlClient;
+use smix_capsule::signing::SigningError;
+use smix_error::Cause;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -62,6 +60,34 @@ pub(crate) fn reject_ios_only_up_flags(
     ))
 }
 
+/// A team or a prefix the caller gave that the runner there was not built
+/// with, or that nothing recorded can be compared with; `say` adds what the
+/// command leaves running when it fails after the runner came up.
+fn given_and_not_in_effect(
+    e: built_as::NotInEffect,
+    say: impl FnOnce(String) -> String,
+) -> CliError {
+    let said = say(e.to_string());
+    match e {
+        // the values are valid; this machine keeps no record of the build
+        // they would be compared with
+        built_as::NotInEffect::NoRecord { .. } => CliError::host(said),
+        // the caller asked for a build other than the one that is there
+        built_as::NotInEffect::Differs { .. } => CliError::said(Cause::Flow, said),
+    }
+}
+
+/// No team signs the runner.
+fn unsigned(e: SigningError) -> CliError {
+    let cause = match &e {
+        // this machine's keychain holds no development identity
+        SigningError::NoIdentity => Cause::Host,
+        // it holds several and the caller named none
+        SigningError::Ambiguous { .. } => Cause::Flow,
+    };
+    CliError::said(cause, e.to_string())
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "one parameter per flag of the command"
@@ -96,7 +122,8 @@ pub(crate) async fn up(
             );
             None
         }
-        (Err(unread), None) => return Err(CliError::Other(unread)),
+        // the file on this machine does not read as a prefix
+        (Err(unread), None) => return Err(CliError::host(unread)),
     };
     let typed = Typed {
         team: team.as_deref(),
@@ -113,7 +140,8 @@ pub(crate) async fn up(
         Err(Refused::Typed(why)) => {
             return Err(CliError::not_for_this_kind(Kind::RunnerUpSigning, why));
         }
-        Err(Refused::Registered(why)) => return Err(CliError::Other(why)),
+        // the caller asks for an unsigned runner on a device registered with one
+        Err(Refused::Registered(why)) => return Err(CliError::said(Cause::Flow, why)),
     };
     if platform == RunPlatform::Android {
         reject_ios_only_up_flags(runner_project.is_some(), supervise)
@@ -129,7 +157,8 @@ pub(crate) async fn up(
             timeout_secs: smix_capsule::runner::up_timeout_secs(
                 smix_capsule::runner::ANDROID_UP_TIMEOUT_SECS,
             )
-            .map_err(CliError::Other)?,
+            // a variable the caller set to what is no number of seconds
+            .map_err(|not_a_number| CliError::said(Cause::Flow, not_a_number))?,
             force,
             take_over,
             app: bundle,
@@ -148,17 +177,18 @@ pub(crate) async fn up(
             |_| async { Ok(()) },
         )
         .await;
-        if let Err(why) = brought {
+        if let Err(e) = brought {
+            let err = whose_android::not_brought_up(e, row.is_some());
             let left =
                 read_back::left::left(&was, read_back::runner::recorded_runner(&leases, &serial));
-            eprintln!("error: {why}");
+            eprintln!("error: {err}");
             if let read_back::left::Left::Unread(e) = &left {
                 eprintln!(
                     "runner up: the ledger could not be read after the failure, so whether \
                      a runner is still recorded for {serial} is not known: {e}"
                 );
             }
-            read_back::left::runner_up_failed(&serial, why, &left).print();
+            read_back::left::runner_up_failed(&serial, err.to_string(), err.whose(), &left).print();
             return Ok(ExitCode::from(1));
         }
         read_back::runner::runner_up(&serial, port).print();
@@ -178,7 +208,8 @@ pub(crate) async fn up(
     // recorded: what this command was given is compared before either
     if physical
         && let Some(recorded) =
-            built_as::of_the_runner_there(&leases, &udid).map_err(CliError::Other)?
+            // the ledger, the process table or the build's record did not read
+            built_as::of_the_runner_there(&leases, &udid).map_err(CliError::host)?
     {
         built_as::serving(
             &device,
@@ -187,18 +218,14 @@ pub(crate) async fn up(
             team.as_deref(),
             prefix.as_ref(),
         )
-        .map_err(CliError::Other)?;
+        .map_err(|e| given_and_not_in_effect(e, |said| said))?;
     }
-    let build = smix_capsule::runner::build_for(
-        &leases,
-        &udid,
-        smix_capsule::runner::BuildAsked::New {
-            physical,
-            team: team.as_deref(),
-            bundle_prefix: prefix.as_ref().map(|p| p.value.as_str()),
-        },
-    )
-    .map_err(CliError::Other)?;
+    let build = if physical {
+        let prefix = prefix.as_ref().map(|p| p.value.as_str());
+        smix_capsule::runner::build_signed(&udid, team.as_deref(), prefix).map_err(unsigned)?
+    } else {
+        smix_capsule::runner::RunnerBuild::Simulator
+    };
     // Bare `smix runner up` defaults to record_enabled=false;
     // the capsule path (`capsule::up`) overrides to true
     // via TEST_RUNNER_SMIX_RECORD_ENABLED=1.
@@ -216,21 +243,17 @@ pub(crate) async fn up(
             ..Default::default()
         },
     };
-    bring_up(crate::host::host(), &root, &udid, port, request, |claim| {
-        let udid = &udid;
-        async move {
-            if claim == BootClaim::ClaimAsOurs {
-                settings_cmd::defaults::apply_at_boot(&SimctlClient::new(), udid, udid)
-                    .await
-                    .map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        }
-    })
-    .await
-    .map_err(CliError::Other)?;
+    super::up_ios::up(&root, &udid, port, request).await?;
+    // past here the runner is up and recorded: a failure says so
+    let left = |why: String| {
+        let left = smix_capsule::left::Left::RunnerUpAndRecorded {
+            udid: udid.clone(),
+            port,
+        };
+        format!("{why}{left}")
+    };
     let recorded = if physical {
-        smix_capsule::runner::signed_as(&leases, &udid).map_err(CliError::Other)?
+        smix_capsule::runner::signed_as(&leases, &udid).map_err(|why| CliError::host(left(why)))?
     } else {
         None
     };
@@ -241,7 +264,7 @@ pub(crate) async fn up(
         team.as_deref(),
         prefix.as_ref(),
     )
-    .map_err(CliError::Other)?;
+    .map_err(|e| given_and_not_in_effect(e, left))?;
     if let Some(note) = &said.note {
         println!("runner up: {note}");
     }

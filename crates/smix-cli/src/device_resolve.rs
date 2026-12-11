@@ -24,10 +24,9 @@ pub(crate) fn alias_needs_identity_check(device_ref: &str) -> bool {
 /// from the run that died, and a restart would overwrite it.
 pub(crate) fn emulator_console_path(avd: &str) -> Result<std::path::PathBuf, CliError> {
     let root = smix_lease::store::machine_root().ok_or_else(|| {
-        CliError::Other(
+        CliError::host(
             "no machine-level directory to keep the emulator's console in — neither \
-             HOME nor XDG_DATA_HOME is set"
-                .to_string(),
+             HOME nor XDG_DATA_HOME is set",
         )
     })?;
     let stamp = smix_lease::store::now_rfc3339().replace(':', "-");
@@ -57,9 +56,7 @@ pub(crate) fn free_console_serial() -> Result<String, CliError> {
         })
         .map(|p| format!("emulator-{p}"))
         .ok_or_else(|| {
-            CliError::Other(
-                "every emulator console port adb scans (5554–5682) is in use".to_string(),
-            )
+            CliError::host("every emulator console port adb scans (5554–5682) is in use")
         })
 }
 
@@ -124,7 +121,8 @@ pub(crate) fn address(device_ref: &str) -> Result<smix_target::Addressed, CliErr
         }
         Err(e) => Err(match refusal::whose(&e) {
             Some(cause) => CliError::said(cause, e.to_string()),
-            None => CliError::Other(e.to_string()),
+            // the two arms above took the errors that are judged elsewhere
+            None => CliError::said(smix_error::Cause::Smix, e.to_string()),
         }),
     }
 }
@@ -202,11 +200,10 @@ pub(crate) fn registry_path() -> Result<PathBuf, CliError> {
         return Ok(PathBuf::from(p));
     }
     SimRegistry::machine_dir().ok_or_else(|| {
-        CliError::Other(
+        CliError::host(
             "no machine-level place to keep device records — neither HOME nor \
              XDG_DATA_HOME is set. Set SMIX_MACHINE_DIR, or point \
-             SMIX_SIMS_JSON at a registry."
-                .into(),
+             SMIX_SIMS_JSON at a registry.",
         )
     })
 }
@@ -383,7 +380,7 @@ mod tests {
         );
         // Unregistered and emulator-shaped: adb names these, so the
         // shape is a fact rather than a heuristic.
-        assert_eq!(classify_device(&reg, "emulator-5554"), DeviceKind::Emulator);
+        assert_eq!(classify_device(&reg, "emulator-6554"), DeviceKind::Emulator);
         // Unregistered and not emulator-shaped. Falling back to
         // Simulator is a consequence of C15, not a guess: a raw
         // identifier only gets past `resolve_device` when the platform
@@ -392,7 +389,7 @@ mod tests {
         // The uppercase spelling is not what adb answers to, so it is
         // not an emulator serial.
         assert_eq!(
-            classify_device(&reg, "EMULATOR-5554"),
+            classify_device(&reg, "EMULATOR-6554"),
             DeviceKind::Simulator
         );
     }
@@ -400,7 +397,7 @@ mod tests {
     #[test]
     fn sim_list_asks_an_emulator_and_a_registered_phone_and_no_other_device() {
         assert!(
-            may_ask_release("emulator-5554", false),
+            may_ask_release("emulator-6554", false),
             "an emulator is ours to read"
         );
         assert!(
@@ -421,45 +418,10 @@ mod tests {
         // would make `--device emulator-5556` unusable.
         assert!(alias_needs_identity_check("sim-smix-android-01"));
         assert!(alias_needs_identity_check("phone-s22"));
-        assert!(!alias_needs_identity_check("emulator-5556"));
+        assert!(!alias_needs_identity_check("emulator-6556"));
         assert!(!alias_needs_identity_check(
             "5D087114-ECB3-443C-8DDB-40EEF9CFB90C"
         ));
-    }
-
-    #[test]
-    fn adb_knows_answers_from_adbs_own_list() {
-        // A serial of a shape nothing answers to. This half runs
-        // everywhere, including machines with no adb at all — a missing
-        // binary is truthfully "no such device".
-        assert!(!adb_knows("NOSUCHSERIAL0001"));
-
-        // The other half needs hardware, so it asserts only when there
-        // is some: every serial adb reports as `device` must come back
-        // true. Skipping quietly would leave a function that returns
-        // `false` for everything looking exactly as healthy as one that
-        // works.
-        let Ok(out) = std::process::Command::new(&smix_adb::adb_path().0)
-            .arg("devices")
-            .output()
-        else {
-            return;
-        };
-        if !out.status.success() {
-            return;
-        }
-        let listed: Vec<String> = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .filter_map(|l| l.split_once('\t'))
-            .filter(|(_, state)| state.trim() == "device")
-            .map(|(serial, _)| serial.to_string())
-            .collect();
-        for serial in listed {
-            assert!(
-                adb_knows(&serial),
-                "adb lists {serial} as a device but adb_knows says no"
-            );
-        }
     }
 
     fn emulator() -> RegisteredSim {
@@ -467,7 +429,7 @@ mod tests {
             device_name: "sim-smix-android-01".into(),
             kind: DeviceKind::Emulator,
             destructive_opt_in: false,
-            udid: "emulator-5554".into(),
+            udid: "emulator-6554".into(),
             runtime: String::new(),
             device_type: String::new(),
             avd_name: Some("sim-smix-android-01".into()),
@@ -482,14 +444,14 @@ mod tests {
     fn resolve_json_names_the_book_and_the_device() {
         let path = std::path::PathBuf::from("machine-dir/devices");
         let r = Resolved {
-            id: "emulator-5556".into(),
+            id: "emulator-6556".into(),
             alias: "phone".into(),
             source: Source::Machine(path.clone()),
         };
         let sim = emulator();
-        let v = resolution_json("phone", "emulator-5556", Some(&r), Some(&sim), &r.source);
+        let v = resolution_json("phone", "emulator-6556", Some(&r), Some(&sim), &r.source);
         assert_eq!(v["ref"], "phone");
-        assert_eq!(v["id"], "emulator-5556");
+        assert_eq!(v["id"], "emulator-6556");
         assert_eq!(v["alias"], "phone");
         assert_eq!(v["source"]["kind"], "machine");
         assert_eq!(v["source"]["path"], "machine-dir/devices");
@@ -510,7 +472,7 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("AVD `sim-smix-android-01`"), "{line}");
-        let literal = resolution_line("emulator-5554", None, &Source::Literal);
+        let literal = resolution_line("emulator-6554", None, &Source::Literal);
         assert!(literal.contains("no registry was consulted"), "{literal}");
     }
 }

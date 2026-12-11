@@ -9,9 +9,13 @@
 //! reqwest, so a UDL-declared async fn here would be polled with no reactor
 //! and panic at runtime, with nothing to catch it at compile time.
 
+mod error;
+
 use std::sync::Arc;
 
-use smix_driver::binding::{BindingDriver, BindingSession, RunnerTransportError};
+pub use error::DriveError;
+use error::{refused, unencoded};
+use smix_driver::binding::{BindingDriver, BindingFailure, BindingSession};
 use smix_driver::tv_swipe::swipe_refusal_for;
 use smix_input::tv_swipe::SwipeEntry;
 use smix_input::{KeyName, SwipeDirection};
@@ -24,33 +28,6 @@ const CALLER: SwipeEntry = if cfg!(target_os = "android") {
 } else {
     SwipeEntry::Swift
 };
-
-/// What can go wrong driving the runner.
-#[derive(Debug, thiserror::Error, uniffi::Error)]
-pub enum DriveError {
-    /// The runner could not be reached, or answered with a failure.
-    ///
-    /// The field is `detail`, not `message`: uniffi's Kotlin bindings make an
-    /// error variant's fields into properties, and a `message` property
-    /// collides with `Throwable.message` — the generated Kotlin does not
-    /// compile.
-    #[error("{detail}")]
-    Transport {
-        /// What the transport reported, verbatim.
-        detail: String,
-    },
-    /// The caller cancelled the call before the runner answered.
-    #[error("cancelled")]
-    Cancelled,
-}
-
-impl From<RunnerTransportError> for DriveError {
-    fn from(e: RunnerTransportError) -> Self {
-        DriveError::Transport {
-            detail: e.to_string(),
-        }
-    }
-}
 
 /// Cancels a call that is still in flight.
 ///
@@ -131,10 +108,11 @@ impl SmixDriver {
     /// JSON rather than a typed tree: `A11yNode` is recursive, and the
     /// selector core on this same boundary already takes the tree as JSON.
     pub async fn tree(&self, cancel: Option<Arc<CancelToken>>) -> Result<String, DriveError> {
-        let tree = until_cancelled(cancel, self.client.tree()).await?;
-        serde_json::to_string(&tree).map_err(|e| DriveError::Transport {
-            detail: format!("could not encode the tree: {e}"),
-        })
+        let client = &self.client;
+        let tree =
+            until_cancelled(cancel, async { client.told(client.tree().await).await }).await?;
+        serde_json::to_string(&tree)
+            .map_err(|e| unencoded(format!("could not encode the tree: {e}")))
     }
 
     /// Open a session bound to `bundle_id`.
@@ -147,7 +125,11 @@ impl SmixDriver {
         bundle_id: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<Arc<SmixSession>, DriveError> {
-        let session = until_cancelled(cancel, self.client.open_session(bundle_id)).await?;
+        let client = &self.client;
+        let session = until_cancelled(cancel, async {
+            client.told(client.open_session(bundle_id).await).await
+        })
+        .await?;
         Ok(Arc::new(SmixSession { session }))
     }
 
@@ -157,10 +139,13 @@ impl SmixDriver {
         &self,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<String, DriveError> {
-        let sessions = until_cancelled(cancel, self.client.list_sessions()).await?;
-        serde_json::to_string(&sessions).map_err(|e| DriveError::Transport {
-            detail: format!("could not encode the sessions: {e}"),
+        let client = &self.client;
+        let sessions = until_cancelled(cancel, async {
+            client.told(client.list_sessions().await).await
         })
+        .await?;
+        serde_json::to_string(&sessions)
+            .map_err(|e| unencoded(format!("could not encode the sessions: {e}")))
     }
 }
 
@@ -181,12 +166,12 @@ impl SmixSession {
 
     /// Launch the session's app.
     pub async fn launch_app(&self, cancel: Option<Arc<CancelToken>>) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.launch()).await
+        self.told(cancel, self.session.launch()).await
     }
 
     /// Terminate the session's app.
     pub async fn terminate_app(&self, cancel: Option<Arc<CancelToken>>) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.terminate()).await
+        self.told(cancel, self.session.terminate()).await
     }
 
     /// Tap the element with this accessibility id. Returns whether the
@@ -200,7 +185,8 @@ impl SmixSession {
         id: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<bool, DriveError> {
-        until_cancelled(cancel, self.session.driver().tap_by_id(&id)).await
+        self.told(cancel, self.session.driver().tap_by_id(&id))
+            .await
     }
 
     /// Tap at a normalized coordinate, both in `0.0..=1.0`. The escape
@@ -217,9 +203,7 @@ impl SmixSession {
                 .tap_at_norm_coord(nx, ny)
                 .await
                 .map(|_| ())
-                .map_err(|e| DriveError::Transport {
-                    detail: e.to_string(),
-                })
+                .map_err(BindingFailure::from)
         })
         .await
     }
@@ -230,7 +214,8 @@ impl SmixSession {
         text: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.driver().input_text(&text)).await
+        self.told(cancel, self.session.driver().input_text(&text))
+            .await
     }
 
     /// Press a key by name, read as a flow's `pressKey` reads it —
@@ -241,17 +226,13 @@ impl SmixSession {
         key: String,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<(), DriveError> {
-        let key = KeyName::from_name(&key).map_err(|e| DriveError::Transport {
-            detail: e.to_string(),
-        })?;
+        let key = KeyName::from_name(&key).map_err(|e| refused(e.to_string()))?;
         until_cancelled(cancel, async {
             self.session
                 .driver()
                 .press_key(key)
                 .await
-                .map_err(|e| DriveError::Transport {
-                    detail: e.to_string(),
-                })
+                .map_err(BindingFailure::from)
         })
         .await
     }
@@ -266,14 +247,14 @@ impl SmixSession {
     ) -> Result<(), DriveError> {
         let direction = direction
             .parse::<SwipeDirection>()
-            .map_err(|e| DriveError::Transport {
-                detail: e.to_string(),
-            })?;
+            .map_err(|e| refused(e.to_string()))?;
         let (from, to) = direction.finger_path();
-        let sent = self.session.driver().swipe_at_norm_coord(from, to);
+        let driver = self.session.driver();
         until_cancelled(cancel, async {
-            sent.await
-                .map_err(|e| swipe_refusal_for(e, CALLER, from, to))
+            match driver.swipe_at_norm_coord(from, to).await {
+                Ok(()) => Ok(()),
+                Err(e) => Err(driver.failure(swipe_refusal_for(e, CALLER, from, to)).await),
+            }
         })
         .await
     }
@@ -283,10 +264,11 @@ impl SmixSession {
         &self,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<String, DriveError> {
-        let popups = until_cancelled(cancel, self.session.driver().system_popups()).await?;
-        serde_json::to_string(&popups).map_err(|e| DriveError::Transport {
-            detail: format!("could not encode the popups: {e}"),
-        })
+        let popups = self
+            .told(cancel, self.session.driver().system_popups())
+            .await?;
+        serde_json::to_string(&popups)
+            .map_err(|e| unencoded(format!("could not encode the popups: {e}")))
     }
 
     /// Relaunch the session's app.
@@ -295,7 +277,7 @@ impl SmixSession {
     /// launch-fresh orchestration, which lives on the host (simctl/adb) and
     /// not on this device-side boundary.
     pub async fn relaunch_app(&self, cancel: Option<Arc<CancelToken>>) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.relaunch()).await
+        self.told(cancel, self.session.relaunch()).await
     }
 
     /// Renew the session's activation, so the app stays foregrounded across a
@@ -304,12 +286,12 @@ impl SmixSession {
         &self,
         cancel: Option<Arc<CancelToken>>,
     ) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.renew_activation()).await
+        self.told(cancel, self.session.renew_activation()).await
     }
 
     /// Close the session, releasing the runner's cached app binding.
     /// Idempotent — closing an already-closed session is not an error.
     pub async fn close(&self, cancel: Option<Arc<CancelToken>>) -> Result<(), DriveError> {
-        until_cancelled(cancel, self.session.close()).await
+        self.told(cancel, self.session.close()).await
     }
 }

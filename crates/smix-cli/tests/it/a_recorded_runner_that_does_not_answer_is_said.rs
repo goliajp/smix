@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 /// The one sentence form: the port, that the runner did not answer, and
 /// what was not read.
-fn sentence(port: &NobodyListens, what: &str) -> String {
+pub(super) fn sentence(port: &NobodyListens, what: &str) -> String {
     let port = port.port();
     format!("the runner recorded on port {port} did not answer, so {what} was not read")
 }
@@ -61,7 +61,7 @@ fn run(host: &Host, line: &[&str]) -> std::process::Output {
 }
 
 /// What `smix <line> --json` printed, having exited 0.
-fn finished(host: &Host, line: &[&str]) -> Value {
+pub(super) fn finished(host: &Host, line: &[&str]) -> Value {
     let mut line = line.to_vec();
     line.push("--json");
     let out = run(host, &line);

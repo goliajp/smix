@@ -17,9 +17,9 @@ protocol on stdin and its exit code).
   `sim notification list` prints `notifications`, `system-popups` prints
   `popups`, `sim frontmost` prints `package` and `activity` (both `null`
   when nothing is in front), `sim screenshot` prints `result` (`path`,
-  `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`)
-  and `short`, `record status` prints `recording` and `output`, `bench`
-  prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
+  `bytes`), `sim budget` prints `room` (`budgetGib`, `usedGib`, `freeGib`),
+  `short`, `avdHomeOnly`, `avdHome` and `notCounted`, `record status` prints
+  `recording` and `output`, `bench` prints `metrics` and `regressed`, `diagnostic store` prints `stores`,
   `authoring suggest` prints `suggestions` (an empty list, `ok: true` and
   exit 0 when nothing matched), `authoring diff-tree` prints
   `differences`, `lease status --scope` with no name prints `scopes`.
@@ -69,16 +69,22 @@ protocol on stdin and its exit code).
   screenshot - --json`, `capsule down --runner-port` naming another port
   than the capsule's, a file `--host` cannot send (`flow`, exit 2); a
   machine `--host` could not reach to stage files or start ssh on (`host`,
-  exit 255); a ledger `cleanup` could not read (`host`).
+  exit 255); an ssh that `--host` started ending with 255 or stopped by a
+  signal after the command over there began (`host`, exit 255 or 1); a
+  ledger `cleanup` could not read (`host`).
   `code` is `DRIVER_ERROR` for all of these but a screenshot held back by
-  the pacer (`CAPTURE_BACKPRESSURE`). Two kinds are `cause: "unknown"`:
-  a tool that exited non-zero (its exit code and stderr are in `message`,
-  and smix does not read whose failure they name), and an error the
-  command has only a sentence for. `unknown` says smix did not establish
+  the pacer (`CAPTURE_BACKPRESSURE`). One kind is `cause: "unknown"`:
+  another program or the system ended in failure and gave only words,
+  with nothing smix can branch on (a tool that exited non-zero: its exit
+  code and stderr are in `message`, and smix does not read whose failure
+  they name). Every error smix builds itself is judged. `unknown` says smix did not establish
   whose failure it is, not that it is nobody's. `message` is the sentence
   stderr carries after `error: `, with nothing added. For a line
   that does not parse, `--json` is read off the words as typed: a word of
   its own before any `--`; `verb` is the deepest command the words name.
+  A line that stops at a group of commands, or goes wrong there, has the
+  group (`smix sim --json`: `"sim"`); `verb` is `null` when the line
+  named no command (`smix --json`). Both exit 2 with this object.
 - A command that reports a failure in a result of its own (a change that
   left something behind, a list with a part that could not be read) prints
   that result with `ok: false`; the reason is in it and on stderr. Beside
@@ -91,7 +97,8 @@ protocol on stdin and its exit code).
   and `bench` with a metric past its baseline `cause: "unknown"` (the code
   measured, or the load on the machine that measured it).
   Where one result reports several things that failed (`migrate`'s
-  `failed`, `status`'s `unreadable`), each item has its own `cause` and
+  `failed`, `status`'s `unreadable`, the `steps` of `capsule down` and
+  `cleanup --owner`), each item has its own `cause` and
   `message`, in the order they happened, and the result's `cause` is the
   first item's: an item further down can be someone else's failure.
   `cause` is `unknown` where smix has only a tool's sentence, or a count
@@ -402,13 +409,13 @@ nothing, so there is nothing to read back`.
 
 | Command | `verified` is true when | `before` / `after` |
 |---|---|---|
-| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
+| `runner up` | the device's ledger records a runner on the port asked for, and that port answers `/health` | `after.port`, `after.recorded`, `after.answers`; on Android, in the result of an `up` that failed, `runnerLeft` beside the result's own fields: `{ "device", "port", "pid" }` of the runner the command started, could not take back and left recorded, `null` when it left none, `{ "device", "unread" }` when the ledger did not read after the failure; on iOS also `runnerBundlePrefix` beside the result's own fields: the prefix the runner now serving the device was built under, read after bring-up from this machine's record of that build (`dev.smix` for a simulator, and for a phone built with none). A runner that was already up is not built again: a team or a prefix that was given, or a registered prefix, that differs from the ones it was built with is refused before anything is started, and a command that named no prefix keeps the runner and prints one line naming the team and prefix it has. It is `null` for a phone whose runner this machine has no build record for. It is what the build was told, not something read from the device |
 | `runner cycle` | as `runner up`, and the ledger now names another runner process (pid or start time) than before the cycle. A runner restarted inside the same process changes nothing the ledger or `/health` carries, so it is `verified: false` and says so | `before.pid`, `before.startedAt`; `after.port`, `after.recorded`, `after.answers`, `after.pid`, `after.startedAt` |
 | `runner down` | the ledger no longer records the runner and its port refuses the connection. An iOS `runner down` prints `port <N> closed` only for a refused connection: for a port that takes the connection and does not answer it prints `port <N> was not refused after teardown` with what the read came to, exits 0, and the result is `verified: false`; for a port that still answers `/health` it exits 1 with `ok: false` and the same `before` and `after`. On iOS also: the ledger no longer records a port forward for the device (a phone's runner is reached through one). On Android also: the runner's process is no longer on the device (`pidof`), since the host's port refuses as soon as the forward is gone | `after.port`, `after.recorded`, `after.answers`: `true` for a 200, `false` for a refused connection, `null` when the port accepted and did not answer (then `verified` is false); iOS: `before.forward` and `after.forward`, the pid of the port forwarder the ledger recorded before the stop and the one it records after, `null` for none; Android: `after.running`, `null` when the device could not be asked |
 | `runner install` | the directory holds the version stamp of this smix | `after.path`, `after.stamp` |
 | `runner uninstall` | adb no longer lists the runner's package on the device | `after.installed` |
 | `capsule up` | the capsule's record is there, names the runner port asked for, and that port answers `/health` | `after.active`, `after.runnerPort`, `after.answers` (as for `runner down`) |
-| `capsule down` | the capsule's record is gone and its runner's port refuses the connection. False when the record could not be read before the change, since the port it named was never asked | the same three; and `oldRecord` beside the result's own fields while the workspace still has `.smix/capsule/<UDID>.state.json`, the file an smix from before the workspace's store kept a capsule in: its path. That file is not a capsule that is up (`after.active` is read from the store's record alone), nothing is stopped on its word, and this version leaves it untouched; delete it by hand. With no record in the store, the runner port the file names is the one asked. A runner still answering there is not stopped, since the only record of it is that file: the command exits 1 with `ok: false`, `after.answers: true`, and a `why` that names the file and the command that stops the runner by its port (`smix runner down --runner-port <N> --include-unrecorded`), as a runner still answering after `runner down` is exit 1. `--runner-port <N>` does not choose what is taken down, the capsule's record does: typed on the command line with a port other than the recorded one (or, with no record in the store, the one the old file names) it is a usage error (exit 2) that names both ports, and nothing is stopped; read from `SMIX_RUNNER_PORT` with another port, the command works on the recorded port, the result carries `environmentRunnerPort` (the environment's port, which was not used) and one `note:` line on stderr says both ports. The recorded port given either way says nothing |
+| `capsule down` | the capsule's record is gone and its runner's port refuses the connection. False when the record could not be read before the change, since the port it named was never asked | the same three; and `oldRecord` beside the result's own fields while the workspace still has `.smix/capsule/<UDID>.state.json`, the file an smix from before the workspace's store kept a capsule in: its path. That file is not a capsule that is up (`after.active` is read from the store's record alone), nothing is stopped on its word, and this version leaves it untouched; delete it by hand. With no record in the store, the runner port the file names is the one asked. A runner still answering there is not stopped, since the only record of it is that file: the command exits 1 with `ok: false`, `after.answers: true`, and a `why` that names the file and the command that stops the runner by its port (`smix runner down --runner-port <N> --include-unrecorded`), as a runner still answering after `runner down` is exit 1. `--runner-port <N>` does not choose what is taken down, the capsule's record does: typed on the command line with a port other than the recorded one (or, with no record in the store, the one the old file names) it is a usage error (exit 2) that names both ports, and nothing is stopped; read from `SMIX_RUNNER_PORT` with another port, the command works on the recorded port, the result carries `environmentRunnerPort` (the environment's port, which was not used) and one `note:` line on stderr says both ports. The recorded port given either way says nothing. With no capsule recorded for the device, in the store or in an old file, a typed `--runner-port <N>` has nothing to be compared against: the command exits 0 as before, nothing on that port is asked or stopped, and one `note:` line on stderr says the port was not used and that `smix runner down --runner-port <N>` stops a runner by its port. An old file that is there and does not read (not a capsule record, or a read error) stops the command before anything is asked or stopped, the store's capsule included: exit 1, `cause: host`, and the message names the file; move or delete it and run the command again. A path that is not UTF-8 is written in `oldRecord` as the text line shows it, each byte that is not UTF-8 as U+FFFD. |
 | `record start` | the device's ledger holds a recording whose recorder is running and writes the file asked for | `after.recording`, `after.output`, `after.pid` |
 | `record stop` | the ledger holds no recording row, and the recorder the row named is gone from the process table. Stopping a device that was not recording is true | `after.recording`: `false`; `after.pid`, `after.running` when a recorder was stopped (`running` is `null` when the process table could not be read) |
 | `lease scope <name> --device …` | the scope's file, read again, covers the devices given with the `requireHolder` given. `--remove`: the scope is no longer among this machine's scopes | `after.devices`, `after.requireHolder`; `--remove`: `after.declared` |
@@ -420,7 +427,7 @@ nothing, so there is nothing to read back`.
 | `lease prune` | none of the ledgers deleted is listed again, and no ended runner row is left in a ledger rows were deleted from | `after.removed`, `after.stillThere` |
 | `lease migrate` | every ledger moved and every device recorded can be read again from this machine's books. A registry that cannot be read is false with `the registry could not be read afterwards: …` | `after.ledgers`, `after.devices`: the ones found |
 | `down` | no ledger is left that a second `smix down` would still have to settle. A device a live process holds is left on purpose and does not count | `after.ledgers`: the ones still open; `after.held`: the ones left to their holder |
-| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
+| `cleanup` | a second cleanup would close nothing. `--orphans`: the device lists are read again, and a list that cannot be read is false with `after` `null` (a list that could not be read before anything was closed fails the command instead, exit 1) | `--owner`: `after.owner`, `after.left`; when something could not be closed (exit 1), `steps`: one `{ "step", "cause", "message" }` for each, in the order they failed, `step` the kind of close (`booted`, `runner`, `reversePort`, …), `ledger` or `owners` for a file of this machine that could not be read, `holder` for a holder whose process could not be read, and `message` the line text mode prints for it; `message` of the result is `<owner>: <n> resource(s) could not be closed; each is listed in steps with its own cause and words`. `--orphans`: `after.devices`, `after.settings`, the counts left; and beside the result's own fields `settingsLeft`, a list that is always there with `--orphans`: one `{ "device", "kind", "reason", "why" }` for every settings row the cleanup read and kept (`kind` is `null` when nothing says what kind of device it is; `reason` is listed under `cleanup`), `[]` when there is none, also in the result of a run that exits 1 |
 
 These never read back. `why` is word for word:
 
@@ -452,7 +459,7 @@ smix run [FLAGS] <FLOW.yaml>
 | `--platform <ios\|android>` | `SMIX_PLATFORM` | inferred from `--device` | Optional. Read from the named device: its registered kind (emulator / physical-android → android, simulator / physical-ios → ios), else what the device is — an emulator adb lists, a simulator simctl lists. An explicit value wins and is **required** only when nothing knows the device — an unknown name with no platform is an error, not a silent iOS default |
 | `--apps-config <PATH>` | `SMIX_APPS_CONFIG` | (unset) | Path to `apps.yaml` for cross-platform `app:` logical key resolution |
 | `--no-launch` | — | (off) | Skip initial `foreground()` call. Use when you launched the app via other means |
-| `--check` (alias `--dry-run`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse, 2 on any error |
+| `--check` (alias `--dry-run`) | — | (off) | Parse-only gate: validates every listed yaml (+ `runFlow:` includes) and reports `parse OK/FAIL` per file with step counts. No runner, no simulator. Exit 0 on clean parse; on an error the exit code the table below gives (1 or 4), and with `--json` the failure object, `cause: "flow"`, whose `message` is the stderr line of the first file that failed |
 | `--settle-max-ms <MS>` | — | `3000` | Longest a tap, double tap or long press waits for its target to stop moving; a target still moving then fails the step rather than being touched where it was |
 | `--settle-frames <N>` | — | `2` | Readings in a row (one every 100 ms) that must put the target in the same place before the touch, counting the one it was found in; `1` touches it where it was first found |
 | `--give-up-when-still-ms <MS>` | — | (off) | End a wait for an element (`extendedWaitUntil`, `waitFor`) once the screen has not changed for this long and the element is still not on it, instead of running its whole timeout. A screen that does not move while the app waits on a server ends the wait too, so set it above the longest such wait |
@@ -479,11 +486,11 @@ A code means the same thing from every `smix` command:
 | Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read |
+| 1 | the command ran and did not do what was asked. From `smix run` and `run --check`: a flow file, or a file it names, could not be read. From every command: stdout could not be written for a reason other than a reader that stopped reading; the one line on stderr is `error: stdout could not be written: <the system's words>`, and nothing more is printed |
 | 2 | usage error: the command line was refused before anything ran |
 | 3 | a flow step failed at runtime (`smix run` only) |
 | 4 | the flow file is invalid: YAML that does not parse, an unknown key, verb, value or direction, a `runFlow` cycle (`smix run` and `run --check`; `--check` does not follow `runFlow`) |
-| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From the commands that do their work through a runner, 27 of them: `run`, `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` (its five subcommands). The commands that start, stop or probe a runner keep their own answers: `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner cycle`, `runner supervise`, and `runner up`, `runner down`, `runner forward`, which take their port from their own flag or record. The commands that ask a runner only when this machine records one for the device finish without it and exit by their own outcome: `sim accessibility`, `sim settings`, `sim notification list`, `sim launch`. `sim keyboard` and `sim permission` read the recorded port to refuse beside a runner and ask it nothing. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A runner that answered and refused, or took the request and went away before answering, is 1, and so is `smix run` stopped because the runner port reaches another device than the one named, or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version), or because the runner answered `/health` with a status that is not 2xx: `cause` is `host` and the message is `runner /health returned status <status>: <body>`, the body whole when it is the runner's own `{"error", "message"}` and its first 200 characters otherwise |
+| 6 | no runner answered on the runner port the command resolved (runner not up / port wrong). From the commands that do their work through a runner, 27 of them: `run`, `tap`, `find`, `wait-for`, `fill`, `press-key`, `scroll`, `swipe`, `drag`, `long-press`, `pinch`, `hover`, `rotate-crown`, `window-size`, `hide-keyboard`, `tree`, `describe`, `system-popups`, `system-popup-action`, `sim orientation`, `sim notification tap`, `sim screenshot` of a phone, `authoring` (its five subcommands). The commands that start, stop or probe a runner keep their own answers: `doctor`, `diagnostic dump`, `down`, `capsule up`, `capsule down`, `runner cycle`, `runner supervise`, and `runner up`, `runner down`, `runner forward`, which take their port from their own flag or record. The commands that ask a runner only when this machine records one for the device finish without it and exit by their own outcome: `sim accessibility`, `sim settings`, `sim notification list`, `sim launch`. `sim keyboard` and `sim permission` read the recorded port to refuse beside a runner and ask it nothing. With `--json` the failure's `cause` is `host`: nothing listens on that port of this machine, and neither the device nor the app was asked anything. A port that takes the connection and closes it, with no answer ever read from it by the command, is the same 6: something holds the port open and no runner is behind it. The code is read from what the command got from the port and never from the words of a message, so a selector or an app's text that holds the no-runner sentence does not make a failure exit 6. A runner that answered and refused, or answered anything (its `/health` included) and then refused the connection or took the request and went away before answering, is 1 with `cause: host`, and so is `smix run` stopped because the runner port reaches another device than the one named, or because the runner answered and could not open a session (a runner too old for this CLI; the message names its version), or because the runner answered `/health` with a status that is not 2xx: `cause` is `host` and the message is `runner /health returned status <status>: <body>`, the body whole when it is the runner's own `{"error", "message"}` and its first 200 characters otherwise |
 | 7 | refused because somebody else holds the device, the lease scope it is in, or a run the command would end: the message names the holder. `smix lease acquire` exits 7 for a scope that is held, at once or when `--max-wait-ms` runs out, and so does `smix guard lifecycle` for a command it refuses. A script running flow after flow can stop at the first 7 |
 | 255 | `--host` or `run --nodes`: ssh could not reach the machine |
 
@@ -493,8 +500,10 @@ runner answered `/health` with a status that is not 2xx, or it opened no
 session. `smix diagnostic dump` tells the two kinds of
 exit 1 apart in the `errorClass` of the attempt: `FLOW_IO_ERROR` for a file,
 `RUNNER_REFUSED` for the runner. The other classes are `EXPECTATION_FAILURE`
-(exit 3), `PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL`
-(130, 143) and `EXIT_<n>` for any other code.
+(exit 3, a step ran and failed), `PREPARE_FAILED` (the device could not be
+made ready before the first step, whichever code the run exited with),
+`PARSE_ERROR` (exit 4), `RUNNER_UNREACHABLE` (exit 6), `SIGNAL` (130, 143)
+and `EXIT_<n>` for any other code.
 
 Commands that do their work through a runner exit 6 when none answers:
 there is nothing they can do without one, and starting one is the answer.
@@ -575,9 +584,20 @@ codes of its own.
   `failure.stepIndex` is `null` for a failure after the last step had
   passed. With `--parallel` the objects of every device's flows come on the
   same stdout, one a line, in the order the flows end.
+  With `--fail-fast`, each flow after the one that stopped the run prints
+  an object of three fields: `flow`, `runOutcome: "notRun"` and `because`,
+  the path of the flow that stopped the run, as it was given. It did not
+  fail, so it has no `ok` and no `cause`: the failed flow's object and the
+  exit code carry the failure. Read `runOutcome` before `ok`.
 - `--junit` with `--parallel` exits 2: each device's run would print a
   document of its own.
-- `--junit` prints one JUnit XML document once every flow has run.
+- `--junit` prints one JUnit XML document once every flow has run. A flow
+  `--fail-fast` did not run is a `<testsuite>` with `skipped="1"` and
+  `failures="0"`, whose `<testcase>` holds `<skipped>` naming the flow that
+  stopped the run.
+- With `--fail-fast`, in every format, stderr has one line for the flows
+  that were not run: `smix run: N flows not run, skipped and not failed:
+  --fail-fast stopped the run at <path>`.
 - Without either, stdout has the summary line
   `{"ok":true,"steps":N,"warnings":N,"skipped":N,"expandedSubflows":N}` on
   success and nothing on failure.
@@ -694,6 +714,19 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   (`unknown` when that flow names none). With `--json` the document also
   has `ok`, and when `ok` is false a `cause`: that of the first node in
   roster order whose exit is `aggregateExit`.
+  A node that exited non-zero and answered for no flow (ssh did not reach
+  it, or its smix stopped before any flow) has `flows: []` and two more
+  fields, named as a flow stopped before its first step names them:
+  `runOutcome: "failure"` and `error`, a sentence that ends `none of its
+  flows reached a step`. No other node object has them.
+- **`--junit`**: each node prints its own JUnit
+  document and stdout has one `<testsuites>` document holding every node's
+  suites in roster order, each `<testsuite>` with `hostname="<node>"`. A
+  flow a node did not run under `--fail-fast` is `<skipped>` there as on
+  one machine. A node's device that exited non-zero and printed no suite
+  is a suite with `errors="1"` whose `<testcase classname="smix.node">`
+  holds `<error>` with the sentence above. The JSON document is not
+  printed then; `--json` and `--junit` together exit 2, as on one machine.
 - **Exit**: worst of nodes. `255` means an ssh transport failure on at
   least one node (never produced by smix itself, so it cannot be masked).
 - **`--debug-output <dir>`**: each node stages its artifacts under
@@ -704,11 +737,8 @@ smix run smoke.yaml checkout.yaml --nodes .smix/nodes.yaml --debug-output ./arti
   `--parallel`: device placement belongs to the roster. Note that an
   exported `SMIX_DEVICE` counts as `--device` being present and triggers
   the conflict — unset it when using `--nodes`.
-- **Not consulted** in this lane: `--junit` (the merged report is
-  always the JSON document; remote leaves always run `--json`; with
-  `--json` here the document gains `ok`)
-  and `--runner-port` (ports are per-node — set `runnerPort` in the
-  roster instead).
+- **Not consulted** in this lane: `--runner-port` (ports are per-node —
+  set `runnerPort` in the roster instead).
 
 ### Running smix on another Mac over ssh
 
@@ -800,9 +830,17 @@ smix lease status --scope qa --host build-mac
   A caller killed outright (SIGKILL) or a dropped connection cannot say so,
   and the command there runs until it ends by itself.
 - **Exit code** is the command's own; 255 means ssh could not reach the
-  machine. When the other machine runs a different smix version, a note
-  on stderr says so. `SMIX_HOST_SMIX=<path there>` runs a smix other than
-  the one on that machine's `PATH`.
+  machine or the connection went, and 1 with `--host: ssh to <machine> was
+  stopped by signal <n>` on stderr means ssh itself was stopped. When the
+  other machine runs a different smix version, a note on stderr says so.
+  `SMIX_HOST_SMIX=<path there>` runs a smix other than the one on that
+  machine's `PATH`.
+- **`--json`.** Stdout is held until ssh has ended, then printed as the
+  command there printed it. When ssh ended with 255 or by a signal, what
+  the command had printed may be cut off: it goes to stderr after a line
+  saying so, and stdout is one failure object, `cause: "host"`, whose
+  `message` is the sentence on stderr after `error: `. Without `--json`
+  the output is passed on line by line while the command runs.
 - **A boot** waits for room first holding no lock (`smix sim budget --device
   <device> --wait-ms <ms>`), then boots under `bench-lock heavy` (its note:
   `smix boots <device> (<udid>) for <SMIX_LEASE_HOLDER or SMIX_OWNER>`), so
@@ -1366,8 +1404,14 @@ for the machine rather than once per checkout.
 A `.smix/` registry inside a checkout still resolves, as a read-only fallback,
 and a device only a checkout knows about is named as such — no other tree can
 see it. `smix lease migrate` folds those in; it adds and never removes, so it is
-safe to run twice. `smix sim list --registered` shows every recorded device and
-which of the two it came from.
+safe to run twice. Its two halves, the ledgers and the registry, each run
+whatever the other found; when either fails it exits 1, and with `--json`
+the failure's `cause` is the first failed half's (the ledgers before the
+registry), its `message` says each failed half on a line of its own (`the
+ledgers: …`, `the registry: …`), and `steps` lists each failed half in that
+order as `{step, cause, message}`: `step` is `ledgers` or `registry`, `cause`
+that half's own and `message` its line. `smix sim list --registered` shows
+every recorded device and which of the two it came from.
 
 A raw identifier works without a registry **only if the platform itself claims
 it**: a UDID `simctl` lists, or an adb serial of the form `emulator-NNNN`.
@@ -1711,6 +1755,27 @@ the runner it watches by port, so two supervised runners in one checkout
 each watch their own. Port comes from `--runner-port`, else the alias's `runnerPort` in
 the registry, else 22087.
 
+A failure of `runner up` on iOS, of `capsule up` or of `runner cycle`
+after the command started something ends with a line saying what it
+leaves, after the failure's own words: `Left on <udid>: the simulator
+this command booted stays booted (smix sim shutdown --device <udid> stops
+it)` when the command booted the simulator and a later step failed (a
+simulator that was already up is not named); `Left on <udid>: the runner
+this command started, up and recorded on port <port> (smix runner down
+--device <udid> stops it)` when the runner came up and the command
+failed after it, reading this machine's record of its build or comparing
+the team or prefix it was built with; `Left on <udid>: the runner this
+command started, recorded on port <port>, and its supervisor pid <pid>,
+which no row records` when `--supervise` started a supervisor that could
+not be recorded; `Left on <udid>: the capture this command started` when
+`capsule up` failed after its capture started and the capture server gave
+no rollback token; `Left on <udid>: the runner on port <port> and the
+capture this command started; no capsule state was written, so capsule
+down does not find them` when `capsule up` could not write its state; and
+`Nothing runs on <udid> for port <port>: the runner that was there before
+this command was stopped and not replaced` when `runner cycle` stopped the
+runner and could not start the new one.
+
 **Android** — extracts the runner project if it is not already
 installed, builds and installs the instrumentation APK, forwards the
 port, and `am instrument`s the Kotlin runner:
@@ -1733,7 +1798,10 @@ on <serial>: the runner behind host port <port>, recorded as pid <pid>`,
 the ledger row is kept, and `smix runner down --device <serial>` finishes
 it. With `--json` the result of a failed Android `up` (`ok: false`, exit
 1) has `runnerLeft` beside its own fields: `{ "device", "port", "pid" }`
-of the runner still recorded, `null` when the command left none.
+of the runner still recorded, `null` when the command left none, and
+`{ "device", "unread" }` when the ledger could not be read after the
+failure: whether a runner is still recorded is then not known, and
+`unread` says why the ledger did not read.
 
 An `up` that has to replace a runner already answering (one from another
 smix version, or from an APK just rebuilt) stops that runner first. When
@@ -2254,6 +2322,15 @@ unless `SMIX_HEAVY_DEVICES_ALONE=0`. Whatever the weights say, nothing boots
 while the kernel reports critical memory pressure or less than 15% of memory
 is free. Swap in use is not read: macOS keeps it long after the pressure that
 grew it has passed. A device that is already running is not weighed again.
+Emulators are read from the machine's process table, so every emulator
+counts, whoever started it. `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` counts only
+the emulators whose AVD this AVD home holds (an `<avd>.ini` in
+`ANDROID_AVD_HOME`, else `~/.android/avd`), although memory is shared by
+every emulator on the machine, whichever AVD home it comes from: it exists
+so that a run can weigh only the emulators it started itself. Set to 1 while
+neither `ANDROID_AVD_HOME` nor `HOME` is set, the budget is refused (exit 1,
+`cause: "flow"`) rather than counting no emulator; any value other than 0 or
+1 is refused.
 
 ```bash
 smix sim boot --device sim-smix-02 --wait-ms 600000    # queue for up to ten minutes instead of refusing
@@ -2278,6 +2355,18 @@ short:
 ```bash
 smix sim budget --need phone --need android-phone
 ```
+
+While `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1` is in effect, `smix sim budget`
+says so in a line of its own, `SMIX_DEVICE_BUDGET_AVD_HOME_ONLY=1: counted
+only the emulators of AVD home <path>; running and not counted: <serial>
+(<avd>), …` (`none` when every running emulator is this home's), also with
+`--device`, where the line comes before `room for: <device>`. With
+`--json` it prints `avdHomeOnly` (`true` or `false`), `avdHome` (the AVD
+home it counted by; `null` when the variable is not in effect) and
+`notCounted`: each running emulator left out of the count, as `serial` and
+`avd` (`serial` is `null` for an emulator whose command line names no port),
+and an empty list when the variable is not in effect. Those emulators hold
+memory all the same.
 
 ### Taking down one task's resources (`smix cleanup`)
 
@@ -2368,8 +2457,10 @@ A row kept for a reason that does not fail the command is also a `left
 put back <id>'s settings: …` line on stderr. `kind` is `null` for a device
 of no known kind. The list is in every `cleanup --orphans` result,
 `--dry-run` included and exit 1 included (`ok` is then `false`, `why`
-says what failed and `cause` is `unknown`: the things that failed are a
-count, each with its own reason on stderr), and is `[]` when no row was kept; it is `null` only
+says what failed and `cause` is the cause of the first thing that
+failed, `unknown` only where simctl or adb exited in failure and gave
+words only: the things that failed are a count, each with its own reason
+on stderr), and is `[]` when no row was kept; it is `null` only
 when the ledgers could not be walked at all. The rows stay in the ledger
 until the settings are put back; `smix status` lists them.
 
@@ -2884,6 +2975,26 @@ reports a human or an agent has to read.
 Headless boot, capture and runner start together (`up`), and the
 reverse (`down`). The guard rejects a windowed session by default;
 `--soft` accepts the soft-capsule fallback.
+
+`capsule down` goes on past a step that did not finish (the runner's
+teardown, reading the device's ledger, stopping the capture, the shutdown)
+and keeps the capsule's record when any did. With `--json` it exits 1 with
+the failure object, whose `cause` is the first failed step's and whose
+`message` is `capsule down did not finish, its record is kept: ` and each
+failed step's sentence, joined by `; `. Beside them, `steps` lists every
+failed step in the order they ran, one object each: `step` (`runner`,
+`ledger`, `capture` or `shutdown`), `cause` (that step's own, so a later
+step's cause is not lost behind the first's) and `message` (that step's own
+sentence, as it stands in the top-level `message`).
+
+```json
+{"ok": false, "verb": "capsule down", "cause": "flow", "code": "DRIVER_ERROR",
+ "message": "capsule down did not finish, its record is kept: capture: only http:// supported, got ftp://made-up/api/capture/stop; shutdown: xcrun simctl shutdown <UDID> exited 3 (200ms): …",
+ "steps": [
+   {"step": "capture", "cause": "flow", "message": "capture: only http:// supported, got ftp://made-up/api/capture/stop"},
+   {"step": "shutdown", "cause": "unknown", "message": "shutdown: xcrun simctl shutdown <UDID> exited 3 (200ms): …"}
+ ], …}
+```
 
 iOS Simulators only, and it says so rather than trying: all three of its
 legs — the simulator-window guard, `simctl boot`, the `/live` capture — are

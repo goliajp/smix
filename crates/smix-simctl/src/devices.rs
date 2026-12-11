@@ -57,8 +57,9 @@ const LIST_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
 /// # Errors
 ///
 /// [`DeviceControlError::Spawn`] when `xcrun` cannot be run or gives no
-/// answer in time, [`DeviceControlError::Malformed`] for an answer that is
-/// not the device list.
+/// answer in time, [`DeviceControlError::ListExited`] when simctl exits
+/// non-zero, [`DeviceControlError::Malformed`] for an answer that is not
+/// the device list.
 pub fn list_blocking() -> Result<Vec<SimctlDevice>, DeviceControlError> {
     parse(&String::from_utf8_lossy(&list_output()?))
 }
@@ -69,9 +70,10 @@ fn list_output() -> Result<Vec<u8>, DeviceControlError> {
         LIST_LIMIT,
     )?;
     if !out.status.success() {
-        return Err(DeviceControlError::Malformed {
+        return Err(DeviceControlError::ListExited {
             subcommand: "list devices".into(),
-            detail: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            code: out.status.code(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
         });
     }
     Ok(out.stdout)

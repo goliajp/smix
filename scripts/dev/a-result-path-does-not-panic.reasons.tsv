@@ -1,0 +1,345 @@
+# Each place a result path of smix-cli, smix-mcp, smix-capsule, smix-simctl, smix-lease or
+# smix-sdk could panic, and why it does not: path, item, kind, code line, reason.
+# Read by a-result-path-does-not-panic.py; one line per place, no more and no fewer.
+crates/smix-cli/src/act/error.rs	ActError::read_after	expect	match serde_json::to_value(fields).expect("a command's fields serialize") {	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/act/error.rs	ActError::read_after	unreachable!	other => unreachable!("fields are an object: {other}"),	to_value of a Fields type is an object: Fields is implemented only for structs and json!({..}) maps
+crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	for part in &parts[1..] {	split always yields at least one part, so [1..] is at most empty
+crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	let x: i32 = parts[0]	parts.len() == 2 is checked just above
+crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	.map_err(|_| format!("bad x `{}`", parts[0]))?;	parts.len() == 2 is checked just above
+crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	let y: i32 = parts[1]	parts.len() == 2 is checked just above
+crates/smix-cli/src/annotation_spec.rs	parse_annotation_spec	index	.map_err(|_| format!("bad y `{}`", parts[1]))?;	parts.len() == 2 is checked just above
+crates/smix-cli/src/bench.rs	compare	division	let pct = (cur_ns - base_ns) / base_ns * 100.0;	float division (f64 nanoseconds); a zero baseline gives inf, not a panic
+crates/smix-cli/src/bench.rs	median_ns	expect	samples.sort_by(|a, b| a.partial_cmp(b).expect("no NaN timing"));	the samples are elapsed nanoseconds as f64, never NaN
+crates/smix-cli/src/bench.rs	median_ns	index	samples[samples.len() / 2]	median_ns is called only with the constant BENCH_ITERATIONS, which is nonzero, so samples is not empty and len/2 is in bounds
+crates/smix-cli/src/boot_lock.rs	boot_under_lock	index	let mut under_lock = Command::new(&lock[0]);	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/boot_lock.rs	boot_under_lock	index	.args(&lock[1..])	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/boot_lock.rs	boot_under_lock	index	let failed = |e| CliError::host(format!("SMIX_BOOT_LOCK ({}): {e}", lock[0]));	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/boot_lock.rs	keep_while_up	index	let child = Command::new(&hold[0])	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.args(&hold[1..])	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/boot_lock.rs	keep_while_up	index	.map_err(|e| CliError::host(format!("SMIX_DEVICE_HOLD ({}): {e}", hold[0])))?;	prefix() filters out an empty word list, so it has at least one element
+crates/smix-cli/src/budget_cmd.rs	room_for	index	let rest: u64 = need[i..].iter().map(|c| c.weight()).sum();	i comes from need.iter().enumerate(), so need[i..] is in bounds
+crates/smix-cli/src/capsule/up.rs	start_capture	index	Ok(reply) => rollback_token = reply["rollbackToken"].as_str().map(str::to_owned),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/cmd/run/batch.rs	run_batch	index	super::not_run::answer(&flows[idx + 1..], flow_path, out_fmt, &mut junit_suites);	idx is the index of the flow being run in flows, so idx + 1 <= flows.len()
+crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	let devices = &all_devices[..sim_count];	run_parallel is called only when sim_count > 1, and effective_sim_count clamps it to all_devices.len()
+crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	devices[i].clone(),	shard_flows returns sim_count buckets, and devices has sim_count elements
+crates/smix-cli/src/cmd/run/fanout.rs	run_parallel	index	idxs.iter().map(|&j| flow_strs[j].clone()).collect(),	shard_flows hands out indices below flow_strs.len()
+crates/smix-cli/src/cmd/sim_app.rs	sim	unreachable!	_ => unreachable!("cmd::sim routes only this family's verbs here"),	cmd::sim sends only this family's SimAction variants to this function; those are matched in the arms above by name
+crates/smix-cli/src/cmd/sim_io.rs	exec_arity_complaint	index	args[stray],	stray is a position in args itself
+crates/smix-cli/src/cmd/sim_io.rs	sim	unreachable!	_ => unreachable!("cmd::sim routes only this family's verbs here"),	cmd::sim sends only this family's SimAction variants to this function; those are matched in the arms above by name
+crates/smix-cli/src/cmd/sim_power.rs	sim	unreachable!	_ => unreachable!("cmd::sim routes only this family's verbs here"),	cmd::sim sends only this family's SimAction variants to this function; those are matched in the arms above by name
+crates/smix-cli/src/cmd/sim_power.rs	boot_sim	expect	let sim = registered.as_ref().expect("checked above");	booting_emulator is true only when registered.is_some_and(..) held three lines above
+crates/smix-cli/src/cmd/sim_registry.rs	sim	unreachable!	_ => unreachable!("cmd::sim routes only this family's verbs here"),	cmd::sim sends only this family's SimAction variants to this function; those are matched in the arms above by name
+crates/smix-cli/src/cmd/sim_settings.rs	sim	unreachable!	_ => unreachable!("cmd::sim routes only this family's verbs here"),	cmd::sim sends only this family's SimAction variants to this function; those are matched in the arms above by name
+crates/smix-cli/src/departures.rs	console_tail	index	lines[from..].iter().map(|l| (*l).to_string()).collect()	the start is len.saturating_sub(n), never past the end
+crates/smix-cli/src/device_hub.rs	string	index	Some(String::from_utf8_lossy(&buf[..end]).into_owned())	end is a position in buf or buf.len()
+crates/smix-cli/src/device_resolve.rs	resolution_json	expect	serde_json::to_value(s.kind).expect("a unit enum with derived Serialize always serialises")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/down/sweep.rs	sweep_recorders	index	&verdicts[sim.udid.as_str()],	verdicts is built from read_books over every registered udid of the same registry, so each sim's udid is a key
+crates/smix-cli/src/down/sweep.rs	shutdown_registered	index	match shutdown_for(alias, &sim.udid, booted, &verdicts[sim.udid.as_str()]) {	verdicts is built from read_books over every registered udid of the same registry, so each sim's udid is a key
+crates/smix-cli/src/down.rs	device_named_by	index	&line[at + 3..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/down.rs	device_named_by	index	&line[at + "simctl io ".len()..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/down.rs	leading_device_id	index	(end > 0).then(|| &rest[..end])	end is a find on rest or rest.len(), and the characters before it are ASCII
+crates/smix-cli/src/emulator_away/end.rs	below	index	let parent = found[at];	the loop runs while at < found.len()
+crates/smix-cli/src/federation/junit.rs	suites_of	index	let len = rest[start..]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/federation/junit.rs	suites_of	index	suites.push(&rest[start..end]);	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/federation/junit.rs	suites_of	index	rest = &rest[end..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/federation/merge.rs	failed_node_cause	index	.find(|leaf| leaf["ok"] == false)	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/federation/merge.rs	failed_node_cause	index	let named = match &leaf["cause"] {	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/federation/merge.rs	failed_node_cause	index	serde_json::Value::Null => &leaf["failure"]["cause"],	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/federation/merge.rs	failed_node_cause	index	serde_json::Value::Null => &leaf["failure"]["cause"], #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/federation/merge.rs	fan_out	index	let node = &nodes[assignment.node];	the scheduler builds assignments from the same nodes list, each node index below nodes.len()
+crates/smix-cli/src/federation/merge.rs	fan_out	index	let slot_flows: Vec<String> = assignment.flows.iter().map(|&i| flows[i].clone()).collect();	the scheduler hands out flow indices below flows.len()
+crates/smix-cli/src/federation/merge.rs	fan_out	index	let node = &nodes[assignment.node]; #2	the scheduler builds assignments from the same nodes list, each node index below nodes.len()
+crates/smix-cli/src/federation/unstarted.rs	NoFlowReachedAStep::of	index	let said = |name: &str| match &flow[name] {	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/federation/unstarted.rs	NoFlowReachedAStep::of	unreachable!	other => unreachable!("a flow that reached no step says `{name}` in words: {other}"),	unstarted_report writes runOutcome and error as strings for every flow it builds
+crates/smix-cli/src/fence/rules.rs	judge_one	index	match tool.map(|i| (basename(args[i]), &args[i + 1..])) {	i is a position in args, and args[i + 1..] is at most empty
+crates/smix-cli/src/fence/rules.rs	judge_one	index	match tool.map(|i| (basename(args[i]), &args[i + 1..])) { #2	i is a position in args, and args[i + 1..] is at most empty
+crates/smix-cli/src/fence/rules.rs	judge_one	index	let kills = args.windows(2).any(|w| w[0] == "emu" && w[1] == "kill");	windows(2) yields slices of exactly two
+crates/smix-cli/src/fence/rules.rs	judge_one	index	let kills = args.windows(2).any(|w| w[0] == "emu" && w[1] == "kill"); #2	windows(2) yields slices of exactly two
+crates/smix-cli/src/fence/rules.rs	judge_one	index	Some(i) if i + 1 < args.len() => nested(args[i + 1], depth),	the arm's guard checked i + 1 < args.len()
+crates/smix-cli/src/fill_secret/selector_flags.rs	rewrite	index	let verb = argv[at].clone();	verb_at returns an index below argv.len()
+crates/smix-cli/src/fill_secret/selector_flags.rs	rewrite	index	let mut out: Vec<String> = argv[..=at].to_vec();	verb_at returns an index below argv.len()
+crates/smix-cli/src/fill_secret/selector_flags.rs	rewrite	index	let mut rest = argv[at + 1..].iter();	verb_at returns an index below argv.len(), so at + 1 <= len
+crates/smix-cli/src/fill_secret/selector_flags.rs	rewrite	index	if let Some(written) = out[at + 1..].iter().find(|a| looks_like_a_selector(a)) {	out starts as argv[..=at], so at + 1 <= out.len()
+crates/smix-cli/src/fill_secret/selector_flags.rs	verb_at	index	let a = &argv[i];	the loop runs while i < argv.len()
+crates/smix-cli/src/fill_secret.rs	parse_or_exit	index	let masked = mask_fill_values(&said, &argv[2..]);	the guard read argv.get(1), so argv has at least two elements and [2..] is at most empty
+crates/smix-cli/src/host_remote/compose.rs	script	division	keep_while_up(device, wait_ms.div_ceil(1000), &caller.keeper_key(&step))	div_ceil by the literal 1000; it cannot divide by zero
+crates/smix-cli/src/host_remote/mod.rs	run	expect	let command = crate::outcome::running().expect("--host is read off a parsed command line");	outcome::adopt sets the running command when the command line is parsed, before --host is acted on
+crates/smix-cli/src/host_remote/mod.rs	said_here	index	let start = line[..at]	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/host_remote/mod.rs	said_here	index	if line[start..at].starts_with('/') {	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-cli/src/lease_cmd/reconcile.rs	reconcile	expect	.expect("a divergence implies a checkout book");	a LedgerDivergence is only produced by comparing the checkout book with the machine's, so a divergence means the checkout book was read
+crates/smix-cli/src/lease_cmd.rs	run	unreachable!	| LeaseAction::Scope { .. } => unreachable!("routed to scope_lease::run"),	scope_lease::run answers these variants itself and hands only the others on to lease_cmd::run (cmd/lease.rs)
+crates/smix-cli/src/lease_cmd.rs	run	unreachable!	unreachable!("clap requires a device or --scope")	clap requires a device or --scope, and scope_lease::run answers every variant that carries --scope before this
+crates/smix-cli/src/legacy.rs	stray_positional	index	&& (i == 0 || !rest[i - 1].starts_with("--") || rest[i - 1].contains('='))	the || short-circuits at i == 0, so rest[i - 1] is read only for i >= 1
+crates/smix-cli/src/legacy.rs	stray_positional	index	&& (i == 0 || !rest[i - 1].starts_with("--") || rest[i - 1].contains('=')) #2	the || short-circuits at i == 0, so rest[i - 1] is read only for i >= 1
+crates/smix-cli/src/legacy.rs	answers	index	let rest = &words[path.len()..];	words.starts_with(&path) was checked just above, so path.len() <= words.len()
+crates/smix-cli/src/legacy.rs	sentence	expect	.expect("the table has a row for every 26 spelling a command names")	called only with the constant pairs (sim settings, DEVICE), (sim boot, DEVICE), (tap, --port), (sim launch, DEVICE), each a row of legacy/table.rs
+crates/smix-cli/src/notification_cmd/android.rs	tap	index	let n = &all[i];	i comes from which() over the same list, which answers Ok only for an index below all.len()
+crates/smix-cli/src/notification_cmd/ios.rs	tap	index	let id = all[i].id.clone();	i comes from which() over the same list, which answers Ok only for an index below all.len()
+crates/smix-cli/src/notification_cmd/ios.rs	tap	index	title: all[i].title.clone(),	i comes from which() over the same list, which answers Ok only for an index below all.len()
+crates/smix-cli/src/notification_cmd/ios.rs	tap	index	all[i].title	i comes from which() over the same list, which answers Ok only for an index below all.len()
+crates/smix-cli/src/notification_cmd.rs	middle	division	((b.x + b.w / 2.0 - r.x) / r.w).clamp(0.0, 1.0),	float division (f64 bounds); a zero-sized root gives NaN or inf, not a panic
+crates/smix-cli/src/notification_cmd.rs	middle	division	((b.y + b.h / 2.0 - r.y) / r.h).clamp(0.0, 1.0),	float division (f64 bounds); a zero-sized root gives NaN or inf, not a panic
+crates/smix-cli/src/notification_cmd.rs	row_of	index	let n = &all[i];	row_of is called with i from which() over the same list, below all.len()
+crates/smix-cli/src/notification_cmd.rs	row_of	index	let newer = all[..i]	row_of is called with i from which() over the same list, below all.len()
+crates/smix-cli/src/outcome/failure.rs	Failure::with	panic!	panic!("a command's own field is named `{taken}`, which the failure has");	the own field names are literals in the command's code, none of them a failure field; the result call-site tests build each
+crates/smix-cli/src/outcome/result.rs	state	expect	serde_json::to_value(fields).expect("a command's fields serialize")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/outcome/result.rs	state	panic!	panic!("a state read before or after a change is an object");	Fields is implemented only for structs and json!({..}) maps, which serialize to objects
+crates/smix-cli/src/outcome/result.rs	state	assert!	assert!(	whether a state has fields is fixed by the command's code (a struct or json! map), not by what a run read
+crates/smix-cli/src/outcome/result.rs	Outcome::with	panic!	panic!("a command's own field is named `{taken}`, which the result has");	the own field names are literals in the command's code, none of them a result field; the result call-site tests build each
+crates/smix-cli/src/outcome.rs	adopt	expect	.expect("one command line is parsed per process");	adopt is called once per process, from fill_secret::parse_or_exit
+crates/smix-cli/src/outcome.rs	adopt	expect	.expect("one command line is parsed per process"); #2	adopt is called once per process, from fill_secret::parse_or_exit
+crates/smix-cli/src/outcome.rs	put	expect	.expect("an object prints");	serde_json::to_string of a Value cannot fail: every key is a string
+crates/smix-cli/src/outcome.rs	last_word	expect	.expect("a failure serializes")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/outcome.rs	<top>	unreachable!	other => unreachable!("braces make an object: {other}"),	json!({..}) with braces always builds an object
+crates/smix-cli/src/outcome.rs	read_object	expect	serde_json::to_value(fields).expect("a command's fields serialize")	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/outcome.rs	read_object	panic!	panic!("a command's --json fields are an object");	Fields is implemented only for structs and json!({..}) maps, which serialize to objects
+crates/smix-cli/src/outcome.rs	read_object	assert!	assert!(before.is_none(), "a command's fields already name `ok`");	no Fields type of a command has a field named ok; the field names are literals in the command's code
+crates/smix-cli/src/outcome.rs	print_failed_read	unreachable!	unreachable!("a read's object is an object");	read_object returns Value::Object on every path
+crates/smix-cli/src/outcome.rs	print_failed_read	assert!	assert!(before.is_none(), "a command's fields already name `cause`");	no Fields type of a failed read has a field named cause; the field names are literals in the command's code
+crates/smix-cli/src/outcome.rs	print_line	expect	&serde_json::to_value(fields).expect("a line's fields serialize"),	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/parallel.rs	shard_flows	index	buckets[flow % device_count].push(flow);	device_count is checked nonzero at the top, and flow % device_count < device_count = buckets.len()
+crates/smix-cli/src/parallel.rs	shard_flows	division	buckets[flow % device_count].push(flow);	device_count is checked nonzero at the top, and flow % device_count < device_count = buckets.len()
+crates/smix-cli/src/parallel.rs	Started::add	expect	let mut pids = self.pids.lock().expect("no thread panics holding the pids");	the pids lock is held only around a Vec push and kill(2) calls; neither panics, so no thread panics while holding it and the lock is never poisoned
+crates/smix-cli/src/parallel.rs	Started::give_up	expect	let pids = self.pids.lock().expect("no thread panics holding the pids");	the pids lock is held only around a Vec push and kill(2) calls; neither panics, so no thread panics while holding it and the lock is never poisoned
+crates/smix-cli/src/parallel.rs	run_parallel	expect	.expect("handing on a child's lines does not panic");	the relay thread only reads lines, calls try_put_stdout, which hands a write error back, and Started::give_up, whose lock no thread panics while holding
+crates/smix-cli/src/platform.rs	runner_up_platform	expect	resolve_run_platform(None, device_kind).expect("a known kind always maps")	resolve_run_platform answers Ok for every Some(kind); only None with no explicit platform is an error
+crates/smix-cli/src/process_entry.rs	run	expect	.expect("failed building the tokio runtime");	building a two-thread tokio runtime fails only when the OS refuses threads, before any command has run; there is no result to answer yet
+crates/smix-cli/src/record_cmd.rs	playable	index	if &head[4..8] == b"moov" {	head is a fixed [u8; 8]
+crates/smix-cli/src/record_cmd.rs	playable	index	let size = match u32::from_be_bytes([head[0], head[1], head[2], head[3]]) {	head is a fixed [u8; 8]
+crates/smix-cli/src/record_cmd.rs	playable	index	let size = match u32::from_be_bytes([head[0], head[1], head[2], head[3]]) { #2	head is a fixed [u8; 8]
+crates/smix-cli/src/record_cmd.rs	playable	index	let size = match u32::from_be_bytes([head[0], head[1], head[2], head[3]]) { #3	head is a fixed [u8; 8]
+crates/smix-cli/src/record_cmd.rs	playable	index	let size = match u32::from_be_bytes([head[0], head[1], head[2], head[3]]) { #4	head is a fixed [u8; 8]
+crates/smix-cli/src/scope_lease.rs	acquire	division	idle_secs: args.idle_ms.div_ceil(1000),	div_ceil by the literal 1000; it cannot divide by zero
+crates/smix-cli/src/settings_cmd/android.rs	from	index	m.insert(Key::WindowAnimationScale, Value::Num(scales[0]));	scales is ANIMATION_SCALES mapped, three elements
+crates/smix-cli/src/settings_cmd/android.rs	from	index	m.insert(Key::TransitionAnimationScale, Value::Num(scales[1]));	scales is ANIMATION_SCALES mapped, three elements
+crates/smix-cli/src/settings_cmd/android.rs	from	index	m.insert(Key::AnimatorDurationScale, Value::Num(scales[2]));	scales is ANIMATION_SCALES mapped, three elements
+crates/smix-cli/src/settings_cmd/android.rs	set	index	.set_animation_scale(serial, ANIMATION_SCALES[0], *s)	ANIMATION_SCALES is a const array of three
+crates/smix-cli/src/settings_cmd/android.rs	set	index	.set_animation_scale(serial, ANIMATION_SCALES[1], *s)	ANIMATION_SCALES is a const array of three
+crates/smix-cli/src/settings_cmd/android.rs	set	index	.set_animation_scale(serial, ANIMATION_SCALES[2], *s)	ANIMATION_SCALES is a const array of three
+crates/smix-cli/src/settings_cmd/device_keys.rs	parse	unreachable!	other => unreachable!("{} is not parsed here", other.name()),	Key::parse calls this only from its NetworkSpeed / NetworkDelay / BatteryLevel / BackgroundProcessLimit arm, and those four are matched above
+crates/smix-cli/src/settings_cmd/hardware_keyboard.rs	could_not_read	index	(said["error"] == "keyboard_state_unreadable")	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/settings_cmd/hardware_keyboard.rs	could_not_read	index	.then(|| said["saw"].as_str().map(str::to_owned))?	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/settings_cmd/ios.rs	set	expect	.set_accessibility(udid, switch(*k).expect("matched"), *on)	the match guard on the arm checked switch(*k).is_some()
+crates/smix-cli/src/settings_cmd/key.rs	Key::parse	expect	"12" | "24" => Ok(Value::Num(t.parse().expect("matched"))),	t is "12" or "24" in this arm, both parse as numbers
+crates/smix-cli/src/settings_cmd/key.rs	Key::parse	index	Some(i) => Ok(Value::Text(WEEKDAYS[i].into())),	i is a position in WEEKDAYS itself
+crates/smix-cli/src/settings_cmd/mod.rs	print	index	app["id"].as_str().unwrap_or("the app")	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/sim_create.rs	image_dir	index	&& parts[0] == "system-images"	the && short-circuits on parts.len() == 4
+crates/smix-cli/src/sim_guard.rs	sim_verb_supports	unreachable!	| SimAction::Openurl { .. } => unreachable!("answered by the platform table"),	table_action_of answers Some for these variants, so the platform-table branch above returned before this match
+crates/smix-cli/src/sim_list.rs	cmd_sim_list	index	row["formFactor"] = form.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
+crates/smix-cli/src/sim_list.rs	cmd_sim_list_registered	index	row["runnerBundlePrefix"] = prefix.into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
+crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 's')) => span(&t[..i], 1),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
+crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'm')) => span(&t[..i], 60),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
+crates/smix-cli/src/sim_log.rs	since_epoch	index	Some((i, 'h')) => span(&t[..i], 3600),	i is the byte offset of the last char, which is ASCII in this arm, so [..i] is on a boundary
+crates/smix-cli/src/sim_log.rs	run	expect	relayed.await.expect("the relay does not panic");	the relay task only reads lines and calls print_line, whose write exits the process instead of panicking
+crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.width()) / f64::from(screen.width())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
+crates/smix-cli/src/sim_split.rs	share	division	f64::from(primary.height()) / f64::from(screen.height())	float division (f64); a zero-sized screen gives NaN or inf, not a panic
+crates/smix-cli/src/sim_split.rs	Dp::size	division	let dp = |px: i32| i64::from(px) * 160 / i64::from(self.0);	Dp is built only by Dp::of from smix_adb's parse_density, which filters out a density of 0
+crates/smix-cli/src/status_cmd/display.rs	one_device	index	s["sessionId"].as_str().unwrap_or("—"),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/status_cmd/display.rs	one_device	index	s["bundleId"].as_str().unwrap_or("—"),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/status_cmd/display.rs	one_device	index	s["runnerPort"],	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/status_cmd/display.rs	one_device	index	s["openedAtMs"],	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/status_cmd/display.rs	one_device	index	s["lastActivatedAtMs"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-cli/src/status_cmd/runners.rs	ask_sessions	expect	let mut session = serde_json::to_value(session).expect("a session serializes");	serde_json::to_value of a type with derived Serialize and string keys fails only on a map with non-string keys or a failing custom Serialize; this type has neither
+crates/smix-cli/src/status_cmd/runners.rs	ask_sessions	index	session["runnerPort"] = (*port).into();	IndexMut on a serde_json::Value that is an object, built a few lines above, inserts the key; it panics only on a value that is not an object
+crates/smix-mcp/src/frames.rs	SmixMcpService::smix_tap_then_screenshot	index	Some(i) => layers[i].clone(),	first_visible_layer answers an index from layers.iter().enumerate() over the same layers
+crates/smix-mcp/src/idle.rs	limit_from	index	let n: u64 = raw[..raw.len() - 1].parse().map_err(|_| bad())?;	the last char matched s, m or h above (ASCII, raw not empty), so raw.len() - 1 is a char boundary
+crates/smix-mcp/src/idle.rs	Activity::touch	expect	*self.last_command.lock().expect("activity lock") = Instant::now();	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/idle.rs	Activity::idle	expect	self.last_command.lock().expect("activity lock").elapsed()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/idle.rs	Activity::beat_due	expect	let mut last = self.last_beat.lock().expect("activity lock");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/idle.rs	Activity::reset_beat	expect	*self.last_beat.lock().expect("activity lock") = None;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_find	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
+crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_assert_visible	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
+crates/smix-mcp/src/read_tools.rs	SmixMcpService::smix_assert_not_visible	index	smix_selector::describe_selector(&layers[i])	the hit is an index from first_visible_layer over the same layers
+crates/smix-mcp/src/selector_params.rs	SelectorParams::to_selector	unreachable!	unreachable!("exactly one field was present")	the count check at the top returns an error unless exactly one field is present, and each field returns in its branch above
+crates/smix-mcp/src/session.rs	SessionState::bind	expect	*self.let_go.lock().expect("session lock") = None;	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/session.rs	SessionState::bind	expect	let mut slot = self.bound.lock().expect("session lock");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/session.rs	SessionState::current	expect	self.bound.lock().expect("session lock").clone()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/session.rs	SessionState::release	expect	self.bound.lock().expect("session lock").take()	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/session.rs	SessionState::let_go	expect	*self.let_go.lock().expect("session lock") = Some(why);	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-mcp/src/session.rs	SessionState::require	expect	.expect("session lock")	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-capsule/src/android_foreground.rs	parse_windows	index	let doc: serde_json::Value = serde_json::from_str(&body[start..]).ok()?;	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/runner/bring_up/forwarder.rs	tail_for_error	index	lines[start..]	the start is len.saturating_sub(n), never past the end
+crates/smix-capsule/src/runner/bring_up.rs	device_preflight_block	index	let rest = &text[at + "NSLocalizedRecoverySuggestion=".len()..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/runner/bring_up.rs	device_preflight_block	index	rest[..end].trim().to_string()	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/runner/build/build_record.rs	path	expect	let name = ledger.file_name().expect("a ledger path names a file");	lease_path joins the leases directory with a file named for an id it checked can name a file, so it has a file name
+crates/smix-capsule/src/runner/build/build_record.rs	put	expect	let dir = at.parent().expect("a record path has a parent");	the path is a directory joined with a file name a line above, so it has a parent
+crates/smix-capsule/src/runner/health.rs	health_runner_version	index	let json_bytes = &body[body_start..];	the start is a position of a 4-byte window in body plus 4, at most body.len()
+crates/smix-capsule/src/runner/health.rs	health_wire_schemas	index	let Ok(value) = serde_json::from_slice::<serde_json::Value>(&body[start..]) else {	the start is a position of a 4-byte window in body plus 4, at most body.len()
+crates/smix-capsule/src/runner/health.rs	probe_session_for	index	.and_then(|start| serde_json::from_slice::<serde_json::Value>(&body[start..]).ok());	the start is a position of a 4-byte window in body plus 4, at most body.len()
+crates/smix-capsule/src/runner/health.rs	exchange	index	match s.read(&mut buf[total..]) {	the loop runs while total < cap = buf.len()
+crates/smix-capsule/src/runner/screenshot.rs	http_body	index	.map(|at| &buf[at + 4..])	at is a position of a 4-byte window, so at + 4 <= buf.len()
+crates/smix-capsule/src/runner/screenshot.rs	parse_http_status	index	let line = std::str::from_utf8(&buf[..line_end]).ok()?;	line_end is a position in buf or buf.len()
+crates/smix-capsule/src/runner/serving.rs	post_soft_cycle	expect	.expect("/soft-cycle is a fixed-wait route");	route_limits has a fixed-wait row for /soft-cycle (r("/soft-cycle", ms(..), NONE, false))
+crates/smix-capsule/src/runner/supervise.rs	collect_log_context	index	lines[start..end].iter().map(|l| l.to_string()).collect()	idx is a position in lines, start <= idx < end <= lines.len()
+crates/smix-capsule/src/runner/supervise.rs	probe_health	index	buf[..n].starts_with(b"HTTP/1.1 200") || buf[..n].starts_with(b"HTTP/1.0 200")	n is what read returned into buf, at most buf.len()
+crates/smix-capsule/src/runner/supervise.rs	probe_health	index	buf[..n].starts_with(b"HTTP/1.1 200") || buf[..n].starts_with(b"HTTP/1.0 200") #2	n is what read returned into buf, at most buf.len()
+crates/smix-capsule/src/runner_android/apk.rs	build_apk_in	index	let tail = all[all.len().saturating_sub(15)..].join("\n");	the start is len.saturating_sub(n), never past the end
+crates/smix-capsule/src/runner_android/instrumentation.rs	log_tail	index	lines[lines.len().saturating_sub(15)..].join("\n")	the start is len.saturating_sub(n), never past the end
+crates/smix-capsule/src/runner_android.rs	get_body	index	raw.extend_from_slice(&scratch[..n]);	n is what read returned into scratch, at most scratch.len()
+crates/smix-capsule/src/runner_android.rs	arrived	index	let Some(declared) = content_length(&raw[..head]) else {	find_header_end answers an offset within raw
+crates/smix-capsule/src/runner_android.rs	runner_view_is_current	index	let Ok(doc) = serde_json::from_str::<serde_json::Value>(&body[start..]) else {	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/runner_log.rs	tail	index	all[start..].join("\n")	the start is len.saturating_sub(n), never past the end
+crates/smix-capsule/src/runner_view/survey.rs	survey	index	Some(b'p') => pid = line[1..].parse().ok(),	the first byte is b'p' (ASCII), so [1..] is in bounds and on a boundary
+crates/smix-capsule/src/signing.rs	common_name	index	let rest = &line[start..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	common_name	index	Some(rest[..end].to_string())	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	subject_ou	index	let rest = &subject[at..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	subject_ou	index	let ou = rest[..end].trim();	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	extract_first_team	index	let rest = &text[at..];	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	extract_first_team	index	let close = rest[open..].find("</string>")?;	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-capsule/src/signing.rs	extract_first_team	index	Some(rest[open..open + close].trim().to_string())	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-simctl/src/bplist.rs	parse	index	let trailer = &bytes[bytes.len() - 32..];	bytes.len() >= 40 is checked just above
+crates/smix-simctl/src/bplist.rs	parse	index	let offset_size = usize::from(trailer[6]);	trailer is the last 32 bytes
+crates/smix-simctl/src/bplist.rs	parse	index	let ref_size = usize::from(trailer[7]);	trailer is the last 32 bytes
+crates/smix-simctl/src/bplist.rs	parse	index	let word = |at: usize| usize::try_from(be(&trailer[at..at + 8])).unwrap_or(usize::MAX);	called with 8, 16 and 24 only; at + 8 <= 32
+crates/smix-simctl/src/bplist.rs	parse	index	let offsets = bytes[table..end]	end is filtered to <= bytes.len() and is table plus a product, so table <= end
+crates/smix-simctl/src/bplist.rs	Reader::counted	index	let marker = self.slice(at + 1, 1)?[0];	slice returns Ok only with a slice of exactly len bytes (bytes.get(at..at + len)), here 1, so [0] is in bounds
+crates/smix-simctl/src/bplist.rs	Reader::object	index	let marker = self.slice(at, 1)?[0];	slice returns Ok only with a slice of exactly len bytes (bytes.get(at..at + len)), here 1, so [0] is in bounds
+crates/smix-simctl/src/bplist.rs	Reader::object	index	Value::Int(be(&b[b.len().saturating_sub(8)..]) as i64)	the start is len.saturating_sub(n), never past the end
+crates/smix-simctl/src/child_env.rs	stderr_head	index	stderr[..stderr.floor_char_boundary(256)].to_owned()	floor_char_boundary(256) is at most len and on a boundary
+crates/smix-simctl/src/client_apps.rs	SimctlClient::with_screenshot_pacer	expect	.expect("screenshot pacer mutex must not be poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-simctl/src/client_apps.rs	SimctlClient::with_sim_health	expect	.expect("screenshot pacer mutex must not be poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-simctl/src/client_apps.rs	SimctlClient::spawn_defaults	expect	Err(did_not_start_err.expect("DEFAULTS_PROGRAMS is not empty"))	the loop over the non-empty DEFAULTS_PROGRAMS sets did_not_start_err on every pass that does not return
+crates/smix-simctl/src/client_media.rs	SimctlClient::screenshot_via_simctl	expect	.expect("screenshot pacer mutex must not be poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-simctl/src/client_media.rs	SimctlClient::screenshot_via_simctl	expect	.expect("screenshot pacer mutex must not be poisoned"); #2	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-simctl/src/crash_report.rs	parse	index	let thread = body["faultingThread"].as_u64().unwrap_or(0) as usize;	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	let frames = body["threads"][thread]["frames"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	let frames = body["threads"][thread]["frames"] #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	let frames = body["threads"][thread]["frames"] #3	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	.filter_map(|f| f["symbol"].as_str().map(str::to_string))	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	body["exception"]["type"].as_str(),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	body["exception"]["type"].as_str(), #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	body["exception"]["signal"].as_str(),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	body["exception"]["signal"].as_str(), #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	let process = match body["procName"].as_str() {	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	None => s(&head["app_name"]),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	bundle: s(&head["bundleID"]),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	captured: s(&body["captureTime"]),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	coalition: s(&body["coalitionName"]),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	termination: s(&body["termination"]["indicator"]),	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/crash_report.rs	parse	index	termination: s(&body["termination"]["indicator"]), #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/devices.rs	runtime_of	index	listing["devices"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/devices.rs	runtime_of	index	d["udid"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-simctl/src/keyboard_sys.rs	c	expect	CString::new(s).expect("no NUL")	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
+crates/smix-simctl/src/notifications.rs	base64	index	out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));	the index is masked with & 63 and ALPHABET has 64 characters
+crates/smix-simctl/src/png_srgb.rs	ensure_srgb_chunk	index	if bytes.len() < 8 || &bytes[..8] != PNG_MAGIC {	the || short-circuits on bytes.len() < 8
+crates/smix-simctl/src/png_srgb.rs	ensure_srgb_chunk	index	out.extend_from_slice(&bytes[..idat_offset]);	idat_offset is a chunk start that scan_png_chunks found inside bytes
+crates/smix-simctl/src/png_srgb.rs	ensure_srgb_chunk	index	out.extend_from_slice(&bytes[idat_offset..]);	idat_offset is a chunk start that scan_png_chunks found inside bytes
+crates/smix-simctl/src/png_srgb.rs	scan_png_chunks	index	u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize;	the loop runs while i + 8 <= bytes.len()
+crates/smix-simctl/src/png_srgb.rs	scan_png_chunks	index	u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize; #2	the loop runs while i + 8 <= bytes.len()
+crates/smix-simctl/src/png_srgb.rs	scan_png_chunks	index	u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize; #3	the loop runs while i + 8 <= bytes.len()
+crates/smix-simctl/src/png_srgb.rs	scan_png_chunks	index	u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]) as usize; #4	the loop runs while i + 8 <= bytes.len()
+crates/smix-simctl/src/png_srgb.rs	scan_png_chunks	index	let ctype = &bytes[i + 4..i + 8];	the loop runs while i + 8 <= bytes.len()
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	crc_input[0..4].copy_from_slice(b"sRGB");	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	crc_input[4] = 0; // perceptual	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	chunk[0..4].copy_from_slice(&1u32.to_be_bytes()); // length = 1 (data byte)	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	chunk[4..8].copy_from_slice(b"sRGB");	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	chunk[8] = 0;	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/png_srgb.rs	synthesized_srgb_chunk	index	chunk[9..13].copy_from_slice(&crc.to_be_bytes());	constant index into a fixed-size array built a line above
+crates/smix-simctl/src/posture_sys.rs	sel	expect	let c = CString::new(name).expect("selector names have no NUL");	the selector names passed are string literals, with no NUL
+crates/smix-simctl/src/posture_sys.rs	to_string	index	String::from_utf8_lossy(&buf[..end]).into_owned()	end is a position in buf or buf.len()
+crates/smix-simctl/src/posture_sys.rs	booted_device	expect	.expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
+crates/smix-simctl/src/posture_sys.rs	booted_device	expect	let class_name = CString::new("SimServiceContext").expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
+crates/smix-simctl/src/posture_sys.rs	HidSession::send	expect	let key = |k: &str| CString::new(k).expect("no NUL");	CString::new fails only on an interior NUL; the argument is a string literal, or a path built from literals and the developer directory, which has none
+crates/smix-simctl/src/registry/migrate.rs	SimRegistry::migrate_inner	index	let before: BTreeMap<String, String> = books[0]	books is a vec of one element built on the line above
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]), #2	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]), #3	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	width: u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]), #4	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	height: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	height: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]), #2	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	height: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]), #3	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	height: u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]), #4	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	len: u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]),	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	len: u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]), #2	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	len: u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]), #3	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	FrameHeader::parse	index	len: u32::from_le_bytes([buf[8], buf[9], buf[10], buf[11]]), #4	buf is a &[u8; 12]
+crates/smix-simctl/src/surface_capture.rs	SurfaceCaptureHost::grab	index	match status[0] {	status is a [u8; 1] filled by read_exact
+crates/smix-lease/src/carry.rs	carry_rows	index	if let Some(i) = (0..seen_rows.len()).find(|&i| !used[i] && seen_rows[i] == *row) {	i ranges over 0..seen_rows.len(), and used has that length
+crates/smix-lease/src/carry.rs	carry_rows	index	if let Some(i) = (0..seen_rows.len()).find(|&i| !used[i] && seen_rows[i] == *row) { #2	i ranges over 0..seen_rows.len(), and used has that length
+crates/smix-lease/src/carry.rs	carry_rows	index	used[i] = true;	i ranges over 0..seen_rows.len(), and used has that length
+crates/smix-lease/src/carry.rs	carry_rows	index	*row = disk_rows[i].clone();	disk_rows.len() == seen_rows.len() is checked at the top, and i < seen_rows.len()
+crates/smix-lease/src/holder/keeper.rs	record_keeper	expect	let dir = at.parent().expect("a keeper path has a parent");	the path is a directory joined with a file name a line above, so it has a parent
+crates/smix-lease/src/owners/created.rs	record_created	expect	let dir = at.parent().expect("a record path has a parent");	the path is a directory joined with a file name a line above, so it has a parent
+crates/smix-lease/src/owners/keyboard.rs	record_set	expect	let dir = at.parent().expect("a record path has a parent");	the path is a directory joined with a file name a line above, so it has a parent
+crates/smix-lease/src/owners/runner_bundle_prefix.rs	record	expect	let dir = at.parent().expect("a record path has a parent");	the path is a directory joined with a file name a line above, so it has a parent
+crates/smix-lease/src/procinfo.rs	Kinfo::i32_at	index	i32::from_ne_bytes(self.0[at..at + 4].try_into().expect("4 bytes"))	Kinfo is built only from a buffer of at least KINFO_SIZE bytes: facts and parent wrap what kinfo_answer accepted, which refuses a shorter answer, and rows::list wraps the KINFO_SIZE-byte chunks of as_chunks::<KINFO_SIZE>, which leaves a shorter tail out, the offsets are fields of kinfo_proc inside it, and the slice is exactly 4 bytes
+crates/smix-lease/src/procinfo.rs	Kinfo::i32_at	expect	i32::from_ne_bytes(self.0[at..at + 4].try_into().expect("4 bytes"))	Kinfo is built only from a buffer of at least KINFO_SIZE bytes: facts and parent wrap what kinfo_answer accepted, which refuses a shorter answer, and rows::list wraps the KINFO_SIZE-byte chunks of as_chunks::<KINFO_SIZE>, which leaves a shorter tail out, the offsets are fields of kinfo_proc inside it, and the slice is exactly 4 bytes
+crates/smix-lease/src/procinfo.rs	Kinfo::start	index	self.0[START_SEC..START_SEC + 8]	Kinfo is built only from a buffer of at least KINFO_SIZE bytes: facts and parent wrap what kinfo_answer accepted, which refuses a shorter answer, and rows::list wraps the KINFO_SIZE-byte chunks of as_chunks::<KINFO_SIZE>, which leaves a shorter tail out, and START_SEC + 8 is inside kinfo_proc
+crates/smix-lease/src/procinfo.rs	Kinfo::start	expect	.expect("8 bytes"),	the slice is exactly 8 bytes
+crates/smix-lease/src/procinfo.rs	Kinfo::zombie	index	self.0[STAT] == SZOMB	Kinfo is built only from a buffer of at least KINFO_SIZE bytes: facts and parent wrap what kinfo_answer accepted, which refuses a shorter answer, and rows::list wraps the KINFO_SIZE-byte chunks of as_chunks::<KINFO_SIZE>, which leaves a shorter tail out, and STAT is inside kinfo_proc
+crates/smix-lease/src/procinfo.rs	Kinfo::comm	index	let raw = &self.0[COMM..COMM + COMM_LEN];	Kinfo is built only from a buffer of at least KINFO_SIZE bytes: facts and parent wrap what kinfo_answer accepted, which refuses a shorter answer, and rows::list wraps the KINFO_SIZE-byte chunks of as_chunks::<KINFO_SIZE>, which leaves a shorter tail out, and COMM + COMM_LEN is inside kinfo_proc
+crates/smix-lease/src/procinfo.rs	Kinfo::comm	index	String::from_utf8_lossy(&raw[..end]).into_owned()	end is a position in raw or raw.len()
+crates/smix-lease/src/procinfo.rs	argv	index	let argc = usize::try_from(i32::from_ne_bytes(buf[..4].try_into().ok()?)).ok()?;	size >= size_of::<c_int>() = 4 is checked above and buf is truncated to size
+crates/smix-lease/src/procinfo.rs	argv	index	let rest = &buf[4..];	size >= size_of::<c_int>() = 4 is checked above and buf is truncated to size
+crates/smix-lease/src/procinfo.rs	argv	index	let start = after_path + rest[after_path..].iter().position(|&b| b != 0)?;	after_path is a position in rest
+crates/smix-lease/src/procinfo.rs	argv	index	Some(join_args(rest[start..].split(|&b| b == 0).take(argc)))	start is after_path plus a position in rest[after_path..], inside rest
+crates/smix-lease/src/procinfo.rs	facts	division	let started_at = start_text(pid, boot_time()? + stat.start_ticks / hz)?;	hz is .max(1), never zero
+crates/smix-lease/src/query.rs	drain	expect	let mut pipe = pipe.expect("piped");	both callers pass child.stdout / child.stderr of a command spawned with Stdio::piped() for each
+crates/smix-lease/src/scope.rs	Scope::settle	index	let until = self.queue[0].until.as_deref();	the condition checked !self.queue.is_empty()
+crates/smix-lease/src/scope.rs	Scope::acquire	index	let w = &mut self.queue[i];	i is a position in self.queue found above
+crates/smix-sdk/src/android_device/control.rs	AndroidDeviceControl::launch_with_args	index	Some((chunk[0].clone(), chunk[1].clone()))	the branch checked chunk.len() == 2
+crates/smix-sdk/src/android_device/control.rs	AndroidDeviceControl::launch_with_args	index	Some((chunk[0].clone(), chunk[1].clone())) #2	the branch checked chunk.len() == 2
+crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	index	let (from, to) = (pair[0], pair[1]);	windows(2) yields slices of exactly two
+crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	index	let (from, to) = (pair[0], pair[1]); #2	windows(2) yields slices of exactly two
+crates/smix-sdk/src/android_device/location.rs	AndroidDeviceControl::location_start_inner	division	let seconds = haversine_metres(from, to) / speed;	float division (f64 metres per second); a zero speed gives inf, not a panic
+crates/smix-sdk/src/android_notifications.rs	field	index	line[at..].split(' ').next()	the offset comes from find/position on the same string or slice, so it is in bounds and on a char boundary
+crates/smix-sdk/src/android_notifications.rs	extra	index	Some(&rest[open + 2..])	open is a find of " (" in rest, so open + 2 <= rest.len() on a boundary
+crates/smix-sdk/src/app/connect.rs	App::open_session	expect	.expect("open_session_inner set the session id on the client");	open_session_inner returned Ok only after setting the session id on this client
+crates/smix-sdk/src/device_control/verbs.rs	verb_availability	index	.map(|(_, row)| row[os.column()])	os.column() is the index of the os in a row of VERB_PLATFORMS, and every row has one entry per DeviceOs
+crates/smix-sdk/src/device_control.rs	availability	index	.map(|(_, row)| row[idx])	idx is a position in DeviceKind::ALL, and every ACTION_PLATFORMS row has one entry per kind
+crates/smix-sdk/src/devicectl_device/control.rs	DevicectlClient::start_recording	expect	.expect("stdout was requested as a pipe two lines up"),	the child was spawned with stdout(Stdio::piped()) just above
+crates/smix-sdk/src/devicectl_device/parse.rs	successful_result	index	let outcome = doc["info"]["outcome"].as_str().unwrap_or("(absent)");	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	successful_result	index	let outcome = doc["info"]["outcome"].as_str().unwrap_or("(absent)"); #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	successful_result	index	Ok(doc["result"].take())	IndexMut, which panics only on a value that is neither an object nor null; doc is an object here, since info.outcome read as "success" only out of an object
+crates/smix-sdk/src/devicectl_device/parse.rs	location_echo_agrees	index	result[key]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	clear_echo_agrees	index	match result["cleared"].as_bool() {	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	route_echo_agrees	index	let said_points = result["waypointsCount"].as_u64();	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	route_echo_agrees	index	let said_speed = result["speed"].as_f64();	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	pasteboard_text	index	let said = result["contentSize"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	parse_screenshot_result	index	result[key]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	parse_screenshot_result	index	result[key] #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	launched_pid	index	.and_then(|v| v["result"]["process"]["processIdentifier"].as_u64())	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	launched_pid	index	.and_then(|v| v["result"]["process"]["processIdentifier"].as_u64()) #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device/parse.rs	launched_pid	index	.and_then(|v| v["result"]["process"]["processIdentifier"].as_u64()) #3	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	let devices = doc["result"]["devices"]	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	let devices = doc["result"]["devices"] #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	.find(|d| d["properties"]["hardware"]["udid"].as_str() == Some(udid))	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	.find(|d| d["properties"]["hardware"]["udid"].as_str() == Some(udid)) #2	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	.find(|d| d["properties"]["hardware"]["udid"].as_str() == Some(udid)) #3	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	let offered = device["capabilities"].as_array().is_some_and(|caps| {	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/devicectl_device.rs	device_offers	index	.any(|c| c["featureIdentifier"].as_str() == Some(feature))	a read of serde_json::Value by key or position returns Null for a missing key, element or object; it does not panic
+crates/smix-sdk/src/issued_ledger.rs	IssuedLedger::record	expect	let mut q = self.inner.lock().expect("issued ledger mutex poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-sdk/src/issued_ledger.rs	IssuedLedger::get_all	expect	let q = self.inner.lock().expect("issued ledger mutex poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-sdk/src/issued_ledger.rs	IssuedLedger::clear	expect	let mut q = self.inner.lock().expect("issued ledger mutex poisoned");	lock() fails only when another thread panicked while holding the lock; nothing done under this lock panics
+crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let b = data[idx] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
+crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let g = data[idx + 1] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
+crates/smix-sdk/src/png_gray.rs	GraySampler::gray	index	let r = data[idx + 2] as u16;	x < w and y < h are checked above, and the Bgra sampler is built only with data.len() >= w * h * 4
+crates/smix-sdk/src/screenshot_compare.rs	RgbImage::at	index	self.px[y * self.w + x]	RgbImage is built only with px.len() == w * h, and callers pass x < w, y < h
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	let px = buf[..info.buffer_size()]	buf was sized by the png decoder's output_buffer_size, at least info.buffer_size()
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	1 | 2 => [c[0], c[0], c[0]],	chunks_exact(channels) yields chunks of channels elements, 1 or 2 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	1 | 2 => [c[0], c[0], c[0]], #2	chunks_exact(channels) yields chunks of channels elements, 1 or 2 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	1 | 2 => [c[0], c[0], c[0]], #3	chunks_exact(channels) yields chunks of channels elements, 1 or 2 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	_ => [c[0], c[1], c[2]],	chunks_exact(channels) yields chunks of channels elements, 3 or 4 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	_ => [c[0], c[1], c[2]], #2	chunks_exact(channels) yields chunks of channels elements, 3 or 4 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	decode_rgb_of	index	_ => [c[0], c[1], c[2]], #3	chunks_exact(channels) yields chunks of channels elements, 3 or 4 in this arm
+crates/smix-sdk/src/screenshot_compare.rs	pixel_match_percent	index	let d = f64::from(a[i]) - f64::from(e[i]);	a and e are [u8; 3] and i ranges over 0..3
+crates/smix-sdk/src/screenshot_compare.rs	pixel_match_percent	index	let d = f64::from(a[i]) - f64::from(e[i]); #2	a and e are [u8; 3] and i ranges over 0..3
+crates/smix-sdk/src/screenshot_compare.rs	crop_rect_in_pixels	division	let (sx, sy) = (f64::from(png_w) / root.w, f64::from(png_h) / root.h);	float division (f64); root.w and root.h are checked positive just above
+crates/smix-sdk/src/screenshot_compare.rs	crop_rect_in_pixels	division	let (sx, sy) = (f64::from(png_w) / root.w, f64::from(png_h) / root.h); #2	float division (f64); root.w and root.h are checked positive just above
+crates/smix-sdk/src/screenshot_hash.rs	compute_dhash_masked	index	if row[dx] > row[dx + 1] {	row is a [u8; 9] and dx ranges over 0..8
+crates/smix-sdk/src/screenshot_hash.rs	compute_dhash_masked	index	if row[dx] > row[dx + 1] { #2	row is a [u8; 9] and dx ranges over 0..8
+crates/smix-sdk/src/screenshot_shrink.rs	png_size	index	if png.len() < 24 || &png[..8] != SIGNATURE || &png[12..16] != b"IHDR" {	the || short-circuits on png.len() < 24
+crates/smix-sdk/src/screenshot_shrink.rs	png_size	index	if png.len() < 24 || &png[..8] != SIGNATURE || &png[12..16] != b"IHDR" { #2	the || short-circuits on png.len() < 24
+crates/smix-sdk/src/screenshot_shrink.rs	png_size	index	let w = u32::from_be_bytes(png[16..20].try_into().ok()?);	png.len() >= 24 is checked above
+crates/smix-sdk/src/screenshot_shrink.rs	png_size	index	let h = u32::from_be_bytes(png[20..24].try_into().ok()?);	png.len() >= 24 is checked above
+crates/smix-sdk/src/screenshot_shrink.rs	shrink_to_width	division	let nh = ((h * nw + w / 2) / w).max(1);	w > max_width >= 1 here: the early return above handles w <= max_width
+crates/smix-sdk/src/screenshot_shrink.rs	shrink_to_width	index	for px in &image.px[y * w + x0..y * w + x1] {	span() keeps x0 < x1 <= w and y0 < y1 <= h, and px has w * h elements
+crates/smix-sdk/src/screenshot_shrink.rs	shrink_to_width	index	sum[c] += u64::from(px[c]);	sum and px are three-element arrays and c ranges over 0..3
+crates/smix-sdk/src/screenshot_shrink.rs	shrink_to_width	index	sum[c] += u64::from(px[c]); #2	sum and px are three-element arrays and c ranges over 0..3
+crates/smix-sdk/src/screenshot_shrink.rs	shrink_to_width	division	out.extend(sum.iter().map(|s| ((s + n / 2) / n) as u8));	span() never answers an empty range, so n >= 1
+crates/smix-sdk/src/screenshot_shrink.rs	span	division	let a = i * len / n;	n is the output size, at least 1 (max_width >= 1, nh >= 1)
+crates/smix-sdk/src/screenshot_shrink.rs	span	division	let b = ((i + 1) * len / n).max(a + 1);	n is the output size, at least 1 (max_width >= 1, nh >= 1)
+crates/smix-sdk/src/session.rs	Session::app	expect	self.app.as_ref().expect("Session used after close()")	app is None only inside close(), which takes self by value
+crates/smix-sdk/src/session.rs	Session::app_mut	expect	self.app.as_mut().expect("Session used after close()")	app is None only inside close(), which takes self by value
+crates/smix-sdk/src/session.rs	Session::close	expect	let mut app = self.app.take().expect("Session::close called twice");	close takes self by value, so it runs once and app is still Some
+crates/smix-cli/src/error.rs	CliError::with_steps	panic!	panic!("steps are listed only beside a failure the command names: {other}")	its two callers (capsule down's not_down, lease migrate's one_failure_of) hand it what CliError::said or CliError::unjudged built, which are Failed and Unjudged; no caller passes another variant

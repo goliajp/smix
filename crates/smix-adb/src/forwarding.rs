@@ -14,21 +14,20 @@ fn command(serial: &str) -> Command {
 }
 
 /// Forward a TCP port on the host to the given port on the device.
-pub fn install(serial: &str, host: u16, device: u16) -> Result<(), String> {
-    let ports = endpoints(host, device);
+pub fn install(serial: &str, host: u16, device: u16) -> Result<(), crate::ForwardError> {
+    let [host, device] = endpoints(host, device);
     let out = command(serial)
-        .args(&ports)
+        .args([&host, &device])
         .output()
-        .map_err(|e| format!("adb forward: {e}"))?;
+        .map_err(crate::ForwardError::NotRun)?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "adb forward {} {} failed: {}",
-        ports[0],
-        ports[1],
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(crate::ForwardError::Refused {
+        host,
+        device,
+        stderr: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+    })
 }
 
 /// Read the forward list, including adb's exit status and stderr.
@@ -37,19 +36,16 @@ pub fn list(serial: &str) -> io::Result<Output> {
 }
 
 /// Remove the forward on the specified host port.
-pub fn remove(serial: &str, port: u16) -> Result<(), String> {
+pub fn remove(serial: &str, port: u16) -> Result<(), crate::NoAnswer> {
+    let shown = format!("adb -s {serial} forward --remove tcp:{port}");
     let out = command(serial)
         .args(["--remove", &format!("tcp:{port}")])
         .output()
-        .map_err(|e| format!("could not run `adb -s {serial} forward --remove tcp:{port}`: {e}"))?;
+        .map_err(|e| crate::NoAnswer::not_run(&shown, &e))?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!(
-        "`adb -s {serial} forward --remove tcp:{port}` exited {}: {}",
-        out.status,
-        String::from_utf8_lossy(&out.stderr).trim()
-    ))
+    Err(crate::NoAnswer::exited(shown, &out))
 }
 
 /// Serials with a forward listening on this TCP port on the host.
@@ -102,13 +98,50 @@ pub enum ReverseRemoval {
     DeviceGone,
 }
 
+/// Why a reverse TCP route was not removed.
+#[derive(Debug, thiserror::Error)]
+pub enum ReverseError {
+    /// This adb does not start, in the words of the check that says so.
+    #[error("{0}")]
+    NoAdb(String),
+    /// `adb reverse --remove` could not be started.
+    #[error("could not run adb -s {serial} reverse --remove tcp:{device_port}: {error}")]
+    NotRun {
+        /// The device.
+        serial: String,
+        /// The route's port on the device.
+        device_port: u16,
+        /// Why it did not start.
+        error: std::io::Error,
+    },
+    /// adb exited in failure for a device it still has, with its words.
+    #[error("adb -s {serial} reverse --remove tcp:{device_port} failed: {stderr}")]
+    Refused {
+        /// The device.
+        serial: String,
+        /// The route's port on the device.
+        device_port: u16,
+        /// adb's standard error, trimmed.
+        stderr: String,
+    },
+}
+
 /// Remove the device-side TCP listener, preserving other adb errors.
-pub fn remove_reverse(serial: &str, device_port: u16) -> Result<ReverseRemoval, String> {
+///
+/// # Errors
+///
+/// Each place that gives up is its own [`ReverseError`].
+pub fn remove_reverse(serial: &str, device_port: u16) -> Result<ReverseRemoval, ReverseError> {
     let port = format!("tcp:{device_port}");
-    let out = crate::std_command()?
+    let out = crate::std_command()
+        .map_err(ReverseError::NoAdb)?
         .args(["-s", serial, "reverse", "--remove", &port])
         .output()
-        .map_err(|e| format!("could not run adb -s {serial} reverse --remove {port}: {e}"))?;
+        .map_err(|error| ReverseError::NotRun {
+            serial: serial.to_string(),
+            device_port,
+            error,
+        })?;
     if out.status.success() {
         return Ok(ReverseRemoval::Removed);
     }
@@ -116,10 +149,11 @@ pub fn remove_reverse(serial: &str, device_port: u16) -> Result<ReverseRemoval, 
     if device_is_gone(&stderr) {
         return Ok(ReverseRemoval::DeviceGone);
     }
-    Err(format!(
-        "adb -s {serial} reverse --remove {port} failed: {}",
-        stderr.trim()
-    ))
+    Err(ReverseError::Refused {
+        serial: serial.to_string(),
+        device_port,
+        stderr: stderr.trim().to_string(),
+    })
 }
 
 /// Does adb's complaint mean the device itself is no longer there?
@@ -143,11 +177,12 @@ fn device_is_gone(stderr: &str) -> bool {
 mod tests {
     use super::device_is_gone;
 
-    /// Verbatim from adb, 2026-09-23, `-s emulator-5554` with nothing
-    /// attached and with a route that was never opened.
+    /// The shape of what adb printed on 2026-09-23 for a serial with
+    /// nothing attached and for a route that was never opened; the serial
+    /// is moved to a port no emulator takes.
     #[test]
     fn only_a_missing_device_reads_as_a_close_that_already_happened() {
-        assert!(device_is_gone("adb: device 'emulator-5554' not found\n"));
+        assert!(device_is_gone("adb: device 'emulator-6554' not found\n"));
         assert!(device_is_gone("error: device offline\n"));
         // A route that is not open is a failure to close, not a device
         // that went away: something opened it and this could not shut

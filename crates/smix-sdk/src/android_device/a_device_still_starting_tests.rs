@@ -26,7 +26,7 @@ async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
     let adb = dir.path().join("adb");
     let mut script = String::from(
         "#!/bin/sh\n[ \"$*\" = version ] && exit 0\n\
-         [ \"$1 $2 $3\" = '-s emulator-5554 shell' ] || exit 90\n\
+         [ \"$1 $2 $3\" = '-s emulator-6554 shell' ] || exit 90\n\
          shift 3\ncase \"$*\" in\n",
     );
     for (query, lines) in answers {
@@ -35,7 +35,7 @@ async fn launch(answers: &[(&str, &str)]) -> DeviceControlError {
     script.push_str("*) exit 91 ;;\nesac\n");
     write_executable(&adb, &script);
     AndroidDeviceControl::with_client(AdbClient::with_binary(adb.to_string_lossy()))
-        .launch("emulator-5554", "example.app")
+        .launch("emulator-6554", "example.app")
         .await
         .expect_err("nothing here says how the app is started")
 }
@@ -66,7 +66,7 @@ async fn a_system_whose_package_service_is_not_there_is_not_an_app_without_a_lau
     let said = error.to_string();
     assert!(
         said.starts_with(
-            "emulator-5554 has not finished starting, so how example.app is started could \
+            "emulator-6554 has not finished starting, so how example.app is started could \
              not be read: "
         ),
         "{said}"

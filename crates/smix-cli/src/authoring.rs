@@ -29,6 +29,8 @@ mod diff;
 pub use diff::*;
 mod commands;
 pub use commands::*;
+mod generate;
+pub use generate::{GenFormat, generate_actions_json};
 
 /// Discovered candidate for a selector suggestion.
 #[derive(Debug, Clone)]

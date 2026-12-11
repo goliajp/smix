@@ -4,7 +4,7 @@ use std::process::Command;
 
 #[test]
 fn version_names_its_commit() {
-    let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+    let out = super::the_smix_binary::smix()
         .arg("--version")
         .output()
         .expect("the binary runs");

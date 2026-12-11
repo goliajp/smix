@@ -161,8 +161,8 @@ mod tests {
 
     #[test]
     fn an_answer_is_its_payload_and_a_fail_is_an_error() {
-        let ok = answer(&b"OKAY0015emulator-5554\tdevice\n"[..]).unwrap();
-        assert_eq!(ok, "emulator-5554\tdevice\n");
+        let ok = answer(&b"OKAY0015emulator-6554\tdevice\n"[..]).unwrap();
+        assert_eq!(ok, "emulator-6554\tdevice\n");
         assert_eq!(answer(&b"OKAY0000"[..]).unwrap(), "");
         let fail = answer(&b"FAIL0007no such"[..]).unwrap_err();
         assert!(fail.to_string().contains("no such"), "{fail}");

@@ -47,6 +47,7 @@ impl HttpRunnerClient {
             };
             match request.send().await {
                 Ok(res) => {
+                    self.answered.store(true, Ordering::Release);
                     response_headers::record_stages(endpoint, res.headers());
                     let said = response_headers::aim_checks(res.headers()).bits();
                     self.aim_checks.fetch_or(said, Ordering::Relaxed);
@@ -68,6 +69,20 @@ impl HttpRunnerClient {
                         if is_connect && let Some(died) = self.probe_death(endpoint, &err_str).await
                         {
                             return Err(died);
+                        }
+                        // the port took the connection and closed it, and
+                        // nothing was ever read from it: a port held open
+                        // with no runner behind it. A wait this side gave
+                        // up on is not that: something may be working
+                        if !is_connect && !e.is_timeout() && !self.has_answered() {
+                            // an action is not sent twice, and the port did
+                            // take it: the sentence keeps that
+                            let under = if send_again(replay, is_connect) {
+                                err_str
+                            } else {
+                                format!("{err_str}; the request was sent once and not sent again")
+                            };
+                            return Err(self.never_answered(endpoint, Some(&under)));
                         }
                         if !send_again(replay, is_connect) {
                             return Err(RunnerTransportError::SentWithoutAnswer {
@@ -144,19 +159,13 @@ impl HttpRunnerClient {
                 state.last_error = err_str.to_string();
             }
         }
-        // "Died mid-session" is only true of a runner we ever saw
-        // alive. last_seen_ms == 0 means no request has EVER succeeded —
-        // the honest story there is "not reachable; is the runner up?",
-        // and telling a first-time user their runner "died" sent them
-        // hunting for a crash that never happened.
-        if last_seen_ms == 0 {
-            return Some(RunnerTransportError::Unreachable {
-                endpoint: endpoint.to_string(),
-                message: format!(
-                    "{} {} — start it with `smix runner up` ({err_str})",
-                    NEVER_ANSWERED, self.base
-                ),
-            });
+        // "Died mid-session" is only true of a runner that ever answered
+        // this client, `/health` included. Where nothing did, the honest
+        // story is "not reachable; is the runner up?", and telling a
+        // first-time user their runner "died" sent them hunting for a
+        // crash that never happened.
+        if !self.has_answered() {
+            return Some(self.never_answered(endpoint, Some(err_str)));
         }
         Some(RunnerTransportError::RunnerDied {
             last_seen_ms,

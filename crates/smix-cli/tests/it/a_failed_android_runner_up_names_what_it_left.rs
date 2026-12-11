@@ -43,19 +43,20 @@ fn answer_as_a_runner_seeing_no_app(listener: std::net::TcpListener, started: Pa
     }
 }
 
-struct Ended {
-    result: Value,
-    said: String,
+pub(super) struct Ended {
+    pub(super) result: Value,
+    pub(super) said: String,
     port: u16,
     /// The pid of the one `am instrument` the command started.
     pid: u32,
-    /// The runner rows the ledger holds after the command: port and pid.
-    rows: Vec<(u16, u32)>,
+    /// The runner rows the ledger holds after the command: port and pid,
+    /// or why the ledger did not read.
+    pub(super) rows: Result<Vec<(u16, u32)>, String>,
 }
 
 /// Run `runner up --json` in a checkout of its own whose stand-in `adb`
 /// does `force_stop` when asked for `am force-stop`.
-fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
+pub(super) fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
     let dir = super::scratch::scratch(tag);
     let root: &Path = &dir;
     let apk = root.join("android-runner/app/build/outputs/apk/androidTest/debug");
@@ -107,6 +108,10 @@ fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
         ],
     )
     .env_clear()
+    .env(
+        "ANDROID_ADB_SERVER_PORT",
+        super::the_smix_binary::adb_server(),
+    )
     .env("SMIX_MACHINE_DIR", &machine)
     .env("SMIX_WORKSPACE", root)
     .env("HOME", root)
@@ -144,17 +149,20 @@ fn a_bring_up_refused_after_it_answered(tag: &str, force_stop: &str) -> Ended {
         "one bring-up starts one `am instrument`:\n{said}"
     );
     let rows = store::read(&leases, EMULATOR)
-        .expect("read the ledger")
-        .iter()
-        .flat_map(|l| l.known_resources())
-        .filter_map(|r| {
-            if let Resource::AndroidRunner { port, proc, .. } = r {
-                Some((*port, proc.pid))
-            } else {
-                None
-            }
+        .map(|ledger| {
+            ledger
+                .iter()
+                .flat_map(|l| l.known_resources())
+                .filter_map(|r| {
+                    if let Resource::AndroidRunner { port, proc, .. } = r {
+                        Some((*port, proc.pid))
+                    } else {
+                        None
+                    }
+                })
+                .collect()
         })
-        .collect();
+        .map_err(|e| e.to_string());
     Ended {
         result,
         said,
@@ -169,7 +177,8 @@ fn a_runner_taken_back_leaves_nothing_and_the_result_says_so() {
     let ended = a_bring_up_refused_after_it_answered("up-taken-back", "exit 0");
     let Ended { result, said, .. } = &ended;
     assert_eq!(result["ok"], false, "{result}\n{said}");
-    assert_eq!(result["cause"], "unknown", "{result}");
+    // the stand-in adb finds no process of system UI: the device's
+    assert_eq!(result["cause"], "device", "{result}");
     assert_eq!(result["verb"], "runner up", "{result}");
     assert!(
         result
@@ -181,7 +190,7 @@ fn a_runner_taken_back_leaves_nothing_and_the_result_says_so() {
     assert_eq!(result["runnerLeft"], Value::Null, "{result}\n{said}");
     assert_eq!(
         ended.rows,
-        vec![],
+        Ok(vec![]),
         "a runner row outlived its runner:\n{said}"
     );
     assert!(
@@ -213,7 +222,7 @@ fn a_runner_not_taken_back_is_named_in_the_result_by_device_port_and_pid() {
     );
     assert_eq!(
         ended.rows,
-        vec![(*port, *pid)],
+        Ok(vec![(*port, *pid)]),
         "the row `runner down` finds the runner by:\n{said}"
     );
     assert!(

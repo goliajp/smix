@@ -44,6 +44,7 @@ pub fn slot_passthrough(node: &NodeSpec, passthrough: &[String]) -> Vec<String> 
 /// lines, and the single-machine passthrough never carries `--format`.
 /// The device ref is forwarded verbatim, and its platform as
 /// `--platform` right after it: the node's smix does not guess one.
+#[cfg(test)]
 #[must_use]
 pub fn remote_argv(
     node: &NodeSpec,
@@ -51,6 +52,32 @@ pub fn remote_argv(
     device: &NodeDevice,
     passthrough: &[String],
 ) -> Vec<String> {
+    remote_argv_as(node, flows, device, passthrough, RemoteFormat::Json)
+}
+
+/// What a node's smix is asked to print on stdout for its flows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteFormat {
+    /// One object a flow, each on its line.
+    Json,
+    /// One JUnit XML document.
+    Junit,
+}
+
+/// The argv a node's smix runs for its flows, with the format flag
+/// `format` names in place of `--json`.
+#[must_use]
+pub fn remote_argv_as(
+    node: &NodeSpec,
+    flows: &[String],
+    device: &NodeDevice,
+    passthrough: &[String],
+    format: RemoteFormat,
+) -> Vec<String> {
+    let flag = match format {
+        RemoteFormat::Json => "--json",
+        RemoteFormat::Junit => "--junit",
+    };
     let quoted_flows: Vec<String> = flows.iter().map(|f| shell_quote(f)).collect();
     let mut with_platform = vec![
         shell_quote("--platform"),
@@ -63,7 +90,7 @@ pub fn remote_argv(
         &with_platform,
     );
     let remote = format!(
-        "cd {} && target/release/smix {} --json",
+        "cd {} && target/release/smix {} {flag}",
         shell_quote(&node.repo),
         smix_argv.join(" ")
     );
@@ -96,6 +123,8 @@ pub enum ReportError {
     NotJson { line: String },
     #[error("remote report line is missing '{field}': {line}")]
     MissingField { field: &'static str, line: String },
+    #[error("remote JUnit document has a <testsuite> that does not end (protocol violation)")]
+    UnclosedSuite,
 }
 
 /// Parse a remote `--json` stdout into per-flow reports. The

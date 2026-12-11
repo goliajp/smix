@@ -12,7 +12,7 @@
 
 use smix_simctl::registry::{DeviceKind, RegisteredSim, SimRegistry};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 const SERIAL: &str = "MADEUP0DEFAULT0SERIAL";
 
@@ -52,7 +52,7 @@ impl Place {
     }
 
     fn smix(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_smix"))
+        super::the_smix_binary::smix()
             .args(args)
             .current_dir(self.tree())
             .env("SMIX_MACHINE_DIR", self.dir.path().join("machine"))

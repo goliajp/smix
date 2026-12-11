@@ -22,14 +22,34 @@ fn one_failure_of(
     ledgers: Result<(), crate::CliError>,
     registry: Result<(), crate::CliError>,
 ) -> Result<(), crate::CliError> {
-    let failed: Vec<String> = [("the ledgers", ledgers), ("the registry", registry)]
-        .into_iter()
-        .filter_map(|(half, result)| result.err().map(|e| format!("{half}: {e}")))
-        .collect();
-    if failed.is_empty() {
-        Ok(())
-    } else {
-        Err(crate::CliError::Other(failed.join("\n")))
+    let failed: Vec<crate::error::FailedStep> = [
+        ("ledgers", "the ledgers", ledgers),
+        ("registry", "the registry", registry),
+    ]
+    .into_iter()
+    .filter_map(|(step, half, result)| {
+        result.err().map(|e| crate::error::FailedStep {
+            step,
+            cause: e.whose(),
+            message: format!("{half}: {e}"),
+        })
+    })
+    .collect();
+    // two halves that failed for different parties are said under the
+    // first one's, the half the sentence names first; each keeps its own
+    // cause in the steps list
+    match failed.first() {
+        None => Ok(()),
+        Some(first) => Err(crate::CliError::unjudged_unless(
+            "a typed reason in the first failed half's error, which gave words only",
+            crate::error::party(first.cause),
+            failed
+                .iter()
+                .map(|s| s.message.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .with_steps(&failed)),
     }
 }
 
@@ -218,4 +238,38 @@ pub(super) async fn prune(
         println!("{rows_gone} runner row(s) removed");
     }
     Ok(pruned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::one_failure_of;
+    use smix_error::Cause;
+
+    #[test]
+    fn a_migration_that_failed_keeps_whose_failure_it_was() {
+        let unread = || crate::CliError::host("devices.json: not JSON");
+        let typo = || crate::CliError::said(Cause::Flow, "no such book");
+        let one = one_failure_of(Ok(()), Err(unread())).expect_err("one half failed");
+        assert_eq!(one.whose(), Cause::Host);
+        assert_eq!(one.to_string(), "the registry: devices.json: not JSON");
+        let both = one_failure_of(Err(typo()), Err(unread())).expect_err("both failed");
+        // the half the sentence names first
+        assert_eq!(both.whose(), Cause::Flow);
+        assert_eq!(
+            both.to_string(),
+            "the ledgers: no such book\nthe registry: devices.json: not JSON"
+        );
+        assert!(one_failure_of(Ok(()), Ok(())).is_ok());
+        // a first half that named no party is said through the constructor
+        // that names what it lacks; a later named half does not lend it one
+        let words = || crate::CliError::unjudged("a tool's reason", "exited 1");
+        let first = one_failure_of(Err(words()), Err(unread())).expect_err("both failed");
+        assert_eq!(first.whose(), Cause::Unknown, "{first:?}");
+        assert_eq!(
+            first.to_string(),
+            "the ledgers: exited 1\nthe registry: devices.json: not JSON"
+        );
+        let later = one_failure_of(Err(typo()), Err(words())).expect_err("both failed");
+        assert_eq!(later.whose(), Cause::Flow);
+    }
 }

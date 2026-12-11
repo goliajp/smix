@@ -1,5 +1,5 @@
 //! Reclaim must distinguish an absent process from a failed device query.
-use std::{fs, process::Command};
+use std::fs;
 
 #[test]
 fn reclaim_reports_absence_only_for_a_silent_pidof_miss() {
@@ -26,7 +26,7 @@ esac
         ("refused", "permission denied"),
         ("malformed", "pidof did not return process IDs"),
     ] {
-        let out = Command::new(env!("CARGO_BIN_EXE_smix"))
+        let out = super::the_smix_binary::smix()
             .args([
                 "sim",
                 "terminate",

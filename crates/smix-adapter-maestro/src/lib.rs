@@ -46,7 +46,7 @@ pub use entry::{
     FlowArgs, FlowOutcome, FlowPlatform, FrontEnd, OutputFormat, StoppedAt, parse_error_exit,
     registered_device, run_flow, run_flow_code, run_flow_from, run_flow_outcome, unstarted_report,
 };
-pub use junit::junit_document;
+pub use junit::{junit_document, junit_not_run};
 
 pub use apps_config::{
     AndroidApp, AppEntry, AppsConfig, IosApp, ResolveError, ResolvedApp, resolve_app_into_flow,

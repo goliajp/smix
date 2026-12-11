@@ -219,6 +219,7 @@ fn recorder_error_reason_kebab_wire() {
     let cases = [
         (RecorderErrorReason::EmptySession, "\"empty-session\""),
         (RecorderErrorReason::MalformedAction, "\"malformed-action\""),
+        (RecorderErrorReason::SerializeFailed, "\"serialize-failed\""),
         (RecorderErrorReason::CleanupFailed, "\"cleanup-failed\""),
         (
             RecorderErrorReason::CleanupEmptyOutput,
