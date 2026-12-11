@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""No Rust test names a serial a real emulator can hold, or dials a port one can hold.
+"""No Rust test names a serial or a port a real emulator can hold, or asks the machine's adb server.
 
-An emulator takes an even console port from 5554 to 5682 and is addressed as
-`emulator-<port>`; smix reaches its console by that port directly (the AVD
-name, `sensor set acceleration` before a rotation). On a shared machine the
-emulator on 5554 can be another team's, so a test that names
-`emulator-5554` and gets as far as a console speaks to somebody else's
-device. Tests use serials whose port no emulator takes (`emulator-5998`,
-`emulator-5996`) or a listener they bound themselves.
+An emulator takes a console port and the port after it (for adb) from
+5554 to 5683 and is addressed as `emulator-<console port>`; smix reaches
+its console by that port directly (the AVD name, `sensor set
+acceleration` before a rotation). smix also asks the adb server on
+`ANDROID_ADB_SERVER_PORT`, or 5037, which emulators there are, and then
+dials each one's console. On a shared machine those emulators can be
+another team's, so a test that gets as far as a console, or as the
+machine's adb server, speaks to somebody else's device. Tests move a
+serial or port up by 1000 (`emulator-6554`, `emulator-6998`), use a
+listener they bound themselves, and start smix with
+`ANDROID_ADB_SERVER_PORT` naming a port nobody listens on.
 
 Test code is: every `.rs` file under `crates/*/tests/` and
 `crates/*/benches/`; every `.rs` file
@@ -18,19 +22,28 @@ item inside a production file. Comments are not read; string literals are.
 
 Red, per line of test code:
 
-* `emulator-<N>` with N even and 5554 <= N <= 5682;
+* `emulator-<N>` with 5554 <= N <= 5682, odd or even;
 * an address `127.0.0.1:<N>`, `localhost:<N>`, `0.0.0.0:<N>` or `[::1]:<N>`
   with 5554 <= N <= 5682;
-* a line that mentions `connect`, `TcpStream` or `SocketAddr` and a number
-  5554 <= N <= 5682.
+* any other integer literal 5554 <= N <= 5682, unless the file is on the
+  allow-list below with the reason it may hold one.
 
-A test about the range itself (console port candidates) may hold such a
-number as a number on a line that does none of the above.
+Red, per file of test code that does not name `ANDROID_ADB_SERVER_PORT`:
+
+* it starts the smix binary (`CARGO_BIN_EXE_smix`) itself instead of
+  through the shared helper that sets the variable;
+* it clears the environment of a command it starts (`env_clear`), which
+  drops the variable the helper set;
+* it calls a public function of smix-adb that asks the adb server. That
+  list is read from smix-adb's source: every function whose body calls
+  `host_query`, or calls a function that does. A call that reaches the
+  server through another crate's code is not seen here.
 
 Count: every `#[test]` / `#[tokio::test]` attribute under `crates/` is read
 a second time with a plain search over all `.rs` files; the number found
-inside test code must equal it, and must not be zero. A reader that missed a
-file, or read nothing, disagrees instead of passing.
+inside test code must equal it, and must not be zero. The derived list of
+server-asking functions must not be empty when smix-adb exists. A reader
+that missed a file, or read nothing, disagrees instead of passing.
 """
 
 from __future__ import annotations
@@ -51,8 +64,14 @@ MODULE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.M)
 TEST_ATTR = re.compile(r"^\s*#\[(?:tokio::)?test\b", re.M)
 SERIAL = re.compile(r"emulator-(\d+)", re.I)
 ADDRESS = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(\d+)")
-DIAL = re.compile(r"\bconnect|TcpStream|SocketAddr")
-NUMBER = re.compile(r"(?<![\w.])(\d{4})(?![\w.])")
+NUMBER = re.compile(r"(?<![\w.-])(\d{4})(?:_?(?:u16|u32|u64|i32|i64|usize))?(?![\w.-])")
+FN = re.compile(r"\b(pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*(?:<[^>{]*>)?\s*\(")
+VARIABLE = "ANDROID_ADB_SERVER_PORT"
+# test files that may hold a number in the range: they are about the range itself
+ALLOWED = {
+    "crates/smix-adb/src/console_port_tests.rs":
+        "the console port candidates are computed over 5554..=5682 and never dialled",
+}
 
 
 def in_range(n: int) -> bool:
@@ -157,13 +176,44 @@ def production_files(crate: Path) -> set[Path]:
     return seen
 
 
-def offences(line: str) -> list[str]:
-    found = [f"names the serial {m.group(0)}" for m in SERIAL.finditer(line)
-             if in_range(int(m.group(1))) and int(m.group(1)) % 2 == 0]
+def offences(line: str, allowed: bool) -> list[str]:
+    found = [f"names the serial {m.group(0)}" for m in SERIAL.finditer(line) if in_range(int(m.group(1)))]
     found += [f"dials the address {m.group(0)}" for m in ADDRESS.finditer(line) if in_range(int(m.group(1)))]
-    if DIAL.search(line) and not found:
-        found += [f"connects with the port {m.group(1)}" for m in NUMBER.finditer(line) if in_range(int(m.group(1)))]
+    if not found and not allowed:
+        found += [f"holds the number {m.group(1)}, a port an emulator can hold" for m in NUMBER.finditer(line)
+                  if in_range(int(m.group(1)))]
     return found
+
+
+def asking_the_server(root: Path) -> set[str]:
+    """Public functions of smix-adb whose bodies reach `host_query`."""
+    bodies: dict[str, list[str]] = {}
+    public: set[str] = set()
+    for path in sorted((root / "crates" / "smix-adb" / "src").rglob("*.rs")):
+        text = without_comments(path.read_text(encoding="utf-8"))
+        for m in FN.finditer(text):
+            brace, semi = text.find("{", m.end()), text.find(";", m.end())
+            if brace < 0 or 0 <= semi < brace:
+                continue
+            bodies.setdefault(m.group(2), []).append(text[brace:balanced(text, brace)])
+            if m.group(1):
+                public.add(m.group(2))
+    reach = {name for name, found in bodies.items() if any("host_query(" in b for b in found)}
+    while grown := {name for name, found in bodies.items() if name not in reach
+                    and any(re.search(rf"\b{r}\s*\(", b) for b in found for r in reach)}:
+        reach |= grown
+    return reach & public
+
+
+def unsteered(text: str, asking: set[str]) -> list[str]:
+    """Why a file of test code must name the adb server's port, when it does not."""
+    if VARIABLE in text:
+        return []
+    why = ["starts the smix binary without the helper that sets it"] if 'CARGO_BIN_EXE_smix"' in text else []
+    why += ["clears the environment of a command"] if "env_clear(" in text else []
+    why += [f"calls {name}, which asks the adb server" for name in sorted(asking)
+            if re.search(rf"(?:\.|::){name}\s*\(", text)]
+    return [f"does not name {VARIABLE}: {w}" for w in why]
 
 
 def test_text(path: Path, crate: Path, production: set[Path]) -> str:
@@ -182,6 +232,9 @@ def test_text(path: Path, crate: Path, production: set[Path]) -> str:
 def scan(root: Path) -> tuple[list[str], int, int, int]:
     """Offending lines, test files read, tests seen in test code, tests in all of `crates/`."""
     problems, files, seen, total = [], 0, 0, 0
+    asking = asking_the_server(root) if (root / "crates" / "smix-adb" / "src").is_dir() else set()
+    if (root / "crates" / "smix-adb" / "src").is_dir() and not asking:
+        problems.append("no function of smix-adb found to ask the adb server — the reader of its source read nothing")
     for crate in sorted(p for p in (root / "crates").iterdir() if (p / "Cargo.toml").is_file()):
         production = production_files(crate)
         read = [p for d in ("src", "tests", "benches") for p in (crate / d).rglob("*.rs")]
@@ -191,8 +244,9 @@ def scan(root: Path) -> tuple[list[str], int, int, int]:
                 files += 1
             seen += len(TEST_ATTR.findall(text))
             rel = path.relative_to(root)
+            problems += [f"{rel}: {why}" for why in unsteered(text, asking)]
             for n, line in enumerate(text.splitlines(), 1):
-                problems += [f"{rel}:{n}: {what}: {line.strip()}" for what in offences(line)]
+                problems += [f"{rel}:{n}: {what}: {line.strip()}" for what in offences(line, rel.as_posix() in ALLOWED)]
     for path in (root / "crates").rglob("*.rs"):
         if "target" not in path.relative_to(root).parts:
             total += len(TEST_ATTR.findall(without_comments(path.read_text(encoding="utf-8"))))
