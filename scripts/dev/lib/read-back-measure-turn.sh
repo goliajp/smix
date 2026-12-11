@@ -108,27 +108,27 @@ measure_turn() {
 # and the scrolling screen there and back
 turn_again_steps() {
   local was other i
-  msmix R20E-APPEARANCE-READ 90 sim settings --device "$SERIAL"
-  was="$(mfield R20E-APPEARANCE-READ 'r["settings"]["appearance"]')"
+  msmix EARLIER-APPEARANCE-READ 90 sim settings --device "$SERIAL"
+  was="$(mfield EARLIER-APPEARANCE-READ 'r["settings"]["appearance"]')"
   case "$was" in light) other=dark ;; *) other=light ;; esac
-  msmix R20E-APPEARANCE 120 sim settings --device "$SERIAL" "appearance=$other"
-  msmix R20E-APPEARANCE-BACK 120 sim settings --device "$SERIAL" "appearance=${was:-light}"
+  msmix EARLIER-APPEARANCE 120 sim settings --device "$SERIAL" "appearance=$other"
+  msmix EARLIER-APPEARANCE-BACK 120 sim settings --device "$SERIAL" "appearance=${was:-light}"
   turn_runner_up M8-again || return 1
   for i in $(seq 1 20); do
-    msmix "R20E-TERMINATE-$i" 90 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
-    msmix "R20E-TREE-GONE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
-    msmix "R20E-LAUNCH-$i" 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
-    msmix "R20E-TREE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
+    msmix "EARLIER-TERMINATE-$i" 90 sim terminate --device "$SERIAL" --app "$FIXTURE_PKG"
+    msmix "EARLIER-TREE-GONE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
+    msmix "EARLIER-LAUNCH-$i" 120 sim launch --device "$SERIAL" --app "$FIXTURE_PKG"
+    msmix "EARLIER-TREE-$i" 60 tree --device "$SERIAL" --runner-port "$TURN_PORT"
   done
-  msmix R20E-FILL 120 fill id:fixture_input --text "read back 27" --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-HIDE-KEYBOARD 90 hide-keyboard --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-TAP-SUBMIT 120 tap id:fixture_submit --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-TAP-OPEN 120 tap label:open-scroll --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-TAP 120 tap id:scroll_row_0 --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-SCROLL 240 scroll id:scroll_row_30 --direction down --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-TAP-SCROLLED 120 tap id:scroll_row_30 --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-SWIPE 90 swipe --direction down --device "$SERIAL" --runner-port "$TURN_PORT"
-  msmix R20E-BACK 90 press-key back --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-FILL 120 fill id:fixture_input --text "read back 27" --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-HIDE-KEYBOARD 90 hide-keyboard --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-TAP-SUBMIT 120 tap id:fixture_submit --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-TAP-OPEN 120 tap label:open-scroll --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-TAP 120 tap id:scroll_row_0 --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-SCROLL 240 scroll id:scroll_row_30 --direction down --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-TAP-SCROLLED 120 tap id:scroll_row_30 --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-SWIPE 90 swipe --direction down --device "$SERIAL" --runner-port "$TURN_PORT"
+  msmix EARLIER-BACK 90 press-key back --device "$SERIAL" --runner-port "$TURN_PORT"
 }
 
 # measure_turn_again: M8-again, the forty turns after the steps above
@@ -137,7 +137,7 @@ measure_turn_again() {
   WORK="$OUT" AND="$MADB_AVD" DEV="$SERIAL"
   reading "M8-again load1_start=$(load1)"
   turn_again_steps || return 0
-  for f in "$OUT"/R20E-*.json; do
+  for f in "$OUT"/EARLIER-*.json; do
     reading "M8-again step=$(basename "$f" .json) said=$(one_line "$f")"
   done
   turn_series M8-again

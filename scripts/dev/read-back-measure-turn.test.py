@@ -152,7 +152,7 @@ def main() -> int:
     assert before[-9:] == ["fill id:fixture_input", "hide-keyboard --device", "tap id:fixture_submit",
                            "tap label:open-scroll", "tap id:scroll_row_0", "scroll id:scroll_row_30",
                            "tap id:scroll_row_30", "swipe --direction", "press-key back"], before[-9:]
-    assert len(lines(out, "MEASURE M8-again step=R20E-")) == 3 + 80 + 9, out.stdout
+    assert len(lines(out, "MEASURE M8-again step=EARLIER-")) == 3 + 80 + 9, out.stdout
     assert lines(out, "MEASURE M8-again rounds=3 bounced=0 "), out.stdout
     every_adb_call_names_the_serial(adb)
     print("read-back-measure-turn.test: ok")
