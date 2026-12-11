@@ -29,6 +29,7 @@ left_out() { SKIPS=$((SKIPS + 1)); line "$1" SKIP "$2"; keep "$1" >/dev/null; }
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-evidence.sh"
 # shellcheck source=read-back-popups.sh
 source "$(dirname "${BASH_SOURCE[0]}")/read-back-popups.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/read-back-rewrites.sh"
 
 # timed <file> <seconds> <command…>: run it with a deadline, its status
 # kept (142 when the deadline passed), the seconds it took in <file>

@@ -95,6 +95,7 @@ keyboard_refused() {
 # says while a hardware keyboard is connected: readings, no verdict
 ios_keyboard() {
   local was set_rc
+  rewrites_check IOS
   ask IOS-Q-MINIMISED-READ 90 sim settings --device "$UDID"
   was="$(field IOS-Q-MINIMISED-READ '{True: "on", False: "off"}[r["settings"]["hardware-keyboard"]]')"
   keyboard_closes IOS-HIDE-KEYBOARD-RETURN -live live-input live-keyboard key:Return "$was"

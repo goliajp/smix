@@ -282,7 +282,7 @@ android_leg() {
   [ "$RC" != 0 ] || AND_TURNED=0
   witness AND-ORIENTATION-BACK-WITNESS independent "a screenshot adb takes is taller than wide" 15 and_shape tall
   turn_rounds "${SMIX_E2E_TURN_ROUNDS:-8}"
-
+  rewrites_check AND
   ask AND-PERMISSION-RESET 90 sim permission --device "$SERIAL" --app "$AND_APPID" camera reset
   verified AND-PERMISSION-RESET "sim permission camera reset"
   holds AND-PERMISSION-RESET-STATE AND-PERMISSION-RESET "after.state is not asked" 'r["after"]["state"] == "not asked"'
