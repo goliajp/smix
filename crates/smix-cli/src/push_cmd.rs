@@ -4,9 +4,9 @@
 use crate::outcome::Failure;
 use smix_error::{Cause, FailureCode};
 use smix_sdk::android_fcm::{self, PushRefused};
+use smix_simctl::SimctlClient;
 use smix_simctl::notifications::Authorization;
 use smix_simctl::registry::DeviceKind;
-use smix_simctl::{DeviceControlError, SimctlClient};
 use std::io::Read;
 use std::process::ExitCode;
 
@@ -64,7 +64,7 @@ fn payload_for(
 }
 
 /// Why nothing was pushed.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 enum Refused {
     /// The payload could not be read from where `--payload` said.
     Unread(String),
@@ -82,32 +82,58 @@ impl From<PushRefused> for Refused {
 /// A refusal as the failure the command ends in: whose it is, its code,
 /// and its sentence. Every one exits 1.
 fn failure(why: &Refused) -> Failure {
-    let (cause, code, said) = match why {
+    let (party, code, said) = match why {
         Refused::Unread(said) => (
-            Cause::Host,
+            Some(Cause::Host),
             FailureCode::DriverError,
             format!("payload: {said}"),
         ),
         // the caller's own word, refused before anything was asked
-        Refused::Via(said) => (Cause::Flow, FailureCode::DriverError, said.clone()),
-        Refused::Push(push) => match push {
-            PushRefused::Payload(_) => (
-                Cause::Flow,
-                FailureCode::DriverError,
-                format!("payload: {push}"),
-            ),
-            PushRefused::NotInstalled(_) => {
-                (Cause::App, FailureCode::AppNotRunning, push.to_string())
-            }
-            PushRefused::NotAllowed(_) => {
-                (Cause::Device, FailureCode::DriverError, push.to_string())
-            }
-            // simctl's or adb's own words: they do not say whether the
-            // device or the machine's tool is at fault
-            PushRefused::Device(_) => (Cause::Unknown, FailureCode::DriverError, push.to_string()),
-        },
+        Refused::Via(said) => (Some(Cause::Flow), FailureCode::DriverError, said.clone()),
+        Refused::Push(push) => {
+            let (party, code) = pushed(push);
+            let said = match push {
+                PushRefused::Payload(_) => format!("payload: {push}"),
+                PushRefused::NotInstalled(_)
+                | PushRefused::NotAllowed(_)
+                | PushRefused::NoReceiver(_)
+                | PushRefused::Stopped(_)
+                | PushRefused::NoRoot(_)
+                | PushRefused::Adb { .. }
+                | PushRefused::Simctl(_) => push.to_string(),
+            };
+            (party, code, said)
+        }
     };
-    Failure::said(cause, code, format!("push: {said}"))
+    let said = format!("push: {said}");
+    match party {
+        Some(cause) => Failure::said(cause, code, said),
+        None => Failure::unjudged(
+            "a typed reason from adb or simctl for the command that exited non-zero",
+            code,
+            said,
+        ),
+    }
+}
+
+/// Whose failure a refused push is, with its code: nothing when the tool
+/// that failed gave words only.
+fn pushed(push: &PushRefused) -> (Option<Cause>, FailureCode) {
+    let code = FailureCode::DriverError;
+    match push {
+        PushRefused::Payload(_) => (Some(Cause::Flow), code),
+        PushRefused::NotInstalled(_) => (Some(Cause::App), FailureCode::AppNotRunning),
+        // the app declares no receiver for the message
+        PushRefused::NoReceiver(_) => (Some(Cause::App), code),
+        // the device holds the app back, or gives no root shell
+        PushRefused::NotAllowed(_) | PushRefused::Stopped(_) | PushRefused::NoRoot(_) => {
+            (Some(Cause::Device), code)
+        }
+        PushRefused::Adb { error, .. } => (crate::error::adb_whose(error), code),
+        PushRefused::Simctl(error) => {
+            (crate::error::party(crate::error::simctl_cause(error)), code)
+        }
+    }
 }
 
 fn read(from: &str) -> Result<String, Refused> {
@@ -159,7 +185,7 @@ async fn to_simulator(
     payload: &str,
 ) -> Result<Vec<String>, PushRefused> {
     let payload = apns(payload, bundle).map_err(PushRefused::Payload)?;
-    let device = |e: DeviceControlError| PushRefused::Device(e.to_string());
+    let device = PushRefused::Simctl;
     if !simctl
         .app_is_installed(udid, bundle)
         .await
@@ -274,9 +300,8 @@ mod tests {
             "{said}"
         );
         assert_eq!(
-            payload_for(None, || Ok("{}".into())),
-            Ok("{}".to_string()),
-            "left out, the payload is read"
+            payload_for(None, || Ok("{}".into())).expect("left out, the payload is read"),
+            "{}"
         );
     }
 
@@ -312,7 +337,34 @@ mod tests {
             Refused::Push(PushRefused::Payload("x".into())),
             Refused::Push(PushRefused::NotInstalled("x".into())),
             Refused::Push(PushRefused::NotAllowed("x".into())),
-            Refused::Push(PushRefused::Device("x".into())),
+            Refused::Push(PushRefused::NoReceiver("x".into())),
+            Refused::Push(PushRefused::Stopped("x".into())),
+            Refused::Push(PushRefused::NoRoot("x".into())),
+            Refused::Push(PushRefused::Adb {
+                error: smix_adb::AdbError::BinaryNotFound,
+                hint: Some("h".into()),
+            }),
+            Refused::Push(PushRefused::Adb {
+                error: smix_adb::AdbError::NonZeroExit {
+                    subcommand: "shell su".into(),
+                    serial: None,
+                    code: 1,
+                    stderr: "x".into(),
+                },
+                hint: None,
+            }),
+            Refused::Push(PushRefused::Simctl(smix_simctl::DeviceControlError::Spawn(
+                std::io::Error::other("x"),
+            ))),
+            Refused::Push(PushRefused::Simctl(
+                smix_simctl::DeviceControlError::NonZeroExit {
+                    subcommand: "push".into(),
+                    argv: vec!["xcrun".into(), "simctl".into(), "push".into()],
+                    code: 1,
+                    stderr: "x".into(),
+                    wall_ms: 3,
+                },
+            )),
         ];
         // this held 1, 4, 5 and 6, a code for each: 4 and 6 are what a run
         // exits with for an invalid flow and a missing runner, so every
@@ -329,7 +381,20 @@ mod tests {
                 (Cause::Flow, "push: payload: x".to_string()),
                 (Cause::App, "push: x".to_string()),
                 (Cause::Device, "push: x".to_string()),
-                (Cause::Unknown, "push: x".to_string()),
+                (Cause::App, "push: x".to_string()),
+                (Cause::Device, "push: x".to_string()),
+                (Cause::Device, "push: x".to_string()),
+                (
+                    Cause::Host,
+                    "push: adb binary not found in PATH; install Android SDK platform-tools; h"
+                        .to_string(),
+                ),
+                (Cause::Unknown, "push: adb shell su exited 1: x".to_string()),
+                (Cause::Host, "push: spawn failed: x".to_string()),
+                (
+                    Cause::Unknown,
+                    "push: xcrun simctl push exited 1 (3ms): x".to_string()
+                ),
             ]
         );
     }

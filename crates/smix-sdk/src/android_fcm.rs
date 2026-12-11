@@ -21,7 +21,7 @@ pub const NO_FCM_DELIVERY: &str = "smix has no way to send through Firebase Clou
     handed it as a broadcast";
 
 /// Why a push was not delivered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum PushRefused {
     /// The payload is not one the platform takes.
     Payload(String),
@@ -29,16 +29,38 @@ pub enum PushRefused {
     NotInstalled(String),
     /// The app may not show notifications.
     NotAllowed(String),
-    /// Anything else the device said.
-    Device(String),
+    /// The app declares no receiver for [`ACTION`], so it takes no FCM
+    /// message.
+    NoReceiver(String),
+    /// The app was force-stopped, and Android delivers it nothing until it
+    /// is opened again.
+    Stopped(String),
+    /// The device gives no root shell: `su` answered with another uid.
+    NoRoot(String),
+    /// A call of adb's failed; `hint` follows its words when there is one.
+    Adb {
+        error: smix_adb::AdbError,
+        hint: Option<String>,
+    },
+    /// A call of simctl's failed.
+    Simctl(smix_simctl::DeviceControlError),
 }
 
 impl std::fmt::Display for PushRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Payload(s) | Self::NotInstalled(s) | Self::NotAllowed(s) | Self::Device(s) => {
-                f.write_str(s)
-            }
+            Self::Payload(s)
+            | Self::NotInstalled(s)
+            | Self::NotAllowed(s)
+            | Self::NoReceiver(s)
+            | Self::Stopped(s)
+            | Self::NoRoot(s) => f.write_str(s),
+            Self::Adb { error, hint: None } => write!(f, "{error}"),
+            Self::Adb {
+                error,
+                hint: Some(hint),
+            } => write!(f, "{error}; {hint}"),
+            Self::Simctl(error) => write!(f, "{error}"),
         }
     }
 }
@@ -177,7 +199,7 @@ pub async fn push(
     message_id: &str,
 ) -> Result<Vec<String>, PushRefused> {
     let extras = extras(payload).map_err(PushRefused::Payload)?;
-    let device = |e: smix_adb::AdbError| PushRefused::Device(e.to_string());
+    let device = |error| PushRefused::Adb { error, hint: None };
     if !adb
         .package_installed(serial, bundle)
         .await
@@ -192,7 +214,7 @@ pub async fn push(
         .await
         .map_err(device)?
     {
-        return Err(PushRefused::Device(format!(
+        return Err(PushRefused::NoReceiver(format!(
             "{bundle} has no receiver for {ACTION}, so it takes no FCM messages (the Firebase \
              Messaging SDK adds one)"
         )));
@@ -214,7 +236,7 @@ pub async fn push(
         ));
     }
     if stopped(&dump) {
-        return Err(PushRefused::Device(format!(
+        return Err(PushRefused::Stopped(format!(
             "{bundle} was force-stopped, and Android delivers no push to it until it is opened \
              again — a real one is held back the same way. To test a killed app, end it without \
              stopping it: send it to the background, then `smix sim terminate --device {serial} --app {bundle} --reclaim`"
@@ -226,9 +248,12 @@ pub async fn push(
     let uid = adb
         .root_shell_uid(serial)
         .await
-        .map_err(|e| PushRefused::Device(format!("{e}; {hint}")))?;
+        .map_err(|error| PushRefused::Adb {
+            error,
+            hint: Some(hint.clone()),
+        })?;
     if uid != 0 {
-        return Err(PushRefused::Device(format!(
+        return Err(PushRefused::NoRoot(format!(
             "su returned UID {uid}; {hint}"
         )));
     }

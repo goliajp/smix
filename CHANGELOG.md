@@ -71,6 +71,17 @@ All notable changes to the `smix` workspace are documented here. The format foll
   on it to rest the pointer says `cause: "flow"` when the element no
   longer matched, had no area or lay off the screen (it said
   `"unknown"`); a tree whose root has no size stays `"unknown"`.
+  `smix_sdk::android_fcm::PushRefused` has no `Device(String)`: an app
+  with no receiver for the FCM broadcast is `NoReceiver`, a force-stopped
+  app `Stopped`, a device with no root shell `NoRoot`, a failed adb call
+  `Adb { error, hint }` and a failed simctl call `Simctl` (both keep the
+  tool's typed error); it no longer derives `Clone`, `PartialEq` or `Eq`,
+  and its `Display` is the sentence the `String` held. With `--json`,
+  `sim push` says `cause: "app"` for an app with no receiver, `"device"`
+  for a force-stopped app or a device with no root shell, and the cause
+  of the tool's error for a failed adb or simctl call (it said
+  `"unknown"` for all of them); a tool that exited non-zero stays
+  `"unknown"`.
 - **For the library crates: a runner that answered `/health` with a status
   that is not 2xx is an answer.** `HttpRunnerClient::ensure_reachable`
   returns `RunnerTransportError::NonSuccessStatus` for it, where it returned

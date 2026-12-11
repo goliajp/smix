@@ -947,6 +947,16 @@ In Rust, `smix_ffi::driving::DriveError` converts from
 `smix_runner_client::RunnerTransportError::variant()`, which names the
 variant, is new and hidden from the docs; it is for tests, not code to rely on.
 
+## Rust errors of a push
+
+`smix_sdk::android_fcm::PushRefused::Device(String)` is gone. A `match`
+on it reads `NoReceiver(String)` (the app declares no receiver for the FCM
+broadcast), `Stopped(String)` (the app was force-stopped), `NoRoot(String)`
+(the device gives no root shell), `Adb { error, hint }` (a failed adb
+call, with `smix_adb::AdbError`) and `Simctl(DeviceControlError)` (a
+failed simctl call). `error.to_string()` gives the sentence the `String`
+held. `PushRefused` no longer derives `Clone`, `PartialEq` or `Eq`.
+
 ## Rust access to simctl
 
 `App::simctl()` returns `Option<&SimctlClient>`. Use `if let Some(simctl) = app.simctl()`

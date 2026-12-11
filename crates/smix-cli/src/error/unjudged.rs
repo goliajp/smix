@@ -273,7 +273,10 @@ fn a_place_judged_unknown_names_what_it_lacks_and_is_counted() {
         //   node gave for its first failed flow
         // 15 with those two, which printed unknown before without naming
         // what they lack
-        ("sim", 15),
+        // push_cmd.rs, failure: adb or simctl exiting non-zero for a push
+        //   (an app with no receiver, held back or a device with no root
+        //   shell is now named); 16 with it
+        ("sim", 16),
     ]);
     assert_eq!(counted.unjudged, expected);
     assert_eq!(

@@ -76,15 +76,12 @@ fn the_unknown_cause_is_named_only_where_it_is_listed() {
         ("cmd/capsule/whose.rs", 1),
         // the keyboard errors that read no state
         ("error/setting.rs", 1),
-        // simctl's or adb's own words for a push they refused
-        ("push_cmd.rs", 1),
     ]
     .into_iter()
     .map(|(file, n)| (file.to_string(), n))
     .collect();
     assert_eq!(found, expected);
-    // 6: the 9 before, less federation/merge.rs, federation/unstarted.rs
-    // and hover_cmd.rs, which now name what they lack through
-    // error::unjudged_cause or judge the element's frame as the flow's
-    assert_eq!(found.values().sum::<usize>(), 6);
+    // 5: the 6 before less push_cmd.rs, whose refusals are each judged by
+    // the type of what refused, a tool's words through the constructor
+    assert_eq!(found.values().sum::<usize>(), 5);
 }
