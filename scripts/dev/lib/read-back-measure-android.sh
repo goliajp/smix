@@ -84,15 +84,6 @@ except ConnectionResetError:
 PY
 }
 
-# submits_now: the fixture's own count of Submit presses, read from the
-# screen with uiautomator; asked only while no runner is up, since a live
-# runner holds UiAutomation
-submits_now() {
-  madb_round "$SERIAL"
-  madb_read "$SERIAL" shell uiautomator dump /dev/tty 2>/dev/null \
-    | grep -o 'text="submits [0-9]*"' | head -1 | grep -o '[0-9][0-9]*' || echo unread
-}
-
 # route_of <line>: ` route=not-runner` for the two lines whose command on
 # an emulator does not go to the runner first: `sim screenshot` takes the
 # picture through adb screencap and never asks the runner, and `sim
@@ -140,70 +131,5 @@ runner_up_on() {
   [ "$RC" = 0 ]
 }
 
-# m1_c_round <port> <offset-ms|alive|none>: one tap through the forward;
-# the runner force-stopped <offset> ms after it was sent, left alive until
-# the answer (alive), or never up (none); prints exit and whether the
-# fixture's count went up
-m1_c_round() {
-  local port="$1" how="$2" before up_before after pid
-  # read while no runner is up: the round before stopped its runner
-  up_before="$(submits_now)"
-  before="$up_before"
-  if [ "$how" != none ]; then
-    runner_up_on "$port" || { echo "runner-up-failed"; return; }
-    # a fresh runner up with --app force-stops and starts the fixture again,
-    # and the fixture keeps its count in memory: the known start is then 0.
-    # A runner up that does not say it relaunched the fixture leaves the
-    # start unknown, never the count read before it
-    if grep -qs "relaunched $FIXTURE_PKG" "$OUT/$UP_TAG.json" "$OUT/$UP_TAG.err"; then before=0; else before=unread; fi
-  fi
-  with_deadline 15 "$SMIX" tap id:fixture_submit --device "$SERIAL" --runner-port "$port" --json >"$OUT/M1-c-$how.json" 2>&1 &
-  pid=$!
-  case "$how" in
-    alive | none) ;;
-    *)
-      python3 -c 'import sys, time; time.sleep(int(sys.argv[1]) / 1000)' "$how"
-      stop_runner
-      ;;
-  esac
-  RC=0
-  wait "$pid" || RC=$?
-  [ "$RC" != 142 ] || RC="timeout"
-  [ "$how" != alive ] || stop_runner
-  after="$(submits_now)"
-  echo "exit=$RC before=$before after=$after before_up=$up_before said=$(one_line "$OUT/M1-c-$how.json")"
-}
-
-# measure_m1_c: the runner ended in the middle of a request, 12 offsets,
-# with the two controls first
-measure_m1_c() {
-  local port off r alive none cells=""
-  port="$(free_port)"
-  alive="$(m1_c_round "$port" alive)"
-  none="$(m1_c_round "$port" none)"
-  reading "M1-c control=alive $alive"
-  reading "M1-c control=none $none"
-  if ! python3 -c 'import re, sys
-a, n = sys.argv[1], sys.argv[2]
-def f(s, k): return (re.search(k + r"=(\S+)", s) or [None, None])[1]
-ok = f(a, "exit") == "0" and f(a, "after").isdigit() and f(a, "before").isdigit() and int(f(a, "after")) == int(f(a, "before")) + 1
-ok = ok and f(n, "exit") == "6" and f(n, "after") == f(n, "before") and f(n, "after").isdigit()
-sys.exit(0 if ok else 1)' "$alive" "$none"; then
-    unjudged "M1-c the controls did not read both outcomes: alive [$alive] none [$none]"
-    return
-  fi
-  for off in 0 50 100 150 200 250 300 350 400 450 500 550; do
-    r="$(m1_c_round "$port" "$off")"
-    reading "M1-c offset=${off}ms $r"
-    cells="$cells
-$r"
-  done
-  python3 -c 'import collections, re, sys
-c = collections.Counter()
-for l in sys.argv[1].splitlines():
-    m = re.search(r"exit=(\S+) before=(\S+) after=(\S+)", l)
-    if m:
-        up = m[2].isdigit() and m[3].isdigit() and int(m[3]) > int(m[2])
-        c[(m[1], "counted" if up else "not-counted")] += 1
-print("MEASURE M1-c cells " + " ".join("exit=%s,%s:%d" % (k[0], k[1], v) for k, v in sorted(c.items())))' "$cells"
-}
+# shellcheck source=SCRIPTDIR/read-back-measure-m1c.sh
+source "$MEASURE_LIB/read-back-measure-m1c.sh"

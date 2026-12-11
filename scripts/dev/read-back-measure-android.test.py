@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""The M1 measurement reads the fixture's count only while no runner is up.
+"""The M1 measurements against stand-ins.
 
-`measure_m1_a_b` and `measure_m1_c` (scripts/dev/lib/read-back-measure-android.sh)
-are driven against stand-in `adb` and `smix` written into a temporary
-directory; no device, emulator or network is asked. The stand-in adb's
-`uiautomator dump` answers nothing while the stand-in runner is up, as a
-live runner holding UiAutomation does, and logs that it was asked then.
-`runner up` relaunches the fixture, whose count starts again at 0.
+`measure_m1_a_b` and `measure_m1_c` (scripts/dev/lib/read-back-measure-android.sh
+and read-back-measure-m1c.sh) are driven against stand-in `adb` and `smix`
+written into a temporary directory; no device, emulator or network is
+asked. M1-c judges the fixture's Submit count from the log lines the live
+fixture process wrote; the screen's count, read with `uiautomator dump`,
+is printed beside it. The stand-in adb's dump answers nothing while the
+stand-in runner is up, as a live runner holding UiAutomation does, and
+logs that it was asked then. `runner up` relaunches the fixture as a new
+process whose count starts again at 0.
 """
 
 import os
@@ -27,37 +30,55 @@ ADB = r"""#!/bin/sh
 echo "$*" >> "$W/adb.log"
 case "$*" in
   *"emu avd name") printf 'sim-smix-mini2-android\r\nOK\r\n' ;;
+  *"shell pidof dev.smix.fixture") [ -e "$W/pid" ] || exit 1; printf '%s\r\n' "$(cat "$W/pid")" ;;
+  *"logcat -d") cat "$W/logcat" ;;
+  *"dumpsys activity activities") printf '  mResumedActivity: ActivityRecord{1 u0 dev.smix.fixture/.MainActivity t9}\r\n' ;;
   *"uiautomator dump /dev/tty")
     if [ -e "$W/up" ]; then echo DUMP-WHILE-UP >> "$W/adb.log"; exit 1; fi
+    if [ "$WORLD" = nodump ]; then echo "ERROR: null root node returned by UiTestAutomationBridge." >&2; exit 0; fi
     echo "<node text=\"submits $(cat "$W/count")\" />" ;;
-  *"am force-stop dev.smix.runner.test") rm -f "$W/up" ;;
+  *"am force-stop dev.smix.runner.test") rm -f "$W/up"; if [ "$WORLD" = gone ]; then rm -f "$W/pid"; fi ;;
 esac
 """
 
+# a fixture process writes its count to the log the way the fixture does
 SMIX = r"""#!/bin/sh
 echo "$*" >> "$W/smix.log"
+logged() { printf '12-12 05:31:59.123  %s  %s I smix-fixture-submits: submits %s\r\n' "$(cat "$W/pid")" "$(cat "$W/pid")" "$1" >> "$W/logcat"; }
 case "$*" in
   "runner up "*)
     touch "$W/up"
-    if [ "$WORLD" != quiet ]; then echo 0 > "$W/count"; echo "[runner] relaunched dev.smix.fixture"; fi
+    if [ "$WORLD" != quiet ]; then
+      echo $(($(cat "$W/pid") + 1)) > "$W/pid"; echo 0 > "$W/count"; [ "$WORLD" = silent ] || logged 0
+      echo "[runner] relaunched dev.smix.fixture"
+    fi
     echo '{"ok":true}' ;;
   "tap "*)
-    if [ -e "$W/up" ]; then echo $(($(cat "$W/count") + 1)) > "$W/count"; echo '{"ok":true}'; exit 0; fi
+    if [ -e "$W/up" ]; then echo $(($(cat "$W/count") + 1)) > "$W/count"; logged "$(cat "$W/count")"; echo '{"ok":true}'; exit 0; fi
     echo '{"ok":false,"code":"RUNNER_UNREACHABLE"}'; exit 6 ;;
   *) echo '{"ok":false,"code":"RUNNER_UNREACHABLE"}'; exit 6 ;;
 esac
 """
 
+# before the run: process 4100 shows 5; an older process logged 9 under the
+# same tag, and 4100 logged 7 under another tag after its own last count
+LOGCAT = (
+    "12-12 05:30:00.000  3000  3000 I smix-fixture-submits: submits 9\r\n"
+    "12-12 05:30:01.000  4100  4100 I smix-fixture-submits: submits 5\r\n"
+    "12-12 05:30:02.000  4100  4100 I other-tag: submits 7\r\n"
+)
 
-def drive(fn: str, world: str) -> tuple[str, list[str]]:
+
+def drive(fn: str, world: str) -> tuple[str, list[str], str]:
     w = tempfile.mkdtemp(dir=SCRATCH.name)
     for name, body in (("adb", ADB), ("smix", SMIX)):
         with open(os.path.join(w, name), "w") as f:
             f.write(body)
         os.chmod(os.path.join(w, name), 0o755)
     # a count left from before the run: a reading of it is not the start
-    with open(os.path.join(w, "count"), "w") as f:
-        f.write("5\n")
+    for name, body in (("count", "5\n"), ("pid", "4100\n"), ("logcat", LOGCAT)):
+        with open(os.path.join(w, name), "w") as f:
+            f.write(body)
     out_dir = os.path.join(w, "out")
     os.mkdir(out_dir)
     env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
@@ -71,27 +92,83 @@ def drive(fn: str, world: str) -> tuple[str, list[str]]:
     assert calls, "the stand-in adb was never asked"
     no_s = [c for c in calls if not c.startswith(f"-s {SERIAL} ")]
     assert not no_s, no_s
-    return run.stdout, calls
+    return run.stdout, calls, out_dir
+
+
+def control(out: str, which: str) -> str:
+    m = re.search(rf"^MEASURE M1-c control={which} (.*)$", out, re.M)
+    assert m, out
+    return m[1]
+
+
+def read_files_are_kept(out: str, out_dir: str, expect: int) -> None:
+    named = re.findall(r" read_\w+=(submits-read-\d+\.txt)", out)
+    assert named, out
+    for name in named:
+        body = open(os.path.join(out_dir, name)).read()
+        assert "== pidof dev.smix.fixture" in body and "== log lines tagged" in body, body
+    kept = [n for n in os.listdir(out_dir) if re.fullmatch(r"submits-read-\d+\.txt", n)]
+    assert len(kept) == expect, (len(kept), expect)
+
+
+def cell(line: str) -> str:
+    env = dict(os.environ, SERIAL=SERIAL, OUT=SCRATCH.name, SMIX="false")
+    run = subprocess.run(["bash", "-c", 'source "$1"\nm1_c_cell "$2"', "cell", LIB, line],
+                         capture_output=True, text=True, env=env, timeout=60)
+    assert run.returncode == 0, run.stderr
+    return run.stdout.strip()
 
 
 def main() -> int:
-    out, _ = drive("measure_m1_c", "relaunching")
-    alive = re.search(r"^MEASURE M1-c control=alive (.*)$", out, re.M)
-    assert alive and "exit=0 before=0 after=1 before_up=5 " in alive[1], out
-    none = re.search(r"^MEASURE M1-c control=none (.*)$", out, re.M)
-    assert none and "exit=6 before=1 after=1 before_up=1 " in none[1], out
-    offsets = re.findall(r"^MEASURE M1-c offset=\d+ms exit=0 before=0 after=1 ", out, re.M)
+    out, _, out_dir = drive("measure_m1_c", "relaunching")
+    alive = control(out, "alive")
+    assert ("exit=0 before=0 before_pid=4101 after=1 after_pid=4101 after_dump=1 "
+            "before_up=5 before_up_pid=4100 before_up_dump=5 ") in alive, alive
+    none = control(out, "none")
+    assert "exit=6 before=1 before_pid=4101 after=1 after_pid=4101 after_dump=1 " in none, none
+    offsets = re.findall(r"^MEASURE M1-c offset=\d+ms exit=0 before=0 before_pid=\d+ after=1 ", out, re.M)
     assert len(offsets) == 12, out
     assert "MEASURE M1-c cells exit=0,counted:12" in out, out
     assert "MEASURE-UNJUDGED" not in out, out
+    # three reads for each round with a runner up, two for the round without
+    read_files_are_kept(out, out_dir, 3 + 2 + 12 * 3)
 
-    # a runner up that does not say it relaunched the fixture: the start is unknown
-    out, _ = drive("measure_m1_c", "quiet")
-    assert re.search(r"^MEASURE M1-c control=alive exit=0 before=unread ", out, re.M), out
-    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes" in out, out
+    # a runner up that does not relaunch the fixture: the start is the live
+    # process's own last count, read from its log
+    out, _, _ = drive("measure_m1_c", "quiet")
+    assert "exit=0 before=5 before_pid=4100 after=6 after_pid=4100 " in control(out, "alive"), out
+    assert "MEASURE-UNJUDGED" not in out and "MEASURE M1-c cells exit=0,counted:12" in out, out
+
+    # the screen gives nothing, as on the device: judged from the log, the
+    # dump's own words kept
+    out, _, out_dir = drive("measure_m1_c", "nodump")
+    assert "exit=0 before=0 before_pid=4101 after=1 after_pid=4101 after_dump=unread " in control(out, "alive"), out
+    assert "MEASURE-UNJUDGED" not in out and "MEASURE M1-c cells exit=0,counted:12" in out, out
+    first = re.search(r" read_after=(\S+)", control(out, "alive"))[1]
+    assert "null root node" in open(os.path.join(out_dir, first)).read()
+
+    # the fixture ends with the runner: the reading says gone, the control
+    # is not judged and no offset is sent
+    out, _, _ = drive("measure_m1_c", "gone")
+    assert " after=gone after_pid=- " in control(out, "alive"), out
+    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=gone " in out, out
     assert "offset=" not in out, out
 
-    out, calls = drive("measure_m1_a_b", "relaunching")
+    # the relaunched process has logged nothing yet: the count of the one
+    # before it is not its count
+    out, _, _ = drive("measure_m1_c", "silent")
+    assert " before=unread before_pid=4101 " in control(out, "alive"), out
+    assert "MEASURE-UNJUDGED M1-c the controls did not read both outcomes: alive=unread " in out, out
+
+    # gone is its own cell: an ended or replaced process never reads as not-counted
+    base = "exit=6 before=3 before_pid=4100 after=%s after_pid=%s said={}"
+    assert cell(base % ("gone", "-")) == "gone"
+    assert cell(base % ("0", "4200")) == "gone"
+    assert cell(base % ("3", "4100")) == "not-counted"
+    assert cell(base % ("4", "4100")) == "counted"
+    assert cell(base % ("unread", "4100")) == "unread"
+
+    out, calls, _ = drive("measure_m1_a_b", "relaunching")
     lines = re.findall(r"^MEASURE M1-b line=\d+ exit=\S+( route=not-runner)? command=\"([^\"]*)\"", out, re.M)
     assert len(lines) == 26 and "MEASURE M1-b lines=26" in out, out
     apart = sorted(cmd.split(" --")[0] for tag, cmd in lines if tag)
