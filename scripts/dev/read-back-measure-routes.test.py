@@ -48,6 +48,8 @@ case "$*" in
   *"input text q") [ "$WORLD" = deaf ] || fset fixture_rw_upper "$(fget fixture_rw_upper)Q" - 0 ;;
   *"emu avd name") printf 'sim-smix-mini2-android\r\nOK\r\n' ;;
   *"dumpsys activity activities")
+    # a dump whose resumed line has another shape: what is in front is unread
+    if [ -n "${BLIND:-}" ]; then echo "  mFocusedApp=null"; exit 0; fi
     read -r pkg at over < "$W/front"
     if [ "$WORLD" = bounce ] && [ "$over" = 1 ] && [ $((now - at)) -gt 300 ]; then pkg=com.android.settings; fi
     echo "  ResumedActivity: ActivityRecord{27c u0 $pkg/.Main} t9}" ;;
@@ -71,7 +73,8 @@ case "$*" in
     if [ "$WORLD" = bounce ]; then fset fixture_rw_upper "$t" REWRITTEN 300; else fset fixture_rw_upper "$t" - 0; fi ;;
   "fill id:fixture_rw_delayed "*)
     t=${4:-_}; d=$(cat "$W/delay"); old=$(fget fixture_rw_delayed)
-    if [ "$WORLD" = bounce ] && [ "$t" = _ ]; then fset fixture_rw_delayed _ zq-held 300
+    if [ -n "${LATE_CLEAR:-}" ] && [ "$t" = _ ]; then fset fixture_rw_delayed zq-held _ 150
+    elif [ "$WORLD" = bounce ] && [ "$t" = _ ]; then fset fixture_rw_delayed _ zq-held 300
     elif [ "$d" = 0 ] || [ "$WORLD" = deaf ]; then fset fixture_rw_delayed "$t" - 0
     else fset fixture_rw_delayed "${old:-_}" "$t" "$d"; fi ;;
   "window-size "*)
@@ -113,7 +116,7 @@ esac
 """
 
 
-def drive(world: str, fn: str, boot_first: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
+def drive(world: str, fn: str, boot_first: bool = False, **extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
     w = tempfile.mkdtemp(dir=SCRATCH.name)
     with open(os.path.join(w, "world.sh"), "w") as f:
         f.write(WORLD_SH)
@@ -130,7 +133,7 @@ def drive(world: str, fn: str, boot_first: bool = False) -> tuple[subprocess.Com
     out_dir = os.path.join(w, "out")
     os.mkdir(out_dir)
     env = dict(os.environ, PATH=f"{w}:{os.environ['PATH']}", W=w, WORLD=world,
-               SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, MEASURE_ROUNDS="1")
+               SMIX=os.path.join(w, "smix"), OUT=out_dir, SERIAL=SERIAL, MEASURE_ROUNDS="1", **extra)
     env.pop("ADB", None)
     # boot_first: the job's own shape, the boot measurement sourced before
     # the routes under `set -uo pipefail`
@@ -180,6 +183,20 @@ def main() -> int:
 
     deaf = calls
 
+    # the resumed line unmatched: every read of what is in front is unread,
+    # never a leave, so the two launch controls are not judged and M3-3,
+    # read from the runner's windows, still is
+    out, calls = drive("bounce", "measure_routes_a", BLIND="1")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    unjudged = sorted(l.split()[1] for l in lines(out, "MEASURE-UNJUDGED"))
+    assert unjudged == ["M3-2", "M3-8"], out.stdout
+    for rid in ("M3-2", "M3-8"):
+        control = lines(out, f"MEASURE {rid} run=control ")
+        assert len(control) == 1 and " left_ms=never " in control[0], (rid, out.stdout)
+        assert re.search(r" unread=[1-9]\d* ", control[0]) and "turned_back_ms=" not in control[0], control[0]
+    assert len(lines(out, "MEASURE M3-3 run=")) == 2, out.stdout
+    deaf += calls
+
     out, calls = drive("bounce", "measure_routes_b", boot_first=True)
     assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
     assert "unbound variable" not in out.stderr, out.stderr
@@ -188,7 +205,10 @@ def main() -> int:
     for rid, to in (("M3-4", "zq-held"), ("M3-5", "REWRITTEN"), ("M3-6", "bounds=[0,0][1080,2400]")):
         runs = lines(out, f"MEASURE {rid} run=")
         assert len(runs) == 2 and "turned_back_ms=" in runs[0], (rid, out.stdout)
+        turned, left = re.search(r" left_ms=(\d+) .* turned_back_ms=(\d+)", runs[0]).groups()[::-1]
+        assert int(left) > int(turned), runs[0]
         assert re.search(rf"left_ms=\d+ left_to={re.escape(to)} ", runs[1]), runs[1]
+    assert " asked=<empty> " in lines(out, "MEASURE M3-4 run=1 ")[0], out.stdout
     late = lines(out, "MEASURE M4 field=late ")
     # one run at each of the six delays, each arriving no sooner than its
     # delay: both count from the moment the fill was asked, and a read is
@@ -202,6 +222,15 @@ def main() -> int:
     assert len(lines(out, "MEASURE M4 text-size=3 exit=0 ")) == 1, out.stdout
     assert re.search(r"^MEASURE routes-b rounds=1 round_secs=\d+ m4_secs=\d+ setup_secs=\d+ total_secs=\d+$",
                      out.stdout, re.M), out.stdout
+    bounced += calls
+
+    # the clear lands 150 ms after its answer and stays: the reads of the
+    # text before it are not a leave, and the control still is judged
+    out, calls = drive("bounce", "measure_routes_b", LATE_CLEAR="1")
+    assert "REACHED THE END" in out.stdout, (out.returncode, out.stdout, out.stderr)
+    m34 = lines(out, "MEASURE M3-4 run=")
+    assert len(m34) == 2 and "turned_back_ms=" in m34[0], out.stdout
+    assert re.search(r" asked_ms=\d+ left_ms=never ", m34[1]), m34[1]
     bounced += calls
 
     out, calls = drive("deaf", "measure_routes_b")

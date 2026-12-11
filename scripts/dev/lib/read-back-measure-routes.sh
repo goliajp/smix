@@ -64,12 +64,14 @@ print(" " + " ".join(out), end="")' "$OUT/$ASKED.json" "$@"
 # runner_get <path>: the runner's answer to a GET through the job's forward
 runner_get() { curl -s -m 3 "http://127.0.0.1:$PORT$1"; }
 
-# the package the display has resumed: the line `smix sim frontmost` reads
+# the package the display has resumed: the line `smix sim frontmost` reads;
+# a dump with no such line, or one naming no package, is unread: it says
+# nothing about what is in front
 read_resumed() {
   local line
   # the dump is filtered here: the wrapper sends no pipe to the device's shell
   line="$(madb_read "$SERIAL" shell dumpsys activity activities 2>/dev/null | grep -m1 -E '^ *ResumedActivity:')"
-  awk '{ for (i = 1; i <= NF; i++) if (index($i, "/")) { split($i, a, "/"); print a[1]; exit } }' <<<"$line" | grep . || echo none
+  awk '{ for (i = 1; i <= NF; i++) if (index($i, "/")) { split($i, a, "/"); print a[1]; exit } }' <<<"$line" | grep . || echo unread
 }
 
 # up or down: an input-method window in the runner's /windows, the list
@@ -116,9 +118,10 @@ else:
 # right after the first read of the value asked for. The reads go to
 # $OUT/<tag>.ticks at the ms from WATCH_START to the read's return (a stamp
 # before the read would date the value early); WATCHED says when the value
-# first left the asked one
+# was first read as asked and when it first left it after that. A read
+# before the asked value arrived is not a leave: nothing has turned back yet
 watch_after() {
-  local tag="$1" span="$2" every="$3" asked="$4" t v n=0 first="" left=never to=none turned="" unread=0
+  local tag="$1" span="$2" every="$3" asked="$4" t v n=0 first="" seen="" left=never to=none turned="" unread=0
   shift 4
   : >"$OUT/$tag.ticks"
   madb_round "$SERIAL"
@@ -134,22 +137,25 @@ watch_after() {
     else
       [ -n "$first" ] || { first="$v"; [ "$asked" != @first ] || asked="$v"; }
       if [ "$v" = "$asked" ]; then
+        [ -n "$seen" ] || seen=$((t - start))
         if [ -n "${TURN_BACK:-}" ] && [ -z "$turned" ]; then
           "$TURN_BACK"
           turned=$(($(now_ms) - start))
         fi
-      elif [ "$left" = never ]; then
+      elif [ -n "$seen" ] && [ "$left" = never ]; then
         left=$((t - start))
         to="$v"
       fi
     fi
     pause_ms $((start + n * every - $(now_ms)))
   done
-  WATCHED="first=${first:-none} asked=$asked left_ms=$left left_to=$to reads=$n unread=$unread${turned:+ turned_back_ms=$turned}"
+  WATCHED="first=${first:-none} asked=$asked asked_ms=${seen:-never} left_ms=$left left_to=$to reads=$n unread=$unread${turned:+ turned_back_ms=$turned}"
+  WATCH_LEFT="$left" WATCH_TURNED="$turned"
 }
 
-# saw_leave: the last watch saw the value leave the one asked for
-saw_leave() { [[ "$WATCHED" != *"left_ms=never"* ]]; }
+# control_seen: the last watch, a control's, recorded the script's own turn
+# back and read the value leave after it
+control_seen() { [ -n "$WATCH_TURNED" ] && [ "$WATCH_LEFT" != never ] && [ "$WATCH_LEFT" -gt "$WATCH_TURNED" ]; }
 
 press_home() { madb_do "$SERIAL" shell input keyevent KEYCODE_HOME >/dev/null; }
 
@@ -231,7 +237,7 @@ m3_route() {
   TURN_BACK="$back"
   "$@" control
   TURN_BACK=""
-  saw_leave || { unjudged "$id the control turned the value back and the watch did not see it leave: $WATCHED"; return; }
+  control_seen || { unjudged "$id the control did not read its own turn back and a leave after it: $WATCHED"; return; }
   t0="$(now_ms)"
   for i in $(seq 1 "$ROUTE_RUNS"); do "$@" "$i"; done
   ROUND_MS=$((ROUND_MS + $(now_ms) - t0))

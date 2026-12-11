@@ -42,7 +42,9 @@ m3_clear() {
   route_ask "M3-4-$1-hold" 30 tap id:fixture_rw_hold --device "$SERIAL" --runner-port "$PORT"
   route_ask "M3-4-$1" 30 fill id:fixture_rw_delayed --text "" --device "$SERIAL" --runner-port "$PORT"
   local rc="$RC"
-  watch_after "$ASKED" 1000 50 @first node_of fixture_rw_delayed text
+  # the value asked for is the empty field: a first read still holding the
+  # text is the clear not yet applied, and the clear arriving is not a leave
+  watch_after "$ASKED" 1000 50 "<empty>" node_of fixture_rw_delayed text
   reading "M3-4 run=$1 exit=$rc $WATCHED$(route_said ok verified why)"
 }
 
