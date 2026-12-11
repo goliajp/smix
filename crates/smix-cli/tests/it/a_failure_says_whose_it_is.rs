@@ -14,7 +14,7 @@ use super::a_json_answer_is_one_object::object;
 use super::a_scope_is_taken_in_turn::{machine, smix, text};
 use super::a_simulator_change_is_read_back::{SIMULATOR, simulator};
 use super::an_act_refused_prints_the_failure_shape::{FAILURE_KEYS, dispatched_by, line_for};
-use super::every_command_answers_in_json::EMULATOR;
+use super::runner_command_lines::{Paths, Placed, placed};
 use std::path::Path;
 use std::process::Output;
 
@@ -393,7 +393,7 @@ pub(super) struct Walked {
 /// Whether the commands of `file` ask `/health` before anything else:
 /// only the flow runner does, through the SDK's connect, and a file hands
 /// its port to it by naming its crate.
-fn asks_health_first(file: &str) -> bool {
+pub(super) fn asks_health_first(file: &str) -> bool {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(file);
     let body = std::fs::read_to_string(&path).expect("a source file reads");
     body.contains("smix_adapter_maestro")
@@ -458,57 +458,23 @@ pub(super) fn each_other_command_is_exit_6_at<P: AsRef<std::ffi::OsStr>>(
         by_name: 0,
         asks_nothing: 0,
     };
+    let paths = Paths {
+        out: &out,
+        baseline: &baseline,
+        flow: &flow,
+        shot: &shot,
+    };
     for (file, sites) in files_that_resolve_a_runner_port() {
-        let lines: Vec<Vec<&str>> = match file.as_str() {
-            // walked by name, and held to the whole failure, above
-            "cmd/act.rs" | "cmd/screen.rs" => {
+        let lines = match placed(&file, &paths) {
+            Placed::ByName => {
                 walked.by_name += 1;
                 continue;
             }
-            // these start, stop or look for a runner and ask it for nothing
-            // the command is for: `doctor` reports a runner that is not up
-            // as a finding, `diagnostic dump` prints what this side holds
-            // and warns, `down`, `capsule` and `runner cycle` / `supervise`
-            // end or start one
-            "main.rs" | "cmd/diagnostic.rs" | "cmd/machine.rs" | "cmd/capsule.rs"
-            | "cmd/runner.rs" => {
+            Placed::AsksNothing => {
                 walked.asks_nothing += 1;
                 continue;
             }
-            // a phone devicectl cannot capture is seen through its runner
-            "cmd/sim_io.rs" => vec![vec!["sim", "screenshot", "--device", "phone", &shot]],
-            "cmd/authoring.rs" => vec![
-                vec!["authoring", "suggest", "Sign In"],
-                vec!["authoring", "capture-tree", &out],
-                vec!["authoring", "capture-taps", "--output", &out],
-                vec!["authoring", "diff-tree", &baseline],
-                vec!["authoring", "sample-tree", &out, "--duration-ms", "300"],
-            ],
-            // a simulator: an emulator is laid through its console first
-            "orientation_cmd.rs" => vec![vec![
-                "sim",
-                "orientation",
-                "landscape",
-                "--device",
-                SIMULATOR,
-            ]],
-            "notification_cmd.rs" => vec![vec![
-                "sim",
-                "notification",
-                "tap",
-                "--device",
-                EMULATOR,
-                "--app",
-                APP,
-                "--title",
-                "Order",
-            ]],
-            "cmd/run/batch.rs" => vec![vec!["run", "--platform", "android", &flow]],
-            other => panic!(
-                "{other} resolves a runner port and this test does not say whether its \
-                 commands ask that runner for anything: give it a command line, so it is \
-                 held to the code too"
-            ),
+            Placed::Sent(lines) => lines,
         };
         // a way to a runner's port with no command line here
         assert_eq!(lines.len(), sites, "{file}: {lines:?}");

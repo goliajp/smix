@@ -202,3 +202,84 @@ fn a_wait_whose_look_the_runner_answered_500_is_that_failure_and_not_a_timeout()
     assert!(said.get("found").is_none(), "{said}");
     std::fs::remove_dir_all(&m).unwrap();
 }
+
+/// A command line's name: its leading words, up to the first that is a
+/// selector, a path, a value or a flag.
+fn command_name(line: &[&str]) -> String {
+    line.iter()
+        .take_while(|w| {
+            w.starts_with(|c: char| c.is_ascii_lowercase())
+                && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+        })
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The command lines the device measurement of a port with no runner
+/// behind it sends, read from between its two markers.
+fn measured_lines() -> Vec<String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/dev/lib/read-back-measure-android.sh");
+    let script = std::fs::read_to_string(&path).expect("the measurement script reads");
+    let (_, rest) = script
+        .split_once("# no-health-lines: begin\n")
+        .expect("the opening marker");
+    let (between, _) = rest
+        .split_once("# no-health-lines: end\n")
+        .expect("the closing marker");
+    between
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix('\'')?.strip_suffix('\''))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn the_device_measurement_walks_the_same_26_lines() {
+    use super::a_failure_says_whose_it_is::{
+        asks_health_first, files_that_resolve_a_runner_port, lines_that_ask_a_runner,
+    };
+    use super::runner_command_lines::{Paths, Placed, placed};
+    let by_name: Vec<String> = lines_that_ask_a_runner()
+        .iter()
+        .map(|l| command_name(l))
+        .collect();
+    assert_eq!(by_name.len(), 18, "{by_name:?}");
+    let paths = Paths {
+        out: "/out.json",
+        baseline: "/baseline.json",
+        flow: "/ok.yaml",
+        shot: "/shot.png",
+    };
+    let mut others = Vec::new();
+    for (file, _) in files_that_resolve_a_runner_port() {
+        match placed(&file, &paths) {
+            Placed::ByName | Placed::AsksNothing => {}
+            Placed::Sent(lines) if !asks_health_first(&file) => {
+                others.extend(lines.iter().map(|l| command_name(l)));
+            }
+            Placed::Sent(_) => {}
+        }
+    }
+    assert_eq!(others.len(), 8, "{others:?}");
+    let want: std::collections::BTreeSet<String> = by_name.into_iter().chain(others).collect();
+    assert_eq!(want.len(), 26, "two command lines share a name: {want:?}");
+
+    let lines = measured_lines();
+    let said: Vec<String> = lines
+        .iter()
+        .map(|l| command_name(&l.split(' ').collect::<Vec<_>>()))
+        .collect();
+    assert_eq!(
+        said.len(),
+        26,
+        "the measurement sends {} lines: {said:?}",
+        said.len()
+    );
+    let said: std::collections::BTreeSet<String> = said.into_iter().collect();
+    assert_eq!(
+        said, want,
+        "the measurement and the test walk different commands"
+    );
+}
