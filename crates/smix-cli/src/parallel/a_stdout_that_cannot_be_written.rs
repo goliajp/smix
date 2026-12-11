@@ -40,11 +40,13 @@ fn stops_its_children_before_it_exits_1() {
     }
     let dir = tempfile::tempdir().expect("a temp dir is available in tests");
     // argv: run <flow> --device <udid>; each says its pid, A prints a
-    // line, and both wait half a minute unless stopped
+    // line, and both wait half a minute unless stopped. The pid file is
+    // renamed into place: a child stopped between the shell's open and its
+    // write would otherwise leave an empty one
     let child = dir.path().join("child");
     std::fs::write(
         &child,
-        "#!/bin/sh\necho $$ > \"$0.$4.pid\"\n[ \"$4\" = A ] && echo '{}'\nexec sleep 30\n",
+        "#!/bin/sh\necho $$ > \"$0.$4.part\" && mv \"$0.$4.part\" \"$0.$4.pid\"\n[ \"$4\" = A ] && echo '{}'\nexec sleep 30\n",
     )
     .expect("write the fake child");
     let made = std::process::Command::new("chmod")
