@@ -91,9 +91,10 @@ All notable changes to the `smix` workspace are documented here. The format foll
   not be started or the ledger names a setting this smix has no command
   for, `"device"` when the device reads it back as another value or its
   network is set by something else, `"smix"` when its answer could not be
-  read; for a route or an emulator, `"host"` when adb could not be started,
-  `"smix"` when its device list could not be read, `"device"` when the
-  emulator was still listed 60 s after `emu kill`; and `"unknown"` only
+  read; for a route, `"host"` when adb could not be started; for an
+  emulator, `"host"` when adb could not be started, `"smix"` when its
+  device list could not be read, `"device"` when the emulator was still
+  listed 60 s after `emu kill`; and `"unknown"` only
   where simctl or adb exited in failure and gave words only (it said
   `"unknown"` for all of them). `cleanup --orphans --json` does the same,
   the settings it puts back before the devices it reclaims: `"host"` for a
