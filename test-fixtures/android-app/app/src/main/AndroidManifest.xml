@@ -31,6 +31,15 @@
         <activity
             android:name=".ComposeActivity"
             android:exported="true" />
+        <!-- laid over by the keyboard, not resized for it: a button at the
+             bottom edge is the one the keyboard covers -->
+        <activity
+            android:name=".RewritingActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustNothing" />
+        <service
+            android:name=".StickyService"
+            android:exported="false" />
         <activity
             android:name=".StateActivity"
             android:exported="true" />

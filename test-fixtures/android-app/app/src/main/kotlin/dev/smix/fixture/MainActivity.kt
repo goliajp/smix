@@ -3,6 +3,8 @@ package dev.smix.fixture
 import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -21,6 +23,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handOverIfAsked()
 
         val input = EditText(this).apply {
             id = R.id.fixture_input
@@ -30,10 +33,20 @@ class MainActivity : Activity() {
             id = R.id.fixture_result
             text = "nothing submitted"
         }
+        // what Submit received, counted where nothing reads the result label
+        var submits = 0
+        val submitCount = TextView(this).apply {
+            id = R.id.fixture_submit_count
+            text = "submits 0"
+        }
         val submit = Button(this).apply {
             id = R.id.fixture_submit
             text = "Submit"
-            setOnClickListener { result.text = input.text.toString() }
+            setOnClickListener {
+                result.text = input.text.toString()
+                submits += 1
+                submitCount.text = "submits $submits"
+            }
         }
 
         // A field named by the layout around it, with nothing on the
@@ -184,12 +197,65 @@ class MainActivity : Activity() {
                     addView(toCode)
                 },
             )
+            // Last, in one row, so nothing above moves.
+            addView(
+                LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(submitCount)
+                    addView(entry(R.id.fixture_ask_camera_again, "ask again") {
+                        requestPermissions(arrayOf(android.Manifest.permission.CAMERA), ASK_AGAIN)
+                    })
+                    addView(entry(R.id.fixture_hand_over_next_launch, "hand over") {
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(HAND_OVER, true).apply()
+                    })
+                    addView(entry(R.id.fixture_start_sticky, "sticky") {
+                        startService(Intent(this@MainActivity, StickyService::class.java))
+                    })
+                    addView(entry(R.id.fixture_open_rewriting, "rewriting") {
+                        startActivity(Intent(this@MainActivity, RewritingActivity::class.java))
+                    })
+                },
+            )
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
         }
         setContentView(root)
+    }
+
+    private fun entry(id: Int, words: String, action: () -> Unit) = Button(this).apply {
+        this.id = id
+        text = words
+        setOnClickListener { action() }
+    }
+
+    // `fixture_hand_over_next_launch` leaves a mark; the next cold start of
+    // the app opens the system settings at once and clears it, so a launch
+    // whose window is not the app's is there to be read
+    private fun handOverIfAsked() {
+        if (startedInThisProcess) return
+        startedInThisProcess = true
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(HAND_OVER, false)) return
+        prefs.edit().putBoolean(HAND_OVER, false).commit()
+        startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
+
+    // `fixture_ask_camera_again` asks once more, once, right after a refusal
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == ASK_AGAIN && results.firstOrNull() == PackageManager.PERMISSION_DENIED) {
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), ASKED_AGAIN)
+        }
+    }
+
+    private companion object {
+        const val ASK_AGAIN = 2
+        const val ASKED_AGAIN = 3
+        const val PREFS = "fixture"
+        const val HAND_OVER = "hand_over_next_launch"
+        var startedInThisProcess = false
     }
 
     // The ids come from res/values/ids.xml so `viewIdResourceName` —
