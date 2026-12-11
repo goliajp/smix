@@ -17,7 +17,9 @@
 #                               command substitutions after it are covered
 #
 # A refusal inside a command substitution also ends the job's own shell:
-# the subshell's exit alone would let the job go on.
+# the subshell's exit alone would let the job go on. The subshell leaves
+# $OUT/MEASURE-ADB-REFUSED and sends TERM to the job's shell, whose TERM
+# trap (set when this file is sourced) then exits 3 as well, not 143.
 #
 # MADB_DEADLINE=<secs>, set for one call, sends it under with_deadline
 # (scripts/lib/deadline.sh): a device mid-boot or mid-reboot can hold a
@@ -32,9 +34,20 @@ MADB_NAMED_AT=""
 
 madb_refuse() {
   printf 'MEASURE-ADB-REFUSED %s\n' "$*" >&2
-  [ "$BASH_SUBSHELL" = 0 ] || kill -TERM "$$"
+  if [ "$BASH_SUBSHELL" != 0 ]; then
+    printf '%s\n' "$*" >"${OUT:?the job names its output directory}/MEASURE-ADB-REFUSED"
+    kill -TERM "$$"
+  fi
   exit 3
 }
+
+# a TERM with the refusal's mark is a refusal; any other TERM ends the job
+# as TERM would have
+madb_on_term() {
+  if [ -n "${OUT:-}" ] && [ -e "$OUT/MEASURE-ADB-REFUSED" ]; then exit 3; fi
+  exit 143
+}
+trap madb_on_term TERM
 
 # madb_ours <serial>: the serial is our AVD, read now
 madb_ours() {

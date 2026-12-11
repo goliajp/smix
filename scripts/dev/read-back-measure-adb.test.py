@@ -39,7 +39,7 @@ def drive(body: str, avd: str, kind: str = "") -> tuple[subprocess.CompletedProc
     os.chmod(adb, 0o755)
     asked = os.path.join(d, "asked")
     env = dict(os.environ, PATH=f"{d}:{os.environ['PATH']}", ADB_ASKED=asked, AVD_NAME=avd,
-               MEASURE_KIND=kind)
+               MEASURE_KIND=kind, OUT=d)
     env.pop("ADB", None)
     script = f'set -uo pipefail\nsource "$1"\nS="$2"\n{body}\necho REACHED THE END\n'
     out = subprocess.run(["bash", "-c", script, "drive", LIB, SERIAL],
@@ -49,8 +49,8 @@ def drive(body: str, avd: str, kind: str = "") -> tuple[subprocess.CompletedProc
 
 
 def refused(out: subprocess.CompletedProcess, calls: list[str], why: str) -> None:
-    # 3 from the job's own shell; ended by TERM when refused in a command substitution
-    assert out.returncode in (3, -15), (out.returncode, out.stdout, out.stderr)
+    # 3 also when refused in a command substitution: the job's TERM trap reads the mark
+    assert out.returncode == 3, (out.returncode, out.stdout, out.stderr)
     assert f"MEASURE-ADB-REFUSED {why}" in out.stderr, out.stderr
     assert "REACHED THE END" not in out.stdout, out.stdout
     assert not [c for c in calls if not c.endswith("emu avd name")], calls
@@ -108,6 +108,9 @@ def main() -> int:
     out, calls = drive(f'source "{deadline}"\nMADB_DEADLINE=1 madb_read "$S" shell sleep 5\necho "rc=$?"', OURS)
     assert "rc=142" in out.stdout, (out.stdout, out.stderr)
     assert calls == [name, f"-s {SERIAL} shell sleep 5"], calls
+    # a TERM that is not a refusal still ends the job as TERM does
+    out, calls = drive('kill -TERM $$', OURS)
+    assert out.returncode == 143 and "REACHED THE END" not in out.stdout, (out.returncode, out.stderr)
     print("read-back-measure-adb.test: ok")
     return 0
 
