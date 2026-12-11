@@ -9,7 +9,8 @@
 #
 # Every look after an answer prints
 # `MEASURE <id> round=<n> t=<ms> <as-asked|back|unread> <what was read>`,
-# t counted from the moment the command answered; every round ends on
+# t counted from the moment the command answered (M12: from the moment it
+# was asked) to the moment the look returned; every round ends on
 # `MEASURE <id> round=<n> back=<yes|no> back_ms=<ms|->`. A measurement ends
 # on `MEASURE <id> summary ...` with what the decision needs: the rounds
 # counted, how many came back, the longest time to coming back, one and a
@@ -93,9 +94,11 @@ look_after() {
   fi
   next="$T0"
   while :; do
-    t=$(($(now_ms) - T0))
-    [ "$t" -lt "$span" ] || break
+    [ $(($(now_ms) - T0)) -lt "$span" ] || break
     said="$("$probe")"
+    # stamped when the look is back: what it read was true by then, and a
+    # stamp before it would date a change early
+    t=$(($(now_ms) - T0))
     looks=$((looks + 1))
     [ "$looks" != 1 ] || FIRST_SAID="$said"
     reading "$id round=$round t=$t $said"
