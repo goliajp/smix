@@ -142,12 +142,12 @@ m12_round() {
   # with --json the answer is the same for `reclaimed` and `not running`:
   # the process is read before, and only a round that ended one counts
   before="$(and_pid_probe)"
-  # counted from the ask: the process can come back while the command is
-  # still on its way to answering, and a hold sized from the answer alone
-  # would leave that part out
-  T0="$(now_ms)"
+  # counted from the answer: --reclaim answers only after it read the
+  # process gone, at least 300 ms after it ended it, so a count from the
+  # ask would add that wait to every round
   msmix "M12-r$r" 90 sim terminate --reclaim --device "$SERIAL" --app "$FIXTURE_PKG"
-  reading "M12-$how round=$r counted-from=ask answered_ms=$TOOK"
+  T0="$(now_ms)"
+  reading "M12-$how round=$r counted-from=answer answered_ms=$TOOK"
   case "$before" in back*) ;; *)
     reading "M12-$how round=$r not-counted before=\"$before\" exit=$RC said=$(answer "M12-r$r")"
     return 1 ;;

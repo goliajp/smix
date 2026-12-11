@@ -10,8 +10,8 @@
 #
 # Every look after an answer prints
 # `MEASURE <id> round=<n> t=<ms> <as-asked|back|unread> <what was read>`,
-# t counted from the moment the command answered (M12: from the moment it
-# was asked) to the moment the look returned; every round ends on
+# t counted from the moment the command answered to the moment the look
+# returned; every round ends on
 # `MEASURE <id> round=<n> back=<yes|no> back_ms=<ms|->`. A measurement ends
 # on `MEASURE <id> summary ...` with what the decision needs: the rounds
 # counted, how many came back, the longest time to coming back, one and a
