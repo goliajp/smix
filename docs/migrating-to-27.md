@@ -938,6 +938,11 @@ gives the sentence the `String` held. A failure after the
 instrumentation was started is `AndroidUpError::TakenBack { error, back }`:
 `error` is the failure, `back` what the bring-up took back, and the
 `Display` is the failure's sentence followed by the one for `back`.
+The other variants carry their step's own type, each new and matched
+exhaustively: `Apk` holds an `ApkError` (`Build` holds a `BuildError`),
+`App` holds a `smix_capsule::app_unsettled::AppUnsettled`, `Start` holds a
+`StartError`, `Ended` and `NotHealthy` carry an `Option<EndedBecause>`,
+and `NoApp`'s screen reads with `no_app_screen` as a `NoAppScreen`.
 `runner_view_is_current` returns `ViewBehind` where it returned
 `String`. In `smix_adb`, `packages::install_test_apk`,
 `forwarding::install` and `start_launcher_activity` return
