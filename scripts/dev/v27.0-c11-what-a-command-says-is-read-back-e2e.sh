@@ -62,6 +62,8 @@ source "$ROOT/scripts/dev/lib/read-back-checks.sh"
 source "$ROOT/scripts/dev/lib/read-back-android-turn.sh"
 # shellcheck source=lib/read-back-android-awake.sh
 source "$ROOT/scripts/dev/lib/read-back-android-awake.sh"
+# shellcheck source=lib/read-back-adb-state.sh
+source "$ROOT/scripts/dev/lib/read-back-adb-state.sh"
 
 AND="$E2E_ANDROID"
 IOS="$E2E_IOS"
@@ -146,8 +148,6 @@ reconcile() {
 
 # ---- Android ---------------------------------------------------------------
 and_sh() { with_deadline 20 adb -s "$SERIAL" shell "$@" 2>/dev/null | tr -d '\r'; }
-adb_lists() { adb devices 2>/dev/null | awk -v s="$1" '$1 == s { f = 1 } END { exit !f }'; }
-adb_gone() { SAW="adb devices"; ! adb_lists "$1"; }
 adb_is_device() { SAW="adb get-state says $(adb -s "$SERIAL" get-state 2>&1)"; [ "$SAW" = "adb get-state says device" ]; }
 and_has() { SAW="pm path $1: $(and_sh pm path "$1")"; case "$SAW" in *package:*) return 0 ;; *) return 1 ;; esac; }
 and_lacks() { ! and_has "$1"; }
@@ -355,7 +355,7 @@ android_leg() {
   if [ "$REBOOTS" = 1 ]; then
     for i in 1 2 3 4 5 6; do
       ask "AND-REBOOT-SHUTDOWN-$i" 240 sim shutdown --device "$AND"
-      until_ok 90 adb_gone "$SERIAL" || { flunk "AND-BOOT-INSTALL-$i" "sim shutdown exit $RC and adb still lists $SERIAL :: $(said "AND-REBOOT-SHUTDOWN-$i")"; break; }
+      until_ok 90 adb_gone "$SERIAL" || { flunk "AND-BOOT-INSTALL-$i" "sim shutdown exit $RC and adb get-state still finds $SERIAL ($SAW) :: $(said "AND-REBOOT-SHUTDOWN-$i")"; break; }
       AND_WE_BOOTED=1
       ask "AND-REBOOT-$i" 900 sim boot --device "$AND" --wait-ms 600000
       s="$(field "AND-REBOOT-$i" 'r["device"]["id"]')"
@@ -363,7 +363,7 @@ android_leg() {
       case "$s" in emulator-*) SERIAL="$s" DEV="$s" ;; *) flunk "AND-BOOT-INSTALL-$i" "sim boot named no emulator: $pre :: $(said "AND-REBOOT-$i")"; break ;; esac
       listed=no; ! adb_lists "$s" || listed=yes
       ask "AND-REINSTALL-$i" 240 sim install --device "$s" "$APK"
-      note "AND-BOOT-INSTALL-$i" "sim boot $pre; adb devices listed it before the install: $listed; sim install at once: exit $RC in $(cat "$WORK/AND-REINSTALL-$i.took") s :: $(said "AND-REINSTALL-$i") :: adb get-state afterwards: $(adb -s "$s" get-state 2>&1)"
+      note "AND-BOOT-INSTALL-$i" "sim boot $pre; adb get-state found it before the install: $listed; sim install at once: exit $RC in $(cat "$WORK/AND-REINSTALL-$i.took") s :: $(said "AND-REINSTALL-$i") :: adb get-state afterwards: $(adb -s "$s" get-state 2>&1)"
     done
   else
     left_out AND-BOOT-INSTALL "--no-reboots: sim boot followed at once by sim install was not run"
@@ -379,9 +379,9 @@ android_leg() {
   verified AND-SHUTDOWN "sim shutdown"
   if until_ok 90 adb_gone "$SERIAL"; then
     AND_WE_BOOTED=0
-    pass AND-SHUTDOWN-WITNESS "[same-source] adb devices no longer lists $SERIAL"
+    pass AND-SHUTDOWN-WITNESS "[same-source] adb get-state no longer finds $SERIAL :: $SAW"
   else
-    flunk AND-SHUTDOWN-WITNESS "[same-source] adb devices still lists $SERIAL"
+    flunk AND-SHUTDOWN-WITNESS "[same-source] adb get-state still finds $SERIAL :: $SAW"
   fi
 }
 

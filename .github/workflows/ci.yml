@@ -460,6 +460,9 @@ jobs:
         run: python3 scripts/dev/an-e2e-says-whether-it-judged.py
       - name: the judged-or-not scan can still go red
         run: python3 scripts/dev/an-e2e-says-whether-it-judged.test.py
+      # Against a stand-in adb in a temporary directory; no device.
+      - name: a serial adb no longer has reads as not there
+        run: python3 scripts/dev/read-back-adb-state.test.py
       # The apk a device gate installs, and whether it is the one these
       # sources build. Device-free: it hashes the checkout. Local
       # counterpart: preflight.sh.
