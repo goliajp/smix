@@ -465,6 +465,8 @@ jobs:
         run: python3 scripts/dev/read-back-adb-state.test.py
       - name: a measurement's adb call goes out only to its own emulator
         run: python3 scripts/dev/read-back-measure-adb.test.py
+      - name: a route measurement sees a value turn back
+        run: python3 scripts/dev/read-back-measure-routes.test.py
       # The apk a device gate installs, and whether it is the one these
       # sources build. Device-free: it hashes the checkout. Local
       # counterpart: preflight.sh.
