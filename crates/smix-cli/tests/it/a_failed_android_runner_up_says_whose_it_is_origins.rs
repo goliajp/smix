@@ -9,7 +9,8 @@
 /// value each builds, by
 /// `cmd::runner::whose_android::tests::every_failed_android_bring_up_is_judged`.
 const UNIT: &str = "unit";
-/// A row of the first file, of `_started` or of `_answering` drives it.
+/// A row of the first file, of `_started`, of `_answering` or of `_app`
+/// drives it.
 const DRIVEN: &str = "driven";
 
 /// (place, cause, how it is tested), one per line of [`ORIGINS`].
@@ -51,20 +52,21 @@ smix-capsule runner_android/apk.rs:build_apk_in (failed) | unknown | driven
 smix-capsule runner_android/apk.rs:build_apk_in (no APK) | host | driven
 # the named app, put in front (a runner already answering, or one just started)
 smix-capsule android_bring_back.rs:start_app (installed, adb not run) | host | unit
-smix-capsule android_bring_back.rs:start_app (installed, adb exited) | unknown | unit
+smix-capsule android_bring_back.rs:start_app (installed, adb exited) | unknown | driven
 smix-capsule android_bring_back.rs:start_app (not installed) | flow | driven
-smix-capsule android_bring_back.rs:start_app (launcher lookup) | as adb_whose | unit
-smix-capsule android_bring_back.rs:start_app (user locked) | device | unit
-smix-capsule android_bring_back.rs:start_app (no launcher activity) | app | unit
-smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flow | unit
-smix-capsule android_bring_back.rs:start_app (device starting) | device | unit
+smix-capsule android_bring_back.rs:start_app (launcher lookup, adb not run) | host | unit
+smix-capsule android_bring_back.rs:start_app (launcher lookup, adb exited) | unknown | driven
+smix-capsule android_bring_back.rs:start_app (user locked) | device | driven
+smix-capsule android_bring_back.rs:start_app (no launcher activity) | app | driven
+smix-capsule android_bring_back.rs:start_app (uninstalled after the check) | flow | driven
+smix-capsule android_bring_back.rs:start_app (device starting) | device | driven
 smix-capsule android_bring_back.rs:start_app (force-stop, adb not run) | host | unit
 smix-capsule android_bring_back.rs:start_app (force-stop, adb exited) | unknown | unit
 smix-capsule android_bring_back.rs:start_app (window still listed) | app | unit
 smix-adb launch.rs:start_launcher_activity (adb not run) | host | unit
-smix-adb launch.rs:start_launcher_activity (am start refused) | unknown | unit
+smix-adb launch.rs:start_launcher_activity (am start refused) | unknown | driven
 smix-capsule android_bring_back.rs:settle (another app in front) | app | unit
-smix-capsule android_bring_back.rs:await_in_front | app | unit
+smix-capsule android_bring_back.rs:await_in_front | app | driven
 # a runner already answering
 smix-capsule runner_android/up.rs:judge_running_runner (covered) | device | driven
 smix-capsule android_screen_state.rs:unsettled_refusal (locked) | device | driven
@@ -108,6 +110,7 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         .into_iter()
         .chain(super::a_failed_android_runner_up_says_whose_it_is_started::origins())
         .chain(super::a_failed_android_runner_up_says_whose_it_is_answering::origins())
+        .chain(super::a_failed_android_runner_up_says_whose_it_is_app::origins())
         .collect();
     let origins = origins();
     let driven: Vec<(&str, &str)> = origins
@@ -123,8 +126,8 @@ fn every_place_a_failed_android_runner_up_is_built_is_listed_and_each_driven_one
         listed, sorted_rows,
         "the driven places, or their causes, and the rows differ"
     );
-    assert_eq!(driven.len(), 27);
+    assert_eq!(driven.len(), 35);
     let judged_elsewhere = origins.iter().filter(|(_, _, how)| *how == UNIT).count();
     assert_eq!(judged_elsewhere + driven.len(), origins.len());
-    assert_eq!(origins.len(), 64);
+    assert_eq!(origins.len(), 65);
 }

@@ -14,7 +14,7 @@ use super::a_runner_failure_says_whose_it_is::Row;
 
 /// A port of the test's own that answers as a runner whose `/windows` are
 /// `windows`: from the start, or once `started` exists.
-fn a_runner(windows: &'static str, started: Option<PathBuf>) -> String {
+pub(super) fn a_runner(windows: &'static str, started: Option<PathBuf>) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().expect("addr").port();
     std::thread::spawn(move || {
@@ -45,12 +45,12 @@ const SYSTEM_UI_ONLY: &str =
     r#"[{"package":"com.android.systemui","type":2,"rootReadable":true,"focused":true}]"#;
 const A_DIALOG: &str =
     r#"[{"package":"com.example.dialog","type":2,"rootReadable":true,"focused":true}]"#;
-const ANOTHER_APP: &str =
+pub(super) const ANOTHER_APP: &str =
     r#"[{"package":"com.example.other","type":1,"rootReadable":true,"focused":true}]"#;
 
 /// What the stand-in adb says of the screen: `power` and `window` are the
 /// lines of `dumpsys power` and `dumpsys window`.
-fn screen(power: &str, window: &str) -> String {
+pub(super) fn screen(power: &str, window: &str) -> String {
     format!(
         "*dumpsys\\ activity\\ activities*) echo '  ResumedActivity: ActivityRecord{{1 u0 com.example.app/.Main t1}}';;\n\
          *dumpsys\\ power*) echo '{power}';;\n\
@@ -68,7 +68,7 @@ fn already_answering(tag: &str, windows: &'static str, arms: &str, more: &[&str]
     up_more(&host, &port, more)
 }
 
-fn up_more(host: &Host, port: &str, more: &[&str]) -> Output {
+pub(super) fn up_more(host: &Host, port: &str, more: &[&str]) -> Output {
     if more.is_empty() {
         return up_with(host, port, &[]);
     }
