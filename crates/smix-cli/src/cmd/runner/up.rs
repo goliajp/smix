@@ -1,8 +1,7 @@
 //! `smix runner up`: which runner a device gets, and how it is built.
 
-use super::built_as;
-use super::read_back;
 use super::signed_as::{Refused, Typed, bundle_prefix_for};
+use super::{built_as, read_back, whose_android};
 use crate::CliError;
 use crate::lookup_registered;
 use crate::not_for_this_kind::Typed as Kind;
@@ -179,30 +178,17 @@ pub(crate) async fn up(
         )
         .await;
         if let Err(e) = brought {
-            use smix_capsule::bring_up::BringUpError as B;
-            let error = match e {
-                B::Android(up) => super::whose_android::not_up(up, row.is_some()),
-                other @ (B::NoLedgers(_)
-                | B::Held { .. }
-                | B::HolderUnread(_)
-                | B::NoRoom { .. }
-                | B::Boot(_)
-                | B::Fenced(_)
-                | B::NotPrepared(_)
-                | B::Runner(_)
-                | B::Left { .. }) => super::whose_ios::not_brought_up(other, None),
-            };
-            let why = error.to_string();
+            let err = whose_android::not_brought_up(e, row.is_some());
             let left =
                 read_back::left::left(&was, read_back::runner::recorded_runner(&leases, &serial));
-            eprintln!("error: {why}");
+            eprintln!("error: {err}");
             if let read_back::left::Left::Unread(e) = &left {
                 eprintln!(
                     "runner up: the ledger could not be read after the failure, so whether \
                      a runner is still recorded for {serial} is not known: {e}"
                 );
             }
-            read_back::left::runner_up_failed(&serial, why, error.whose(), &left).print();
+            read_back::left::runner_up_failed(&serial, err.to_string(), err.whose(), &left).print();
             return Ok(ExitCode::from(1));
         }
         read_back::runner::runner_up(&serial, port).print();

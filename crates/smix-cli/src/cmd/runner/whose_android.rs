@@ -4,10 +4,29 @@
 use crate::CliError;
 use smix_adb::{ForwardError, InstallError, LaunchError};
 use smix_capsule::app_unsettled::AppUnsettled;
+use smix_capsule::bring_up::BringUpError;
 use smix_capsule::runner_android::{
     AndroidUpError, ApkError, BuildError, EndedBecause, NoAppScreen, StartError, no_app_screen,
 };
 use smix_error::Cause;
+
+/// A failed `runner up --platform android`; `registered` is whether the
+/// device the caller named is in this machine's registry.
+pub(crate) fn not_brought_up(e: BringUpError, registered: bool) -> CliError {
+    use BringUpError as B;
+    match e {
+        B::Android(up) => not_up(up, registered),
+        other @ (B::NoLedgers(_)
+        | B::Held { .. }
+        | B::HolderUnread(_)
+        | B::NoRoom { .. }
+        | B::Boot(_)
+        | B::Fenced(_)
+        | B::NotPrepared(_)
+        | B::Runner(_)
+        | B::Left { .. }) => super::whose_ios::not_brought_up(other, None),
+    }
+}
 
 /// A bring-up on an Android device; `registered` is whether the device the
 /// caller named is in this machine's registry.

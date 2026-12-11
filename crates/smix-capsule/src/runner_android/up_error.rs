@@ -7,7 +7,7 @@ use smix_adb::NoAnswer;
 use smix_adb::screen_state::ScreenState;
 
 use super::{ApkError, EndedBecause, StartError, TakenBack, ViewBehind};
-pub use crate::android_screen_state::{NoAppScreen, no_app_screen};
+pub use crate::android_no_app_screen::{NoAppScreen, no_app_screen};
 use crate::app_unsettled::AppUnsettled;
 use crate::holder_gate::DownError;
 

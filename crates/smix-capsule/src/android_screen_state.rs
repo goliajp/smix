@@ -6,7 +6,7 @@
 //! neither, and telling someone it will sends them round the same loop.
 //! So the screen is read before the runner is blamed.
 
-use smix_adb::Wakefulness;
+use crate::android_no_app_screen::{NoAppScreen, no_app_screen};
 pub(crate) use smix_adb::screen_state::{ScreenState, read};
 
 /// The refusal `runner up` gives when a runner already answering finds a
@@ -33,59 +33,6 @@ pub fn unsettled_refusal(
          If no lock screen is up, the runner itself is stuck; bring it back in place:\n  \
          smix runner up --device {serial} --platform android --force"
     )
-}
-
-/// What the device's screen says about a runner whose automation sees no
-/// application, read from what the device said.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NoAppScreen {
-    /// The device's system UI has no process.
-    SystemUiDown,
-    /// A system "isn't responding" dialog names this package.
-    NotResponding(String),
-    /// The display is off.
-    Off(Wakefulness),
-    /// The lock screen is showing over the app.
-    Locked,
-    /// A window of this package holds the focus in front of the app.
-    Covered(String),
-    /// The display is on and unlocked and nothing covers the app.
-    OnAndUnlocked,
-    /// Whether the display is on or locked could not be read.
-    Unread,
-}
-
-/// [`NoAppScreen`] for what the device said.
-#[must_use]
-pub fn no_app_screen(screen: &ScreenState) -> NoAppScreen {
-    match screen {
-        ScreenState {
-            system_ui_running: Some(false),
-            ..
-        } => NoAppScreen::SystemUiDown,
-        ScreenState {
-            not_responding: Some(app),
-            ..
-        } => NoAppScreen::NotResponding(app.clone()),
-        ScreenState {
-            wakefulness: Some(w @ (Wakefulness::Asleep | Wakefulness::Dozing)),
-            ..
-        } => NoAppScreen::Off(*w),
-        ScreenState {
-            wakefulness: Some(Wakefulness::Awake),
-            keyguard_showing: Some(true),
-            ..
-        } => NoAppScreen::Locked,
-        ScreenState {
-            wakefulness: Some(Wakefulness::Awake),
-            keyguard_showing: Some(false),
-            ..
-        } => match screen.covering() {
-            Some(by) => NoAppScreen::Covered(by.to_string()),
-            None => NoAppScreen::OnAndUnlocked,
-        },
-        _ => NoAppScreen::Unread,
-    }
 }
 
 /// The refusal `runner up` gives when the automation sees no application.
@@ -149,6 +96,7 @@ pub fn no_app_refusal(port: u16, serial: &str, why: &str, screen: ScreenState) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smix_adb::Wakefulness;
     use smix_adb::screen_state::{
         parse_current_focus, parse_keyguard_showing, parse_not_responding,
     };
