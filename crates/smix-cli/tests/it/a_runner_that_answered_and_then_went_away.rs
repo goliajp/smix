@@ -1,11 +1,13 @@
 //! A runner that answered `/health` and is then gone is the host's
 //! failure and exits 1, however it went: the connection refused or the
-//! connection reset, or the connection closed with no answer. Exit 6 is only for a port nothing ever answered on.
+//! connection reset, or the connection closed with no answer. Exit 6 is
+//! only for a port nothing ever answered on.
 //!
 //! The refused case once read a reset instead: its fake dropped the
 //! listener and gave the port back, so a fake runner of a test running
-//! beside it could be given the port and reset the connection. Both cases
-//! are driven on purpose here, and the port stays held throughout.
+//! beside it could be given the port and reset the connection. Each case
+//! is driven on purpose here, and the port stays held by the test until
+//! the test is done, on Linux and on a Mac alike.
 
 use super::a_device_change_is_read_back::Host;
 use super::a_json_answer_is_one_object::object;
@@ -85,6 +87,25 @@ fn answers_health_and_resets_the_rest() -> NobodyListens {
     port
 }
 
+/// A runner that answers `/health` on its first connection and resets
+/// every later one once it has read it, `/health` too: a client of the run
+/// that never read `/health` itself meets only resets.
+fn answers_health_once_and_resets_the_rest() -> NobodyListens {
+    let port = nobody_listens();
+    let listener = port.listener();
+    std::thread::spawn(move || {
+        let mut incoming = listener.incoming().flatten();
+        let first = incoming.next().expect("a connection");
+        assert_eq!(asked_for(&first), "/health");
+        std::thread::spawn(move || answer_health(first));
+        for stream in incoming {
+            let _ = asked_for(&stream);
+            reset(stream);
+        }
+    });
+    port
+}
+
 /// A runner that answers every `/health` and closes the connection of
 /// every other request once it has read it, with no answer.
 fn answers_health_and_hangs_up_on_the_rest() -> NobodyListens {
@@ -157,4 +178,20 @@ fn a_runner_that_answered_health_and_then_hangs_up_is_exit_1_and_the_host_s() {
         error.contains("the request was sent and no answer came back"),
         "{said}"
     );
+}
+
+#[test]
+fn a_runner_that_answered_health_once_and_then_resets_even_health_is_exit_1_and_the_host_s() {
+    let host = Host::new("health-once-then-reset");
+    let port = answers_health_once_and_resets_the_rest();
+    let out = run_on(&host, &port);
+    let said = is_exit_1_and_the_host_s(
+        &out,
+        "smix run on a runner that resets every connection after its first",
+    );
+    let error = said["error"].as_str().expect("a sentence");
+    // the run's step client read `/health` first; the client that reads the
+    // runner's version for the sentence never did, met the reset too, and
+    // still does not turn the run into a port nothing answered on
+    assert!(error.contains("runner /health fetch failed"), "{said}");
 }
