@@ -52,40 +52,13 @@ NO_HEALTH_LINES=(
 MEASURE_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=SCRIPTDIR/read-back-measure-adb.sh
 source "$MEASURE_LIB/read-back-measure-adb.sh"
-# shellcheck source=SCRIPTDIR/../../lib/deadline.sh
-source "$MEASURE_LIB/../../lib/deadline.sh"
+# shellcheck source=SCRIPTDIR/read-back-measure-common.sh
+source "$MEASURE_LIB/read-back-measure-common.sh"
 
 # the port the runner listens on inside the emulator
 # (smix_runner_wire::DEFAULT_ANDROID_RUNNER_PORT)
 RUNNER_DEVICE_PORT=28080
 FIXTURE_PKG=dev.smix.fixture
-
-mlog() { printf '[measure] %s\n' "$*" >&2; }
-reading() { printf 'MEASURE %s\n' "$*"; }
-unjudged() { printf 'MEASURE-UNJUDGED %s\n' "$*"; }
-
-# free_port: a port of this machine nothing listens on, taken by binding 0
-free_port() {
-  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
-}
-
-# msmix <tag> <secs> <args…>: smix with --json, its object kept as $OUT/<tag>.json
-# and its exit code in RC; a command still running at the bound is RC=timeout
-msmix() {
-  local tag="$1" secs="$2"
-  shift 2
-  RC=0
-  with_deadline "$secs" "$SMIX" "$@" --json >"$OUT/$tag.json" 2>"$OUT/$tag.err" || RC=$?
-  # perl's alarm ends the command with SIGALRM
-  [ "$RC" != 142 ] || RC="timeout"
-}
-
-# one_line <file>: the object a command printed, on one line
-one_line() { python3 -c 'import json, sys
-try:
-    print(json.dumps(json.load(open(sys.argv[1])), separators=(",", ":")))
-except ValueError:
-    print("no-object:" + open(sys.argv[1]).read()[:300].replace("\n", " "))' "$1"; }
 
 # connect_once <port>: refused, closed-after-<ms>, or open-5s, for a client
 # that connects and sends nothing
