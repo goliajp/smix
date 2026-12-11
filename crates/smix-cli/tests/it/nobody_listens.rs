@@ -18,16 +18,38 @@ pub(crate) struct NobodyListens {
 
 /// A loopback port bound and not listened on.
 pub(crate) fn nobody_listens() -> NobodyListens {
+    let (bound, port) = bound_to(0);
+    NobodyListens {
+        _bound: held(bound),
+        port,
+        text: port.to_string(),
+    }
+}
+
+/// A socket bound to loopback `port` (0 for one the system picks) with
+/// `SO_REUSEPORT`, so a listener of this process can share the port while
+/// the socket keeps it from everyone else, and the port it got.
+fn bound_to(port: u16) -> (OwnedFd, u16) {
     let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+    let on: libc::c_int = 1;
     // SAFETY: `sockaddr_in` is plain data, valid when zeroed, and the calls
-    // read or fill exactly `size` bytes of it
+    // read or fill exactly `size` bytes of it; the option is one `c_int`
     unsafe {
         let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0);
         assert!(fd >= 0, "socket: {}", std::io::Error::last_os_error());
         let bound = OwnedFd::from_raw_fd(fd);
+        let reuse = std::ptr::addr_of!(on).cast::<libc::c_void>();
+        let reuse_size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        assert_eq!(
+            libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_REUSEPORT, reuse, reuse_size),
+            0,
+            "SO_REUSEPORT: {}",
+            std::io::Error::last_os_error()
+        );
         let mut addr: libc::sockaddr_in = std::mem::zeroed();
         addr.sin_family = libc::AF_INET as libc::sa_family_t;
         addr.sin_addr.s_addr = u32::from(std::net::Ipv4Addr::LOCALHOST).to_be();
+        addr.sin_port = port.to_be();
         let at = std::ptr::addr_of_mut!(addr).cast::<libc::sockaddr>();
         assert_eq!(
             libc::bind(fd, at, size),
@@ -42,12 +64,7 @@ pub(crate) fn nobody_listens() -> NobodyListens {
             "getsockname: {}",
             std::io::Error::last_os_error()
         );
-        let port = u16::from_be(addr.sin_port);
-        NobodyListens {
-            _bound: held(bound),
-            port,
-            text: port.to_string(),
-        }
+        (bound, u16::from_be(addr.sin_port))
     }
 }
 
@@ -70,6 +87,17 @@ fn held(bound: OwnedFd) -> Option<OwnedFd> {
 impl NobodyListens {
     pub(crate) fn port(&self) -> u16 {
         self.port
+    }
+
+    /// A listener on the port, until it is dropped. Once it is, a
+    /// connection to the port is refused again: the port stays held, so no
+    /// other test's listener can be given it in between.
+    pub(crate) fn listener(&self) -> std::net::TcpListener {
+        let (bound, _) = bound_to(self.port);
+        // SAFETY: `bound` is an open socket this call owns
+        let listening = unsafe { libc::listen(std::os::fd::AsRawFd::as_raw_fd(&bound), 16) };
+        assert_eq!(listening, 0, "listen: {}", std::io::Error::last_os_error());
+        std::net::TcpListener::from(bound)
     }
 }
 

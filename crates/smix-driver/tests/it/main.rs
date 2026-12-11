@@ -11,6 +11,7 @@ mod a_route_the_runner_lacks_is_asked_once;
 mod a_route_the_runner_lacks_is_explained;
 mod a_runner_error_in_a_key_failure_is_read;
 mod a_runner_not_found_is_not_a_driver_error;
+mod a_runner_that_reset_the_connection_is_the_host_s;
 mod a_runner_that_went_away_says_so;
 mod a_scroll_has_its_own_route;
 mod a_tap_nothing_reports_on;

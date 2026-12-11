@@ -1,0 +1,160 @@
+//! A runner that answered `/health` and is then gone is the host's
+//! failure and exits 1, however it went: the connection refused or the
+//! connection reset, or the connection closed with no answer. Exit 6 is only for a port nothing ever answered on.
+//!
+//! The refused case once read a reset instead: its fake dropped the
+//! listener and gave the port back, so a fake runner of a test running
+//! beside it could be given the port and reset the connection. Both cases
+//! are driven on purpose here, and the port stays held throughout.
+
+use super::a_device_change_is_read_back::Host;
+use super::a_json_answer_is_one_object::object;
+use super::a_scope_is_taken_in_turn::text;
+use super::exit_6_is_read_from_the_error_s_type::{HEALTH, asked_for, run_on};
+use super::nobody_listens::{NobodyListens, nobody_listens};
+use serde_json::Value;
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::os::fd::AsRawFd;
+use std::process::Output;
+
+/// Answers `/health` on `stream` and closes its side only after the
+/// client closed its own, so the close is never a reset.
+fn answer_health(mut stream: TcpStream) {
+    stream.write_all(HEALTH.as_bytes()).expect("the answer");
+    stream
+        .shutdown(Shutdown::Write)
+        .expect("closing the answer");
+    let _ = stream.read_to_end(&mut Vec::new());
+}
+
+/// Resets `stream`: with a linger of zero the close sends RST, not FIN.
+fn reset(stream: TcpStream) {
+    let linger = libc::linger {
+        l_onoff: 1,
+        l_linger: 0,
+    };
+    // SAFETY: the option is one `linger`, read for exactly its size from a
+    // value that outlives the call
+    let set = unsafe {
+        libc::setsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_LINGER,
+            std::ptr::addr_of!(linger).cast::<libc::c_void>(),
+            std::mem::size_of::<libc::linger>() as libc::socklen_t,
+        )
+    };
+    assert_eq!(set, 0, "SO_LINGER: {}", std::io::Error::last_os_error());
+    drop(stream);
+}
+
+/// A runner that answers `/health` once and stops listening before the
+/// answer is written, so every later connection is refused. The port is
+/// held until the value is dropped.
+fn answers_health_once_and_stops_listening() -> NobodyListens {
+    let port = nobody_listens();
+    let listener = port.listener();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("a connection");
+        assert_eq!(asked_for(&stream), "/health");
+        drop(listener);
+        answer_health(stream);
+    });
+    port
+}
+
+/// A runner that answers every `/health` and resets the connection of
+/// every other request once it has read it.
+fn answers_health_and_resets_the_rest() -> NobodyListens {
+    let port = nobody_listens();
+    let listener = port.listener();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            // one thread each: an answered connection is held until the
+            // client closes it
+            std::thread::spawn(move || {
+                if asked_for(&stream) == "/health" {
+                    answer_health(stream);
+                } else {
+                    reset(stream);
+                }
+            });
+        }
+    });
+    port
+}
+
+/// A runner that answers every `/health` and closes the connection of
+/// every other request once it has read it, with no answer.
+fn answers_health_and_hangs_up_on_the_rest() -> NobodyListens {
+    let port = nobody_listens();
+    let listener = port.listener();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                if asked_for(&stream) == "/health" {
+                    answer_health(stream);
+                }
+            });
+        }
+    });
+    port
+}
+
+/// What `smix run` said, judged the same way for both: exit 1, the
+/// host's, and not the sentence of a port nothing answered on.
+fn is_exit_1_and_the_host_s(out: &Output, what: &str) -> Value {
+    let said = object(out, what);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "a runner answered on this port: {}",
+        text(out)
+    );
+    assert_eq!(said["ok"], false, "{said}");
+    assert_eq!(said["cause"], "host", "{said}");
+    let error = said["error"].as_str().expect("a sentence");
+    assert!(
+        !error.contains(smix_runner_client::NEVER_ANSWERED),
+        "{said}"
+    );
+    said
+}
+
+#[test]
+fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_1_and_the_host_s() {
+    let host = Host::new("health-then-refused");
+    let port = answers_health_once_and_stops_listening();
+    let out = run_on(&host, &port);
+    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that left after /health");
+    let error = said["error"].as_str().expect("a sentence");
+    assert!(error.contains("runner died mid-session"), "{said}");
+}
+
+#[test]
+fn a_runner_that_answered_health_and_then_resets_the_connection_is_exit_1_and_the_host_s() {
+    let host = Host::new("health-then-reset");
+    let port = answers_health_and_resets_the_rest();
+    let out = run_on(&host, &port);
+    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that resets after /health");
+    let error = said["error"].as_str().expect("a sentence");
+    // the request went out before the reset: the sentence says it may have
+    // acted and never that nothing reached the device
+    assert!(error.contains("It may have acted on the device"), "{said}");
+    assert!(!error.contains("nothing was sent"), "{said}");
+    assert!(!error.contains("not sent:"), "{said}");
+}
+
+#[test]
+fn a_runner_that_answered_health_and_then_hangs_up_is_exit_1_and_the_host_s() {
+    let host = Host::new("health-then-hangs-up");
+    let port = answers_health_and_hangs_up_on_the_rest();
+    let out = run_on(&host, &port);
+    let said = is_exit_1_and_the_host_s(&out, "smix run on a runner that hangs up after /health");
+    let error = said["error"].as_str().expect("a sentence");
+    assert!(
+        error.contains("the request was sent and no answer came back"),
+        "{said}"
+    );
+}

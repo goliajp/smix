@@ -12,19 +12,19 @@
 use super::a_device_change_is_read_back::Host;
 use super::a_failure_says_whose_it_is::each_is_exit_6_at;
 use super::a_json_answer_is_one_object::object;
-use super::a_scope_is_taken_in_turn::{machine, smix, text};
+use super::a_scope_is_taken_in_turn::{machine, smix};
 use super::an_act_is_read_back::{android_runner, android_screen};
 use super::plain_runner::Answer;
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::net::{TcpListener, TcpStream};
 use std::process::Output;
 
-const HEALTH: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\
+pub(super) const HEALTH: &str = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\
                       Content-Length: 11\r\n\r\n{\"ok\":true}";
 
 /// The path of the request on `stream`, its head and body read to the end.
-fn asked_for(stream: &TcpStream) -> String {
+pub(super) fn asked_for(stream: &TcpStream) -> String {
     let mut reader = BufReader::new(stream);
     let mut first = String::new();
     let _ = reader.read_line(&mut first);
@@ -59,37 +59,8 @@ fn takes_the_connection_and_never_answers() -> String {
     port.to_string()
 }
 
-/// A runner that answers `/health` once and is gone: nothing listens on
-/// the port by the time the answer is read.
-fn answers_health_once_and_leaves() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("a connection");
-        assert_eq!(asked_for(&stream), "/health");
-        drop(listener);
-        stream.write_all(HEALTH.as_bytes()).expect("the answer");
-    });
-    port.to_string()
-}
-
-/// A runner that answers every `/health` and hangs up on anything else
-/// after reading it.
-fn answers_health_and_hangs_up_on_the_rest() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = listener.local_addr().expect("addr").port();
-    std::thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
-            if asked_for(&stream) == "/health" {
-                let _ = stream.write_all(HEALTH.as_bytes());
-            }
-        }
-    });
-    port.to_string()
-}
-
 /// `smix run` of one flow on an iOS runner at `port`, with `--json`.
-fn run_on(host: &Host, port: &str) -> Output {
+pub(super) fn run_on(host: &Host, port: &str) -> Output {
     let flow = host.at("ok.yaml");
     std::fs::write(&flow, "appId: jp.example.app\n---\n- tapOn: go\n").unwrap();
     let line = [
@@ -152,51 +123,6 @@ fn the_no_runner_words_typed_in_a_selector_do_not_make_a_timeout_exit_6() {
     );
     assert_eq!(said["code"], "TIMEOUT", "{said}");
     std::fs::remove_dir_all(&m).unwrap();
-}
-
-#[test]
-fn a_runner_that_answered_health_and_then_refuses_the_connection_is_exit_1_and_the_host_s() {
-    let host = Host::new("health-then-gone");
-    let out = run_on(&host, &answers_health_once_and_leaves());
-    let said = object(&out, "smix run on a runner that left after /health");
-    assert_eq!(
-        out.status.code(),
-        Some(1),
-        "a runner answered on this port: {}",
-        text(&out)
-    );
-    assert_eq!(said["ok"], false, "{said}");
-    assert_eq!(said["cause"], "host", "{said}");
-    let error = said["error"].as_str().expect("a sentence");
-    assert!(error.contains("runner died mid-session"), "{said}");
-    assert!(
-        !error.contains(smix_runner_client::NEVER_ANSWERED),
-        "{said}"
-    );
-}
-
-#[test]
-fn a_runner_that_answered_health_and_then_hangs_up_is_exit_1_and_the_host_s() {
-    let host = Host::new("health-then-hangs-up");
-    let out = run_on(&host, &answers_health_and_hangs_up_on_the_rest());
-    let said = object(&out, "smix run on a runner that hangs up after /health");
-    assert_eq!(
-        out.status.code(),
-        Some(1),
-        "a runner answered on this port: {}",
-        text(&out)
-    );
-    assert_eq!(said["ok"], false, "{said}");
-    assert_eq!(said["cause"], "host", "{said}");
-    let error = said["error"].as_str().expect("a sentence");
-    assert!(
-        error.contains("the request was sent and no answer came back"),
-        "{said}"
-    );
-    assert!(
-        !error.contains(smix_runner_client::NEVER_ANSWERED),
-        "{said}"
-    );
 }
 
 #[test]
