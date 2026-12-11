@@ -145,6 +145,15 @@ pub(super) fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
             Cause::Host,
         ),
         (
+            "record_or_abandon (no place for ledgers)",
+            E::Start(StartError::Unwritable {
+                error: Unwritable::NoPlace("no HOME".into()),
+                abandoned: abandoned(),
+            }),
+            true,
+            Cause::Host,
+        ),
+        (
             "record_or_abandon (process table unread)",
             E::Start(StartError::Unreadable {
                 error: smix_lease::procinfo::ProcUnreadable("ps: EIO".into()),

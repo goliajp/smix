@@ -203,7 +203,6 @@ impl std::fmt::Display for AndroidUpError {
 
 impl std::error::Error for AndroidUpError {}
 
-/// The cause a log names, as the sentence carries it after a space.
 /// An instrumentation that ended before it answered `/health`: how it
 /// ended, the cause its log names, and the log's tail.
 pub(super) fn ended(
@@ -221,6 +220,7 @@ pub(super) fn ended(
     )
 }
 
+/// The cause a log names, as the sentence carries it after a space.
 fn said(because: EndedBecause) -> String {
     because
         .says()
