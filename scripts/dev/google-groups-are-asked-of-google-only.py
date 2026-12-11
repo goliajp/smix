@@ -162,7 +162,7 @@ def read_repos(where: str, repos: str, problems: list[str]) -> tuple[str, ...] |
     for group in PROBES:
         if not covers(filt, group):
             problems.append(f"{where}: {group} is outside the google()-only exclusiveContent filter, so {', '.join(others) or 'another repository'} may be asked for it")
-    return tuple(f"{n}({re.sub(r'\s+', '', a)})" for n, a in filt)
+    return tuple(n + "(" + re.sub(r"\s+", "", a) + ")" for n, a in filt)
 
 
 def read_settings(label: str, text: str, problems: list[str]) -> dict[str, tuple[str, ...] | None]:
