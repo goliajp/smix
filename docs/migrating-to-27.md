@@ -955,7 +955,20 @@ and `NoApp`'s screen reads with `no_app_screen` as a `NoAppScreen`.
 `because: EndedBecause`, with `EndedBecause::Unrecognised` when the
 instrumentation's log names no cause smix knows, and
 `EndedBecause::says()` returns `Option<&str>` (`None` for
-`Unrecognised`). In `smix_adb`, `packages::install_test_apk`,
+`Unrecognised`). `StartError::NotRecorded(String)` is three variants:
+`Exited { port, because, tail, abandoned }` when the instrumentation
+ended before it could be recorded (its log read as for `Ended`),
+`Unwritable { error, abandoned }` when the device ledger could not be
+written (`error` is `Unwritable::NoPlace(String)` or
+`Unwritable::Ledger(smix_lease::store::LeaseError)`), and
+`Unreadable { error, abandoned }` when the process table did not answer
+(`smix_lease::procinfo::ProcUnreadable`); `abandoned` (`Abandoned`:
+`pid`, `host`, `device`) says how it was stopped on the host and on the
+device. `to_string()` of the last two gives the words `NotRecorded` held;
+an `Exited` gives the `Ended` sentence for the same log followed by
+"Its process ended before it could be recorded in the device ledger",
+and with `--json` its `cause` is the one `Ended` gives for that log
+where it was `"host"`. In `smix_adb`, `packages::install_test_apk`,
 `forwarding::install` and `start_launcher_activity` return
 `InstallError`, `ForwardError` and `LaunchError` where they returned
 `String`, each `NotRun` when adb did not run and `Refused` when it ended

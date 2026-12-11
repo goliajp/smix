@@ -28,6 +28,7 @@ pub use forwards::{ForwardReceipt, down_verdict, forward_receipt, settle_android
 mod apk;
 mod down;
 mod instrumentation;
+mod not_recorded;
 mod step_error;
 mod unfinished;
 mod up;
@@ -36,7 +37,9 @@ pub(crate) use apk::*;
 pub use down::*;
 pub use instrumentation::EndedBecause;
 use instrumentation::*;
-pub use step_error::{ApkError, BuildError, StartError, TakenBack, ViewBehind};
+pub use step_error::{
+    Abandoned, ApkError, BuildError, StartError, TakenBack, Unwritable, ViewBehind,
+};
 pub use up::*;
 pub use up_error::{AndroidUpError, NoAppScreen, no_app_screen};
 

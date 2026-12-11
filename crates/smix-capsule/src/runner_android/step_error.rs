@@ -6,6 +6,8 @@ use std::path::PathBuf;
 
 use crate::holder_gate::DownError;
 
+pub use super::not_recorded::{Abandoned, Unwritable};
+
 /// Why the runner's APK could not be had.
 #[derive(Debug)]
 pub enum ApkError {
@@ -148,9 +150,34 @@ pub enum StartError {
     LogHandle(std::io::Error),
     /// `adb shell am instrument` could not be started.
     Spawn(std::io::Error),
-    /// The runner started was not recorded in the device's ledger and was
-    /// stopped; the sentence says how that went.
-    NotRecorded(String),
+    /// The process just started ended before it could be recorded in the
+    /// device's ledger; its log says why, as for an instrumentation that
+    /// ended before it answered.
+    Exited {
+        /// The host port.
+        port: u16,
+        /// The cause its log names.
+        because: super::EndedBecause,
+        /// The last lines of its log.
+        tail: String,
+        /// What became of it on the host and on the device.
+        abandoned: Abandoned,
+    },
+    /// The device's ledger could not be written; the runner was stopped.
+    Unwritable {
+        /// Why the ledger was not written.
+        error: Unwritable,
+        /// What became of the runner on the host and on the device.
+        abandoned: Abandoned,
+    },
+    /// The process table did not say who the runner just started is; the
+    /// runner was stopped.
+    Unreadable {
+        /// What the process table said.
+        error: smix_lease::procinfo::ProcUnreadable,
+        /// What became of the runner on the host and on the device.
+        abandoned: Abandoned,
+    },
 }
 
 impl std::fmt::Display for StartError {
@@ -160,7 +187,22 @@ impl std::fmt::Display for StartError {
             StartError::Log { path, error } => write!(f, "create {path:?}: {error}"),
             StartError::LogHandle(e) => write!(f, "{e}"),
             StartError::Spawn(e) => write!(f, "adb shell am instrument: {e}"),
-            StartError::NotRecorded(said) => f.write_str(said),
+            StartError::Exited {
+                port,
+                because,
+                tail,
+                abandoned,
+            } => abandoned.exited(f, *port, *because, tail),
+            StartError::Unwritable { error, abandoned } => write!(
+                f,
+                "the runner could not be recorded in the device ledger: {error}{abandoned}"
+            ),
+            StartError::Unreadable { error, abandoned } => write!(
+                f,
+                "the runner could not be recorded in the device ledger: pid {} could not be \
+                 recorded in the ledger: {error}{abandoned}",
+                abandoned.pid
+            ),
         }
     }
 }

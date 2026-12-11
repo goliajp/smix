@@ -185,8 +185,7 @@ fn spawn_instrumentation(
             .spawn()
             .map_err(StartError::Spawn)?;
     let pid = child.id();
-    record_or_abandon(serial, port, &mut child, opts.app.clone())
-        .map_err(StartError::NotRecorded)?;
+    record_or_abandon(serial, port, &mut child, opts.app.clone(), &log)?;
 
     println!(
         "runner starting: device={serial} port={port} pid={pid} — log: {}",

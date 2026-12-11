@@ -175,12 +175,7 @@ impl std::fmt::Display for AndroidUpError {
                 status,
                 because,
                 tail,
-            } => write!(
-                f,
-                "the runner's instrumentation ended ({status}) before it answered /health \
-                 on {port}.{}\nLog tail:\n{tail}",
-                said(*because)
-            ),
+            } => ended(f, &status.to_string(), *port, *because, tail),
             E::NotHealthy {
                 secs,
                 because,
@@ -209,6 +204,23 @@ impl std::fmt::Display for AndroidUpError {
 impl std::error::Error for AndroidUpError {}
 
 /// The cause a log names, as the sentence carries it after a space.
+/// An instrumentation that ended before it answered `/health`: how it
+/// ended, the cause its log names, and the log's tail.
+pub(super) fn ended(
+    f: &mut std::fmt::Formatter<'_>,
+    how: &str,
+    port: u16,
+    because: EndedBecause,
+    tail: &str,
+) -> std::fmt::Result {
+    write!(
+        f,
+        "the runner's instrumentation ended ({how}) before it answered /health on {port}.{}\n\
+         Log tail:\n{tail}",
+        said(because)
+    )
+}
+
 fn said(because: EndedBecause) -> String {
     because
         .says()

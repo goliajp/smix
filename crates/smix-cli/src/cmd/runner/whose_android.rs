@@ -102,7 +102,9 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
             | StartError::Log { .. }
             | StartError::LogHandle(_)
             | StartError::Spawn(_)
-            | StartError::NotRecorded(_),
+            | StartError::Exited { .. }
+            | StartError::Unwritable { .. }
+            | StartError::Unreadable { .. },
         ) => Cause::Host,
         // another UiAutomation client holds the accessibility connection;
         // or the runner's server, started from this machine, never answered

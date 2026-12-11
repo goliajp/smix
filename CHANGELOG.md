@@ -159,7 +159,12 @@ All notable changes to the `smix` workspace are documented here. The format foll
   (`smix_capsule::app_unsettled::AppUnsettled`, new), `Covered`,
   `Unsettled`, `Behind` (`ViewBehind`: `NoWindows`, `Elsewhere`),
   `NotReplaced`, `Install`, `Forward`, `Start` (`StartError`: `LogDir`,
-  `Log`, `LogHandle`, `Spawn`, `NotRecorded`), `Ended` and `NotHealthy`
+  `Log`, `LogHandle`, `Spawn`, and, for a runner that was started and
+  not recorded in the device ledger, `Exited` when it ended first,
+  `Unwritable` with `Unwritable`: `NoPlace`, `Ledger` when the ledger
+  could not be written, `Unreadable` when the process table did not
+  answer, each with `abandoned: Abandoned` saying how it was stopped),
+  `Ended` and `NotHealthy`
   (with `because: EndedBecause`: `AnotherClient`, `DidNotAttach`,
   `Unrecognised` for a log that names neither; `says()` gives `None` for
   `Unrecognised`), `NoApp` (read

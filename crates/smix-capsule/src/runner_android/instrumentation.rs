@@ -87,40 +87,67 @@ pub(crate) fn record_or_abandon(
     port: u16,
     child: &mut std::process::Child,
     bundle: Option<String>,
-) -> Result<(), String> {
+    log: &Path,
+) -> Result<(), StartError> {
     let pid = child.id();
-    let recorded = crate::runner::machine_leases()
-        .and_then(|leases| record_android_lease(&leases, serial, port, pid, bundle));
-    let Err(e) = recorded else {
+    let Err(unrecorded) = record_android_lease(serial, port, pid, bundle) else {
         return Ok(());
     };
-    let why = format!("the runner could not be recorded in the device ledger: {e}");
-    let said = crate::runner_rows::abandon(child, &why);
-    Err(match forwards::force_stop(serial) {
-        Ok(()) => said,
-        Err(stop) => format!("{said}; and on the device: {stop}"),
+    // one that already ended is only collected, and its log is whole
+    let abandoned = Abandoned {
+        pid,
+        host: child.kill().and_then(|()| child.wait()),
+        device: forwards::force_stop(serial),
+    };
+    Err(match unrecorded {
+        Unrecorded::Exited => StartError::Exited {
+            port,
+            because: instrumentation_ended_because(
+                &std::fs::read_to_string(log).unwrap_or_default(),
+            ),
+            tail: log_tail(log),
+            abandoned,
+        },
+        Unrecorded::Unwritable(error) => StartError::Unwritable { error, abandoned },
+        Unrecorded::Unreadable(error) => StartError::Unreadable { error, abandoned },
     })
+}
+
+/// Why the runner just started has no row.
+enum Unrecorded {
+    /// It ended before the process table could name it.
+    Exited,
+    /// The ledger was not written.
+    Unwritable(Unwritable),
+    /// The process table did not answer.
+    Unreadable(smix_lease::procinfo::ProcUnreadable),
 }
 
 /// Record this runner in the device's ledger.
 ///
 /// The host-side process outlives `runner up`, and what it leaves on the
 /// device outlives the host-side process. A row is what lets a later
-/// command find both and end them in the right order.
+/// command find both and end them in the right order. A row with no start
+/// time matches nothing, so a process the table does not name gets none.
 fn record_android_lease(
-    leases: &smix_lease::store::LeaseDir,
     serial: &str,
     port: u16,
     pid: u32,
     bundle: Option<String>,
-) -> Result<(), String> {
-    use smix_lease::store;
-    let proc = store::proc_row(pid, smix_lease::holder::identify_checked(pid))?;
+) -> Result<(), Unrecorded> {
+    let leases = crate::runner::machine_leases()
+        .map_err(|said| Unrecorded::Unwritable(Unwritable::NoPlace(said)))?;
+    let proc = match smix_lease::holder::identify_checked(pid) {
+        Ok(Some(proc)) => proc,
+        Ok(None) => return Err(Unrecorded::Exited),
+        Err(e) => return Err(Unrecorded::Unreadable(e)),
+    };
     let row = smix_lease::Resource::AndroidRunner {
         port,
         serial: serial.to_string(),
         proc,
         bundle,
     };
-    store::add_resource(leases, serial, row).map_err(|e| e.to_string())
+    smix_lease::store::add_resource(&leases, serial, row)
+        .map_err(|e| Unrecorded::Unwritable(Unwritable::Ledger(e)))
 }
