@@ -259,6 +259,13 @@ def main() -> int:
     assert RESPAWNED[out.stdout], "the qemu that took the kept one's place was ended"
     assert not lines(out, "MEASURE M7 end pid "), out.stdout
 
+    # the guest does not come back in round 1, round 2 turns it off and its
+    # boot fails: the job's exit path is still told to turn it off
+    out, adb, smix = drive('m6_boot first; measure_reboot 1 2; echo "returned=$? off_done=${M7_OFF_DONE}"',
+                           SHUTDOWN="ignored-in-window", REBOOT_DOWN="100000", WATCH_S="3", BOOT="once")
+    assert len(lines(out, "MEASURE M7 round=2 the guest did not come back in the round before")) == 1, out.stdout
+    assert "returned=1 off_done=\n" in out.stdout, (out.stdout[-800:], out.stderr[-800:])
+
     # the guest does not come back in round 3: no reboot goes to the offline
     # guest in round 4, which turns it off and boots it again first
     out, adb, smix = drive('m6_boot first; measure_reboot 3 4; echo "returned=$?"', MEASURE_KIND="measure-reboot-b",

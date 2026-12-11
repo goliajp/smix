@@ -34,7 +34,7 @@ REBOOT_WATCH_S=240
 # how long the end of a reboot job waits for the emulator it booted to be
 # gone after `sim shutdown`, and again after the process is ended
 REBOOT_OFF_S=30
-# set by m7_off, cleared at each boot; read by the job's exit path
+# set by m7_off, cleared before each boot; read by the job's exit path
 # shellcheck disable=SC2034
 M7_OFF_DONE=""
 
@@ -278,10 +278,11 @@ measure_reboot() {
       m7_off || { unjudged "M7 round=$r the emulator left from the round before is not read off"; return 1; }
     fi
     if [ -z "$(emu_pid)" ]; then
-      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
-      boot_pid "m7-$r"
+      # cleared before the boot: a boot that fails may still leave an emulator up
       # shellcheck disable=SC2034  # read by the job's exit path
       M7_OFF_DONE=""
+      m6_boot "m7-$r" || { unjudged "M7 round=$r sim boot before the round exit $RC: $(one_line "$OUT/boot-m7-$r.json")"; return 1; }
+      boot_pid "m7-$r"
     fi
     m7_round "$r"
   done
