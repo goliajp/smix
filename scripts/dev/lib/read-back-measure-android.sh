@@ -83,11 +83,21 @@ PY
 }
 
 # submits_now: the fixture's own count of Submit presses, read from the
-# screen with uiautomator (no test process holds UiAutomation then)
+# screen with uiautomator; asked only while no runner is up, since a live
+# runner holds UiAutomation
 submits_now() {
   madb_round "$SERIAL"
   madb_read "$SERIAL" shell uiautomator dump /dev/tty 2>/dev/null \
     | grep -o 'text="submits [0-9]*"' | head -1 | grep -o '[0-9][0-9]*' || echo unread
+}
+
+# route_of <line>: ` route=not-runner` for the two lines whose command on
+# an emulator does not go to the runner first: `sim screenshot` takes the
+# picture through adb screencap and never asks the runner, and `sim
+# orientation` lays the emulator through adb before it sends the runner its
+# turn. They stay in the 26, read apart
+route_of() {
+  case "$1" in "sim screenshot "* | "sim orientation "*) printf ' route=not-runner' ;; esac
 }
 
 # measure_m1_a_b: a real port forward to the runner's device port with no
@@ -107,7 +117,7 @@ measure_m1_a_b() {
     # shellcheck disable=SC2086  # each line is words, split on purpose
     SMIX_DEVICE="$SERIAL" msmix "M1-b-$n" 15 $line --runner-port "$port"
     r="$(one_line "$OUT/M1-b-$n.json")"
-    reading "M1-b line=$n exit=$RC command=\"$line\" said=$r"
+    reading "M1-b line=$n exit=$RC$(route_of "$line") command=\"$line\" said=$r"
   done
   reading "M1-b lines=$n"
   madb_do "$SERIAL" forward --remove "tcp:$port"
@@ -120,9 +130,11 @@ stop_runner() {
   madb_do "$SERIAL" shell am force-stop dev.smix.runner
 }
 
-# runner_up_on <port>: smix brings the runner up on the emulator
+# runner_up_on <port>: smix brings the runner up on the emulator; UP_TAG
+# names its output
 runner_up_on() {
-  msmix "runner-up-$1-$RANDOM" 600 runner up --device "$SERIAL" --platform android --app "$FIXTURE_PKG" --runner-port "$1"
+  UP_TAG="runner-up-$1-$RANDOM"
+  msmix "$UP_TAG" 600 runner up --device "$SERIAL" --platform android --app "$FIXTURE_PKG" --runner-port "$1"
   [ "$RC" = 0 ]
 }
 
@@ -131,10 +143,19 @@ runner_up_on() {
 # the answer (alive), or never up (none); prints exit and whether the
 # fixture's count went up
 m1_c_round() {
-  local port="$1" how="$2" before after pid
-  if [ "$how" != none ]; then runner_up_on "$port" || { echo "runner-up-failed"; return; }; fi
-  before="$(submits_now)"
-  "$SMIX" tap id:fixture_submit --device "$SERIAL" --runner-port "$port" --json >"$OUT/M1-c-$how.json" 2>&1 &
+  local port="$1" how="$2" before up_before after pid
+  # read while no runner is up: the round before stopped its runner
+  up_before="$(submits_now)"
+  before="$up_before"
+  if [ "$how" != none ]; then
+    runner_up_on "$port" || { echo "runner-up-failed"; return; }
+    # a fresh runner up with --app force-stops and starts the fixture again,
+    # and the fixture keeps its count in memory: the known start is then 0.
+    # A runner up that does not say it relaunched the fixture leaves the
+    # start unknown, never the count read before it
+    if grep -qs "relaunched $FIXTURE_PKG" "$OUT/$UP_TAG.json" "$OUT/$UP_TAG.err"; then before=0; else before=unread; fi
+  fi
+  with_deadline 15 "$SMIX" tap id:fixture_submit --device "$SERIAL" --runner-port "$port" --json >"$OUT/M1-c-$how.json" 2>&1 &
   pid=$!
   case "$how" in
     alive | none) ;;
@@ -145,9 +166,10 @@ m1_c_round() {
   esac
   RC=0
   wait "$pid" || RC=$?
+  [ "$RC" != 142 ] || RC="timeout"
   [ "$how" != alive ] || stop_runner
   after="$(submits_now)"
-  echo "exit=$RC before=$before after=$after said=$(one_line "$OUT/M1-c-$how.json")"
+  echo "exit=$RC before=$before after=$after before_up=$up_before said=$(one_line "$OUT/M1-c-$how.json")"
 }
 
 # measure_m1_c: the runner ended in the middle of a request, 12 offsets,
