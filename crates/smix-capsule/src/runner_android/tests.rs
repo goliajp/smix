@@ -46,6 +46,39 @@ const TAKEN_LOG: &str = "dev.smix.runner.RunnerTest:\n\
     \tat android.os.Parcel.createExceptionOrNull(Parcel.java:3381)\n\
     INSTRUMENTATION_RESULT: shortMsg=Process crashed.\n";
 
+/// What a log holding `text` says, read from a file as the bring-up reads
+/// the instrumentation's.
+fn ended_because_of(text: &str) -> EndedBecause {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let log = dir.path().join("runner.log");
+    std::fs::write(&log, text).expect("a log");
+    instrumentation_ended_because(&log)
+}
+
+#[test]
+fn a_log_that_could_not_be_read_is_unread_with_the_systems_words() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // a directory where the log is, and no file at all
+    let cases = [
+        (dir.path().to_path_buf(), "Is a directory (os error 21)"),
+        (
+            dir.path().join("none.log"),
+            "No such file or directory (os error 2)",
+        ),
+    ];
+    let mut read = 0;
+    for (log, words) in cases {
+        let because = instrumentation_ended_because(&log);
+        assert_eq!(because, EndedBecause::Unread(words.into()), "{log:?}");
+        assert_eq!(
+            because.says().as_deref(),
+            Some(format!("The instrumentation's log could not be read: {words}.").as_str())
+        );
+        read += 1;
+    }
+    assert_eq!(read, 2);
+}
+
 #[test]
 fn a_machine_with_no_sdk_is_told_where_smix_looked() {
     let said = no_sdk(&[(
@@ -59,10 +92,7 @@ fn a_machine_with_no_sdk_is_told_where_smix_looked() {
 
 #[test]
 fn a_taken_uiautomation_connection_is_named() {
-    assert_eq!(
-        instrumentation_ended_because(TAKEN_LOG),
-        EndedBecause::AnotherClient
-    );
+    assert_eq!(ended_because_of(TAKEN_LOG), EndedBecause::AnotherClient);
     let why = EndedBecause::AnotherClient.says().expect("in words");
     assert!(why.contains("Another UiAutomation client"), "{why}");
 }
@@ -74,10 +104,7 @@ const ATTACH_LOG: &str = "INSTRUMENTATION_RESULT: longMsg=Process ProcessRecord{
 
 #[test]
 fn a_process_that_did_not_attach_is_named() {
-    assert_eq!(
-        instrumentation_ended_because(ATTACH_LOG),
-        EndedBecause::DidNotAttach
-    );
+    assert_eq!(ended_because_of(ATTACH_LOG), EndedBecause::DidNotAttach);
     let why = EndedBecause::DidNotAttach.says().expect("in words");
     assert!(why.contains("did not attach"), "{why}");
 }
@@ -89,11 +116,7 @@ fn a_log_naming_no_known_cause_is_unrecognised() {
         UiAutomationService started\n\
         longMsg=failed to attach soon\n";
     for log in [other, ""] {
-        assert_eq!(
-            instrumentation_ended_because(log),
-            EndedBecause::Unrecognised,
-            "{log:?}"
-        );
+        assert_eq!(ended_because_of(log), EndedBecause::Unrecognised, "{log:?}");
     }
     assert_eq!(EndedBecause::Unrecognised.says(), None);
 }

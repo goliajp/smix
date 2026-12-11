@@ -112,17 +112,7 @@ pub(crate) fn not_up(e: AndroidUpError, registered: bool) -> CliError {
         E::Start(StartError::Exited { because, .. }) | E::Ended { because, .. } => {
             return ended(because, said);
         }
-        // another UiAutomation client holds the accessibility connection;
-        // or the runner's server, started from this machine, never answered
-        E::NotHealthy {
-            because: EndedBecause::AnotherClient | EndedBecause::Unrecognised,
-            ..
-        } => Cause::Host,
-        // the device's activity manager gave up on the starting process
-        E::NotHealthy {
-            because: EndedBecause::DidNotAttach,
-            ..
-        } => Cause::Device,
+        E::NotHealthy { because, .. } => return not_healthy(because, said),
         E::NoApp { screen, .. } => match no_app_screen(&screen) {
             NoAppScreen::SystemUiDown
             | NoAppScreen::NotResponding(_)
@@ -157,7 +147,38 @@ fn ended(because: EndedBecause, said: String) -> CliError {
         EndedBecause::DidNotAttach => Cause::Device,
         EndedBecause::Unrecognised => {
             return CliError::unjudged(
-                "a typed reason from the instrumentation for why it ended before the runner answered",
+                "a cause smix recognises in the log of an instrumentation that ended before the runner answered, which names none",
+                said,
+            );
+        }
+        EndedBecause::Unread(_) => {
+            return CliError::unjudged(
+                "the log of an instrumentation that ended before the runner answered, which could not be read",
+                said,
+            );
+        }
+    };
+    CliError::said(cause, said)
+}
+
+/// A runner whose server never answered `/health` in the time given, by
+/// the cause its instrumentation's log names.
+fn not_healthy(because: EndedBecause, said: String) -> CliError {
+    let cause = match because {
+        // another UiAutomation client, a tool run from this machine, holds
+        // the accessibility connection the runner's server needs
+        EndedBecause::AnotherClient => Cause::Host,
+        // the device's activity manager gave up on the starting process
+        EndedBecause::DidNotAttach => Cause::Device,
+        EndedBecause::Unrecognised => {
+            return CliError::unjudged(
+                "a cause smix recognises in the log of an instrumentation whose server never answered /health within the timeout, which names none",
+                said,
+            );
+        }
+        EndedBecause::Unread(_) => {
+            return CliError::unjudged(
+                "the log of an instrumentation whose server never answered /health within the timeout, which could not be read",
                 said,
             );
         }

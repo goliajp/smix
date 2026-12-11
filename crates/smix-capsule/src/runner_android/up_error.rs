@@ -175,7 +175,7 @@ impl std::fmt::Display for AndroidUpError {
                 status,
                 because,
                 tail,
-            } => ended(f, &status.to_string(), *port, *because, tail),
+            } => ended(f, &status.to_string(), *port, because, tail),
             E::NotHealthy {
                 secs,
                 because,
@@ -183,7 +183,7 @@ impl std::fmt::Display for AndroidUpError {
             } => write!(
                 f,
                 "runner did not become healthy within {secs}s.{}\nLog tail:\n{tail}",
-                said(*because)
+                said(because)
             ),
             E::NoApp {
                 port,
@@ -209,7 +209,7 @@ pub(super) fn ended(
     f: &mut std::fmt::Formatter<'_>,
     how: &str,
     port: u16,
-    because: EndedBecause,
+    because: &EndedBecause,
     tail: &str,
 ) -> std::fmt::Result {
     write!(
@@ -221,7 +221,7 @@ pub(super) fn ended(
 }
 
 /// The cause a log names, as the sentence carries it after a space.
-fn said(because: EndedBecause) -> String {
+fn said(because: &EndedBecause) -> String {
     because
         .says()
         .map(|why| format!(" {why}"))

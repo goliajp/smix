@@ -65,7 +65,7 @@ impl Abandoned {
         &self,
         f: &mut std::fmt::Formatter<'_>,
         port: u16,
-        because: EndedBecause,
+        because: &EndedBecause,
         tail: &str,
     ) -> std::fmt::Result {
         let how = match &self.host {

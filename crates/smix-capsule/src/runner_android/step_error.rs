@@ -192,7 +192,7 @@ impl std::fmt::Display for StartError {
                 because,
                 tail,
                 abandoned,
-            } => abandoned.exited(f, *port, *because, tail),
+            } => abandoned.exited(f, *port, because, tail),
             StartError::Unwritable { error, abandoned } => write!(
                 f,
                 "the runner could not be recorded in the device ledger: {error}{abandoned}"

@@ -276,6 +276,7 @@ fn cases() -> Vec<(&'static str, AndroidUpError, bool, Cause)> {
         ),
     ];
     cases.extend(later::cases());
+    cases.extend(not_recorded::cases());
     cases
 }
 
@@ -294,5 +295,5 @@ fn every_failed_android_bring_up_is_judged() {
         judged += 1;
     }
     assert_eq!(wrong, Vec::<String>::new(), "{}", wrong.join("\n"));
-    assert_eq!(judged, 56);
+    assert_eq!(judged, 57);
 }

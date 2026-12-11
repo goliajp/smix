@@ -131,9 +131,7 @@ fn wait_for_health(
             return Err(AndroidUpError::Ended {
                 port,
                 status,
-                because: instrumentation_ended_because(
-                    &std::fs::read_to_string(log).unwrap_or_default(),
-                ),
+                because: instrumentation_ended_because(log),
                 tail: log_tail(log),
             });
         }
@@ -151,7 +149,7 @@ fn wait_for_health(
 
     Err(AndroidUpError::NotHealthy {
         secs: timeout_secs,
-        because: instrumentation_ended_because(&std::fs::read_to_string(log).unwrap_or_default()),
+        because: instrumentation_ended_because(log),
         tail: log_tail(log),
     })
 }

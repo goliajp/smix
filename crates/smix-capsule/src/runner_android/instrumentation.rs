@@ -7,15 +7,19 @@ pub(crate) fn log_tail(log: &Path) -> String {
     lines[lines.len().saturating_sub(15)..].join("\n")
 }
 
-/// What the instrumentation's log says about why it ended or never
-/// answered.
+/// What the instrumentation's log at `log` says about why it ended or
+/// never answered.
 ///
 /// The only place a log line picks a cause: each recognised line is
 /// Android's own output, compared whole (the taken-connection line carries
 /// a proxy object's id between its two fixed halves); a log with none of
-/// them is `Unrecognised`.
-pub(crate) fn instrumentation_ended_because(log: &str) -> EndedBecause {
-    let mut lines = log.lines();
+/// them is `Unrecognised`, and one that could not be read is `Unread`.
+pub(crate) fn instrumentation_ended_because(log: &Path) -> EndedBecause {
+    let text = match std::fs::read_to_string(log) {
+        Ok(text) => text,
+        Err(e) => return EndedBecause::Unread(e.to_string()),
+    };
+    let mut lines = text.lines();
     if lines.clone().any(|line| {
         line.strip_prefix(TAKEN_HEAD)
             .is_some_and(|rest| rest.ends_with(TAKEN_TAIL))
@@ -39,7 +43,7 @@ const NOT_ATTACHED: &str = "INSTRUMENTATION_RESULT: shortMsg=failed to attach";
 
 /// A cause of an instrumentation that ended or never answered, as the
 /// platform's own log line names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndedBecause {
     /// Another UiAutomation client holds the device's accessibility
     /// connection.
@@ -49,34 +53,43 @@ pub enum EndedBecause {
     DidNotAttach,
     /// The log names no cause smix recognises.
     Unrecognised,
+    /// The log could not be read; what the system said.
+    Unread(String),
 }
 
 impl EndedBecause {
-    /// The cause in words; `None` when the log named none smix recognises.
+    /// The cause in words, or that the log could not be read; `None` when
+    /// the log named no cause smix recognises.
     #[must_use]
-    pub fn says(self) -> Option<&'static str> {
-        match self {
+    pub fn says(&self) -> Option<String> {
+        let why = match self {
             // Android allows one UiAutomation connection at a time. Another
             // client holding it makes this one fail as it connects, and the
             // log says so near its top, above a stack trace longer than any
             // tail.
-            EndedBecause::AnotherClient => Some(
+            EndedBecause::AnotherClient => {
                 "Another UiAutomation client holds the device's accessibility connection — \
                  `uiautomator events`, another instrumentation, or another tool's runner — \
-                 and Android allows one at a time. Stop it and bring the runner up again.",
-            ),
+                 and Android allows one at a time. Stop it and bring the runner up again."
+            }
             // The activity manager gives a starting process a fixed time to
             // attach and kills it after. Measured once in a release gate
             // with the machine at load 20; the same bring-up passed alone
             // moments later.
-            EndedBecause::DidNotAttach => Some(
+            EndedBecause::DidNotAttach => {
                 "Android gave up starting the runner's process: it did not attach within \
                  the time the system allows a starting process, which a heavily loaded \
                  machine or device can exceed. Nothing is wrong with the runner; bring it \
-                 up again once the load has come down.",
-            ),
-            EndedBecause::Unrecognised => None,
-        }
+                 up again once the load has come down."
+            }
+            EndedBecause::Unrecognised => return None,
+            EndedBecause::Unread(said) => {
+                return Some(format!(
+                    "The instrumentation's log could not be read: {said}."
+                ));
+            }
+        };
+        Some(why.to_string())
     }
 }
 
@@ -102,9 +115,7 @@ pub(crate) fn record_or_abandon(
     Err(match unrecorded {
         Unrecorded::Exited => StartError::Exited {
             port,
-            because: instrumentation_ended_because(
-                &std::fs::read_to_string(log).unwrap_or_default(),
-            ),
+            because: instrumentation_ended_because(log),
             tail: log_tail(log),
             abandoned,
         },
