@@ -15,7 +15,8 @@ use super::every_command_answers_in_json::{EMULATOR, executable};
 
 /// Drive every row: exit 1, one JSON object that is not ok, the row's
 /// cause, and in `why` the whole sentence the row expects, the same as on
-/// stderr. The count of rows driven.
+/// stderr. Every row is driven before a wrong sentence or cause fails the
+/// test, so all rows of one shape show at once. The count of rows driven.
 pub(super) fn driven(rows: &[Row]) -> usize {
     let mut driven = 0;
     let mut wrong = Vec::new();
@@ -27,7 +28,9 @@ pub(super) fn driven(rows: &[Row]) -> usize {
         assert_eq!(said["ok"], false, "{what}: {said}");
         assert_eq!(said["verb"], "runner up", "{what}: {said}");
         let why = said["why"].as_str().expect("a sentence");
-        assert_eq!(why, says, "{what}: the sentence");
+        if why != says {
+            wrong.push(format!("{what} said\n  {why:?}\nand not\n  {says:?}"));
+        }
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
             stderr.contains(&format!("error: {why}")),
