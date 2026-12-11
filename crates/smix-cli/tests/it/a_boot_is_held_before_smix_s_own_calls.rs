@@ -63,6 +63,18 @@ pub(super) fn held_for(gone: &str) -> f64 {
     at(first_own_call(gone)) - at(first_booted(gone))
 }
 
+/// How many boot readings smix took before its first own call.
+pub(super) fn readings_before_own_call(asked: &[String]) -> usize {
+    let own_call = asked
+        .iter()
+        .position(|l| l.contains("dumpsys") || l.contains("settings list"))
+        .unwrap_or_else(|| panic!("smix made no call of its own after the boot: {asked:?}"));
+    asked[..own_call]
+        .iter()
+        .filter(|l| l.contains("boot_id"))
+        .count()
+}
+
 /// The assertion both boot-wait tests make: smix made its first own call
 /// at least `HELD` after the emulator first said it was booted, and read
 /// it booted at least once more in between (`booted_before` counts the

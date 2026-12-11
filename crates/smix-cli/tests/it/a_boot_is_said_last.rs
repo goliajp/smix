@@ -7,7 +7,7 @@
 //! one that exited 0 a second before the next command found no device.
 
 use super::a_boot_is_held_before_smix_s_own_calls::{
-    assert_held, stamp_first_booted, stamp_first_own_call,
+    assert_held, readings_before_own_call, stamp_first_booted, stamp_first_own_call,
 };
 use super::a_device_change_is_read_back::{Host, OFFLINE, listed, result};
 use super::a_scope_is_taken_in_turn::text;
@@ -145,13 +145,7 @@ fn a_boot_waited_for_is_not_said_when_the_emulator_is_gone_after_it() {
         text(&out),
         asked.join("\n")
     );
-    let readings = boot_readings(&asked);
-    assert!(
-        readings.len() >= 11,
-        "the wait did not read the emulator for ten seconds ({} readings): {asked:?}\n{}",
-        readings.len(),
-        text(&out)
-    );
+    assert_held(&host.at("gone"), readings_before_own_call(&asked), &asked);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         !stdout.contains("booted:"),
@@ -260,15 +254,8 @@ fn an_emulator_listed_and_still_booting_is_waited_for_before_smix_s_own_calls() 
         text(&out),
         asked.join("\n")
     );
-    let own_call = asked
-        .iter()
-        .position(|l| l.contains("dumpsys") || l.contains("settings list"))
-        .expect("smix made no call of its own after the boot");
-    let before = boot_readings(&asked)
-        .iter()
-        .filter(|at| **at < own_call)
-        .count();
-    assert_held(&gone, before.saturating_sub(3), &asked);
+    let booted = readings_before_own_call(&asked).saturating_sub(3);
+    assert_held(&gone, booted, &asked);
     let said = result(&out, "smix sim boot --json");
     assert_eq!(said["ok"], true, "{said}");
     assert_eq!(said["verified"], true, "{said}");
